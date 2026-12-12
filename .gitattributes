@@ -1,0 +1,27 @@
+# Linux 内核补丁与脚本必须在任何平台上保持 LF，
+# 否则从 Windows 克隆后 bash 脚本与 patch 序列会失效。
+* text=auto
+
+*.sh        text eol=lf
+*.bash      text eol=lf
+*.py        text eol=lf
+*.patch     text eol=lf
+*.diff      text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.md        text eol=lf
+*.c         text eol=lf
+*.h         text eol=lf
+*.dts       text eol=lf
+*.dtsi      text eol=lf
+*.config    text eol=lf
+Makefile    text eol=lf
+Kconfig     text eol=lf
+*defconfig  text eol=lf
+
+# 构建产物绝不入库
+*.o         binary
+*.ko        binary
+*.dtb       binary
+Image*      binary
+vmlinux*    binary
