@@ -1,0 +1,20 @@
+Copyright / 版权
+
+1) 内核派生代码与补丁（patches/*.patch、kernel/src/**）
+
+   本项目修改的是 Android Common Kernel `kernel/common`（Linux kernel，GPL-2.0），
+   因此全部内核派生代码与补丁均以 GNU General Public License v2.0 授权，
+   与上游保持一致。上游文件中原有的版权声明与作者信息均原样保留。
+
+   GPL-2.0 full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+   SPDX-License-Identifier: GPL-2.0
+
+2) 文档与脚本（docs/**、scripts/**、identities/**）
+
+   Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+
+3) 未包含的内容
+
+   本仓库不包含任何 MediaTek 闭源固件、厂商 blobs、分区镜像或再分发受限的二进制文件。
+   构建所需的厂商组件请自行从合法渠道获取，并遵守其各自的许可条款。

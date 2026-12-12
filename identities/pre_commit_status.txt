@@ -1,0 +1,22 @@
+ M BUILD.bazel
+ M arch/arm64/boot/dts/mediatek/Makefile
+ M drivers/clk/mediatek/Kconfig
+ M drivers/clk/mediatek/Makefile
+ M drivers/mfd/mt6397-core.c
+ M drivers/mmc/host/mtk-sd.c
+ M drivers/pinctrl/mediatek/Kconfig
+ M drivers/pinctrl/mediatek/Makefile
+ M drivers/regulator/mt6359-regulator.c
+ M drivers/soc/mediatek/mtk-pmic-wrap.c
+ M drivers/ufs/host/ufs-mediatek.c
+?? arch/arm64/boot/dts/mediatek/mt6359.dtsi
+?? arch/arm64/boot/dts/mediatek/mt6785-begonia.dts
+?? arch/arm64/boot/dts/mediatek/mt6785.dts
+?? arch/arm64/boot/dts/mediatek/mt6785.dtsi
+?? arch/arm64/configs/begonia_gki_defconfig
+?? build.config.begonia
+?? drivers/clk/mediatek/clk-mt6785.c
+?? drivers/pinctrl/mediatek/pinctrl-mt6785.c
+?? drivers/pinctrl/mediatek/pinctrl-mtk-mt6785.h
+?? include/dt-bindings/clock/mt6785-clk.h
+?? include/dt-bindings/pinctrl/mt6785-pinfunc.h

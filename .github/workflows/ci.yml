@@ -1,0 +1,128 @@
+name: ci
+
+on:
+  push:
+    branches: [ main, "port/**", "dev/**" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- 1. 身份复现
+  identity:
+    name: source identity & patch reproduction
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secret / binary hygiene
+        run: bash scripts/ci_secret_scan.sh
+
+      - name: Patch series inventory
+        run: |
+          n=$(ls patches/*.patch | wc -l)
+          echo "patch count: $n"
+          [ "$n" -eq 10 ] || { echo "FAIL: expected 10 patches"; exit 1; }
+          for f in patches/*.patch; do
+            head -3 "$f" | sed 's/^/    /'
+          done
+
+      - name: Rebuild tree from pinned base + patches
+        run: bash scripts/fetch_base.sh "$RUNNER_TEMP/begonia-5.15"
+
+      - name: Diffstat from base
+        run: |
+          git -C "$RUNNER_TEMP/begonia-5.15" diff --shortstat afaaa030ccf44c4ee1b97f22b8e463db7257ee7c..HEAD
+
+  # ------------------------------------------------------- 2. DTS / Kconfig 校验
+  static:
+    name: dts build & kconfig checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: identity
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dtc
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq device-tree-compiler
+
+      - name: Fetch base + apply patches
+        run: bash scripts/fetch_base.sh "$RUNNER_TEMP/begonia-5.15"
+
+      - name: DTS -> DTB structural check
+        run: bash scripts/ci_dts_check.sh "$RUNNER_TEMP/begonia-5.15"
+
+      - name: Kconfig fragment check
+        run: bash scripts/ci_config_check.sh "$RUNNER_TEMP/begonia-5.15"
+
+      - name: Upload DTBs
+        uses: actions/upload-artifact@v4
+        with:
+          name: begonia-dtbs
+          path: |
+            ${{ runner.temp }}/dts_out/*.dtb
+            ${{ runner.temp }}/dts_out/*.pp.dts
+          retention-days: 14
+
+  # ------------------------------------------------------------- 3. 静态门禁报告
+  gate:
+    name: P3 gate (static report)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: static
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run p3_gate.py (report only)
+        run: |
+          set +e
+          python3 scripts/p3_gate.py --no-write 2>&1 | tail -60
+          echo "gate_rc=$?"
+
+      - name: Note
+        run: |
+          echo "P3 门禁在 CI 中只产出静态报告：构建产物、宿主证据与真机证据不在仓库内，"
+          echo "因此 NO-GO / CONDITIONAL 属预期结果，本 job 不据此判定失败。"
+
+  # --------------------------------------------------------- 4. 源码溯源与清单
+  source-archive:
+    name: source provenance & sha256 manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: identity
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Provenance
+        run: |
+          mkdir -p provenance
+          {
+            echo "repo=$(basename $(pwd))"
+            echo "commit=$GITHUB_SHA"
+            echo "ref=$GITHUB_REF"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "runner_image=$ImageOS-$ImageVersion"
+            echo "base=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c"
+            echo "expected_tree=e1329be5c492256992a5f0d44769e252435e6a8e"
+            echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } | tee provenance/source_provenance.txt
+
+      - name: Manifest
+        run: |
+          find . -path ./.git -prune -o -type f -print0 \
+            | sort -z | xargs -0 sha256sum > provenance/SHA256SUMS.txt
+          wc -l provenance/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-provenance
+          path: provenance/
+          retention-days: 90

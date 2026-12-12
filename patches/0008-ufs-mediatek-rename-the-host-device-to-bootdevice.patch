@@ -1,0 +1,42 @@
+From 14e1dad3a66e5456cb8af09248f11b7d890d41c3 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sun, 13 Dec 2026 03:04:33 +0800
+Subject: ufs: mediatek: rename the host device to bootdevice
+
+The stock boot stack mounts by /dev/block/platform/bootdevice/by-name
+(fstab.mt6785), while of_device_make_bus_id() names the platform device
+<addr>.ufshci.  Rename the device before ufshcd_pltfrm_init() creates
+the SCSI host so the block device path matches, as the 4.14 vendor
+ufs-mtk driver did.
+
+Scope: runs for every host bound to ufs_hba_mtk_vops.  Verified only to
+compile and to match the vendor behaviour; runtime sysfs path is not yet
+verified on hardware (P3-C).
+---
+ drivers/ufs/host/ufs-mediatek.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
+index 21d9b0475..20c6a955b 100644
+--- a/drivers/ufs/host/ufs-mediatek.c
++++ b/drivers/ufs/host/ufs-mediatek.c
+@@ -1562,6 +1562,19 @@ static int ufs_mtk_probe(struct platform_device *pdev)
+ 	}
+ 
+ skip_reset:
++	/*
++	 * The stock boot stack mounts by /dev/block/platform/bootdevice/by-name
++	 * (fstab.mt6785:12-16), but of_device_make_bus_id() would call this
++	 * device "11270000.ufshci" (drivers/of/platform.c:88-93).  Rename it
++	 * before any child device (SCSI host, block device) is created, like
++	 * the 4.14 vendor driver did (sources/ref/.../ufs-mtk.c:877).
++	 */
++	err = device_rename(dev, "bootdevice");
++	if (err)
++		dev_warn(dev, "failed to rename to bootdevice: %d\n", err);
++	else
++		to_platform_device(dev)->name = dev->kobj.name;
++
+ 	/* perform generic probe */
+ 	err = ufshcd_pltfrm_init(pdev, &ufs_hba_mtk_vops);
+ 

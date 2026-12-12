@@ -1,14 +1,66 @@
-# build output
-/out/
-/build/
-/built/
-/.cache/
+# --- build outputs / caches ---
+out/
+artifacts/
+*.o
+*.ko
+*.cmd
+*.mod
+*.mod.c
+*.symvers
+*.order
+.tmp_*
+dist/
 
-# python
+# --- kernel artifacts (kept out of git; distributed via release/CI artifacts) ---
+Image
+Image.gz
+Image.lz4
+Image.lz4-dtb
+vmlinux
+dtb/
+dtbo.img
+boot.img
+*.dtb
+*.dtbo
+*.img
+*.bin
+
+# --- secrets / keys ---
+*.pem
+*.key
+*.p12
+!identities/*.pem.txt
+id_rsa*
+id_ed25519*
+*.jks
+*.keystore
+keys/
+
+# --- device data ---
+*.dmp
+*.etl
+*.evtx
+dmesg*.log
+logcat*.log
+*imei*
+*serial*
+*.efs
+*.persist
+
+# --- local work dirs ---
+sources/
+__wsl/
+__gki_deliver/
+logs/
+tmp/
+scratch/
+.venv/
 __pycache__/
 *.pyc
 
-# OS junk
-Thumbs.db
-desktop.ini
+# --- editors / OS ---
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,237 @@
+From 49b2f247c4262620e65480eb2ee826ad552da50b Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sun, 13 Dec 2026 03:04:33 +0800
+Subject: build: add Begonia GKI defconfig, build config and dist target
+
+- arch/arm64/configs/begonia_gki_defconfig: GKI-derived device config
+  (UFS host+PHY on, MT6785 clock/pinctrl/pwrap/regulator, no MMC boot
+  dependency).
+- build.config.begonia: kleaf build config for the begonia target.
+- BUILD.bazel: kernel_aarch64_begonia / kernel_aarch64_begonia_dist on
+  top of the official GKI kernel_build rules; the official targets are
+  not modified.
+---
+ BUILD.bazel                              | 77 +++++++++++++++++++++
+ arch/arm64/configs/begonia_gki_defconfig | 86 ++++++++++++++++++++++++
+ build.config.begonia                     | 21 ++++++
+ 3 files changed, 184 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_defconfig
+ create mode 100644 build.config.begonia
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 03c960a06..04165eda6 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4,12 +4,17 @@
+ load("@bazel_skylib//rules:write_file.bzl", "write_file")
+ load("//build/bazel_common_rules/dist:dist.bzl", "copy_to_dist_dir")
+ load("//build/kernel/kleaf:common_kernels.bzl", "define_common_kernels")
++load(
++    "//build/kernel/kleaf:constants.bzl",
++    "DEFAULT_GKI_OUTS",
++)
+ load(
+     "//build/kernel/kleaf:kernel.bzl",
+     "checkpatch",
+     "ddk_headers",
+     "kernel_abi",
+     "kernel_build",
++    "kernel_build_config",
+     "kernel_images",
+     "kernel_modules_install",
+     "kernel_unstripped_modules_archive",
+@@ -808,3 +813,75 @@ ddk_headers(
+     ],
+     visibility = ["//visibility:private"],
+ )
++
++# --- BEGIN begonia device kernel -------------------------------------------
++# Begonia (Xiaomi Redmi Note 8 Pro, MT6785 / Helio G90T) device kernel.
++#
++# Branch: port/begonia-5.15-bringup, based on the *untouched*
++# android14-5.15-2026-10_r1 baseline (afaaa030ccf44c4ee1b97f22b8e463db7257ee7c).
++#
++# Deliberately NOT a GKI target:
++#   * no kmi_symbol_list  => kernel_abi(define_abi_targets = False), so KMI
++#     enforcement is off and the device ABI may legitimately diverge;
++#   * no BUILD_GKI_ARTIFACTS / certification tools.
++# ARCH_MEDIATEK and every MediaTek option come from the audited delta in
++# arch/arm64/configs/begonia_gki_defconfig (applied as a defconfig_fragment).
++# --- END begonia device kernel ---------------------------------------------
++
++_BEGONIA_DTBS = [
++    "arch/arm64/boot/dts/mediatek/mt6785.dtb",
++    "arch/arm64/boot/dts/mediatek/mt6785-begonia.dtb",
++]
++
++_BEGONIA_MODULE_OUTS = [
++    # MT6785 使能、GKI 基线之外的模块（其余 58 个已在 modules.bzl 的 GKI 列表中）
++    "drivers/cpufreq/mediatek-cpufreq-hw.ko",
++]
++
++_BEGONIA_MAKE_GOALS = [
++    "Image",
++    "Image.lz4",
++    "Image.gz",
++    "modules",
++    "mediatek/mt6785.dtb",
++    "mediatek/mt6785-begonia.dtb",
++]
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_build_config",
++    defconfig_fragments = ["arch/arm64/configs/begonia_gki_defconfig"],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_dist",
++    data = [
++        ":kernel_aarch64_begonia",
++    ],
++    flat = True,
++)
++# --- END begonia device kernel ---------------------------------------------
+diff --git a/arch/arm64/configs/begonia_gki_defconfig b/arch/arm64/configs/begonia_gki_defconfig
+new file mode 100644
+index 000000000..5a5b15f7f
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_defconfig
+@@ -0,0 +1,86 @@
++# Begonia (Xiaomi Redmi Note 8 Pro, MT6785 / Helio G90T) GKI defconfig fragment.
++#
++# Applied by Kleaf *after* arch/arm64/configs/gki_defconfig via
++# kernel_build.defconfig_fragments, so every line here is a delta against the
++# official GKI configuration and can be audited one-by-one.
++#
++# Rule: only enable what the P2 bring-up dependency chain actually needs, and
++# record the Kconfig line that justifies each entry. Do not bulk-enable
++# MediaTek drivers.
++
++# --- SoC platform -----------------------------------------------------------
++# ARCH_MEDIATEK selects ARM_GIC, PINCTRL and MTK_TIMER
++# (arch/arm64/Kconfig.platforms:158-165).
++CONFIG_ARCH_MEDIATEK=y
++
++# --- Pin control / GPIO / EINT ---------------------------------------------
++# Driver: drivers/pinctrl/mediatek/Kconfig:109-119 (default ARM64 && ARCH_MEDIATEK)
++# It selects PINCTRL_MTK_PARIS, which in turn pulls PINCTRL_MTK_V2 + EINT_MTK;
++# those two provide the six symbols the MT6785 driver needs.
++CONFIG_PINCTRL_MT6785=y
++
++# --- Keep the delta auditable -----------------------------------------------
++# ARCH_MEDIATEK's `default y` rules would otherwise silently enable a pile of
++# sibling SoC drivers that MT6785 cannot use. Pin them off explicitly so the
++# diff against gki_defconfig stays intentional.
++# CONFIG_PINCTRL_MT6765 is not set
++# CONFIG_PINCTRL_MT6779 is not set
++# CONFIG_PINCTRL_MT6797 is not set
++# CONFIG_COMMON_CLK_MT6765 is not set
++# CONFIG_COMMON_CLK_MT6779 is not set
++
++# --- Early console ----------------------------------------------------------
++# drivers/tty/serial/8250/Kconfig:449-455, depends on SERIAL_8250 (GKI has =y).
++# Needed for earlycon on the MT6785 UART even before the full driver binds.
++CONFIG_SERIAL_8250_MT6577=y
++
++# --- Watchdog ---------------------------------------------------------------
++# drivers/watchdog/Kconfig:836-845, depends on ARCH_MEDIATEK.
++# MT6785 has a single toprgu block; without this the board cannot self-reset
++# on a panic, which makes bring-up debugging much harder.
++CONFIG_MEDIATEK_WATCHDOG=y
++
++# --- PMIC chain: wrapper -> MFD -> regulators -------------------------------
++# drivers/soc/mediatek/Kconfig:37  MTK_PMIC_WRAP (depends RESET_CONTROLLER)
++# drivers/mfd/Kconfig:931          MFD_MT6397   (select MFD_CORE, IRQ_DOMAIN)
++# drivers/regulator/Kconfig:780    REGULATOR_MT6359 (depends MFD_MT6397)
++CONFIG_MTK_PMIC_WRAP=y
++CONFIG_MFD_MT6397=y
++CONFIG_REGULATOR_MT6359=y
++
++# --- Storage ----------------------------------------------------------------
++# drivers/mmc/host/Kconfig:1013-1021, depends on HAS_DMA + COMMON_CLK.
++# GKI already has CONFIG_MMC=y and CONFIG_MMC_CRYPTO=y; this only adds the
++# MediaTek host controller (mtk-sd).
++CONFIG_MMC_MTK=y
++
++# P2.21: UFS 2.1 storage (host 0x11270000, 1 lane, HS-G3).
++# SCSI_UFS_MEDIATEK selects PHY_MTK_UFS and RESET_TI_SYSCON
++# (drivers/ufs/host/Kconfig:69-75), so they are not repeated here.
++# SCSI_UFSHCD and SCSI_UFSHCD_PLATFORM are already =y in
++# gki_defconfig:544/549; MMC_MTK stays for the (disabled) eMMC node.
++CONFIG_SCSI_UFS_MEDIATEK=y
++
++# --- P2.23: D 类配置污染清理（cfg-review 最小 diff，18 条） ----------------
++# 依据：docs/_parts/p2_config_review.md §1/§4（Kconfig 求解后 35 条 D 类全 n、
++# 10 个关键 KEEP 仍 y）。只关"父项"，其 clk 子项由 depends/default <parent>
++# 自动变 n，所以不逐条写子符号。
++# 已存在的 5 条（PINCTRL_MT6765/MT6779/MT6797、COMMON_CLK_MT6765/MT6779，:26-30）不重复。
++# CONFIG_COMMON_CLK_MT2712 is not set
++# CONFIG_COMMON_CLK_MT6797 is not set
++# CONFIG_COMMON_CLK_MT7622 is not set
++# CONFIG_COMMON_CLK_MT8167 is not set
++# CONFIG_COMMON_CLK_MT8173 is not set
++# CONFIG_COMMON_CLK_MT8183 is not set
++# CONFIG_COMMON_CLK_MT8192 is not set
++# CONFIG_COMMON_CLK_MT8516 is not set
++# CONFIG_PINCTRL_MT2712 is not set
++# CONFIG_PINCTRL_MT6397 is not set
++# CONFIG_PINCTRL_MT7622 is not set
++# CONFIG_PINCTRL_MT8167 is not set
++# CONFIG_PINCTRL_MT8173 is not set
++# CONFIG_PINCTRL_MT8183 is not set
++# CONFIG_PINCTRL_MT8192 is not set
++# CONFIG_PINCTRL_MT8195 is not set
++# CONFIG_PINCTRL_MT8365 is not set
++# CONFIG_PINCTRL_MT8516 is not set
+diff --git a/build.config.begonia b/build.config.begonia
+new file mode 100644
+index 000000000..9894bc14d
+--- /dev/null
++++ b/build.config.begonia
+@@ -0,0 +1,21 @@
++#!/bin/bash
++# Begonia (MT6785 / Helio G90T) device kernel build config.
++#
++# Derived from build.config.gki.aarch64 but WITHOUT:
++#   - ADDITIONAL_KMI_SYMBOL_LISTS (device kernel is not KMI-compliant by design)
++#   - BUILD_GKI_ARTIFACTS / BUILD_GKI_CERTIFICATION_TOOLS (not a Google GKI release)
++#   - BUILD_SYSTEM_DLKM (all vendor code is either builtin or in-tree modules)
++#
++# The official GKI baseline (branch android14-5.15-2026-10_r1) is untouched; this
++# file only exists on branch port/begonia-5.15-bringup.
++
++. ${ROOT_DIR}/${KERNEL_DIR}/build.config.common
++. ${ROOT_DIR}/${KERNEL_DIR}/build.config.aarch64
++. ${ROOT_DIR}/${KERNEL_DIR}/build.config.gki
++
++FILES="${FILES}
++arch/arm64/boot/Image.lz4
++arch/arm64/boot/Image.gz
++"
++
++# Device DTBs are emitted by make_goals in //common:kernel_aarch64_begonia.

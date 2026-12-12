@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Xiaomi begonia - Redmi Note 8 Pro (MT6785 / Helio G90T)
+ *
+ * Board level tree.  The 4.14 vendor kernel loaded the board as a DTBO
+ * overlay on top of mt6785.dts (begonia.dts -> begonia-mt6785.dtsi ->
+ * xiaomi-mt6785-common.dtsi, all under sources/ref/xiaomi-begonia-dev_aosp-13/
+ * arch/arm64/boot/dts/mediatek/).  GKI 5.15 has no dtbo partition plumbing in
+ * this bring-up, so the merged result is expressed here as one DTS.
+ *
+ * State of this file (P2.15):
+ *  - console: uart0 enabled, 921600n8 (the vendor/LK settings).
+ *  - PMIC: mt6359.dtsi is included and enables &pwrap with the MT6359 child
+ *    (mtk-pmic-wrap.c:1930-1946 only knows the "mediatek,mt6359" child).
+ *  - eMMC: mmc0 has its clocks and both pinctrl states, and the rail it
+ *    would use is wired, but the node stays disabled.  Enabling needs
+ *    runtime validation (PMIC probe + real-hardware tuning), see
+ *    docs/_parts/proposal_mmc.txt §4 and docs/_parts/p2_dts2.md.
+ *  - Still NOT carried over: display, touch, camera, charger, NFC, USB,
+ *    modems and every other regulator/PMIC consumer - they depend on
+ *    drivers that are not ported.
+ */
+
+/dts-v1/;
+
+#include "mt6785.dtsi"
+#include "mt6359.dtsi"
+
+/ {
+	model = "Xiaomi begonia (Redmi Note 8 Pro)";
+	/* 4.14 declared no vendor compatible at all (begonia.dts only set
+	 * model = "BEGONIA"); the first string is ours and matches no
+	 * driver.  The SoC string comes from mt6785.dtsi.
+	 */
+	compatible = "xiaomi,begonia", "mediatek,mt6785";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		/*
+		 * Verbatim copy of mt6785.dts:38-42 (193 B) and confirmed by
+		 * docs/P0_BOOT_PACKAGING_PLAN.md:85 ("... loop.max_part=7").
+		 * LK merges/rewrites /chosen/bootargs at boot
+		 * (docs/BOOT_CHAIN_ANALYSIS.md:503), so this is only the
+		 * pre-bootloader default - keep it byte identical to 4.14.
+		 */
+		bootargs = "console=tty0 console=ttyS0,921600n1 root=/dev/ram vmalloc=400M swiotlb=noforce cgroup.memory=nosocket,nokmem firmware_class.path=/vendor/firmware page_owner=on quiet nodebugmon loop.max_part=7";
+		stdout-path = "serial0:921600n8";
+	};
+};
+
+/*
+ * The bring-up console.  The pinmux for the UART pads is done by LK and is
+ * not re-programmed here (the 4.14 tree had no uart pin state either).
+ * 4.14 mg_uart_clk: uart0 bus gate is INFRACFG_AO_UART0_CG, 26 MHz baud
+ * source - see mt6785.dtsi uart0 and docs/_parts/proposal_clk.txt §A/§B.
+ */
+&uart0 {
+	status = "okay";
+};
+
+/*
+ * eMMC.  The rail is the MT6359 ldo_vemc (4.14 4.14 mt6359.dtsi rail data,
+ * label preserved by mt6359.dtsi); vmmc-supply is only valid once the PMIC
+ * regulator device exists, which is why it is declared here rather than in
+ * the SoC file.  Node stays disabled on purpose (see file header).
+ */
+&mmc0 {
+	vmmc-supply = <&mt_pmic_vemc_ldo_reg>;
+};
+
+/*
+ * P2.21: UFS 2.1.  The host/PHY nodes sit disabled in mt6785.dtsi and the
+ * rail is MT6359 ldo_vemc, same as eMMC (mt6359.dtsi:223); that label only
+ * exists in board trees which include mt6359.dtsi, hence the override here.
+ * The M-PHY still has to be brought up by the bootloader - see
+ * docs/_parts/p2_ufs_port.md for the bring-up checklist.
+ */
+&ufsphy {
+	status = "okay";
+};
+
+&ufshci {
+	vcc-supply = <&mt_pmic_vemc_ldo_reg>;
+	status = "okay";
+};

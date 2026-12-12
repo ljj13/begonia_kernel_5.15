@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * MT6785 reference board.
+ *
+ * This DTB mirrors the "generic" half of the vendor mt6785.dts (the file that
+ * serves as the base DTB for every MT6785 device) so that the SoC description
+ * can be boot-tested on its own, without any of the begonia-specific
+ * hardware.  It is also what //common:kernel_aarch64_begonia lists as
+ * mediatek/mt6785.dtb.
+ */
+
+/dts-v1/;
+
+#include "mt6785.dtsi"
+
+/ {
+	model = "MediaTek MT6785 reference board";
+	compatible = "mediatek,mt6785";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		/* mt6785.dts:38-42, same string as the begonia DTS */
+		bootargs = "console=tty0 console=ttyS0,921600n1 root=/dev/ram vmalloc=400M swiotlb=noforce cgroup.memory=nosocket,nokmem firmware_class.path=/vendor/firmware page_owner=on quiet nodebugmon loop.max_part=7";
+		stdout-path = "serial0:921600n8";
+	};
+};
+
+&uart0 {
+	status = "okay";
+};

@@ -1,0 +1,394 @@
+# PROGRESS — begonia GKI 5.15 (P0–P1)
+
+最后更新：2026-11-13 02:10（WSL 本地时间）
+维护规则：本文件实时反映"真实状态"，不写推测；所有结论都能顺着路径/命令复查。
+
+---
+
+## 0. 当前阶段一句话
+
+**P0 全部交付（PASS）**；**P1 已达成（PASS）**——本机用官方 Kleaf 入口、**官方默认 full-LTO 配置**（`CONFIG_LTO_CLANG_FULL=y` + CFI + SCS + MODULE_SIG 全保留）成功编译出 **Linux 5.15.216 ARM64 GKI**，退出码 0、耗时 1,426 s、峰值 23.44 GiB；产物验证 **PASS=21 / FAIL=0**，KMI 契约 **missing=0 / extra=236**；**逐位可复现已实证达成**（固定测试签名证书 + 两次 `bazel clean` 独立构建 ⇒ `IDENTICAL_ALL_ARTIFACTS`）。P2 离线预研已启动：**首个真实 MT6785 驱动 `pinctrl-mt6785` 已在 5.15 真树编译通过（0 error / 0 warning）**，链接边界定位到配置级阻断（`ARCH_MEDIATEK` 未开）。
+
+---
+
+## 0-b. 第三轮（2026-11-13 01:07 起）：WSL 内存调整 + full-LTO + 可复现性 + KMI 边界 + P2 首个驱动
+
+### 0-b.1 本轮总目标（用户 2026-11-13 01:06 指令）
+用户有条件批准将 WSL2 内存调至 24 GB / Swap 8 GB，要求补齐 **官方 full-LTO 构建**，并平行推进三件事：
+逐位可复现（固定模块签名证书，不得关 MODULE_SIG/CFI/SCS）、GKI KMI 边界深度复核、P2 离线预研（首个真实 MT6785 驱动 5.15 适配与编译）。
+安全边界不变：不刷机、不改手机分区、不动现役 Suzaku 内核；**full-LTO 本地成功 ≠ Google GKI 认证**。
+
+### 0-b.2 A 类：WSL 资源调整（✅ 完成）
+- 宿主 31.6 GB 总内存（当时仅 3.3 GB 空闲）；C: 13.0 GB、D: 59.5 GB、G: 590.7 GB 可用。
+- 原 `.wslconfig` 仅含 `networkingMode=mirrored` + `autoProxy=true`；已备份到 `C:\Users\commender\.wslconfig.bak.20261113_010700`。
+- 新配置保留上述两项，新增 `memory=24GB`、`swap=8GB`、`swapFile=G:\WSL\swap.vhdx`（C: 仅 13 GB，放不下安全的 8 GB swap；G: 590 GB）。
+- `wsl --shutdown` 后重启验证：`MemTotal = 24,605,876 kB`（23 Gi）、`SwapTotal = 8.0 Gi`（`/dev/sdc`）、`/sys/fs/cgroup/memory.max = max`（无 cgroup 限制），宿主空闲 8.6 GB。未删除任何 WSL 工程数据。
+
+### 0-b.3 B 类：官方 full-LTO 构建（✅ 成功）
+- 命令：`JOBS=8 DIST_DIR=$PWD/artifacts/dist_full LOCAL=1 bash scripts/build_gki.sh`（`MemTotal 23 GB ≥ 20 GB` ⇒ 护栏不追加 `--lto=thin`，走官方 full-LTO）。
+- 结果：**BUILD_OK，退出码 0，1,426 s（23 分 46 秒）**，`artifacts/dist_full` 94 个条目。
+- 峰值：`peak_mem_kb = 24,581,856`（**23.44 GiB**，靠 8 GiB swap 兜住，swap 峰值 1,797 MB）、`peak_proc=152`、`peak_clang=55`、`ld.lld` 单进程 RSS 峰值 16.6 GB。
+- 日志：`logs/build_20261113_010911.log`、`logs/build_20261113_010911_peak.txt`。
+- 产物：`Image` 43,493,888 B `f9f8e417…fb0a`；`Image.gz` 17,288,026 B `eccb5f46…45f4`；`Image.lz4` 20,773,915 B `b57769ca…e296`；`vmlinux` 438,749,840 B；`System.map` 6,704,454 B `eb8548fb…806d`；58 个 `.ko`；清单 `configs/artifacts_sha256_20261113_013415.txt`（94 条）。
+- 验证：`verify_artifacts.sh artifacts/dist_full` → **PASS=21 / FAIL=0 / VERIFY_OK**；`verify_kmi.sh` → `result=PASS missing=0 extra=236`。
+- 报告：`docs/P1_FULL_LTO_FINAL.md`（167 行）。
+
+### 0-b.4 C 类：逐位可复现（✅ 达成）
+- `maybe-dirty` 溯源：`build/kernel/kleaf/impl/stamp.bzl:62` 写死 `echo '-maybe-dirty'`（默认 `--config=nogit`），**不是源码脏**（`common` porcelain=0、`git describe --dirty` 无 `-dirty`）；解法 `--config=stamp`。
+- 机理：`common/certs/Makefile:65` 仅当 `CONFIG_MODULE_SIG_KEY == "certs/signing_key.pem"` 时才定义"现场生成 pem"规则；`signing_key.x509` 只是从 pem 抽取证书 ⇒ 提供**已含证书的合一 pem** 即可让两次构建逐位一致。
+- 实现（additive，不改任何上游文件）：`sources/gki/repro/BUILD.bazel` 定义 `kernel_build(name="kernel_aarch64_repro", module_signing_key="certs/signing_key.pem", rewrite_absolute_paths_in_config=True, implicit_outs=[…去掉 certs/signing_key.pem…], …)`；测试证书 `sources/gki/repro/certs/{key.pem,cert.pem,signing_key.pem}`（RSA-4096，`CN=Begonia GKI repro test key (NOT FOR DEVICE TRUST)`，指纹 `28:3F:CB:15:…:A3:18:14`，**不入 Git、不用于设备信任链**）。
+- 结果：`scripts/build_repro.sh t1 --clean` + `t2 --clean`（两次都 `tools/bazel clean`）⇒ **`IDENTICAL_ALL_ARTIFACTS`**，rc1=rc2=0；9 个产物 + `.config` 全部逐位一致（`vmlinux` `c6cb1dc3…b8ec`、`Image` `867b66a6…0ea7`、`Image.gz` `40dad3e3…69b9`、`Image.lz4` `4b1c655b…f5a2`、`System.map` `0cc0bbc5…4c25`、`Module.symvers` `a1aa7920…d74b`、`vmlinux.symvers` `c25eb51d…4a21`、`modules.builtin` `0227b492…da71`、`signing_key.x509` `283fcb15…1814`、`.config` `cd50d82e…06da`）。
+- 加固项全部保留：`MODULE_SIG=y`、`CFI_CLANG=y`、`SHADOW_CALL_STACK=y`、`MODVERSIONS=y`、`TRIM_UNUSED_KSYMS=y`。
+- 报告：`docs/P1_REPRODUCIBILITY_FINAL.md`（194 行）。
+
+### 0-b.5 D 类：KMI 边界复核（✅ 完成并合入）
+- `docs/_parts/kmi_boundary.md`（156 行）→ 已合并进 `docs/GKI_KMI_FEASIBILITY.md` **§11**（文档 46,985 → 58,611 B / 835 行）。
+- 核心：`extra=236` = 228 条 GKI 模块导出 + 8 条 vmlinux 导出；227/236 在 protected exports 列表内；`TRIM_UNUSED_KSYMS=y` + `abi_symbollist.raw` 只保 7,032 条，其余靠"被树内其它模块引用"存活，未签名 vendor 模块运行时拿不到（`kernel/module.c:1451-1456` → `-EACCES`）；构建只做 strict_mode + violations 两项检查（两个 0 B 标记=通过），**未跑 `_abi` target**；MTK 私有符号抽样 20 个 `.stg` 命中 **0/20**；45 子系统分类：VM 13 + VM* 11 = 24 可外置、**IN 19 必须内建**。
+
+### 0-b.6 E 类：P2 离线预研（✅ 首个驱动编译通过）
+- 选型：`pinctrl-mt6785`（`docs/_parts/p2_candidates.md`，120 行）。
+- 移植：`sources/p2_port/pinctrl/pinctrl-mt6785.c`（848 行，7 处改动、净 +31 行），两个数据头逐字未改。
+- 编译：`clang -c --target=aarch64-linux-gnu` + GKI 真构建树生成头 ⇒ **0 error / 0 warning**，`pinctrl-mt6785.o` 97,144 B（aarch64 relocatable）。
+- 链接边界：6 个 MTK pinctrl helper 符号不在 GKI `Module.symvers`，根因 `# CONFIG_ARCH_MEDIATEK is not set`（配置级，非代码级）；两条出路已写入文档。
+- 启动基线：`docs/_parts/p2_boot_baseline.md`（161 行）——5.15 有完整 mt6779 基线但全树 mt6785 出现 0 次；IRQ 零改动；PMIC 需驱动补丁（`mt6359_devs[0]` 缺 `of_compatible`）；eMMC 只认 `mediatek,mt6779-mmc`；三条硬约束。
+- 报告：`docs/P2_FIRST_DRIVER_PORT.md`（148 行）。
+
+### 0-b.7 F 类：交付文档
+- `docs/P1_FULL_LTO_FINAL.md`（167 行）✅
+- `docs/P1_REPRODUCIBILITY_FINAL.md`（194 行）✅
+- `docs/P2_FIRST_DRIVER_PORT.md`（148 行）✅
+- `docs/PROGRESS.md`（本文件）✅
+
+---
+
+## 1. 关键身份（三处交叉核实）
+
+| 项 | 值 |
+|---|---|
+| GKI tag | `refs/tags/android14-5.15-2026-10_r1`（annotated） |
+| tag 对象 | `d27d302768fb6f8fc21251f4d2b44119406effe8` |
+| **peeled commit（= sources/gki/common HEAD）** | **`afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`** |
+| 内核版本 | 5.15.216（`NAME = Trick or Treat`） |
+| manifest | `kernel/manifest` @ `common-android14-5.15-2026-10` = `79b9a3d0ac08dc64deeb3e973aadb7a4862623ef` |
+| Kleaf | `build/kernel` @ `ccc31488bfbfe383b42a5538de70cebfddad693e` |
+| Clang / LLD | 17.0.2 (`clang-r487747c`) / 17.0.2 |
+| JDK | `prebuilts/jdk/jdk11` = 11.0.15 (Android_PDK) |
+
+详见 `docs/P1_SOURCE_IDENTITY.md`。
+
+---
+
+## 2. 已完成（带证据路径与状态）
+
+| 项 | 证据/路径 | 状态 |
+|---|---|---|
+| P0.1 参考源码审计 | `docs/P0_SOURCE_AUDIT.md` Part A + `docs/_parts/refsrc.md`（366 行） | PASS |
+| P0.2 现役树深度审计 | Part B + `docs/_parts/suzaku.md`（490 行） | PASS |
+| P0.3 驱动矩阵 **v2.1** | `docs/MT6785_DRIVER_PORTING_MATRIX.md`（271 行，45 行 × 11 列，5.15 列全部 [V]） | PASS |
+| P0.4 GKI/KMI 可行性 | `docs/GKI_KMI_FEASIBILITY.md`（835 行，含 §11 KMI 边界复核；KMI = **7,032** 唯一符号） | PASS |
+| P0.5 启动链分析 | `docs/BOOT_CHAIN_ANALYSIS.md`（563 行，boot header v2 实测 + LK 能力反汇编） | PASS |
+| P0.6 打包流水线 | `docs/P0_BOOT_PACKAGING_PLAN.md`（447 行，mkbootimg v2 空跑复刻 19/19 字段） | PASS |
+| P0 风险册 | `docs/P0_RISK_REGISTER.md`（R1–R28） | DONE |
+| P0 汇总文档 | `docs/P0_SOURCE_AUDIT.md`（A/B/C/D 四段，1,269 行） | PASS |
+| E1 配置差异 | `docs/E1_GKI_CONFIG_DIFF.md`（233 行；可原样表达 76.30%） | PASS |
+| E2 外部模块预研 | `docs/E2_VENDOR_MODULE_PREP.md`（597 行）+ `tools/example_module/`；**实测 `gki_probe.ko` 编译成功**（rc=0 / 18 s / 248,304 B / `undef_not_in_kmi=0`） | **PASS（构建接口）** |
+| E3 bring-up 计划 | `docs/P2_BRINGUP_PLAN.md` + `docs/_parts/p2_bringup_boot_stage.md` | PASS |
+| 4.19→5.15 迁移面 | `docs/_parts/porting_gap_419_515.md`（899 API 点 / 70 目录 / 68 DTS 节点 / 650–1,150 人日） | PASS |
+| 独立对抗性复核（task-12） | `docs/_parts/p1_review.md`（23,020 B，Q1–Q6 + 方案评估 + §8 修正清单） | 已执行 |
+| 复核缺陷修补 | P0 三条硬错误 + GiB 换算统一 + 4 处过度声称收紧 + 3 项脚本护栏 + `artifacts/certs/` 归档 | **完成** |
+| **P1.1 源码获取** | `sources/gki`（repo）+ `sources/gki/common`（浅克隆 1.5 GB） | PASS |
+| **P1.2 真实构建（官方 full-LTO）** | `artifacts/dist_full/`（94 项），`logs/build_20261113_010911.log` = **BUILD_OK / 1,426 s / 峰值 23.44 GiB** | **PASS** |
+| P1.2 构建（thin-LTO 备档） | `artifacts/dist_thin/`（94 项 / 917 MB），`logs/build_20261112_004947.log` | PASS（备档） |
+| P1.3 故障处理 | `docs/P1_BUILD_TROUBLESHOOTING.md`（F1–F14） | DONE（持续更新） |
+| **P1.4 产物验证** | `docs/P1_ARTIFACT_VERIFICATION.md`（**PASS=21 / FAIL=0**；SHA 清单 94 条含两个 symvers） | **PASS** |
+| P1.4 KMI 契约 | **7,032** 全覆盖 / `missing=0` / `extra=236`；`logs/gki/kmi_verify_20261113_013417.log` | PASS |
+| P1.6 自动化脚本 | `scripts/{check_env,sync_sources,clone_common_v4,build_gki,verify_artifacts,verify_kmi,resume,e2_build_example,kill_orphans,build_repro}.sh`（10 个） | **PASS** |
+| 增量构建 | `artifacts/dist_thin_inc/`，65 s，哈希与首建**全同**（含 58 个 .ko） | PASS |
+| 干净重建（官方目标） | `tools/bazel clean` → `artifacts/dist_thin_clean2/`；525 s / 8.65 GiB；19 同 / 75 异（证书根因） | PASS（已执行） |
+| **逐位可复现（repro 目标）** | `logs/repro_pair_20261113_013435.log` = **`IDENTICAL_ALL_ARTIFACTS`**；`docs/P1_REPRODUCIBILITY_FINAL.md` | **PASS** |
+| **KMI 边界复核（D）** | `docs/GKI_KMI_FEASIBILITY.md` §11（236 = 228 模块 + 8 vmlinux；227 protected；MTK 私有 0/20） | **PASS** |
+| **P2 首个驱动（E）** | `sources/p2_port/`（848 行驱动 + 2 个未改数据头 + 2 个 patch + `.o` 97,144 B）；`docs/P2_FIRST_DRIVER_PORT.md` | **PORT_COMPILED** |
+| P2 启动基线 | `docs/_parts/p2_boot_baseline.md`（161 行）+ `logs/bootchain/baseline/`（39 项） | PASS |
+
+---
+
+## 3. 构建事实（P1.2）
+
+| # | 配置 | 结果 | 耗时 | 峰值 RSS |
+|---|---|---|---|---:|
+| A1 | 默认（full LTO），15 GiB | FAILED（Error 137） | ~1,100 s | 14.59 GB |
+| A2 | `JOBS=8`（full LTO），15 GiB | FAILED（Error 137） | 1,155 s | 15,200,524 KB |
+| A3 | `JOBS=8 AFFINITY=0-7`（full LTO），15 GiB | FAILED（Error 137） | 779 s | 15,282,744 KB |
+| A4 | `--lto=thin` `JOBS=16 LOCAL=1`，15 GiB | BUILD_OK | 459 s | 8,131,264 KB |
+| A5 | 误漏 `--lto=thin` | 人工终止（防 OOM） | — | 7.3 GB 时 kill |
+| A6 | A4 同配置 → `dist_thin_inc` | BUILD_OK（增量） | 65 s | 1,641,324 KB |
+| A7 | `bazel clean` 后同配置 → `dist_thin_clean2` | BUILD_OK（真独立） | 525 s | 9,072,004 KB |
+| **A8** | **官方 full-LTO，24 GiB + 8 GiB swap** | **BUILD_OK** | **1,426 s** | **24,581,856 KB（23.44 GiB）** |
+| A9/A10 | repro 目标（固定证书，thin），两次 clean | **BUILD_OK ×2，产物逐位一致** | ~9 min ×2 | — |
+
+**A8 产物**（`artifacts/dist_full/`）：`Image` 43,493,888 B `f9f8e417…fb0a`；`Image.gz` 17,288,026 B `eccb5f46…45f4`；`Image.lz4` 20,773,915 B `b57769ca…e296`；`vmlinux` 438,749,840 B；`System.map` 6,704,454 B `eb8548fb…806d`；58 个 `.ko`；完整 94 条见 `configs/artifacts_sha256_20261113_013415.txt`。
+
+**full vs thin 体积**：`vmlinux` 528,758,088 → 438,749,840（−17.0%）；`Image` 38,246,912 → 43,493,888（+13.7%）；`System.map` 8,932,838 → 6,704,454（−24.9%）。
+
+---
+
+## 4. 当前阻碍（真阻断，不是"没时间"）
+
+| ID | 阻碍 | 影响 | 状态 |
+|---|---|---|---|
+| R23 | 官方 full-LTO 需 >20 GB 内存 | 曾导致三次 OOM | **已解除**：WSL 提到 24 GiB + 8 GiB swap 后 A8 成功（峰值 23.44 GiB） |
+| R29 | `ARCH_MEDIATEK` 未开 ⇒ MTK 驱动符号不可见 | P2 驱动无法链接进 stock GKI | 已定性（配置级）；出路 A 打开 `CONFIG_PINCTRL_MTK_PARIS=y`（代价：非纯 GKI） |
+| R30 | 官方目标默认每次生成新签名证书 ⇒ 不可逐位复现 | 官方 `//common:kernel_aarch64` 的 L3 不可达 | 已定性；repro 目标已实证可达 L3 |
+| — | 真机信息（实装触摸 IC / UFS vs eMMC 实况 / LK 全文） | 不影响 P0–P1 验收 | adb 只读、镜像解析已尽力 |
+
+---
+
+## 5. 下一执行动作（按顺序）
+
+1. ~~A 类 WSL 内存调整~~ → **完成**（24 GiB + 8 GiB swap，`MemTotal 24,605,876 kB`）。
+2. ~~B 类官方 full-LTO 构建~~ → **完成**（BUILD_OK / 1,426 s / 峰值 23.44 GiB / PASS=21）。
+3. ~~C 类逐位可复现~~ → **完成**（`IDENTICAL_ALL_ARTIFACTS`，两次 clean 构建）。
+4. ~~D 类 KMI 边界复核~~ → **完成**（合入 `GKI_KMI_FEASIBILITY.md` §11）。
+5. ~~E 类 P2 首个驱动~~ → **完成**（`pinctrl-mt6785` 编译通过，链接边界已定性）。
+6. ~~F 类交付文档~~ → **完成**（三份 FINAL 文档 + 本文件）。
+7. **下一步（P2 正式阶段，需用户确认）**：按 `docs/P2_BRINGUP_PLAN.md` 的 S1→S4 顺序推进；第一优先是解开 `ARCH_MEDIATEK` 与 pio/PMIC 的循环依赖（`p2_boot_baseline.md` §5）。
+
+---
+
+## 6. 最后成功命令与产物位置
+
+```bash
+# 最后成功命令（A8 官方 full-LTO 构建）
+cd /home/Fog/projects/begonia-gki-5.15
+JOBS=8 DIST_DIR=$PWD/artifacts/dist_full LOCAL=1 bash scripts/build_gki.sh
+# → BUILD_OK，1,426 秒，峰值 23.44 GiB
+
+# 逐位可复现（两次独立 clean 构建）
+bash scripts/build_repro.sh t1 --clean
+bash scripts/build_repro.sh t2 --clean
+# → IDENTICAL_ALL_ARTIFACTS
+```
+
+| 类别 | 路径 |
+|---|---|
+| **官方 full-LTO 产物** | `artifacts/dist_full/`（`Image`/`Image.gz`/`Image.lz4`/`vmlinux`/`System.map`/`kernel_aarch64_Module.symvers`/58×`.ko`，94 项） |
+| 生成配置（full） | `artifacts/dist_full.config`（191,290 B，`LTO_CLANG_FULL=y` + CFI + SCS + MODULE_SIG） |
+| thin-LTO 备档产物 | `artifacts/dist_thin/`、`dist_thin_inc/`、`dist_thin_clean2/` |
+| 哈希清单 | `configs/artifacts_sha256_20261113_013415.txt`（dist_full，94/94）、`…_005921.txt`（dist_thin）、`…_005923.txt`（clean2） |
+| 构建日志 | `logs/build_20261113_010911.log`（full-LTO 成功）/ `_001115`、`_003453`（OOM）/ `_160721`（增量）/ `_161300`（干净重建） |
+| 可复现证据 | `logs/repro_t1_20261113_013437.{log,txt}`、`logs/repro_t2_20261113_014902.{log,txt}`、`logs/repro_pair_20261113_013435.log` |
+| 校验日志 | `logs/gki/kmi_verify_20261113_013417.log`、`logs/verify_20261113_013357.log`、`logs/verify_20261113_013415.log` |
+| 安全复算资产 | `artifacts/certs/`（6 份 `signing_key.x509` + README，含 SHA-256 与 notBefore） |
+| P2 驱动产物 | `sources/p2_port/build/pinctrl-mt6785.o`（97,144 B） |
+| **最后检查时间** | **2026-11-13 02:10 +0800**（dist_full 与 dist_thin 均 PASS=21 / FAIL=0；repro 两次一致） |
+
+---
+
+## 7. 验收状态（严格口径）
+
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| P0 | **PASS** | 5 份文档 + 扩展齐备，每条关键结论有源码/文档证据；矩阵 45 行（≥25 要求）5.15 列全部真树验证 |
+| P1.1 源码 | **PASS** | tag/commit/manifest/Kleaf/clang 全部记录且可重取 |
+| P1.2 构建 | **PASS** | 官方默认 full-LTO 成功：退出码 0、1,426 s、峰值 23.44 GiB、94 项产物 |
+| P1.4 产物验证 | **PASS** | 架构/版本/符号/SHA-256/非预编译 逐项通过（PASS=21 / FAIL=0） |
+| P1.5 可复现 | **PASS** | L1 配置确定 ✅、L2 增量确定 ✅、**L3 逐位可复现 ✅（repro 目标，两次 clean 构建 `IDENTICAL_ALL_ARTIFACTS`）**；官方目标默认不可逐位复现（每次新证书）已定性并给出 additive 解法 |
+| P1.6 脚本 | **PASS** | 10 个脚本可重复执行、日志持久化、异常退出处理；`resume.sh` 依据真实产物状态；`build_gki.sh` 内存/LTO 护栏 + INT/TERM trap；`check_env.sh` 返回真实 FAIL 数；`verify_artifacts.sh` §7 六项防伪 |
+| **P1 总判定** | **PASS（带 3 条如实声明的偏离）** | 偏离：① `kernel_release` 含 `-maybe-dirty`（Kleaf `--config=nogit` 默认行为，非源码脏）；② 未运行 `_abi` target（只做 strict_mode + violations 两项构建期检查）；③ 未做真机加载验证（本阶段禁止刷机）。**本地 full-LTO 成功 ≠ Google GKI 认证** |
+| 复核修补（task-12） | **完成** | 3 条 P0 硬错误、GiB 换算、4 处过度声称、3 项脚本护栏、证书归档 |
+
+---
+
+## 8. 安全边界遵守情况
+
+- 未执行任何 `fastboot flash/boot`；未改 boot/dtbo/vbmeta/super 等分区；未动手机内 KernelSU/SELinux/系统文件。
+- 未 `git push`（管理仓库仅在本地提交）。
+- `.wslconfig` 变更**已获用户明确授权**（m01825），原文件已备份；未删除任何 WSL 工程数据。
+- 所有镜像解析均在 `logs/bootchain/` 只读进行，未生成可刷机包。
+- 测试签名密钥仅用于本地可复现实验，不入 Git、不用于设备信任链。
+
+---
+
+## 9. P2 状态（离线 bring-up 预研，截至 2026-12-12 05:2x）
+
+**总判定：P2 集成构建 PASS（带偏离声明）；P2 功能验证全部未做（未上机）。** 详细报告见 `docs/P2_REPORT.md`，分项见 `docs/_parts/p2_*.md`（11 份，1,574 行）。
+
+| 阶段 | 状态 | 关键证据 |
+|---|---|---|
+| P2.0 基线/计划 | **PASS（带欠项）** | `docs/P2_BRINGUP_PLAN.md`；欠官方 ABI target 实跑与 device 目标的逐位可复现 |
+| P2.1 启动阶段拆解 | **PASS** | `docs/_parts/p2_boot_baseline.md`、`p2_bringup_boot_stage.md` |
+| P2.2 首个驱动 + 候选 | **PASS** | `p2_candidates.md`、`p2_first_driver.md`；pinctrl 实装 848 行 + 表 13/211/1005 |
+| P2.3 clk | **PASS（编译+入镜像，未上机）** | `clk-mt6785.c` 3,488 行；48/48 活表 mux；`clk_mt6785_init` initcall 在 `vmlinux`；14 条 compatible 别名修掉「provider 全注册失败」 |
+| P2.4 DT | **PASS（编译+校验，未上机）** | 3 个 DTS 文件 + Makefile 1 行；dtc 0 error/0 warning；`dtb→dts→dtb` 字节一致；dist 中两个 dtb 7,383/7,403 B |
+| P2.5 eMMC | **PARTIAL** | `mtk-sd.c` +16 行；`mt_msdc_driver_init` 在 `vmlinux`；**mmc0 缺 pinctrl 组 ⇒ probe 必失败**，节点仍 disabled |
+| P2.6 PMIC/pwrap/regulator | **PARTIAL** | `+45 +5/−1` 行；`pwrap_mt6785` of_table 与 41 个 `mt6359` 符号在 `vmlinux`；**DT 侧未接线**，节点仍 disabled |
+| P2.7 模块化边界 | **PASS** | `p2_module_boundary.md` 148 行；可零改动外置 0 项；KMI 缺口 5 符号 |
+| P2.8 集成构建 | **PASS** | `BUILD_OK`（`logs/device_build_20261212_050124.log`）；dist 76 文件；`Image` 40,421,888 B ARM64 |
+| P2.9 离线镜像 | **PASS** | round-trip `ROUNDTRIP_IDENTICAL`（19/19 字段、重建字节一致）；`--pack` 产出 `boot_EXPERIMENTAL_OFFLINE_ONLY.img` 17,475,584 B sha256 `9cf7c595…`，`PACK_GEOMETRY_MATCH=6/6`，目录内 `README_OFFLINE.md` 明示不得刷机 |
+| P2.10 离线测试套件 | **PASS** | `scripts/offline_verify.sh` 13 项，第二轮实测 **`OFFLINE_VERIFY PASS=13 FAIL=0 SKIP=0`**（`logs/offline/offline_verify_20261212_051831.log`）；第 13 项 `link_symbols` 实测 required 12/12、of_table 14、`undefined_mt6785=0` |
+
+### 9.1 本轮实装规模
+
+- GKI 既有文件改动：**9 个，+165/−1 行**（`BUILD.bazel` +77、`mtk-pmic-wrap.c` +45、`mtk-sd.c` +16、pinctrl Kconfig/Makefile +13、clk Kconfig/Makefile +9、`mt6397-core.c` +5/−1、dt Makefile +1）。
+- 新增文件：**10 个，8,826 行**（其中纯驱动/绑定的代码类 8,750 行 + defconfig 55 + build.config 21）（clk 3,488 / pinctrl 848 + 2,082 + 1,230 / dt-bindings 499 / DTS 517+33+53 / defconfig 55 / build.config 21）。
+- 产物：`artifacts/dist_begonia/` **76 文件**，`Image` 40,421,888 B、`Image.gz` 15,644,606 B、`Image.lz4` 18,757,532 B、`vmlinux` 539,792,136 B、`.ko` **59 个**、两个 dtb。
+- 构建：thin LTO、`--jobs=4`、完整编译 261.9 s、峰值 8.68 GiB、bazel out 16 G。
+
+### 9.2 未达成（不得对外宣称）
+
+1. **未上机、未刷机**：S1–S5 全部判据（`ttyS0` / `MT_SYSIRQ` / `sdc34=ANDROID!`）一条未验。
+2. mmc0 / pwrap / PMIC / regulator 节点仍 `disabled`，uart0 bus clock 仍是 `clk26m` shim；`cpu-idle-states` 故意不接线。
+3. 未运行官方 ABI target ⇒ **不能声称**通过 GKI 认证或 KMI 完全兼容。
+4. 构建为 thin LTO，device 目标未做逐位可复现。
+5. 45 条 GKI 配置污染未清理（`config_diff` 实测 dist `.config` 5,768 条 vs 源码 `gki_defconfig` 743 条：added 5,025 / removed 0 / changed 1 / same 742）；`kmi_symbols` extra 7,916 是否收口待 ABI 评审。
+6. PMIC 变体（MT6359 vs MT6359P）、`PATCH_BIT1` bit16、4 个 reserved-memory alloc 窗口——均为上板验证项。
+
+### 9.3 环境故障（阻断性）
+
+构建期间 WSL2 VM 被宿主 **Machine Check Exception** 打死 4 次（04:02:50 / 04:21:13 / 04:28:46 / 04:38:44），签名一致：`Machine Check Exception: 4 Bank 0: b200000080060001`、`Processor context corrupt`、`Fatal machine check`（核号 5/8/19 漂移）。MCi_STATUS 解码 VAL/UC/PCC 全为 1 ⇒ 不可纠正硬件错误。发作条件是构建高负载；2026-11 上旬同机多次长时间构建未复现 ⇒ 判为**宿主硬件近期劣化**。缓解：`JOBS` 8→4 + `build_loop.ps1` 自动重试（可累积进度）。
+**建议：P3 上机前先做宿主稳定性排查（内存/电源/散热/BIOS），否则串口日志抓取会被反复中断。**
+
+### 9.4 安全边界（延续 §8）
+
+- 本阶段仍未执行任何 `fastboot flash/boot`；未生成刷机脚本与 fastboot 命令。
+- `scripts/pack_boot_offline.py --pack` 产物只写 `logs/offline/boot/`，目录内 `README_OFFLINE.md` 明确「OFFLINE_ONLY / UNTESTED / 不得刷入设备」。
+- 原始 `__boot_stock.img` / `__dtbo_stock.img` 只读参与 round-trip，未修改。
+- 未 `git push`；内核树改动全部留在本地分支 `port/begonia-5.15-bringup`。
+
+---
+
+## 10. P2.11–P2.18 收尾轮（2026-12-12 14:1x–20:2x）
+
+**总判定：A 线（宿主诊断）结论确定、B 线（技术项）七项全部有交付；集成重建"部分达标"（Thin-LTO 整树 2 次 `BUILD_OK`）；P3 准入机械判定 `NO_GO_EARLIEST_BOOT`（PASS=10 / FAIL=2 / UNVERIFIED=4）。**
+完整报告：`docs/P2_FINAL_REPORT.md`（**750 行**，含 11 问速览、偏离登记、未验证清单、风险清单、P3 交接建议）。
+
+| 项 | 结论 | 关键证据 |
+|---|---|---|
+| P2.11 宿主 MCE | **根因未确定；判定宿主机不具备可靠构建条件** | 本轮新增 2 次 UC MCE（14:12:54 / 14:14:40，后者 uptime 仅 **90.7 s**），累计 **6 次**；WHEA 通道**无对应记录**；`HOST_VERDICT=UNSTABLE`（`docs/_parts/p2_host.md`） |
+| P2.12 Clock/UART | **PASS（静态）** | 14 个 clk provider 全进 DT；uart0/1 的 bus 时钟指向 `infracfg_ao` gate 21/22，`clock-names="baud","bus"`；`p3_gate` G05 转 PASS |
+| P2.13 PMIC | **PT 侧闭环** | 型号经三条独立证据定为 **MT6359**；`mtk-pmic-wrap.c` +81（mt6785 SoC data）、`mt6359-regulator.c` +26/−6（修 43-vs-42 越界）；41 轨 regulator DT 落地；G07 转 PASS |
+| P2.14 eMMC | **PARTIAL（人为不启用）** | `mtk-sd` 驱动侧闭环；DT 给两组 pin state + `TOP_MUX_MSDC50_0=9` / `MSDC0_CG=29` + `vmmc`；**mmc0 仍 disabled 且缺 `vqmmc`**，G08 仍 FAIL |
+| P2.15 DTS | **已复核并修复 7 个真实错误** | `mt6785.dtsi` 20,485 B / **125 节点**（旧 58）、`mt6359.dtsi` 11,077 B（新）；dtc warning=0；`dtb→dts→dtb` 字节一致；dtb 9,592 / 13,667 B |
+| P2.16 config/ABI | **结论修正** | "45 条污染"重算为 **64 条**（A7/B7/C11/D35/E4），旧口径偏大 10 条；D 类 35 条 patch 已出**未落树**；KMI extra **7,916** 中真正新增 KMI = **0**（`TRIM_UNUSED_KSYMS` 未开）；`stg` 静态等价 sha256 相同、`stgdiff` 0 字节；官方 ABI target 未实跑 |
+| P2.17 构建 | **部分达标** | 20:08 `BUILD_OK`（260.2 s，峰值 8,992 MiB）、20:13 `BUILD_OK`（39.1 s，峰值 2,069 MiB），`JOBS=6`、产物隔离 r2/r3；**Full-LTO / 逐位复现 / 官方 ABI target 未做** |
+| P2.18 P3 准入 | **NO-GO** | `scripts/p3_gate.py` 16 项：PASS 10 / FAIL 2 / UNVERIFIED 4（`logs/p3_gate_20261212_201830.txt`） |
+
+### 10.1 当前产物（`artifacts/dist_begonia/` = 20:14 r3）
+
+`Image` 40,421,888 B、`Image.gz` 15,643,915 B、`Image.lz4` 18,756,429 B、`vmlinux` 539,792,216 B、`System.map` 10,650,982 B、`Module.symvers` 901,361 B、`.config` 196,018 B（7,187 行）、`modules.dep` 59 条、dtb 9,592 / 13,667 B，共 **76 文件**；`MANIFEST.txt` 与 `artifacts/provenance_20261212_201924.txt`（`provenance_complete = YES`）。
+旧产物整体归档为 `artifacts/dist_begonia_r1_0501/`（05:01 那一轮，**未删除**）。
+离线验证重跑：**`OFFLINE_VERIFY PASS=13 FAIL=0 SKIP=0`**；离线镜像重打包：`logs/offline/boot/pack_20261212_201528/boot_EXPERIMENTAL_OFFLINE_ONLY.img` 17,481,728 B，`PACK_GEOMETRY_MATCH=6/6`。
+
+### 10.2 剩余 FAIL 的性质
+
+- **G01 宿主机可靠性 FAIL**：环境不可信 ⇒ 真机上任何"起不来"都无法归因，这是 P3 的**唯一硬前置**。
+- **G08 eMMC FAIL**：`mmc0` 保持 disabled 是**纪律**（缺 `vqmmc` 与 pinctrl 硬件证据时强开会变成"卡死"假象），不是缺陷。
+
+### 10.3 不得对外宣称（延续 §9.2）
+
+1. **未上机、未刷机**：S1–S5 判据一条未验；未执行任何 `fastboot`。
+2. **KMI/ABI 未认证**：只有静态等价，官方 ABI target 未跑。
+3. **逐位复现未达成**：r2/r3 的 `Image` sha256 相同是**缓存命中**，不是复现证据；两次构建都是增量，只证明"有 cache 时能编过"。
+4. **DTS 编译成功 ≠ 设备树正确**：125 节点只过了结构与引用检查。
+5. **reserved-memory 风险**：`zmc-default`(720 MiB) / `ssmr` 的 alloc 窗口在静态 1 GB 下装不下（静态无损），但真机 LK 覆盖 memory/chosen 后**可能真的生效**，表现为"凭空少 720 MiB"。
+
+### 10.4 安全边界（延续 §8）
+
+- 未执行 `fastboot flash/boot`，未生成任何刷机命令；未修改 Bootloader / AVB / Suzaku 任何数据。
+- 未 `git push`；改动全部留在本地分支 `port/begonia-5.15-bringup`。
+- 离线镜像产物目录内 `README_OFFLINE.md` 明示 **OFFLINE_ONLY / UNTESTED / 不得刷入设备**。
+
+---
+
+## 11. P2.19–P2.26 轮（2026-12-12 20:5x–23:1x）：宿主稳定性、UFS 路线与 P3 门禁
+
+### 11.1 一句话
+
+本轮把三件事从"说法"变成"证据"：**存储假设从 eMMC 纠正为 UFS 并真正落盘了移植代码**；**"可复现"从宣称降到实测结论（布局可复现、整包不可复现，差异 100% 来自签名材料）**；**P3 准入从一句话变成 16 条可复核判据**（`PASS 14 / FAIL 0 / UNVERIFIED 2`，`P3-A=GO P3-B=GO P3-C=NOT_READY P3-D=NOT_READY`，总判 `NO-GO`）。**宿主 MCE 根因仍未定**，这是 P3 不发的唯一硬理由。
+
+### 11.2 宿主 MCE（P2.19，只读取证）
+
+- 2026-12-12 当天共 **6 次 UC MCE**（`04:02:50 / 04:21:13 / 04:28:46 / 04:38:44 / 14:12:54 / 14:14:40`，各对应一份 `kernel-panic-*.txt`），另有 3 份 `wsl-crash-*.dmp`（03:56–03:58，各 188,416 B）；**9 份转储的 status 字全部相同**：`b200000080060001`（VAL=UC=EN=PCC=1，bank 0，MCACOD=`0x0001`（Intel 未分类）、MSCOD=`0x0006`、ADDRV=0，RAX=`0x0000000b0671` = Raptor Lake 13 代）。
+- **一处需要更正的旧说法**：11-12 并非"WHEA 完全静默"，`WHEA-Logger 17`（PCIe AER，可纠正）在 11:41:03 出现过 1 次；但**没有任何 WHEA 记录对应这 6 次 UC MCE**。
+- 反证项：`Resource-Exhaustion-Detector 2004` 在 System 日志覆盖的 38 天内 **0 次**；`Kernel-Power 41` 只有 3 次且早于 06-09 的 vhdx 移除；页面文件为系统管理（`C:` 9,079 MB 分配 / 峰值 6,830 MB）。
+- 与三个公开案例（WSL #13258 Alder Lake、#41649 Meteor Lake、#41659 Raptor Lake）比对：共同点是 panic 都紧跟在 `hv_balloon: Max. dynamic memory size` 之后 30–60 s、且宿主无 WHEA 记录；其中两例报告者称"把页面文件改回系统管理后 0 复现"。**但我们不能照搬**：本机 `.wslconfig` 写死 `memory=24GB`、`swap=8GB`，与"页面文件被钉小"的场景不同。
+- 本轮新增的低负载验证：WSL 内存降到 24 GB 后，`host_monitor.csv` 909 个样本里 commit 峰值 **50.49 GB / 98%**，`vmmemWSL` 提交峰值 **9.6 GB**，期间**未出现** 2004/1001 事件，也无新 dmp。
+- **判定**：`HOST_VERDICT=UNSTABLE`（保守）。根因候选仍是"宿主内存/页文件压力 + 虚拟化层内存承诺"，但**未证实**；未做任何宿主配置变更（需授权，见 §11.9）。
+
+### 11.3 存储路线改判：UFS，不是 eMMC（P2.20–P2.22）
+
+| 旧假设 | 真机证据 | 新结论 |
+|--------|----------|--------|
+| 系统存储在 eMMC（MSDC0 / `mmc0`） | 真机启动日志 `ufshcd bootdevice` 已协商 gear=[3,3]/lane=[1,1]；`/proc/partitions` 只有 `sda/sdb/sdc`，**无 mmcblk** | 系统存储 = **UFS 2.1** |
+| `mmc0` 是启动关键路径 | `/sys/class/mmc_host/mmc0 -> …/externdevice/…` | `mmc0` 是 **MSDC1 SD 卡槽** |
+| 寄存器/中断未知 | 4.14 驱动 + ROM DTS | host **0x11270000**、IRQ **GIC_SPI 104**、PHY **0x11fa0000** |
+| `bootdevice` 由 DT 命名 | `of_device_make_bus_id` 用 `%llx.%pOFn` ⇒ 只会得到 `11270000.ufshci` | 必须**驱动里 `device_rename(dev,"bootdevice")`** |
+
+> 这一条直接推翻了 §9/§10 里"MMC 是启动必须项"的排序；`mmc0` 仍保持 `disabled`（SD 卡槽，不影响启动）。
+
+### 11.4 UFS 移植真正落盘（P2.21）
+
+| 文件 | 改动 |
+|------|------|
+| `arch/arm64/boot/dts/mediatek/mt6785.dtsi` | `infracfg_ao` 改 `simple-mfd` 并加 `infracfg_rst`（`ti,syscon-reset`，3 条 UFS reset：`0x130/15`、`0x140/7`、`0x150/21`，flags `0x1c`）；新增 `ufshci@11270000`（4 clock + 4 组 `freq-table-hz` + 3 reset）与 `ufs-phy@11fa0000`（`unipro`/`mp`，`#phy-cells=0`） |
+| `arch/arm64/boot/dts/mediatek/mt6785-begonia.dts` | `&ufsphy`/`&ufshci` 置 `okay`，挂 `vcc-supply=<&mt_pmic_vemc_ldo_reg>` |
+| `arch/arm64/configs/begonia_gki_defconfig` | 新增 `CONFIG_SCSI_UFS_MEDIATEK=y`（`PHY_MTK_UFS` 由其 select） |
+| `drivers/ufs/host/ufs-mediatek.c` | `skip_reset:` 处新增 `device_rename(dev,"bootdevice")`（:1572）+ 失败告警 + `pdev->name` 同步 |
+| `BUILD.bazel` | denser 之外无需改；DTS 目标随 mt6785 家族一起编译 |
+
+静态校验：`dtc` 两棵 DTS `rc=0` 无 warning；`dtc -I dtb -O dts` 反查 `clocks=<79 62 64 80>`、`freq-table` 8 cell、`resets=<0 1 2>`、`#phy-cells=0`；`checkpatch` 0 error / 0 warning。
+依赖图（P2.22）列出 host/PHY/reset/clk/regulator/SCSI/SMC 全链路，三个**外部**切断点：EL3/TF-A 的 SMC `0x276`（上电与 refclk）、`VEMC` 供电、以及 4.14 vendor clk 私有 API 在 5.15 不可用（已改用 CCF 标准时钟）。
+
+### 11.5 配置污染复审（P2.23）
+
+35 条 D 类全部复审，**18 条**确认无源码依赖并落盘清理（其余 17 条属 Kconfig `undefined` 或框架相关，保留）。效果（r6 → r7 同树对比）：
+
+- `.config` 行数 **7,187 → 7,141**（−46）；`=y/m` **2,124 → 2,087**（−37）；`is not set` **3,644 → 3,635**；两版 diff 共 82 行。
+- `CONFIG_SCSI_UFS_MEDIATEK=y`、`CONFIG_PHY_MTK_UFS=y` 均在 r7 中生效；`CONFIG_MMC_MTK`、`CONFIG_MTK_THERMAL` 等**保留**（属 KEEP_Y）。
+
+### 11.6 构建矩阵与可复现性（P2.24）
+
+| 构建 | 日志 | 耗时 | action | 结果 | 备注 |
+|------|------|------|--------|------|------|
+| r1 | `device_build_20261212_201350.log` | 40 s | 134 | `BUILD_OK` | **热缓存**，Image 40,421,888 B（比后续大 65,536 B） |
+| r4 | `…211102.log` | 584 s | 266 | `BUILD_OK` | 干净缓存（旧树） |
+| r5 | `…212202.log` | 687 s | 266 | `BUILD_OK` | 干净缓存（旧树） |
+| r6 | `…221801.log` | 703 s | 266 | `BUILD_OK` | `JOBS=6`，**含 UFS** |
+| r7 | `…223054.log` | 603 s | 266 | `BUILD_OK` | **验收构建**，`artifacts/dist_begonia_r7_final`（77 文件 / 635,388,761 B） |
+| r8 | `…224721.log` | 634 s | 266 | `BUILD_OK` | r7 同输入复现构建 |
+
+**r7 ↔ r8 逐位比对**（`logs/cmp_r7_r8_20261212_225838.txt`）：`System.map`、`.config`、`dtb/mt6785.dtb`、`dtb/mt6785-begonia.dtb` **逐位一致**；`Image` 同尺寸但差 **1,107 B / 13 段**，全部落在 **`.notes`（20 B build-id）+ `.init.data`（1,087 B 签名块）**——40 个段里只有这 2 段不同，差字节数精确相等；59/59 `.ko` 不同（尾部 PKCS#7 签名）。
+**结论**：**布局可复现、整包不可复现**；差异 100% 可归因于每次构建重新生成的模块签名材料。注意与 P1 的关系不矛盾：P1 用 `//repro` + 固定测试证书达成过 `IDENTICAL_ALL_ARTIFACTS`，本轮用的是**生产形态**目标（证书每次现场生成）。若要求设备产物逐位复现，需把 `//repro` 方案扩到 device target（会用测试证书签名，待决策）。
+
+### 11.7 P3 门禁（P2.25）
+
+`scripts/p3_gate.py` 重构为四级（`P3-A` 静态可构建 → `P3-B` 静态 bringup 就绪 → `P3-C` 运行时存储识别 → `P3-D` 首阶段启动），16 条判据 + 5 条辅助观测（辅助项永不渲染成 PASS）。最终实跑：
+
+```
+python3 scripts/p3_gate.py --dist artifacts/dist_begonia_r7_final
+CRITERIA COUNTS: PASS=14 FAIL=0 UNVERIFIED=2 total=16
+AUXILIARY COUNTS: {'fail': 1, 'unverified': 4}
+P3 OVERALL: NO-GO
+VERDICT: P3-A=GO P3-B=GO P3-C=NOT_READY P3-D=NOT_READY
+REPORT_LOG=logs/p3_gate_20261212_230308.log
+```
+
+剩余 `UNVERIFIED`：`C1_ufs_runtime`（无目标内核运行日志）、`D2_android_init`（无启动到 Android init 的证据）。辅助项 `G01_host_reliability=FAIL`（6 次 UC MCE）。门禁连续两次运行只有 2 行差异（时间戳/日志名），结论可重复。
+本轮修了门禁三处**判据**缺陷（用错 dtb、PHY 节点名写死、`select` 配置误判）与两处证据噪音（`<tmp>` 化、D1 文案），并**被门禁反向抓到我自己的溯源清单不可追溯**（`gen_provenance.sh` 参数错位导致 `build_log_verdict` 为空 → `A1_build` UNVERIFIED），修正后恢复 PASS——这是判据在正确工作，已写入报告附录。
+
+### 11.8 十二问（P2.26）
+
+完整答案见报告 §P2.26；摘要：Q1 宿主未定 ⇒ 不满足可靠构建条件；Q2 6 次 UC MCE，无 WHEA 对应；Q3 未做宿主变更；Q4 存储=UFS 2.1；Q5 必须切 UFS；Q6 UFS 已完成静态移植并可编译，运行时未验；Q7 `bootdevice` 用 `device_rename` 解决；Q8 配置清理 18 条已落盘；Q9 依赖图三切断点；Q10 `System.map`/DTB/`.config` 逐位一致、`Image` 差 1,107 B（签名）；Q11 r7 产物具备"可离线复核"条件但**不具备逐位复现**；Q12 `P3-A=GO P3-B=GO P3-C/D=NOT_READY`，总判 `NO-GO`。
+
+### 11.9 待授权 / 未决（不自行执行）
+
+1. **宿主侧变更**（页面文件策略、电源计划、WSL 资源、驱动/固件）：需用户明确授权，本轮全程只读；
+2. **逐位复现**：固定签名密钥或关闭 `CONFIG_MODULE_SIG_ALL`，会改变验收产物配置；
+3. **上机**（P3-C/D 判据）：需用户授权，且必须先满足"宿主稳定 + 恢复路径演练"；
+4. `begonia_gki_defconfig:59` 注释里的 Kconfig 行号（`69-75` → `71-75`）属笔误，待 GO 后一行修正。
+
+### 11.10 安全边界（延续 §8/§10.4）
+
+- 未执行 `fastboot boot/flash`，未写任何分区；未改 Bootloader / AVB / Suzaku；未 `git push`（改动全在本地分支 `port/begonia-5.15-bringup`）。
+- 离线镜像目录内 `README_OFFLINE.md` 仍明示 **OFFLINE_ONLY / UNTESTED / 不得刷入设备**。
+- 构建窗口 `host_monitor.ps1` 全程采样（21:09:51–23:08:00，1,218 个样本），`crash_files` 恒为 9：**6 次 MCE 全部发生在 14:14:40 之前**，r4–r8 五次干净构建期间没有新增 panic/dmp。

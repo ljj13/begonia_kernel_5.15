@@ -1,0 +1,768 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * MediaTek MT6785 (Helio G90T) SoC
+ *
+ * Ported to the GKI 5.15 tree.  The primary hardware description source is
+ * the Xiaomi begonia vendor kernel, which is the most authoritative tree we
+ * have for this SoC:
+ *   sources/ref/begonia-dev_14.0/arch/arm64/boot/dts/mediatek/mt6785.dts
+ * Every address / interrupt / ID below carries a "<file>:<line>" reference
+ * into that tree.  The shipping boot image was decompiled as an independent
+ * cross-check; unless stated otherwise those references are the original
+ * 4.14 source, not the decompiled DTB.
+ *
+ * 5.15 deltas against 4.14 (full table in docs/_parts/p2_dts2.md):
+ *  - pinctrl: 4.14 described the nine register windows with the
+ *    "reg_bases" phandle property (mt6785.dts:542-550).  pinctrl-paris.c
+ *    maps the windows by NAME (pinctrl-paris.c:913-931), and
+ *    mtk_build_eint() resolves a ninth window named "eint"
+ *    (pinctrl-mtk-common-v2.c:367-405), so reg + reg-names is used here.
+ *  - pio #interrupt-cells = 2 (5.15 mtk-eint domain); 4.14 used 4
+ *    (mt6785.dts:555, the stock DTB encodes <193 4 193 0>).
+ *  - the clock providers bind by the mt6785-suffixed compatibles
+ *    registered at drivers/clk/mediatek/clk-mt6785.c:3464-3490.  Only one
+ *    compatible is used per provider: registering both would run the
+ *    init twice.
+ *  - CPU clock-frequency stays at the 4.14 source value; LK rewrites
+ *    /cpus from its own speed table (stock DTB: 0x65633340 / 0x8166d4c0).
+ */
+
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/clock/mt6785-clk.h>
+#include <dt-bindings/pinctrl/mt6785-pinfunc.h>
+#include <dt-bindings/reset/ti-syscon.h>
+
+/ {
+	compatible = "mediatek,mt6785";
+	interrupt-parent = <&sysirq>;
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	psci {
+		compatible = "arm,psci-1.0";		/* mt6785.dts:263-266 */
+		method = "smc";
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		/* 6 x Cortex-A55 (cluster 0) + 2 x Cortex-A75 (cluster 1).
+		 * mt6785.dts:45-129.  clock-frequency is the 4.14 source
+		 * value; the bootloader owns this number at runtime.
+		 */
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a55";	/* mt6785.dts:52 */
+			reg = <0x000>;
+			enable-method = "psci";
+			clock-frequency = <1701000000>;
+		};
+
+		cpu1: cpu@100 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a55";	/* mt6785.dts:63 */
+			reg = <0x100>;
+			enable-method = "psci";
+			clock-frequency = <1701000000>;
+		};
+
+		cpu2: cpu@200 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a55";	/* mt6785.dts:74 */
+			reg = <0x200>;
+			enable-method = "psci";
+			clock-frequency = <1701000000>;
+		};
+
+		cpu3: cpu@300 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a55";	/* mt6785.dts:85 */
+			reg = <0x300>;
+			enable-method = "psci";
+			clock-frequency = <1701000000>;
+		};
+
+		cpu4: cpu@400 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a55";	/* mt6785.dts:96 */
+			reg = <0x400>;
+			enable-method = "psci";
+			clock-frequency = <1701000000>;
+		};
+
+		cpu5: cpu@500 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a55";	/* mt6785.dts:107 */
+			reg = <0x500>;
+			enable-method = "psci";
+			clock-frequency = <1701000000>;
+		};
+
+		cpu6: cpu@600 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a75";	/* mt6785.dts:112 */
+			reg = <0x600>;
+			enable-method = "psci";
+			clock-frequency = <2171000000>;
+		};
+
+		cpu7: cpu@700 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a75";	/* mt6785.dts:123 */
+			reg = <0x700>;
+			enable-method = "psci";
+			clock-frequency = <2171000000>;
+		};
+
+		/* mt6785.dts:131-165; the vendor "_doe_dvfs_clX" leaves are
+		 * MTK-internal and deliberately not carried over.
+		 */
+		cpu-map {
+			cluster0 {
+				core0 {
+					cpu = <&cpu0>;
+				};
+				core1 {
+					cpu = <&cpu1>;
+				};
+				core2 {
+					cpu = <&cpu2>;
+				};
+				core3 {
+					cpu = <&cpu3>;
+				};
+				core4 {
+					cpu = <&cpu4>;
+				};
+				core5 {
+					cpu = <&cpu5>;
+				};
+			};
+
+			cluster1 {
+				core0 {
+					cpu = <&cpu6>;
+				};
+				core1 {
+					cpu = <&cpu7>;
+				};
+			};
+		};
+
+		/* mt6785.dts:167-229 (arm,psci-suspend-param values verbatim).
+		 * PENDING: no cpu node references these states yet.  The MTK
+		 * private suspend-param encoding (0x0101000x) needs a matching
+		 * TF-A/PSCI implementation which is unverified, so the private
+		 * low-power states stay intentionally unwired.
+		 */
+		idle-states {
+			entry-method = "arm,psci";
+
+			standby: standby {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x00000001>;
+				entry-latency-us = <600>;
+				exit-latency-us = <600>;
+				min-residency-us = <1200>;
+			};
+
+			mcdi_cpu: mcdi-cpu {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x00010001>;
+				entry-latency-us = <600>;
+				exit-latency-us = <600>;
+				min-residency-us = <1200>;
+			};
+
+			mcdi_cluster: mcdi-cluster {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x01010001>;
+				entry-latency-us = <600>;
+				exit-latency-us = <600>;
+				min-residency-us = <1200>;
+			};
+
+			idledram: idledram {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x01010002>;
+				entry-latency-us = <800>;
+				exit-latency-us = <1000>;
+				min-residency-us = <2000>;
+			};
+
+			idlesyspll: idlesyspll {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x01010003>;
+				entry-latency-us = <800>;
+				exit-latency-us = <1000>;
+				min-residency-us = <2000>;
+			};
+
+			idlebus26m: idlebus26m {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x01010004>;
+				entry-latency-us = <800>;
+				exit-latency-us = <1000>;
+				min-residency-us = <2000>;
+			};
+
+			suspend: suspend {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x01010005>;
+				entry-latency-us = <800>;
+				exit-latency-us = <1000>;
+				min-residency-us = <2000>;
+			};
+		};
+	};
+
+	pmu {
+		compatible = "arm,armv8-pmuv3";
+		interrupt-parent = <&gic>;		/* mt6785.dts:268-272 */
+		interrupts = <GIC_PPI 7 IRQ_TYPE_LEVEL_LOW>;
+	};
+
+	/* Cluster-level (DSU) PMU: 4.14 mt6785.dts:274-280.  The 5.15
+	 * driver is drivers/perf/arm_dsu_pmu.c ("arm,dsu-pmu" at :788).
+	 */
+	dsu_pmu: dsu-pmu-0 {
+		compatible = "arm,dsu-pmu";
+		interrupts = <GIC_SPI 18 IRQ_TYPE_LEVEL_HIGH>;
+		cpus = <&cpu0>, <&cpu1>, <&cpu2>, <&cpu3>,
+		       <&cpu4>, <&cpu5>, <&cpu6>, <&cpu7>;
+	};
+
+	clk26m: oscillator-26m {
+		compatible = "fixed-clock";		/* mt6785.dts:427-431 */
+		#clock-cells = <0>;
+		clock-frequency = <26000000>;
+		clock-output-names = "clk26m";
+	};
+
+	clk32k: oscillator-32k {
+		compatible = "fixed-clock";		/* mt6785.dts:433-437 */
+		#clock-cells = <0>;
+		clock-frequency = <32000>;
+		clock-output-names = "clk32k";
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";		/* mt6785.dts:776-784 */
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_PPI 13 IRQ_TYPE_LEVEL_LOW>,
+			     <GIC_PPI 14 IRQ_TYPE_LEVEL_LOW>,
+			     <GIC_PPI 11 IRQ_TYPE_LEVEL_LOW>,
+			     <GIC_PPI 10 IRQ_TYPE_LEVEL_LOW>;
+		clock-frequency = <13000000>;
+	};
+
+	/*
+	 * Vendor INT_POL block.  4.14 described it twice (a third GIC reg
+	 * range at mt6785.dts:413 and this standalone node at
+	 * mt6785.dts:417-423) at the same address.  5.15 has no consumer for
+	 * an int-pol range inside arm,gic-v3, while this node binds
+	 * irq-mtk-sysirq.c, so the range is described only here.  The stock
+	 * DTB agrees: separate intpol-controller@0 at 0xc53a650.
+	 */
+	sysirq: intpol-controller@c53a650 {
+		compatible = "mediatek,mt6577-sysirq";
+		interrupt-controller;
+		#interrupt-cells = <3>;
+		interrupt-parent = <&gic>;
+		reg = <0 0x0c53a650 0 0x50>;
+	};
+
+	gic: interrupt-controller@c000000 {
+		compatible = "arm,gic-v3";		/* mt6785.dts:403-415 */
+		#interrupt-cells = <3>;
+		interrupt-parent = <&gic>;
+		interrupt-controller;
+		#redistributor-regions = <1>;
+		reg = <0 0x0c000000 0 0x40000>,		/* GICD */
+		      <0 0x0c040000 0 0x200000>;	/* GICR */
+		interrupts = <GIC_PPI 9 IRQ_TYPE_LEVEL_HIGH>;
+	};
+
+	/*
+	 * Clock controller register windows.  The providers are registered
+	 * with CLK_OF_DECLARE_DRIVER and the single compatible below each
+	 * matches exactly one entry (clk-mt6785.c:3464-3490).
+	 */
+	topckgen: syscon@10000000 {
+		compatible = "mediatek,mt6785-topckgen", "syscon";
+		reg = <0 0x10000000 0 0x1000>;		/* mt6785.dts:445-449 */
+		#clock-cells = <1>;
+	};
+
+	infracfg_ao: syscon@10001000 {
+		compatible = "mediatek,mt6785-infracfg_ao", "syscon",
+			     "simple-mfd";
+		reg = <0 0x10001000 0 0x1000>;		/* mt6785.dts:451-455 */
+		#clock-cells = <1>;
+
+		/*
+		 * UFS software resets are bits of this block, not of the UFSHCI
+		 * window: 4.14 ufs-mtk-platform.c:575-579 maps
+		 * "mediatek,infracfg_ao", and :451-475 writes 0x130/0x134
+		 * (hci_rst bit 15), 0x140/0x144 (unipro_rst bit 7),
+		 * 0x150/0x154 (crypto_rst bit 21) per ufs-mtk-platform.h:47-66.
+		 * 4.19 mt6785.dts:597-623 exposes the same triple as
+		 * "ti,syscon-reset"; its "syscon","simple-mfd" compatibles are
+		 * what makes of_platform populate this child (of/platform.c:24-32,
+		 * :392-404 - a non-matching bus is never recursed into).
+		 */
+		infracfg_rst: reset-controller {
+			compatible = "ti,syscon-reset";
+			#reset-cells = <1>;
+
+			ti,reset-bits = <
+				/* 0: ufs hci_rst */
+				0x130 15 0x134 15 0 0
+				  (ASSERT_SET | DEASSERT_SET | STATUS_NONE)
+				/* 1: ufs unipro_rst */
+				0x140  7 0x144  7 0 0
+				  (ASSERT_SET | DEASSERT_SET | STATUS_NONE)
+				/* 2: ufs crypto_rst */
+				0x150 21 0x154 21 0 0
+				  (ASSERT_SET | DEASSERT_SET | STATUS_NONE)
+			>;
+		};
+	};
+
+	apmixed: syscon@1000c000 {
+		compatible = "mediatek,mt6785-apmixed", "syscon";
+		reg = <0 0x1000c000 0 0x1000>;		/* mt6785.dts:607-611 */
+		#clock-cells = <1>;
+	};
+
+	/* SPM / sleep controller.  5.15 has no MT6785 SPM driver, but
+	 * clk-mt6785.c looks the node up by compatible to decide whether the
+	 * CAM power domain can be gated (clk-mt6785.c:3493-3514, warns at
+	 * :3510 when absent).  The lookup does not check status, so the node
+	 * stays disabled like the other unconsumed providers.
+	 * The interrupt is visible in the stock DTB (SPI 213 LEVEL_LOW) but
+	 * no 5.15 driver consumes it, so it is documented here only.
+	 */
+	sleep: syscon@10006000 {
+		compatible = "mediatek,mt6785-sleep", "mediatek,sleep",
+			     "syscon";
+		reg = <0 0x10006000 0 0x1000>;		/* mt6785.dts:560 */
+		status = "disabled";
+	};
+
+	/* Remaining clock providers: windows and 4.14 line references from
+	 * docs/_parts/proposal_clk.txt §E, verified against the 4.14 tree.
+	 * They are inactive until a consumer needs them.
+	 */
+	audio: syscon@11210000 {
+		compatible = "mediatek,mt6785-audio", "syscon";
+		reg = <0 0x11210000 0 0x1000>;		/* mt6785.dts:2670 */
+		#clock-cells = <1>;
+	};
+
+	camsys: syscon@1a000000 {
+		compatible = "mediatek,mt6785-camsys", "syscon";
+		reg = <0 0x1a000000 0 0x1000>;		/* mt6785.dts:3966 */
+		#clock-cells = <1>;
+	};
+
+	imgsys: syscon@15020000 {
+		compatible = "mediatek,mt6785-imgsys", "syscon";
+		reg = <0 0x15020000 0 0x1000>;		/* mt6785.dts:3616 */
+		#clock-cells = <1>;
+	};
+
+	mfgcfg: syscon@13fbf000 {
+		compatible = "mediatek,mt6785-mfgcfg", "syscon";
+		reg = <0 0x13fbf000 0 0x1000>;		/* mt6785.dts:3013 */
+		#clock-cells = <1>;
+	};
+
+	mmsys_config: syscon@14000000 {
+		compatible = "mediatek,mt6785-mmsys_config", "syscon";
+		reg = <0 0x14000000 0 0x1000>;		/* mt6785.dts:3078 */
+		#clock-cells = <1>;
+	};
+
+	vdec_gcon: syscon@16000000 {
+		compatible = "mediatek,mt6785-vdec_gcon", "syscon";
+		reg = <0 0x16000000 0 0x1000>,		/* mt6785.dts:3414 */
+		      <0 0x16020000 0 0x400>,
+		      <0 0x16025000 0 0x1000>;
+		#clock-cells = <1>;
+	};
+
+	venc_gcon: syscon@17000000 {
+		compatible = "mediatek,mt6785-venc_gcon", "syscon";
+		reg = <0 0x17000000 0 0x1000>,		/* mt6785.dts:3537 */
+		      <0 0x17020000 0 0x1000>;
+		#clock-cells = <1>;
+	};
+
+	apu_conn: syscon@19000000 {
+		compatible = "mediatek,mt6785-apu_conn", "syscon";
+		reg = <0 0x19000000 0 0x1000>;		/* mt6785.dts:3817 */
+		#clock-cells = <1>;
+	};
+
+	apu_vcore: syscon@19020000 {
+		compatible = "mediatek,mt6785-apu_vcore", "syscon";
+		reg = <0 0x19020000 0 0x1000>;		/* mt6785.dts:3811 */
+		#clock-cells = <1>;
+	};
+
+	apu0: syscon@19180000 {
+		compatible = "mediatek,mt6785-apu0", "syscon";
+		reg = <0 0x19180000 0 0x1000>;		/* mt6785.dts:3823 */
+		#clock-cells = <1>;
+	};
+
+	apu1: syscon@19280000 {
+		compatible = "mediatek,mt6785-apu1", "syscon";
+		reg = <0 0x19280000 0 0x1000>;		/* mt6785.dts:3830 */
+		#clock-cells = <1>;
+	};
+
+	/*
+	 * pinctrl: the nine register windows must be named exactly like
+	 * mt6785_pinctrl_register_base_names[] plus the "eint" window that
+	 * mtk_build_eint() resolves by name.  4.14 mt6785.dts:468-605.
+	 */
+	pio: pinctrl@10005000 {
+		compatible = "mediatek,mt6785-pinctrl";
+		reg = <0 0x10005000 0 0x1000>,		/* gpio    :535-538 */
+		      <0 0x11c20000 0 0x1000>,		/* iocfg_rm:495-498 */
+		      <0 0x11d10000 0 0x1000>,		/* iocfg_br:500-503 */
+		      <0 0x11e20000 0 0x1000>,		/* iocfg_bl:505-508 */
+		      <0 0x11e70000 0 0x1000>,		/* iocfg_lb:510-513 */
+		      <0 0x11ea0000 0 0x1000>,		/* iocfg_rt:515-518 */
+		      <0 0x11f20000 0 0x1000>,		/* iocfg_lt:520-523 */
+		      <0 0x11f30000 0 0x1000>,		/* iocfg_tl:525-528 */
+		      <0 0x1000b000 0 0x1000>;		/* eint    :601-605 */
+		reg-names = "gpio",
+			    "iocfg_rm",
+			    "iocfg_br",
+			    "iocfg_bl",
+			    "iocfg_lb",
+			    "iocfg_rt",
+			    "iocfg_lt",
+			    "iocfg_tl",
+			    "eint";
+		gpio-controller;
+		#gpio-cells = <2>;
+		gpio-ranges = <&pio 0 0 210>;		/* mt6785.dts:554 */
+		interrupt-controller;
+		#interrupt-cells = <2>;			/* 5.15 mtk-eint */
+		interrupts = <GIC_SPI 204 IRQ_TYPE_LEVEL_HIGH>; /* :604 */
+
+		/*
+		 * eMMC pin groups.  Pin numbers/function from
+		 * include/dt-bindings/pinctrl/mt6785-pinfunc.h:1061-1094
+		 * (all MSDC0 * pins are function 1); drive-strength and the
+		 * MSDC0_DSL pin in the UHS group follow the vendor
+		 * cust_mt6785_msdc.dtsi as recorded in
+		 * docs/_parts/proposal_mmc.txt §1.4.  drive-strength is the
+		 * RAW DRV value (pinctrl-mt6785.c .drive_set =
+		 * mtk_pinconf_drive_set_raw), its ohm equivalent is PENDING.
+		 */
+		mmc0_pins_default: mmc0default {
+			pins_cmd_dat {
+				pinmux = <PINMUX_GPIO168__FUNC_MSDC0_DAT0>,
+					 <PINMUX_GPIO172__FUNC_MSDC0_DAT1>,
+					 <PINMUX_GPIO169__FUNC_MSDC0_DAT2>,
+					 <PINMUX_GPIO177__FUNC_MSDC0_DAT3>,
+					 <PINMUX_GPIO170__FUNC_MSDC0_DAT4>,
+					 <PINMUX_GPIO173__FUNC_MSDC0_DAT5>,
+					 <PINMUX_GPIO171__FUNC_MSDC0_DAT6>,
+					 <PINMUX_GPIO174__FUNC_MSDC0_DAT7>,
+					 <PINMUX_GPIO167__FUNC_MSDC0_CMD>;
+				input-enable;
+				drive-strength = <4>;
+			};
+
+			pins_clk {
+				pinmux = <PINMUX_GPIO176__FUNC_MSDC0_CLK>;
+				drive-strength = <4>;
+			};
+
+			pins_rst {
+				pinmux = <PINMUX_GPIO178__FUNC_MSDC0_RSTB>;
+				drive-strength = <4>;
+			};
+		};
+
+		mmc0_pins_uhs: mmc0uhs {
+			pins_cmd_dat {
+				pinmux = <PINMUX_GPIO168__FUNC_MSDC0_DAT0>,
+					 <PINMUX_GPIO172__FUNC_MSDC0_DAT1>,
+					 <PINMUX_GPIO169__FUNC_MSDC0_DAT2>,
+					 <PINMUX_GPIO177__FUNC_MSDC0_DAT3>,
+					 <PINMUX_GPIO170__FUNC_MSDC0_DAT4>,
+					 <PINMUX_GPIO173__FUNC_MSDC0_DAT5>,
+					 <PINMUX_GPIO171__FUNC_MSDC0_DAT6>,
+					 <PINMUX_GPIO174__FUNC_MSDC0_DAT7>,
+					 <PINMUX_GPIO167__FUNC_MSDC0_CMD>;
+				input-enable;
+				drive-strength = <4>;
+			};
+
+			pins_clk {
+				pinmux = <PINMUX_GPIO176__FUNC_MSDC0_CLK>;
+				drive-strength = <4>;
+			};
+
+			pins_ds {
+				pinmux = <PINMUX_GPIO175__FUNC_MSDC0_DSL>;
+				drive-strength = <4>;
+			};
+
+			pins_rst {
+				pinmux = <PINMUX_GPIO178__FUNC_MSDC0_RSTB>;
+				drive-strength = <4>;
+			};
+		};
+	};
+
+	toprgu: watchdog@10007000 {
+		/* 4.14 compatible is "mediatek,toprgu" (mt6785.dts:576-580)
+		 * and 5.15 mtk_wdt.c has no such entry; the mt6589-wdt
+		 * fallback is the generic MTK TOPRGU layout
+		 * (drivers/watchdog/mtk_wdt.c:417-419).
+		 */
+		compatible = "mediatek,mt6589-wdt";
+		reg = <0 0x10007000 0 0x1000>;		/* mt6785.dts:576-580 */
+		interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_LOW>;
+	};
+
+	/*
+	 * pwrap stays disabled in the SoC file: the PMIC model is MT6359 and
+	 * its nodes live in mt6359.dtsi, which the board includes and enables.
+	 * pwrap_probe() hard-requires a child compatible "mediatek,mt6359"
+	 * (mtk-pmic-wrap.c:1930-1946, :2185-2195), so enabling it without
+	 * that include only yields -EINVAL.  4.14: mt6785.dts:618-632.
+	 */
+	pwrap: pwrap@1000d000 {
+		compatible = "mediatek,mt6785-pwrap";
+		reg = <0 0x1000d000 0 0x1000>;
+		reg-names = "pwrap";
+		interrupts = <GIC_SPI 212 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&clk26m>, <&clk26m>;
+		clock-names = "spi", "wrap";
+		status = "disabled";
+	};
+
+	uart0: serial@11002000 {
+		/* 8250_mtk.c:663-664 only matches "mediatek,mt6577-uart"; the
+		 * driver hard-requires the "baud" (:483) and "bus" (:498)
+		 * clocks, so both are provider-backed.
+		 * 4.14 mt6785.dts:2091-2100.
+		 */
+		compatible = "mediatek,mt6577-uart";
+		reg = <0 0x11002000 0 0x1000>;
+		interrupts = <GIC_SPI 115 IRQ_TYPE_LEVEL_LOW>;
+		clocks = <&clk26m>,
+			 <&infracfg_ao INFRACFG_AO_UART0_CG>;
+		clock-names = "baud", "bus";
+		status = "disabled";
+	};
+
+	uart1: serial@11003000 {
+		compatible = "mediatek,mt6577-uart";
+		reg = <0 0x11003000 0 0x1000>;		/* mt6785.dts:2102-2111 */
+		interrupts = <GIC_SPI 116 IRQ_TYPE_LEVEL_LOW>;
+		clocks = <&clk26m>,
+			 <&infracfg_ao INFRACFG_AO_UART1_CG>;
+		clock-names = "baud", "bus";
+		status = "disabled";
+	};
+
+	/*
+	 * msdc0 (eMMC).  5.15 mtk-sd requires the "source" and "hclk" clocks
+	 * (msdc_of_clock_parse, mtk-sd.c:2565-2600) and both the "default"
+	 * and "state_uhs" pinctrl states (:2661-2680).  4.14 side:
+	 * mt6785.dts:2901-2905 and cust_mt6785_msdc.dtsi:15-42; clock IDs
+	 * TOP_MUX_MSDC50_0 = 9, INFRACFG_AO_MSDC0_CG = 29
+	 * (mt6785-clk.h:27/244, registered at clk-mt6785.c:1111/1636).
+	 *
+	 * HS400 is intentionally NOT advertised: without a vqmmc rail the
+	 * "state_uhs" pin state (which carries the MSDC0_DSL mux for GPIO175)
+	 * is never selected, and any HS400 tuning failure aborts card init
+	 * completely (mmc.c:1804-1816).  See docs/_parts/proposal_mmc.txt §4.
+	 *
+	 * The node stays disabled: enabling it before PMIC/regulator and
+	 * real-hardware validation would only produce probe deferrals.
+	 */
+	mmc0: mmc@11230000 {
+		compatible = "mediatek,mt6785-mmc";
+		reg = <0 0x11230000 0 0x1000>,		/* MSDC0     */
+		      <0 0x11f50000 0 0x1000>;		/* MSDC0_TOP */
+		interrupts = <GIC_SPI 101 IRQ_TYPE_LEVEL_LOW>;
+		clocks = <&topckgen TOP_MUX_MSDC50_0>,
+			 <&infracfg_ao INFRACFG_AO_MSDC0_CG>;
+		clock-names = "source", "hclk";
+		pinctrl-names = "default", "state_uhs";
+		pinctrl-0 = <&mmc0_pins_default>;
+		pinctrl-1 = <&mmc0_pins_uhs>;
+		bus-width = <8>;			/* cust_mt6785_msdc.dtsi */
+		max-frequency = <200000000>;
+		non-removable;
+		no-sd;
+		no-sdio;
+		cap-mmc-highspeed;
+		mmc-ddr-1_8v;
+		mmc-hs200-1_8v;
+		status = "disabled";
+	};
+
+	/*
+	 * UFS 2.1 host controller.  Window/IRQ/1-lane: 4.14 mt6785.dts:2923-2998,
+	 * 4.19 mt6785.dts:3280-3312.  Re-mapped from the vendor driver of those
+	 * trees to the upstream one here:
+	 *  - compatible: ufs-mediatek.c:45 ("mediatek,mt8183-ufshci");
+	 *  - clocks/freq-table-hz: four entries in the same order as the 4.19
+	 *    template (ufs, unipro, mp, aes).  ufshcd_parse_clock_info() walks
+	 *    clock-names and requires exactly 2 freq cells per clock
+	 *    (ufshcd-pltfrm.c:26-51), otherwise it returns -EINVAL and no clock
+	 *    is ever enabled.  IDs: mt6785-clk.h:279/294/295;
+	 *  - resets 0/1/2 are the infracfg_rst indices above; the driver asks
+	 *    for them by name (ufs-mediatek.c:178-201);
+	 *  - no "mediatek,refclk_ctrl": 5.15 does not parse it (0 grep hits),
+	 *    the reference clock is programmed unconditionally at init.
+	 * vcc-supply is in mt6785-begonia.dts because the VEMC label comes from
+	 * mt6359.dtsi, which the generic mt6785.dts does not include.
+	 */
+	ufshci: ufshci@11270000 {
+		compatible = "mediatek,mt8183-ufshci";
+		reg = <0 0x11270000 0 0x2300>;
+		interrupts = <GIC_SPI 104 IRQ_TYPE_LEVEL_LOW>;
+		phys = <&ufsphy>;
+
+		clocks = <&infracfg_ao INFRACFG_AO_UFS_CG>,
+			 <&infracfg_ao INFRACFG_AO_UNIPRO_SCK_CG>,
+			 <&infracfg_ao INFRACFG_AO_UFS_MP_SAP_BCLK_CG>,
+			 <&infracfg_ao INFRACFG_AO_AES_UFSFDE_CG>;
+		clock-names = "ufs", "unipro", "mp", "aes";
+		freq-table-hz = <0 0>, <0 0>, <0 0>, <0 0>;
+
+		resets = <&infracfg_rst 0>, <&infracfg_rst 1>,
+			 <&infracfg_rst 2>;
+		reset-names = "hci_rst", "unipro_rst", "crypto_rst";
+
+		status = "disabled";
+	};
+
+	/*
+	 * UFS M-PHY (1 lane, HS-G3).  Window: 4.19 mt6785.dts:3314-3318.
+	 * That node has no clocks because the 4.19 host driver clocks the PHY
+	 * itself; phy-mtk-ufs gets "unipro"/"mp" on its own
+	 * (phy-mtk-ufs.c:80-81), IDs from mt6785-clk.h:279.
+	 */
+	ufsphy: ufs-phy@11fa0000 {
+		compatible = "mediatek,mt8183-ufsphy";
+		reg = <0 0x11fa0000 0 0xc000>;
+		clocks = <&infracfg_ao INFRACFG_AO_UNIPRO_SCK_CG>,
+			 <&infracfg_ao INFRACFG_AO_UFS_MP_SAP_BCLK_CG>;
+		clock-names = "unipro", "mp";
+		#phy-cells = <0>;
+		status = "disabled";
+	};
+
+	memory@40000000 {
+		device_type = "memory";			/* mt6785.dts:281-284 */
+		reg = <0 0x40000000 0 0x3e605000>;
+	};
+
+	/*
+	 * mt6785.dts:301-388, all 9 blocks.  None uses a fixed reg: every
+	 * block is dynamically allocated with size + alignment +
+	 * alloc-ranges (early_init_dt_alloc_reserved_memory_arch).
+	 *
+	 * soter size/alignment is the value the shipping stock DTB carries
+	 * (0xc00000); the 0x200000 in 4.14 mt6785.dts is only the
+	 * !CONFIG_MTK_SEC_VIDEO_PATH_SUPPORT build variant.
+	 *
+	 * Boot-time note: zmc-default allocates from 0xc0000000 upwards,
+	 * beyond the end of the memory node above (0x7e605000), so that
+	 * allocation can only fail (harmless warning).  The other 8 blocks
+	 * total 0x22cc000 (34.8 MiB) and are carved out even though none of
+	 * the vendor drivers consuming them is ported yet.
+	 */
+	reserved_memory: reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		reserve-memory-ssmr {
+			compatible = "mediatek,reserve-memory-ssmr";
+			no-map;
+			size = <0 0x1000>;		/* :306-311 */
+			alloc-ranges = <0 0xc0000000 4 0x00000000>;
+		};
+
+		zmc-default {
+			compatible = "mediatek,zone_movable_cma";	/* :313-318 */
+			size = <0 0x2d000000>;
+			alignment = <0 0x1000000>;
+			alloc-ranges = <0 0xc0000000 4 0x00000000>;
+		};
+
+		reserve-memory-sspm_share {
+			compatible = "mediatek,reserve-memory-sspm_share";
+			no-map;
+			status = "okay";
+			size = <0 0x510000>;		/* :320-331 #else */
+			alignment = <0 0x10000>;
+			alloc-ranges = <0 0x40000000 0 0x60000000>;
+		};
+
+		reserve-memory-scp_share {
+			compatible = "mediatek,reserve-memory-scp_share";
+			no-map;
+			size = <0 0x00300000>;		/* :333-339 */
+			alignment = <0 0x1000000>;
+			alloc-ranges = <0 0x40000000 0 0x50000000>;
+		};
+
+		ion-carveout-heap {
+			compatible = "mediatek,ion-carveout-heap";
+			no-map;
+			size = <0 0xc000>;		/* :341-347 */
+			alignment = <0 0x1000>;
+			alloc-ranges = <0 0x40000000 0 0x80000000>;
+		};
+
+		consys-reserve-memory {
+			compatible = "mediatek,consys-reserve-memory";
+			no-map;
+			size = <0 0x400000>;		/* :349-355 */
+			alignment = <0 0x1000000>;
+			alloc-ranges = <0 0x40000000 0 0x80000000>;
+		};
+
+		wifi_mem: wifi-reserve-memory {
+			compatible = "shared-dma-pool";	/* :357-363 */
+			no-map;
+			size = <0 0x300000>;
+			alignment = <0 0x1000000>;
+			alloc-ranges = <0 0x40000000 0 0x80000000>;
+		};
+
+		reserve-memory-adsp_share {
+			compatible = "mediatek,reserve-memory-adsp_share";
+			no-map;
+			size = <0 0x1000000>;		/* :365-371 */
+			alignment = <0 0x1000>;
+			alloc-ranges = <0 0x40000000 0 0x40000000>;
+		};
+
+		soter-shared-mem {
+			compatible = "microtrust,shared_mem";
+			no-map;
+			size = <0 0xc00000>;		/* stock DTB, see header */
+			alignment = <0 0xc00000>;
+			alloc-ranges = <0 0x40000000 0 0x50000000>;
+		};
+	};
+};

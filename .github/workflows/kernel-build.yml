@@ -1,0 +1,116 @@
+name: kernel-build
+
+# 完整 GKI Thin-LTO 构建无法在 GitHub 托管 Runner 上完成：
+#   ubuntu-latest ≈ 4 vCPU / 16 GiB RAM / 14 GiB 可用磁盘，
+#   而本项目一次 Kleaf Thin-LTO 构建需要 ≈ 50 GiB 磁盘、≥16 GiB 内存、≈10 分钟。
+# 因此本工作流只在带 `gki-build` 标签的自托管 Linux Runner 上执行，
+# 托管 Runner 会在 preflight 阶段主动退出并给出明确原因。
+
+on:
+  workflow_dispatch:
+    inputs:
+      lto:
+        description: "LTO mode"
+        type: choice
+        options: [thin, full, none]
+        default: thin
+      jobs:
+        description: "parallel jobs"
+        type: string
+        default: "6"
+      runner:
+        description: "self-hosted runner label"
+        type: string
+        default: "gki-build"
+
+concurrency:
+  group: kernel-build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: preflight (disk / memory / toolchain)
+    # 托管 Runner 也能跑，用来给出"为什么不能在托管 Runner 上构建"的实测证据
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ok: ${{ steps.probe.outputs.ok }}
+    steps:
+      - name: Probe
+        id: probe
+        run: |
+          set +e
+          disk_gb=$(( $(df -Pk / | awk 'NR==2{print $4}') / 1024 / 1024 ))
+          mem_gb=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 / 1024 ))
+          cpus=$(nproc)
+          echo "disk_free_gb=$disk_gb mem_gb=$mem_gb cpus=$cpus"
+          {
+            echo "### Build host probe"
+            echo ""
+            echo "| metric | value | requirement |"
+            echo "|---|---|---|"
+            echo "| free disk | ${disk_gb} GiB | >= 50 GiB |"
+            echo "| RAM | ${mem_gb} GiB | >= 16 GiB |"
+            echo "| CPUs | ${cpus} | >= 4 |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$disk_gb" -lt 50 ] || [ "$mem_gb" -lt 15 ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::托管 Runner 资源不足（disk=${disk_gb}GiB mem=${mem_gb}GiB），跳过完整构建"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: kleaf thin-lto build
+    needs: preflight
+    if: needs.preflight.outputs.ok == 'true' || github.event.inputs.runner != 'gki-build'
+    runs-on: ${{ github.event.inputs.runner == '' && 'ubuntu-latest' || format('self-hosted, {0}', github.event.inputs.runner) }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch base + apply patches
+        run: bash scripts/fetch_base.sh "$HOME/begonia-5.15"
+
+      - name: Build (device target, reproducible config)
+        working-directory: ${{ env.HOME }}/begonia-5.15
+        env:
+          LTO_IN: ${{ github.event.inputs.lto }}
+          JOBS_IN: ${{ github.event.inputs.jobs }}
+        run: |
+          set -eu
+          DIST_DIR="$PWD/artifacts/dist_begonia_ci"
+          CLEAN=1 LTO="${LTO_IN:-thin}" JOBS="${JOBS_IN:-6}" DIST_DIR="$DIST_DIR" \
+            bash scripts/build_device.sh
+
+      - name: Artifact identity
+        working-directory: ${{ env.HOME }}/begonia-5.15
+        run: |
+          DIST=artifacts/dist_begonia_ci
+          ls -l "$DIST" | head -20
+          sha256sum "$DIST/Image" "$DIST/.config" "$DIST/System.map" | tee "$DIST/Image.sha256"
+          mkdir -p provenance
+          {
+            echo "commit=$GITHUB_SHA"
+            echo "base=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c"
+            echo "lto=${LTO_IN:-thin} jobs=${JOBS_IN:-6}"
+            echo "host=$(uname -a)"
+            echo "cpus=$(nproc) mem=$(awk '/MemTotal/{print $2}' /proc/meminfo)"
+            echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > provenance/build_provenance.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: begonia-kernel-ci
+          path: |
+            ${{ env.HOME }}/begonia-5.15/artifacts/dist_begonia_ci/Image
+            ${{ env.HOME }}/begonia-5.15/artifacts/dist_begonia_ci/*.dtb
+            ${{ env.HOME }}/begonia-5.15/artifacts/dist_begonia_ci/.config
+            ${{ env.HOME }}/begonia-5.15/artifacts/dist_begonia_ci/System.map
+            ${{ env.HOME }}/begonia-5.15/artifacts/dist_begonia_ci/MANIFEST.txt
+            ${{ env.HOME }}/begonia-5.15/artifacts/dist_begonia_ci/Image.sha256
+            ${{ env.HOME }}/begonia-5.15/provenance/build_provenance.txt
+          retention-days: 30

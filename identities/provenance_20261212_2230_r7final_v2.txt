@@ -1,0 +1,68 @@
+# Begonia GKI 产物溯源清单 / artifact provenance
+generated_at=2026-12-12T23:02:57+08:00
+host=Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 nproc=32
+
+## 1. 源码来源
+project_head      = b8293f40b502523ef28b12e12059054fd0c0ede8
+project_branch    = main
+common_head       = afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
+common_branch     = port/begonia-5.15-bringup
+common_dirty      = 11 paths
+common_patch_sha  = 4a2c0815811741fc539d54d245bda39d734fdc09e1c02cdb88e49c9fd0ba5c4e
+untracked_new     = 11
+note_live_tree    = 集成期间工作树持续变动；基线冻结在 artifacts/baseline_20261212/
+kernel_version     = 5.15.216
+
+## 2. 构建配置
+dist_config_sha   = 599a534a50935ebb3194c0ca49aa5752a3878bb8dc73cb932c30fce015c1700f
+defconfig_sha     = a892de0035f93fc482131a49ca6e5319e9f440384cd45961027a74f68fffada7
+build_config      = /home/Fog/projects/begonia-gki-5.15/sources/gki/common/build.config.begonia
+dist_config_bytes = 194319
+
+## 3. 工具链
+clang_dir         = clang-r487747c
+clang_version     = Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362)
+bazel_binary_sha  = 7609071f33346f87c113a09eda47808740fed92e8716168dcf385ac8aa35bc89
+kleaf_dir_present = yes
+
+## 4. 构建环境与日志
+build_log         = /home/Fog/projects/begonia-gki-5.15/logs/device_build_20261212_223054.log
+build_log_bytes   = 17984
+build_log_sha     = 4d8bd0e39026ae249733ced169dbcab2afb37de85b8f72b05dd0efd386cc4daf
+build_log_verdict = BUILD_OK
+mce_in_log        = 0
+oom_in_log        = 0
+build_start       = 20261212_223054
+lto_mode          = thin
+jobs              = 6
+
+## 5. 硬件错误监控（构建窗口内）
+journal_mce_since_start = 0
+guest_boot_id_at_gen    = a3c8c914-710f-4119-be00-29586a2877cc
+current_boot_id   = a3c8c914-710f-4119-be00-29586a2877cc
+guest_kernel      = 6.18.58.1-microsoft-standard-WSL2
+note              = guest journal 不保留崩溃前日志；MCE 结论以 Windows WHEA 侧为准
+
+## 6. 产物哈希（dist 全量）
+dist_file_count   = 77
+dist_total_bytes  = 635388761
+sha256 Image                                    f0ea50daea4f1c81f948002a5b9efcd00e5f8f612e6eb1bec56a608682650433
+sha256 Image.gz                                 a4c99874cab4a765b31fa3227ba7f3bd60e3739188ca6df7012ea76a3ac39f06
+sha256 Image.lz4                                118e928ee72c0d799d0b1ae225e5f3d883693da9389c70c0124f6088686edf10
+sha256 vmlinux                                  cfbea26795e9745b6b55f6b20533a8ce9bd59f9f1b82b3f5ae4f30f8192dddaf
+sha256 System.map                               46d0a7d8c1a898667c2d0c9230b4e1c184555f2199319625d720196158a97298
+sha256 Module.symvers                           e133fcc4d18cd421cd6e187e89e210ef2aee47531c923e7d4a0802883d07f8fb
+sha256 .config                                  599a534a50935ebb3194c0ca49aa5752a3878bb8dc73cb932c30fce015c1700f
+sha256 modules.builtin                          79667401227ea57090f832776c2f2f61609cd1d978fee570e4855689cd67279c
+sha256 modules.dep                              f10543b44aa4495d7b96dae14bc35b28d7862e72c6e95ba55d573c50716051f4
+--- key artifact sizes ---
+size   Image                                    39881216
+size   Image.gz                                 15518426
+size   Image.lz4                                18608330
+size   vmlinux                                  537182736
+size   System.map                               10539252
+size   Module.symvers                           901361
+size   .config                                  194319
+
+## 7. 供最终报告引用的判据
+provenance_complete = YES

@@ -1,0 +1,86 @@
+# Begonia (Xiaomi Redmi Note 8 Pro, MT6785 / Helio G90T) GKI defconfig fragment.
+#
+# Applied by Kleaf *after* arch/arm64/configs/gki_defconfig via
+# kernel_build.defconfig_fragments, so every line here is a delta against the
+# official GKI configuration and can be audited one-by-one.
+#
+# Rule: only enable what the P2 bring-up dependency chain actually needs, and
+# record the Kconfig line that justifies each entry. Do not bulk-enable
+# MediaTek drivers.
+
+# --- SoC platform -----------------------------------------------------------
+# ARCH_MEDIATEK selects ARM_GIC, PINCTRL and MTK_TIMER
+# (arch/arm64/Kconfig.platforms:158-165).
+CONFIG_ARCH_MEDIATEK=y
+
+# --- Pin control / GPIO / EINT ---------------------------------------------
+# Driver: drivers/pinctrl/mediatek/Kconfig:109-119 (default ARM64 && ARCH_MEDIATEK)
+# It selects PINCTRL_MTK_PARIS, which in turn pulls PINCTRL_MTK_V2 + EINT_MTK;
+# those two provide the six symbols the MT6785 driver needs.
+CONFIG_PINCTRL_MT6785=y
+
+# --- Keep the delta auditable -----------------------------------------------
+# ARCH_MEDIATEK's `default y` rules would otherwise silently enable a pile of
+# sibling SoC drivers that MT6785 cannot use. Pin them off explicitly so the
+# diff against gki_defconfig stays intentional.
+# CONFIG_PINCTRL_MT6765 is not set
+# CONFIG_PINCTRL_MT6779 is not set
+# CONFIG_PINCTRL_MT6797 is not set
+# CONFIG_COMMON_CLK_MT6765 is not set
+# CONFIG_COMMON_CLK_MT6779 is not set
+
+# --- Early console ----------------------------------------------------------
+# drivers/tty/serial/8250/Kconfig:449-455, depends on SERIAL_8250 (GKI has =y).
+# Needed for earlycon on the MT6785 UART even before the full driver binds.
+CONFIG_SERIAL_8250_MT6577=y
+
+# --- Watchdog ---------------------------------------------------------------
+# drivers/watchdog/Kconfig:836-845, depends on ARCH_MEDIATEK.
+# MT6785 has a single toprgu block; without this the board cannot self-reset
+# on a panic, which makes bring-up debugging much harder.
+CONFIG_MEDIATEK_WATCHDOG=y
+
+# --- PMIC chain: wrapper -> MFD -> regulators -------------------------------
+# drivers/soc/mediatek/Kconfig:37  MTK_PMIC_WRAP (depends RESET_CONTROLLER)
+# drivers/mfd/Kconfig:931          MFD_MT6397   (select MFD_CORE, IRQ_DOMAIN)
+# drivers/regulator/Kconfig:780    REGULATOR_MT6359 (depends MFD_MT6397)
+CONFIG_MTK_PMIC_WRAP=y
+CONFIG_MFD_MT6397=y
+CONFIG_REGULATOR_MT6359=y
+
+# --- Storage ----------------------------------------------------------------
+# drivers/mmc/host/Kconfig:1013-1021, depends on HAS_DMA + COMMON_CLK.
+# GKI already has CONFIG_MMC=y and CONFIG_MMC_CRYPTO=y; this only adds the
+# MediaTek host controller (mtk-sd).
+CONFIG_MMC_MTK=y
+
+# P2.21: UFS 2.1 storage (host 0x11270000, 1 lane, HS-G3).
+# SCSI_UFS_MEDIATEK selects PHY_MTK_UFS and RESET_TI_SYSCON
+# (drivers/ufs/host/Kconfig:69-75), so they are not repeated here.
+# SCSI_UFSHCD and SCSI_UFSHCD_PLATFORM are already =y in
+# gki_defconfig:544/549; MMC_MTK stays for the (disabled) eMMC node.
+CONFIG_SCSI_UFS_MEDIATEK=y
+
+# --- P2.23: D 类配置污染清理（cfg-review 最小 diff，18 条） ----------------
+# 依据：docs/_parts/p2_config_review.md §1/§4（Kconfig 求解后 35 条 D 类全 n、
+# 10 个关键 KEEP 仍 y）。只关"父项"，其 clk 子项由 depends/default <parent>
+# 自动变 n，所以不逐条写子符号。
+# 已存在的 5 条（PINCTRL_MT6765/MT6779/MT6797、COMMON_CLK_MT6765/MT6779，:26-30）不重复。
+# CONFIG_COMMON_CLK_MT2712 is not set
+# CONFIG_COMMON_CLK_MT6797 is not set
+# CONFIG_COMMON_CLK_MT7622 is not set
+# CONFIG_COMMON_CLK_MT8167 is not set
+# CONFIG_COMMON_CLK_MT8173 is not set
+# CONFIG_COMMON_CLK_MT8183 is not set
+# CONFIG_COMMON_CLK_MT8192 is not set
+# CONFIG_COMMON_CLK_MT8516 is not set
+# CONFIG_PINCTRL_MT2712 is not set
+# CONFIG_PINCTRL_MT6397 is not set
+# CONFIG_PINCTRL_MT7622 is not set
+# CONFIG_PINCTRL_MT8167 is not set
+# CONFIG_PINCTRL_MT8173 is not set
+# CONFIG_PINCTRL_MT8183 is not set
+# CONFIG_PINCTRL_MT8192 is not set
+# CONFIG_PINCTRL_MT8195 is not set
+# CONFIG_PINCTRL_MT8365 is not set
+# CONFIG_PINCTRL_MT8516 is not set

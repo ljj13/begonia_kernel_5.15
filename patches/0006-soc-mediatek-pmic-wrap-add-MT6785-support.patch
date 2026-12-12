@@ -1,0 +1,166 @@
+From c645c3a3cfb4a000b6225dd11f6c4f442432274c Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sun, 13 Dec 2026 03:04:32 +0800
+Subject: soc: mediatek: pmic-wrap: add MT6785 support
+
+Add PWRAP_MT6785: reuses mt6779_regs (every offset 5.15 programs matches
+4.14's mt6785_regs), with the vendor 4.14 arb/int/watchdog parameters.
+
+Differences from the 5.15 MT6779 entry, all reproduced from the vendor
+driver: init-done is BIT(22), interrupt source 1 enabled and masked to
+0x000017ff, watchdog unit register 0x3f instead of 0xf, and WDT_SRC_EN_1
+programmed with the all-ones mask.  The read-data delay / chip-select
+timing values (0x8/0x8/0x88/0x55) come from the vendor
+pwrap_common_init_reg_clock() MT6768/MT6771/MT6785 path.
+---
+ drivers/soc/mediatek/mtk-pmic-wrap.c | 81 +++++++++++++++++++++++++++-
+ 1 file changed, 79 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/soc/mediatek/mtk-pmic-wrap.c b/drivers/soc/mediatek/mtk-pmic-wrap.c
+index 952bc554f..f59698d82 100644
+--- a/drivers/soc/mediatek/mtk-pmic-wrap.c
++++ b/drivers/soc/mediatek/mtk-pmic-wrap.c
+@@ -31,6 +31,7 @@
+ #define PWRAP_STATE_SYNC_IDLE0		BIT(20)
+ #define PWRAP_STATE_INIT_DONE0		BIT(21)
+ #define PWRAP_STATE_INIT_DONE1		BIT(15)
++#define PWRAP_STATE_INIT_DONE0_V2		BIT(22)
+ 
+ /* macro for WACS FSM */
+ #define PWRAP_WACS_FSM_IDLE		0x00
+@@ -77,6 +78,8 @@
+ #define PWRAP_CAP_INT1_EN	BIT(3)
+ #define PWRAP_CAP_WDT_SRC1	BIT(4)
+ #define PWRAP_CAP_ARB		BIT(5)
++#define PWRAP_CAP_INIT_DONE_V2	BIT(6)
++#define PWRAP_CAP_WDT_UNIT_3F	BIT(7)
+ 
+ /* defines for slave device wrapper registers */
+ enum dew_regs {
+@@ -1077,6 +1080,7 @@ enum pwrap_type {
+ 	PWRAP_MT2701,
+ 	PWRAP_MT6765,
+ 	PWRAP_MT6779,
++	PWRAP_MT6785,
+ 	PWRAP_MT6797,
+ 	PWRAP_MT6873,
+ 	PWRAP_MT7622,
+@@ -1462,6 +1466,31 @@ static void pwrap_init_chip_select_ext(struct pmic_wrapper *wrp, u8 hext_write,
+ static int pwrap_common_init_reg_clock(struct pmic_wrapper *wrp)
+ {
+ 	switch (wrp->master->type) {
++	case PWRAP_MT6785:
++		/*
++		 * MT6785 shares the MT6779 register layout for every register
++		 * this driver touches, but the vendor 4.14 driver additionally
++		 * programs the read-data delay and chip-select timing.  Vendor
++		 * pwrap_common_init_reg_clock() calls
++		 * pwrap_init_chip_select_ext(wrp, 0x88, 0x55, 3, 0) for
++		 * MT6768/MT6771/MT6785 (begonia-dev_14.0
++		 * drivers/soc/mediatek/mtk-pmic-wrap.c:2986-2991).
++		 *
++		 * The vendor CSLEXT_START/CSLEXT_END writes (values 3 and 0)
++		 * are intentionally not reproduced: 4.14 mt6785_regs[] leaves
++		 * those two registers unmapped (4.14:1105-1106) and its
++		 * pwrap_writel() has no zero-offset guard, so on 4.14 those
++		 * writes actually land in PWRAP_MUX_SEL (offset 0x0) with 3
++		 * and then 0.  The trailing 0 restores MUX_SEL to the state
++		 * pwrap_reset_spislave() already leaves it in (5.15:1346 and
++		 * 5.15:1368), so writing RDDMY, DEW_RDDMY_NO and the CSHEXT
++		 * pair is equivalent to the vendor sequence.
++		 */
++		pwrap_writel(wrp, 0x8, PWRAP_RDDMY);
++		pwrap_write(wrp, wrp->slave->dew_regs[PWRAP_DEW_RDDMY_NO], 0x8);
++		pwrap_writel(wrp, 0x88, PWRAP_CSHEXT_WRITE);
++		pwrap_writel(wrp, 0x55, PWRAP_CSHEXT_READ);
++		break;
+ 	case PWRAP_MT8173:
+ 		pwrap_init_chip_select_ext(wrp, 0, 4, 2, 2);
+ 		break;
+@@ -1533,6 +1562,7 @@ static int pwrap_init_cipher(struct pmic_wrapper *wrp)
+ 	case PWRAP_MT2701:
+ 	case PWRAP_MT6765:
+ 	case PWRAP_MT6779:
++	case PWRAP_MT6785:
+ 	case PWRAP_MT6797:
+ 	case PWRAP_MT8173:
+ 	case PWRAP_MT8516:
+@@ -1966,6 +1996,40 @@ static const struct pmic_wrapper_type pwrap_mt6779 = {
+ 	.init_soc_specific = NULL,
+ };
+ 
++/*
++ * MT6785: arb/int/watchdog parameters are copied from the vendor 4.14
++ * entry (begonia-dev_14.0 drivers/soc/mediatek/mtk-pmic-wrap.c:3778-3793),
++ * which uses the same pwrap register window as MT6779 (every offset 5.15
++ * programs is identical in 4.14's mt6785_regs/mt6779_regs), so
++ * mt6779_regs is reused.
++ *
++ * Vendor differences from the 5.15 upstream MT6779 entry, all reproduced
++ * here: init-done state is BIT(22) (4.14:52,54), interrupt source 1 is
++ * enabled and masked down to 0x000017ff (4.14:3783-3788), the watchdog
++ * control register (offset 0xf8, PWRAP_WDT_UNIT in 5.15) is 0x3f instead
++ * of 0xf (4.14:4188-4193), and WDT_SRC_EN_1 is programmed with
++ * 0xffffffff (4.14 wdt_src1 = PWRAP_WDT_SRC_MASK_ALL).
++ *
++ * Not reproduced: 4.14 ARB_V2 also sets WACS3_EN and INIT_DONE3
++ * (4.14:3333-3337 and 4.14:3356-3360), but 5.15 has no WACS3/INIT_DONE3
++ * register mapping and never uses the WACS3 channel; PMIC access goes
++ * through WACS2 (5.15 pwrap_read16/pwrap_write16), which is also the path
++ * 4.14 uses for every non-ARB_V3 SoC.
++ */
++static const struct pmic_wrapper_type pwrap_mt6785 = {
++	.regs = mt6779_regs,
++	.type = PWRAP_MT6785,
++	.arb_en_all = 0xfbb7f,
++	.int_en_all = 0xfffffffe,
++	.int1_en_all = 0x000017ff,
++	.spi_w = PWRAP_MAN_CMD_SPI_WRITE,
++	.wdt_src = PWRAP_WDT_SRC_MASK_ALL,
++	.caps = PWRAP_CAP_INT1_EN | PWRAP_CAP_WDT_SRC1 |
++		PWRAP_CAP_INIT_DONE_V2 | PWRAP_CAP_WDT_UNIT_3F,
++	.init_reg_clock = pwrap_common_init_reg_clock,
++	.init_soc_specific = NULL,
++};
++
+ static const struct pmic_wrapper_type pwrap_mt6797 = {
+ 	.regs = mt6797_regs,
+ 	.type = PWRAP_MT6797,
+@@ -2079,6 +2143,9 @@ static const struct of_device_id of_pwrap_match_tbl[] = {
+ 	}, {
+ 		.compatible = "mediatek,mt6779-pwrap",
+ 		.data = &pwrap_mt6779,
++	}, {
++		.compatible = "mediatek,mt6785-pwrap",
++		.data = &pwrap_mt6785,
+ 	}, {
+ 		.compatible = "mediatek,mt6797-pwrap",
+ 		.data = &pwrap_mt6797,
+@@ -2209,6 +2276,8 @@ static int pwrap_probe(struct platform_device *pdev)
+ 
+ 	if (HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB))
+ 		mask_done = PWRAP_STATE_INIT_DONE1;
++	else if (HAS_CAP(wrp->master->caps, PWRAP_CAP_INIT_DONE_V2))
++		mask_done = PWRAP_STATE_INIT_DONE0_V2;
+ 	else
+ 		mask_done = PWRAP_STATE_INIT_DONE0;
+ 
+@@ -2218,8 +2287,16 @@ static int pwrap_probe(struct platform_device *pdev)
+ 		goto err_out2;
+ 	}
+ 
+-	/* Initialize watchdog, may not be done by the bootloader */
+-	if (!HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB))
++	/*
++	 * Initialize the watchdog; it may not have been done by the
++	 * bootloader.  Vendor 4.14 writes 0x3f for the ARB_V2 class
++	 * (MT6768/MT6785) and 0xf otherwise (4.14:4188-4193); the register
++	 * at offset 0xf8 is named WDT_CTRL in 4.14 and PWRAP_WDT_UNIT in
++	 * 5.15.
++	 */
++	if (HAS_CAP(wrp->master->caps, PWRAP_CAP_WDT_UNIT_3F))
++		pwrap_writel(wrp, 0x3f, PWRAP_WDT_UNIT);
++	else if (!HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB))
+ 		pwrap_writel(wrp, 0xf, PWRAP_WDT_UNIT);
+ 
+ 	/*

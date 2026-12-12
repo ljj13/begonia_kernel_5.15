@@ -1,0 +1,21 @@
+#!/bin/bash
+# Begonia (MT6785 / Helio G90T) device kernel build config.
+#
+# Derived from build.config.gki.aarch64 but WITHOUT:
+#   - ADDITIONAL_KMI_SYMBOL_LISTS (device kernel is not KMI-compliant by design)
+#   - BUILD_GKI_ARTIFACTS / BUILD_GKI_CERTIFICATION_TOOLS (not a Google GKI release)
+#   - BUILD_SYSTEM_DLKM (all vendor code is either builtin or in-tree modules)
+#
+# The official GKI baseline (branch android14-5.15-2026-10_r1) is untouched; this
+# file only exists on branch port/begonia-5.15-bringup.
+
+. ${ROOT_DIR}/${KERNEL_DIR}/build.config.common
+. ${ROOT_DIR}/${KERNEL_DIR}/build.config.aarch64
+. ${ROOT_DIR}/${KERNEL_DIR}/build.config.gki
+
+FILES="${FILES}
+arch/arm64/boot/Image.lz4
+arch/arm64/boot/Image.gz
+"
+
+# Device DTBs are emitted by make_goals in //common:kernel_aarch64_begonia.

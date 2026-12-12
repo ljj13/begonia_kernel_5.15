@@ -1,0 +1,484 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 03c960a06..04165eda6 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4,12 +4,17 @@
+ load("@bazel_skylib//rules:write_file.bzl", "write_file")
+ load("//build/bazel_common_rules/dist:dist.bzl", "copy_to_dist_dir")
+ load("//build/kernel/kleaf:common_kernels.bzl", "define_common_kernels")
++load(
++    "//build/kernel/kleaf:constants.bzl",
++    "DEFAULT_GKI_OUTS",
++)
+ load(
+     "//build/kernel/kleaf:kernel.bzl",
+     "checkpatch",
+     "ddk_headers",
+     "kernel_abi",
+     "kernel_build",
++    "kernel_build_config",
+     "kernel_images",
+     "kernel_modules_install",
+     "kernel_unstripped_modules_archive",
+@@ -808,3 +813,75 @@ ddk_headers(
+     ],
+     visibility = ["//visibility:private"],
+ )
++
++# --- BEGIN begonia device kernel -------------------------------------------
++# Begonia (Xiaomi Redmi Note 8 Pro, MT6785 / Helio G90T) device kernel.
++#
++# Branch: port/begonia-5.15-bringup, based on the *untouched*
++# android14-5.15-2026-10_r1 baseline (afaaa030ccf44c4ee1b97f22b8e463db7257ee7c).
++#
++# Deliberately NOT a GKI target:
++#   * no kmi_symbol_list  => kernel_abi(define_abi_targets = False), so KMI
++#     enforcement is off and the device ABI may legitimately diverge;
++#   * no BUILD_GKI_ARTIFACTS / certification tools.
++# ARCH_MEDIATEK and every MediaTek option come from the audited delta in
++# arch/arm64/configs/begonia_gki_defconfig (applied as a defconfig_fragment).
++# --- END begonia device kernel ---------------------------------------------
++
++_BEGONIA_DTBS = [
++    "arch/arm64/boot/dts/mediatek/mt6785.dtb",
++    "arch/arm64/boot/dts/mediatek/mt6785-begonia.dtb",
++]
++
++_BEGONIA_MODULE_OUTS = [
++    # MT6785 使能、GKI 基线之外的模块（其余 58 个已在 modules.bzl 的 GKI 列表中）
++    "drivers/cpufreq/mediatek-cpufreq-hw.ko",
++]
++
++_BEGONIA_MAKE_GOALS = [
++    "Image",
++    "Image.lz4",
++    "Image.gz",
++    "modules",
++    "mediatek/mt6785.dtb",
++    "mediatek/mt6785-begonia.dtb",
++]
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_build_config",
++    defconfig_fragments = ["arch/arm64/configs/begonia_gki_defconfig"],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_dist",
++    data = [
++        ":kernel_aarch64_begonia",
++    ],
++    flat = True,
++)
++# --- END begonia device kernel ---------------------------------------------
+diff --git a/arch/arm64/boot/dts/mediatek/Makefile b/arch/arm64/boot/dts/mediatek/Makefile
+index 4f68ebed2..8ff69d19d 100644
+--- a/arch/arm64/boot/dts/mediatek/Makefile
++++ b/arch/arm64/boot/dts/mediatek/Makefile
+@@ -33,3 +33,4 @@ dtb-$(CONFIG_ARCH_MEDIATEK) += mt8183-kukui-krane-sku176.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt8183-pumpkin.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt8192-evb.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt8516-pumpkin.dtb
++dtb-$(CONFIG_ARCH_MEDIATEK) += mt6785.dtb mt6785-begonia.dtb
+diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
+index d201bbd0a..217bdad6a 100644
+--- a/drivers/clk/mediatek/Kconfig
++++ b/drivers/clk/mediatek/Kconfig
+@@ -259,6 +259,14 @@ config COMMON_CLK_MT6779_AUDSYS
+ 	help
+ 	  This driver supports Mediatek MT6779 audsys clocks.
+ 
++config COMMON_CLK_MT6785
++	tristate "Clock driver for MediaTek MT6785"
++	depends on (ARCH_MEDIATEK && ARM64) || COMPILE_TEST
++	select COMMON_CLK_MEDIATEK
++	default ARCH_MEDIATEK && ARM64
++	help
++	  This driver supports MediaTek MT6785 basic clocks.
++
+ config COMMON_CLK_MT6797
+ 	bool "Clock driver for MediaTek MT6797"
+ 	depends on (ARCH_MEDIATEK && ARM64) || COMPILE_TEST
+diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
+index 15bc045f0..68b59cff8 100644
+--- a/drivers/clk/mediatek/Makefile
++++ b/drivers/clk/mediatek/Makefile
+@@ -17,6 +17,7 @@ obj-$(CONFIG_COMMON_CLK_MT6779_VDECSYS) += clk-mt6779-vdec.o
+ obj-$(CONFIG_COMMON_CLK_MT6779_VENCSYS) += clk-mt6779-venc.o
+ obj-$(CONFIG_COMMON_CLK_MT6779_MFGCFG) += clk-mt6779-mfg.o
+ obj-$(CONFIG_COMMON_CLK_MT6779_AUDSYS) += clk-mt6779-aud.o
++obj-$(CONFIG_COMMON_CLK_MT6785) += clk-mt6785.o
+ obj-$(CONFIG_COMMON_CLK_MT6797) += clk-mt6797.o
+ obj-$(CONFIG_COMMON_CLK_MT6797_IMGSYS) += clk-mt6797-img.o
+ obj-$(CONFIG_COMMON_CLK_MT6797_MMSYS) += clk-mt6797-mm.o
+diff --git a/drivers/mfd/mt6397-core.c b/drivers/mfd/mt6397-core.c
+index bddb40054..c6d8802fb 100644
+--- a/drivers/mfd/mt6397-core.c
++++ b/drivers/mfd/mt6397-core.c
+@@ -114,7 +114,10 @@ static const struct mfd_cell mt6358_devs[] = {
+ };
+ 
+ static const struct mfd_cell mt6359_devs[] = {
+-	{ .name = "mt6359-regulator", },
++	{
++		.name = "mt6359-regulator",
++		.of_compatible = "mediatek,mt6359-regulator",
++	},
+ 	{
+ 		.name = "mt6359-rtc",
+ 		.num_resources = ARRAY_SIZE(mt6358_rtc_resources),
+diff --git a/drivers/mmc/host/mtk-sd.c b/drivers/mmc/host/mtk-sd.c
+index cc731bd21..7ee8f59b0 100644
+--- a/drivers/mmc/host/mtk-sd.c
++++ b/drivers/mmc/host/mtk-sd.c
+@@ -242,6 +242,12 @@
+ #define MSDC_PATCH_BIT1_CMDTA     (0x7 << 3)    /* RW */
+ #define MSDC_PB1_BUSY_CHECK_SEL   (0x1 << 7)    /* RW */
+ #define MSDC_PATCH_BIT1_STOP_DLY  (0xf << 8)    /* RW */
++/*
++ * AXI single-burst mode.  Some MT67xx MSDC instances (MT6785) must leave
++ * this cleared; see the no_single_burst comment in struct
++ * mtk_mmc_compatible for the evidence.
++ */
++#define MSDC_PB1_SINGLE_BURST     (0x1 << 16)   /* RW */
+ 
+ #define MSDC_PATCH_BIT2_CFGRESP   (0x1 << 15)   /* RW */
+ #define MSDC_PATCH_BIT2_CFGCRCSTS (0x1 << 28)   /* RW */
+@@ -400,6 +406,15 @@ struct mtk_mmc_compatible {
+ 	bool enhance_rx;
+ 	bool support_64g;
+ 	bool use_internal_cd;
++	/*
++	 * Keep MSDC_PATCH_BIT1 bit16 (MSDC_PB1_SINGLE_BURST) cleared instead
++	 * of applying the generic 0xffff4089 value.  MT6785 evidence: the
++	 * 4.14 vendor ComboA default for this SoC is 0xFFE20349 and the 4.19
++	 * vendor mtk-sd writes 0xfffe4089 (mt6785/msdc_cust.h:522 and
++	 * mtk-sd.c:1766 in sources/ref), i.e. bit16 = 0 in both; the only bit
++	 * that differs from the 5.15 generic init value is bit16.
++	 */
++	bool no_single_burst;
+ };
+ 
+ struct msdc_tune_para {
+@@ -585,6 +600,22 @@ static const struct mtk_mmc_compatible mt6779_compat = {
+ 	.support_64g = true,
+ };
+ 
++/* MT6785 uses the same MSDC register behaviour as MT6779. */
++static const struct mtk_mmc_compatible mt6785_compat = {
++	.clk_div_bits = 12,
++	.recheck_sdio_irq = false,
++	.hs400_tune = false,
++	.pad_tune_reg = MSDC_PAD_TUNE0,
++	.async_fifo = true,
++	.data_tune = true,
++	.busy_check = true,
++	.stop_clk_fix = true,
++	.enhance_rx = true,
++	.support_64g = true,
++	.use_internal_cd = false,
++	.no_single_burst = true,
++};
++
+ static const struct of_device_id msdc_of_ids[] = {
+ 	{ .compatible = "mediatek,mt8135-mmc", .data = &mt8135_compat},
+ 	{ .compatible = "mediatek,mt8173-mmc", .data = &mt8173_compat},
+@@ -595,6 +626,7 @@ static const struct of_device_id msdc_of_ids[] = {
+ 	{ .compatible = "mediatek,mt8516-mmc", .data = &mt8516_compat},
+ 	{ .compatible = "mediatek,mt7620-mmc", .data = &mt7620_compat},
+ 	{ .compatible = "mediatek,mt6779-mmc", .data = &mt6779_compat},
++	{ .compatible = "mediatek,mt6785-mmc", .data = &mt6785_compat},
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, msdc_of_ids);
+@@ -1697,7 +1729,10 @@ static void msdc_init_hw(struct msdc_host *host)
+ 	sdr_set_field(host->base + MSDC_IOCON, MSDC_IOCON_DDLSEL, 0);
+ 	writel(0x403c0046, host->base + MSDC_PATCH_BIT);
+ 	sdr_set_field(host->base + MSDC_PATCH_BIT, MSDC_CKGEN_MSDC_DLY_SEL, 1);
+-	writel(0xffff4089, host->base + MSDC_PATCH_BIT1);
++	val = 0xffff4089;
++	if (host->dev_comp->no_single_burst)
++		val &= ~MSDC_PB1_SINGLE_BURST;
++	writel(val, host->base + MSDC_PATCH_BIT1);
+ 	sdr_set_bits(host->base + EMMC50_CFG0, EMMC50_CFG_CFCSTS_SEL);
+ 
+ 	if (host->dev_comp->stop_clk_fix) {
+diff --git a/drivers/pinctrl/mediatek/Kconfig b/drivers/pinctrl/mediatek/Kconfig
+index 8a1706c8b..07d1c8426 100644
+--- a/drivers/pinctrl/mediatek/Kconfig
++++ b/drivers/pinctrl/mediatek/Kconfig
+@@ -106,6 +106,18 @@ config PINCTRL_MT6779
+ 	  In MTK platform, we support virtual gpio and use it to
+ 	  map specific eint which doesn't have real gpio pin.
+ 
++config PINCTRL_MT6785
++	tristate "Mediatek MT6785 pin control"
++	depends on OF
++	depends on ARM64 || COMPILE_TEST
++	default ARM64 && ARCH_MEDIATEK
++	select PINCTRL_MTK_PARIS
++	help
++	  Say yes here to support pin controller and gpio driver
++	  on Mediatek MT6785 SoC (Helio G90T / begonia).
++	  In MTK platform, we support virtual gpio and use it to
++	  map specific eint which doesn't have real gpio pin.
++
+ config PINCTRL_MT6797
+ 	bool "Mediatek MT6797 pin control"
+ 	depends on OF
+diff --git a/drivers/pinctrl/mediatek/Makefile b/drivers/pinctrl/mediatek/Makefile
+index 1bb7f9c65..8f066351b 100644
+--- a/drivers/pinctrl/mediatek/Makefile
++++ b/drivers/pinctrl/mediatek/Makefile
+@@ -13,6 +13,7 @@ obj-$(CONFIG_PINCTRL_MT8135)	+= pinctrl-mt8135.o
+ obj-$(CONFIG_PINCTRL_MT8127)	+= pinctrl-mt8127.o
+ obj-$(CONFIG_PINCTRL_MT6765)	+= pinctrl-mt6765.o
+ obj-$(CONFIG_PINCTRL_MT6779)	+= pinctrl-mt6779.o
++obj-$(CONFIG_PINCTRL_MT6785)	+= pinctrl-mt6785.o
+ obj-$(CONFIG_PINCTRL_MT6797)	+= pinctrl-mt6797.o
+ obj-$(CONFIG_PINCTRL_MT7622)	+= pinctrl-mt7622.o
+ obj-$(CONFIG_PINCTRL_MT7623)	+= pinctrl-mt7623.o
+diff --git a/drivers/regulator/mt6359-regulator.c b/drivers/regulator/mt6359-regulator.c
+index f94f87c54..224bcb0a9 100644
+--- a/drivers/regulator/mt6359-regulator.c
++++ b/drivers/regulator/mt6359-regulator.c
+@@ -951,20 +951,38 @@ static int mt6359_regulator_probe(struct platform_device *pdev)
+ 	struct regulator_config config = {};
+ 	struct regulator_dev *rdev;
+ 	struct mt6359_regulator_info *mt6359_info;
+-	int i, hw_ver, ret;
++	int i, num, hw_ver, ret;
+ 
+ 	ret = regmap_read(mt6397->regmap, MT6359P_HWCID, &hw_ver);
+ 	if (ret)
+ 		return ret;
+ 
+-	if (hw_ver >= MT6359P_CHIP_VER)
++	/*
++	 * MT6359 and MT6359P share the same HWCID register (offset 0x8, chip
++	 * id in bits 15:8, revision in bits 7:0) and the vendor 4.14 driver
++	 * selects the regulator set from the DT compatible instead.  Keep
++	 * the upstream full-HWCID heuristic, but log it so the selection can
++	 * be checked from the boot log, and bound the registration loop by
++	 * the real table size: MT6359_MAX_REGULATOR (MT6359_ID_RG_MAX, 43)
++	 * is larger than the MT6359P table (42 entries - VGPU11_SSHUB aliases
++	 * VCORE_SSHUB and MT6359P has no VEMC rail), so iterating to
++	 * MT6359_MAX_REGULATOR would read past the end of the P table.
++	 */
++	if (hw_ver >= MT6359P_CHIP_VER) {
+ 		mt6359_info = mt6359p_regulators;
+-	else
++		num = ARRAY_SIZE(mt6359p_regulators);
++	} else {
+ 		mt6359_info = mt6359_regulators;
++		num = ARRAY_SIZE(mt6359_regulators);
++	}
++
++	dev_info(&pdev->dev, "HWCID=0x%x, using %s regulator table (%d rails)\n",
++		 hw_ver, hw_ver >= MT6359P_CHIP_VER ? "MT6359P" : "MT6359",
++		 num);
+ 
+ 	config.dev = mt6397->dev;
+ 	config.regmap = mt6397->regmap;
+-	for (i = 0; i < MT6359_MAX_REGULATOR; i++, mt6359_info++) {
++	for (i = 0; i < num; i++, mt6359_info++) {
+ 		config.driver_data = mt6359_info;
+ 		rdev = devm_regulator_register(&pdev->dev, &mt6359_info->desc, &config);
+ 		if (IS_ERR(rdev)) {
+diff --git a/drivers/soc/mediatek/mtk-pmic-wrap.c b/drivers/soc/mediatek/mtk-pmic-wrap.c
+index 952bc554f..f59698d82 100644
+--- a/drivers/soc/mediatek/mtk-pmic-wrap.c
++++ b/drivers/soc/mediatek/mtk-pmic-wrap.c
+@@ -31,6 +31,7 @@
+ #define PWRAP_STATE_SYNC_IDLE0		BIT(20)
+ #define PWRAP_STATE_INIT_DONE0		BIT(21)
+ #define PWRAP_STATE_INIT_DONE1		BIT(15)
++#define PWRAP_STATE_INIT_DONE0_V2		BIT(22)
+ 
+ /* macro for WACS FSM */
+ #define PWRAP_WACS_FSM_IDLE		0x00
+@@ -77,6 +78,8 @@
+ #define PWRAP_CAP_INT1_EN	BIT(3)
+ #define PWRAP_CAP_WDT_SRC1	BIT(4)
+ #define PWRAP_CAP_ARB		BIT(5)
++#define PWRAP_CAP_INIT_DONE_V2	BIT(6)
++#define PWRAP_CAP_WDT_UNIT_3F	BIT(7)
+ 
+ /* defines for slave device wrapper registers */
+ enum dew_regs {
+@@ -1077,6 +1080,7 @@ enum pwrap_type {
+ 	PWRAP_MT2701,
+ 	PWRAP_MT6765,
+ 	PWRAP_MT6779,
++	PWRAP_MT6785,
+ 	PWRAP_MT6797,
+ 	PWRAP_MT6873,
+ 	PWRAP_MT7622,
+@@ -1462,6 +1466,31 @@ static void pwrap_init_chip_select_ext(struct pmic_wrapper *wrp, u8 hext_write,
+ static int pwrap_common_init_reg_clock(struct pmic_wrapper *wrp)
+ {
+ 	switch (wrp->master->type) {
++	case PWRAP_MT6785:
++		/*
++		 * MT6785 shares the MT6779 register layout for every register
++		 * this driver touches, but the vendor 4.14 driver additionally
++		 * programs the read-data delay and chip-select timing.  Vendor
++		 * pwrap_common_init_reg_clock() calls
++		 * pwrap_init_chip_select_ext(wrp, 0x88, 0x55, 3, 0) for
++		 * MT6768/MT6771/MT6785 (begonia-dev_14.0
++		 * drivers/soc/mediatek/mtk-pmic-wrap.c:2986-2991).
++		 *
++		 * The vendor CSLEXT_START/CSLEXT_END writes (values 3 and 0)
++		 * are intentionally not reproduced: 4.14 mt6785_regs[] leaves
++		 * those two registers unmapped (4.14:1105-1106) and its
++		 * pwrap_writel() has no zero-offset guard, so on 4.14 those
++		 * writes actually land in PWRAP_MUX_SEL (offset 0x0) with 3
++		 * and then 0.  The trailing 0 restores MUX_SEL to the state
++		 * pwrap_reset_spislave() already leaves it in (5.15:1346 and
++		 * 5.15:1368), so writing RDDMY, DEW_RDDMY_NO and the CSHEXT
++		 * pair is equivalent to the vendor sequence.
++		 */
++		pwrap_writel(wrp, 0x8, PWRAP_RDDMY);
++		pwrap_write(wrp, wrp->slave->dew_regs[PWRAP_DEW_RDDMY_NO], 0x8);
++		pwrap_writel(wrp, 0x88, PWRAP_CSHEXT_WRITE);
++		pwrap_writel(wrp, 0x55, PWRAP_CSHEXT_READ);
++		break;
+ 	case PWRAP_MT8173:
+ 		pwrap_init_chip_select_ext(wrp, 0, 4, 2, 2);
+ 		break;
+@@ -1533,6 +1562,7 @@ static int pwrap_init_cipher(struct pmic_wrapper *wrp)
+ 	case PWRAP_MT2701:
+ 	case PWRAP_MT6765:
+ 	case PWRAP_MT6779:
++	case PWRAP_MT6785:
+ 	case PWRAP_MT6797:
+ 	case PWRAP_MT8173:
+ 	case PWRAP_MT8516:
+@@ -1966,6 +1996,40 @@ static const struct pmic_wrapper_type pwrap_mt6779 = {
+ 	.init_soc_specific = NULL,
+ };
+ 
++/*
++ * MT6785: arb/int/watchdog parameters are copied from the vendor 4.14
++ * entry (begonia-dev_14.0 drivers/soc/mediatek/mtk-pmic-wrap.c:3778-3793),
++ * which uses the same pwrap register window as MT6779 (every offset 5.15
++ * programs is identical in 4.14's mt6785_regs/mt6779_regs), so
++ * mt6779_regs is reused.
++ *
++ * Vendor differences from the 5.15 upstream MT6779 entry, all reproduced
++ * here: init-done state is BIT(22) (4.14:52,54), interrupt source 1 is
++ * enabled and masked down to 0x000017ff (4.14:3783-3788), the watchdog
++ * control register (offset 0xf8, PWRAP_WDT_UNIT in 5.15) is 0x3f instead
++ * of 0xf (4.14:4188-4193), and WDT_SRC_EN_1 is programmed with
++ * 0xffffffff (4.14 wdt_src1 = PWRAP_WDT_SRC_MASK_ALL).
++ *
++ * Not reproduced: 4.14 ARB_V2 also sets WACS3_EN and INIT_DONE3
++ * (4.14:3333-3337 and 4.14:3356-3360), but 5.15 has no WACS3/INIT_DONE3
++ * register mapping and never uses the WACS3 channel; PMIC access goes
++ * through WACS2 (5.15 pwrap_read16/pwrap_write16), which is also the path
++ * 4.14 uses for every non-ARB_V3 SoC.
++ */
++static const struct pmic_wrapper_type pwrap_mt6785 = {
++	.regs = mt6779_regs,
++	.type = PWRAP_MT6785,
++	.arb_en_all = 0xfbb7f,
++	.int_en_all = 0xfffffffe,
++	.int1_en_all = 0x000017ff,
++	.spi_w = PWRAP_MAN_CMD_SPI_WRITE,
++	.wdt_src = PWRAP_WDT_SRC_MASK_ALL,
++	.caps = PWRAP_CAP_INT1_EN | PWRAP_CAP_WDT_SRC1 |
++		PWRAP_CAP_INIT_DONE_V2 | PWRAP_CAP_WDT_UNIT_3F,
++	.init_reg_clock = pwrap_common_init_reg_clock,
++	.init_soc_specific = NULL,
++};
++
+ static const struct pmic_wrapper_type pwrap_mt6797 = {
+ 	.regs = mt6797_regs,
+ 	.type = PWRAP_MT6797,
+@@ -2079,6 +2143,9 @@ static const struct of_device_id of_pwrap_match_tbl[] = {
+ 	}, {
+ 		.compatible = "mediatek,mt6779-pwrap",
+ 		.data = &pwrap_mt6779,
++	}, {
++		.compatible = "mediatek,mt6785-pwrap",
++		.data = &pwrap_mt6785,
+ 	}, {
+ 		.compatible = "mediatek,mt6797-pwrap",
+ 		.data = &pwrap_mt6797,
+@@ -2209,6 +2276,8 @@ static int pwrap_probe(struct platform_device *pdev)
+ 
+ 	if (HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB))
+ 		mask_done = PWRAP_STATE_INIT_DONE1;
++	else if (HAS_CAP(wrp->master->caps, PWRAP_CAP_INIT_DONE_V2))
++		mask_done = PWRAP_STATE_INIT_DONE0_V2;
+ 	else
+ 		mask_done = PWRAP_STATE_INIT_DONE0;
+ 
+@@ -2218,8 +2287,16 @@ static int pwrap_probe(struct platform_device *pdev)
+ 		goto err_out2;
+ 	}
+ 
+-	/* Initialize watchdog, may not be done by the bootloader */
+-	if (!HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB))
++	/*
++	 * Initialize the watchdog; it may not have been done by the
++	 * bootloader.  Vendor 4.14 writes 0x3f for the ARB_V2 class
++	 * (MT6768/MT6785) and 0xf otherwise (4.14:4188-4193); the register
++	 * at offset 0xf8 is named WDT_CTRL in 4.14 and PWRAP_WDT_UNIT in
++	 * 5.15.
++	 */
++	if (HAS_CAP(wrp->master->caps, PWRAP_CAP_WDT_UNIT_3F))
++		pwrap_writel(wrp, 0x3f, PWRAP_WDT_UNIT);
++	else if (!HAS_CAP(wrp->master->caps, PWRAP_CAP_ARB))
+ 		pwrap_writel(wrp, 0xf, PWRAP_WDT_UNIT);
+ 
+ 	/*
+diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
+index 21d9b0475..20c6a955b 100644
+--- a/drivers/ufs/host/ufs-mediatek.c
++++ b/drivers/ufs/host/ufs-mediatek.c
+@@ -1562,6 +1562,19 @@ static int ufs_mtk_probe(struct platform_device *pdev)
+ 	}
+ 
+ skip_reset:
++	/*
++	 * The stock boot stack mounts by /dev/block/platform/bootdevice/by-name
++	 * (fstab.mt6785:12-16), but of_device_make_bus_id() would call this
++	 * device "11270000.ufshci" (drivers/of/platform.c:88-93).  Rename it
++	 * before any child device (SCSI host, block device) is created, like
++	 * the 4.14 vendor driver did (sources/ref/.../ufs-mtk.c:877).
++	 */
++	err = device_rename(dev, "bootdevice");
++	if (err)
++		dev_warn(dev, "failed to rename to bootdevice: %d\n", err);
++	else
++		to_platform_device(dev)->name = dev->kobj.name;
++
+ 	/* perform generic probe */
+ 	err = ufshcd_pltfrm_init(pdev, &ufs_hba_mtk_vops);
+ 
