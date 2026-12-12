@@ -1,5 +1,7 @@
 # begonia_kernel_5.15
 
+[![ci](https://github.com/ljj13/begonia_kernel_5.15/actions/workflows/ci.yml/badge.svg)](https://github.com/ljj13/begonia_kernel_5.15/actions/workflows/ci.yml)
+
 Redmi Note 8 Pro（`begonia`，MediaTek MT6785 / Helio G90T）内核移植工程：把原厂 Android 4.14 内核移植到
 ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
@@ -74,6 +76,24 @@ python3 scripts/p3_gate.py            # 生成 P3 准入判定
 
 门禁把「静态技术进度」（P3-A/B/C/D）与「实际操作许可」（宿主稳定性、产物身份、恢复路径、用户授权）
 分开评估，未满足实际操作许可时不会给出可执行结论。
+
+## 持续集成
+
+`.github/workflows/ci.yml` 在每次 push / PR 上运行 4 个作业（实测全绿耗时约 **3 分 16 秒**）：
+
+| 作业 | 内容 | 实测 |
+|------|------|------|
+| `identity` | 秘密扫描、补丁清单、从固定 base 拉取并重放补丁、比对 tree hash | `VERDICT: TREE_IDENTICAL` |
+| `static` | `cpp`+`dtc` 直接编译两棵 DTS、Kconfig 片段一致性检查 | `DTS_CHECK: PASS`（14,510 / 10,416 B）、`CONFIG_CHECK: PASS` |
+| `gate` | 运行 `p3_gate.py` 产出静态准入报告（不据此判定成败） | 通过 |
+| `source-archive` | 溯源记录 + 全仓库 SHA-256 清单并归档 | 通过 |
+
+**完整 GKI 构建无法在托管 Runner 上完成**：`ubuntu-latest` 约 4 vCPU / 16 GiB 内存 / 14 GiB 可用磁盘，
+而一次 Kleaf Thin-LTO 构建实测需要约 50 GiB 磁盘、峰值 8.6 GiB 内存（宿主侧 vmmemWSL 提交峰值 16.4 GiB）、约 10–13 分钟。
+因此 `.github/workflows/kernel-build.yml` 只在带 `gki-build` 标签的**自托管 Linux Runner** 上执行，
+托管 Runner 会在 preflight 阶段实测并打印资源缺口后主动跳过（不会假装构建成功）。
+
+实验性产物（**从未在真机运行**）见 [Releases](https://github.com/ljj13/begonia_kernel_5.15/releases)。
 
 ## 身份
 
