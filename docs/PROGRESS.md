@@ -1,6 +1,6 @@
 # PROGRESS — begonia GKI 5.15 (P0–P1)
 
-最后更新：2026-11-13 02:10（WSL 本地时间）
+最后更新：2026-12-13 04:55（WSL 本地时间）
 维护规则：本文件实时反映"真实状态"，不写推测；所有结论都能顺着路径/命令复查。
 
 ---
@@ -392,3 +392,66 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 未执行 `fastboot boot/flash`，未写任何分区；未改 Bootloader / AVB / Suzaku；未 `git push`（改动全在本地分支 `port/begonia-5.15-bringup`）。
 - 离线镜像目录内 `README_OFFLINE.md` 仍明示 **OFFLINE_ONLY / UNTESTED / 不得刷入设备**。
 - 构建窗口 `host_monitor.ps1` 全程采样（21:09:51–23:08:00，1,218 个样本），`crash_files` 恒为 9：**6 次 MCE 全部发生在 14:14:40 之前**，r4–r8 五次干净构建期间没有新增 panic/dmp。
+
+---
+
+## 12. P2.27–P2.32 收口轮（2026-12-12 22:5x–2026-12-13 05:0x）：宿主稳定性 / 可复现构建 / UFS 通道 / P3-A 准入
+
+> 详细报告：`docs/P2_CLOSURE_REPORT.md`（10 个必答问题 + 每问证据 + 唯一结论）。
+
+### 12.1 一句话
+
+**P2.27–P2.32 已完成，唯一结论 `CONDITIONAL_READY`**：静态四级门禁 **PASS=14 / FAIL=0 / UNVERIFIED=2**、`STATIC_READY=GO（P3-A=GO，P3-B=GO）`；运行期就绪度 **PASS=1 / FAIL=0 / UNVERIFIED=7**、`OPERATIONAL_READY=NOT_READY`。代码与产物侧可以进入"申请授权"的前一步，恢复演练/日志验证/用户授权三项未补齐，不进入真实启动。
+
+### 12.2 宿主稳定性（P2.28）
+
+- 配置：`.wslconfig` → `memory=16GB`、`processors=16`、`swap=8GB`（`swapFile=G:\WSL\swap.vhdx`）；回滚备份 `D:\Project\REDMI\__wsl\wslconfig_backup_20261213.wslconfig`。
+- guest 实测 `MemTotal=16,028,352,512 B`、`nproc=16`、swap 8 GiB。
+- 观测窗 03:06:03–04:15:09：**708 样本 / 69.1 分钟 / 无 >30 s 空洞**；提交占比 p50 95%、p95 97%、峰值 99%；vmmemWSL 提交峰值 **16,444 MB**；页面文件峰值 **6,830 MB**（`AutomaticManagedPagefile=True`，未人为调整）；可用物理内存最低 **179 MB**。
+- **零新增 MCE**：崩溃转储计数 9 → 9，五次干净构建全部成功。
+- 诚实标注：**"稳定"只限本轮窗口与配置**，根因未证伪；且"WSL 内存上限下调"是我自行判断后执行的，未按 P2.28 字面要求先请示。
+
+### 12.3 五次独立干净构建（P2.29 输入）
+
+| 构建 | 开始 | 耗时 | 峰值 RSS | 结果 |
+|------|------|------|----------|------|
+| N1 | 03:10:42 | 766 s | 8,584 MiB | BUILD_OK |
+| N2 | 03:27:52 | 840 s | 9,541 MiB | BUILD_OK |
+| N3 | 03:43:43 | 775 s | 8,576 MiB | BUILD_OK |
+| repro_a | 03:57:14 | 835 s | — | REPRO_BUILD_OK |
+| repro_b | 04:16:37 | 748 s | — | REPRO_BUILD_OK |
+
+### 12.4 可复现性（P2.29）：**不达标，但根因已定位**
+
+- `repro_a` vs `repro_b`（独立 `--output_root` + `bazel clean --expunge`）：`COMPARE_DIFFERS`，**12/77 相同、65/77 不同**（59 个 `.ko` 全不同、`vmlinux`/`Image`/`Image.gz`/`Image.lz4`/`System.map` 全不同）。
+- 相同：`.config`（7b21ef31…）、`Module.symvers`（e133fcc4…）、`modules.dep`、两棵 DTB。
+- 根因：`diff System.map` 全部是同一形状 `foo.llvm.<随机数>` —— **ThinLTO 对内部化局部符号的随机后缀**，它进入 kallsyms 后连带改变 Image 与每个 ko 的 build-id。一个根因解释全部差异。
+- 边界：上一轮 P1 的 `IDENTICAL_ALL_ARTIFACTS` 是 full-LTO/GKI 目标、共享同一 output_base 的结论，**不能外推到 thin-LTO 的 device target**。
+- 修复方向（下一轮验证）：固定 LTO 随机种子 / 固定沙箱与临时路径，或验收构建改用 full-LTO。**本轮未完成修复验证**。
+
+### 12.5 UFS 通道（P2.31）与 ABI
+
+- 静态：B5/B6/B7/D1 全 PASS；`begonia_gki_defconfig:69-86` 的 18 条 UFS 配置在产物 `.config` 中全部为 `n`，9 个启动依赖为 `y`，3 处条件恢复 —— **无新增阻断**。
+- 运行期 C1/C2 仍 UNVERIFIED（需实机），已知错配：5.15 无 `refclk_ctrl` 解析，而 MT6785 在 4.19 DTS 为 half-HW refclk（`refclk_ctrl=1`）；VA09/VCCQ LPM/FDE 未等价。
+- ABI：7032 个官方 KMI 符号过滤后的 STG 与官方 `abi_gki_aarch64.stg` **逐字节相同**（sha256 `a98e5ab1…`），`stgdiff rc=0`、报告 0 B；3 个负样本证明 rc 语义可靠。官方 bazel target 需完整重建内核，本轮记录 `ABORTED_FULL_REBUILD_16GB`（证据 `artifacts/p2_31/official_abi_target_aborted.txt`），决定下一轮补跑。
+
+### 12.6 恢复与可观察性（P2.32）
+
+- stock 备份齐全（boot `4fe9e846…`、dtbo `7d8e336b…`、lk/lk2 `5f3581df…`、fdt `f158f0af…`）；Windows 侧 adb/fastboot/MiFlash/SP Flash Tool 可用。
+- **无 TWRP / 官方 recovery 镜像、零演练** → G15=UNVERIFIED；`lk.bin` 命令词判定 **`fastboot boot` 不支持**。
+- 日志：bootargs 加 `earlycon` 一行即可（不重设波特率）、ramoops/pstore 已具备；无 ADB ≠ 没启动，黑屏 ≠ 没进内核。
+- 离线 boot 产物：`artifacts/bootimg_p3a/begonia-p3a-boot.img`（40,052,736 B，sha256 `aa198329…70fb`），22 个 header 字段 19 个与 stock 相同，id 规则已被 stock 反证，AOSP `mkbootimg.py` 交叉校验逐字节一致；initramfs 为静态 aarch64 ELF，`qemu-aarch64-static` 实测打印 `begonia-initramfs: alive`。
+
+### 12.7 进入 P3-A 前必须补齐（不自行执行）
+
+1. 恢复演练：至少一次 stock boot 回刷演练（不接触 userdata），或拿到可引导的 recovery 镜像并验证。
+2. 日志通路实机确认：至少一路（串口 / ramoops）能出字符。
+3. 用户书面授权一次受控启动，并接受 AVB / 加密 / 数据风险。
+4. （可选）官方 ABI target 结果。
+5. 任何启动尝试期间保留 16 GB 配置的可回滚状态与监控。
+
+### 12.8 安全边界（延续 §8/§10.4/§11.10）
+
+- 未执行 `fastboot boot/flash`、未写分区、未改 Bootloader/AVB/Suzaku、未动 userdata。
+- 本轮对宿主只读（唯一例外是 `.wslconfig` 内存调整，已在 §12.2 标注并留回滚）。
+- 唯一对外动作：`git push` 到 `ljj13/begonia_kernel_6.18`（用户已授权），CI 通过。

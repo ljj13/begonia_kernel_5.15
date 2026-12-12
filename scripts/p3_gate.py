@@ -242,6 +242,94 @@ AUXILIARY = [
 STATUS = ("PASS", "FAIL", "UNVERIFIED")
 STATE = ("pass", "fail", "unverified")
 
+# ---------------------------------------------------------------------------
+# P2.32 operational admission gates.  STATIC_READY only answers "does the
+# artifact look like the intended build"; these eight gates answer "is it
+# responsible to touch the real phone".  They are intentionally independent
+# of the P3-A..D level chain so that missing runtime evidence for P3-C/P3-D
+# cannot create a circular dependency that blocks P3-A user authorization.
+# ---------------------------------------------------------------------------
+OPERATIONAL_GATES = [
+    {
+        "id": "HOST_READY",
+        "title": "宿主稳定性（构建/日志主机可连续工作）",
+        "requirement": "logs/ 下稳定性验证结果文件给出 HOST_READY=PASS/FAIL；未见到结果文件=UNVERIFIED",
+        "source": ["logs/**/*stability*", "logs/**/HOST_READY*", "docs/_parts/p2_host.md（旁证）"],
+    },
+    {
+        "id": "ARTIFACT_READY",
+        "title": "构建产物身份与完整性（provenance + SHA 清单）",
+        "requirement": "dist 与 provenance 可追溯，且 SHA 清单逐项匹配；不匹配=FAIL，无清单=UNVERIFIED",
+        "source": ["artifacts/p2_27/<dist>.sha256", "artifacts/<dist>/{SHA256SUMS,MANIFEST.txt}"],
+    },
+    {
+        "id": "RESMEM_READY",
+        "title": "reserved-memory 风险复核（目标内核证据）",
+        "requirement": "docs/_parts 证据给出 RESMEM_READY=PASS/FAIL；未见到显式结论=UNVERIFIED",
+        "source": ["docs/_parts/p2_32_resmem.md", "docs/_parts/p2_32_recovery.md", "docs/_parts/p2_dts*.md"],
+    },
+    {
+        "id": "OBSERVE_READY",
+        "title": "启动验证机制与早期日志可观察性",
+        "requirement": "docs/_parts/p2_32_recovery.md 给出 OBSERVE_READY=PASS/FAIL；未见到=UNVERIFIED",
+        "source": ["docs/_parts/p2_32_recovery.md"],
+    },
+    {
+        "id": "RECOVERY_READY",
+        "title": "失败恢复路径（stock boot / fastboot / 串口）",
+        "requirement": "docs/_parts/p2_32_recovery.md 给出 RECOVERY_READY=PASS/FAIL；未见到=UNVERIFIED",
+        "source": ["docs/_parts/p2_32_recovery.md"],
+    },
+    {
+        "id": "DATA_SAFE",
+        "title": "用户数据保护方案（不格式化/不清 userdata）",
+        "requirement": "docs/_parts/p2_32_recovery.md 给出 DATA_SAFE=PASS/FAIL；未见到=UNVERIFIED",
+        "source": ["docs/_parts/p2_32_recovery.md"],
+    },
+    {
+        "id": "AUTHORIZED",
+        "title": "用户是否已明确授权真机启动",
+        "requirement": "默认 UNVERIFIED；仅环境变量或授权文件显式 AUTHORIZED=YES 才 PASS",
+        "source": ["env BEGONIA*_AUTHORIZED", "docs/_parts/p2_32_authorization.txt"],
+    },
+    {
+        "id": "RUNTIME_VERIFIED",
+        "title": "目标内核运行期验证状态",
+        "requirement": "P3-C 与 P3-D 均 GO，或存在目标内核运行验证记录；否则 UNVERIFIED",
+        "source": ["P3-C/P3-D level status", "logs/p2_32_runtime_verified.txt"],
+    },
+]
+
+AUTH_ENV_NAMES = (
+    "BEGONIA_DEVICE_AUTHORIZED",
+    "BEGONIA_DEVICE_BOOT_AUTHORIZED",
+    "BEGONIA_P2_32_AUTHORIZED",
+    "BEGONIA_AUTHORIZED",
+    "P2_32_AUTHORIZED",
+    "P2_32_DEVICE_AUTHORIZED",
+    "DEVICE_BOOT_AUTHORIZED",
+    "REAL_DEVICE_BOOT_AUTHORIZED",
+)
+AUTH_FILE_CANDIDATES = (
+    "docs/_parts/p2_32_authorization.txt",
+    "docs/_parts/p2_32_authorization.md",
+    "docs/_parts/p2_32_authorized.txt",
+    "artifacts/p2_32_authorization.txt",
+    "artifacts/p2_32_authorization.md",
+    "logs/p2_32_authorization.txt",
+    "logs/p2_32_authorization.md",
+)
+RUNTIME_ENV_NAMES = (
+    "BEGONIA_RUNTIME_VERIFIED",
+    "P2_32_RUNTIME_VERIFIED",
+    "RUNTIME_VERIFIED",
+)
+RUNTIME_FILE_CANDIDATES = (
+    "logs/p2_32_runtime_verified.txt",
+    "logs/p2_32_runtime_verified.md",
+    "logs/runtime_verified.txt",
+)
+
 
 # ---------------------------------------------------------------------------
 # small helpers
@@ -400,6 +488,8 @@ class Gate:
         self.level_filter: set[str] = set()
         self.expect_result: dict = {}
         self.dist_selection: dict = {}
+        self.operational: list[dict] = []
+        self.readiness: dict = {}
         self._src_dts_cache: str | None = None
         self.dist = self._select_dist()
         self.dtb = self._select_dtb()
@@ -1742,6 +1832,444 @@ class Gate:
         self.add("HW04_android_init_log", "P3-D", "UNVERIFIED",
                  "未发现本内核启动到 Android init、解析 fstab 并挂载 /system /vendor /data 的日志")
 
+    # ------------------------------------------------------- operational gates
+    # These gates are *not* P3 criteria.  They answer the separate question
+    # "may we ask the user to authorize a real-device boot?" and are kept out
+    # of the 16 counted criteria and out of build_levels().
+    @staticmethod
+    def _op_spec(gid: str) -> dict:
+        for spec in OPERATIONAL_GATES:
+            if spec["id"] == gid:
+                return spec
+        raise KeyError(gid)
+
+    def add_operational(self, gid: str, status: str, evidence: str, source=None):
+        if status not in STATUS:
+            raise ValueError(f"bad operational status {status!r}")
+        spec = self._op_spec(gid)
+        self.operational.append({
+            "id": gid,
+            "title": spec["title"],
+            "status": status,
+            "state": status.lower(),
+            "counted": True,
+            "requirement": spec["requirement"],
+            "source": list(source or spec["source"]),
+            "evidence": shorten(str(evidence), 700),
+        })
+
+    @staticmethod
+    def _marker_state(text: str, keys) -> tuple[str | None, str]:
+        """Find an explicit KEY=PASS/FAIL/UNVERIFIED statement in a text file.
+
+        Accepted shapes include `KEY=PASS`, `KEY: FAIL`, `| KEY | PASS |`,
+        `### KEY — PASS`, `- [x] KEY 通过`.  The last statement is normally
+        authoritative, but any FAIL wins so a contradiction cannot be hidden.
+        """
+        if not text:
+            return None, ""
+        key_re = "|".join(re.escape(k) for k in keys)
+        pat = re.compile(
+            r"(?im)^[ \t]*(?:#{1,6}[ \t]+)?(?:[-*][ \t]+)?(?:\[[ xX]\][ \t]+)?"
+            r"\|?[ \t]*(" + key_re + r")\b[^A-Za-z0-9\n]{0,16}"
+            r"(PASS|FAIL|UNVERIFIED|GO|NO_GO|STABLE|UNSTABLE|READY|NOT_READY|"
+            r"CONDITIONAL_READY|BLOCKED|YES|TRUE|1|APPROVED|ALLOW|通过|已通过|"
+            r"未通过|失败|未验证|允许|授权)(?:\b|$)"
+        )
+        states: list[tuple[str, str]] = []
+        for m in pat.finditer(text):
+            val = m.group(2).upper()
+            if val in ("PASS", "GO", "STABLE", "READY", "YES", "TRUE", "1",
+                       "APPROVED", "ALLOW", "通过", "已通过", "允许", "授权"):
+                st = "PASS"
+            elif val in ("FAIL", "NO_GO", "UNSTABLE", "BLOCKED", "失败", "未通过"):
+                st = "FAIL"
+            else:
+                st = "UNVERIFIED"
+            states.append((st, " ".join(m.group(0).split())))
+        if not states:
+            return None, ""
+        if any(st == "FAIL" for st, _ in states):
+            return "FAIL", states[-1][1]
+        return states[-1]
+
+    def _op_doc_gate(self, gid: str, keys, primary: str = "docs/_parts/p2_32_recovery.md",
+                     fallbacks=()):
+        paths = [ROOT / primary] + [ROOT / "docs/_parts" / n for n in fallbacks]
+        seen: list[Path] = []
+        for p in paths:
+            if p in seen:
+                continue
+            seen.append(p)
+            if not p.is_file():
+                continue
+            state, line = self._marker_state(read_text(p, limit=500_000), keys)
+            if state:
+                self.add_operational(gid, state, f"{rel(p)}: {line}")
+                return
+        existing = [rel(p) for p in seen if p.is_file()]
+        if existing:
+            ev = f"{' / '.join(existing)} 存在，但未找到 {'/'.join(keys)} 的显式结论"
+        else:
+            ev = f"未见证据文件 {' / '.join(rel(p) for p in seen)}"
+        self.add_operational(gid, "UNVERIFIED", ev)
+
+    def _op_host_ready(self):
+        candidates: list[Path] = []
+        for pattern in ("stability/*", "*stability*", "*STABILITY*", "HOST_READY*", "host_ready*",
+                        "HOST_STABILITY*", "host_stability*"):
+            candidates.extend(p for p in LOGS.rglob(pattern) if p.is_file())
+        host_dir = LOGS / "host"
+        if host_dir.is_dir():
+            candidates.extend(p for p in host_dir.glob("*") if p.is_file())
+        candidates = sorted(
+            set(candidates),
+            key=lambda p: p.stat().st_mtime if p.exists() else 0.0,
+            reverse=True,
+        )
+        for p in candidates[:12]:
+            try:
+                text = read_tail(p, 400_000) if p.stat().st_size > 2_000_000 else read_text(p, limit=400_000)
+            except OSError:
+                continue
+            state, line = self._marker_state(
+                text, ("HOST_READY", "STABILITY_VERDICT", "HOST_VERDICT", "HOST_STABILITY")
+            )
+            if state:
+                self.add_operational("HOST_READY", state, f"{rel(p)}: {line}")
+                return
+        context = ""
+        host_doc = ROOT / "docs/_parts/p2_host.md"
+        if host_doc.is_file():
+            m = re.search(r"(?im)^\s*HOST_VERDICT\s*=\s*(\S+)", read_text(host_doc, limit=200_000))
+            if m:
+                context = f"；旁证 {rel(host_doc)}: HOST_VERDICT={m.group(1)}"
+        cand_desc = "、".join(rel(p) for p in candidates[:8])
+        if candidates:
+            ev = f"{len(candidates)} 个候选结果文件（{cand_desc}）均无 HOST_READY/STABILITY_VERDICT 结论" + context
+        else:
+            ev = "logs/ 下未见稳定性验证结果文件（*stability*、HOST_READY*、stability/*）" + context
+        self.add_operational("HOST_READY", "UNVERIFIED", ev)
+
+    @staticmethod
+    def _find_sha_manifest(dist: Path) -> Path | None:
+        name = dist.name
+        cands = [
+            ART / "p2_27" / f"{name}.sha256",
+            ART / f"{name}.sha256",
+            ART / f"{name}.SHA256SUMS",
+            dist / f"{name}.sha256",
+            dist / "SHA256SUMS",
+            dist / "SHA256SUMS.txt",
+            dist / "sha256sum.txt",
+            dist / "sha256.txt",
+            dist / "MANIFEST.txt",
+        ]
+        cands.extend(sorted(ART.glob(f"*/{name}.sha256")))
+        for p in cands:
+            if p.is_file() and p.stat().st_size:
+                return p
+        return None
+
+    @staticmethod
+    def _verify_sha_manifest(manifest: Path, dist: Path) -> dict:
+        entries = []
+        for raw in read_text(manifest, limit=4_000_000).splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            m = re.match(r"^([0-9a-fA-F]{64})\s+\*?\.?/?(.+)$", line)
+            if m:
+                entries.append((m.group(2).strip(), m.group(1).lower(), None))
+                continue
+            # MANIFEST.txt: name<TAB>size<TAB>sha256[:16]
+            m = re.match(r"^(\S+)\s+(\d+)\s+([0-9a-fA-F]{16})$", line)
+            if m:
+                entries.append((m.group(1), None, (int(m.group(2)), m.group(3).lower())))
+        if not entries:
+            return {
+                "checked": 0, "missing": [], "mismatch": [], "image_seen": False,
+                "error": "清单格式未识别（需要 sha256sum 或 name<TAB>size<TAB>sha16）",
+            }
+        missing: list[str] = []
+        mismatch: list[str] = []
+        checked = 0
+        image_seen = False
+        for name, want_sha, man in entries:
+            p = dist / name
+            if not p.is_file():
+                missing.append(name)
+                continue
+            got = sha256_file(p)
+            if want_sha is not None:
+                if got != want_sha:
+                    mismatch.append(f"{name}: expected={want_sha[:16]}… actual={got[:16]}…")
+                else:
+                    checked += 1
+            else:
+                size, short = man
+                if p.stat().st_size != size or not got.startswith(short):
+                    mismatch.append(f"{name}: size/sha16 mismatch")
+                else:
+                    checked += 1
+            if name == "Image":
+                image_seen = True
+        return {
+            "checked": checked, "missing": missing, "mismatch": mismatch,
+            "image_seen": image_seen, "error": "",
+        }
+
+    def _op_artifact_ready(self):
+        if not self.dist:
+            self.add_operational("ARTIFACT_READY", "UNVERIFIED", "未选中 dist（无构建产物）")
+            return
+        issues: list[str] = []
+        parts: list[str] = []
+        traceable = bool(self.dist_selection.get("traceable"))
+        prov = self.dist_selection.get("provenance") or rel(self.prov_path)
+        if traceable:
+            parts.append(f"identity OK: provenance={prov}")
+        else:
+            issues.append(f"dist 与 provenance 不匹配（traceable=False, provenance={prov or 'none'}）")
+        manifest = self._find_sha_manifest(self.dist)
+        manifest_state = "UNVERIFIED"
+        if manifest is None:
+            parts.append("未找到该 dist 的 SHA 清单")
+        else:
+            chk = self._verify_sha_manifest(manifest, self.dist)
+            parts.append(
+                f"manifest={rel(manifest)} checked={chk['checked']} "
+                f"missing={len(chk['missing'])} mismatch={len(chk['mismatch'])}"
+            )
+            if chk["error"]:
+                parts.append(chk["error"])
+            if chk["mismatch"]:
+                issues.append(f"{len(chk['mismatch'])} 个 SHA 不匹配，例如 {chk['mismatch'][0]}")
+                manifest_state = "FAIL"
+            elif chk["missing"]:
+                issues.append(f"{len(chk['missing'])} 个清单文件缺失，例如 {chk['missing'][0]}")
+                manifest_state = "FAIL"
+            elif chk["checked"] < 2 or not chk["image_seen"]:
+                parts.append("清单覆盖不足（需要至少 2 项且包含 Image）")
+            else:
+                manifest_state = "PASS"
+        if issues:
+            status = "FAIL"
+        elif traceable and manifest_state == "PASS":
+            status = "PASS"
+        else:
+            status = "UNVERIFIED"
+        self.add_operational("ARTIFACT_READY", status, "；".join(issues + parts))
+
+    def _op_resmem_ready(self):
+        keys = ("RESMEM_READY", "RESMEM_VERDICT", "RESERVED_MEMORY_READY", "RESERVED_MEMORY_VERDICT")
+        paths = [ROOT / "docs/_parts" / n for n in (
+            "p2_32_resmem.md", "p2_32_recovery.md", "p2_boot_baseline.md",
+            "p2_bringup_boot_stage.md", "p2_dts.md", "p2_dts2.md", "p2_gate.md",
+        )]
+        mentions: list[str] = []
+        for p in paths:
+            if not p.is_file():
+                continue
+            text = read_text(p, limit=400_000)
+            if "reserved-memory" in text.lower() or "reserved_memory" in text.lower():
+                mentions.append(rel(p))
+            state, line = self._marker_state(text, keys)
+            if state:
+                self.add_operational("RESMEM_READY", state, f"{rel(p)}: {line}")
+                return
+        ev = "未找到 RESMEM_READY/RESMEM_VERDICT 显式结论"
+        if mentions:
+            ev += f"；docs/_parts 下提及 reserved-memory 的旁证：{', '.join(mentions)}"
+        self.add_operational("RESMEM_READY", "UNVERIFIED", ev)
+
+    def _op_observe_ready(self):
+        self._op_doc_gate(
+            "OBSERVE_READY",
+            ("OBSERVE_READY", "OBSERVE_VERDICT", "OBSERVABILITY_READY", "OBSERVABILITY_VERDICT"),
+        )
+
+    def _op_recovery_ready(self):
+        self._op_doc_gate(
+            "RECOVERY_READY",
+            ("RECOVERY_READY", "RECOVERY_VERDICT", "RECOVERY_PATH_READY"),
+        )
+
+    def _op_data_safe(self):
+        self._op_doc_gate(
+            "DATA_SAFE",
+            ("DATA_SAFE", "DATA_SAFE_VERDICT", "USER_DATA_SAFE", "USERDATA_SAFE"),
+        )
+
+    def _op_authorized(self):
+        checked_env = [f"{n}={os.environ.get(n)}" for n in AUTH_ENV_NAMES if os.environ.get(n)]
+        for name in AUTH_ENV_NAMES:
+            val = (os.environ.get(name) or "").strip().upper()
+            if val in ("1", "YES", "TRUE", "PASS", "AUTHORIZED"):
+                self.add_operational(
+                    "AUTHORIZED", "PASS",
+                    f"环境变量 {name}={os.environ.get(name)} 显式授权真机启动",
+                    source=[f"env {name}"],
+                )
+                return
+        denied: list[str] = []
+        for relpath in AUTH_FILE_CANDIDATES:
+            p = ROOT / relpath
+            if not p.is_file():
+                continue
+            text = read_text(p, limit=100_000)
+            state, line = self._marker_state(
+                text, ("AUTHORIZED", "DEVICE_BOOT_AUTHORIZED", "P2_32_AUTHORIZED",
+                       "REAL_DEVICE_BOOT_AUTHORIZED")
+            )
+            if state == "PASS":
+                self.add_operational("AUTHORIZED", "PASS", f"{rel(p)}: {line}", source=[rel(p)])
+                return
+            m = re.search(
+                r"(?im)^\s*(?:AUTHORIZED|DEVICE_BOOT_AUTHORIZED|P2_32_AUTHORIZED|"
+                r"REAL_DEVICE_BOOT_AUTHORIZED)\s*[=:]\s*(NO|DENY|DENIED|FALSE|0|拒绝)\b",
+                text,
+            )
+            if m:
+                denied.append(f"{rel(p)}: {m.group(0).strip()}")
+        if denied:
+            self.add_operational(
+                "AUTHORIZED", "UNVERIFIED",
+                "存在显式未授权记录（" + "；".join(denied) + "），不启动真机",
+            )
+            return
+        env_desc = ", ".join(checked_env) if checked_env else "未设置"
+        self.add_operational(
+            "AUTHORIZED", "UNVERIFIED",
+            f"默认 UNVERIFIED；env 已检查 {env_desc}；文件未发现 AUTHORIZED=YES "
+            f"（{' / '.join(AUTH_FILE_CANDIDATES)}）",
+        )
+
+    def _op_runtime_verified(self):
+        lev = {l["level"]: l["status"] for l in self.levels}
+        if lev.get("P3-C") == "GO" and lev.get("P3-D") == "GO":
+            self.add_operational(
+                "RUNTIME_VERIFIED", "PASS",
+                "P3-C 与 P3-D 均为 GO（目标内核运行期证据已满足）",
+            )
+            return
+        for name in RUNTIME_ENV_NAMES:
+            val = (os.environ.get(name) or "").strip().upper()
+            if val in ("1", "YES", "TRUE", "PASS", "VERIFIED"):
+                self.add_operational(
+                    "RUNTIME_VERIFIED", "PASS",
+                    f"环境变量 {name}={os.environ.get(name)} 标记运行期已验证",
+                    source=[f"env {name}"],
+                )
+                return
+        for relpath in RUNTIME_FILE_CANDIDATES:
+            p = ROOT / relpath
+            if not p.is_file():
+                continue
+            state, line = self._marker_state(
+                read_text(p, limit=200_000),
+                ("RUNTIME_VERIFIED", "RUNTIME_VERDICT", "DEVICE_BOOT_VERIFIED"),
+            )
+            if state:
+                self.add_operational("RUNTIME_VERIFIED", state, f"{rel(p)}: {line}", source=[rel(p)])
+                return
+        self.add_operational(
+            "RUNTIME_VERIFIED", "UNVERIFIED",
+            f"P3-C={lev.get('P3-C')} P3-D={lev.get('P3-D')}；"
+            "未发现目标内核启动后的运行验证记录（stock 内核日志不算）",
+        )
+
+    def _compute_readiness(self) -> dict:
+        lev = {l["level"]: l["status"] for l in self.levels}
+        op_counts = {s: sum(1 for o in self.operational if o["status"] == s) for s in STATUS}
+        op_counts["total"] = len(self.operational)
+        if any(o["status"] == "FAIL" for o in self.operational):
+            operational_ready = "NO_GO"
+        elif self.operational and all(o["status"] == "PASS" for o in self.operational):
+            operational_ready = "GO"
+        else:
+            operational_ready = "NOT_READY"
+
+        static_fail_ids = [
+            c["id"] for c in self.criteria
+            if c["level"] in ("P3-A", "P3-B") and c["state"] == "fail"
+        ]
+        static_unv_ids = [
+            c["id"] for c in self.criteria
+            if c["level"] in ("P3-A", "P3-B") and c["state"] == "unverified"
+        ]
+        if lev.get("P3-A") == "NO_GO" or lev.get("P3-B") == "NO_GO" or static_fail_ids:
+            static_ready = "NO_GO"
+        elif lev.get("P3-A") == "GO" and lev.get("P3-B") == "GO":
+            static_ready = "GO"
+        else:
+            static_ready = "NOT_READY"
+
+        blockers: list[str] = []
+        for cid in static_fail_ids:
+            blockers.append(f"STATIC {cid}: FAIL")
+        if static_ready == "NO_GO" and not static_fail_ids:
+            blockers.append("STATIC_READY=NO_GO")
+        for op in self.operational:
+            if op["status"] == "FAIL":
+                blockers.append(f"{op['id']}: FAIL - {op['evidence']}")
+
+        conditions: list[str] = []
+        if lev.get("P3-A") != "GO":
+            conditions.append(f"STATIC P3-A={lev.get('P3-A')}")
+        if lev.get("P3-B") != "GO":
+            conditions.append(f"STATIC P3-B={lev.get('P3-B')}")
+        for cid in static_unv_ids:
+            conditions.append(f"STATIC {cid}: UNVERIFIED")
+        for op in self.operational:
+            if op["status"] == "UNVERIFIED":
+                conditions.append(f"{op['id']}: UNVERIFIED")
+
+        if static_ready == "NO_GO" or operational_ready == "NO_GO":
+            final = "BLOCKED"
+        elif static_ready == "GO" and all(
+            o["status"] == "PASS"
+            for o in self.operational
+            if o["id"] not in ("AUTHORIZED", "RUNTIME_VERIFIED")
+        ):
+            final = "READY_FOR_USER_AUTHORIZATION"
+        else:
+            final = "CONDITIONAL_READY"
+
+        return {
+            "static_ready": static_ready,
+            "operational_ready": operational_ready,
+            "final_verdict": final,
+            "static_levels": {k: lev.get(k) for k in ("P3-A", "P3-B")},
+            "runtime_levels_excluded": {k: lev.get(k) for k in ("P3-C", "P3-D")},
+            "operational_counts": op_counts,
+            "blockers": blockers,
+            "conditions": conditions,
+            "rules": [
+                "STATIC_READY 只覆盖 P3-A/P3-B；STATIC_READY=GO 不得单独推出可执行/可上机。",
+                "P3-C/P3-D 是运行期级别，未 PASS 不阻断 P3-A 用户授权（避免循环依赖），"
+                "但会使 RUNTIME_VERIFIED 保持 UNVERIFIED。",
+                "任一操作门禁 FAIL 或 STATIC_READY=NO_GO -> BLOCKED。",
+                "STATIC_READY=GO 且除 AUTHORIZED、RUNTIME_VERIFIED 外 6 项操作门禁全 PASS"
+                " -> READY_FOR_USER_AUTHORIZATION。",
+                "RUNTIME_VERIFIED 属运行期状态；P3-C/P3-D 未 PASS 只会使其保持 UNVERIFIED，"
+                "不阻断 P3-A 授权（避免循环依赖）。",
+                "其余 -> CONDITIONAL_READY。",
+            ],
+        }
+
+    def run_operational(self):
+        self.operational = []
+        self._op_host_ready()
+        self._op_artifact_ready()
+        self._op_resmem_ready()
+        self._op_observe_ready()
+        self._op_recovery_ready()
+        self._op_data_safe()
+        self._op_authorized()
+        self._op_runtime_verified()
+        self.readiness = self._compute_readiness()
+
     # ---------------------------------------------------------------- criteria
     def _check_statuses(self, ids):
         return [(cid, (self.get(cid) or {}).get("status", "UNVERIFIED")) for cid in ids]
@@ -1841,7 +2369,7 @@ class Gate:
         level_status = {l["level"]: l["status"] for l in self.levels}
         overall = "GO" if all(s == "GO" for s in level_status.values()) else "NO-GO"
         verdict_line = (
-            f"VERDICT: P3-A={level_status.get('P3-A')} P3-B={level_status.get('P3-B')} "
+            f"P3 LEVELS: P3-A={level_status.get('P3-A')} P3-B={level_status.get('P3-B')} "
             f"P3-C={level_status.get('P3-C')} P3-D={level_status.get('P3-D')}"
         )
         return counts, level_status, overall, verdict_line
@@ -1869,8 +2397,11 @@ class Gate:
             if c["id"] not in used_blocks and c["id"] not in aux_ids
         ]
         return {
-            "schema": "begonia-p3-gate/2.25",
+            "schema": "begonia-p3-gate/2.32",
             "generated_at": now_iso(),
+            "STATIC_READY": self.readiness.get("static_ready"),
+            "OPERATIONAL_READY": self.readiness.get("operational_ready"),
+            "FINAL_VERDICT": self.readiness.get("final_verdict"),
             "root": str(ROOT),
             "dist": rel(self.dist),
             "dist_abs": str(self.dist) if self.dist else "",
@@ -1897,6 +2428,9 @@ class Gate:
             "criteria": selected_criteria,
             "all_criteria": self.criteria,
             "auxiliary": self.auxiliary,
+            "operational": self.operational,
+            "operational_counts": self.readiness.get("operational_counts", {}),
+            "readiness": self.readiness,
             "checks": self.checks,
             "supporting_checks": supporting,
             "counts": scope_counts,
@@ -1907,9 +2441,15 @@ class Gate:
                 "levels": level_status,
                 "overall": overall,
                 "line": verdict_line,
+                "static_ready": self.readiness.get("static_ready"),
+                "operational_ready": self.readiness.get("operational_ready"),
+                "final_verdict": self.readiness.get("final_verdict"),
+                "blockers": self.readiness.get("blockers", []),
+                "conditions": self.readiness.get("conditions", []),
                 "hardware_verified": False,
                 "note": "任何 UNVERIFIED 都不计 PASS；auxiliary 不计入 16 项；"
-                        "静态检查只作为准入证据，不冒充硬件运行验证。",
+                        "static_ready/operational_ready/final_verdict 才是准入结论；"
+                        "overall 是旧的“四级全 GO”聚合值，仅为兼容保留，不再用于准入。",
             },
             "notes": self.notes,
         }
@@ -2005,6 +2545,12 @@ def evaluate_expect(spec: str, gate: Gate, level_status, overall) -> dict:
             if expected.upper() != actual.upper():
                 mismatches.append(f"{ku}: expected={expected} actual={actual}")
             continue
+        if ku in ("STATIC_READY", "OPERATIONAL_READY", "FINAL_VERDICT"):
+            actual = str((gate.readiness or {}).get(ku.lower(), "?"))
+            checked.append({"key": ku, "expected": expected, "actual": actual})
+            if expected.upper() != actual.upper():
+                mismatches.append(f"{ku}: expected={expected} actual={actual}")
+            continue
         if ku == "OVERALL":
             checked.append({"key": "OVERALL", "expected": expected, "actual": overall})
             if expected.upper() != overall.upper():
@@ -2029,7 +2575,7 @@ def evaluate_expect(spec: str, gate: Gate, level_status, overall) -> dict:
 
 def human_report(gate: Gate, result, overall, verdict_line) -> str:
     out = []
-    out.append("=== begonia P3 admission gate (P2.25, OFFLINE ONLY) ===")
+    out.append("=== begonia P3 admission gate (P2.32, OFFLINE ONLY) ===")
     out.append(f"TIME={now_iso()}")
     out.append(f"ROOT={ROOT}")
     out.append(f"DIST={rel(gate.dist)}")
@@ -2085,6 +2631,12 @@ def human_report(gate: Gate, result, overall, verdict_line) -> str:
         for e in c["evidence"]:
             out.append(f"    evidence: {e}")
     out.append("")
+    out.append("OPERATIONAL_GATES (8; independent of P3-A..D, never counted as P3 criteria):")
+    for op in result.get("operational", []):
+        out.append(f"  [{op['status']}] {op['id']} {op['title']}")
+        out.append(f"    source: {'; '.join(op['source'])}")
+        out.append(f"    evidence: {op['evidence']}")
+    out.append("")
     sc = result["counts"]
     ac = result["all_counts"]
     out.append(
@@ -2103,8 +2655,37 @@ def human_report(gate: Gate, result, overall, verdict_line) -> str:
         for m in ex.get("mismatches", []):
             out.append(f"  mismatch: {m}")
     out.append("NOTE: UNVERIFIED 永远不计 PASS；DTB/符号/配置/链接均不是硬件运行验证。")
-    out.append(f"P3 OVERALL: {overall}")
+    out.append(f"LEGACY P3 OVERALL (all four levels GO; NOT used for admission): {overall}")
     out.append(verdict_line)
+    rd = result.get("readiness") or {}
+    opc = rd.get("operational_counts") or {}
+    out.append("")
+    out.append(
+        f"STATIC_READY: {rd.get('static_ready')} "
+        f"(P3-A={rd.get('static_levels', {}).get('P3-A')}, "
+        f"P3-B={rd.get('static_levels', {}).get('P3-B')}; "
+        f"P3-C/P3-D runtime excluded: "
+        f"P3-C={rd.get('runtime_levels_excluded', {}).get('P3-C')}, "
+        f"P3-D={rd.get('runtime_levels_excluded', {}).get('P3-D')})"
+    )
+    out.append(
+        f"OPERATIONAL_READY: {rd.get('operational_ready')} "
+        f"(PASS={opc.get('PASS', 0)} FAIL={opc.get('FAIL', 0)} "
+        f"UNVERIFIED={opc.get('UNVERIFIED', 0)} total={opc.get('total', 0)})"
+    )
+    out.append("BLOCKERS:")
+    if rd.get("blockers"):
+        for b in rd["blockers"]:
+            out.append(f"  - {b}")
+    else:
+        out.append("  none")
+    out.append("CONDITIONS (UNVERIFIED / not yet proven; non-hard-blocking):")
+    if rd.get("conditions"):
+        for c in rd["conditions"]:
+            out.append(f"  - {c}")
+    else:
+        out.append("  none")
+    out.append(f"FINAL_VERDICT: {rd.get('final_verdict')}")
     return "\n".join(out) + "\n"
 
 
@@ -2134,6 +2715,7 @@ def main(argv=None) -> int:
     gate.run_checks()
     gate.build_criteria()
     gate.build_levels()
+    gate.run_operational()
     counts, level_status, overall, verdict_line = gate.summary()
     gate.expect_result = evaluate_expect(args.expect, gate, level_status, overall)
     if args.no_write:
@@ -2160,7 +2742,8 @@ def main(argv=None) -> int:
 
     if args.expect and not gate.expect_result.get("matched"):
         return 2
-    return 0 if overall == "GO" else 1
+    final = (gate.readiness or {}).get("final_verdict")
+    return 0 if final in ("READY_FOR_USER_AUTHORIZATION", "CONDITIONAL_READY") else 1
 
 
 if __name__ == "__main__":
