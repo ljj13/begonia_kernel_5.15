@@ -18,7 +18,7 @@
 | C | 最早期日志与诊断 | `docs/parts/p3_0_c.md` | **UNVERIFIED**（UART/pstore 未实机） |
 | D | ThinLTO `.llvm.<n>` 可复现性纠偏 | `docs/parts/p3_0_d.md` + evidence | 机制已定；整树修复 **NOT_APPLIED** |
 | E | ABI 证据链一致性 | `docs/parts/p3_0_e.md` + evidence | 静态**一致**；官方 target **ABORTED** |
-| F | GitHub Actions 完整内核构建 | `.github/workflows/*` + 运行记录 | 见 §6 |
+| F | GitHub Actions 完整内核构建 | `.github/workflows/*` + 运行记录 | **PASS**（run `49059011152` success，752 s） |
 
 判定规则（沿用上一轮）：只有**看到证据**才可写 PASS/STABLE；"工具存在""命令字符串存在""配置项存在"均不作为通过依据；任何未验证项显式标 `UNVERIFIED`。
 
