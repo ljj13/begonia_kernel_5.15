@@ -77,19 +77,20 @@
 路径：`artifacts/bootimg_p3a_v3/pack_20261213_140210/boot_EXPERIMENTAL_OFFLINE_ONLY.img`
 大小 **17,373,184 B**，SHA-256 **`4370a4b341ea51bce265f8f2cb89c398da819e2f17d5ca0f68edfa8d81866302`**
 
-结构与溯源（`logs/boot_v3_verify.json`）：
+结构与溯源（`artifacts/bootimg_p3a_v3/verify_v3.json`，15/15 PASS；修正了早期按错误 header 偏移误读 `dtb_size=0` 的结论）：
 
 | 字段 | 值 | 与现役 boot 对照 |
 |---|---|---|
 | header | v2，page_size=2048 | 相同 |
-| kernel 段 | 15,532,949 B = `Image.gz` 15,518,439 + 板级 DTB 14,510（stock 式 Image.gz-dtb 追尾） | 相同布局（现役 boot 亦为 gzip 后追尾 DTB，`dtb_size=0`） |
+| kernel 段 | 15,532,949 B = `Image.gz` 15,518,439 + 板级 DTB 14,510（stock 式 Image.gz-dtb 追尾） | 相同布局（现役 boot 亦为 gzip 后追尾 165,214 B DTB） |
 | gzip 解压 | 39,881,216 B，SHA-256 `9f7587fa…` = 归档 `Image` | 逐字节等于本次构建产物 |
 | 追尾 DTB | 14,510 B，`d00dfeed` 开头，SHA-256 `e0e50297…` = 归档板级 DTB | — |
+| dtb 段（header 声明） | 14,510 B @ 17,356,800（页对齐，= second 段末），`dtb_addr=0x4bc80000`，内容 SHA-256 `e0e50297…` | 现役 boot：165,214 B @ 21,295,104，`dtb_addr=0x4bc80000`（同址域） |
 | ramdisk | 1,819,262 B，SHA-256 `4ccef739…`，取自**现役系统 boot 镜像**（内含 `fstab.mt6785`、`avb/*.avbpubkey`、`debug_ramdisk`） | 与现役完全一致 |
 | cmdline | 138 B，与现役 boot **完全相同**（含 `root=/dev/ram`、`androidboot.init_fatal_reboot_target=recovery`） | 相同 |
 | AVB | 无 AVB footer（现役 boot 有，`original_image_size=21,460,992`） | 差异：依赖 vbmeta flags=3 + 解锁态 |
 | 分区预算 | boot 分区 67,108,864 B；占 **25.9%**，余 49,735,680 B | — |
-| 尾部填充 | 16,384 B（页/对齐填充） | — |
+| 尾部填充 | 1,874 B 全零，自 17,371,310 补齐到 page_size 边界 17,373,184 | — |
 
 说明：`v2`（15,554,560 B，`55937354…`）仍在，但其 ramdisk 是 798 B 探针；本轮 v3 改用现役系统 ramdisk，语义是“用新内核跑现有用户态”，失败面更接近真实。打包用 AOSP `mkbootimg` 源码实现（`BUILD_ENGINE=mkbootimg-src`），报告存于 pack 目录 `report_20261213_140211.txt`。
 

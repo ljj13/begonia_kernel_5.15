@@ -490,10 +490,19 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 | Gate | PASS=14 FAIL=0 UNVERIFIED=2（C1 UFS 运行期、D2 Android init）；ARTIFACT_READY=**PASS**；P3-A=GO、P3-B=GO |
 | 实验镜像 v3 | `artifacts/bootimg_p3a_v3/pack_20261213_140210/boot_EXPERIMENTAL_OFFLINE_ONLY.img`，17,373,184 B，sha256 `4370a4b3…`，占 64 MiB 分区 25.9% |
 
-**镜像构成**：header v2 / page 2048；kernel 段 = `Image.gz`(15,518,439) + 板级 DTB(14,510) 追尾（stock 式 Image.gz-dtb，`dtb_size=0`）；gzip 解压 39,881,216 B 且 SHA-256 等于归档 `Image`；ramdisk 取现役系统 1,819,262 B（`4ccef739…`）；cmdline 与现役 boot 完全一致；无 AVB footer。
+**镜像构成**：header v2 / page 2048；kernel 段 = `Image.gz`(15,518,439) + 板级 DTB(14,510) 追尾（stock 式 Image.gz-dtb；header 另声明 dtb 段 14,510 B @ 17,356,800、`dtb_addr=0x4bc80000`，与现役 boot 同址域）；gzip 解压 39,881,216 B 且 SHA-256 等于归档 `Image`；ramdisk 取现役系统 1,819,262 B（`4ccef739…`）；cmdline 与现役 boot 完全一致；无 AVB footer。
 
 **vmlinux 被覆盖根因**：P3.0-D 的 A/B 构建产物被复制进 `dist_begonia_n{1,2,3}`（mtime 10:48:11–19、inode 各异、`links=1`、n3 与 `fix_a` 逐字节相同），非硬链接、非 Bazel 关系。三目录 `vmlinux` 标 **INVALIDATED**，其余 76 文件仍与 MANIFEST 一致；`r7_final`/`r8_repro` 完好。防复发：`scripts/verify_dist.sh`、`scripts/archive_release.sh`（校验后只读归档，append-only）、`build_device.sh` 覆盖守卫（`BUILD_REFUSED_EXISTING_DIST`，需 `ALLOW_OVERWRITE=1`）、gate `ARTIFACT_READY` 直接按 MANIFEST 比对。
 
 **如实受限**：无 UART 硬件、板级 DTB 无 `ramoops` 节点、无显示驱动 → 首次实验只能观察设备行为（logo/黑屏/重启/fastboot/枚举），取不到内核日志。恢复路径存在但零演练：现役 boot 备份 `4fe9e846…`（67,108,864 B，第三方改版，按修订接受），fastboot 支持 `flash/erase`、**不支持 `boot`**，兜底 MiFlash/SP Flash Tool 未验证。
 
 **下一步**：用户授权后执行单次 `fastboot flash boot` + 观察 60–120 s；异常即回刷现役 boot，不连续刷写。
+
+**镜像布局修正（同日 14:2x）**：早期 `verify_boot_v3.py` 读 header v2 字段用了错误偏移（`dtb_size` 取 @1640，正确为 **@1648**；`dtb_addr` 取 @1644，正确为 **@1652**，均为 u64/紧邻 `recovery_dtbo_offset`），因此误报 “`dtb_size=0`、尾部 16,384 B 非零”。按正确偏移复核（`scripts/verify_boot_image.py --image … --stock __boot_stock.img --dtb … --image-gz …`，15/15 PASS，证据 `artifacts/bootimg_p3a_v3/verify_v3.json`）：
+
+- kernel 段 2,048 → 15,534,997（15,532,949 B）= `Image.gz` 15,518,439 + 板级 DTB 14,510 追尾；
+- ramdisk 15,536,128 → 17,355,390（1,819,262 B，与现役 boot 同 payload）；
+- second 段 0 B；**dtb 段 17,356,800 → 17,371,310（14,510 B，`dtb_addr=0x4bc80000`，与现役 boot 同址域，内容 = 归档板级 DTB）**；
+- 尾部 17,371,310 → 17,373,184（1,874 B 全零，2048 页对齐）；无 AVB footer。
+
+现役 boot 对照：kernel 2,048→19,473,631（19,471,583 = gzip + 165,214 DTB）、ramdisk 19,474,432、**dtb 21,295,104（165,214 B）**、其后为整分区零填充。形态一致，差异只在 DTB 来源（本构建板级 DTB vs 现役 4.14 vendor DTB）与尺寸。
