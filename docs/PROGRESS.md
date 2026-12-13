@@ -474,4 +474,6 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 
 **仍未验证（阻断项）**：恢复零演练、非持久化路径（LK cmd_boot 的 64 位标志存疑）、UART/pstore 未实机、v2 未真机、无 userdata 备份、无 OEM 回退件、禁止回锁。
 
+**产物完整性异常**：`dist_begonia_n{1,2,3}/vmlinux` 在 10:48 被 P3.0-D 的 A/B 构建重写（MANIFEST 记录 537,182,736 B/`48baaa6c…`，现 533,895,576 B/`9674dfc4…`）；`Image`/`Image.gz`/`.config`/模块未变，v2 启动镜像来源（n1_stab Image）未受影响；gate `ARTIFACT_READY=FAIL`，恢复需重跑一次 clean 构建，本轮未修复。
+
 **下一步**：等用户提供备份确认 + UART 手段 + 启动方式授权后，执行单次首次启动实验；失败即按 fastboot flash boot __boot_stock.img 回退。

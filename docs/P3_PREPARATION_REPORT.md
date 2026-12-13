@@ -303,7 +303,38 @@ n1/n2/n3 三次构建（同 cwd、同 cache 目录族）`System.map` 全同 `46d
 
 ---
 
+### 8.1 与机械 gate 判定的一致性说明
+
+`scripts/p3_gate.py` 在末次运行给出 **`P3-A=GO`、`P3-B=GO`、`P3-C=NOT_READY`、`P3-D=NOT_READY`、`FINAL_VERDICT=BLOCKED`**（日志 `logs/p3_gate_20261213_114055.log`）。差异原因：
+
+- gate 只认**显式 PASS 标记**：A 线四项标记都是 `UNVERIFIED`，`ARTIFACT_READY` 又因 §9.1 的 `vmlinux` 覆盖而 FAIL，故 gate 判 BLOCKED；
+- 本报告的人工判定是"**P3-A 阶段工作已完成、只差用户侧条件**"，即 `CONDITIONAL_READY`；
+- 两者并不冲突：**只要 §7 Q9 的 6 项条件未满足，就不应执行真机实验**——这一点与 gate 的 BLOCKED 结论一致。若用户要求"以 gate 为准"，则当前应视为 BLOCKED，直到条件满足且 A/E 线在真机后补出 PASS 标记。
+
 ## 9. 产物与校验清单
+
+### 9.1 产物完整性异常（本轮发现，未修复）
+
+`scripts/p3_gate.py` 的 `ARTIFACT_READY` 在本轮末次运行中为 **FAIL**：
+
+```
+[FAIL] ARTIFACT_READY 构建产物身份与完整性（provenance + SHA 清单）
+  evidence: 1 个 SHA 不匹配，例如 vmlinux: size/sha16 mismatch
+            manifest=artifacts/dist_begonia_n3_indep/MANIFEST.txt checked=75 missing=0 mismatch=1
+```
+
+排查结果（只读）：
+
+| 项 | 记录值（MANIFEST） | 当前实际 | 结论 |
+|---|---|---|---|
+| `dist_begonia_n3_indep/vmlinux` | 537,182,736 B / `48baaa6c526794c2` | 533,895,576 B / `9674dfc4…`，BuildID `a7354a16…`，mtime `2026-12-13 10:48` | **被覆盖** |
+| `dist_begonia_n1_stab/vmlinux`、`dist_begonia_n2_indep/vmlinux` | 同上 | 同为 533,895,576 B、mtime 10:48 | **同样被覆盖** |
+| `Image` / `Image.gz` / `.config` / 59 个 `.ko` | — | 未变（n1/n3 的 `Image` 仍为 `3f3ce025…` / `733c95ba…`，mtime 03:56） | 完好 |
+
+- 触发时间与 P3.0-D 的整树 A/B 构建窗口（10:39–10:51）重合；`build_device.sh` 复用了同一 Bazel 输出与 dist 拷贝路径，三个 dist 的 `vmlinux` 被同一动作重写。**根因未完全定位**（未保留当时的 shell 历史），已按"未解释的产物覆盖"记录。
+- **影响范围**：仅 `vmlinux` 这一类产物；P2/P3 的 `Image` 级结论、v2 启动镜像（来源 `n1_stab/Image`，未变）、`.config`、模块均不受影响。
+- **未修复**：恢复需要重跑一次 clean 构建（约 13 分钟、峰值 ~9.5 GiB，宿主当前 Commit 96%）；本轮按"如实披露、不掩盖"处理，留作下一步修复项。
+- **对 `ARTIFACT_READY` 与最终判定的影响**：该 gate 项因此为 FAIL，机械判定 `FINAL_VERDICT=BLOCKED`；本报告人工判定仍为 `P3-A CONDITIONAL_READY`（见 §8 的口径说明）。
 
 见 `docs/P3_PREPARATION_REPORT.md` 同目录 `docs/parts/p3_0_*.md` 与对应 `*_evidence.txt`；镜像与日志：
 
