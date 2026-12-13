@@ -1,0 +1,89 @@
+P3.0-F EVIDENCE — hosted full kernel build
+repo: https://github.com/ljj13/begonia_kernel_5.15
+captured: 2026-12-13 (Asia/Singapore)
+final code commit: a86752f9a4b8e790ea56386a469eddab38311ad6
+workflow: .github/workflows/full-build.yml (only workflow_dispatch; no schedule)
+
+== RUNS ==
+49056534381  success  dry_run=true; preflight ok, build skipped
+49056596328  failure  first full attempt; fetch pre-step missing $GKI dir
+49056741991  success  first full build; artifact missing hidden .config
+49059011152  success  FINAL: preflight + full build + verify + provenance + artifact
+49059002042  success  ci.yml for a86752f: 4/4 jobs (identity/static/gate/source-archive)
+run URL: https://github.com/ljj13/begonia_kernel_5.15/actions/runs/49059011152
+
+== FINAL RUN ==
+created 2026-12-13T02:57:30Z, updated 2026-12-13T03:12:41Z (~15m11s)
+jobs:
+  preflight (disk / RAM / CPU)              completed/success
+  full kernel build (Kleaf)                 completed/success
+runner evidence (provenance):
+  runner_os=ubuntu26, runner_image=20261129.15.1
+  host_cpus=4, host_mem_kb=16077524 (15.3 GiB)
+  work_disk_free_kb=82887668 (79.0 GiB)
+  common_head=dad8ff5bf3a634d063b34856225842c4fb6812a8
+  common_tree=e1329be5c492256992a5f0d44769e252435e6a8e
+  base_commit=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
+  patch_count=10, target=//common:kernel_aarch64_begonia_dist, lto=thin, jobs=4
+  kernel_release=5.15.216
+  clang=Android clang 17.0.2 (r487747c), prebuilt from AOSP
+  dist_file_count=78, dist_bytes=635623863
+  image_sha256=063257e357337da7d88de6bd43f33160f9366d217a7f7d2ecaeb1d39dbaa18af
+  build_peak=RSS total 10093368 KB (~9856 MiB), procs 225, clang/lld 8
+  build_elapsed=exit code 0, elapsed 752 s (12 min)
+  build_verdict=BUILD_OK
+  sha256sums_sha256=9d929939163b0cc8a9adf16e07e8e18f8bb9e251e31bf3c9680174cdb6c76061
+  manifest_sha256=5bb257ea9b2728043665d688e030662b7e3d6ed852fdabf48c8bbf60af85122d
+
+== BUILD LOG TAIL (artifact begonia-full-build-logs-49059011152) ==
+INFO: Elapsed time: 751.875s, Critical Path: 735.92s
+INFO: Build completed successfully, 266 total actions
+--- exit code: 0, elapsed: 752 s (12 min) ---
+--- peaks: RSS total 10093368 KB (~9856 MiB), procs 225, clang/lld 8 ---
+BUILD_OK
+
+== VERIFY (verify.log) ==
+== 汇总: PASS=21 FAIL=0 ==
+VERIFY_OK
+verify_rc=0
+Note: 7.5 is WARN only (checks sibling /mnt/begonia-ci/dist.config, not present in artifact layout).
+
+== ARTIFACTS ==
+begonia-full-build-49059011152      322,510,652 bytes  id=16653850391
+  dist/ + provenance/
+begonia-full-build-logs-49059011152      17,092 bytes  id=16652868301
+  fetch.log, apply.log, build.log, verify.log, provenance.log
+download: gh run download 49059011152 -D .ci-artifacts/49059011152
+dist totals: 78 files (77 in SHA256SUMS + SHA256SUMS itself), 635,623,863 bytes
+  Image               40,012,288
+  Image.lz4           18,617,021
+  vmlinux            537,245,776
+  System.map          10,539,355
+  mt6785.dtb              10,416
+  mt6785-begonia.dtb      14,510
+  .config                194,319
+  SHA256SUMS               6,192
+  *.ko                59 files
+checksum audit: 77/77 entries present (0 missing)
+provenance/project_heads.txt: 17 lines
+provenance/patch_sha256.txt: 10 lines
+
+== FAILURE -> FIX ==
+run 49056596328, step "Fetch pinned AOSP 5.15 sources":
+  cd: /mnt/begonia-ci/sources/gki: No such file or directory
+cause: mkdir -p "$(dirname "$GKI")" created sources/ but not sources/gki
+fix (936a9ae): mkdir -p "$GKI"
+fix (a86752f): actions/upload-artifact v4 include-hidden-files: true
+                 + run repo forall from $GKI + grep -- + pass MANIFEST_URL
+
+== COMMANDS ==
+gh workflow run full-build.yml --ref main -f lto=thin -f jobs=4
+gh run list --workflow=full-build.yml --limit 3
+gh run watch 49059011152 --exit-status
+gh run view 49059011152 --json status,conclusion,jobs
+gh run download 49059011152 -D .ci-artifacts/49059011152
+
+== COST / SECURITY ==
+public repo standard ubuntu-latest: no charge; manual dispatch only, no schedule, no push trigger.
+no paid runner, no credential/token/private key in workflow; checkout persist-credentials:false.
+no device partition/private log/vendor blob uploaded; test cert remains the fixed repo test cert.
