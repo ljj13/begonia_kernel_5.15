@@ -11,6 +11,7 @@
 #   CLEAN=1     bazel clean --expunge first (only this project's output)
 #   AFFINITY    taskset cpu list, e.g. 0-7
 #   BAZEL_FLAGS extra bazel flags
+#   ALLOW_OVERWRITE=1  allow rebuilding into a DIST_DIR that already has MANIFEST.txt
 #   BUILD_LOG   explicit log path
 #
 # This script NEVER touches sources/ content and never disables
@@ -49,6 +50,18 @@ say "JOBS=$JOBS  LOCAL=$LOCAL  LTO=$LTO  AFFINITY=${AFFINITY:-none}  BAZEL_FLAGS
 
 [ -x "$GKI/tools/bazel" ] || { say "FATAL: $GKI/tools/bazel missing"; exit 2; }
 [ -f "$GKI/common/Makefile" ] || { say "FATAL: $GKI/common not synced"; exit 2; }
+
+# --- overwrite guard -------------------------------------------------------
+# dist dirs are writable build outputs; a finished build leaves MANIFEST.txt.
+# Refuse to clobber one unless the caller explicitly opts in.
+ALLOW_OVERWRITE="${ALLOW_OVERWRITE:-0}"
+if [ "$ALLOW_OVERWRITE" != "1" ] && [ -f "$DIST/MANIFEST.txt" ]; then
+  say "FATAL: $DIST already holds a finished build (MANIFEST.txt present)."
+  say "       Use a fresh DIST_DIR, or set ALLOW_OVERWRITE=1 to rebuild in place."
+  say "BUILD_REFUSED_EXISTING_DIST"
+  exit 3
+fi
+# ---------------------------------------------------------------------------
 
 cd "$GKI" || exit 2
 say "--- source state ---"

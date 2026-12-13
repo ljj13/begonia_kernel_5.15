@@ -1556,13 +1556,30 @@ class Gate:
             fh.seek(page)
             payload = fh.read(ksize)
         kgz = self.dist / "Image.gz" if self.dist else None
-        sha_ok = bool(kgz and kgz.is_file() and sha256_file(kgz) == hashlib.sha256(payload).hexdigest())
-        size_ok = bool(kgz and kgz.is_file() and kgz.stat().st_size == ksize)
+        gz = kgz.read_bytes() if (kgz and kgz.is_file()) else b""
+        prefix_ok = bool(gz) and payload[:len(gz)] == gz
+        trail = payload[len(gz):] if prefix_ok else b""
+        trail_is_dtb = trail[:4] == b"\xd0\x0d\xfe\xed"
+        trail_sha_ok = bool(trail_is_dtb and self.dtb and self.dtb.is_file()
+                            and hashlib.sha256(trail).hexdigest() == sha256_file(self.dtb))
+        # stock MTK layout: kernel blob = gzip(Image) + raw board DTB (Image.gz-dtb)
+        if not prefix_ok:
+            layout, sha_ok, size_ok = "no_match", False, False
+        elif not trail:
+            layout, sha_ok, size_ok = "pure_Image.gz", True, True
+        elif trail_is_dtb:
+            layout = "stock_style_Image.gz+DTB"
+            sha_ok = trail_sha_ok
+            size_ok = bool(self.dtb and self.dtb.is_file()
+                           and trail == self.dtb.read_bytes())
+        else:
+            layout, sha_ok, size_ok = "unknown_trailing", False, False
         st = "PASS" if page >= 2048 and hv in (0, 1, 2) and sha_ok and size_ok else "UNVERIFIED"
         self.add("G11_boot_header", "P3-A", st,
                  f"boot={rel(self.boot)} page={page} hv={hv} kernel={ksize} ramdisk={rsize} "
-                 f"second={ssize} payload_matches_Image.gz={sha_ok} size_matches={size_ok}"
-                 "（仅离线重打包验证，不是设备启动）")
+                 f"second={ssize} layout={layout} trailing={len(trail)}B "
+                 f"payload_prefix_matches_Image.gz={prefix_ok} payload_tail_matches_board_dtb={trail_sha_ok}"
+                 "（只验证离线容器结构，不是设备启动）")
 
     # --- G12 compression ---------------------------------------------------
     def _check_g12(self):

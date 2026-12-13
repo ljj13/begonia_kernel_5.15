@@ -477,3 +477,23 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 **产物完整性异常**：`dist_begonia_n{1,2,3}/vmlinux` 在 10:48 被 P3.0-D 的 A/B 构建重写（MANIFEST 记录 537,182,736 B/`48baaa6c…`，现 533,895,576 B/`9674dfc4…`）；`Image`/`Image.gz`/`.config`/模块未变，v2 启动镜像来源（n1_stab Image）未受影响；gate `ARTIFACT_READY=FAIL`，恢复需重跑一次 clean 构建，本轮未修复。
 
 **下一步**：等用户提供备份确认 + UART 手段 + 启动方式授权后，执行单次首次启动实验；失败即按 fastboot flash boot __boot_stock.img 回退。
+
+## 14. P3-A 准入收尾（2026-12-13，未刷写设备）
+
+**结论：READY_FOR_USER_AUTHORIZATION**（gate 机器判定 `CONDITIONAL_READY`）。报告：docs/TASK_REPORT.md。
+
+| 项 | 结果 |
+|---|---|
+| 独立 Thin-LTO clean 构建 | BUILD_OK，643.1 s，峰值 8.27 GiB，`common dirty=0` |
+| 归档（只读） | `artifacts/archive/p3a-20261213/` 79 文件 607 MB，权限 555，`SHA256SUMS.full` 79 条，provenance 68 行 |
+| 关键 SHA-256 | Image `9f7587fa…`、Image.gz `654fcea5…`、vmlinux `4a458b18…`、.config `599a534a…`、板级 DTB `e0e50297…` |
+| Gate | PASS=14 FAIL=0 UNVERIFIED=2（C1 UFS 运行期、D2 Android init）；ARTIFACT_READY=**PASS**；P3-A=GO、P3-B=GO |
+| 实验镜像 v3 | `artifacts/bootimg_p3a_v3/pack_20261213_140210/boot_EXPERIMENTAL_OFFLINE_ONLY.img`，17,373,184 B，sha256 `4370a4b3…`，占 64 MiB 分区 25.9% |
+
+**镜像构成**：header v2 / page 2048；kernel 段 = `Image.gz`(15,518,439) + 板级 DTB(14,510) 追尾（stock 式 Image.gz-dtb，`dtb_size=0`）；gzip 解压 39,881,216 B 且 SHA-256 等于归档 `Image`；ramdisk 取现役系统 1,819,262 B（`4ccef739…`）；cmdline 与现役 boot 完全一致；无 AVB footer。
+
+**vmlinux 被覆盖根因**：P3.0-D 的 A/B 构建产物被复制进 `dist_begonia_n{1,2,3}`（mtime 10:48:11–19、inode 各异、`links=1`、n3 与 `fix_a` 逐字节相同），非硬链接、非 Bazel 关系。三目录 `vmlinux` 标 **INVALIDATED**，其余 76 文件仍与 MANIFEST 一致；`r7_final`/`r8_repro` 完好。防复发：`scripts/verify_dist.sh`、`scripts/archive_release.sh`（校验后只读归档，append-only）、`build_device.sh` 覆盖守卫（`BUILD_REFUSED_EXISTING_DIST`，需 `ALLOW_OVERWRITE=1`）、gate `ARTIFACT_READY` 直接按 MANIFEST 比对。
+
+**如实受限**：无 UART 硬件、板级 DTB 无 `ramoops` 节点、无显示驱动 → 首次实验只能观察设备行为（logo/黑屏/重启/fastboot/枚举），取不到内核日志。恢复路径存在但零演练：现役 boot 备份 `4fe9e846…`（67,108,864 B，第三方改版，按修订接受），fastboot 支持 `flash/erase`、**不支持 `boot`**，兜底 MiFlash/SP Flash Tool 未验证。
+
+**下一步**：用户授权后执行单次 `fastboot flash boot` + 观察 60–120 s；异常即回刷现役 boot，不连续刷写。
