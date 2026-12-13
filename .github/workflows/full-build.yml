@@ -291,6 +291,7 @@ jobs:
         env:
           GKI_ROOT: ${{ needs.preflight.outputs.root }}/sources/gki
           PATCH_DIR: ${{ github.workspace }}/patches
+          MANIFEST_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/manifests/begonia_5.15_pinned.xml
         run: |
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/scripts/ci_full_provenance.sh" \
@@ -306,6 +307,7 @@ jobs:
             ${{ needs.preflight.outputs.root }}/dist/
             ${{ needs.preflight.outputs.root }}/provenance/
           retention-days: 14
+          include-hidden-files: true
           if-no-files-found: error
 
       - name: Upload build / verification logs

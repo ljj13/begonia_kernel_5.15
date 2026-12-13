@@ -45,10 +45,13 @@ mkdir -p "$OUT"
 # 3. Resolved repo state.  `repo` is noisy on a standalone manifest; keep its
 # warnings out of the machine-readable files.
 if [ -d "$GKI/.repo" ] && [ -n "$REPO_BIN" ]; then
-  "$REPO_BIN" forall -c 'printf "%s %s\n" "$REPO_PATH" "$(git rev-parse HEAD)"' \
-    > "$OUT/project_heads.txt" 2> "$OUT/repo_forall.stderr" || true
-  "$REPO_BIN" manifest -r -o "$OUT/manifest_resolved.xml" \
-    > /dev/null 2> "$OUT/repo_manifest.stderr" || true
+  (
+    cd "$GKI"
+    "$REPO_BIN" forall -c 'printf "%s %s\n" "$REPO_PATH" "$(git rev-parse HEAD)"' \
+      > "$OUT/project_heads.txt" 2> "$OUT/repo_forall.stderr" || true
+    "$REPO_BIN" manifest -r -o "$OUT/manifest_resolved.xml" \
+      > /dev/null 2> "$OUT/repo_manifest.stderr" || true
+  )
 fi
 
 COMMON_HEAD=$(git -C "$GKI/common" rev-parse HEAD)
@@ -68,8 +71,8 @@ MANIFEST_SHA=""
 IMAGE_SHA=""
 [ -f "$DIST/Image" ] && IMAGE_SHA=$(sha256sum "$DIST/Image" | cut -d' ' -f1)
 VERDICT=$(grep -E 'BUILD_OK|BUILD_FAILED' "$LOG" 2>/dev/null | tail -1 || true)
-PEAK=$(grep -E '--- peaks:' "$LOG" 2>/dev/null | tail -1 || true)
-ELAPSED=$(grep -E '--- exit code:|elapsed:' "$LOG" 2>/dev/null | tail -1 || true)
+PEAK=$(grep -E -- '--- peaks:' "$LOG" 2>/dev/null | tail -1 || true)
+ELAPSED=$(grep -E -- '--- exit code:|elapsed:' "$LOG" 2>/dev/null | tail -1 || true)
 DIST_FILES=$(find "$DIST" -maxdepth 1 -type f | wc -l)
 DIST_BYTES=$(du -sb "$DIST" | cut -f1)
 DISK_WORK=$(df -Pk "$DIST" | awk 'NR==2{print $4}')
