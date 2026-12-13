@@ -228,7 +228,7 @@ CRITERIA = [
 # are NEVER rendered as PASS (even if the underlying check says PASS).
 AUXILIARY = [
     {"id": "G01_host_reliability", "level": "P3-A", "title": "构建主机稳定性（环境旁证）",
-     "source": ["docs/_parts/p2_host.md"], "severity": "info"},
+     "source": ["docs/parts/p2_host.md"], "severity": "info"},
     {"id": "G10_reserved_mem", "level": "P3-A", "title": "reserved-memory 冲突（需目标内核日志）",
      "source": ["DTB reserved-memory", "target dmesg"], "severity": "warn"},
     {"id": "G14_avb", "level": "P3-D", "title": "AVB 只读检查（自编 boot 未重签）",
@@ -254,7 +254,7 @@ OPERATIONAL_GATES = [
         "id": "HOST_READY",
         "title": "宿主稳定性（构建/日志主机可连续工作）",
         "requirement": "logs/ 下稳定性验证结果文件给出 HOST_READY=PASS/FAIL；未见到结果文件=UNVERIFIED",
-        "source": ["logs/**/*stability*", "logs/**/HOST_READY*", "docs/_parts/p2_host.md（旁证）"],
+        "source": ["logs/**/*stability*", "logs/**/HOST_READY*", "docs/parts/p2_host.md（旁证）"],
     },
     {
         "id": "ARTIFACT_READY",
@@ -265,32 +265,32 @@ OPERATIONAL_GATES = [
     {
         "id": "RESMEM_READY",
         "title": "reserved-memory 风险复核（目标内核证据）",
-        "requirement": "docs/_parts 证据给出 RESMEM_READY=PASS/FAIL；未见到显式结论=UNVERIFIED",
-        "source": ["docs/_parts/p2_32_resmem.md", "docs/_parts/p2_32_recovery.md", "docs/_parts/p2_dts*.md"],
+        "requirement": "docs/parts 证据给出 RESMEM_READY=PASS/FAIL；未见到显式结论=UNVERIFIED",
+        "source": ["docs/parts/p2_32_resmem.md", "docs/parts/p2_32_recovery.md", "docs/parts/p2_dts*.md"],
     },
     {
         "id": "OBSERVE_READY",
         "title": "启动验证机制与早期日志可观察性",
-        "requirement": "docs/_parts/p2_32_recovery.md 给出 OBSERVE_READY=PASS/FAIL；未见到=UNVERIFIED",
-        "source": ["docs/_parts/p2_32_recovery.md"],
+        "requirement": "docs/parts/p2_32_recovery.md 给出 OBSERVE_READY=PASS/FAIL；未见到=UNVERIFIED",
+        "source": ["docs/parts/p2_32_recovery.md"],
     },
     {
         "id": "RECOVERY_READY",
         "title": "失败恢复路径（stock boot / fastboot / 串口）",
-        "requirement": "docs/_parts/p2_32_recovery.md 给出 RECOVERY_READY=PASS/FAIL；未见到=UNVERIFIED",
-        "source": ["docs/_parts/p2_32_recovery.md"],
+        "requirement": "docs/parts/p2_32_recovery.md 给出 RECOVERY_READY=PASS/FAIL；未见到=UNVERIFIED",
+        "source": ["docs/parts/p2_32_recovery.md"],
     },
     {
         "id": "DATA_SAFE",
         "title": "用户数据保护方案（不格式化/不清 userdata）",
-        "requirement": "docs/_parts/p2_32_recovery.md 给出 DATA_SAFE=PASS/FAIL；未见到=UNVERIFIED",
-        "source": ["docs/_parts/p2_32_recovery.md"],
+        "requirement": "docs/parts/p2_32_recovery.md 给出 DATA_SAFE=PASS/FAIL；未见到=UNVERIFIED",
+        "source": ["docs/parts/p2_32_recovery.md"],
     },
     {
         "id": "AUTHORIZED",
         "title": "用户是否已明确授权真机启动",
         "requirement": "默认 UNVERIFIED；仅环境变量或授权文件显式 AUTHORIZED=YES 才 PASS",
-        "source": ["env BEGONIA*_AUTHORIZED", "docs/_parts/p2_32_authorization.txt"],
+        "source": ["env BEGONIA*_AUTHORIZED", "docs/parts/p2_32_authorization.txt"],
     },
     {
         "id": "RUNTIME_VERIFIED",
@@ -311,9 +311,9 @@ AUTH_ENV_NAMES = (
     "REAL_DEVICE_BOOT_AUTHORIZED",
 )
 AUTH_FILE_CANDIDATES = (
-    "docs/_parts/p2_32_authorization.txt",
-    "docs/_parts/p2_32_authorization.md",
-    "docs/_parts/p2_32_authorized.txt",
+    "docs/parts/p2_32_authorization.txt",
+    "docs/parts/p2_32_authorization.md",
+    "docs/parts/p2_32_authorized.txt",
     "artifacts/p2_32_authorization.txt",
     "artifacts/p2_32_authorization.md",
     "logs/p2_32_authorization.txt",
@@ -345,6 +345,18 @@ def rel(path: Path | None) -> str:
         return str(path.relative_to(ROOT))
     except ValueError:
         return str(path)
+
+
+PARTS_DIRS = [ROOT / "docs/parts", ROOT / "docs/parts"]
+
+
+def part_path(name: str) -> Path:
+    """parts 文档目录双兼容：repo 现用 docs/parts，旧脚本写 docs/parts。"""
+    for d in PARTS_DIRS:
+        cand = d / name
+        if cand.is_file():
+            return cand
+    return PARTS_DIRS[0] / name
 
 
 def read_text(path: Path, limit: int | None = None) -> str:
@@ -1351,7 +1363,7 @@ class Gate:
 
     # --- G01 host ----------------------------------------------------------
     def _check_g01(self):
-        p = ROOT / "docs/_parts/p2_host.md"
+        p = part_path("p2_host.md")
         if not p.is_file():
             self.add("G01_host_reliability", "P3-A", "UNVERIFIED", "p2_host.md 缺失")
             return
@@ -1893,9 +1905,9 @@ class Gate:
             return "FAIL", states[-1][1]
         return states[-1]
 
-    def _op_doc_gate(self, gid: str, keys, primary: str = "docs/_parts/p2_32_recovery.md",
+    def _op_doc_gate(self, gid: str, keys, primary: str = "docs/parts/p2_32_recovery.md",
                      fallbacks=()):
-        paths = [ROOT / primary] + [ROOT / "docs/_parts" / n for n in fallbacks]
+        paths = [part_path(Path(primary).name)] + [part_path(n) for n in fallbacks]
         seen: list[Path] = []
         for p in paths:
             if p in seen:
@@ -1939,7 +1951,7 @@ class Gate:
                 self.add_operational("HOST_READY", state, f"{rel(p)}: {line}")
                 return
         context = ""
-        host_doc = ROOT / "docs/_parts/p2_host.md"
+        host_doc = part_path("p2_host.md")
         if host_doc.is_file():
             m = re.search(r"(?im)^\s*HOST_VERDICT\s*=\s*(\S+)", read_text(host_doc, limit=200_000))
             if m:
@@ -2063,7 +2075,7 @@ class Gate:
 
     def _op_resmem_ready(self):
         keys = ("RESMEM_READY", "RESMEM_VERDICT", "RESERVED_MEMORY_READY", "RESERVED_MEMORY_VERDICT")
-        paths = [ROOT / "docs/_parts" / n for n in (
+        paths = [part_path(n) for n in (
             "p2_32_resmem.md", "p2_32_recovery.md", "p2_boot_baseline.md",
             "p2_bringup_boot_stage.md", "p2_dts.md", "p2_dts2.md", "p2_gate.md",
         )]
@@ -2080,7 +2092,7 @@ class Gate:
                 return
         ev = "未找到 RESMEM_READY/RESMEM_VERDICT 显式结论"
         if mentions:
-            ev += f"；docs/_parts 下提及 reserved-memory 的旁证：{', '.join(mentions)}"
+            ev += f"；docs/parts 下提及 reserved-memory 的旁证：{', '.join(mentions)}"
         self.add_operational("RESMEM_READY", "UNVERIFIED", ev)
 
     def _op_observe_ready(self):

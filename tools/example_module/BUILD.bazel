@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# Kleaf / DDK 定义：一个与设备无关的 GKI 外部模块冒烟测试。
+#
+# 放置位置（重要）：Kleaf 只能构建 **当前工作区内部** 的 package。
+# 本目录属于项目仓库，不在 GKI 工作区里，所以必须先拷进 GKI 工作区：
+#
+#     cp -r tools/example_module \
+#           /home/Fog/projects/begonia-gki-5.15/sources/gki/example_modules
+#
+# 然后在工作区根目录（有 WORKSPACE / tools/bazel 的那一层）执行：
+#
+#     tools/bazel build --lto=thin --config=local \
+#         --cache_dir=$PWD/out/cache //example_modules:gki_probe
+#
+#   --lto 必须与该内核上次构建用的值一致（本项目 = thin），否则 config 不同 →
+#   连带重建整个内核（15 GiB 机器上 full-LTO 会 OOM）。
+#
+# 加载验证见同目录 README.md。
+
+load(
+    "//build/kernel/kleaf:kernel.bzl",
+    "ddk_module",
+    "kernel_module_group",
+    "kernel_modules_install",
+)
+
+# ---------------------------------------------------------------------------
+# 主路径：DDK（推荐）。
+#
+# kernel_build 指的是 GKI 的 kernel_build target；DDK 会自动：
+#   * 用该 kernel_build 的 Module.symvers 做符号解析（不需要手写
+#     KBUILD_EXTRA_SYMBOLS）；
+#   * 生成 makefile（本 package 里的 Makefile 仅供 legacy 路径使用）；
+#   * 使用 kernel_build 的 .config / toolchain / include 路径。
+# ---------------------------------------------------------------------------
+# 注意（2026-11-12 实测踩坑，kleaf/docs/ddk/errors.md:126-180 有同款条目）：
+#   ddk_module 的源码隐式 -include $(srctree)/include/linux/compiler-version.h
+#   （common/Makefile:528 的 LINUXINCLUDE），该头文件必须作为**声明输入**进入沙箱，
+#   否则报 `<built-in>:1:10: fatal error: '.../common/include/linux/compiler-version.h'
+#   file not found`。解法就是把 //common:all_headers_aarch64（ddk_headers，含
+#   include/、arch/arm64/include/、uapi 的 linux_includes）放进 deps。
+ddk_module(
+    name = "gki_probe",
+    kernel_build = "//common:kernel_aarch64",
+    srcs = ["gki_probe.c"],
+    out = "gki_probe.ko",
+    deps = ["//common:all_headers_aarch64"],
+)
+
+# ---------------------------------------------------------------------------
+# 分组 + 安装：device 侧的 kernel_modules_install 需要一个 group / module 列表。
+# 单模块时 group 可以省略，但真实 vendor 驱动会是多模块，这里把形状摆对。
+# ---------------------------------------------------------------------------
+kernel_module_group(
+    name = "gki_probe_group",
+    srcs = [":gki_probe"],
+)
+
+kernel_modules_install(
+    name = "gki_probe_install",
+    kernel_modules = [":gki_probe_group"],
+)
+
+# ---------------------------------------------------------------------------
+# 旧路径（legacy `kernel_module`），仅在需要"手写 Makefile"时启用：
+#   * 需要本目录存在 Makefile（已提供）；
+#   * 若依赖其它 vendor 模块导出的符号，必须在 Makefile 里自己加
+#     `KBUILD_EXTRA_SYMBOLS += <other>/Module.symvers`，否则 modpost 报
+#     `"foo" [.../bar.ko] undefined!`；
+#   * DDK 则会根据 deps 自动 restore 这些 Module.symvers。
+#
+# load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+# kernel_module(
+#     name = "gki_probe_legacy",
+#     kernel_build = "//common:kernel_aarch64",
+#     srcs = ["gki_probe.c"],
+#     outs = ["gki_probe.ko"],
+# )
+# ---------------------------------------------------------------------------

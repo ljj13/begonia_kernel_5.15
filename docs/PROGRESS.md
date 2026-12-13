@@ -455,3 +455,23 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 未执行 `fastboot boot/flash`、未写分区、未改 Bootloader/AVB/Suzaku、未动 userdata。
 - 本轮对宿主只读（唯一例外是 `.wslconfig` 内存调整，已在 §12.2 标注并留回滚）。
 - 唯一对外动作：`git push` 到 `ljj13/begonia_kernel_6.18`（用户已授权），CI 通过。
+
+---
+---
+
+## 13. P3.0 首次启动准备（2026-12-13，未刷写设备）
+
+**结论：P3-A CONDITIONAL_READY**（有条件可授权首次真机实验）。报告：docs/P3_PREPARATION_REPORT.md。
+
+| 线 | 结论 | 关键证据 |
+|---|---|---|
+| A 恢复能力 | tool-present、零演练；RECOVERY_READY/DATA_SAFE/OBSERVE_READY/BOOT_PATH_READY 全 UNVERIFIED | 工具齐全；备份缺 userdata/persist/nvdata；现存 boot 是第三方改版（AVB mismatch），非 OEM 原厂 |
+| B 镜像 | 旧 P3-A **FAIL**（kernel=raw Image、dtb=stock）；v2 **离线 PASS**，15,554,560 B、sha256 55937354… | gzip(Image)+14,510 B DTB 追尾；mkbootimg 重建 byte-identical；占 64 MiB 分区 23.2% |
+| C 观察 | UNVERIFIED；通路设计=ttyS0+裸 earlycon @921600 8N1 | ttyMSM0 必须改；earlycon=mtk8250 会乱码；pstore 有驱动无节点，依赖 LK 注入未验证 |
+| D 可复现 | .llvm.<n>=bitcode SHA-1，非随机；P1 是 **thin-LTO**；Image 差异首因=临时签名证书(+build-id) | n1/n2/n3 仅 .notes+.init.data 不同；方案 B 整树 NOT_APPLIED（KCFLAGS 不生效） |
+| E ABI | 静态**逐字节一致**（KMI STG a98e5ab1…）；官方 target ABORTED_FULL_REBUILD_16GB | 真 r7 cache 是 r8（59/59 BuildID）；rc=0+0 B 仅表示 ABI 等价 |
+| F CI | **PASS**：run 49059011152 success，752 s、峰值 9,856 MiB、4 vCPU | .github/workflows/full-build.yml 手动触发、零费用、不产镜像 |
+
+**仍未验证（阻断项）**：恢复零演练、非持久化路径（LK cmd_boot 的 64 位标志存疑）、UART/pstore 未实机、v2 未真机、无 userdata 备份、无 OEM 回退件、禁止回锁。
+
+**下一步**：等用户提供备份确认 + UART 手段 + 启动方式授权后，执行单次首次启动实验；失败即按 fastboot flash boot __boot_stock.img 回退。

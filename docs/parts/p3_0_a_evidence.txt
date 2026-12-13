@@ -1,0 +1,205 @@
+# P3.0-A 证据文件（只读，2026-12-13 UTC）
+
+范围：离线镜像/哈希/LK 静态结构/主机工具；未连接设备刷写、未改 LK/AVB、未做认证。
+所有命令在 WSL Ubuntu-24.04 执行；Windows 侧命令在 PowerShell 执行。
+
+## E1 恢复件哈希与大小
+
+```
+$ cd /mnt/d/Project/REDMI
+$ sha256sum __boot_stock.img __dtbo_stock.img __wsl/bootchain/lk.bin \
+    __wsl/bootchain/lk2.bin __wsl/bootchain/running_fdt.dtb __wsl/bootchain/vbmeta_head.bin
+4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84  __boot_stock.img
+7d8e336bf10a1fff6cbf3f01ad0966bee5d28d5f60af12577c8796941a4505e2  __dtbo_stock.img
+5f3581df300c316a2a368187bc3793288dd85561a5548f60f4b69ef04f394b5d  __wsl/bootchain/lk.bin
+5f3581df300c316a2a368187bc3793288dd85561a5548f60f4b69ef04f394b5d  __wsl/bootchain/lk2.bin
+f158f0af306b9bcf54310d835f210f70320800cc981343d8eb84a92604af2550  __wsl/bootchain/running_fdt.dtb
+0674267c9ee799a27ead01e35546889ae41726c847e81d84afc5e8573dec9643  __wsl/bootchain/vbmeta_head.bin
+
+$ stat -c '%n %s' ... 
+__boot_stock.img 67108864
+__dtbo_stock.img 33554432
+__wsl/bootchain/lk.bin 2097152
+__wsl/bootchain/lk2.bin 2097152
+__wsl/bootchain/running_fdt.dtb 252381
+__wsl/bootchain/vbmeta_head.bin 65536
+```
+
+历史清单对照：`docs/parts/p2_32_recovery.md:28-42` 记录同一组 hash/大小；`docs/BOOT_CHAIN_ANALYSIS.md:40-43` 记录设备 `/dev/block/sdc34` 的 adb sha256 = `4fe9e846…`，与 `__boot_stock.img` 相同。
+
+## E2 LK 头与命令字符串
+
+```
+$ xxd -l 64 __wsl/bootchain/lk.bin
+00000000: 8816 8858 282a 1700 6c6b 0000 ...   # magic 0x58881688, size 0x172a28, name "lk"
+00000030: 8916 8958 0002 0000 ...             # second header 0x58891689, size 0x200
+
+$ grep -abo <string> __wsl/bootchain/lk.bin
+fastboot: processing commands => 634096
+getvar: => 634652
+flash: => 634260 / 634784 / 635513
+erase: => 634792
+download: => 635088
+partition-type: => 634548
+partition-size: => 634564
+cmd_boot,boot_hdr = NULL => 1071892        # 0x105b14
+flashing unlock => 635244                  # 0x9b16c
+oem unlock => 635220                       # 0x9b154
+oem lks => 635212
+boot-fastboot => 624492 / 634874
+64 bits kernel => 628856
+64 bit kernel => 628904
+bootopt= => 1144272
+
+$ grep -abo 'boot:' __wsl/bootchain/lk.bin
+634100:boot:    # 0x9acf4, substring of "fastboot:"
+634133:boot:    # 0x9ad15, substring of "fastboot:"
+634392:boot:    # 0x9ae18, substring of "fastboot:"
+```
+
+结论：旧扫描 `^[a-z0-9_-]+:$` 只看到子串命中，未看到独立 `boot:`；但 LK 注册名是字面 `"boot"`，不带冒号，故旧方法对 `boot` 必然漏检。
+
+## E3 AVB 复核
+
+`a_avb.py` 读取 footer/描述符并复算：
+
+```
+boot avb recompute: 974250a34aa59f4855a0837620b39a0a5b3711b9afbd8f7d09fa66db3cf2f8b0
+boot avb expected : d1922a0462c9465436a681fc9793fc5283f897294b114f70f31f246bb17861ce
+dtbo avb recompute: 32afea570fa6ddc592ce5f59eeb150d2c525981c3aa17a2c96bf60c869d40f21
+dtbo avb expected : 32afea570fa6ddc592ce5f59eeb150d2c525981c3aa17a2c96bf60c869d40f21
+dtbo magic b'\xd7\xb7\xab\x1e' total_size 32 hdr_size 32 entry_count 1 entry_size 32
+dtbo first entry dtb_size 2048 offset 0 id 88492 rev 64
+dtbo tail zeros? False
+```
+
+boot AVB footer/描述符解析：
+
+```
+footer: original_image_size=21460992, vbmeta_offset=21463040, vbmeta_size=704
+hash descriptor: image_size=21297152
+salt   = d0147e84546ac0a68b4987f7df74f860f3ab215081870ced6b9a1232253e1699
+expect = d1922a0462c9465436a681fc9793fc5283f897294b114f70f31f246bb17861ce
+actual = 974250a34aa59f4855a0837620b39a0a5b3711b9afbd8f7d09fa66db3cf2f8b0
+```
+
+结论：boot 已改（AVB mismatch）；dtbo 未改（复算等于期望）。`docs/parts/p3_0_b.md:31` 也记录“stock boot hash 已 mismatch 仍启动”，原因是设备 vbmeta `flags=3` 且已解锁。
+
+## E4 分区表（只读）
+
+```
+$ grep -nE 'sdc3[2-6]|sdc46' logs/bootchain/stage/dev/proc_partitions.txt
+70: 259 16 2048 sdc32
+71: 259 17 2048 sdc33
+72: 259 18 65536 sdc34
+73: 259 19 65536 sdc35
+74: 259 20 32768 sdc36
+84: 259 30 107534336 sdc46
+```
+
+`sdc34` = boot 65,536 KB；`sdc36` = dtbo 32,768 KB；`sdc35` = 65,536 KB 未标注，疑似 recovery，未验证。`p2_32_recovery.md:126` 给出的边界：只刷 boot 时仅触及 sdc34，绝不触及 userdata(sdc46)/metadata(sdc9)/persist(sdc10)/nvdata(sdc8)/system(sdc40)/vendor(sdc39)/dtbo(sdc36)/vbmeta(sdc6)/lk(sdc32)。
+
+## E5 主机工具与连接状态
+
+```
+PS> & 'G:\Environments\platform-tools\adb.exe' devices -l
+List of devices attached
+(empty)
+
+PS> & 'G:\Environments\platform-tools\fastboot.exe' devices
+(empty)
+```
+
+驱动（`pnputil /enum-drivers` 摘要）：
+
+```
+oem161.inf  cdc-acm.inf  Provider=MediaTek Inc.  Class=Ports  Version=01/04/2023 3.0.1512.0
+oem15.inf   android_winusb.inf  Provider=MediaTek  Class=AndroidUsbDeviceClass  Version=11.0.0.0
+oem291.inf  android_winusb.inf  Provider=Xiaomi Technology, Inc.  Class=AndroidUsbDeviceClass  Version=16.0.0.0
+oem164.inf  mtkmbim7_x64.inf  Provider=MediaTek Inc.  Class=Net
+```
+
+`Get-PnpDevice -Class Ports` 仅有蓝牙 COM3/4/5/6/17/18，无 USB-TTL/COM 串口适配器。结论：ADB/fastboot 驱动层在场，但当前无设备、无 USB-TTL。
+
+## E6 文档引用（逐条）
+
+- `docs/BOOT_CHAIN_ANALYSIS.md:5`：Android 16 `OS3.0.305.0.WPLCNXM`，内核 `4.14.356-openela-rc1-Suzakukernel-V2`。
+- `docs/BOOT_CHAIN_ANALYSIS.md:40-43`：设备 sdc34 sha256 = `4fe9e846…`，by-name `boot -> /dev/block/sdc34` 65536 KB。
+- `docs/BOOT_CHAIN_ANALYSIS.md:78`：boot 被重打包，AVB fingerprint 仍为 `V12.5.8.0.RGGMIXM`。
+- `docs/BOOT_CHAIN_ANALYSIS.md:277`：fstab.mt6785 有 `recovery boot misc audio_dsp emmc first_stage_mount,nofail`。
+- `docs/parts/p2_32_recovery.md:28-42`：恢复件清单与 hash；无 recovery/TWRP。
+- `docs/parts/p2_32_recovery.md:62-70`：旧结论“fastboot boot 不支持”；其 E1 用 `boot:` 正则，未覆盖无冒号注册名。
+- `docs/parts/p2_32_recovery.md:126`：写边界仅 sdc34；绝不触及其他关键分区。
+- `docs/P2_CLOSURE_REPORT.md:199-203`：`fastboot boot` 判不支持；无 recovery 镜像；演练为零；“能救回来只是纸面推演”。
+- `docs/PROGRESS.md:392`：未执行 `fastboot boot/flash`，未写任何分区。
+- `docs/parts/p3_0_b.md:4,13,22,31`：stock boot=当前 SuzaKu 64MiB dump；p3a raw Image/stock DTB/no AVB footer；vbmeta flags=3 + unlocked，mismatch 不拦截，回锁会拒。
+- `docs/parts/p3_0_c.md:65-67`：UART0/pstore 在 5.15 仅“编译进来”，实机 UNVERIFIED。
+- `docs/parts/p3_0_c.md:42-48`：pstore 配置与 stock 实测 120262 B/65524 B；5.15 无静态 ramoops 节点，依赖 LK 注入。
+
+## E7 参考 LK 源码（gemini-lk，仅语义参考）
+
+```
+$ grep -n 'fastboot_register("boot"' /tmp/gemini-lk/lk/app/mt_boot/fastboot.c
+515: fastboot_register("boot", cmd_boot, TRUE, TRUE);
+
+$ sed -n '102,114p' .../fastboot.c
+void fastboot_register(const char *prefix, ...)
+{
+    cmd->prefix = prefix;
+    cmd->prefix_len = strlen(prefix);
+    ...
+}
+# 没有冒号补全
+
+$ sed -n '274,289p' .../fastboot.c
+for (cmd = cmdlist; cmd; cmd = cmd->next) {
+    if (memcmp(buffer, cmd->prefix, cmd->prefix_len)) continue;
+    ...
+    if ( !(sec_usbdl_enabled() || seclib_sec_boot_enabled(1)) || cmd->allowed_when_security_on )
+        if ((!cmd->forbidden_when_lock_on) || (0 != get_unlocked_status()))
+            cmd->handle(buffer + cmd->prefix_len, download_base, download_size);
+}
+
+$ grep -n 'void cmd_boot' .../sys_commands.c
+370: void cmd_boot(const char *arg, void *data, unsigned sz)
+
+$ sed -n '507,523p' .../sys_commands.c
+fastboot_okay("");
+udc_stop();
+...
+g_boot_hdr = boot_hdr;
+g_boot_mode = NORMAL_BOOT;
+...
+boot_linux((void*) boot_hdr->kernel_addr, ...);
+# cmd_boot 直接启动下载镜像，不写分区
+
+$ grep -n 'g_is_64bit_kernel = 0' .../mt_boot.c
+114: int g_is_64bit_kernel = 0;
+$ grep -n 'platform_parse_bootopt\|bldr_load_dtb' .../mt_boot.c
+369: void platform_parse_bootopt(u8* bootopt_str)
+379: g_is_64bit_kernel = 1;
+432: platform_parse_bootopt(p_boot_hdr->cmdline);   # 只在 bldr_load_dtb() 内
+$ grep -n 'g_is_64bit_kernel' .../mt_boot.c | sed -n '1,6p'
+1250: if (g_is_64bit_kernel) { lk_jump64(... KERNEL_64BITS); } else { ... entry(...) }
+```
+
+注意：参考树 `sys_commands.c:68` 声明 6 参数 `boot_linux`，`mt_boot.c:1267` 定义 5 参数，自身不一致；只能作语义参考，不能当作 begonia LK 精确源码。
+
+## E8 官方资料/固件可获得性（web 检索，未下载）
+
+- 最后官方 begonia 包 V12.5.8.0.RGGMIXM（Android 11，约 2.2 GB）：
+  https://mifirm.net/downloadzip/10589
+  https://xmfirmwareupdater.com/miui/begonia/
+- 当前第三方 HyperOS 3.0（Android 16）20260811：
+  https://sourceforge.net/projects/wuxin-roms/files/begonia/HyperOS/3.0/20260811/
+- 小米解锁条件/清数据说明（第三方指南）：
+  https://bestforandroid.com/custom-roms-xiaomi-redmi/
+- 官方解锁入口：https://en.miui.com/unlock/ （本轮未抓取，需账号/社区/等待期）。
+- SP Flash Tool 无 MediaTek 官方公开下载；本机为第三方整理，DA `MTK_AllInOne_DA.bin` 15,267,108 B / `0364F2DE…`，但无 begonia scatter。MiFlash 需账号授权（`LoginPro.exe`/`account_auth.exe` 在场）。
+
+## E9 结论边界
+
+- 哈希可复算、文件仍在：是。
+- 恢复路径可执行：**未验证**（零演练）。
+- `fastboot boot` 命令存在：静态中-强；实际 64-bit 启动：**未验证**，参考实现 fastboot 路径 `g_is_64bit_kernel=0`，大概率走 32 位分支。
+- 任何“回刷 stock 即恢复”的说法都不成立为无条件结论：`boot_stock.img` 是当前已改 boot，不是 OEM 原厂；且回刷是持久化操作。

@@ -53,10 +53,21 @@
 
 **关键限定（回应上一轮“rc=0 不可信”）：**
 - 对**合法非空 STG**，`stgdiff` 的 `rc=0 + 0 B` 是真实“无 ABI 差异”；本次正样本和 r7 KMI 比较都是这个结果。
-- “rc=0 不算通过”只成立于两类场景：① 包装脚本吞掉/覆盖了真实 rc；② 负样本没有触及 interface（例如只改 `crc` 元数据，工具正确返回 0）。
+- “rc=0 不算通过”只成立于两类场景：① 包装脚本吞掉/覆盖了真实 rc；② 负样本没有触及 interface。**更正（P3.0-E）**：默认 `stgdiff` 对 interface 可达符号的 `elf_symbol.crc` 改 1 字节实测 **rc=4 / 114 B**；只有显式加 `--ignore linux_symbol_crc` 才会 0/0，故不能把“只改 crc→0/0”当作默认行为。
 - 上一轮 `scripts/abi/04_stg_filter_diff.sh:61` 最后一行是**无条件 `exit 0`**，它记录的真实 rc 不能作为证据；本次 `abi_check.sh` 直接捕获 `stgdiff` rc，并把报告大小/首行一起记录。
 - 空 `.stg`/缺失文件并不会假 PASS：`stgdiff` 返回 1（`undefined node: <0>` / `error opening file`），见 `artifacts/p2_31/edge_cases.txt`。
 - 另：对已 strip 的 `.ko`，`stg` 报 `No DWARF information found` 并 rc=1；因此全量 STG 必须用 vmlinux + 未 strip 模块，不能拿 `dist` 里的 `.ko` 直接做 ABI dump。
+
+**r7 KMI 原始输出可复查（注意：没有“差异 0 条”这行）**：`stgdiff` 在无差异时不打印任何行，`short` 报告就是 0 B 空文件；因此不存在“差异 0 条”的原文。2026-12-13 04:38 用官方 STG 与 `r7_kmi_20261213T032841.stg` 复跑，原文如下（完整文件 `artifacts/p2_31/r7_kmi_raw_output.txt`）：
+
+```text
+$ stgdiff --stg .../abi_gki_aarch64.stg .../r7_kmi_20261213T032841.stg --format short --output ...
+rc=0
+short_bytes=0
+short_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+```
+
+（空文件 = 无 ABI 差异；判定依赖 rc=0 + 0 B + 过滤后 STG 逐字节相同，而不是某行文字。）
 
 ## 3. 官方 GKI ABI target（尝试后按内存约束终止，未执行）
 
@@ -77,7 +88,7 @@ cd sources/gki
 
 ## 4. Begonia r7 独立 ABI 分析
 
-- 输入：`artifacts/dist_begonia_r7_final/vmlinux`（537,182,736 B，带 DWARF，BuildID `8b92a698...`）+ 59 个 `.ko`。dist 内 `.ko` 已 strip；按 basename 从 `out/cache_prev_20261212_r7/fc05eded/common/` 匹配到 59/59 个未 strip 模块（带 debug_info），保证与 r7 vmlinux 同一次构建。
+- 输入：`artifacts/dist_begonia_r7_final/vmlinux`（537,182,736 B，带 DWARF，BuildID `8b92a698...`）+ 59 个 `.ko`。dist 内 `.ko` 已 strip；按 basename 从 `out/cache_prev_20261212_r7/fc05eded/common/` 匹配到 59/59 个未 strip 模块（带 debug_info）。**更正（P3.0-E）**：该 cache 的 vmlinux 实为 r6（`e214b883…` = `dist_begonia_r6_j6/vmlinux`），59 个模块仅 48 个 BuildID 与 r7 dist 匹配；真 r7 未 strip cache 为 `cache_prev_20261212_r8`（vmlinux `cfbea267…`，59/59）。用 r8 复跑 full/KMI STG 与归档逐字节相同，故结论内容不变，但“同一次构建”的表述撤回。
 - 全量 dump：`stg --abi --output r7_full.stg --elf vmlinux <59 ko>` → 9,952,952 B（sha256 `1fe12f8f...`），rc=0，峰值 RSS 约 4.16 GB。
 - KMI 过滤：KMI 列表取自 `artifacts/dist_full/abi_symbollist`（7,032 个唯一符号）；`stg --symbols ":$LIST" --stg r7_full.stg` → 6,535,455 B。与官方逐字节相同（`cmp` rc=0），见 `artifacts/p2_31/r7_kmi_identity.txt`。
 - `stgdiff --stg 官方 r7_kmi`：rc=0，`plain` 0 B，`short` 0 B。**KMI 新增符号=0、删除符号=0、结构/类型变更=0**；7,032 个 KMI 符号全部存在（`kmi_missing_in_r7.txt` 0 行）。

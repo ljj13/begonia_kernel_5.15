@@ -180,12 +180,12 @@ autoProxy=true
 
 **静态（已完成）**：
 
-- r7 全量 STG（vmlinux + 59 个带 DWARF 的模块）→ 9,952,952 B。
+- r7 全量 STG（`dist_begonia_r7_final/vmlinux` + 59 个取自 **`cache_prev_20261212_r8`** 的未 strip 模块；dist 内 `.ko` 已 strip，0/59 不含 `.debug_info`）→ 9,952,952 B。
 - 用官方 7032 个 KMI 符号过滤 → 与 `common/android/abi_gki_aarch64.stg` **逐字节相同**（sha256 `a98e5ab1…`）。
 - `stgdiff` rc=0，报告 **0 B**。
-- 负样本：改 STG bytesize → rc=4 / 9.2 MB；删 interface symbol → rc=4 / 74 B；改 `module_layout` 名 → rc=4 / 163 B。证明 rc 语义可靠（早前"rc=0 也算通过"只对 null/空输入成立）。
+- 负样本：改 STG bytesize → rc=4 / 9.2 MB；删 interface symbol → rc=4 / 74 B；改 `module_layout` 名 → rc=4 / 163 B。证明 rc 语义可靠。**更正（P3.0-E）**：空输入实测 rc=1，不存在"空输入假通过"；真正的边界是"rc=0+0 B 只表示合法非空 STG 的 ABI 等价，不表示文件相同"（尾随 1 个空格的 STG 仍为 rc=0/0 B）。
 
-**官方 bazel target**：`//common:kernel_aarch64_abi_diff` 会触发 `kbuild_symtypes;lto=thin;trim;with_vmlinux` 的完整内核重建（约 13 分钟、峰值可达 9–10 GB）。04:08 首次尝试在 16 GB 预算下与可复现构建互斥，04:14 主动中止，记录 `ABORTED_FULL_REBUILD_16GB`，证据 `artifacts/p2_31/official_abi_target_aborted.txt`。**决定：本轮不重跑**——静态等价证据已经是逐字节级（不是抽样），再跑一次完整重建只增加 MCE 风险、不增加结论强度；下一轮在 24 GB 配置或空闲窗口补跑。
+**官方 bazel target**：`//common:kernel_aarch64_abi_diff` 会触发 `kbuild_symtypes;lto=thin;trim;with_vmlinux` 的完整内核重建（**估算**约 13 分钟、峰值 9–10 GB，本次未实测内存；实际在 281 s 编译阶段终止）。04:08 首次尝试在 16 GB 预算下与可复现构建互斥，04:14 主动中止，记录 `ABORTED_FULL_REBUILD_16GB`，证据 `artifacts/p2_31/official_abi_target_aborted.txt`。**决定：本轮不重跑**——静态等价证据已经是逐字节级（不是抽样），再跑一次完整重建只增加 MCE 风险、不增加结论强度；下一轮在 24 GB 配置或空闲窗口补跑。
 
 ---
 
@@ -208,8 +208,8 @@ autoProxy=true
 
 | 通路 | 状态 |
 |------|------|
-| earlycon | bootargs 加一行 `console=ttyMSM0,921600 earlycon`（`8250_early` 不重设波特率，依赖 LK 已配） |
-| ramoops/pstore | `PSTORE_RAM/PSTORE_CONSOLE/PSTORE_PMSG` 已具备，LK 注入 `ramoops.*`，`/reserved-memory/mblock-13-pstore` 存在 |
+| earlycon | bootargs 追加**裸** `earlycon`（走 DT `stdout-path`，921600 8N1；`8250_mtk` 的 tty 名是 `ttyS0`，`ttyMSM0` 是高通命名、本平台不存在；不要写 `earlycon=mtk8250,...` 命名形式，它会按 1.8432 MHz 重算分频导致乱码） |
+| ramoops/pstore | `PSTORE_RAM/PSTORE_CONSOLE/PSTORE_PMSG` 已具备；LK 运行期注入 `ramoops.mem_address=0x4d010000 mem_size=0xe0000 console_size=0x40000 pmsg_size=0x10000`，`/reserved-memory/mblock-13-pstore` 由 LK 注入（**不在静态 DTS 中**） |
 | last_kmsg / AEE | **不可能**（MTK 私有节点，5.15 mainline 无） |
 | ATF log | 代价高（需改 TF-A），本轮不做 |
 | 黑屏≠没进内核 | 已确认：无 ADB 不等于没启动，判断要靠串口/ramoops |
@@ -217,6 +217,8 @@ autoProxy=true
 OBSERVE_READY=UNVERIFIED（未实机验证）。
 
 ---
+
+> **P3.0-C 修正（2026-12-13）**：上表两行原写作 `console=ttyMSM0,921600 earlycon` 与“`/reserved-memory/mblock-13-pstore` 存在”。前者把高通命名 `ttyMSM0` 用到 MTK 平台（本平台是 `ttyS0`，stock cmdline 实测 `console=ttyS0,921600n1`），后者把 LK 运行期注入的节点写成静态 DTS。详见 `docs/parts/p3_0_c.md`。
 
 ## 11. Q10：P3-A 条件（门禁实测）
 

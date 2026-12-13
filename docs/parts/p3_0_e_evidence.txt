@@ -1,0 +1,1015 @@
+P3.0-E ABI 证据一致性核查 — 命令输出与原始记录
+生成时间: 2026-12-13T10:35:54+08:00 (+08:00)
+仓库: /home/Fog/projects/begonia-gki-5.15
+HEAD: 2a771123601bac9f5f694b9e058d57aadb19ad30
+HEAD commit: 2a771123601bac9f5f694b9e058d57aadb19ad30 2026-12-13 04:37:39 +0800 P2.27-P2.32 closure: host stability (16GB), five clean builds, reproducibility root cause, UFS path, P3-A gate CONDITIONAL_READY
+内核: Linux Fog 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux / nproc=16
+
+说明:
+- 只读核查：未运行官方 Kleaf ABI target，未改 WSL 内存配置，未对仓库做 git 写操作。
+- 所有路径默认相对仓库根；绝对路径以 /home/Fog/projects/begonia-gki-5.15 开头。
+- 复跑/中间产物写入 /mnt/d/Project/REDMI/__wsl/p5/p30e_work（D: 盘，避免 /tmp 被 WSL 清理）；该目录不属于仓库交付。
+- 本文件只摘录判定所需输出；大报告只记录 rc / 字节数 / sha256 / 首尾行，不复制全文。
+
+==============================================================================
+§1 环境与工具哈希
+==============================================================================
+$ git status --porcelain
+ M docs/P2_CLOSURE_REPORT.md
+ M docs/parts/p2_31_abi.md
+ M scripts/monitor_analysis.py
+ M scripts/p3_gate.py
+?? configs/
+?? docs/parts/p3_0_b.md
+?? docs/parts/p3_0_b_evidence.txt
+?? docs/parts/p3_0_c.md
+?? docs/parts/p3_0_d.md
+?? docs/parts/p3_0_d_evidence.txt
+?? docs/parts/p3_0_e.md
+?? docs/parts/p3_0_e_evidence.txt
+?? tools/
+[exit 0]
+
+说明: 以上除本轮交付 docs/parts/p3_0_e_evidence.txt（及随后复制的 p3_0_e.md）外，
+      均为核查开始前已存在的改动/未跟踪文件（上一轮/并行工作产物）；
+      本核查未修改这些文件，也未做 git 写操作；工作树不干净，不能据此声称 HEAD 与工作树一致。
+$ git log -1 --format='%H %ci %s'
+2a771123601bac9f5f694b9e058d57aadb19ad30 2026-12-13 04:37:39 +0800 P2.27-P2.32 closure: host stability (16GB), five clean builds, reproducibility root cause, UFS path, P3-A gate CONDITIONAL_READY
+[exit 0]
+
+$ git -C sources/gki/common rev-parse HEAD
+49b2f247c4262620e65480eb2ee826ad552da50b
+[exit 0]
+
+$ git -C sources/gki/common log -1 --format='%H %ci %s'
+49b2f247c4262620e65480eb2ee826ad552da50b 2026-12-13 03:04:33 +0800 build: add Begonia GKI defconfig, build config and dist target
+[exit 0]
+
+$ sha256sum sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stgdiff sources/gki/prebuilts/clang/host/linux-x86/clang-r487747c/bin/llvm-objcopy
+b87809484340a07add2729b47b1317897b90dbc4d75361fe6e2672070ec1da06  sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg
+6785f96415c6597e95a115a310e0c4f251d58723ad26cc710aad130ee0bff57e  sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stgdiff
+ec175b6a8568fbde85978541e9697d6756ed0e736943fda8cbf74cccc74d4d22  sources/gki/prebuilts/clang/host/linux-x86/clang-r487747c/bin/llvm-objcopy
+[exit 0]
+
+$ stat -c '%n %s %y' sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stgdiff sources/gki/prebuilts/clang/host/linux-x86/clang-r487747c/bin/llvm-objcopy
+sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg 4286288 2026-11-11 23:10:05.219495441 +0800
+sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stgdiff 4386752 2026-11-11 23:10:05.254711028 +0800
+sources/gki/prebuilts/clang/host/linux-x86/clang-r487747c/bin/llvm-objcopy 4823320 2026-11-11 23:14:32.360121026 +0800
+[exit 0]
+
+stgdiff 用法（注意 --stg；--abi 是 ABI XML 模式）:
+usage: sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stgdiff
+  [-m|--metrics]
+  [-a|--abi|-b|--btf|-e|--elf|-s|--stg] file1
+  [-a|--abi|-b|--btf|-e|--elf|-s|--stg] file2
+  [-x|--exact]
+  [-t|--types]
+  [--skip-dwarf]
+  [{-i|--ignore} <ignore-option>] ...
+  [{-f|--format} <output-format>] ...
+  [{-o|--output} {filename|-}] ...
+  [{-F|--fidelity} {filename|-}]
+implicit defaults: --abi --format plain
+--exact (node equality) cannot be combined with --output
+output formats: plain flat small short viz
+ignore options: type_declaration_status symbol_type_presence primitive_type_encoding member_size enum_underlying_type qualifier linux_symbol_crc interface_addition type_definition_addition
+[exit 0]
+
+stg 用法（--abi 导出 ABI；--symbols 过滤；--stg 读 STG）:
+sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg: unrecognized option '--help'
+usage: sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg
+  [-m|--metrics]
+  [-i|--info]
+  [-d|--keep-duplicates]
+  [-t|--types]
+  [-S|--symbols <filter>]
+  [--skip-dwarf]
+  [-a|--abi|-b|--btf|-e|--elf|-s|--stg] [file] ...
+  [{-o|--output} {filename|-}] ...
+implicit defaults: --abi
+symbol filter syntax:
+  <filter>   ::= <term>          |  <expression> '|' <term>
+  <term>     ::= <factor>        |  <term> '&' <factor>
+  <factor>   ::= <atom>          |  '!' <factor>
+  <atom>     ::= ':' <filename>  |  <glob>  |  '(' <expression> ')'
+  <filename> ::= <string>
+  <glob>     ::= <string>
+[exit 0]
+
+
+==============================================================================
+§2 输入清单与 STG/vmlinux 哈希
+==============================================================================
+vmlinux 绝对路径: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_begonia_r7_final/vmlinux
+$ stat -c '%n|%s|%y' artifacts/dist_begonia_r7_final/vmlinux logs/abi/r7_full_20261213T032841.stg logs/abi/r7_kmi_20261213T032841.stg sources/gki/common/android/abi_gki_aarch64.stg logs/abi/kmi_filter_7032_20261212T143327.txt
+artifacts/dist_begonia_r7_final/vmlinux|537182736|2026-12-12 22:40:52.155581867 +0800
+logs/abi/r7_full_20261213T032841.stg|9952952|2026-12-13 03:30:03.435632359 +0800
+logs/abi/r7_kmi_20261213T032841.stg|6535455|2026-12-13 03:38:19.247455491 +0800
+sources/gki/common/android/abi_gki_aarch64.stg|6535455|2026-11-11 23:48:16.079362942 +0800
+logs/abi/kmi_filter_7032_20261212T143327.txt|158335|2026-12-12 14:33:27.769725076 +0800
+[exit 0]
+
+$ sha256sum artifacts/dist_begonia_r7_final/vmlinux logs/abi/r7_full_20261213T032841.stg logs/abi/r7_kmi_20261213T032841.stg sources/gki/common/android/abi_gki_aarch64.stg logs/abi/kmi_filter_7032_20261212T143327.txt
+cfbea26795e9745b6b55f6b20533a8ce9bd59f9f1b82b3f5ae4f30f8192dddaf  artifacts/dist_begonia_r7_final/vmlinux
+1fe12f8fc40673b8e8936f46fd9e68ae166704860e7ee57a4ce12710778b19e4  logs/abi/r7_full_20261213T032841.stg
+a98e5ab1f6a8dc41d83663cbe4c2c1d116db5f6f5e50b9a79b1f204c78e5d08f  logs/abi/r7_kmi_20261213T032841.stg
+a98e5ab1f6a8dc41d83663cbe4c2c1d116db5f6f5e50b9a79b1f204c78e5d08f  sources/gki/common/android/abi_gki_aarch64.stg
+a3d6656e9aebd0cde3f83c8c945fb49ea3ee692565276e63de738d17ad975015  logs/abi/kmi_filter_7032_20261212T143327.txt
+[exit 0]
+
+$ readelf -S artifacts/dist_begonia_r7_final/vmlinux | grep -cE '\] \.debug_info[[:space:]]'
+1
+[exit 0]
+
+$ readelf -n artifacts/dist_begonia_r7_final/vmlinux | grep 'Build ID' | head -1
+    Build ID: 8b92a6984c345f1a9f0e81379198a3deef1e1e13
+[exit 0]
+
+$ grep -E '^vmlinux' artifacts/dist_begonia_r7_final/MANIFEST.txt
+vmlinux	537182736	cfbea26795e9745b
+vmlinux.symvers	877546	07046176efc4ab10
+[exit 0]
+
+$ grep -n 'sha256 vmlinux' artifacts/provenance_20261212_2230_r7final_v2.txt
+52:sha256 vmlinux                                  cfbea26795e9745b6b55f6b20533a8ce9bd59f9f1b82b3f5ae4f30f8192dddaf
+[exit 0]
+
+原始生成命令（完整行，来自 logs/abi/r7_stg_20261213T032841.stderr:1）:
+	Command being timed: "/home/Fog/projects/begonia-gki-5.15/sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg --abi --output /home/Fog/projects/begonia-gki-5.15/logs/abi/r7_full_20261213T032841.stg --elf /home/Fog/projects/begonia-gki-5.15/artifacts/dist_begonia_r7_final/vmlinux /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/6lowpan/6lowpan.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/8021q/8021q.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/aqc111.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/asix.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/ax88179_178a.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/bluetooth/bluetooth.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/ppp/bsd_comp.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/bluetooth/btbcm.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/bluetooth/btqca.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/bluetooth/btsdio.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/can/can-bcm.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/can/dev/can-dev.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/can/can-gw.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/can/can-raw.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/can/can.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/usb/class/cdc-acm.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/cdc_eem.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/cdc_ether.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/cdc_ncm.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/tipc/diag.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/usb/serial/ftdi_sio.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/bluetooth/hci_uart.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/bluetooth/hidp/hidp.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/ieee802154/ieee802154.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/ieee802154/6lowpan/ieee802154_6lowpan.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/ieee802154/ieee802154_socket.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/kernel/kheaders.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/l2tp/l2tp_core.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/l2tp/l2tp_ppp.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/lib/crypto/libarc4.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/mac802154/mac802154.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/cpufreq/mediatek-cpufreq-hw.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/mii.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/nfc/nfc.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/6lowpan/nhc_dest.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/6lowpan/nhc_fragment.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/6lowpan/nhc_hop.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/6lowpan/nhc_ipv6.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/6lowpan/nhc_mobility.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/6lowpan/nhc_routing.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/6lowpan/nhc_udp.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/ppp/ppp_deflate.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/ppp/ppp_generic.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/ppp/ppp_mppe.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/ppp/pppox.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/ppp/pptp.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/r8152.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/r8153_ecm.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/bluetooth/rfcomm/rfcomm.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/rfkill/rfkill.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/rtl8150.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/can/slcan.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/slip/slhc.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/net/tipc/tipc.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/usb/usbnet.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/usb/serial/usbserial.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/net/can/vcan.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/drivers/block/zram/zram.ko /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache_prev_20261212_r7/fc05eded/common/mm/zsmalloc.ko"
+[exit 0]
+
+注：上面命令中 59 个 .ko 的目录是 cache_prev_20261212_r7（实为 r6 cache）；
+    真 r7 cache 是 cache_prev_20261212_r8。模块 basename 集合与 dist 的 59 个 .ko 完全相同。
+
+
+==============================================================================
+§3 59 个 .ko 的 size / sha256 / BuildID / DWARF（逐项）
+==============================================================================
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/ko.tsv
+basename	dist_size	dist_sha256	dist_buildid	dist_dbg	r6_sha256	r6_buildid	r6_dbg	r6_bidmatch	r8_sha256	r8_buildid	r8_dbg	r8_bidmatch
+6lowpan.ko	50985	255430a4c6539ded090f186c202ddb69b5e786f3b1293b10f3fa819f0f9a418a	3b4262559b61cf3399678bc02c538fc38787d5f0	0	1a8bb11dc467e44eb0eda8c90406307d9777ba86d96ef02a207a04b64ba98a88	3b4262559b61cf3399678bc02c538fc38787d5f0	1	YES	db3fa3e1a569dc344707e9c78f2eac54e8ed255bfd71eb56bea0968a64518adf	3b4262559b61cf3399678bc02c538fc38787d5f0	1	YES
+8021q.ko	90233	4140f5d67089885026f5f5fa3bc6f0324a4155f7dd6c2f2e981750c3efb9e9ac	0b19154f580e4aa842921fead1a187bb5ebbc249	0	f9ba8d5783a7e892004fe91b098ea5fcd2577be7616dbb23e6780e051030f956	0b19154f580e4aa842921fead1a187bb5ebbc249	1	YES	a565ffeeae3846ee9f6346e59aa05f4aebc7ccc0d187fe724feea83ac2e4307d	0b19154f580e4aa842921fead1a187bb5ebbc249	1	YES
+aqc111.ko	59817	009f7f1601287643766a76032fa92cab1f029a329bad7568488e33b71f6ac3ee	2a57c7bb2e8fb663db7ee2469ee88bdfa0084401	0	1589f3d8216fb575755274794e95b3f84b48e95c9100920ff9e8fe03ef027e83	2a57c7bb2e8fb663db7ee2469ee88bdfa0084401	1	YES	d575c2ba7a3db64f7176319abcabde9cbcb98a873607ec94de34bf0b35d59530	2a57c7bb2e8fb663db7ee2469ee88bdfa0084401	1	YES
+asix.ko	106593	e18d7524f059747e174169a61c16e84b28851c15b3eabd48b18f8f1e5ca83786	d937d48a864b497b573124ae4f50fb200cfdcae7	0	b24068d15d18e4b2b6df90b9db55227fbcfe6d4e4b8b0a8cc040677bd690ae02	2454965dd9e098da63a4d2937fa0a02f41acddda	1	NO	7710fc31f09f5b7e8825758af7caa98052393a2e82a6d19a41598da305944e8a	d937d48a864b497b573124ae4f50fb200cfdcae7	1	YES
+ax88179_178a.ko	82721	5782dffb6a95725b4d4ccc337d8cc2830185562b92e094ae0145bee89c95c19b	be8646ca147bb9ed1e78fb6409fe6c03a604e541	0	57e246c43919a5c65093c94f5f116cd3743f6c946359f2cc1522ccbf480ed04c	be8646ca147bb9ed1e78fb6409fe6c03a604e541	1	YES	e21b9b10865ceee9dc15785d2b002d57269c5aab855dde2a398366637737457b	be8646ca147bb9ed1e78fb6409fe6c03a604e541	1	YES
+bluetooth.ko	1368665	60454de6c908ac62227bb21edd2bdfb4324194a049d1ff2f999e881091a53e15	10dcbed08a215171cd5d15559e008f0fc5734ce3	0	423844be0aeffd78113a4a08ec2c077eeec5d38d407a50f8853e5cb3fe9edf9e	d0a1d8ffed832400030ec66b8164de951f58962a	1	NO	88a0d68b395075b1fc31c3b3006e1cf1e3f2ae847b69169dec16376adeb457e8	10dcbed08a215171cd5d15559e008f0fc5734ce3	1	YES
+bsd_comp.ko	28369	fad5857dc1f7e679f55db5d98851661adf4765ddce7eae2eddabd1e9f21c0daf	c5b5e49f9d0615e8445bac737bd083eb380bba27	0	cedd888d7485c1c5316efd67bc10ed2f6adbd855a4e3c6a6ef426b776d3af861	c5b5e49f9d0615e8445bac737bd083eb380bba27	1	YES	cc651672429956ffc696a3e11e9fd9fc08715c2791f23339f3b4e52837b2fe7b	c5b5e49f9d0615e8445bac737bd083eb380bba27	1	YES
+btbcm.ko	46041	10affac40685339669010b7a8d0ab32797b0331fa0be991b3f4567855f1bc7ed	39907fd46513b8336c23d7cde72466b7c5c5c142	0	8e9bb755d35c5f72a416fc25759036a833d99be7495fd72450c8f7004a1a930f	39907fd46513b8336c23d7cde72466b7c5c5c142	1	YES	174cda1b271b619fb4788f0e26588663161572845f04302ac99ced3752fe682b	39907fd46513b8336c23d7cde72466b7c5c5c142	1	YES
+btqca.ko	39969	9b3cbc15795f7ddcbc8fcda7f1c0d3f90875e259e8cbe40923b333238e9af607	8642c7fa03c9f48d7fd93ecff385ad926ced5784	0	572dad78584b4fdf7bd010be5b24267239516cc638725f54aa1ba10674564665	8642c7fa03c9f48d7fd93ecff385ad926ced5784	1	YES	d9c9a07a3b724d5173a033b94118acc3c7b43a2a9c43cb076ca8003046c348cd	8642c7fa03c9f48d7fd93ecff385ad926ced5784	1	YES
+btsdio.ko	34353	c8197629762f4fe48ea1ccd64fa0cd6cd4cae33234f336d8170d9f5c4bd2a4c5	cc6c1d0be74abe4497144a01396c5c95d81a116e	0	ecd53098e13fa855757ab36c4826ab656f50a8c91c4c94ad4b7712fe9ad1a91a	cc6c1d0be74abe4497144a01396c5c95d81a116e	1	YES	b3aeb0be8492d024b887dd80f56a2eb2f1ba9a6bc6a648b177c6bd5c34463319	cc6c1d0be74abe4497144a01396c5c95d81a116e	1	YES
+can-bcm.ko	74857	3c85b6973058959745e92f6458c57c4c3552ea86bfdb096d1cebb3d165aeec85	db2f6987e4eb08124b37baf483c286758200605a	0	c27d70d29c423b624247f5fe44d9680f61c072dfdaaeaa1217f0edf2ada5b363	db2f6987e4eb08124b37baf483c286758200605a	1	YES	4375d8a9894a4e3c44c73ba743ae3e33098ff012acba0ab9f2314faac40892d9	db2f6987e4eb08124b37baf483c286758200605a	1	YES
+can-dev.ko	86297	bda6bcb3e1165f00fdb0ea5a2c3ecbb33ad4ef23704a4f650835c41fe6826ed4	1c5b11c12ba662cff67dfdc588eae94a59754ed8	0	5d5e27ca2c9f006d4039cdf66b27a823077c928f8334071c17cad3025d1190f7	1c5b11c12ba662cff67dfdc588eae94a59754ed8	1	YES	117d57dc6f17a38641fcb6342b6ab2299ec0c206adf8e1cb4c2f3f62165b21ac	1c5b11c12ba662cff67dfdc588eae94a59754ed8	1	YES
+can-gw.ko	56153	f3f57bb57f56b1b8c5a7cc469a158acbf99ebdfb1b6bb43c5eb0c0ab8cc21c78	b4e8bda82a34ae84ec28e04c5d38fc0441870c19	0	dc8fd1567dcd8200b82a451b466a4f1a9aff4d9d45de36b0c652d1f24ff05cf8	b4e8bda82a34ae84ec28e04c5d38fc0441870c19	1	YES	f4712eca9238c18c5b6e8f3e9c241080d475de43d198e4fd85de828e2a051ed0	b4e8bda82a34ae84ec28e04c5d38fc0441870c19	1	YES
+can-raw.ko	65953	da849264c213e4797b8f1f2a406113b253e74d35a0c9d1c837f4c6f91215841b	831fdb6d0b86b520b766a88d5e048e88396aa9d6	0	f4514f6a1cbb4bc11448c7a4dfd4dc687dad857728721f9982a7e31ab19ab1ce	831fdb6d0b86b520b766a88d5e048e88396aa9d6	1	YES	a3a5124cd5fbbebcd9a86e39a7e51dfdf691da96e631114c4842b0745d85a859	831fdb6d0b86b520b766a88d5e048e88396aa9d6	1	YES
+can.ko	66057	131dfec6c4e80cfb3e0b32f4ebde0be84b15a6ea08805d569cb981864bbafdf4	82b50e6fd2bb90f72f8fa740ecbccecedfc679cd	0	fc66fd44f4b0c6b6b1b356a9fda88d61a3b90424d9f31323940e0f4e5f858aa3	82b50e6fd2bb90f72f8fa740ecbccecedfc679cd	1	YES	643c761bb6065ad5b881183af7ca52992f38f072c98a0a1fcd77271bc71f260c	82b50e6fd2bb90f72f8fa740ecbccecedfc679cd	1	YES
+cdc-acm.ko	91273	1a0adab459785d4ee204fc7d062e4552a1de498733f9a2b93ae6821645922b86	42d74cfca5f6ab0c38c18b9aab8e9ab9ef229f27	0	b8aabc52391878ca03e9a46bb53c81630259fc2a9f2b99910b764bdbc3060ff6	42d74cfca5f6ab0c38c18b9aab8e9ab9ef229f27	1	YES	5fc894c5a862d35fc35d64aaede55cd68214133d66ba60f05cb73c18870f31fb	42d74cfca5f6ab0c38c18b9aab8e9ab9ef229f27	1	YES
+cdc_eem.ko	24441	d05119d6ff9555fad22f3d9174b1ea8d8e301f51b342549da5b5265ed7ca39ae	270d613662bee6bc66ff6a7d44ff8ff36c97ac8f	0	1b3e7f483137000130b38f3e8dcee335807685e841b0d228498be58b7ffdaca0	270d613662bee6bc66ff6a7d44ff8ff36c97ac8f	1	YES	8065ac0ab4a313d6ddb1ab3aa6d621ed3c4dfb4be64badf0c5dfdfe880aaf58a	270d613662bee6bc66ff6a7d44ff8ff36c97ac8f	1	YES
+cdc_ether.ko	46209	036ce1ab9b1ebca451870193a7309c7d855c1301f826689563e7210a4902155e	7aff7458f226f804e1dd2bef64213a7dfde0fe80	0	a554cbc778a473a3a363d6af320c393773f250a3b86309489553e2b1fd7b8895	7aff7458f226f804e1dd2bef64213a7dfde0fe80	1	YES	a3626e6a1cfec3ae8a11afb5c8ac30c06a78af043534e1a94973c162c39afdb2	7aff7458f226f804e1dd2bef64213a7dfde0fe80	1	YES
+cdc_ncm.ko	83865	4093ff7dc4038ba6afc0b4ccd26e1d6a0766e881cd206b3276588dba0b65f8e2	96686ae681285db37408039fe8cbb02e54d4d6d4	0	87b51dbab2edb44bb22b3bd79b675a327e61cb62593f0ce1cd6b972d1cbf5eff	96686ae681285db37408039fe8cbb02e54d4d6d4	1	YES	9975edaa936cbeb46c001b2cdc748ce9dc8e448c079f598e93521492b241904d	96686ae681285db37408039fe8cbb02e54d4d6d4	1	YES
+diag.ko	19825	280765f9af5ebc3cef78ad11bfe41af5584063f75262d65596ae225b07fa9255	08afc2dd9b62031e55f69ecaef4528ea2f3c661d	0	d816bb53dfac8351ebd4a63e438f81a9f518cf0eaa70a79db1fcd093629667f9	08afc2dd9b62031e55f69ecaef4528ea2f3c661d	1	YES	59501315ec8518d309cb212e8645522b148ed70c9a18f1b23e21c524e90cee2d	08afc2dd9b62031e55f69ecaef4528ea2f3c661d	1	YES
+ftdi_sio.ko	172865	cd0a26b759df3a2d8f6a5bf5e1609500378d2405a3bee8b8b4d18822911d8f7c	50b6157ed24962a6036460bda77b8a08c4473ef6	0	4c5989fca62c23e198414305e9cc7de39b243d4eb5b3768a364bf43f1792c7b6	50b6157ed24962a6036460bda77b8a08c4473ef6	1	YES	1f063f2e051218f9c0587a7888500d072505e0bb4915bb59b6b0b6481d56221f	50b6157ed24962a6036460bda77b8a08c4473ef6	1	YES
+hci_uart.ko	220785	76716ee60948c135250cf022e81aa320fd070d5cc45dd7d13e336dd41716fddd	9a110c6095e2df7d09be28b69c97c8d5405efd44	0	01e86570088be83eb768f6ed2c8785d2a9e20bbf6106daf66ba5f6cbd14fa2d3	86368e5bf148c8e82374d1e31ce3f2b69defa90f	1	NO	4f6a8d63e050bb182ba952ef15e1a0e863dd0cc743c108dc5dd1d314670a71e0	9a110c6095e2df7d09be28b69c97c8d5405efd44	1	YES
+hidp.ko	126441	346d7bfa6a7d7435db338c0d0eaa1d55d64419ba77aa636383bb99184090381b	d858cb9b144c3f879dd2c9a4ffe11c531b23389b	0	1de29cb8b278308ceb039047c653e0dcc1b6c5546b50775185a55a215d818136	f9cc07a647e071bc81b1af3d6ab39e31e2e38e57	1	NO	893c562da8f4bb14159a7f60b6543c889c5e2ac672c9409ad5c6be4971dfb499	d858cb9b144c3f879dd2c9a4ffe11c531b23389b	1	YES
+ieee802154.ko	296713	21cb0e461c41d09d745940d911f5e79d5e47bc2973b3ade576cce521230b0099	b522c5bd5b19ef3db6c0d66eba138760a072cab6	0	d2308a93cfb67ce44181e3f04abe2a0577d2697ac9854b1a6ba92fc3b2f5449f	387671b7e6520250c92f84411444b53bd2b1f2ac	1	NO	a84db5ed307c6bb79edd653cf932bbd59e9106c9230e27f79c4ce9963a715c7b	b522c5bd5b19ef3db6c0d66eba138760a072cab6	1	YES
+ieee802154_6lowpan.ko	59425	c8903026f7e60d86ac50b47666b199f5e84f1bf0ff1a83d94469bbd422111c3b	c860b94d879ea4fc3ca845ec1115e4dacf438344	0	227107505cdd00a1ff1fac8c13bde2280ff3f373126163e5c74bdf258c9d87bd	71d5bebece728268d81935db60a867c752b2a392	1	NO	1c041cdd0914b47e302f1f10a21b481c43da55a391d2134aa0aa1d90879473f0	c860b94d879ea4fc3ca845ec1115e4dacf438344	1	YES
+ieee802154_socket.ko	86153	3ea4fb462d82f7b9de91764544c8a54f679ea75bd7b7fdb1d570b5c999aa4f9a	31623cee1297d36036b52a7de87aed19fedc2ec9	0	88b4c80dc3514e7505f780e0d359bee1840d5bc1095b53b06195d061af27e840	31623cee1297d36036b52a7de87aed19fedc2ec9	1	YES	d3974c0a5d960f4ae4d63d5dd5afac51a1b324d0880dc239503327dc290e9d3d	31623cee1297d36036b52a7de87aed19fedc2ec9	1	YES
+kheaders.ko	3736785	8854f62574c371ab2b2c238f195f7b5efe94518a5f63e1d7d63d6683b860f1ab	56b722afb933321875e261cf304df60924012215	0	8e3360a23e56ee01495ac54b305aaece64d99cfff4f50bce9efa41f623d21652	8906b295af73f80ce8aeb6382d88c527006f32b8	1	NO	a087d5d6ce2ba38ad9786f767a3947821bd6381e6fa9706965c4cd8cf0de3fab	56b722afb933321875e261cf304df60924012215	1	YES
+l2tp_core.ko	150025	f2f746a35c2d1218501b5706dad70519984de3a54020aa3d115b6c1e8c64a500	e76b6fd1d782c7e58c8c784930642153a22bbd2e	0	457d4246c4dc96ba914ac38038814c31c5cffe9eb643b4496f27f4e1785baaf3	e76b6fd1d782c7e58c8c784930642153a22bbd2e	1	YES	fc517890428a0bd2efe4acf1cac5910012989418c0620357070315b020ece291	e76b6fd1d782c7e58c8c784930642153a22bbd2e	1	YES
+l2tp_ppp.ko	89633	c10e47d3f634781f3af121213cf1cbe7bc3b57887a378740684a9d7a2fe4fa71	e4d6a80a4d87622ddc7016c36ea1544f1e6c68d1	0	28426b60c8347a87b7f5547fa87df85367057d629d4107dfb9a1701f9c3acb78	e4d6a80a4d87622ddc7016c36ea1544f1e6c68d1	1	YES	44e7c91060bbea2ebec1373a60fb7dd7ca433c3e238a146aabda3aff7a0b21e4	e4d6a80a4d87622ddc7016c36ea1544f1e6c68d1	1	YES
+libarc4.ko	15889	877f940fde6fed9369377ee7686124d7e006120d8f271d144316f20ed7bde81a	d333a3c46fd4a18901eb550b64ca50ddfd7092f2	0	93b3149f3eb70a145196375ff121086ee5b52db8ea4144cb3be4aa2ca9175d93	d333a3c46fd4a18901eb550b64ca50ddfd7092f2	1	YES	a0cecaa2c94faec8d61c28c542aa0c50e750e7e2cce0a4bb8a7ff5c50129bd8d	d333a3c46fd4a18901eb550b64ca50ddfd7092f2	1	YES
+mac802154.ko	265081	cd78cbf0b2593675586089c6574e80d8e5b3290c0cbaad4b5698110cd1dffa33	b79c540b3af4dcf7a9efe38f9db69c0c4107d243	0	33a98c3ab7c24bf4500c493211d364398fb2edcb287063e56dc04cb5101d6f5e	355847d9adee26ac35f52d447af9abf015b3a532	1	NO	7c09cf2cff89b02e37c6d249b651d29f618f2ddb96f8ffed0b276ca1bf5874e3	b79c540b3af4dcf7a9efe38f9db69c0c4107d243	1	YES
+mediatek-cpufreq-hw.ko	27857	16d82bff4257896b78064f32c7eafe236558f85486e7f95b0adf0e6bc3eacdb3	d5ab9f9630bfc4eea320bf241e676f89ca31d2a8	0	20dd7409dd86ce754acd21cad8c2c82f2f4c85ff5b28286246fc7d78b5b64261	d5ab9f9630bfc4eea320bf241e676f89ca31d2a8	1	YES	f67510eca3d19c9ce1a93db1373de3eb263e2417790488ac6ae5b1363380a470	d5ab9f9630bfc4eea320bf241e676f89ca31d2a8	1	YES
+mii.ko	33849	8c07cf428a0221beb9052bfbb28f58caf5c3462ab9d2e7826f083076db59047b	b7e14e433e669b1994097bea0e62617b9b1d636e	0	f313c64b0b9396f8d757e205f62bf45b083c3cc2dc0ab165a412a0de12cb7b7c	b7e14e433e669b1994097bea0e62617b9b1d636e	1	YES	4032203d27477db2334dfd006721c0e44953cde864e8afb2c88683e4c0ca2d8d	b7e14e433e669b1994097bea0e62617b9b1d636e	1	YES
+nfc.ko	247609	f7a5f7dcd0196badefe5146f7a3acd02674b5cf6319bf733f0f203b4592710d2	a41098477ce26adae9b49bfdfd13f99092025e84	0	ae130be7d768b542bf5b6f45fd9f4e23d522e6ef4a35988698e22aaf61927686	87a7519c6ee118144296520f8ca37d722d9cf73c	1	NO	e5f699349b272cfcd36aac7d9aee789313363d2b04e705ae09ab9dd214703f3c	a41098477ce26adae9b49bfdfd13f99092025e84	1	YES
+nhc_dest.ko	17433	a8a4c8983fe8adf0317fd1a285ced03e63a19e30e020f9ae18a76a24cf02b8be	6b04492855ed28d2fb37328b1f0adb7d47104e52	0	4f60c7ba084e78631662fc6de641adbdddcff71fef15a882f0823cfe5d90bcca	6b04492855ed28d2fb37328b1f0adb7d47104e52	1	YES	f088f099d3bc4cc199b5f15e566bfcae3c34601903b89c7f971c319377bafedb	6b04492855ed28d2fb37328b1f0adb7d47104e52	1	YES
+nhc_fragment.ko	17401	94c5b8390251dd9c0b0b58a66635391c95f9b6be04884ed3b08c88d3617ab576	8284ef71889e2cdd0657d30c6de47029c9b97486	0	dad2d3cc2877bd6cae671399f6a26845d3311bf3303b68f1facbf383735617e0	8284ef71889e2cdd0657d30c6de47029c9b97486	1	YES	829dd66cc60229d73ad8c28f9dddd273d491bb0145f5abe7e60880dd1af36c18	8284ef71889e2cdd0657d30c6de47029c9b97486	1	YES
+nhc_hop.ko	17361	577985ef839e9ddee573c4938ac2e2c6513c968c9d2f7385e6a38fcf814035a2	7784539f28c3c740fa26d9f53591e2768a4ed225	0	633234a04f59b07212345a7f5d0e7df548d5d145459c34587a21643e4620c6f6	7784539f28c3c740fa26d9f53591e2768a4ed225	1	YES	35a699d68c6385a38e0c178bd2bac58a2ebfd204d2e07c7b3fbc575718d0f120	7784539f28c3c740fa26d9f53591e2768a4ed225	1	YES
+nhc_ipv6.ko	17369	e1a7c264b4dc3c6a312c949f790df7eb6ebd95a3b3d61e93b18a1713943d5243	c621520e81e04e1d1b6a35ca7e59abfc0dd8fe2f	0	467c0d34c34b9b7865179b079c9692b8f3e8af0582558ae1640041022156a935	c621520e81e04e1d1b6a35ca7e59abfc0dd8fe2f	1	YES	7cc831d38b894a4b8ae4e1fa9a4c64171a6829ba69327b908544259db910d2d5	c621520e81e04e1d1b6a35ca7e59abfc0dd8fe2f	1	YES
+nhc_mobility.ko	17401	3ee43e726cb4a339157cda606fd83d30e97620f7ce4aa29fc283525c53317d1a	60453e65a92c69ed7b12ae615875279cce1919af	0	ceeee15edbd92e7025acdc76cbe6b77e9b2b663db155ebfe80e4efed6faf923d	60453e65a92c69ed7b12ae615875279cce1919af	1	YES	2dbcae92265085161de780cc2a355eed550e5800b14440a5ec8da4bc4b9df10f	60453e65a92c69ed7b12ae615875279cce1919af	1	YES
+nhc_routing.ko	17393	68ba2816ea2a4eb26ba7fb9bf80a4b79684f5401957efa3af90d3918dcfe73f5	aa0dfefd900778a805fe515d7982cd72d2ac35ff	0	14a323465a854b7063230e22640f5ee0ad6f5e306f1eb40396b5c037e0e563de	aa0dfefd900778a805fe515d7982cd72d2ac35ff	1	YES	2060d5ca30387459a73345cc5352c3da1f3aeb733b04015f12da83a937fbcbb4	aa0dfefd900778a805fe515d7982cd72d2ac35ff	1	YES
+nhc_udp.ko	20049	ce4ae866100a1c9f1627330ee123df38a7da0b33dbf43c29ba6e6d4e5ae9fafc	da9a4e3962ea685e41f0f303cb0af2c7898e063d	0	753570a01d00826e32b9e60214fc546e319df32a1368388af8fad8a4d84b1d0e	da9a4e3962ea685e41f0f303cb0af2c7898e063d	1	YES	62789ba7100093d8b5ab68d3763d12ecf6521b841157b53f83fb709b51470462	da9a4e3962ea685e41f0f303cb0af2c7898e063d	1	YES
+ppp_deflate.ko	26777	e7d09ca53f09a5d5f97d96d6f94b1431daecd8e71d095025735b23ac4d3a17da	84e843917e0745a0d7ffb8226704fc75041524ee	0	3401b0e2b576fd6fdc88c14f3ece57a997e6b11d217318607cda8bb129f36e41	84e843917e0745a0d7ffb8226704fc75041524ee	1	YES	4de09420ed4f764ecc87b726616e2d788fb3ac17124133339bf019a68cf6dd1f	84e843917e0745a0d7ffb8226704fc75041524ee	1	YES
+ppp_generic.ko	147345	d3b63f51c739562e867053536d5264349af73d13c9b87db110f82d56c49d86cf	952eef5c0dedaa55f950fa5df6a6de0aa432fc6e	0	84d808d92c190f0fc5087d1145cc6698ca8ec9f5b82fe9bf29190ba645030e58	952eef5c0dedaa55f950fa5df6a6de0aa432fc6e	1	YES	b6247287063bcc6ebb62a3274f9f80c203bf297a1c2c7596f30df598b8b5eebc	952eef5c0dedaa55f950fa5df6a6de0aa432fc6e	1	YES
+ppp_mppe.ko	27737	9d10ed92af43aa155a7f81bae6cd073ef5de511b03e82d496d634742a2610755	89639f2222b94d046e687ad1c176299980e10475	0	1e8fc5f5dd8a78e1eab6203ccc9d04b17e71b79411ddeb1f1e6e09b046f0d079	89639f2222b94d046e687ad1c176299980e10475	1	YES	d7167f390c01d2024d4d92e787b2bd0ffdb4242d2078ca1701c967f8cd1d6ffc	89639f2222b94d046e687ad1c176299980e10475	1	YES
+pppox.ko	27345	4782b2b891ee9a93364927236fb74d156fb7e6cb4215451ee06af4f21f12dd6f	31ba597ee90d2277dd67137ec67376320a4f85b1	0	971d4a53d30bee31087b42d7927de39ffa714a76a5fcacf8800e00523bd48756	31ba597ee90d2277dd67137ec67376320a4f85b1	1	YES	d8ab6b52409b3883df3165fc950b50ed01926dab7930233d5eeb97cc6a44b73f	31ba597ee90d2277dd67137ec67376320a4f85b1	1	YES
+pptp.ko	47105	5602b4ef99cb4260dd537b3cf60578eb07f779b85b266598fba8e939d787da58	1e11fe8d791b39b43a7d593ac15767936330566f	0	aaa071a7ca4475fcd30c0f3a3c1a6963c92910d77810ba85d9ccc5d524b51077	1e11fe8d791b39b43a7d593ac15767936330566f	1	YES	c4ba635d15d7caf25cb21a59a3b85d824872d62c29ea62349cabe650d70545e9	1e11fe8d791b39b43a7d593ac15767936330566f	1	YES
+r8152.ko	324713	b5e9b57f5eed4e749bd1aed0067871c850439f11beba2573dd20c669e1a4c6b1	18e4148b8505241603859776f94c78ab8ce475d9	0	4db648b03cad1299d7f1f545ce0cd95a737aec78f1e6ff62f51eaeb6fcffb99a	18e4148b8505241603859776f94c78ab8ce475d9	1	YES	7b606c90f2b1a2697c44006583c1a747c30568ef1750c6bfb1322b59b9d52cc2	18e4148b8505241603859776f94c78ab8ce475d9	1	YES
+r8153_ecm.ko	23425	2cc84dc5749709baac1309381ce4cc6158108c819247c5cc9421072491392b7d	f63043f7ac4eea3094da76f5a941434221fd6f61	0	3b72eba9cd2f7e09ef7f2c296722e75bbb94b948fb1b8ba7a1f92dec790a9a54	f63043f7ac4eea3094da76f5a941434221fd6f61	1	YES	c5742ce4d110e0f885acdedd85c306e1a8c6d5626b3cebf46a0f1900e30bbaf0	f63043f7ac4eea3094da76f5a941434221fd6f61	1	YES
+rfcomm.ko	207041	889d3162d0882ed280eafe7b63357561890b74a3e8ff6a44be2a858ccf515fc6	8b7d2a59363ec58f4c4067ce35097fda8b171c0d	0	aa4ace4adb70c887b54b2d0b7ee31cc0bec56f5f4828daa1a79e61861b729c01	423551537409f9e1a928eabf579232325bbe03e0	1	NO	1f1672f7146700b9a3032818c0c842c4b3ed1daa3f3a1a79c58998d4eb59b85a	8b7d2a59363ec58f4c4067ce35097fda8b171c0d	1	YES
+rfkill.ko	77769	df9e38d599fd9c8f1517d0bca9f54dd972c3111b7bbe8c118e9067106e3467c6	8c6d8329794950bc37c67cbffe2fdfc267ee8f4b	0	879c237ac302f7cb04a663dd3b4b23a83791d7f5c9dafffb94666ad0efd397cf	8c6d8329794950bc37c67cbffe2fdfc267ee8f4b	1	YES	53bcb5677700384a79ca03502e6e22ce51ebdbc2c8891d2dd6e9a6de883ca2f6	8c6d8329794950bc37c67cbffe2fdfc267ee8f4b	1	YES
+rtl8150.ko	45721	b84fa858e06e0bae86a7387eee4d88aff645299cede7eb0ae280af1405a6856b	be6ce1967ef8cc399b4dfe9db7b4dfb48f217666	0	885c4fecc14df2c21df67a59efc2950977f4c086af23b529ac6268f4a6bde5b9	be6ce1967ef8cc399b4dfe9db7b4dfb48f217666	1	YES	3def2ef1a99bd387c1d66b9426d5c57dc22ae7658e1353224eda8852b9c9056a	be6ce1967ef8cc399b4dfe9db7b4dfb48f217666	1	YES
+slcan.ko	42041	cc355be2c973ca4aba01d4728e3ce3d535e182cb94d8fbd84699913983c8c7d1	a73a9b18730fd246f6238bfd085da6367b5c608b	0	db3cc05ce777ff193edf7ba516938ecb15129ee4bcc89d1d5854670fbcb3f2df	a73a9b18730fd246f6238bfd085da6367b5c608b	1	YES	974938777e2f05b246d2a90bba3c681ee1bbc006b8ead901c621684b7d5b139d	a73a9b18730fd246f6238bfd085da6367b5c608b	1	YES
+slhc.ko	24873	3ecab69f1dd277b13ed93deb5afe5a062965ee73b9c1c8635ab90fad74e0ba58	3876a88714c90ad7be0836b2f8f14e2c48c2eb10	0	6c2a6d03173a0049355bc626d2c895e711bff1834bd602c2d706b58e7baf634d	3876a88714c90ad7be0836b2f8f14e2c48c2eb10	1	YES	aa371e7617e0de6fd82291be6e5cf41374b70479299dfec7b358e0379c0e7455	3876a88714c90ad7be0836b2f8f14e2c48c2eb10	1	YES
+tipc.ko	896153	54515affcf37e4c1b860e0fe2370824ae34fb039cfbe5143941b788375865e2a	d08220865115e5d8aa86c1bc952551c4f0c463e9	0	bd8322bb5e699d442b5260b02380968cc483fdb4ffb26921f5f7aa7fc277c375	deaaf77c50dc7689d8875a6f6294be1e9106c44f	1	NO	e0dbf1a9f2b1de258cc928d66c31176cb4b20b10a33d19e122a803975c718aac	d08220865115e5d8aa86c1bc952551c4f0c463e9	1	YES
+usbnet.ko	111489	31471cc5fcd14019eb2efe6a93dfeb181272126fc543f15c2b4914196afa31be	93f4d3c532e550b7565c5607638d4840fdc4acd4	0	6e1d3e50eaf9e04936d4315ae03cfe3bc319b580910cde4cfeea7e0fe77e38f8	93f4d3c532e550b7565c5607638d4840fdc4acd4	1	YES	ad5cdd060d204bd3e2b95fac184b9df53f1c3de56e6ebb5ae58cd0594041300d	93f4d3c532e550b7565c5607638d4840fdc4acd4	1	YES
+usbserial.ko	118169	219b5b0c713a9799c24a112435b2ef2a85f58bc7d1d99a9d9fc8af06b293204a	0b120ab7154d080612ceda92dc8f2133830cbcbf	0	caac981b0930b619948697589b78a4d71b90942e12e56af4ed31522b46b6cefd	0b120ab7154d080612ceda92dc8f2133830cbcbf	1	YES	6991646e4d145f40c631cba373e338023dd027a6cd499d3bf86fc4150a54aaa7	0b120ab7154d080612ceda92dc8f2133830cbcbf	1	YES
+vcan.ko	22929	e9e548679c45744bbf8eb2784cdb0d8fbdfc1d0502d050534542ac59ea52d995	ed908346c3612fbf77212f7ec64e8a9e5be5bc63	0	18d29cc2b5eec3007052234f9e3edd4263444c5e5bce6dcdf20810bc510225e7	ed908346c3612fbf77212f7ec64e8a9e5be5bc63	1	YES	8b4e32fd2de91518361777402afe1ec34d35aca8023b0009dbafaff628144686	ed908346c3612fbf77212f7ec64e8a9e5be5bc63	1	YES
+zram.ko	78145	935633479691bfc59f7b69d1e35085cbac5ce11b34c75cf098cced02fe012ac8	70c79533b2fa88b31d3a2520f08c7386a461f14d	0	a1126eb953b2ab52c3bf8b4dcace1d090f5441a3f26966b20ddd1010597a9770	70c79533b2fa88b31d3a2520f08c7386a461f14d	1	YES	fca79b01e2a8b662873991314cba1557afdba0d839864ad2399b36b93e589d99	70c79533b2fa88b31d3a2520f08c7386a461f14d	1	YES
+zsmalloc.ko	84681	cbe45fb881dd6d36a510648b703b8fc5fe897e3e84ce69ad0cbaa6698019645c	5e74c8a6c30d85dd8a2af152ea23fa90c6d94ac2	0	d1e705610524356765535db1e80ef219c38c6e3b04086808b62802327bef71d7	5e74c8a6c30d85dd8a2af152ea23fa90c6d94ac2	1	YES	3073ddd1c65d66d2f976a060d636d150e4a6111a006c7e194c51ee7cfa4db697	5e74c8a6c30d85dd8a2af152ea23fa90c6d94ac2	1	YES
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/ko_summary.txt
+rows=59
+dist_ko_count=59 r6_ko_count=59 r8_ko_count=59
+dist_debug_info_files=0/59 r6_debug_info_files=59/59 r8_debug_info_files=59/59
+buildid_match_r6=48/59 buildid_match_r8=59/59
+r6_bid_mismatch: asix.ko dist=d937d48a864b497b573124ae4f50fb200cfdcae7 r6=2454965dd9e098da63a4d2937fa0a02f41acddda
+r6_bid_mismatch: bluetooth.ko dist=10dcbed08a215171cd5d15559e008f0fc5734ce3 r6=d0a1d8ffed832400030ec66b8164de951f58962a
+r6_bid_mismatch: hci_uart.ko dist=9a110c6095e2df7d09be28b69c97c8d5405efd44 r6=86368e5bf148c8e82374d1e31ce3f2b69defa90f
+r6_bid_mismatch: hidp.ko dist=d858cb9b144c3f879dd2c9a4ffe11c531b23389b r6=f9cc07a647e071bc81b1af3d6ab39e31e2e38e57
+r6_bid_mismatch: ieee802154.ko dist=b522c5bd5b19ef3db6c0d66eba138760a072cab6 r6=387671b7e6520250c92f84411444b53bd2b1f2ac
+r6_bid_mismatch: ieee802154_6lowpan.ko dist=c860b94d879ea4fc3ca845ec1115e4dacf438344 r6=71d5bebece728268d81935db60a867c752b2a392
+r6_bid_mismatch: kheaders.ko dist=56b722afb933321875e261cf304df60924012215 r6=8906b295af73f80ce8aeb6382d88c527006f32b8
+r6_bid_mismatch: mac802154.ko dist=b79c540b3af4dcf7a9efe38f9db69c0c4107d243 r6=355847d9adee26ac35f52d447af9abf015b3a532
+r6_bid_mismatch: nfc.ko dist=a41098477ce26adae9b49bfdfd13f99092025e84 r6=87a7519c6ee118144296520f8ca37d722d9cf73c
+r6_bid_mismatch: rfcomm.ko dist=8b7d2a59363ec58f4c4067ce35097fda8b171c0d r6=423551537409f9e1a928eabf579232325bbe03e0
+r6_bid_mismatch: tipc.ko dist=d08220865115e5d8aa86c1bc952551c4f0c463e9 r6=deaaf77c50dc7689d8875a6f6294be1e9106c44f
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/manifest_compare.txt
+manifest_prefix_match=59/59
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/manifest_vmlinux.txt
+vmlinux	537182736	cfbea26795e9745b
+vmlinux.symvers	877546	07046176efc4ab10
+
+判定说明:
+- dist_dbg=0 表示 dist .ko 无 .debug_info；r6_dbg/r8_dbg=1 表示 cache 模块带 DWARF。
+- r6_bidmatch=YES 表示该 basename 的 r6 cache 模块 BuildID 与 r7 dist 模块一致。
+- 11 个 r6 不匹配的模块已在 ko_summary.txt 中逐项列出。
+
+==============================================================================
+§4 原始生成、真 r7 复跑、cache 归属证明
+==============================================================================
+原始生成耗时/内存（logs/abi/r7_stg_20261213T032841.stderr）:
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:23.69
+	Maximum resident set size (kbytes): 4160252
+	Exit status: 0
+[exit 0]
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/recheck_summary.txt
+modules=59 missing=0
+stg_rc=0
+1fe12f8fc40673b8e8936f46fd9e68ae166704860e7ee57a4ce12710778b19e4  /mnt/d/Project/REDMI/__wsl/p5/p30e_work/r7_full_recheck.stg
+cfbea26795e9745b6b55f6b20533a8ce9bd59f9f1b82b3f5ae4f30f8192dddaf  artifacts/dist_begonia_r7_final/vmlinux
+cmp_full_vs_orig_rc=0
+filter_rc=0
+a98e5ab1f6a8dc41d83663cbe4c2c1d116db5f6f5e50b9a79b1f204c78e5d08f  /mnt/d/Project/REDMI/__wsl/p5/p30e_work/r7_kmi_recheck.stg
+a98e5ab1f6a8dc41d83663cbe4c2c1d116db5f6f5e50b9a79b1f204c78e5d08f  sources/gki/common/android/abi_gki_aarch64.stg
+cmp_kmi_vs_official_rc=0
+stgdiff_rc=0 report_bytes=0
+
+复跑耗时/内存（recheck_time.txt；命令行为 stg --abi --output r7_full_recheck.stg --elf <r7 vmlinux> <59 个 r8 cache 模块>）:
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:15.59
+	Maximum resident set size (kbytes): 4168780
+	Exit status: 0
+[exit 0]
+
+复跑完整命令行（证明输入来自 cache_prev_20261212_r8）:
+	Command being timed: "sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg --abi --output /mnt/d/Project/REDMI/__wsl/p5/p30e_work/r7_full_recheck.stg --elf artifacts/dist_begonia_r7_final/vmlinux sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/6lowpan.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/8021q/8021q.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/aqc111.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/asix.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/ax88179_178a.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/bluetooth/bluetooth.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/bsd_comp.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/bluetooth/btbcm.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/bluetooth/btqca.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/bluetooth/btsdio.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/can/can-bcm.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/can/dev/can-dev.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/can/can-gw.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/can/can-raw.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/can/can.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/usb/class/cdc-acm.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/cdc_eem.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/cdc_ether.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/cdc_ncm.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/tipc/diag.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/usb/serial/ftdi_sio.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/bluetooth/hci_uart.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/bluetooth/hidp/hidp.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/ieee802154/ieee802154.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/ieee802154/6lowpan/ieee802154_6lowpan.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/ieee802154/ieee802154_socket.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/kernel/kheaders.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/l2tp/l2tp_core.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/l2tp/l2tp_ppp.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/lib/crypto/libarc4.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/mac802154/mac802154.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/cpufreq/mediatek-cpufreq-hw.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/mii.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/nfc/nfc.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_dest.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_fragment.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_hop.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_ipv6.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_mobility.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_routing.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_udp.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/ppp_deflate.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/ppp_generic.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/ppp_mppe.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/pppox.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/pptp.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/r8152.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/r8153_ecm.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/bluetooth/rfcomm/rfcomm.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/rfkill/rfkill.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/rtl8150.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/can/slcan.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/slip/slhc.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/tipc/tipc.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/usbnet.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/usb/serial/usbserial.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/can/vcan.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/block/zram/zram.ko sources/gki/out/cache_prev_20261212_r8/fc05eded/common/mm/zsmalloc.ko"
+[exit 0]
+
+真 r7 模块清单（r8_modules.txt，59 行）:
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/r8_modules.txt
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/6lowpan.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/8021q/8021q.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/aqc111.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/asix.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/ax88179_178a.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/bluetooth/bluetooth.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/bsd_comp.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/bluetooth/btbcm.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/bluetooth/btqca.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/bluetooth/btsdio.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/can/can-bcm.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/can/dev/can-dev.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/can/can-gw.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/can/can-raw.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/can/can.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/usb/class/cdc-acm.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/cdc_eem.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/cdc_ether.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/cdc_ncm.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/tipc/diag.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/usb/serial/ftdi_sio.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/bluetooth/hci_uart.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/bluetooth/hidp/hidp.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/ieee802154/ieee802154.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/ieee802154/6lowpan/ieee802154_6lowpan.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/ieee802154/ieee802154_socket.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/kernel/kheaders.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/l2tp/l2tp_core.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/l2tp/l2tp_ppp.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/lib/crypto/libarc4.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/mac802154/mac802154.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/cpufreq/mediatek-cpufreq-hw.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/mii.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/nfc/nfc.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_dest.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_fragment.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_hop.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_ipv6.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_mobility.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_routing.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/6lowpan/nhc_udp.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/ppp_deflate.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/ppp_generic.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/ppp_mppe.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/pppox.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/ppp/pptp.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/r8152.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/r8153_ecm.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/bluetooth/rfcomm/rfcomm.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/rfkill/rfkill.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/rtl8150.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/can/slcan.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/slip/slhc.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/net/tipc/tipc.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/usb/usbnet.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/usb/serial/usbserial.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/net/can/vcan.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/drivers/block/zram/zram.ko
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/mm/zsmalloc.ko
+
+cache vmlinux 归属证明:
+$ sha256sum sources/gki/out/cache_prev_20261212_r7/fc05eded/common/vmlinux sources/gki/out/cache_prev_20261212_r8/fc05eded/common/vmlinux artifacts/dist_begonia_r6_j6/vmlinux artifacts/dist_begonia_r7_final/vmlinux
+e214b88332b4d3eddc36297032e19963e3d05ffae49e6fa3d32fec44261c040c  sources/gki/out/cache_prev_20261212_r7/fc05eded/common/vmlinux
+cfbea26795e9745b6b55f6b20533a8ce9bd59f9f1b82b3f5ae4f30f8192dddaf  sources/gki/out/cache_prev_20261212_r8/fc05eded/common/vmlinux
+e214b88332b4d3eddc36297032e19963e3d05ffae49e6fa3d32fec44261c040c  artifacts/dist_begonia_r6_j6/vmlinux
+cfbea26795e9745b6b55f6b20533a8ce9bd59f9f1b82b3f5ae4f30f8192dddaf  artifacts/dist_begonia_r7_final/vmlinux
+[exit 0]
+
+$ stat -c '%n %s %y' sources/gki/out/cache_prev_20261212_r7/fc05eded/common/vmlinux sources/gki/out/cache_prev_20261212_r8/fc05eded/common/vmlinux artifacts/dist_begonia_r7_final/vmlinux
+sources/gki/out/cache_prev_20261212_r7/fc05eded/common/vmlinux 540532352 2026-12-12 22:29:21.790407841 +0800
+sources/gki/out/cache_prev_20261212_r8/fc05eded/common/vmlinux 537182736 2026-12-12 22:40:34.173210913 +0800
+artifacts/dist_begonia_r7_final/vmlinux 537182736 2026-12-12 22:40:52.155581867 +0800
+[exit 0]
+
+结论: r7 cache 的 vmlinux sha=e214b883… 等于 dist_begonia_r6_j6/vmlinux（r6）；
+      r8 cache 的 vmlinux sha=cfbea267… 等于 dist_begonia_r7_final/vmlinux（r7）。
+      原始命令用的是 r7 cache，因此 59 个模块实为 r6；用 r8 cache 复跑后 full/KMI 与归档逐字节相同。
+
+$ cat /home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/r7_kmi_identity.txt
+official_stg: a98e5ab1f6a8dc41d83663cbe4c2c1d116db5f6f5e50b9a79b1f204c78e5d08f  /home/Fog/projects/begonia-gki-5.15/sources/gki/common/android/abi_gki_aarch64.stg
+r7_full_stg: 1fe12f8fc40673b8e8936f46fd9e68ae166704860e7ee57a4ce12710778b19e4  /home/Fog/projects/begonia-gki-5.15/logs/abi/r7_full_20261213T032841.stg
+r7_kmi_stg:  a98e5ab1f6a8dc41d83663cbe4c2c1d116db5f6f5e50b9a79b1f204c78e5d08f  /home/Fog/projects/begonia-gki-5.15/logs/abi/r7_kmi_20261213T032841.stg
+byte_identical: true
+
+
+==============================================================================
+§5 KMI 过滤（官方 7,032 符号）
+==============================================================================
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/filter_info.txt
+filter_file=logs/abi/kmi_filter_7032_20261212T143327.txt
+filter_lines=7033
+a3d6656e9aebd0cde3f83c8c945fb49ea3ee692565276e63de738d17ad975015  logs/abi/kmi_filter_7032_20261212T143327.txt
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/union_info.txt
+official_union_count=7032
+filter_symbol_count=7032
+union_vs_filter_diff_rc=0
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/df_info.txt
+dist_full_abi_symbollist_lines=30108
+dist_full_unique_symbols=7032
+dist_full_unique_vs_filter_diff_rc=0
+
+$ sha256sum logs/abi/kmi_filter_7032_20261212T143327.txt /mnt/d/Project/REDMI/__wsl/p5/p30e_work/official_union.txt /mnt/d/Project/REDMI/__wsl/p5/p30e_work/filter_symbols.txt /mnt/d/Project/REDMI/__wsl/p5/p30e_work/df_unique.txt
+a3d6656e9aebd0cde3f83c8c945fb49ea3ee692565276e63de738d17ad975015  logs/abi/kmi_filter_7032_20261212T143327.txt
+3f20553fa99b37912072f7e4830ad227eabdd50ded648b243543e1cea9404524  /mnt/d/Project/REDMI/__wsl/p5/p30e_work/official_union.txt
+3f20553fa99b37912072f7e4830ad227eabdd50ded648b243543e1cea9404524  /mnt/d/Project/REDMI/__wsl/p5/p30e_work/filter_symbols.txt
+3f20553fa99b37912072f7e4830ad227eabdd50ded648b243543e1cea9404524  /mnt/d/Project/REDMI/__wsl/p5/p30e_work/df_unique.txt
+[exit 0]
+
+$ wc -l logs/abi/kmi_filter_7032_20261212T143327.txt /mnt/d/Project/REDMI/__wsl/p5/p30e_work/official_union.txt /mnt/d/Project/REDMI/__wsl/p5/p30e_work/filter_symbols.txt /mnt/d/Project/REDMI/__wsl/p5/p30e_work/df_unique.txt
+  7033 logs/abi/kmi_filter_7032_20261212T143327.txt
+  7032 /mnt/d/Project/REDMI/__wsl/p5/p30e_work/official_union.txt
+  7032 /mnt/d/Project/REDMI/__wsl/p5/p30e_work/filter_symbols.txt
+  7032 /mnt/d/Project/REDMI/__wsl/p5/p30e_work/df_unique.txt
+ 28129 total
+[exit 0]
+
+$ head -3 logs/abi/kmi_filter_7032_20261212T143327.txt
+[abi_symbol_list]
+I_BDEV
+LZ4_compress_HC
+[exit 0]
+
+$ tail -3 logs/abi/kmi_filter_7032_20261212T143327.txt
+zs_map_object
+zs_pool_stats
+zs_unmap_object
+[exit 0]
+
+过滤命令（等价于脚本 04 的行为；本次复核用 r8 复跑文件）:
+sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stg --symbols ":logs/abi/kmi_filter_7032_20261212T143327.txt" --output /mnt/d/Project/REDMI/__wsl/p5/p30e_work/r7_kmi_recheck.stg.part --stg /mnt/d/Project/REDMI/__wsl/p5/p30e_work/r7_full_recheck.stg
+rc=0；输出与官方 cmp rc=0；stgdiff rc=0 / 0 B。
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/symbol_counts.txt
+r7_full_elf_symbols=14948
+r7_full_interface=1
+r7_kmi_elf_symbols=7032
+official_elf_symbols=7032
+r7_kmi_missing_in_filter=0
+r7_kmi_missing_in_r7=0
+
+官方基线符号列表 sources/gki/common/android/abi_gki_aarch64 内容:
+$ cat /home/Fog/projects/begonia-gki-5.15/sources/gki/common/android/abi_gki_aarch64
+[abi_symbol_list]
+# commonly used symbols
+  module_layout
+  __put_task_struct
+
+$ ls sources/gki/common/android/abi_gki_aarch64_* | grep -vE '\.(stg|stg\.allowed_breaks)$' | wc -l
+23
+[exit 0]
+
+$ ls sources/gki/common/android/abi_gki_aarch64_* | grep -vE '\.(stg|stg\.allowed_breaks)$'
+sources/gki/common/android/abi_gki_aarch64_amazon
+sources/gki/common/android/abi_gki_aarch64_amlogic
+sources/gki/common/android/abi_gki_aarch64_db845c
+sources/gki/common/android/abi_gki_aarch64_exynos
+sources/gki/common/android/abi_gki_aarch64_fips140
+sources/gki/common/android/abi_gki_aarch64_hisense
+sources/gki/common/android/abi_gki_aarch64_lenovo
+sources/gki/common/android/abi_gki_aarch64_mtkott
+sources/gki/common/android/abi_gki_aarch64_mtktv
+sources/gki/common/android/abi_gki_aarch64_oplus
+sources/gki/common/android/abi_gki_aarch64_pixel
+sources/gki/common/android/abi_gki_aarch64_pixel_watch
+sources/gki/common/android/abi_gki_aarch64_qcom
+sources/gki/common/android/abi_gki_aarch64_rtkstb
+sources/gki/common/android/abi_gki_aarch64_rtktv
+sources/gki/common/android/abi_gki_aarch64_sony
+sources/gki/common/android/abi_gki_aarch64_syna
+sources/gki/common/android/abi_gki_aarch64_tcl
+sources/gki/common/android/abi_gki_aarch64_transsion
+sources/gki/common/android/abi_gki_aarch64_tuxera
+sources/gki/common/android/abi_gki_aarch64_virtual_device
+sources/gki/common/android/abi_gki_aarch64_xiaomi
+sources/gki/common/android/abi_gki_aarch64_zeku
+[exit 0]
+
+$ stat -c '%n %s' artifacts/dist_full/abi_symbollist
+artifacts/dist_full/abi_symbollist 659275
+[exit 0]
+
+$ sha256sum artifacts/dist_full/abi_symbollist
+8adaced2bd641453711f96ea910d1f708a39286132825232f5b0d4c25779cd30  artifacts/dist_full/abi_symbollist
+[exit 0]
+
+
+==============================================================================
+§6 stgdiff 实测（rc / 报告 / 首行 / 负样本）
+==============================================================================
+所有案例均以 --stg 读取 STG，--format plain --output 报告；stdout 均 0 B，stderr 除 f 外均 0 B。
+用法关键行（stgdiff 无 --help，直接运行打印 usage）:
+usage: sources/gki/prebuilts/kernel-build-tools/linux-x86/bin/stgdiff
+  [-m|--metrics]
+  [-a|--abi|-b|--btf|-e|--elf|-s|--stg] file1
+  [-a|--abi|-b|--btf|-e|--elf|-s|--stg] file2
+  [-x|--exact]
+  [-t|--types]
+  [--skip-dwarf]
+  [{-i|--ignore} <ignore-option>] ...
+  [{-f|--format} <output-format>] ...
+  [{-o|--output} {filename|-}] ...
+  [{-F|--fidelity} {filename|-}]
+implicit defaults: --abi --format plain
+--exact (node equality) cannot be combined with --output
+output formats: plain flat small short viz
+ignore options: type_declaration_status symbol_type_presence primitive_type_encoding member_size enum_underlying_type qualifier linux_symbol_crc interface_addition type_definition_addition
+[exit 0]
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/inputs.txt
+neg_bytesize size=6535455 differing_bytes=1 sha256=d68fb809693842426c3c49f4a23c1ceef9cee9a9eeac7a16b2ab2c508eec22dc
+neg_crc size=6535455 differing_bytes=1 sha256=bbdb9d9c182f2bcaf2aa0bd8996dc16c49fdd71417e3ece2c71bcf5d415c3c94
+neg_ws size=6535456 differing_bytes=0 sha256=384603c075358ef31bc3e15a19e99f131951ed868fa34cbf38f33c287bc245d2
+neg_name size=6535456 differing_bytes=1390364 sha256=e83a97ae1efe57482c29fa812c2841dc18f3bb31f942f72cad013293b66ff549
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/rc.tsv
+a	rc=0	report_bytes=0	report_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	stdout_bytes=0	stderr_bytes=0
+b	rc=0	report_bytes=0	report_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	stdout_bytes=0	stderr_bytes=0
+c	rc=4	report_bytes=11552745	report_sha256=ee6d22e59ccadf2a9a00b3560539616ea21e3c65ceb1ff1875c6e722d1c5cdb7	stdout_bytes=0	stderr_bytes=0
+d	rc=4	report_bytes=114	report_sha256=9e09d6f49ef10e819877233b239f6422869e4a6d365a7a8fd2548f11b0f54fcc	stdout_bytes=0	stderr_bytes=0
+f	rc=1	report_bytes=NA	report_sha256=	stdout_bytes=0	stderr_bytes=166
+g	rc=0	report_bytes=0	report_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	stdout_bytes=0	stderr_bytes=0
+h	rc=4	report_bytes=156	report_sha256=2d8e7cb152fa5b98d284860d6489407b8f9dbd45b3aa380185e63923af924f2e	stdout_bytes=0	stderr_bytes=0
+
+案例 a（官方 vs 官方）：报告 0 B，rc=0。
+案例 b（官方 vs r7 KMI）：报告 0 B，rc=0；另 cmp 官方 r7_kmi rc=0。
+案例 c（首个 bytesize 0x8→0x9，1 字节）报告首 15 行 / 末 5 行:
+$ head -15 /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/c.report
+function symbol 'struct block_device* I_BDEV(struct inode*)' changed
+  type 'struct block_device*(struct inode*)' changed
+    return type 'struct block_device*' changed
+      pointed-to type 'struct block_device' changed
+        member 'struct disk_stats* bd_stats' changed
+          type 'struct disk_stats*' changed
+            pointed-to type 'struct disk_stats' changed
+              member 'unsigned long sectors[4]' changed
+                type 'unsigned long[4]' changed
+                  element type 'unsigned long' changed
+                    byte size changed from 8 to 9
+              member 'unsigned long ios[4]' changed
+                type 'unsigned long[4]' changed
+                  element type 'unsigned long' changed
+                    (already reported)
+
+$ tail -5 /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/c.report
+      pointed-to type 'struct zs_pool' changed
+        (already reported)
+    parameter 2 type 'unsigned long' changed
+      (already reported)
+
+案例 d（首个 elf_symbol.crc 0x8d400dbd→0x8d400dbe，1 字节）报告全文（114 B）:
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/d.report
+function symbol 'struct block_device* I_BDEV(struct inode*)' changed
+  CRC changed from 0x8d400dbd to 0x8d400dbe
+
+案例 f（空 /dev/null）stderr 全文（rc=1）:
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/f.stderr
+warning: STG format version 0 is deprecated, consider upgrading stg format to latest version (2) with: stg --stg /dev/null --output /dev/null
+undefined node: <51368>
+
+案例 g（官方末尾追加 1 个空格，文件 +1 B）：报告 0 B，rc=0；cmp 输出:
+$ cmp sources/gki/common/android/abi_gki_aarch64.stg /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/neg_ws.stg
+cmp: EOF on sources/gki/common/android/abi_gki_aarch64.stg after byte 6535455, line 378108
+[exit 1]
+
+案例 h（I_BDEV→I_BDEVX，+1 字符）报告全文（156 B）:
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/h.report
+function symbol 'struct block_device* I_BDEV(struct inode*)' was removed
+
+function symbol 'struct block_device* I_BDEV(struct inode*)' {I_BDEVX} was added
+
+c/d 的 1 字节证明（cmp -l 计数）与 h 的插入说明:
+$ cmp -l sources/gki/common/android/abi_gki_aarch64.stg /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/neg_bytesize.stg | wc -l
+1
+[exit 0]
+
+$ cmp -l sources/gki/common/android/abi_gki_aarch64.stg /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/neg_crc.stg | wc -l
+1
+[exit 0]
+
+$ cmp -l sources/gki/common/android/abi_gki_aarch64.stg /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/neg_ws.stg | wc -l
+0
+[stderr] cmp: EOF on sources/gki/common/android/abi_gki_aarch64.stg after byte 6535455
+[exit 0]
+
+$ cmp -l sources/gki/common/android/abi_gki_aarch64.stg /mnt/d/Project/REDMI/__wsl/p5/p30e_work/stgdiff/neg_name.stg | wc -l
+1390364
+[stderr] cmp: EOF on sources/gki/common/android/abi_gki_aarch64.stg after byte 6535455
+[exit 0]
+
+h 的 1,390,364 是插入 1 字符后逐位置比较的偏移差，不是 139 万处独立改动；语义仍是 1 处改名。
+
+0 B 语义（本次实测归纳）:
+- rc=0 + 0 B：合法非空 STG 的 ABI 无差异（a/b/g）；g 证明字节不同也可为 0 B。
+- rc=4 + 非空报告：存在 ABI 差异（c/d/h）；4 是 Kleaf STGDIFF_CHANGE_CODE。
+- rc=1 + 无报告：解析/输入错误（f），不是“无差异”。
+- 因此判定必须同时看 rc、0 B、cmp；只看报告 0 B 会把 f 误判为通过。
+- --ignore linux_symbol_crc 可用；默认不忽略。d 的 rc=4 说明 CRC 默认参与比较；
+  历史 metadata_crc 0/0 样本若成立，必须记录使用了该 ignore flag。
+
+==============================================================================
+§7 官方 baseline 版本、来源、与 5.4 的区别
+==============================================================================
+$ git -C sources/gki/common log -1 --format='%H %ci %s' -- android/abi_gki_aarch64.stg
+afaaa030ccf44c4ee1b97f22b8e463db7257ee7c 2026-10-01 15:53:30 +0000 ANDROID: Initialize android14-5.15-2026-10
+[exit 0]
+
+$ git -C sources/gki/common status --porcelain -- android/
+(无输出)
+[exit 0]
+
+$ git -C sources/gki/common describe --tags --always
+android14-5.15-2026-10_r1-10-g49b2f247c
+[exit 0]
+
+$ git -C sources/gki/common log --oneline afaaa030ccf44c4ee1b97f22b8e463db7257ee7c..HEAD | wc -l
+10
+[exit 0]
+
+$ head -5 sources/gki/common/Makefile
+# SPDX-License-Identifier: GPL-2.0
+VERSION = 5
+PATCHLEVEL = 15
+SUBLEVEL = 216
+EXTRAVERSION =
+[exit 0]
+
+$ git -C sources/gki/common log --oneline afaaa030ccf44c4ee1b97f22b8e463db7257ee7c..HEAD
+49b2f247c build: add Begonia GKI defconfig, build config and dist target
+307b50de0 arm64: dts: mediatek: add MT6785 SoC and Begonia board
+14e1dad3a ufs: mediatek: rename the host device to bootdevice
+69daca9fc mmc: mtk-sd: add MT6785 SD host support
+c645c3a3c soc: mediatek: pmic-wrap: add MT6785 support
+86ac10791 regulator: mt6359: bound registration loop and log HWCID
+389d6ae0e mfd: mt6397: bind mt6359-regulator by compatible
+24e06fd8a pinctrl: mediatek: add MT6785 pinctrl driver
+bf6206147 clk: mediatek: add MT6785 clock driver
+2ed510a86 dt-bindings: add MediaTek MT6785 clock and pinctrl bindings
+[exit 0]
+
+$ git -C sources/gki/common diff --stat afaaa030ccf44c4ee1b97f22b8e463db7257ee7c..HEAD | tail -3
+ include/dt-bindings/clock/mt6785-clk.h          |  499 ++++
+ include/dt-bindings/pinctrl/mt6785-pinfunc.h    | 1230 ++++++++
+ 22 files changed, 9735 insertions(+), 8 deletions(-)
+[exit 0]
+
+为什么用 5.15 而不是 5.4：
+- 设备内核 Makefile 是 5.15.216；GKI KMI 与内核 generation 绑定。
+- 5.4 基线属于 android12-5.4，符号集/类型布局不同，不能用于 5.15 设备。
+- Kleaf common_kernels.bzl:92-93 直接 glob android/abi_gki_aarch64.stg，
+  该文件就是 //common:kernel_aarch64_abi_diff 实际使用的基线。
+- 官方基线 commit afaaa030 = android14-5.15-2026-10 初始化；当前 common HEAD 49b2f247
+  在它之后 10 个 Begonia 移植 commit，但 android/abi_gki_aarch64.stg 未被修改（status 为空）。
+
+
+==============================================================================
+§8 r7 dist 的 commit / 构建日志 / provenance
+==============================================================================
+$ cat /home/Fog/projects/begonia-gki-5.15/artifacts/provenance_20261212_2230_r7final_v2.txt
+# Begonia GKI 产物溯源清单 / artifact provenance
+generated_at=2026-12-12T23:02:57+08:00
+host=Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 nproc=32
+
+## 1. 源码来源
+project_head      = b8293f40b502523ef28b12e12059054fd0c0ede8
+project_branch    = main
+common_head       = afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
+common_branch     = port/begonia-5.15-bringup
+common_dirty      = 11 paths
+common_patch_sha  = 4a2c0815811741fc539d54d245bda39d734fdc09e1c02cdb88e49c9fd0ba5c4e
+untracked_new     = 11
+note_live_tree    = 集成期间工作树持续变动；基线冻结在 artifacts/baseline_20261212/
+kernel_version     = 5.15.216
+
+## 2. 构建配置
+dist_config_sha   = 599a534a50935ebb3194c0ca49aa5752a3878bb8dc73cb932c30fce015c1700f
+defconfig_sha     = a892de0035f93fc482131a49ca6e5319e9f440384cd45961027a74f68fffada7
+build_config      = /home/Fog/projects/begonia-gki-5.15/sources/gki/common/build.config.begonia
+dist_config_bytes = 194319
+
+## 3. 工具链
+clang_dir         = clang-r487747c
+clang_version     = Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362)
+bazel_binary_sha  = 7609071f33346f87c113a09eda47808740fed92e8716168dcf385ac8aa35bc89
+kleaf_dir_present = yes
+
+## 4. 构建环境与日志
+build_log         = /home/Fog/projects/begonia-gki-5.15/logs/device_build_20261212_223054.log
+build_log_bytes   = 17984
+build_log_sha     = 4d8bd0e39026ae249733ced169dbcab2afb37de85b8f72b05dd0efd386cc4daf
+build_log_verdict = BUILD_OK
+mce_in_log        = 0
+oom_in_log        = 0
+build_start       = 20261212_223054
+lto_mode          = thin
+jobs              = 6
+
+## 5. 硬件错误监控（构建窗口内）
+journal_mce_since_start = 0
+guest_boot_id_at_gen    = a3c8c914-710f-4119-be00-29586a2877cc
+current_boot_id   = a3c8c914-710f-4119-be00-29586a2877cc
+guest_kernel      = 6.18.58.1-microsoft-standard-WSL2
+note              = guest journal 不保留崩溃前日志；MCE 结论以 Windows WHEA 侧为准
+
+## 6. 产物哈希（dist 全量）
+dist_file_count   = 77
+dist_total_bytes  = 635388761
+sha256 Image                                    f0ea50daea4f1c81f948002a5b9efcd00e5f8f612e6eb1bec56a608682650433
+sha256 Image.gz                                 a4c99874cab4a765b31fa3227ba7f3bd60e3739188ca6df7012ea76a3ac39f06
+sha256 Image.lz4                                118e928ee72c0d799d0b1ae225e5f3d883693da9389c70c0124f6088686edf10
+sha256 vmlinux                                  cfbea26795e9745b6b55f6b20533a8ce9bd59f9f1b82b3f5ae4f30f8192dddaf
+sha256 System.map                               46d0a7d8c1a898667c2d0c9230b4e1c184555f2199319625d720196158a97298
+sha256 Module.symvers                           e133fcc4d18cd421cd6e187e89e210ef2aee47531c923e7d4a0802883d07f8fb
+sha256 .config                                  599a534a50935ebb3194c0ca49aa5752a3878bb8dc73cb932c30fce015c1700f
+sha256 modules.builtin                          79667401227ea57090f832776c2f2f61609cd1d978fee570e4855689cd67279c
+sha256 modules.dep                              f10543b44aa4495d7b96dae14bc35b28d7862e72c6e95ba55d573c50716051f4
+--- key artifact sizes ---
+size   Image                                    39881216
+size   Image.gz                                 15518426
+size   Image.lz4                                18608330
+size   vmlinux                                  537182736
+size   System.map                               10539252
+size   Module.symvers                           901361
+size   .config                                  194319
+
+## 7. 供最终报告引用的判据
+provenance_complete = YES
+
+构建日志 source state 与 dirty 文件（logs/device_build_20261212_223054.log 行 1-38）:
+=== build_device.sh start 20261212_223054 ===
+TARGET=//common:kernel_aarch64_begonia_dist
+DIST=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_begonia_r7_final
+LOG=/home/Fog/projects/begonia-gki-5.15/logs/device_build_20261212_223054.log
+JOBS=8  LOCAL=1  LTO=thin  AFFINITY=none  BAZEL_FLAGS=none
+--- source state ---
+common HEAD    : afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
+common branch  : port/begonia-5.15-bringup
+Makefile ver   : VERSION=5 PATCHLEVEL=15 SUBLEVEL=216 
+common dirty   : 22 files
+dirty files:
+ M BUILD.bazel
+ M arch/arm64/boot/dts/mediatek/Makefile
+ M drivers/clk/mediatek/Kconfig
+ M drivers/clk/mediatek/Makefile
+ M drivers/mfd/mt6397-core.c
+ M drivers/mmc/host/mtk-sd.c
+ M drivers/pinctrl/mediatek/Kconfig
+ M drivers/pinctrl/mediatek/Makefile
+ M drivers/regulator/mt6359-regulator.c
+ M drivers/soc/mediatek/mtk-pmic-wrap.c
+ M drivers/ufs/host/ufs-mediatek.c
+?? arch/arm64/boot/dts/mediatek/mt6359.dtsi
+?? arch/arm64/boot/dts/mediatek/mt6785-begonia.dts
+?? arch/arm64/boot/dts/mediatek/mt6785.dts
+?? arch/arm64/boot/dts/mediatek/mt6785.dtsi
+?? arch/arm64/configs/begonia_gki_defconfig
+?? build.config.begonia
+?? drivers/clk/mediatek/clk-mt6785.c
+?? drivers/pinctrl/mediatek/pinctrl-mt6785.c
+?? drivers/pinctrl/mediatek/pinctrl-mtk-mt6785.h
+?? include/dt-bindings/clock/mt6785-clk.h
+?? include/dt-bindings/pinctrl/mt6785-pinfunc.h
+host: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 / nproc=32 / 23 GiB RAM
+disk: 787G free on /
+--- CLEAN=1: bazel clean --expunge (sources/gki only) ---
+INFO: Removing cache directory for $OUT_DIR: /home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache
+INFO: Starting clean (this may take a while). Consider using --async if the clean takes more than several minutes.
+[exit 0]
+
+$ git cat-file -t b8293f40b502523ef28b12e12059054fd0c0ede8
+commit
+[exit 0]
+
+$ git merge-base --is-ancestor b8293f40b502523ef28b12e12059054fd0c0ede8 HEAD
+(无输出)
+[exit 1]
+
+$ git log -1 --format='%H %ci %s' b8293f40b502523ef28b12e12059054fd0c0ede8
+b8293f40b502523ef28b12e12059054fd0c0ede8 2026-11-13 02:12:02 +0800 docs: note config-binding check state after repro experiments; add final dist_full sha manifest
+[exit 0]
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/dirty_vs_committed.diff
+(0 B)
+
+$ wc -l /mnt/d/Project/REDMI/__wsl/p5/p30e_work/dirty_files.txt /mnt/d/Project/REDMI/__wsl/p5/p30e_work/committed_files.txt
+  22 /mnt/d/Project/REDMI/__wsl/p5/p30e_work/dirty_files.txt
+  22 /mnt/d/Project/REDMI/__wsl/p5/p30e_work/committed_files.txt
+  44 total
+[exit 0]
+
+结论: provenance/build log 的 common_head=afaaa030、dirty=22 files；
+      当前 common HEAD 49b2f247 的 afaaa030..HEAD 也是 22 files（+9735/−8），
+      且 dirty 文件名单与提交 diff 的 22 个文件名完全一致（diff 空）。
+      project_head=b8293f4 不是当前项目 HEAD 2a77112 的祖先（rc=1），项目级平行历史待 lead 统一。
+
+
+==============================================================================
+§9 文档引用、summary.tsv、ABORTED 记录
+==============================================================================
+$ wc -l -c docs/parts/p2_31_abi.md docs/P2_CLOSURE_REPORT.md artifacts/p2_31/summary.tsv
+  112 12012 docs/parts/p2_31_abi.md
+  275 16284 docs/P2_CLOSURE_REPORT.md
+    8   938 artifacts/p2_31/summary.tsv
+  395 29234 total
+[exit 0]
+
+$ cat /mnt/d/Project/REDMI/__wsl/p5/p30e_work/docs_refs.txt
+--- p2_31_abi.md
+8:1. **静态 STG 比对通过**：r7 全量 STG（9,952,952 B）用官方 7,032 个 KMI 符号过滤后为 6,535,455 B，与 `sources/gki/common/android/abi_gki_aarch64.stg` **逐字节相同**（sha256 `a98e5ab1f6a8dc41d83663cbe4c2c1d116db5f6f5e50b9a79b1f204c78e5d08f`）；stgdiff **rc=0，plain/short 报告均 0 B**。
+9:2. **Begonia 5.15 KMI 与官方 GKI ABI 一致：是**。依据不是“rc=0”，而是 6,535,455 B 的逐字节相同 STG + 0 B 的 `plain` 报告 + 7,032 个 KMI 符号 0 缺失。
+11:4. **负样本证明 rc 语义可靠**：改 STG `bytesize`→rc=4/9,247,827 B；删 `interface.symbol_id`→rc=4/74 B；llvm-objcopy 改 `module_layout` 名→rc=4/163 B。三个都是真实 ABI 负样本。
+12:5. **官方 Bazel ABI target 尝试后按内存约束终止，未执行**：`//common:kernel_aarch64_abi_diff` 的 analysis 成功，但随后触发 `kernel_aarch64` 完整重建；按 lead 的 16GB 内存预算在编译 281s 时 kill，未到 stgdiff，无 rc/`abi.report`。**不是 PASS，也不是 FAIL**；**Bazel build SUCCESS ≠ ABI PASS**。
+13:6. “静态 STG 等价”与“官方 ABI target 验收”是两件事：前者已 PASS；后者验证官方构建管线/KMI 强制/报告链路，状态 **ABORTED**（会触发完整重建，16GB 预算下未执行），二者不能互相替代。
+17:1. **是否存在 ABI/KMI 名称冲突、符号缺失或类型变化？** **否**。r7 过滤后 STG 与官方逐字节相同；7,032 个 KMI 符号 0 缺失、0 新增、0 删除；stgdiff rc=0、plain 报告 0 B；名称冲突/类型变化的证据均为 0。
+19:3. **哪些仍无法离线验证？** 运行期 vendor 模块兼容性；冻结符号表之外的私有符号/未导出接口；模块签名、vermagic、依赖与厂商 GKI 策略；真实设备上的加载/卸载/回归；官方 Bazel ABI target 本身（会触发完整重建，16GB 预算下与可复现构建互斥，未执行）。
+38:- `rc=0` 且报告 0 B → `IDENTICAL`；
+40:- `rc=0` 但报告非空，或 `rc=4` 但报告 0 B → `ANOMALY`，不得下结论；
+46:| 负样本 A | 首个 `bytesize: 40` 改为 `41`（结构布局变化） | 4 | 9,247,827 B | DIFFERENCES |
+54:**关键限定（回应上一轮“rc=0 不可信”）：**
+55:- 对**合法非空 STG**，`stgdiff` 的 `rc=0 + 0 B` 是真实“无 ABI 差异”；本次正样本和 r7 KMI 比较都是这个结果。
+56:- “rc=0 不算通过”只成立于两类场景：① 包装脚本吞掉/覆盖了真实 rc；② 负样本没有触及 interface（例如只改 `crc` 元数据，工具正确返回 0）。
+65:rc=0
+70:（空文件 = 无 ABI 差异；判定依赖 rc=0 + 0 B + 过滤后 STG 逐字节相同，而不是某行文字。）
+72:## 3. 官方 GKI ABI target（尝试后按内存约束终止，未执行）
+76:目标名（源码确认）：`//common:kernel_aarch64_abi`（filegroup）、`//common:kernel_aarch64_abi_diff`（stgdiff 可执行目标，Kleaf 内部名 `kernel_aarch64_abi` + `_diff`，见 `build/kernel/kleaf/impl/abi/kernel_abi.bzl:369`）。
+85:**实际尝试（2026-12-13 04:08:02–04:14:20，约 6m18）**：analysis 成功（`Analyzed target //common:kernel_aarch64_abi_diff ... 800 targets configured`），随后开始 `Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64`，日志最后进度 `281s local`；按 lead 的 16GB 内存预算约束在编译阶段终止，**未到 stgdiff**。因此 **rc 不存在、`abi.report` 不存在、耗时只到编译阶段**。结论：**官方 target 会触发完整重建，在 16GB 预算下与可复现构建互斥，未执行**（不是 PASS，也不是 FAIL）。原始日志：`logs/abi/official_abi_diff_20261213T0408.log`；最后 20 行与终止说明：`artifacts/p2_31/official_abi_target_aborted.txt`。
+91:- 输入：`artifacts/dist_begonia_r7_final/vmlinux`（537,182,736 B，带 DWARF，BuildID `8b92a698...`）+ 59 个 `.ko`。dist 内 `.ko` 已 strip；按 basename 从 `out/cache_prev_20261212_r7/fc05eded/common/` 匹配到 59/59 个未 strip 模块（带 debug_info），保证与 r7 vmlinux 同一次构建。
+92:- 全量 dump：`stg --abi --output r7_full.stg --elf vmlinux <59 ko>` → 9,952,952 B（sha256 `1fe12f8f...`），rc=0，峰值 RSS 约 4.16 GB。
+93:- KMI 过滤：KMI 列表取自 `artifacts/dist_full/abi_symbollist`（7,032 个唯一符号）；`stg --symbols ":$LIST" --stg r7_full.stg` → 6,535,455 B。与官方逐字节相同（`cmp` rc=0），见 `artifacts/p2_31/r7_kmi_identity.txt`。
+94:- `stgdiff --stg 官方 r7_kmi`：rc=0，`plain` 0 B，`short` 0 B。**KMI 新增符号=0、删除符号=0、结构/类型变更=0**；7,032 个 KMI 符号全部存在（`kmi_missing_in_r7.txt` 0 行）。
+98:**结论句**：Begonia 5.15 的 KMI 与官方 GKI ABI **一致（是）**，依据是 6,535,455 B 过滤后 STG 与官方逐字节相同、stgdiff rc=0/0 B、7,032 KMI 符号 0 缺失。该结果满足 GKI 模块可加载的**必要非充分条件**，仍无真机验证。
+--- P2_CLOSURE_REPORT.md section 8
+20:| 7 | ABI 检查结果 | 用 7032 个官方 KMI 符号过滤后的 STG 与官方 `abi_gki_aarch64.stg` **逐字节相同**（sha256 `a98e5ab1…`），`stgdiff rc=0`、报告 0 B；3 个负样本证明 rc 语义可靠。官方 bazel target 需完整重建内核，记录为 `ABORTED_FULL_REBUILD_16GB`（见 §8） |
+185:- `stgdiff` rc=0，报告 **0 B**。
+186:- 负样本：改 STG bytesize → rc=4 / 9.2 MB；删 interface symbol → rc=4 / 74 B；改 `module_layout` 名 → rc=4 / 163 B。证明 rc 语义可靠（早前"rc=0 也算通过"只对 null/空输入成立）。
+188:**官方 bazel target**：`//common:kernel_aarch64_abi_diff` 会触发 `kbuild_symtypes;lto=thin;trim;with_vmlinux` 的完整内核重建（约 13 分钟、峰值可达 9–10 GB）。04:08 首次尝试在 16 GB 预算下与可复现构建互斥，04:14 主动中止，记录 `ABORTED_FULL_REBUILD_16GB`，证据 `artifacts/p2_31/official_abi_target_aborted.txt`。**决定：本轮不重跑**——静态等价证据已经是逐字节级（不是抽样），再跑一次完整重建只增加 MCE 风险、不增加结论强度；下一轮在 24 GB 配置或空闲窗口补跑。
+--- summary.tsv
+case	rc	report_bytes	verdict	report
+positive_same_stg	0	0	IDENTICAL	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_positive.report
+negative_stg_bytesize	4	9247827	DIFFERENCES	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_neg_bytesize.report
+negative_remove_interface_symbol	4	74	DIFFERENCES	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_neg_remove_symbol.report
+negative_objcopy_module_layout	4	163	DIFFERENCES	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_neg_objcopy_symbol.report
+metadata_crc_only_byte_diff	0	0	IDENTICAL_ABI_BUT_BYTES_DIFFER	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_neg_crc_metadata.report
+r7_kmi_vs_official	0	0	IDENTICAL	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/r7_kmi_vs_official.plain
+official_abi_diff	ABORTED	-	ABORTED_FULL_REBUILD_16GB	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/official_abi_target_aborted.txt
+
+$ sed -n '44,57p' docs/parts/p2_31_abi.md
+|---|---|---|---|---|
+| 正样本 | 官方 `.stg` 与自身比较 | 0 | 0 B | IDENTICAL |
+| 负样本 A | 首个 `bytesize: 40` 改为 `41`（结构布局变化） | 4 | 9,247,827 B | DIFFERENCES |
+| 负样本 B | 从 `interface` 删除一个 `symbol_id`（删符号） | 4 | 74 B | DIFFERENCES |
+| 负样本 C | 复制 r7 vmlinux，`llvm-objcopy --redefine-sym module_layout=module_layout_abi_neg`，再 `stg` 导出并比较 | 4 | 163 B | DIFFERENCES |
+| 元数据样本 | 只改首个 `elf_symbol.crc` | 0 | 0 B | ABI 等价，但字节不同 |
+| 空输入 | 空 `.stg`、文件不存在、无参数 | 1 | — | TOOL_ERROR |
+
+负样本 C 的原文：`function symbol 'void module_layout(...)' was removed`。负样本 B 的原文：`function symbol 'struct block_device* I_BDEV(struct inode*)' was removed`。负样本 A 报告以 `I_BDEV` 的 `struct block_device` → `bd_inode` → ... 类型链展开，证明改的是一个 interface 可达类型，而不是无关元数据。
+
+**关键限定（回应上一轮“rc=0 不可信”）：**
+- 对**合法非空 STG**，`stgdiff` 的 `rc=0 + 0 B` 是真实“无 ABI 差异”；本次正样本和 r7 KMI 比较都是这个结果。
+- “rc=0 不算通过”只成立于两类场景：① 包装脚本吞掉/覆盖了真实 rc；② 负样本没有触及 interface（例如只改 `crc` 元数据，工具正确返回 0）。
+- 上一轮 `scripts/abi/04_stg_filter_diff.sh:61` 最后一行是**无条件 `exit 0`**，它记录的真实 rc 不能作为证据；本次 `abi_check.sh` 直接捕获 `stgdiff` rc，并把报告大小/首行一起记录。
+[exit 0]
+
+$ sed -n '72,95p' docs/parts/p2_31_abi.md
+## 3. 官方 GKI ABI target（尝试后按内存约束终止，未执行）
+
+> 互斥性：该 target 的 Bazel 分析阶段需数十秒到数分钟，且要求同一 workspace 独占；**实际验证它还会触发 `kernel_aarch64` 完整重建**，在 16GB 预算下与可复现构建互斥，必须排队。N2/N3 构建期间未抢跑。
+
+目标名（源码确认）：`//common:kernel_aarch64_abi`（filegroup）、`//common:kernel_aarch64_abi_diff`（stgdiff 可执行目标，Kleaf 内部名 `kernel_aarch64_abi` + `_diff`，见 `build/kernel/kleaf/impl/abi/kernel_abi.bzl:369`）。
+
+运行命令：
+
+```bash
+cd sources/gki
+./tools/bazel run --config=local --lto=thin --jobs=6 //common:kernel_aarch64_abi_diff
+```
+
+**实际尝试（2026-12-13 04:08:02–04:14:20，约 6m18）**：analysis 成功（`Analyzed target //common:kernel_aarch64_abi_diff ... 800 targets configured`），随后开始 `Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64`，日志最后进度 `281s local`；按 lead 的 16GB 内存预算约束在编译阶段终止，**未到 stgdiff**。因此 **rc 不存在、`abi.report` 不存在、耗时只到编译阶段**。结论：**官方 target 会触发完整重建，在 16GB 预算下与可复现构建互斥，未执行**（不是 PASS，也不是 FAIL）。原始日志：`logs/abi/official_abi_diff_20261213T0408.log`；最后 20 行与终止说明：`artifacts/p2_31/official_abi_target_aborted.txt`。
+
+为什么不能看 `bazel build` 成功：`build/kernel/kleaf/impl/abi/abi_stgdiff.bzl:25` 定义 `STGDIFF_CHANGE_CODE = 4`；构建 action 只把 rc 写入 `exit_code_file.txt`，自身不失败（同文件 `:82` 还提示 “exit code is not checked”）。`print_results.sh` 仅在 `kmi_enforced` 时 `exit $rc`（`:127-129`）；官方 `kernel_aarch64` 因存在 `abi_gki_aarch64.stg` 而 `kmi_enforced=True`（`build/kernel/kleaf/common_kernels.bzl:92-93,123`），所以只有 `bazel run` 的 executable rc 有效：0=PASS，4=DIFF，其他=构建/工具失败。
+
+## 4. Begonia r7 独立 ABI 分析
+
+- 输入：`artifacts/dist_begonia_r7_final/vmlinux`（537,182,736 B，带 DWARF，BuildID `8b92a698...`）+ 59 个 `.ko`。dist 内 `.ko` 已 strip；按 basename 从 `out/cache_prev_20261212_r7/fc05eded/common/` 匹配到 59/59 个未 strip 模块（带 debug_info），保证与 r7 vmlinux 同一次构建。
+- 全量 dump：`stg --abi --output r7_full.stg --elf vmlinux <59 ko>` → 9,952,952 B（sha256 `1fe12f8f...`），rc=0，峰值 RSS 约 4.16 GB。
+- KMI 过滤：KMI 列表取自 `artifacts/dist_full/abi_symbollist`（7,032 个唯一符号）；`stg --symbols ":$LIST" --stg r7_full.stg` → 6,535,455 B。与官方逐字节相同（`cmp` rc=0），见 `artifacts/p2_31/r7_kmi_identity.txt`。
+- `stgdiff --stg 官方 r7_kmi`：rc=0，`plain` 0 B，`short` 0 B。**KMI 新增符号=0、删除符号=0、结构/类型变更=0**；7,032 个 KMI 符号全部存在（`kmi_missing_in_r7.txt` 0 行）。
+- 非 KMI（仅作参考，不参与官方验收）：r7 全量导出符号名 14,948 个，同源 stock GKI 控制构建 `artifacts/dist_full` 为 7,268 个；集合差为 **新增 7,680、删除 0**（`r7_added_vs_stock.txt` / `r7_removed_vs_stock.txt`）。新增示例：`LZ4_compress_HC_continue`、`ZSTD_compressCCtx`、`PageMovable`。这些是 vendor/module 导出，不是 KMI；不能反过来当成 KMI 回归。
+[exit 0]
+
+$ sed -n '180,190p' docs/P2_CLOSURE_REPORT.md
+
+**静态（已完成）**：
+
+- r7 全量 STG（vmlinux + 59 个带 DWARF 的模块）→ 9,952,952 B。
+- 用官方 7032 个 KMI 符号过滤 → 与 `common/android/abi_gki_aarch64.stg` **逐字节相同**（sha256 `a98e5ab1…`）。
+- `stgdiff` rc=0，报告 **0 B**。
+- 负样本：改 STG bytesize → rc=4 / 9.2 MB；删 interface symbol → rc=4 / 74 B；改 `module_layout` 名 → rc=4 / 163 B。证明 rc 语义可靠（早前"rc=0 也算通过"只对 null/空输入成立）。
+
+**官方 bazel target**：`//common:kernel_aarch64_abi_diff` 会触发 `kbuild_symtypes;lto=thin;trim;with_vmlinux` 的完整内核重建（约 13 分钟、峰值可达 9–10 GB）。04:08 首次尝试在 16 GB 预算下与可复现构建互斥，04:14 主动中止，记录 `ABORTED_FULL_REBUILD_16GB`，证据 `artifacts/p2_31/official_abi_target_aborted.txt`。**决定：本轮不重跑**——静态等价证据已经是逐字节级（不是抽样），再跑一次完整重建只增加 MCE 风险、不增加结论强度；下一轮在 24 GB 配置或空闲窗口补跑。
+
+---
+[exit 0]
+
+$ cat /home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/summary.tsv
+case	rc	report_bytes	verdict	report
+positive_same_stg	0	0	IDENTICAL	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_positive.report
+negative_stg_bytesize	4	9247827	DIFFERENCES	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_neg_bytesize.report
+negative_remove_interface_symbol	4	74	DIFFERENCES	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_neg_remove_symbol.report
+negative_objcopy_module_layout	4	163	DIFFERENCES	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_neg_objcopy_symbol.report
+metadata_crc_only_byte_diff	0	0	IDENTICAL_ABI_BUT_BYTES_DIFFER	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/selftest_neg_crc_metadata.report
+r7_kmi_vs_official	0	0	IDENTICAL	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/r7_kmi_vs_official.plain
+official_abi_diff	ABORTED	-	ABORTED_FULL_REBUILD_16GB	/home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/official_abi_target_aborted.txt
+
+$ grep -n 'status\|verdict\|target\|start\|killed\|elapsed\|rc =\|abi_report' artifacts/p2_31/official_abi_target_aborted.txt | head -20
+1:status = ABORTED_FULL_REBUILD_16GB
+2:target = //common:kernel_aarch64_abi_diff
+6:start = 2026-12-13T04:08:02+08:00
+8:killed_at = 2026-12-13T04:14:20+08:00 (approx, per lead instruction)
+9:elapsed = about 6m18
+10:analysis = PASS: "Analyzed target //common:kernel_aarch64_abi_diff (1 packages loaded, 800 targets configured)."
+12:rc = none (killed before stgdiff; no exit code produced)
+13:abi_report = none
+14:verdict = NOT_EXECUTED; official target triggers a full kernel_aarch64 rebuild, mutually exclusive with repro_b under the 16GB guest budget. NOT PASS and NOT FAIL.
+18:INFO: Analyzed target //common:kernel_aarch64_abi_diff (1 packages loaded, 800 targets configured).
+19:INFO: Found 1 target...
+20:[0 / 7] [Prepa] BazelWorkspaceStatusAction stable-status.txt
+[exit 0]
+
+$ cat /home/Fog/projects/begonia-gki-5.15/artifacts/p2_31/official_abi_target_aborted.txt
+status = ABORTED_FULL_REBUILD_16GB
+target = //common:kernel_aarch64_abi_diff
+command = ./tools/bazel run --config=local --lto=thin --jobs=6 //common:kernel_aarch64_abi_diff
+cwd = /home/Fog/projects/begonia-gki-5.15/sources/gki
+head = 49b2f247c4262620e65480eb2ee826ad552da50b
+start = 2026-12-13T04:08:02+08:00
+last_log_write = 2026-12-13T04:13:22+08:00
+killed_at = 2026-12-13T04:14:20+08:00 (approx, per lead instruction)
+elapsed = about 6m18
+analysis = PASS: "Analyzed target //common:kernel_aarch64_abi_diff (1 packages loaded, 800 targets configured)."
+build_triggered = YES: "Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64", last progress 281s local
+rc = none (killed before stgdiff; no exit code produced)
+abi_report = none
+verdict = NOT_EXECUTED; official target triggers a full kernel_aarch64 rebuild, mutually exclusive with repro_b under the 16GB guest budget. NOT PASS and NOT FAIL.
+log = /home/Fog/projects/begonia-gki-5.15/logs/abi/official_abi_diff_20261213T0408.log
+
+last_20_lines:
+INFO: Analyzed target //common:kernel_aarch64_abi_diff (1 packages loaded, 800 targets configured).
+INFO: Found 1 target...
+[0 / 7] [Prepa] BazelWorkspaceStatusAction stable-status.txt
+[379 / 391] Creating wrapper for rsync: @//build/kernel:hermetic-tools; 0s linux-sandbox ... (2 actions running)
+[381 / 391] [Prepa] Generating build config @//common:kernel_aarch64_build_config
+[382 / 391] [Prepa] Creating build environment (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64_env
+[382 / 391] Creating build environment (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64_env; 1s linux-sandbox
+[383 / 391] Creating abi_symbollist and report @//common:kernel_aarch64_kmi_symbol_list; 0s linux-sandbox ... (2 actions running)
+[385 / 391] checking cached actions
+[385 / 391] Creating abi_symbollist.raw @//common:kernel_aarch64_raw_kmi_symbol_list; 0s linux-sandbox
+[386 / 391] [Prepa] Creating kernel config (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64_config
+[386 / 391] Creating kernel config (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64_config; 1s local
+[386 / 391] Creating kernel config (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64_config; 11s local
+[387 / 391] Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64; 0s local
+[387 / 391] Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64; 11s local
+[387 / 391] Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64; 41s local
+[387 / 391] Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64; 101s local
+[387 / 391] Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64; 161s local
+[387 / 391] Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64; 221s local
+[387 / 391] Building kernel (kbuild_symtypes;lto=thin;trim;with_vmlinux) @//common:kernel_aarch64; 281s local
+
+矛盾定位（行号以当前文件为准）:
+- p2_31_abi.md:12/:13/:19/:72/:85 “未执行” vs 实际已发起并编译到 281s。
+- p2_31_abi.md:91 cache_prev_20261212_r7 + “同一次构建” → 实为 r6。
+- p2_31_abi.md:56 + summary.tsv:6 “只改 crc → 0/0” → 默认实测 rc=4/114 B。
+- P2_CLOSURE_REPORT.md:186 “rc=0 只对 null/空输入成立” → 空输入 rc=1；尾随空格 rc=0。
+- P2_CLOSURE_REPORT.md:188 “约 13 分钟、9–10 GB” → 本次只到 281s，无内存测量。
+- P2_CLOSURE_REPORT.md:183 “59 个带 DWARF 的模块” → dist 0/59；cache 59/59。
+- official_abi_target_aborted.txt:14 verdict=NOT_EXECUTED 与第 1 行 ABORTED 冲突。
+- p2_31_abi.md:76 引 kernel_abi.bzl:369 漂移（宏 :50，stgdiff _diff :374-375；:369 是 _out_file filegroup）。
+
+
+==============================================================================
+§10 复算命令清单（只读）
+==============================================================================
+cd /home/Fog/projects/begonia-gki-5.15
+
+# 1) 哈希与大小
+sha256sum artifacts/dist_begonia_r7_final/vmlinux \
+  logs/abi/r7_full_20261213T032841.stg \
+  logs/abi/r7_kmi_20261213T032841.stg \
+  sources/gki/common/android/abi_gki_aarch64.stg
+stat -c '%n %s %y' artifacts/dist_begonia_r7_final/vmlinux logs/abi/r7_full_20261213T032841.stg
+
+# 2) 59 个 .ko 逐个哈希（与 dist MANIFEST 前 16 位比对）
+for f in artifacts/dist_begonia_r7_final/*.ko; do
+  printf '%s\t%s\t%s\n' "$(basename "$f")" "$(stat -c%s "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"
+done
+
+# 3) STG 生成（只复跑 stg，不重建内核；真 r7 cache）
+stg --abi --output /tmp/r7_full_recheck.stg \
+  --elf artifacts/dist_begonia_r7_final/vmlinux \
+  $(find sources/gki/out/cache_prev_20261212_r8/fc05eded/common -name '*.ko' | sort)
+cmmp /tmp/r7_full_recheck.stg logs/abi/r7_full_20261213T032841.stg
+
+# 4) KMI 过滤与逐字节比较
+stg --symbols ":logs/abi/kmi_filter_7032_20261212T143327.txt" \
+  --output /tmp/r7_kmi_recheck.stg --stg /tmp/r7_full_recheck.stg
+cmp /tmp/r7_kmi_recheck.stg sources/gki/common/android/abi_gki_aarch64.stg
+
+# 5) stgdiff 正样本 / 1 字节负样本
+stgdiff --stg sources/gki/common/android/abi_gki_aarch64.stg \
+  /tmp/r7_kmi_recheck.stg --format plain --output /tmp/diff.plain
+sed '0,/bytesize: 0x00000008/s//bytesize: 0x00000009/' \
+  sources/gki/common/android/abi_gki_aarch64.stg > /tmp/neg.stg
+stgdiff --stg sources/gki/common/android/abi_gki_aarch64.stg /tmp/neg.stg \
+  --format plain --output /tmp/neg.report
+
+# 6) baseline / provenance / 文档行号
+git -C sources/gki/common log -1 --format='%H %ci %s' -- android/abi_gki_aarch64.stg
+git -C sources/gki/common describe --tags --always
+grep -n '未执行\|cache_prev_20261212_r7\|只对 null\|13 分钟\|带 DWARF' docs/parts/p2_31_abi.md docs/P2_CLOSURE_REPORT.md
+
+注：上面第 3 步的 find 会匹配 cache 内 59 个 .ko；命令串含 $，在 PowerShell 直传 WSL 时需写成脚本，
+    本轮所有命令均通过 D:/Project/REDMI/__wsl/p5/e*.sh 脚本执行，未在 PowerShell 命令串中使用 $。
+
+==============================================================================
+§11 三类证据与最终判定
+==============================================================================
+A. 官方基线自检：official vs official（rc=0/0B）；official vs r7 KMI（rc=0/0B，cmp rc=0）。
+   证明：基线文件完整、过滤/比较链路正确、r7 的 KMI 子集与官方逐字节相同。
+   不能证明：r7 全量设备 ABI、非 KMI 符号、运行期加载。
+
+B. 设备内核静态 ABI：r7 vmlinux + 59 个同构建未 strip 模块 → full STG 14,948 符号/1 interface；
+   KMI 7,032；非 KMI 新增 7,680、删除 0（相对 stock）。
+   证明：r7 文本导出的 ABI 形态、KMI 子集一致、non-KMI 仅为 vendor 导出。
+   不能证明：运行期兼容、签名/vermagic、真机回归。
+
+C. 官方 Kleaf ABI target：//common:kernel_aarch64_abi_diff 于 2026-12-13 04:08:02 发起；
+   analysis PASS（800 targets）；随后完整重建；04:14:20 在 281s 时按 16GB 预算终止；
+   未到 stgdiff，无 rc、无 abi.report。状态 ABORTED_FULL_REBUILD_16GB，不是 PASS/FAIL。
+
+最终判定：
+- STG 内容等价真 r7 输入（复跑 cmp rc=0），但原始模块路径是 r6；报告 :91 必须改。
+- sha256 全部自洽；KMI 与官方逐字节相同；stgdiff 判定可靠。
+- 官方 target 仍未验证；A 类自检不能当设备 ABI 验证，B 类不能当官方验收。

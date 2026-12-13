@@ -1,0 +1,425 @@
+P3.0-B 证据文件 — begonia-p3a-boot.img
+生成时间：2026-12-13（只读复核；未刷写设备）
+工程：/home/Fog/projects/begonia-gki-5.15（HEAD 2a77112）
+Windows 交付：D:\Project\REDMI\artifacts\bootimg_p3a\
+分析副本：/mnt/d/Project/REDMI/__wsl/p5/p3a_win/
+
+0. 输入
+   p3a : begonia-p3a-boot.img  40,052,736 B  mtime 2026-12-13 03:58:41
+   stock: __boot_stock.img     67,108,864 B  (64 MiB 整分区 dump)
+   header.json 7,755 B sha256 13148cf4c3fdc9a63ee20363dc491f65019dc3db69a3f8c79b5b661a45e4d2d5
+   initramfs.cpio.gz 798 B sha256 a7668e658cdca7b5e5e9fcf197c774239f3a3be7487e850016dc5cac819b215b
+
+1. E1 — 全镜像/分段解析
+   命令：
+     cd /mnt/d/Project/REDMI/__wsl/p5
+     python3 b_final_check.py | tee b_final_out.txt
+   关键输出（完整原文见本节末）：
+     P3A file_size 40052736 sha256 aa1983294c3886468c2bdc75496f81cd5256223b22172c09cf7f7bea961270fb
+     magic b'ANDROID!' header_version 2 header_size_field 1660 page_size 2048
+     os_version 0x2000019b kernel_addr 0x40080000 ramdisk_addr 0x47c80000
+     tags_addr 0x4bc80000 second_size 0 recovery_dtbo_size 0
+     cmdline_len 138
+     cmdline bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system
+     cmdline_sha256 39286a4df2822ea0527e2e1cbf6d4bba13cd7402938ab09946c54ee2a93c8707
+     id_field 3eab186ee23f4f8637f6cad2bc5c0e23b00a19e1000000000000000000000000
+     id_aosp_recomputed 3eab186ee23f4f8637f6cad2bc5c0e23b00a19e1 match True
+     offsets {'ko': 2048, 'ro': 39884800, 'so': 39886848, 'rdoff': 39886848, 'do': 39886848, 'end': 40052736}
+     seg kernel off 2048 size 39881216 sha256 733c95ba828f15c5aef0bf7c6096932880da3c905ffb724a8ebb940208c817b3 prefix 4d5a40faffbf7d14
+     seg ramdisk off 39884800 size 798 sha256 a7668e658cdca7b5e5e9fcf197c774239f3a3be7487e850016dc5cac819b215b prefix 1f8b080000000000
+     seg second off 39886848 size 0 sha256 e3b0c442...b855 prefix
+     seg recovery_dtbo off 39886848 size 0 sha256 e3b0c442...b855 prefix
+     seg dtb off 39886848 size 165214 sha256 11196c444eb65770759f540f111d6af1cb6c69f9eea99257a7de266a3097da30 prefix d00dfeed0002855e
+     header1660_sha256 46d13fc1225a339ef17c1efd0ae1694d4f6b0cde6b093a2e449e516f1a597ca7
+     end_equals_file True tail_len 0
+     P3A kernel magic check: gzip_1f8b False lz4_02214c18 False arm64_magic_at_0x38 b'ARMd'
+     arm64_text_offset 0 image_size 40566784 flags 10
+     banner_offset 23484016 banner Linux version 5.15.216-android14-11-maybe-dirty ...
+     id_sha1_legacy ebba3bad3058d959eb4e1244753a4cba41ac36bc
+     STOCK file_size 67108864 sha256 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84
+     STOCK header_version 2 header_size_field 1660 page_size 2048
+     STOCK id_field 7829ce214a5d1cb3f82075361d7978bb5ee78d960000...
+     STOCK id_aosp_recomputed 7829ce214a5d1cb3f82075361d7978bb5ee78d96 match True
+     STOCK kernel size 19471583 sha256 ec3959396667f8617867f474704826f9aeb3020486e159701794916a18ddf69e prefix 1f8b080000000000
+     STOCK ramdisk size 1819262 sha256 4ccef73958fe3fd21b029efaa95a215e30be4b62ee7416d80dcecb02a47bf2be prefix 1f8b080000000000
+     STOCK dtb size 165214 sha256 11196c444eb65770759f540f111d6af1cb6c69f9eea99257a7de266a3097da30
+     STOCK end 21460992 tail_len 45647872
+     STOCK kernel gzip: gzip_size 19471583 gunzip_size 47487048 unused_len 165183 unused_prefix d00dfeed unused_sha256 9d7d5329a13dad974fa823173c705439e545fe9eb8fa8a146ab466ab7d4e34a1
+     STOCK AVB footer: magic b'AVBf' version (1, 0) orig_size 21460992 vbmeta_offset 21463040 vbmeta_size 704
+     STOCK vbmeta: magic b'AVB0' flags_at_120 0 alg_at_28 0 release b'avbtool 1.3.0'
+     DTB compare: p3a_dtb size 165214 sha256 11196c44...; stock_dtb size 165214 sha256 11196c44...; build_dtb size 14510 sha256 e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9
+     p3a_dtb_equals_stock True
+     experimental 17.5MB: file_size 17508352 kernel_size 15518434 ramdisk_size 1819262 dtb_size 165214 kernel_sha 773b5a9542b28aee...
+     kernel_matches_n1_Image_gz True
+     p3a AVBf count 0 last64 0000...0000
+
+   b_final_out.txt 完整输出：
+==== P3A /mnt/d/Project/REDMI/__wsl/p5/p3a_win/begonia-p3a-boot.img
+file_size 40052736 sha256 aa1983294c3886468c2bdc75496f81cd5256223b22172c09cf7f7bea961270fb
+magic b'ANDROID!' header_version 2 header_size_field 1660 page_size 2048
+os_version 0x2000019b kernel_addr 0x40080000 ramdisk_addr 0x47c80000 tags_addr 0x4bc80000 second_size 0 recovery_dtbo_size 0
+name b'' cmdline_len 138 cmdline bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system
+cmdline_sha256 39286a4df2822ea0527e2e1cbf6d4bba13cd7402938ab09946c54ee2a93c8707
+id_field 3eab186ee23f4f8637f6cad2bc5c0e23b00a19e1000000000000000000000000
+id_aosp_recomputed 3eab186ee23f4f8637f6cad2bc5c0e23b00a19e1 match True
+offsets {'ko': 2048, 'ro': 39884800, 'so': 39886848, 'rdoff': 39886848, 'do': 39886848, 'end': 40052736}
+seg kernel off 2048 size 39881216 sha256 733c95ba828f15c5aef0bf7c6096932880da3c905ffb724a8ebb940208c817b3 prefix 4d5a40faffbf7d14
+seg ramdisk off 39884800 size 798 sha256 a7668e658cdca7b5e5e9fcf197c774239f3a3be7487e850016dc5cac819b215b prefix 1f8b080000000000
+seg second off 39886848 size 0 sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 prefix
+seg recovery_dtbo off 39886848 size 0 sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 prefix
+seg dtb off 39886848 size 165214 sha256 11196c444eb65770759f540f111d6af1cb6c69f9eea99257a7de266a3097da30 prefix d00dfeed0002855e
+header1660_sha256 46d13fc1225a339ef17c1efd0ae1694d4f6b0cde6b093a2e449e516f1a597ca7
+end_equals_file True tail_len 0
+==== STOCK /mnt/d/Project/REDMI/__boot_stock.img
+file_size 67108864 sha256 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84
+magic b'ANDROID!' header_version 2 header_size_field 1660 page_size 2048
+os_version 0x2000019b kernel_addr 0x40080000 ramdisk_addr 0x47c80000 tags_addr 0x4bc80000 second_size 0 recovery_dtbo_size 0
+name b'' cmdline_len 138 cmdline bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system
+cmdline_sha256 39286a4df2822ea0527e2e1cbf6d4bba13cd7402938ab09946c54ee2a93c8707
+id_field 7829ce214a5d1cb3f82075361d7978bb5ee78d96000000000000000000000000
+id_aosp_recomputed 7829ce214a5d1cb3f82075361d7978bb5ee78d96 match True
+offsets {'ko': 2048, 'ro': 19474432, 'so': 21295104, 'rdoff': 21295104, 'do': 21295104, 'end': 21460992}
+seg kernel off 2048 size 19471583 sha256 ec3959396667f8617867f474704826f9aeb3020486e159701794916a18ddf69e prefix 1f8b080000000000
+seg ramdisk off 19474432 size 1819262 sha256 4ccef73958fe3fd21b029efaa95a215e30be4b62ee7416d80dcecb02a47bf2be prefix 1f8b080000000000
+seg second off 21295104 size 0 sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 prefix
+seg recovery_dtbo off 21295104 size 0 sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 prefix
+seg dtb off 21295104 size 165214 sha256 11196c444eb65770759f540f111d6af1cb6c69f9eea99257a7de266a3097da30 prefix d00dfeed0002855e
+header1660_sha256 6ab8c9bd25b5424bb8204532adefe7095fa83e2fd61fe3e047a688e1f9fe5293
+end_equals_file False tail_len 45647872
+==== P3A kernel magic check
+gzip_1f8b False lz4_02214c18 False
+arm64_magic_at_0x38 b'ARMd'
+arm64_text_offset 0 image_size 40566784 flags 10
+banner_offset 23484016 banner Linux version 5.15.216-android14-11-maybe-dirty (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googl
+id_sha1_legacy ebba3bad3058d959eb4e1244753a4cba41ac36bc
+==== STOCK kernel gzip
+gzip_size 19471583 gunzip_size 47487048 unused_len 165183 unused_prefix d00dfeed unused_sha256 9d7d5329a13dad974fa823173c705439e545fe9eb8fa8a146ab466ab7d4e34a1
+==== STOCK AVB footer
+magic b'AVBf' version (1, 0) orig_size 21460992 vbmeta_offset 21463040 vbmeta_size 704
+vbmeta_magic b'AVB0' flags_at_120 0 alg_at_28 0 release b'avbtool 1.3.0'
+==== DTB compare
+p3a_dtb size 165214 sha256 11196c444eb65770759f540f111d6af1cb6c69f9eea99257a7de266a3097da30 magic d00dfeed
+stock_dtb size 165214 sha256 11196c444eb65770759f540f111d6af1cb6c69f9eea99257a7de266a3097da30 magic d00dfeed
+build_dtb size 14510 sha256 e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9 magic d00dfeed
+p3a_dtb_equals_stock True
+==== experimental 17.5MB image
+file_size 17508352 sha256 9a13a01044a1190ff5a031377a1464b4e67dca3d44177c2075e6288d26cecec0 kernel_size 15518434 ramdisk_size 1819262 dtb_size 165214 kernel_sha 773b5a9542b28aee...
+kernel_matches_n1_Image_gz True
+==== p3a AVBf count 0 last64 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+
+2. E2 — DTB、reserved-memory、memory
+   命令：
+     dtc -I dtb -O dts -o stock.dts stock_dtb.bin
+     dtc -I dtb -O dts -o build.dts build.dtb
+     sed -n '/^\treserved-memory {/,/^\t};/p' stock.dts | grep -v phandle > stock_rm2.txt
+     sed -n '/^\treserved-memory {/,/^\t};/p' build.dts  | grep -v phandle > build_rm2.txt
+     diff -u stock_rm2.txt build_rm2.txt
+     fdtget -t x stock_dtb.bin /memory reg
+     fdtget -t x build.dtb /memory reg
+     fdtget -l build.dtb /reserved-memory
+   输出：
+     diff 无输出（exit 0），stock_rm2.txt/build_rm2.txt 均 76 行；
+     /memory reg：stock 与 build 均为 `0 40000000 0 3e605000`；
+     reserved-memory 9 个节点：reserve-memory-ssmr, zmc-default, reserve-memory-sspm_share,
+       reserve-memory-scp_share, ion-carveout-heap, consys-reserve-memory, wifi-reserve-memory,
+       reserve-memory-adsp_share, soter-shared-mem。
+     grep -n 'reg =' stock_rm2.txt -> 无输出（9 个节点均无固定 reg，只有 size/alignment/alloc-ranges）。
+   DTS 头部：
+     stock: model = "MT6785"; compatible = "mediatek,MT6785";
+     build: model = "Xiaomi begonia (Redmi Note 8 Pro)"; compatible = "xiaomi,begonia\0mediatek,mt6785";
+   chosen bootargs（stock 与 build 相同，193 B）：
+     console=tty0 console=ttyS0,921600n1 root=/dev/ram vmalloc=400M swiotlb=noforce
+     cgroup.memory=nosocket,nokmem firmware_class.path=/vendor/firmware page_owner=on
+     quiet nodebugmon loop.max_part=7
+
+3. E3 — LK 能力
+   命令：
+     strings -a /mnt/d/Project/REDMI/__wsl/bootchain/lk.bin | grep -i -E 'gzip|inflate|decompress|zImage|Image.gz|kernel image'
+     for s in lz4 LZ4 lzo bzip2 zstd; do grep -a -c "$s" lk.bin; done
+   输出（关键）：
+     > page count of kernel image = %d
+     no mkimg header in kernel image
+     zimage_size=0x%08x, zimage_size=0x%08x
+     decompress kernel image...
+     decompress kernel image fail!!!
+     inflateInit2() error, returned %d
+     inflate() error! return %d
+     gzip header is not correct. Error!
+     decompress_kernel
+     lz4=0 LZ4=0 lzo=0 bzip2=0 zstd=0
+   lk.bin 与 lk2.bin 均 2,097,152 B，sha256 5f3581df300c316a2a368187bc3793288dd85561a5548f60f4b69ef04f394b5d。
+
+4. E4 — kernel 对应构建
+   命令：
+     sed -n '1,12p' logs/device_build_20261213_031042.log
+     sha256sum artifacts/dist_begonia_n1_stab/Image artifacts/dist_begonia_n1_stab/Image.gz \
+               artifacts/dist_begonia_n3_indep/Image artifacts/dist_begonia_n3_indep/Image.gz
+   输出：
+     TARGET=//common:kernel_aarch64_begonia_dist
+     DIST=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_begonia_n1_stab
+     common HEAD    : 49b2f247c4262620e65480eb2ee826ad552da50b
+     common branch  : port/begonia-5.15-bringup
+     Makefile ver   : VERSION=5 PATCHLEVEL=15 SUBLEVEL=216
+     common dirty   : 0 files
+     ...
+     BUILD_OK
+     n1 Image       733c95ba828f15c5aef0bf7c6096932880da3c905ffb724a8ebb940208c817b3  39,881,216 B
+     n1 Image.gz    773b5a9542b28aee6b1f3c24f2f3dfec7318c5d585923bb14cee239bc8fc6bab  15,518,434 B
+     n3 Image       3f3ce0257bb6638b0ad50ad68cc38fa0c460911cd2bc8ba9ba09871950e53353
+     n3 Image.gz    3686f3d7ce2b77dc3a175d08ed60c714855f7013a14a419d9e1d6d751f33574c
+   p3a kernel 段 sha256 = 733c95ba...，与 n1 Image 完全一致；与 n3 两者均不一致。
+   header.json: build.kernel_path = /home/Fog/projects/begonia-gki-5.15/artifacts/dist_begonia_n1_stab/Image
+                verification.aosp_mkbootimg_rebuild_byte_identical = True
+                verification.aosp_mkbootimg_rebuild_sha256 = aa198329...
+
+5. E5 — boot 分区容量
+   命令：
+     grep -n 'sdc34' /mnt/d/Project/REDMI/__wsl/bootchain/partitions.txt
+     sed -n '193,199p' docs/P0_BOOT_PACKAGING_PLAN.md
+     python3 - <<'PY' ... parse 17.5MB image ... PY
+   输出：
+     partitions.txt: 259 18 65536 sdc34  (65,536 KB)
+     docs: boot 分区 67,108,864 B（64 MiB，sdc34）；现役 original_image_size 21,460,992；余量 45,647,872。
+     17.508MB image: kernel_size 15,518,434, ramdisk_size 1,819,262, dtb_size 165,214,
+       kernel_sha 773b5a... == n1 Image.gz。
+     p3a: 40,052,736 B；67,108,864 - 40,052,736 = 27,056,128 B 余量。
+
+6. E6 — AVB
+   命令/输出：
+     grep -a -c AVBf p3a_win/begonia-p3a-boot.img -> 0
+     grep -a -c AVBf /mnt/d/Project/REDMI/__boot_stock.img -> 1
+     stock 最后 64 B: AVBf 1.0 orig_size 21,460,992 vbmeta_offset 21,463,040 vbmeta_size 704
+     stock 21,463,040 vbmeta: AVB0 alg=0(NONE) flags=0 release avbtool 1.3.0
+     /mnt/d/Project/REDMI/__wsl/bootchain/vbmeta_partition_info.txt:
+       Algorithm: SHA256_RSA4096; Flags: 3; Rollback Index: 0; Public key sha1 2597c218...
+       Hash descriptor: boot image_size 21,297,152, digest d1922a04...
+     docs/BOOT_CHAIN_ANALYSIS.md 5.4：stock boot hash 与 descriptor MISMATCH，但设备正常启动；
+       原因 vbmeta flags=3 + bootloader unlocked。
+
+7. E7 — “md5”数字检索
+   命令：
+     grep -rn -i -E '21,981,710|21,526,584|21981710|21526584|md5' docs/P2_CLOSURE_REPORT.md
+     find /home/Fog/projects/begonia-gki-5.15 /mnt/d/Project/REDMI -xdev -type f \
+       -size 21981710c -o -type f -size 21526584c
+   输出：
+     两条命令均无输出（0 命中）。
+   说明：MD5 是 128-bit / 32 hex；这两个是十进制整数。与 stock 的 21,460,992 / 21,463,040
+   相差 +520,718 / +65,592 和 +518,670 / +63,544，均不相等。来源不可复原，不编造。
+
+8. E8 — cmdline 继承
+   命令：
+     nl -ba __wsl/p4/repack_boot.py | sed -n '59,96p'
+   输出（关键行）：
+     61:     cmdline_raw = stock[64:576]
+     71:     dtb_size = sh["dtb_size"]
+     72:     dtb = stock[sh["offsets"]["dtb"]:sh["offsets"]["dtb"] + dtb_size]
+     79:     if kernel[:4] != b"ARM\x64" and kernel[0x38:0x3c] != b"ARMd":
+     80:         raise SystemExit("kernel does not look like an arm64 Image")
+     84:     sha.update(kernel); sha.update(le32(len(kernel)))
+     85:     sha.update(ramdisk); sha.update(le32(len(ramdisk)))
+     86:     sha.update(second); sha.update(le32(len(second)))
+     87:     sha.update(recovery_dtbo); sha.update(le32(len(recovery_dtbo)))
+     88:     sha.update(dtb); sha.update(le32(len(dtb)))
+     96:     header += name_raw + cmdline_raw + img_id + b"\x00" * 12 + extra_raw + tail_raw
+   结论：p3a 的 cmdline 与 DTB 都从 stock 继承；脚本只替换 kernel/ramdisk，且要求 kernel 是 arm64 Image。
+
+9. E9 — 5.15 reserved-memory 代码路径
+   命令：
+     grep -n -A28 'early_init_dt_reserve_memory_arch' sources/gki/common/drivers/of/fdt.c
+     sed -n '82,150p' sources/gki/common/drivers/of/of_reserved_mem.c
+     sed -n '255,290p' sources/gki/common/drivers/of/of_reserved_mem.c
+   输出（关键）：
+     fdt.c:479 early_init_dt_reserve_memory_arch()
+     fdt.c:527 __reserved_mem_reserve_reg() 先取 "reg"；无 reg 返回 -ENOENT
+     of_reserved_mem.c:85 __reserved_mem_alloc_size() 读 "size"/"alignment"/"alloc-ranges"
+     of_reserved_mem.c:276 若 rmem->size == 0 调 __reserved_mem_alloc_size()
+   结论：9 个 reserved-memory 节点无 reg，静态 reserve 路径跳过；按 alloc-ranges 动态分配，与
+   early_init_dt_reserve 类静态预留不冲突。
+
+10. 参考文档
+   docs/BOOT_CHAIN_ANALYSIS.md:5   stock 为 boot header v2、Image.gz-dtb、4.14.356
+   docs/BOOT_CHAIN_ANALYSIS.md:62  header cmdline 138 B（含重复 super_partition）
+   docs/BOOT_CHAIN_ANALYSIS.md:145 LK 只支持 gzip/zlib（decompress_kernel/inflateInit2）
+   docs/BOOT_CHAIN_ANALYSIS.md:501 boot 64 MiB、现仅用 21.5 MB
+   docs/BOOT_CHAIN_ANALYSIS.md:508 本机 bootloader = v2 + gzip + dtbo-overlay + AVB(可关闭)
+   docs/P0_BOOT_PACKAGING_PLAN.md:193-199 boot 67,108,864 B（sdc34）
+   docs/P2_CLOSURE_REPORT.md    grep 无 “md5 21,981,710/21,526,584”
+
+11. SHA-256 清单（复核用）
+   aa1983294c3886468c2bdc75496f81cd5256223b22172c09cf7f7bea961270fb  begonia-p3a-boot.img
+   4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84  __boot_stock.img
+   46d13fc1225a339ef17c1efd0ae1694d4f6b0cde6b093a2e449e516f1a597ca7  p3a header[0:1660]
+   733c95ba828f15c5aef0bf7c6096932880da3c905ffb724a8ebb940208c817b3  p3a kernel 39,881,216 B
+   a7668e658cdca7b5e5e9fcf197c774239f3a3be7487e850016dc5cac819b215b  p3a ramdisk 798 B
+   11196c444eb65770759f540f111d6af1cb6c69f9eea99257a7de266a3097da30  p3a dtb 165,214 B
+   39286a4df2822ea0527e2e1cbf6d4bba13cd7402938ab09946c54ee2a93c8707  p3a/stock cmdline 138 B
+   ec3959396667f8617867f474704826f9aeb3020486e159701794916a18ddf69e  stock kernel 19,471,583 B
+   4ccef73958fe3fd21b029efaa95a215e30be4b62ee7416d80dcecb02a47bf2be  stock ramdisk 1,819,262 B
+   11196c444eb65770759f540f111d6af1cb6c69f9eea99257a7de266a3097da30  stock dtb 165,214 B
+   e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9  build dtb 14,510 B
+   773b5a9542b28aee6b1f3c24f2f3dfec7318c5d585923bb14cee239bc8fc6bab  n1 Image.gz 15,518,434 B
+   3f3ce0257bb6638b0ad50ad68cc38fa0c460911cd2bc8ba9ba09871950e53353  n3 Image
+   3686f3d7ce2b77dc3a175d08ed60c714855f7013a14a419d9e1d6d751f33574c  n3 Image.gz
+   5f3581df300c316a2a368187bc3793288dd85561a5548f60f4b69ef04f394b5d  lk.bin / lk2.bin
+   13148cf4c3fdc9a63ee20363dc491f65019dc3db69a3f8c79b5b661a45e4d2d5  header.json
+   d19b3165568493b3dad89de97cab840cf8172ed771d797e333cb179f93b5d0ed  SHA256SUMS.txt
+
+================================================================================
+E10 — v2 修正镜像：构建、stock 布局实测、AOSP mkbootimg 复建、双份落盘
+================================================================================
+
+[命令] 生成 stock kernel 载荷布局（只读 stock）：
+  python3 /mnt/d/Project/REDMI/__wsl/p5/b_gzcheck.py
+  python3 /mnt/d/Project/REDMI/__wsl/p5/b_build_v2.py
+
+[输出 b_build_v2.py]
+IMAGE /home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3a_v2/begonia-p3a-boot-v2.img
+SIZE 15554560
+SHA256 55937354605f8818111e194d4ec641b35a0d1b6f23dee8ffa99b239e879e44c7
+ID 32965f8bf27d6802544365ab68207b5057d55d05000000000000000000000000
+MKB_EQUAL True
+GZIP_OK True 39881216 00000000
+TRAILING d00dfeed 14510 e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9
+WIN /mnt/d/Project/REDMI/artifacts/bootimg_p3a_v2
+
+[输出 artifacts/bootimg_p3a_v2/VERIFY.txt]
+P3.0-B corrected boot image verification
+date=2026-12-13
+
+== stock kernel layout (read-only, actual measurement) ==
+stock kernel segment: offset=2048 size=19471583 sha256=ec3959396667f8617867f474704826f9aeb3020486e159701794916a18ddf69e
+gzip(Image) stream length=19306400; decompressed Image=47487048 sha256=10e433a7488d618771e2b742713614b9b5359bcfc1a4c4aca2d41d173dc03162
+trailing raw bytes after gzip=165183; first4=d00dfeed; sha256=9d7d5329a13dad974fa823173c705439e545fe9eb8fa8a146ab466ab7d4e34a1
+gzip -dc output tail4=80ffffff (Image bytes, NOT d00dfeed) -> DTB is appended OUTSIDE gzip
+
+== corrected image ==
+name=begonia-p3a-boot-v2.img
+size=15554560 (14.83 MiB)
+sha256=55937354605f8818111e194d4ec641b35a0d1b6f23dee8ffa99b239e879e44c7
+header_version=2 page_size=2048 header_size=1660
+id=32965f8bf27d6802544365ab68207b5057d55d05000000000000000000000000
+cmdline=bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system
+kernel_size=15532944 offset=2048 sha256=7c02b84815b9ea316387e2935351492d119851ef8a631da224634ba2e01cb8b6
+ramdisk_size=798 offset=15536128 sha256=a7668e658cdca7b5e5e9fcf197c774239f3a3be7487e850016dc5cac819b215b
+dtb_size=14510 offset=15538176 sha256=e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9
+end=15554560 tail=0
+
+== verification ==
+id_recomputed_match=True
+aosp_mkbootimg_rebuild_byte_identical=True
+aosp_mkbootimg_sha256=55937354605f8818111e194d4ec641b35a0d1b6f23dee8ffa99b239e879e44c7
+gzip_dc_matches_image=True size=39881216 tail4=00000000 rc=2
+trailing_dtb_magic=d00dfeed size=14510 sha256=e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9
+end_equals_file=True
+size_lt_67108864=True
+avb_footer_count=0
+
+== boundary ==
+offline structural consistency only; NOT a bootability proof; no flash/AVB change.
+
+[输出 artifacts/bootimg_p3a_v2/header.json 关键字段]
+{
+  "image": "begonia-p3a-boot-v2.img",
+  "size": 15554560,
+  "sha256": "55937354605f8818111e194d4ec641b35a0d1b6f23dee8ffa99b239e879e44c7",
+  "header": {
+    "magic": "ANDROID!",
+    "kernel_size": 15532944,
+    "kernel_addr": 1074266112,
+    "ramdisk_size": 798,
+    "ramdisk_addr": 1204289536,
+    "tags_addr": 1271398400,
+    "page_size": 2048,
+    "header_version": 2,
+    "os_version": 536871323,
+    "name": "",
+    "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system",
+    "id": "32965f8bf27d6802544365ab68207b5057d55d05000000000000000000000000",
+    "recovery_dtbo_size": 0,
+    "recovery_dtbo_offset": 0,
+    "header_size": 1660,
+    "dtb_size": 14510,
+    "dtb_addr": 1271398400
+  },
+  "segments": {
+    "kernel": {"offset": 2048, "size": 15532944, "sha256": "7c02b84815b9ea316387e2935351492d119851ef8a631da224634ba2e01cb8b6"},
+    "ramdisk": {"offset": 15536128, "size": 798, "sha256": "a7668e658cdca7b5e5e9fcf197c774239f3a3be7487e850016dc5cac819b215b"},
+    "second": {"offset": 15538176, "size": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+    "recovery_dtbo": {"offset": 15538176, "size": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+    "dtb": {"offset": 15538176, "size": 14510, "sha256": "e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9"}
+  },
+  "layout": {"end": 15554560, "tail": 0, "kernel_pad": 1136, "ramdisk_pad": 1250, "dtb_pad": 1874, "dtb_offset_alignment": 0, "dtb_addr_alignment": 0},
+  "verification": {
+    "id_recomputed_match": true,
+    "aosp_mkbootimg_rebuild_byte_identical": true,
+    "aosp_mkbootimg_sha256": "55937354605f8818111e194d4ec641b35a0d1b6f23dee8ffa99b239e879e44c7",
+    "gzip_dc_matches_image": true,
+    "gzip_dc_returncode": 2,
+    "gzip_dc_size": 39881216,
+    "gzip_dc_tail4_hex": "00000000",
+    "trailing_dtb_magic": "d00dfeed",
+    "trailing_dtb_size": 14510,
+    "trailing_dtb_sha256": "e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9",
+    "end_equals_file": true,
+    "size_lt_67108864": true,
+    "avb_footer_count": 0
+  }
+}
+
+[命令] AOSP mkbootimg 复建对比：
+  python3 sources/gki/tools/mkbootimg/mkbootimg.py --kernel artifacts/bootimg_p3a_v2/kernel_payload.bin \
+    --ramdisk /mnt/d/Project/REDMI/artifacts/bootimg_p3a/initramfs.cpio.gz \
+    --dtb artifacts/bootimg_p3a_v2/dtb_segment.bin \
+    --cmdline 'bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system' \
+    --base 0x40000000 --kernel_offset 0x80000 --ramdisk_offset 0x7c80000 \
+    --tags_offset 0xbc80000 --dtb_offset 0xbc80000 --pagesize 2048 --header_version 2 \
+    --os_version 16.0.0 --os_patch_level 2025-11 -o artifacts/bootimg_p3a_v2/mkbootimg_rebuild.img
+  cmp artifacts/bootimg_p3a_v2/begonia-p3a-boot-v2.img artifacts/bootimg_p3a_v2/mkbootimg_rebuild.img && echo BYTE_IDENTICAL
+[输出]
+BYTE_IDENTICAL
+
+[命令] 双份落盘校验：
+  sha256sum /home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3a_v2/begonia-p3a-boot-v2.img
+  sha256sum /mnt/d/Project/REDMI/artifacts/bootimg_p3a_v2/begonia-p3a-boot-v2.img
+  sha256sum /mnt/d/Project/REDMI/artifacts/bootimg_p3a/begonia-p3a-boot.img
+[输出]
+55937354605f8818111e194d4ec641b35a0d1b6f23dee8ffa99b239e879e44c7  /home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3a_v2/begonia-p3a-boot-v2.img
+55937354605f8818111e194d4ec641b35a0d1b6f23dee8ffa99b239e879e44c7  /mnt/d/Project/REDMI/artifacts/bootimg_p3a_v2/begonia-p3a-boot-v2.img
+aa1983294c3886468c2bdc75496f81cd5256223b22172c09cf7f7bea961270fb  /mnt/d/Project/REDMI/artifacts/bootimg_p3a/begonia-p3a-boot.img
+
+[命令] 旧目录未被覆盖：
+  ls -l /mnt/d/Project/REDMI/artifacts/bootimg_p3a
+[输出]
+-rwxrwxrwx 1 Fog Fog      249 Dec 13 04:00 SHA256SUMS.txt
+-rwxrwxrwx 1 Fog Fog 40052736 Dec 13 03:58 begonia-p3a-boot.img
+-rwxrwxrwx 1 Fog Fog     7755 Dec 13 03:59 header.json
+-rwxrwxrwx 1 Fog Fog      798 Dec 13 03:54 initramfs.cpio.gz
+
+[命令] v2 目录：
+  ls -l /mnt/d/Project/REDMI/artifacts/bootimg_p3a_v2
+[输出]
+-rwxrwxrwx 1 Fog Fog      500 Dec 13 10:32 SHA256SUMS
+-rwxrwxrwx 1 Fog Fog     1845 Dec 13 10:32 VERIFY.txt
+-rwxrwxrwx 1 Fog Fog 15554560 Dec 13 10:32 begonia-p3a-boot-v2.img
+-rwxrwxrwx 1 Fog Fog    14510 Dec 13 10:32 dtb_segment.bin
+-rwxrwxrwx 1 Fog Fog     3893 Dec 13 10:32 header.json
+-rwxrwxrwx 1 Fog Fog 15532944 Dec 13 10:32 kernel_payload.bin
+-rwxrwxrwx 1 Fog Fog 15554560 Dec 13 10:32 mkbootimg_rebuild.img
+
+[命令] gzip CLI 与 zlib 交叉校验：
+  gzip -dc artifacts/bootimg_p3a_v2/kernel_payload.bin > /tmp/v2_image.bin; echo rc=$?; wc -c /tmp/v2_image.bin; sha256sum /tmp/v2_image.bin; tail -c 4 /tmp/v2_image.bin | xxd -p
+[输出]
+rc=0
+39881216 /tmp/v2_image.bin
+733c95ba828f15c5aef0bf7c6096932880da3c905ffb724a8ebb940208c817b3  /tmp/v2_image.bin
+00000000
+stderr: gzip: artifacts/bootimg_p3a_v2/kernel_payload.bin: decompression OK, trailing garbage ignored
+
+[说明]
+- gzip 流后还有 14,510 B 的 raw DTB（非 gzip 成员），gzip 报 "trailing garbage ignored"；shell 重定向 rc=0，Python 捕获管道时 rc=2，但 stdout 都完整为 39,881,216 B，sha 733c95ba…。
+- v2 解压出的 n1 Image 末尾 4 B 是 00000000；stock 的 47,487,048 B 4.14 Image 末尾 4 B 是 80ffffff——两者不同是正常的，判定追尾 DTB 要看 gzip 的 unused_data，而不是解压 Image 的尾部。
+- 用 zlib.decompressobj(16+MAX_WBITS) 得到 decompressed Image 39,881,216 B、unused_data 14,510 B、unused_data[:4]=d00dfeed、sha256=e0e50297…；这是判定 stock 同构的关键。
+- v2 没有 AVB footer；不做任何 AVB/vbmeta 修改；未刷写设备。
+
+[边界]
+以上只证明 v2 的离线结构、格式、id、AOSP 工具链一致性和分区容量；不证明真机可启动。ramdisk 仍是 798 B 探针，DTB 仍是最小 bring-up 树，AVB 仍依赖设备 flags=3/unlocked。

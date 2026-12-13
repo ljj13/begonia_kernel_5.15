@@ -1,0 +1,553 @@
+# P3.0-D evidence — generated 2026-12-13T02:25:35Z
+# repo HEAD: 2a77112  2a77112 P2.27-P2.32 closure: host stability (16GB), five clean builds, reproducibility root cause, UFS path, P3-A gate CONDITIONAL_READY
+
+## 0 tool versions
+-- analysis tools (system):
+Ubuntu LLVM version 18.1.3
+  Optimized build.
+llvm-nm, compatible with GNU nm
+Ubuntu LLVM version 18.1.3
+-- experiment compiler (prebuilt):
+Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362)
+Target: x86_64-unknown-linux-gnu
+-- system clang (not used for experiments):
+Ubuntu clang version 18.1.3 (1ubuntu1)
+Target: x86_64-pc-linux-gnu
+
+## 1 P2_CLOSURE_REPORT.md lines (quoted, not modified)
+18:| 5 | device target 是否逐位可复现 | **否**：两次独立 `--output_root` 干净构建，77 个产物中 **12 个相同、65 个不同**；根因已定位到 ThinLTO 对局部符号的 `.llvm.<随机数>` 重命名（见 §6） |
+151:- 地址相同、符号名相同，只有 LLVM 给 ThinLTO 内部化局部符号加的 **`.llvm.<随机数>` 后缀**不同。
+157:- 这与上一轮 P1 的 `IDENTICAL_ALL_ARTIFACTS` **不矛盾也不可外推**：那是 full-LTO/GKI 目标、共享同一 `output_base` 的结论；**device target 在 thin-LTO + 独立 output_root 下不成立**。
+158:- 修复方向（下一轮验证）：给 ThinLTO 固定随机种子/固定沙箱与临时目录路径（`-frandom-seed` 或固定 `--sandbox_base`），或对验收构建改用 full-LTO。**本轮未完成修复验证**，如实标注。
+
+## 2 P1_REPRODUCIBILITY_FINAL.md key lines
+5:> 结论一句话：**在不修改任何官方上游文件、不关闭任何加固项的前提下，通过"固定测试用模块签名证书"使两次独立（`bazel clean` 后）构建的全部产物逐位一致（`IDENTICAL_ALL_ARTIFACTS`）。** 这证明此前的哈希不一致**唯一**根因是构建期自动生成的签名证书，而不是时间戳、工具链或并行度。
+84:`scripts/build_repro.sh <tag> [--clean]`：记录 common HEAD / 脏文件数 / pem 哈希 / 证书指纹 → 可选 `tools/bazel clean` → `tools/bazel build --lto=$LTO --jobs --make_jobs --config=local --cache_dir=$GKI/out/cache //repro:kernel_aarch64_repro` → 对 9 个产物打尺寸+SHA-256 → 打印 `.config` 的 `CONFIG_MODULE_SIG_KEY`/`MODULE_SIG`/`LTO_CLANG` 与 `.ko` 计数 → 输出 `logs/repro_<tag>_<ts>.{log,txt}`，末行 `REPRO_DONE rc=…`。
+94:IDENTICAL_ALL_ARTIFACTS
+130:ALL_KO_IDENTICAL count=174
+150:| **L3 逐位可复现** | 独立（clean）构建产物逐位一致 | **PASS（repro 目标）** | 三次独立 clean 构建：9 个产物 + `.config` 全部一致，**174 个 `.ko` 也全部一致**（`ALL_KO_IDENTICAL count=174`） |
+152:**重要限定**：L3 是在 **`//repro:kernel_aarch64_repro`** 目标上达成的（固定测试证书 + thin-LTO）。官方 `//common:kernel_aarch64` 目标在默认配置下**仍不可逐位复现**（每次生成新证书），这是官方构建系统的既有行为，不是本项目引入的缺陷。要让官方目标也达 L3，需要 patch `common_kernels.bzl`（3 处）或自建等价目标——本报告选择后者（additive，不动上游）。
+171:- repro 实验用 thin-LTO 是为了在 24 GB 内存下快速迭代（full-LTO 单次 ~24 分钟、峰值 23.44 GiB，两次 clean 构建约 50 分钟）。**LTO 级别不影响可复现性结论**：证书是唯一变量，thin 与 full 的差异只是编译策略。
+195:| 配对比对日志 | `logs/repro_pair_20261113_013435.log`（含 `IDENTICAL_ALL_ARTIFACTS`） |
+--- P1 full-LTO artifact lines 168-172
+## 6. 与官方 full-LTO 的关系
+
+- 本轮 full-LTO 成功构建（`artifacts/dist_full`，1,426 s，峰值 23.44 GiB）用的是**官方默认目标**，因此**不可逐位复现**（每次新证书）。
+- repro 实验用 thin-LTO 是为了在 24 GB 内存下快速迭代（full-LTO 单次 ~24 分钟、峰值 23.44 GiB，两次 clean 构建约 50 分钟）。**LTO 级别不影响可复现性结论**：证书是唯一变量，thin 与 full 的差异只是编译策略。
+- 若需 full-LTO 的逐位复现，把 `scripts/build_repro.sh` 的 `LTO=full` 即可（内存需 ≥24 GB，实测峰值 23.44 GiB）。
+--- repro log t1 line 1
+=== repro build tag=t1 ts=20261113_013437 lto=thin jobs=8 clean=--clean ===
+--- dist_thin.config LTO
+731:CONFIG_LTO_CLANG_THIN=y
+
+## 3 build_repro.sh default LTO + output_root lines
+22:#   OUTPUT_ROOT=<path> default <project>/out/repro/<basename DIST_DIR>; every
+48:LTO=${LTO:-thin}
+51:OUTPUT_ROOT=${OUTPUT_ROOT:-}
+67:        --output-root=*) OUTPUT_ROOT=${1#*=}; shift ;;
+140:[ -n "$OUTPUT_ROOT" ] || OUTPUT_ROOT=$WS/out/repro/$DIST_NAME
+141:OUTPUT_ROOT=$(abs "$OUTPUT_ROOT")
+219:KLEAF=(tools/bazel --output_root="$OUTPUT_ROOT")
+224:# so with --output_root=<per-build dir> the Kbuild OUT_DIR cache is per build too.
+270:        /|"$WS"|"$GKI"|"$WS"/out/..) die "refusing to clean suspicious OUTPUT_ROOT=$OUTPUT_ROOT" ;;
+KLEAF=(tools/bazel --output_root="$OUTPUT_ROOT")
+# --output_root : distinct Bazel output_base => distinct action cache/execroot.
+# Also relocates Kleaf's $OUT_DIR cache: build/kernel/kleaf/bazel.py:168 sets
+#   absolute_out_dir = output_root ; absolute_cache_dir = <absolute_out_dir>/cache
+#   cache_dir.bazelrc = <absolute_out_dir>/bazel/cache_dir.bazelrc   (bazel.py:322)
+# so with --output_root=<per-build dir> the Kbuild OUT_DIR cache is per build too.
+
+## 4 minimal experiment (d1/a/b/c; same source + flags)
+d1           var=d   sha=dd432455a462 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/cwdA                                hash=9684533220276627922 suffix=9684533220276627922 ok=YES
+a1           var=a   sha=dd432455a462 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/cwdA                                hash=9684533220276627922 suffix=9684533220276627922 ok=YES
+a2           var=a   sha=dd432455a462 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/cwdA                                hash=9684533220276627922 suffix=9684533220276627922 ok=YES
+b_rel        var=b   sha=1ac963f036a2 srcfn=src/a.c                cdir=/tmp/p5x                                     hash=5883221476863937800 suffix=5883221476863937800 ok=YES
+b_abs        var=b   sha=a59b0a267d0f srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x                                     hash=8887603090680546865 suffix=8887603090680546865 ok=YES
+b_fix_abs    var=b   sha=5ad94a848b64 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x                                     hash=11017005879193431383 suffix=11017005879193431383 ok=YES
+b_main_abs   var=b   sha=78793dcd3822 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x                                     hash=16282059825672818533 suffix=16282059825672818533 ok=YES
+c_sandA      var=c   sha=70cd942fbf18 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/out/cache/71249c19/common           hash=16968132840330648371 suffix=16968132840330648371 ok=YES
+c_sandB      var=c   sha=2b7c3bcf401a srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/out/repro_b/cache/71249c19/common   hash=17168344601655722886 suffix=17168344601655722886 ok=YES
+c_fixA       var=c   sha=7815c228155a srcfn=/tmp/p5x/src/a.c       cdir=.                                            hash=5632485196570654044 suffix=5632485196570654044 ok=YES
+c_fixB       var=c   sha=7815c228155a srcfn=/tmp/p5x/src/a.c       cdir=.                                            hash=5632485196570654044 suffix=5632485196570654044 ok=YES
+c_mapA       var=c   sha=e0862aaa4731 srcfn=/tmp/p5x/src/a.c       cdir=common                                       hash=11744837619562385485 suffix=11744837619562385485 ok=YES
+c_mapB       var=c   sha=e0862aaa4731 srcfn=/tmp/p5x/src/a.c       cdir=common                                       hash=11744837619562385485 suffix=11744837619562385485 ok=YES
+===== exact-repeat sha =====
+dd432455a462bbbfc866300973de01c7999417b2e37f1f61e02d2457be30ee7a  /tmp/p5x/out/d1_keep1.o
+dd432455a462bbbfc866300973de01c7999417b2e37f1f61e02d2457be30ee7a  /tmp/p5x/out/d1_keep2.o
+===== table.txt =====
+d1           var=d   sha=dd432455a462 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/cwdA                                hash=9684533220276627922 suffix=9684533220276627922 ok=YES
+a1           var=a   sha=dd432455a462 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/cwdA                                hash=9684533220276627922 suffix=9684533220276627922 ok=YES
+a2           var=a   sha=dd432455a462 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/cwdA                                hash=9684533220276627922 suffix=9684533220276627922 ok=YES
+b_rel        var=b   sha=1ac963f036a2 srcfn=src/a.c                cdir=/tmp/p5x                                     hash=5883221476863937800 suffix=5883221476863937800 ok=YES
+b_abs        var=b   sha=a59b0a267d0f srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x                                     hash=8887603090680546865 suffix=8887603090680546865 ok=YES
+b_fix_abs    var=b   sha=5ad94a848b64 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x                                     hash=11017005879193431383 suffix=11017005879193431383 ok=YES
+b_main_abs   var=b   sha=78793dcd3822 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x                                     hash=16282059825672818533 suffix=16282059825672818533 ok=YES
+c_sandA      var=c   sha=70cd942fbf18 srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/out/cache/71249c19/common           hash=16968132840330648371 suffix=16968132840330648371 ok=YES
+c_sandB      var=c   sha=2b7c3bcf401a srcfn=/tmp/p5x/src/a.c       cdir=/tmp/p5x/out/repro_b/cache/71249c19/common   hash=17168344601655722886 suffix=17168344601655722886 ok=YES
+c_fixA       var=c   sha=7815c228155a srcfn=/tmp/p5x/src/a.c       cdir=.                                            hash=5632485196570654044 suffix=5632485196570654044 ok=YES
+c_fixB       var=c   sha=7815c228155a srcfn=/tmp/p5x/src/a.c       cdir=.                                            hash=5632485196570654044 suffix=5632485196570654044 ok=YES
+c_mapA       var=c   sha=e0862aaa4731 srcfn=/tmp/p5x/src/a.c       cdir=common                                       hash=11744837619562385485 suffix=11744837619562385485 ok=YES
+c_mapB       var=c   sha=e0862aaa4731 srcfn=/tmp/p5x/src/a.c       cdir=common                                       hash=11744837619562385485 suffix=11744837619562385485 ok=YES
+===== table.md =====
+| tag | var | input | extra | obj sha256[:12] | source_filename | DW_AT_comp_dir | suffix | hash==suffix |
+|---|---|---|---|---|---|---|---|---|
+| d1 | d | /tmp/p5x/src/a.c | (none) same cwd/output | dd432455a462 | /tmp/p5x/src/a.c | /tmp/p5x/cwdA | 9684533220276627922 | YES |
+| a1 | a | /tmp/p5x/src/a.c | -o .../sub1/ | dd432455a462 | /tmp/p5x/src/a.c | /tmp/p5x/cwdA | 9684533220276627922 | YES |
+| a2 | a | /tmp/p5x/src/a.c | -o .../sub2/ | dd432455a462 | /tmp/p5x/src/a.c | /tmp/p5x/cwdA | 9684533220276627922 | YES |
+| b_rel | b | src/a.c | cwd=/tmp/p5x | 1ac963f036a2 | src/a.c | /tmp/p5x | 5883221476863937800 | YES |
+| b_abs | b | /tmp/p5x/src/a.c | cwd=/tmp/p5x abs | a59b0a267d0f | /tmp/p5x/src/a.c | /tmp/p5x | 8887603090680546865 | YES |
+| b_fix_abs | b | /tmp/p5x/src/a.c | +ffile-prefix-map(src/=) | 5ad94a848b64 | /tmp/p5x/src/a.c | /tmp/p5x | 11017005879193431383 | YES |
+| b_main_abs | b | /tmp/p5x/src/a.c | +Xclang -main-file-name src/a.c | 78793dcd3822 | /tmp/p5x/src/a.c | /tmp/p5x | 16282059825672818533 | YES |
+| c_sandA | c | /tmp/p5x/src/a.c | cwd=out/repro_a/cache/... | 70cd942fbf18 | /tmp/p5x/src/a.c | /tmp/p5x/out/cache/71249c19/common | 16968132840330648371 | YES |
+| c_sandB | c | /tmp/p5x/src/a.c | cwd=out/repro_b/cache/... | 2b7c3bcf401a | /tmp/p5x/src/a.c | /tmp/p5x/out/repro_b/cache/71249c19/common | 17168344601655722886 | YES |
+| c_fixA | c | /tmp/p5x/src/a.c | cwd A +fdebug-compilation-dir=. | 7815c228155a | /tmp/p5x/src/a.c | . | 5632485196570654044 | YES |
+| c_fixB | c | /tmp/p5x/src/a.c | cwd B +fdebug-compilation-dir=. | 7815c228155a | /tmp/p5x/src/a.c | . | 5632485196570654044 | YES |
+| c_mapA | c | /tmp/p5x/src/a.c | cwd A +ffile-prefix-map(A root) | e0862aaa4731 | /tmp/p5x/src/a.c | common | 11744837619562385485 | YES |
+| c_mapB | c | /tmp/p5x/src/a.c | cwd B +ffile-prefix-map(B root) | e0862aaa4731 | /tmp/p5x/src/a.c | common | 11744837619562385485 | YES |
+
+## 5 real P2 objects: fatent.o A/B
+===== real fatent A/B =====
+-rw-r--r-- 1 Fog Fog 172876 Dec 13 04:19 /home/Fog/projects/begonia-gki-5.15/out/repro/dist_begonia_repro_b/cache/71249c19/common/fs/exfat/fatent.o
+-rw-r--r-- 1 Fog Fog 172860 Dec 13 04:00 /home/Fog/projects/begonia-gki-5.15/out/repro/repro_a/cache/71249c19/common/fs/exfat/fatent.o
+cc203f506a831cf1e1cfb20b9d996f2a613795e2abcc8a1e77e1705d78eb3793  /home/Fog/projects/begonia-gki-5.15/out/repro/repro_a/cache/71249c19/common/fs/exfat/fatent.o
+9104c93b0d58a6174eaa7553b26aa6e0b211b4144bb0f0dbc9bd894baeed2d14  /home/Fog/projects/begonia-gki-5.15/out/repro/dist_begonia_repro_b/cache/71249c19/common/fs/exfat/fatent.o
+--- object 1: /home/Fog/projects/begonia-gki-5.15/out/repro/repro_a/cache/71249c19/common/fs/exfat/fatent.o
+  <HASH op0=92863680 op1=863783375 op2=2903861828 op3=1233155831 op4=1093658741/>
+record string = '/home/Fog/projects/begonia-gki-5.15/sources/gki/common/fs/exfat/fatent.c'
+comp_dir strings:
+out/repro/repro_a/cache/71249c19/common
+--- object 2: /home/Fog/projects/begonia-gki-5.15/out/repro/dist_begonia_repro_b/cache/71249c19/common/fs/exfat/fatent.o
+  <HASH op0=1318116561 op1=27224343 op2=641930613 op3=1516065469 op4=1114506329/>
+record string = '/home/Fog/projects/begonia-gki-5.15/sources/gki/common/fs/exfat/fatent.c'
+comp_dir strings:
+out/repro/dist_begonia_repro_b/cache/71249c19/common
+===== cmd sample A (flags only) =====
+-ffile-prefix-map=/home/Fog/projects/begonia-gki-5.15/out/repro/repro_a/bazel/output_user_root/4dfb64ff2de60cd522c314cdf5ffda6c/execroot/__main__/=
+-ffile-prefix-map=/home/Fog/projects/begonia-gki-5.15/out/repro/repro_a/bazel/output_user_root/4dfb64ff2de60cd522c314cdf5ffda6c/execroot/__main__/common/=
+-ffile-prefix-map=/home/Fog/projects/begonia-gki-5.15/sources/gki/common/=
+-flto=thin
+-g
+-gdwarf-4
+-gki-5.15/sources/gki/common/=
+-gki-5.15/sources/gki/common/arch/arm64/include
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/alternative-macros.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/alternative.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/android_erratum_pgtable.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/arch_timer.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/archrandom.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/asm-bug.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/atomic.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/atomic_ll_sc.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/atomic_lse.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/barrier.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/bitops.h
+-gki-5.15/sources/gki/common/arch/arm64/include/asm/boot.h
+
+## 5b numeric proof: HASH first two u32 -> decimal suffix
+===== numeric proof: HASH first two u32 -> decimal suffix =====
+--- out/repro/repro_a/cache/71249c19/common/arch/arm64/kernel/traps.o
+  <HASH op0=280815096 op1=3494512996 op2=3305472875 op3=1569888463 op4=3767798500/>
+op0=280815096 op1=3494512996 -> decimal=1206091657037613412
+System.map artifacts/repro_a/System.map occurrences:
+.llvm.1206091657037613412
+--- out/repro/repro_a/cache/71249c19/common/kernel/smp.o
+  <HASH op0=3895877445 op1=2188274808 op2=4189214493 op3=1552090458 op4=2606405625/>
+op0=3895877445 op1=2188274808 -> decimal=16732666217687313528
+System.map artifacts/repro_a/System.map occurrences:
+.llvm.16732666217687313528
+===== P1 n1/n2/n3 suffix samples =====
+dist_begonia_n1_stab: f571df4e1add31345482b10d96e430ba714c8554f0447e571b837ea3d3d74f4b
+dist_begonia_n2_indep: f571df4e1add31345482b10d96e430ba714c8554f0447e571b837ea3d3d74f4b
+dist_begonia_n3_indep: f571df4e1add31345482b10d96e430ba714c8554f0447e571b837ea3d3d74f4b
+
+## 6 .llvm suffix sets: P1 n1/n2/n3 vs P2 repro_a/repro_b
+== dist_begonia_n1_stab
+count=486 sample=.llvm.10006099539979568858 .llvm.10013268078443624416 
+== dist_begonia_n2_indep
+count=486 sample=.llvm.10006099539979568858 .llvm.10013268078443624416 
+== dist_begonia_n3_indep
+count=486 sample=.llvm.10006099539979568858 .llvm.10013268078443624416 
+== repro_a
+count=486 sample=.llvm.10060421522555768091 .llvm.10073651918218012580 
+== dist_begonia_repro_b
+count=486 sample=.llvm.10003105139819849257 .llvm.10034298611478615134 
+== suffix set comparisons
+n1 vs dist_begonia_n1_stab: common=486
+n1 vs dist_begonia_n2_indep: common=486
+n1 vs dist_begonia_n3_indep: common=486
+repro_a vs dist_begonia_repro_b: common=0 total_a=486 total_b=486
+
+## 7 LLVM 17 source excerpts (upstream release/17.x)
+===== ModuleSummaryIndex.h =====
+1222:using ModuleHash = std::array<uint32_t, 5>;
+1692:  const ModuleHash &getModuleHash(const StringRef ModPath) const {
+1700:  static std::string getGlobalNameForLocal(StringRef Name, ModuleHash ModHash) {
+1703:    return getGlobalNameForLocal(Name, Suffix);
+1706:  static std::string getGlobalNameForLocal(StringRef Name, StringRef Suffix) {
+  std::map<uint64_t, WholeProgramDevirtResolution> WPDRes;
+};
+
+/// 160 bits SHA1
+using ModuleHash = std::array<uint32_t, 5>;
+
+/// Type used for iterating through the global value summary map.
+using const_gvsummary_iterator = GlobalValueSummaryMapTy::const_iterator;
+using gvsummary_iterator = GlobalValueSummaryMapTy::iterator;
+    return ModulePathStringTable.lookup(ModPath).first;
+  }
+
+  /// Get the module SHA1 hash recorded for the given module path.
+  const ModuleHash &getModuleHash(const StringRef ModPath) const {
+    auto It = ModulePathStringTable.find(ModPath);
+    assert(It != ModulePathStringTable.end() && "Module not registered");
+    return It->second.second;
+  }
+
+  /// Convenience method for creating a promoted global name
+  /// for the given value name of a local, and its original module's ID.
+  static std::string getGlobalNameForLocal(StringRef Name, ModuleHash ModHash) {
+    std::string Suffix = utostr((uint64_t(ModHash[0]) << 32) |
+                                ModHash[1]); // Take the first 64 bits
+    return getGlobalNameForLocal(Name, Suffix);
+  }
+
+  static std::string getGlobalNameForLocal(StringRef Name, StringRef Suffix) {
+    SmallString<256> NewName(Name);
+    NewName += ".llvm.";
+    NewName += Suffix;
+    return std::string(NewName.str());
+  }
+
+===== FunctionImportUtils.cpp =====
+21:static cl::opt<bool> UseSourceFilenameForPromotedLocals(
+105:FunctionImportGlobalProcessing::getPromotedName(const GlobalValue *SGV) {
+111:  if (UseSourceFilenameForPromotedLocals &&
+116:    return ModuleSummaryIndex::getGlobalNameForLocal(
+120:  return ModuleSummaryIndex::getGlobalNameForLocal(
+288:    GV.setName(getPromotedName(&GV));
+  return false;
+}
+#endif
+
+std::string
+FunctionImportGlobalProcessing::getPromotedName(const GlobalValue *SGV) {
+  assert(SGV->hasLocalLinkage());
+
+  // For locals that must be promoted to global scope, ensure that
+  // the promoted name uniquely identifies the copy in the original module,
+  // using the ID assigned during combined index creation.
+  if (UseSourceFilenameForPromotedLocals &&
+      !SGV->getParent()->getSourceFileName().empty()) {
+    SmallString<256> Suffix(SGV->getParent()->getSourceFileName());
+    std::replace_if(std::begin(Suffix), std::end(Suffix),
+                    [&](char ch) { return !isAlnum(ch); }, '_');
+    return ModuleSummaryIndex::getGlobalNameForLocal(
+        SGV->getName(), Suffix);
+  }
+
+  return ModuleSummaryIndex::getGlobalNameForLocal(
+      SGV->getName(),
+      ImportIndex.getModuleHash(SGV->getParent()->getModuleIdentifier()));
+}
+
+GlobalValue::LinkageTypes
+FunctionImportGlobalProcessing::getLinkage(const GlobalValue *SGV,
+    }
+  }
+
+  if (GV.hasLocalLinkage() && shouldPromoteLocalToGlobal(&GV, VI)) {
+    // Save the original name string before we rename GV below.
+    auto Name = GV.getName().str();
+    GV.setName(getPromotedName(&GV));
+    GV.setLinkage(getLinkage(&GV, /* DoPromote */ true));
+    assert(!GV.hasLocalLinkage());
+    GV.setVisibility(GlobalValue::HiddenVisibility);
+
+===== BitcodeWriter.cpp =====
+404:  void writeModuleHash(size_t BlockStartPos);
+1366:    // MODULE_CODE_SOURCE_FILENAME: [namechar x N]
+1368:    Abbv->Add(BitCodeAbbrevOp(bitc::MODULE_CODE_SOURCE_FILENAME));
+1377:    Stream.EmitRecord(bitc::MODULE_CODE_SOURCE_FILENAME, Vals, FilenameAbbrev);
+4609:void ModuleBitcodeWriter::writeModuleHash(size_t BlockStartPos) {
+4611:  // MODULE_CODE_HASH: [5*i32]
+4614:    Hasher.update(ArrayRef<uint8_t>((const uint8_t *)&(Buffer)[BlockStartPos],
+4615:                                    Buffer.size() - BlockStartPos));
+4622:    Stream.EmitRecord(bitc::MODULE_CODE_HASH, Vals);
+4634:  size_t BlockStartPos = Buffer.size();
+4685:  writeModuleHash(BlockStartPos);
+4964:    // MODULE_CODE_SOURCE_FILENAME: [namechar x N]
+4966:    Abbv->Add(BitCodeAbbrevOp(bitc::MODULE_CODE_SOURCE_FILENAME));
+4974:    Stream.EmitRecord(bitc::MODULE_CODE_SOURCE_FILENAME, Vals, FilenameAbbrev);
+5045:  Stream.EmitRecord(bitc::MODULE_CODE_HASH, ArrayRef<uint32_t>(*ModHash));
+  constexpr std::array<unsigned, 1> Vals = {{bitc::BITCODE_CURRENT_EPOCH}};
+  Stream.EmitRecord(bitc::IDENTIFICATION_CODE_EPOCH, Vals, EpochAbbrev);
+  Stream.ExitBlock();
+}
+
+void ModuleBitcodeWriter::writeModuleHash(size_t BlockStartPos) {
+  // Emit the module's hash.
+  // MODULE_CODE_HASH: [5*i32]
+  if (GenerateHash) {
+    uint32_t Vals[5];
+    Hasher.update(ArrayRef<uint8_t>((const uint8_t *)&(Buffer)[BlockStartPos],
+                                    Buffer.size() - BlockStartPos));
+    std::array<uint8_t, 20> Hash = Hasher.result();
+    for (int Pos = 0; Pos < 20; Pos += 4) {
+      Vals[Pos / 4] = support::endian::read32be(Hash.data() + Pos);
+    }
+
+    // Emit the finished record.
+    Stream.EmitRecord(bitc::MODULE_CODE_HASH, Vals);
+
+    if (ModHash)
+      // Save the written hash value.
+      llvm::copy(Vals, std::begin(*ModHash));
+  // Need to write after the above call to WriteFunction which populates
+  // the summary information in the index.
+  if (Index)
+    writePerModuleGlobalValueSummary();
+
+  writeGlobalValueSymbolTable(FunctionToBitcodeIndex);
+
+  writeModuleHash(BlockStartPos);
+
+  Stream.ExitBlock();
+}
+    BitCodeAbbrevOp AbbrevOpToUse = BitCodeAbbrevOp(BitCodeAbbrevOp::Fixed, 8);
+    if (Bits == SE_Char6)
+      AbbrevOpToUse = BitCodeAbbrevOp(BitCodeAbbrevOp::Char6);
+    else if (Bits == SE_Fixed7)
+      AbbrevOpToUse = BitCodeAbbrevOp(BitCodeAbbrevOp::Fixed, 7);
+
+    // MODULE_CODE_SOURCE_FILENAME: [namechar x N]
+    auto Abbv = std::make_shared<BitCodeAbbrev>();
+    Abbv->Add(BitCodeAbbrevOp(bitc::MODULE_CODE_SOURCE_FILENAME));
+    Abbv->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::Array));
+    Abbv->Add(AbbrevOpToUse);
+    unsigned FilenameAbbrev = Stream.EmitAbbrev(std::move(Abbv));
+
+    for (const auto P : M.getSourceFileName())
+      Vals.push_back((unsigned char)P);
+
+    // Emit the finished record.
+    Stream.EmitRecord(bitc::MODULE_CODE_SOURCE_FILENAME, Vals, FilenameAbbrev);
+    Vals.clear();
+  }
+
+===== BitcodeReader.cpp =====
+4479:    /// MODULE_CODE_SOURCE_FILENAME: [namechar x N]
+4480:    case bitc::MODULE_CODE_SOURCE_FILENAME:
+6927:        /// MODULE_CODE_SOURCE_FILENAME: [namechar x N]
+6928:        case bitc::MODULE_CODE_SOURCE_FILENAME: {
+6935:        /// MODULE_CODE_HASH: [5*i32]
+6936:        case bitc::MODULE_CODE_HASH: {
+          break;
+        }
+        /// MODULE_CODE_SOURCE_FILENAME: [namechar x N]
+        case bitc::MODULE_CODE_SOURCE_FILENAME: {
+          SmallString<128> ValueName;
+          if (convertToString(Record, 0, ValueName))
+            return error("Invalid record");
+          SourceFileName = ValueName.c_str();
+          break;
+        }
+        /// MODULE_CODE_HASH: [5*i32]
+        case bitc::MODULE_CODE_HASH: {
+          if (Record.size() != 5)
+            return error("Invalid hash length " + Twine(Record.size()).str());
+          auto &Hash = getThisModule()->second.second;
+          int Pos = 0;
+          for (auto &Val : Record) {
+            assert(!(Val >> 32) && "Unexpected high bits set");
+            Hash[Pos++] = Val;
+          }
+          break;
+        }
+        /// MODULE_CODE_VSTOFFSET: [offset]
+        case bitc::MODULE_CODE_VSTOFFSET:
+===== LTO.cpp =====
+156:  auto ModHash = Index.getModuleHash(ModuleID);
+1470:        all_of(CombinedIndex.getModuleHash(ModuleID),
+  AddString(Conf.AAPipeline);
+  AddString(Conf.OverrideTriple);
+  AddString(Conf.DefaultTriple);
+  AddString(Conf.DwoDir);
+
+  // Include the hash for the current module
+  auto ModHash = Index.getModuleHash(ModuleID);
+  Hasher.update(ArrayRef<uint8_t>((uint8_t *)&ModHash[0], sizeof(ModHash)));
+
+  std::vector<uint64_t> ExportsGUID;
+  ExportsGUID.reserve(ExportList.size());
+
+## 8 extra controls (-g0, -frandom-seed, hidden flag)
+nogA: e83990bd9c6eaec8 hash=2774254840,3657106717
+nogB: e83990bd9c6eaec8 hash=2774254840,3657106717
+rs1: dd432455a462bbbf hash=2254856103,705620434
+rs2: dd432455a462bbbf hash=2254856103,705620434
+nogA suffix=helper.llvm.11915333812226819357
+nogB suffix=helper.llvm.11915333812226819357
+rs1 suffix=helper.llvm.9684533220276627922
+rs2 suffix=helper.llvm.9684533220276627922
+===== hidden flag: use-source-filename-for-promoted-locals =====
+srcname suffix=helper.llvm._tmp_p5x_src_a_c
+
+## 9 Kleaf/Kbuild injection hooks
+101:        "KCFLAGS",
+
+=== [2026-12-13 10:46] A/B 整树复核与 n1/n2/n3 差异定位（d_48_evidence.sh）===
+=== 0. environment ===
+2026-12-13T10:46:37+08:00
+Linux Fog 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+16
+               total        used        free      shared  buff/cache   available
+Mem:           15993        2729        9456           4        4055       13264
+=== 1. KCFLAGS in generated kernel_env ===
+52:declare -x KCFLAGS=" -D__ANDROID_COMMON_KERNEL__"
+=== 2. A/B build log key lines ===
+2:clang_count=0
+4:=== BUILD_a start 2026-12-13T10:44:29+08:00 ===
+6:TARGET=//common:kernel_aarch64_begonia_dist
+9:JOBS=8  LOCAL=1  LTO=thin  AFFINITY=none  BAZEL_FLAGS=none
+25:Target //common:kernel_aarch64_begonia_dist up-to-date:
+27:INFO: Elapsed time: 1.086s, Critical Path: 0.16s
+28:INFO: 1 process: 1 internal.
+103:--- exit code: 0, elapsed: 2 s (0 min) ---
+104:--- peaks: RSS total 1924580 KB (~1879 MiB), procs 36, clang/lld 0 ---
+193:BUILD_OK
+194:=== BUILD_a rc=0 elapsed_s=10 end=2026-12-13T10:44:39+08:00 ===
+195:=== BUILD_b start 2026-12-13T10:44:39+08:00 ===
+197:TARGET=//common:kernel_aarch64_begonia_dist
+200:JOBS=8  LOCAL=1  LTO=thin  AFFINITY=none  BAZEL_FLAGS=none
+216:Target //common:kernel_aarch64_begonia_dist up-to-date:
+218:INFO: Elapsed time: 0.947s, Critical Path: 0.15s
+219:INFO: 1 process: 1 internal.
+294:--- exit code: 0, elapsed: 1 s (0 min) ---
+295:--- peaks: RSS total 1951092 KB (~1905 MiB), procs 34, clang/lld 0 ---
+384:BUILD_OK
+385:=== BUILD_b rc=0 elapsed_s=4 end=2026-12-13T10:44:43+08:00 ===
+387:clang_count=0
+--- A/B Image mtime ---
+2026-12-13 03:56:33.901227860 +0800 artifacts/dist_p3d_fix_a/Image
+2026-12-13 03:56:33.901227860 +0800 artifacts/dist_p3d_fix_b/Image
+2026-12-13 03:56:33.831729711 +0800 artifacts/dist_p3d_fix_a/vmlinux
+2026-12-13 03:56:33.831729711 +0800 artifacts/dist_p3d_fix_b/vmlinux
+=== 3. A/B top artifact sha256 ===
+3f3ce0257bb6638b0ad50ad68cc38fa0c460911cd2bc8ba9ba09871950e53353  artifacts/dist_p3d_fix_a/Image
+3f3ce0257bb6638b0ad50ad68cc38fa0c460911cd2bc8ba9ba09871950e53353  artifacts/dist_p3d_fix_b/Image
+3686f3d7ce2b77dc3a175d08ed60c714855f7013a14a419d9e1d6d751f33574c  artifacts/dist_p3d_fix_a/Image.gz
+3686f3d7ce2b77dc3a175d08ed60c714855f7013a14a419d9e1d6d751f33574c  artifacts/dist_p3d_fix_b/Image.gz
+9c97e7c5670d7556ea4dc4f25e336665a41491e10e319d95e29c65da41e5badc  artifacts/dist_p3d_fix_a/Image.lz4
+9c97e7c5670d7556ea4dc4f25e336665a41491e10e319d95e29c65da41e5badc  artifacts/dist_p3d_fix_b/Image.lz4
+46d0a7d8c1a898667c2d0c9230b4e1c184555f2199319625d720196158a97298  artifacts/dist_p3d_fix_a/System.map
+46d0a7d8c1a898667c2d0c9230b4e1c184555f2199319625d720196158a97298  artifacts/dist_p3d_fix_b/System.map
+48baaa6c526794c2c47f45470c1d164798f4757a3424db4c1d2be2111cf7b5c0  artifacts/dist_p3d_fix_a/vmlinux
+48baaa6c526794c2c47f45470c1d164798f4757a3424db4c1d2be2111cf7b5c0  artifacts/dist_p3d_fix_b/vmlinux
+599a534a50935ebb3194c0ca49aa5752a3878bb8dc73cb932c30fce015c1700f  artifacts/dist_p3d_fix_a/.config
+599a534a50935ebb3194c0ca49aa5752a3878bb8dc73cb932c30fce015c1700f  artifacts/dist_p3d_fix_b/.config
+=== 4. A/B KO and suffix sets ===
+ko_count_A=59 ko_count_B=59
+KO_ALL_IDENTICAL=YES
+suffix_A=486 suffix_B=486 common=486
+.llvm.10006099539979568858
+.llvm.10013268078443624416
+.llvm.10040894134023929191
+=== 5. A/B DW_AT_comp_dir ===
+              DW_AT_comp_dir	("/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/fc05eded/common")
+              DW_AT_comp_dir	("/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/fc05eded/common")
+=== 6. A/B build-id ===
+    Build ID: a7354a168b6715ddec171c6670582b2f17c3e48c
+    Build ID: a7354a168b6715ddec171c6670582b2f17c3e48c
+=== 7. n1/n2/n3 section headers ===
+  [ 1] .head.text        PROGBITS        ffffffc008000000 010000 010000 00  AX  0   0 65536
+  [ 2] .text             PROGBITS        ffffffc008010000 020000 10866d0 00 WAXR  0   0 65536
+  [16] .notes            NOTE            ffffffc009a44390 1a54390 000054 00   A  0   0  4
+  [21] .init.text        PROGBITS        ffffffc009f70000 1f80000 05ce40 00  AX  0   0  4
+  [22] .exit.text        PROGBITS        ffffffc009fcce40 1fdce40 006a3c 00  AX  0   0  4
+  [25] .init.data        PROGBITS        ffffffc00a3a0000 23b0000 01cf3d 00 WAMS  0   0 256
+ffffffc008000000 T _text
+ffffffc00905ff20 T __initstub__kmod_system_keyring__268_167_load_system_certificate_list7
+ffffffc009f92284 t __initstub__kmod_system_keyring__268_167_load_system_certificate_list7.cfi
+ffffffc009f922a0 t load_system_certificate_list
+ffffffc00a3aa300 d __cert_list_start
+ffffffc00a3aa300 d __module_cert_start
+ffffffc00a3aa300 D system_certificate_list
+ffffffc00a3aa84d d __cert_list_end
+=== 8. Image first diff ===
+n1-vs-n2
+27542481 331 221
+27542482 122   3
+27542483 241 351
+n1-vs-n3
+27542481 331 247
+27542482 122  65
+27542483 241 112
+=== 9. A/B section-level diff (reads d_46 logic) ===
+=== ELF header ===
+  Start of section headers:          533892312 (bytes into file)
+  Size of section headers:           64 (bytes)
+  Number of section headers:         51
+  Start of section headers:          533892312 (bytes into file)
+  Size of section headers:           64 (bytes)
+  Number of section headers:         51
+=== first vmlinux diff ===
+=== section table count ===
+There are 51 section headers, starting at offset 0x1fd28cd8:
+There are 51 section headers, starting at offset 0x1fd28cd8:
+=== 10. .notes bytes and build-id ===
+--- n1 notes ---
+00000000: 06 00 00 00 01 00 00 00 00 01 00 00 4c 69 6e 75  ............Linu
+00000010: 78 00 00 00 00 00 00 00 06 00 00 00 04 00 00 00  x...............
+00000020: 01 01 00 00 4c 69 6e 75 78 00 00 00 01 00 00 00  ....Linux.......
+00000030: 04 00 00 00 14 00 00 00 03 00 00 00 47 4e 55 00  ............GNU.
+00000040: d9 52 a1 3a 10 4b 2e 2c 10 42 be 85 a3 0c b8 4b  .R.:.K.,.B.....K
+00000050: 4c 46 50 f1                                      LFP.
+    Build ID: d952a13a104b2e2c1042be85a30cb84b4c4650f1
+--- n2 notes ---
+00000000: 06 00 00 00 01 00 00 00 00 01 00 00 4c 69 6e 75  ............Linu
+00000010: 78 00 00 00 00 00 00 00 06 00 00 00 04 00 00 00  x...............
+00000020: 01 01 00 00 4c 69 6e 75 78 00 00 00 01 00 00 00  ....Linux.......
+00000030: 04 00 00 00 14 00 00 00 03 00 00 00 47 4e 55 00  ............GNU.
+00000040: 91 03 e9 21 fc 6e b1 5c e8 34 39 69 56 b0 26 82  ...!.n.\.49iV.&.
+00000050: 93 ce f8 b5                                      ....
+    Build ID: 9103e921fc6eb15ce834396956b0268293cef8b5
+--- n3 notes ---
+00000000: 06 00 00 00 01 00 00 00 00 01 00 00 4c 69 6e 75  ............Linu
+00000010: 78 00 00 00 00 00 00 00 06 00 00 00 04 00 00 00  x...............
+00000020: 01 01 00 00 4c 69 6e 75 78 00 00 00 01 00 00 00  ....Linux.......
+00000030: 04 00 00 00 14 00 00 00 03 00 00 00 47 4e 55 00  ............GNU.
+00000040: a7 35 4a 16 8b 67 15 dd ec 17 1c 66 70 58 2b 2f  .5J..g.....fpX+/
+00000050: 17 c3 e4 8c                                      ....
+    Build ID: a7354a168b6715ddec171c6670582b2f17c3e48c
+=== 11. .init.data cert head ===
+n1 cert@0xa300 3082054930820331a003020102021456b7787434d2dfe9f187c03ee248a3
+6b4843045a300d06092a864886f70d010105
+n2 cert@0xa300 3082054930820331a00302010202144d4b6b708508a70c71e8ed36feb3db
+e280781a9d300d06092a864886f70d010105
+n3 cert@0xa300 3082054930820331a0030201020214305dcf0dd5ada74ab6b9a117d75cba
+aab4f84950300d06092a864886f70d010105
+=== 12. Image offset arithmetic ===
+notes Image offset = 0x1a44390 = 27542416
+build-id at notes+0x40 = 27542480
+first cmp byte (1-based) = 27542481
+init.data Image offset = 0x23a0000 = 37355520
+cert serial at init.data+0xa310 = 37397264
+
+=== d_48 结束；A/B 报告行数 ===
+
+=== [2026-12-13 10:52] 更正：证书序列号起始偏移 ===
+line 136 的 cert@+0xa310 是序列号第二字节；X.509 INTEGER 的 02 14 位于 0xa30d/0xa30e，20 B 序列号从段内 0xa30f 开始。
+=== 全 section 字节比较（d_50_secdiff.py）===
+== dist_begonia_n1_stab vs dist_begonia_n2_indep ; file sizes 533895576/533895576 ==
+diff_sections=2
+DIFF .notes             size=84       differing_bytes=20     first_file_offset=27608016
+DIFF .init.data         size=118589   differing_bytes=1090   first_file_offset=37462799
+equal_sections=43
+== dist_begonia_n1_stab vs dist_begonia_n3_indep ; file sizes 533895576/533895576 ==
+diff_sections=2
+DIFF .notes             size=84       differing_bytes=20     first_file_offset=27608016
+DIFF .init.data         size=118589   differing_bytes=1085   first_file_offset=37462799
+equal_sections=43
+== dist_p3d_fix_a vs dist_p3d_fix_b ; file sizes 533895576/533895576 ==
+diff_sections=0
+equal_sections=45

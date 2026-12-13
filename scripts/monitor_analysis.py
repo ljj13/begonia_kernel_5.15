@@ -16,6 +16,8 @@ import csv
 import datetime as dt
 import sys
 
+TS_RE = __import__("re").compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+
 COLS = ["ts", "commit_limit_gb", "committed_gb", "pct_commit", "avail_mb",
         "vmmem_commit_mb", "vmmem_ws_mb", "free_phys_mb", "pagefile_used_mb",
         "pagefile_peak_mb", "crash_files"]
@@ -68,7 +70,8 @@ def main():
                     help="build interval as START,END local HH:MM:SS")
     args = ap.parse_args()
 
-    rows = [r for r in load(args.csv) if within(r["ts"], args.start, args.end)]
+    rows = [r for r in load(args.csv)
+            if TS_RE.match(str(r["ts"])) and within(r["ts"], args.start, args.end)]
     if not rows:
         print("NO_SAMPLES")
         return 1
