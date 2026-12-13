@@ -10,7 +10,9 @@ workflow: .github/workflows/full-build.yml (only workflow_dispatch; no schedule)
 49056741991  success  first full build; artifact missing hidden .config
 49059011152  success  FINAL: preflight + full build + verify + provenance + artifact
 49059002042  success  ci.yml for a86752f: 4/4 jobs (identity/static/gate/source-archive)
+49060729012  success  ci.yml for docs commit 4f1f58e: 4/4 jobs (same four)
 run URL: https://github.com/ljj13/begonia_kernel_5.15/actions/runs/49059011152
+docs commit: 4f1f58eca8d249be41946575c898d89d1bcb428f
 
 == FINAL RUN ==
 created 2026-12-13T02:57:30Z, updated 2026-12-13T03:12:41Z (~15m11s)
