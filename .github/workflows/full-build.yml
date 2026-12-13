@@ -208,7 +208,7 @@ jobs:
         run: |
           set -euo pipefail
           export LC_ALL=C
-          mkdir -p "$(dirname "$GKI")"
+          mkdir -p "$GKI"
           cd "$GKI"
           MANIFEST_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/.github/manifests/begonia_5.15_pinned.xml"
           echo "manifest: $MANIFEST_URL"
