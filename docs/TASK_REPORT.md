@@ -16,6 +16,7 @@
 | P3-A / P3-B | **GO** / **GO**；P3-C、P3-D = NOT_READY（运行期） |
 | 机器判定 | `FINAL_VERDICT = CONDITIONAL_READY`（8 项运行/外部条件中 7 项 UNVERIFIED） |
 | 人工判定 | **READY_FOR_USER_AUTHORIZATION** —— 静态件齐备、身份可溯源、回退件在位；恢复未演练、无日志属已知风险，按修订不阻塞 |
+| 真机实验（§9） | **已执行一次**：Bootloader 接受 v3 镜像；内核执行未证实（全程黑屏、无 USB 枚举）；已回刷 stock boot，设备恢复正常 |
 
 ---
 
@@ -166,4 +167,55 @@
 - **人工判定**：**P3-A READY_FOR_USER_AUTHORIZATION**。理由：产物身份完整可溯源（ARTIFACT_READY=PASS）、镜像结构与现役 boot 同构、载荷逐字节等于本次构建、回退件在位；恢复零演练与无日志属已知风险，按本轮修订不构成阻塞。
 - 按修订：Full-LTO、逐位可复现、官方 ABI target **不作为首次启动前置**，未做。
 
-**等待用户授权后执行第 7 节单次实验。**
+**等待用户授权后执行第 7 节单次实验。** → **已执行（2026-12-14 12:35，见 §9）**：Bootloader 接受镜像；内核执行未证实（全程黑屏、无 USB 枚举、无串口）；已回刷 stock boot 并确认系统恢复正常。
+
+---
+
+## 9. 首次真机启动实验（2026-12-14 12:35–12:57，单次，已执行）
+
+**授权范围**：一次仅 boot 分区的实验性写入 + 启动；不执行 unlock/lock、不改分区表/vbmeta/userdata、不整机回刷。
+
+### 9.1 写入前核对
+
+| 项 | 实测值 |
+|---|---|
+| 目标设备 | `pnq47xf6899t4huc`，`product=begonia`，REDMI Note 8 Pro |
+| 同机干扰设备 | `3FYBB24914202624`（`BKY-W20N`，非本项目）——全程用 `-s` 指定排除 |
+| bootloader 侧状态 | `unlocked: yes`、`secure: no`（ROM 内 `ro.boot.flash.locked=1`/`green` 系定制 ROM 上报，非权威） |
+| boot 分区 | `partition-size:boot=0x4000000`（67,108,864 B）、`raw data`、`slot-count=0` |
+| 电量 / bootloader | `4207mV` / `begonia-fa23f1804-20210701104236-202205` |
+| v3 镜像 | 17,373,184 B，SHA-256 `4370a4b3…66302`（与交付记录一致，15/15 结构校验通过） |
+| 恢复件 | `__boot_stock.img` 67,108,864 B，SHA-256 `4fe9e846…9a0d84`（与交付记录一致） |
+
+### 9.2 执行与观察
+
+| 时刻 | 事件 |
+|---|---|
+| 12:35:27 | `fastboot flash boot`：`Sending 'boot' (16966 KB) OKAY [0.471s]` / `Writing 'boot' OKAY [0.039s]`，exit 0 |
+| 12:35:27 | `fastboot reboot` OKAY |
+| 12:35:30–12:38:42 | 每 3 s 轮询：`adb` 无本机、`fastboot` 空、PnP（`VID_18D1/2717/0E8D/22D9/05C6`）全程为空；写入前最后一次 PnP 到达为 12:33:06 |
+| 目视 | 用户确认**全程黑屏，未出现任何 logo**（含 LK 阶段） |
+| 12:45 左右 | 人工强制断电 + 音量下/电源 → FASTBOOT（屏幕显示 FASTBOOT） |
+| 12:55:05 | `fastboot flash boot __boot_stock.img`：`Sending (65536 KB) OKAY [1.779s]` / `Writing OKAY [0.146s]`，`reboot` OKAY |
+| 13:14:55 | 重新连接后 adb 恢复：`ro.product.device=begonia`、`sys.boot_completed=1`、`uptime=1203.64s`、`Linux version 4.14.356-openela-rc1-Suzakukernel-V2`、`ro.boot.bootreason=SSPM_reboot` |
+
+证据文件：`docs/parts/p3a_device_experiment.md`；原始轮询日志 `D:\Project\REDMI\__wsl\p7\boot_exp_20261214_123523.log`（交付目录同名副本）。
+
+### 9.3 判定（严格区分证据与推断）
+
+| 验收目标 | 结论 | 依据 |
+|---|---|---|
+| Bootloader 是否接受目标镜像 | **是** | 两级 flash 均 `OKAY`，写入后 `reboot` 成功且未回落 fastboot |
+| Linux 5.15 内核是否获得执行 | **未证实** | 无串口、无 ramoops、无 adb；黑屏与无枚举都不构成内核执行证据 |
+| 最早可确认的初始化阶段 | **未知**；可确认的最早节点是“LK 已接受 boot 镜像并跳转” | 同上 |
+| 是否出现可诊断失败信息 | **没有** | 本机无串口；板级 DTB 无 `ramoops`；USB 未枚举 → 无法取 last_kmsg |
+| 实验后设备能否恢复正常运行 | **可以** | 回刷 stock boot 后系统正常启动、adb 可用、kernel 4.14.356 Suzaku 在位 |
+
+**未写入/未改变**：仅 `boot` 一次；未触碰 bootloader、preloader、vbmeta、super、userdata、分区表；未执行 unlock/lock；未整机回刷。
+
+### 9.4 由真实反馈决定的下一步（不进新阶段，仅列方向）
+
+1. **先解决“黑盒”**：失败不可见是本次最大障碍。板级 DTB 需补 `ramoops`（或 cmdline `ramoops.mem_address/size`）+ `pstore` 控制台，否则每次实验都只能得到“黑屏”这一条信息。
+2. 观测通道二选一：A. DTB 内建 ramoops + pstore console（不改硬件）；B. 板外 UART 引出（需拆机，本轮明确不要求）。
+3. 在观测可用之前，不建议重复写 boot——单次实验已证明“LK 接受镜像”，但无法区分内核早挂、内核未执行、显示未初始化三种情形。
+4. UFS/显示/时钟的针对性修复应以第 1 条的日志为准，不做盲改。

@@ -506,3 +506,24 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 尾部 17,371,310 → 17,373,184（1,874 B 全零，2048 页对齐）；无 AVB footer。
 
 现役 boot 对照：kernel 2,048→19,473,631（19,471,583 = gzip + 165,214 DTB）、ramdisk 19,474,432、**dtb 21,295,104（165,214 B）**、其后为整分区零填充。形态一致，差异只在 DTB 来源（本构建板级 DTB vs 现役 4.14 vendor DTB）与尺寸。
+
+## 15. P3-A 首次真机启动实验（2026-12-14）
+
+**授权**：一次仅 boot 分区的实验性写入 + 启动；不动 bootloader/vbmeta/分区表/userdata，不 unlock/lock，不整机回刷。
+
+**设备**（同机第二台 `3FYBB24914202624` BKY-W20N 全程以 `-s` 排除）：
+- serial `pnq47xf6899t4huc`，`product=begonia`，REDMI Note 8 Pro；`unlocked: yes` / `secure: no`（bnootloader 侧权威）；`partition-size:boot=0x4000000`；`slot-count=0`；电量 4207mV。
+
+**执行**：
+1. 12:35:27 `fastboot flash boot begonia-p3a-v3-boot.img`（17,373,184 B / `4370a4b3…`）→ `Sending (16966 KB) OKAY` / `Writing OKAY`，exit 0；`reboot` OKAY。
+2. 12:35:30–12:38:42 以 3 s 粒度轮询：`adb`/`fastboot`/PnP（`VID_18D1|2717|0E8D|22D9|05C6`）**全程为空**；写入前最后 PnP 到达 12:33:06。
+3. 用户目视：**全程黑屏，无任何 logo**。
+4. 12:45 人工强制断电 + `音量下+电源` → FASTBOOT 屏幕。
+5. 12:55:05 `fastboot flash boot __boot_stock.img`（67,108,864 B / `4fe9e846…`）→ `Sending (65536 KB) OKAY` / `Writing OKAY`；`reboot` OKAY。
+6. 13:14:55 adb 复核：`begonia`、`sys.boot_completed=1`、`uptime=1203.64s`、`Linux 4.14.356-openela-rc1-Suzakukernel-V2`、`bootreason=SSPM_reboot` → 系统恢复正常。
+
+**判定**：Bootloader 接受镜像 = **是**；5.15 内核执行 = **未证实**；最早可确认阶段 = LK 跳转（更早的初始化阶段不可观测）；可诊断失败信息 = **无**（无串口、DTB 无 ramoops、USB 未枚举）；设备可恢复 = **已证实**。
+
+**证据**：`docs/parts/p3a_device_experiment.md`、`D:\Project\REDMI\__wsl\p7\boot_exp_20261214_123523.log`、gate 与镜像校验 JSON 同前。
+
+**下一步方向**（不新增阶段）：先补观测通道（DTB ramoops/pstore，或板外 UART），再依据真实日志定位早挂点；在此之前不重复写 boot。
