@@ -593,6 +593,16 @@ def cmd_pack(args) -> int:
         emit(f"PACK_MISSING=stock image {stock_path}")
         return 3
     stock = parse_boot(stock_path)
+    cmdline_appended = ""
+    if args.append_cmdline:
+        cmdline_appended = args.append_cmdline.strip()
+        base_cmdline = stock["cmdline"].strip()
+        new_cmdline = (base_cmdline + " " + cmdline_appended).strip() if base_cmdline else cmdline_appended
+        if len(new_cmdline.encode("utf-8")) > BOOT_ARGS_SIZE - 1:
+            emit("PACK_STATUS=SKIP")
+            emit("PACK_MISSING=cmdline exceeds BOOT_ARGS_SIZE-1 (%d bytes)" % (BOOT_ARGS_SIZE - 1))
+            return 3
+        stock["cmdline"] = new_cmdline
     if stock["header_version"] != 2:
         emit("PACK_STATUS=SKIP")
         emit(f"PACK_MISSING=stock header_version={stock['header_version']} (only v2 supported)")
@@ -694,6 +704,7 @@ def cmd_pack(args) -> int:
     emit(f"PACK_GEOMETRY_MATCH={geom_match}/6")
     emit(f"PACK_OS_VERSION={os_strings(stock)[0]} PACK_OS_PATCH={os_strings(stock)[1]}")
     emit(f"PACK_CMDLINE={stock['cmdline']}")
+    emit(f"PACK_CMDLINE_APPENDED={cmdline_appended or '<none>'}")
     limit = PARTITION_LIMIT
     emit(f"PACK_PARTITION_LIMIT={limit}")
     emit(f"PACK_BUDGET={'OK' if built['file_size'] <= limit else 'OVER'}")
@@ -793,6 +804,8 @@ def main() -> int:
                         help=f"output base dir (default: {OUT_DEFAULT})")
     parser.add_argument("--mtk-image-gz-dtb", action="store_true",
                         help="append --dtb to the kernel blob (stock-style Image.gz-dtb)")
+    parser.add_argument("--append-cmdline", default=None,
+                        help="append space-separated tokens to the stock boot header cmdline")
     args = parser.parse_args()
     if args.roundtrip == args.pack:
         parser.error("choose exactly one of --roundtrip or --pack")

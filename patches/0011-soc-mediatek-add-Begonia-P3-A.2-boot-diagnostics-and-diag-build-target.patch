@@ -1,0 +1,266 @@
+From f7cda05ab76e3e166051aecbfcfc346dafe1c7e7 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Tue, 15 Dec 2026 16:53:18 +0800
+Subject: [PATCH] soc: mediatek: add Begonia P3-A.2 boot diagnostics and diag
+ build target
+
+- drivers/soc/mediatek/begonia_diag.c: CONFIG_BEGONIA_BOOT_DIAG only; prints
+  the device tree the kernel actually received (fdt ptr/size/model/compat/
+  chosen bootargs/saved cmdline/node presence) and initcall stage markers
+  with the BEGONIA-DIAG-v4 tag; calls console_verbose() at core_initcall.
+- drivers/soc/mediatek/Kconfig/Makefile: BEGONIA_BOOT_DIAG option.
+- arch/arm64/configs/begonia_gki_diag.config: diag fragment (new option,
+  DYNAMIC_DEBUG, restates audited v3 defaults).
+- BUILD.bazel: kernel_aarch64_begonia_diag(_dist) targets; the normal
+  kernel_aarch64_begonia target is unchanged.
+---
+ BUILD.bazel                                |  48 ++++++++
+ arch/arm64/configs/begonia_gki_diag.config |  20 ++++
+ drivers/soc/mediatek/Kconfig               |   8 ++
+ drivers/soc/mediatek/Makefile              |   1 +
+ drivers/soc/mediatek/begonia_diag.c        | 124 +++++++++++++++++++++
+ 5 files changed, 201 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_diag.config
+ create mode 100644 drivers/soc/mediatek/begonia_diag.c
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 04165eda6..88c500b98 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -885,3 +885,51 @@ copy_to_dist_dir(
+     flat = True,
+ )
+ # --- END begonia device kernel ---------------------------------------------
++
++# --- BEGIN begonia P3-A.2 boot diagnostics build ----------------------------
++# Diagnostic-only variant of kernel_aarch64_begonia (P3-A.2).  Same sources
++# and build config as the normal device target plus:
++#   * arch/arm64/configs/begonia_gki_diag.config (CONFIG_BEGONIA_BOOT_DIAG,
++#     CONFIG_DYNAMIC_DEBUG).
++# The normal //common:kernel_aarch64_begonia target is NOT changed.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_diag_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_diag",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_diag_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_diag_dist",
++    data = [
++        ":kernel_aarch64_begonia_diag",
++    ],
++    flat = True,
++)
++# --- END begonia P3-A.2 boot diagnostics build ------------------------------
+diff --git a/arch/arm64/configs/begonia_gki_diag.config b/arch/arm64/configs/begonia_gki_diag.config
+new file mode 100644
+index 000000000..f93d1793b
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_diag.config
+@@ -0,0 +1,20 @@
++# Begonia GKI P3-A.2 boot diagnostics fragment.
++# Applied ONLY by //common:kernel_aarch64_begonia_diag; the normal
++# //common:kernel_aarch64_begonia target does not include this file.
++CONFIG_BEGONIA_BOOT_DIAG=y
++
++# Audited v3 defaults restated so the build records this intent.
++CONFIG_DEBUG_KERNEL=y
++CONFIG_PRINTK_TIME=y
++CONFIG_PRINTK_CALLER=y
++CONFIG_PSTORE=y
++CONFIG_PSTORE_CONSOLE=y
++CONFIG_PSTORE_RAM=y
++CONFIG_SERIAL_8250=y
++CONFIG_SERIAL_8250_CONSOLE=y
++CONFIG_SERIAL_8250_MT6577=y
++CONFIG_SERIAL_EARLYCON=y
++CONFIG_PANIC_ON_OOPS=y
++
++# New in v4: runtime dynamic-debug control (no static call sites enabled).
++CONFIG_DYNAMIC_DEBUG=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index fdd8bc085..645119ea6 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -73,4 +73,12 @@ config MTK_MMSYS
+ 	  Say yes here to add support for the MediaTek Multimedia
+ 	  Subsystem (MMSYS).
+ 
++config BEGONIA_BOOT_DIAG
++	bool "Begonia (MT6785) GKI bring-up boot diagnostics"
++	depends on ARCH_MEDIATEK
++	help
++	  P3-A.2 diagnostic build for the Begonia GKI bring-up only.  Prints
++	  the device tree identity the kernel actually received and initcall
++	  stage markers; not enabled in the normal device target.
++
+ endmenu
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index 90270f811..e4ce01be8 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -7,3 +7,4 @@ obj-$(CONFIG_MTK_SCPSYS) += mtk-scpsys.o
+ obj-$(CONFIG_MTK_SCPSYS_PM_DOMAINS) += mtk-pm-domains.o
+ obj-$(CONFIG_MTK_MMSYS) += mtk-mmsys.o
+ obj-$(CONFIG_MTK_MMSYS) += mtk-mutex.o
++obj-$(CONFIG_BEGONIA_BOOT_DIAG) += begonia_diag.o
+diff --git a/drivers/soc/mediatek/begonia_diag.c b/drivers/soc/mediatek/begonia_diag.c
+new file mode 100644
+index 000000000..5124948de
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_diag.c
+@@ -0,0 +1,124 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Begonia (MT6785) GKI bring-up boot diagnostics (P3-A.2).
++ *
++ * Built only with CONFIG_BEGONIA_BOOT_DIAG (diagnostic build target).  It
++ * records which device tree the kernel actually received and how far the
++ * initcalls progress.  All records use pr_err() so they also reach the
++ * ramoops/pstore console while the boot command line may still contain
++ * "quiet".
++ */
++
++#include <linux/init.h>
++#include <linux/printk.h>
++#include <linux/of.h>
++#include <linux/of_fdt.h>
++#include <linux/libfdt.h>
++#include <linux/string.h>
++
++#define BEGONIA_DIAG_TAG	"BEGONIA-DIAG-v4"
++
++static int __init begonia_diag_node(const char *path)
++{
++	struct device_node *np = of_find_node_by_path(path);
++
++	if (!np)
++		return 0;
++	of_node_put(np);
++	return 1;
++}
++
++static int __init begonia_diag_stage(const char *stage)
++{
++	pr_err("%s: initcall stage=%s reached\n", BEGONIA_DIAG_TAG, stage);
++	return 0;
++}
++
++static int __init begonia_diag_core(void)
++{
++	const char *machine = NULL;
++	const char *cmdline = NULL;
++
++	/* Force verbose console: the LK cmdline carries "quiet" (loglevel 4). */
++	console_verbose();
++
++	pr_err("%s: core_initcall entered\n", BEGONIA_DIAG_TAG);
++
++	if (initial_boot_params) {
++		pr_err("%s: fdt_ptr=%px fdt_totalsize=%u\n", BEGONIA_DIAG_TAG,
++		       initial_boot_params, fdt_totalsize(initial_boot_params));
++		machine = of_flat_dt_get_machine_name();
++	}
++	pr_err("%s: machine=%s\n", BEGONIA_DIAG_TAG,
++	       machine ? machine : "<null>");
++
++	{
++		struct device_node *root = of_find_node_by_path("/");
++		const char *compat = NULL;
++
++		if (root &&
++		    of_property_read_string(root, "compatible", &compat) == 0)
++			pr_err("%s: root_compatible=%s\n",
++			       BEGONIA_DIAG_TAG, compat);
++		of_node_put(root);
++	}
++
++	{
++		struct device_node *chosen = of_find_node_by_path("/chosen");
++
++		if (chosen &&
++		    of_property_read_string(chosen, "bootargs", &cmdline) == 0)
++			pr_err("%s: chosen.bootargs=%s\n",
++			       BEGONIA_DIAG_TAG, cmdline);
++		of_node_put(chosen);
++	}
++
++	pr_err("%s: saved_cmdline=%s\n", BEGONIA_DIAG_TAG, saved_command_line);
++	pr_err("%s: nodes pinctrl@10005000=%d /pinctrl=%d topckgen@10000000=%d syscon@10000000=%d __symbols__=%d mblock13=%d mblock12=%d\n",
++	       BEGONIA_DIAG_TAG,
++	       begonia_diag_node("/pinctrl@10005000"),
++	       begonia_diag_node("/pinctrl"),
++	       begonia_diag_node("/topckgen@10000000"),
++	       begonia_diag_node("/syscon@10000000"),
++	       begonia_diag_node("/__symbols__"),
++	       begonia_diag_node("/reserved-memory/mblock-13-pstore"),
++	       begonia_diag_node("/reserved-memory/mblock-12-ram_console"));
++	return 0;
++}
++core_initcall(begonia_diag_core);
++
++static int __init begonia_diag_postcore(void)
++{
++	return begonia_diag_stage("postcore");
++}
++postcore_initcall(begonia_diag_postcore);
++
++static int __init begonia_diag_arch(void)
++{
++	return begonia_diag_stage("arch");
++}
++arch_initcall(begonia_diag_arch);
++
++static int __init begonia_diag_subsys(void)
++{
++	return begonia_diag_stage("subsys");
++}
++subsys_initcall(begonia_diag_subsys);
++
++static int __init begonia_diag_fs(void)
++{
++	return begonia_diag_stage("fs");
++}
++fs_initcall(begonia_diag_fs);
++
++static int __init begonia_diag_device(void)
++{
++	return begonia_diag_stage("device");
++}
++device_initcall(begonia_diag_device);
++
++static int __init begonia_diag_late(void)
++{
++	return begonia_diag_stage("late");
++}
++late_initcall(begonia_diag_late);
+-- 
+2.43.0
+

@@ -885,3 +885,51 @@ copy_to_dist_dir(
     flat = True,
 )
 # --- END begonia device kernel ---------------------------------------------
+
+# --- BEGIN begonia P3-A.2 boot diagnostics build ----------------------------
+# Diagnostic-only variant of kernel_aarch64_begonia (P3-A.2).  Same sources
+# and build config as the normal device target plus:
+#   * arch/arm64/configs/begonia_gki_diag.config (CONFIG_BEGONIA_BOOT_DIAG,
+#     CONFIG_DYNAMIC_DEBUG).
+# The normal //common:kernel_aarch64_begonia target is NOT changed.
+kernel_build_config(
+    name = "kernel_aarch64_begonia_diag_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_diag",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_diag_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_diag_dist",
+    data = [
+        ":kernel_aarch64_begonia_diag",
+    ],
+    flat = True,
+)
+# --- END begonia P3-A.2 boot diagnostics build ------------------------------
