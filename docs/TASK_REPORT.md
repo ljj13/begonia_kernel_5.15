@@ -17,6 +17,8 @@
 | 机器判定 | `FINAL_VERDICT = CONDITIONAL_READY`（8 项运行/外部条件中 7 项 UNVERIFIED） |
 | 人工判定 | **READY_FOR_USER_AUTHORIZATION** —— 静态件齐备、身份可溯源、回退件在位；恢复未演练、无日志属已知风险，按修订不阻塞 |
 | 真机实验（§9） | **已执行一次**：Bootloader 接受 v3 镜像；内核执行未证实（全程黑屏、无 USB 枚举）；已回刷 stock boot，设备恢复正常。**2026-12-15 修正：5.15 内核实际执行（pstore 147 B 实证，§10.1）** |
+| 第二次真机实验（§11） | **已执行（v4，2026-12-15）**：5.15 内核执行到 `late_initcall_sync` 的 `clk_disable_unused` 挂死（0.4726 s），pstore 233,163 B 完整早期日志；回刷 stock boot 后 Suzaku 正常恢复 |
+| P3-A / P3-B（最新） | **P3-A = PASS**；**P3-B = IN_PROGRESS**（UFS/USB/Android init 未开始，§11） |
 
 ---
 
@@ -207,7 +209,7 @@
 |---|---|---|
 | Bootloader 是否接受目标镜像 | **是** | 两级 flash 均 `OKAY`，写入后 `reboot` 成功且未回落 fastboot |
 | Linux 5.15 内核是否获得执行 | **是（2026-12-15 修正）** | 回刷 stock 后 `/sys/fs/pstore/console-ramoops-2` 含 5.15 特征日志两行（§10.1）：bootconfig 报错（5.15 特有）+ mt6785-pinctrl `invalid resource` |
-| 最早可确认的初始化阶段 | **内核 pinctrl 探测（0.138849 s）**（2026-12-15 修正） | pstore console 日志（§10.1） |
+| 最早可确认的初始化阶段 | **内核 pinctrl 探测（0.138849 s）**（2026-12-15 修正）；v4 进一步确认到 `late_initcall_sync` 的 `clk_disable_unused` 挂死（0.4726 s，§11） | pstore console 日志（§10.1、§11.3） |
 | 是否出现可诊断失败信息 | **有（有限）** | 147 B pstore console 日志（bootconfig + pinctrl）；`quiet` 抑制了 info/debug 级日志；详见 §10 |
 | 实验后设备能否恢复正常运行 | **可以** | 回刷 stock boot 后系统正常启动、adb 可用、kernel 4.14.356 Suzaku 在位 |
 
@@ -309,7 +311,7 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 - 理由 3（日志充分性）：现有 stock ramdisk 的 Android init 在进入时会产生大量 kmsg；配合 `ignore_loglevel loglevel=8 initcall_debug`，只要内核能跑到 init，日志就会非常明显（`android init` 输出），足以回答“是否调度到 init”。若内核到不了 init，诊断日志会停在最后一个 initcall，同样有区分力。
 - 若后续需要更“纯净”的 init 证明，可在另一次授权实验中单独验证最小 initramfs，但不隐藏在本轮之外。
 
-### 10.5 第二次实验设计（未执行，等待授权）
+### 10.5 第二次实验设计（2026-12-15 已执行一次，结果见 §11）
 
 - **唯一授权边界**（本轮已遵守）：无任何设备写入。以下为待授权方案，不构成已执行行为。
 - **步骤（建议）**：
@@ -362,3 +364,100 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 - v4 打包/校验：`artifacts/bootimg_p3a_v4/pack_20261215_171227/`（boot img、README_OFFLINE.md、report_20261215_171228.txt）、`artifacts/bootimg_p3a_v4/verify_v4.json`、`artifacts/bootimg_p3a_v4/v4_hashes.txt`。
 
 **本轮未执行**：任何 `fastboot`/`adb shell` 写操作、任何分区擦写、任何日志删除；第二次实验等待用户新授权。
+
+---
+
+## 11. P3-A.3 第二次真机实验（v4 诊断镜像）与日志读取（2026-12-15）
+
+**授权（用户 m11962）与边界**：只允许一次 v4 `fastboot flash boot` + 正常启动观察 60–120 s + 按此前成功流程恢复 Suzaku + 读取 pstore；不触碰 bootloader/preloader/TF-A/DTBO/AVB/分区表/其它分区/userdata，不重新解锁，不把含设备标识的原始日志上传 GitHub。→ 实际只写了 `boot` 两次（v4 实验镜像 1 次、stock 恢复件 1 次）。
+
+**阶段更新**：**P3-A = PASS**（v4 已在真机执行并读出完整早期日志，实际停止位置已定位）；**P3-B = IN_PROGRESS**（尚未到达 UFS/USB/Android init）。
+
+### 11.1 写入前状态（2026-12-15 17:42）
+
+| 项 | 实测值 |
+|---|---|
+| 设备 | `pnq47xf6899t4huc`（begonia）；Suzaku `4.14.356-openela-rc1-Suzakukernel-V2`，build `BP2A.250605.031.A3`；`sys.boot_completed=1`，uptime 103668.30 s；`ro.boot.verifiedbootstate=green`，`dtb_idx=0`、`dtbo_idx=0`，`bootreason=SSPM_reboot` |
+| 实验前 pstore | 仅 `/sys/fs/pstore/console-ramoops-2`：147 B，mtime 2026-12-14 12:54，sha256 `991869f0…1c1263`；内容为 v3 两行日志（§10.1） |
+| v4 实验镜像 | sha256 `94fc957b08b393c2b47558289a29ae793b8760a3be9c911979c2673a16e80138`，17,655,808 B（与交付 `begonia-p3a-v4-boot.img` 一致，刷写前复核） |
+| stock 恢复件 | `D:\Project\REDMI\__boot_stock.img`，67,108,864 B，sha256 `4fe9e846…9a0d84`（刷写前复核） |
+| bootloader 侧 | `unlocked: yes`、电量 4191 mV、`partition-size:boot=0x4000000`、`slot-count=0` |
+
+### 11.2 执行时间线（主机时间）
+
+| 时刻 | 事件 |
+|---|---|
+| 17:42:47 | `adb reboot bootloader` → 17:42:57 fastboot 就绪（+8 s） |
+| 17:43:11 | v4 sha256 复核一致 → `fastboot flash boot`：`Sending 'boot' (17242 KB) OKAY [0.479s]` / `Writing 'boot' OKAY [0.042s]`，exit 0 → `reboot` OKAY |
+| 17:43:18–17:46:22 | 120 s 观察（3 s 粒度）：本机 adb 空、fastboot 空、PnP（VID_18D1/2717/0E8D/22D9/05C6）空；仅无关设备 `3FYBB24914202624` 可见。用户目视：**屏幕有背光但黑屏**（未出现完整 logo） |
+| 17:46–17:53 | 设备无 USB 响应；用户强制断电后按 音量下+电源 进入 FASTBOOT（17:55:44 主机确认） |
+| 17:55:44–17:55:47 | stock sha256 复核一致 → `fastboot flash boot`：`Sending 'boot' (65536 KB) OKAY [1.749s]` / `Writing 'boot' OKAY [0.164s]`，exit 0 → `reboot` OKAY |
+| 17:56:12 | +24 s adb 枚举到 `pnq47xf6899t4huc`，内核 `4.14.356…Suzaku` |
+| 17:56:56 | +63 s `sys.boot_completed=1`，`ro.boot.verifiedbootstate=green`，`bootreason=SSPM_reboot` → **设备恢复** |
+| 17:57:19–17:57:20 | 读取 `/sys/fs/pstore/`：仅 `console-ramoops-2`，**233,163 B**，mtime 17:56，sha256 `e74c891ae2d87f29e29b7c3eb276f9b2b1fb6871bf92915304ff00f75929dfbf`（已原样保存） |
+
+证据：`logs/p3a3/p3a3_exp.log`、`logs/p3a3/pre_pstore/console-ramoops-2`、`logs/p3a3/post_pstore/console-ramoops-2`、`logs/p3a3/SHA256SUMS.txt`（另含 `dmesg_stock_boot.txt`、`pre_*`/`post_*` 元数据）。原始日志仅在本地 `logs/` 与本地交付目录，不进 Git/GitHub。
+
+### 11.3 结果：内核实际到达哪里
+
+- **DT 身份（`BEGONIA-DIAG-v4` 共 13 行）**：core_initcall @0.123037；fdt_ptr=`fffffffdfdc80000`，**fdt_totalsize=252,429**；machine=`MT6785V/CC`；root compatible=`mediatek,MT6785`；节点 `/pinctrl=1`（vendor 风格、无 unit-address）、`/pinctrl@10005000=0`、`topckgen@10000000=1`、`syscon@10000000=0`、`__symbols__=1`、`mblock13=1`、`mblock12=1`。→ **5.15 内核实际收到的仍是 LK 的 vendor DT**（252,429 B 与恢复后 Suzaku 运行时 252,389 B 仅差 40 B，对应 cmdline 差异），我们的 14,510 B `mt6785-begonia.dtb` 依然未被 LK 使用（与 §10.2 一致）。
+- **cmdline 生效**：`printk: debug: ignoring loglevel setting.`（ignore_loglevel 生效）；`calling` 929 行 / `initcall … returned` 928 行（initcall_debug 生效）；diag 的 `console_verbose()` 与 ramoops console 输出正常。`saved_cmdline` 以 `console=ttynull stack_depot_disable=on …` 开头（CONFIG_CMDLINE + EXTEND），随后是 LK 合并的启动参数；`chosen.bootargs` 中可见 LK 的 vendor bootargs（diag 打印在 1024 字符处截断）。
+- **阶段标记全部到达**：postcore 0.134263 → arch 0.138323 → subsys 0.249491 → fs 0.332663 → device 0.412911 → **late 0.470349**。
+- **probe 结果（19 条 `probe of` 与错误行）**：
+  - 成功：ramoops 0.133866（4000 usec）、psci、pmu、odm、psci-cpuidle、snd-soc-dummy；
+  - **pinctrl**：`mt6785-pinctrl pinctrl: invalid resource` @0.145994 → `probe of pinctrl failed with error -22` @0.146010。vendor DT 的 `pinctrl` 节点用 `reg_bases`/`reg_base_eint` 属性；5.15 `pinctrl-paris.c`（913–929）按 `reg`+`reg-names`（gpio/iocfg_*/eint 共 9 个 base）调用 `devm_platform_ioremap_resource_byname`，`pinctrl-mtk-common-v2.c:382` 对 `"eint"` ioremap 得到空 resource → `devres.c:146` 打印 `invalid resource` → probe -EINVAL；
+  - **pwrap**：`mt-pmic-pwrap: probe of 1000d000.pwrap failed with error -22` @0.409918。vendor DT 子节点 `mt6359-pmic` compatible=`mediatek,mt6359-pmic`；`mtk-pmic-wrap.c` 的 `of_slave_match_tbl` 只匹配 `mediatek,mt6359` 等 → `pwrap_probe` 返回 -EINVAL；`mt6397-core.c` 的 MFD match 也只匹配 `mediatek,mt6359` → regulator/rtc 等不绑定；
+  - **串口**：`11002000.serial` / `11003000.serial` 反复 `-517`（EPROBE_DEFER，0.415309、0.450412、0.470665、0.471045）：`8250_mtk` 的 `baud`/`bus` 时钟查找未就绪（vendor UART `clocks=<0x13 0x21 0x15>` 的 4.14 clock ID 与 5.15 时钟表不匹配）；
+  - **UFS/USB 完全没有 probe**：vendor `ufshci@11270000` compatible `mediatek,ufshci`、`ufs_mphy@11fa0000` compatible `mediatek,ufs_mphy`；5.15 GKI `ufs-mediatek.c` 只匹配 `mediatek,mt8183-ufshci`，`phy-mtk-ufs.c` 只匹配 `mediatek,mt8183-ufsphy`；vendor 的 `usb3@11200000`/`mtu3_0@1000d000`（`mediatek,mt6785-mtu3`）无 5.15 匹配驱动。故 UFS/USB/Android init **均未开始**（无 `Run /init`、无 initramfs 解包/Android init 输出）；
+  - 其它：`serial8250_init` 返回 -19（无 8250 端口）；`printk: console [ttynull0] enabled`（CONFIG_CMDLINE 的 `console=ttynull`）；`SCSI subsystem initialized`、UFS host 驱动 initcall 注册正常但无设备绑定。
+- **首个有充分证据的运行期故障**：日志最后两行：
+  `[    0.472594][    T1] calling  __initstub__kmod_clk__527_1451_clk_disable_unused7s+0x0/0x4 @ 1`
+  `[    0.472604][    T1] clk: Disabling unused clocks`
+  **之后没有任何日志，也没有 `returned` 行**。这是 `drivers/clk/clk.c:1412` 的 `static int __init clk_disable_unused(void)`（`late_initcall_sync`，`clk.c:1451`）的第一条 `pr_info`；函数随后执行 `clk_pm_runtime_get_all()` → `clk_prepare_lock()` → 遍历 `clk_root_list`/`clk_orphan_list` 调用 `clk_disable_unused_subtree()`/`clk_unprepare_unused_subtree()`（内部会调用时钟的 .disable/.unprepare 硬件回调）。→ **内核在 `clk_disable_unused()` 内停止推进**（最可能是禁用一个未被消费的时钟时硬件回调/锁/runtime-PM 处挂死）。支持证据：
+  1. pstore 容量 262,132 B（`console_size=0x40000` 减去 header），本次 233,163 B（2,202 行）**未满、未环绕**，无 `** N printk messages dropped **`，首行即 `[0.000000] Booting Linux on physical CPU…` → 末尾不是环形缓冲截断，而是内核不再写；
+  2. `ignore_loglevel`/`loglevel=8`/`console_verbose()` 已生效，若 panic/oops/SError/watchdog 会有输出，但日志无；
+  3. 尚未到 `kernel_init_freeable()` 后续的 `Run /init`（`do_initcalls` 之后还有 `kunit_run_all_tests`、`wait_for_initramfs` 等）。
+  - 机制侧证：`clk-mt6785.c` 中 `CLK_IGNORE_UNUSED`/`CLK_CRITICAL` 计数为 **0**；日志 `mtk_infracfg_ao_init: infra mfg debug: 05007ff2` 证明通用 compatible 别名时钟 provider 已注册；而 pinctrl/pwrap/serial/UFS/USB 全部未成功绑定，几乎没有时钟消费者，`clk_disable_unused` 会尝试禁用大量时钟，加上 vendor 4.14 clock ID 与 5.15 时钟 ID 表不一致，存在错误门控关键时钟的可能（**挂死位置=强证据；具体哪个时钟/机制=推断，中**）。
+- **屏幕“有背光但黑屏”**：5.15 无显示驱动（vendor `mtkfb`/display 绑定不匹配）→ 无 framebuffer 输出；背光/面板电源由前级保持。黑屏不代表内核未运行（日志证明运行到 0.4726 s）。
+
+### 11.4 六个研究问题（逐条回答）
+
+1. **v3 是否可能已超过 0.138849 s？** 是。v4 在完全相同的 LK vendor DT 下运行到 0.472594 s（`clk_disable_unused`）；v3 的 147 B 日志止点是 `quiet`（loglevel=4）抑制 info/debug 所致，不是挂死点。v3 代码路径与 DT 与 v4 相同（仅多 diag + cmdline 参数），推断 v3 同样运行到了 `clk_disable_unused` 附近（推断强）。
+2. **v4 实际收到的设备树是什么？** LK 的 vendor DT：252,429 B，model `MT6785V/CC`，root compatible `mediatek,MT6785`，`/pinctrl` 为 vendor 风格节点，`/pinctrl@10005000` 不存在，`topckgen@10000000`/`__symbols__`/`mblock12/13` 存在；不是我们的 14,510 B DTB（boot 镜像的 dtb 段与 Image.gz 追尾也未生效）。
+3. **哪些新驱动因旧 DT 绑定失败？** pinctrl(-22，`reg_bases` vs `reg`/`reg-names`)；pwrap(-22，`mediatek,mt6359-pmic` vs `mediatek,mt6359`) 并连带 MFD/regulator；UART 8250(-517，时钟)；UFS host（`mediatek,ufshci` vs `mediatek,mt8183-ufshci`）、UFS PHY（`mediatek,ufs_mphy` vs `mediatek,mt8183-ufsphy`）未 probe；USB（vendor `usb3`/`mtu3`）未 probe；显示/mtkfb、触摸、充电等 vendor 绑定同样未绑定。时钟 provider 通过 `CLK_OF_DECLARE_DRIVER` 别名（`mediatek,topckgen`/`mediatek,infracfg_ao`）注册成功，但消费者时钟 ID 不匹配。
+4. **到达哪个 initcall 阶段？** 到达 `late_initcall_sync`（7s）的 `clk_disable_unused()`（在 late 阶段标记 @0.470349 之后）；929 次 `calling` vs 928 次 `returned`，未返回的即 `clk_disable_unused`；更早阶段 postcore/arch/subsys/fs/device 全部通过。
+5. **UFS/USB/Android init 是否开始？** 均未开始：无 UFS host/phy、USB 控制器 probe；无 `Run /init`、无 Android init 输出；与 120 s USB 无枚举一致。
+6. **优先修哪一子系统？** 第一优先 **时钟子系统**（`clk_disable_unused` 挂死；clk 与 vendor DT 的时钟 ID/消费者失配），第二优先 **DT 兼容层**（pinctrl、pwrap/MT6359、UART 时钟、UFS、USB、显示）——这是驱动不绑定与时钟无消费者的根因。若先求继续观测，最短路径是 cmdline 加 `clk_ignore_unused` 绕过 `clk_disable_unused`。
+
+### 11.5 下一版最小修改范围建议（**未执行，待授权**）
+
+1. **`clk_ignore_unused`（单变量、最小）**：`pack_boot_offline.py --append-cmdline "ignore_loglevel loglevel=8 initcall_debug clk_ignore_unused"`（或下次构建的 boot cmdline）——`drivers/clk/clk.c:1403-1411` 的 `__setup("clk_ignore_unused", …)` 会让 `clk_disable_unused` 打印 `clk: Not disabling unused clocks` 并返回，用于验证“卡在 clk_disable_unused”并观察下一个失败点；不改其他变量，也不动 DTS/ramdisk/打包几何。
+2. **pinctrl 兼容**：`pinctrl-mt6785.c` 读取 vendor `reg_bases`/`reg_base_eint` 并转换为 9 个 `reg` 区间/`reg-names`（或在早期 fixup 层改写），使 vendor DT 直接可用。
+3. **pwrap/MFD 兼容**：`mtk-pmic-wrap.c` 增加 `mediatek,mt6359-pmic` 别名（`mt6397-core` 同理），恢复 MT6359 regulator 绑定。
+4. **UART/UFS/USB/时钟 ID ≠ 最小项**：作为后续批次，需 `ufs-mediatek`/`phy-mtk-ufs`/`8250_mtk`/`mtu3` 等 vendor compatible + clock/reset 名翻译；每项单变量验证。
+
+### 11.6 Legacy vendor DT 兼容层架构建议（只设计，不实施）
+
+**结论：legacy vendor DT 是本轮的根本阻塞。** 建议独立的“Begonia Legacy-DT 兼容层”（纯内核侧，不改 bootloader/DTBO/分区表/AVB）：
+- **L0 早期 FDT 规范化（理想但需时序处理）**：在 `setup_arch`/`early_init_dt_scan` 之后、`of_clk_init()` 与平台设备创建之前，把可写 FDT 副本按 5.15 contract 规范化：pinctrl `reg_bases`/`reg_base_eint` → `reg`+`reg-names`；`mediatek,mt6359-pmic` → `mediatek,mt6359`；UFS/PHY 节点补 compatible/reg/中断/时钟/复位名；UART 时钟 specifier 改写。优点：驱动层几乎不改，一个转换点；难点：`of_clk_init()` 在 `time_init()` 中调用，fixup 必须在它之前，且 FDT reserve-memory/memblock 布局需正确处理。
+- **L1 驱动兼容适配（低风险，先做）**：pinctrl-mt6785 支持 `reg_bases`；mtk-pmic-wrap/mt6397-core 加 `mt6359-pmic`；ufs-mediatek/phy-mtk-ufs/8250_mtk/mtu3 加 vendor compatible 与属性解析；保留现有 5.15 路径不变。
+- **L2 时钟/复位 ID 翻译**：`clk-mt6785` 的 `of_xlate` 增加 4.14 vendor clock ID→5.15 ID 映射（或在 L0 改写 specifier）；关键时钟加忽略/保护标志，避免 `clk_disable_unused` 门控总线时钟。
+- **L3 分阶段验收**：`pinctrl → pwrap/regulator → UART（可选）→ UFS → USB → Android init`，每步单变量镜像 + pstore 日志判定；最大风险是 vendor clock/reset ID 映射（4.14 与 5.15 编号不同）与 UFS/PHY 初始化差异。
+
+### 11.7 判定汇总（必答 4 项）
+
+| 必答 | 结论 |
+|---|---|
+| 实际最远启动阶段 | **`late_initcall_sync`（7s）的 `clk_disable_unused()`**；此前 postcore→arch→subsys→fs→device→late 阶段全部到达 |
+| 首个有充分证据的运行期故障 | **`clk_disable_unused()` 未返回、内核停止推进**（最后日志 @0.472594/0.472604；pstore 233,163/262,132 B 未满无丢弃；无 panic/oops；证据强）。更早的非致命失败：pinctrl -22 @0.146、pwrap -22 @0.410、serial -517 重试（证据强） |
+| 最值得优先修复模块/子系统 | **时钟子系统（clk）** + **vendor DT 兼容层**（pinctrl / pwrap-MT6359 / UART 时钟 / UFS / USB） |
+| 下一版最小修改范围 | **cmdline 追加 `clk_ignore_unused`**（单变量绕过 `clk_disable_unused` 并观测下一失败点）；随后分别做 pinctrl `reg_bases` 兼容、pwrap `mediatek,mt6359-pmic` 兼容；不改 DTS/ramdisk/打包几何 |
+
+**阶段判定：P3-A = PASS；P3-B = IN_PROGRESS。**
+
+### 11.8 本轮交付与边界记录
+
+- 本轮原样保存：`logs/p3a3/post_pstore/console-ramoops-2`（233,163 B，sha256 `e74c891a…9dfbf`）、`logs/p3a3/pre_pstore/console-ramoops-2`（147 B，sha256 `991869f0…1c1263`）、`logs/p3a3/SHA256SUMS.txt`、`logs/p3a3/p3a3_exp.log`、`logs/p3a3/dmesg_stock_boot.txt`、`pre_*`/`post_*` 元数据。
+- 只写 `boot`：v4 实验 1 次、stock 恢复 1 次；未写/擦任何其它分区、未执行 unlock/lock、未改 vbmeta/DTBO/bootloader/preloader/userdata；未上传含设备标识的原始日志到 GitHub。
+- 设备恢复：`sys.boot_completed=1`、Suzaku 4.14.356 在位、`verifiedbootstate=green`。
+
