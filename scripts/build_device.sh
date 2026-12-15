@@ -129,7 +129,8 @@ say "--- peaks: RSS total ${PEAK_MEM} KB (~$((PEAK_MEM/1024)) MiB), procs ${PEAK
 say "--- samples: $MEMSAMPLER ---"
 say "--- out size: $(du -sh "$GKI/out" 2>/dev/null | awk '{print $1}') ---"
 if [ "$RC" -eq 0 ]; then
-  bash "$WS/scripts/finalize_dist.sh" "$DIST" 2>&1 | tee -a "$LOG"
+  KBNAME="${TARGET##*:}"; KBNAME="${KBNAME%_dist}"
+  bash "$WS/scripts/finalize_dist.sh" "$DIST" "$KBNAME" 2>&1 | tee -a "$LOG"
 fi
 say "--- artifacts ---"
 ls -l "$DIST" 2>/dev/null | tee -a "$LOG"

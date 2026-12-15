@@ -527,3 +527,14 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 **证据**：`docs/parts/p3a_device_experiment.md`、`D:\Project\REDMI\__wsl\p7\boot_exp_20261214_123523.log`、gate 与镜像校验 JSON 同前。
 
 **下一步方向**（不新增阶段）：先补观测通道（DTB ramoops/pstore，或板外 UART），再依据真实日志定位早挂点；在此之前不重复写 boot。
+
+## 16. P3-A.2 早期启动诊断与 v4（2026-12-15，未刷写设备）
+
+- **只读取证**：Suzaku 恢复后 `/sys/fs/pstore/console-ramoops-2`（147 B，mtime 12-14 12:54）含两行 5.15 特征日志：`'bootconfig' found on command line, but no bootconfig found`（t=0.000000）与 `mt6785-pinctrl pinctrl: invalid resource`（t=0.138849，T1）。→ **5.15 内核执行=已证实（强）**；日志止于 0.138849 s 是因为 `quiet`（loglevel=4）抑制 info/debug，不代表挂死（§9.3/§9.4 已加修正注）。
+- **DT 合同**：lk 分区内嵌 DT（165,202 B，sha256 `0f9712ae…`）+ dtbo 分区 overlay（88,492 B，`5c5e23af…`）+ LK 运行期补丁 → live DT（252,389 B，`cb5a163a…`，model `MT6785V/CC`）；live pinctrl 节点为 vendor 风格 `pinctrl`（无 reg，dev_err 的 dev_name 即 `pinctrl`）。→ LK **不使用** boot 镜像里的板级 DTB（14,510 B，`e0e50297…`），DTS 改动对真机启动无效；boot header cmdline 会被 LK 合并（stock 的 `bootopt` 等出现在 live cmdline）。
+- **ramoops**：由 LK cmdline 参数（mem_address=0x4d010000 mem_size=0xe0000 pmsg_size=0x10000 console_size=0x40000）+ 保留内存提供，已实测工作；未加板级 DT `ramoops` 节点（会与 cmdline 创建的 dummy ramoops 双初始化冲突，且我们的 DTB 不被使用）。
+- **v4 诊断镜像**：common 提交 `f7cda05ab`（diag 模块 + Kconfig/BUILD.bazel + `begonia_gki_diag.config`）；新目标 `//common:kernel_aarch64_begonia_diag_dist` 干净构建 **BUILD_OK 702 s**（peak RSS 8,926,352 KB，71 procs）；dist `artifacts/dist_p3a2_v4_diag_20261215_165546/`（76 文件；Image 40,577,536 B、Image.gz 15,801,325 B、vmlinux 539,641,936 B、.config 194,298 B/7141 行、DTB 14,510 B `e0e50297…` 与 v3 相同）；boot `artifacts/bootimg_p3a_v4/pack_20261215_171227/boot_EXPERIMENTAL_OFFLINE_ONLY.img` **17,655,808 B** sha256 `94fc957b08b393c2b47558289a29ae793b8760a3be9c911979c2673a16e80138`，`verify_boot_image.py` **15/15 PASS**（`artifacts/bootimg_p3a_v4/verify_v4.json`）。
+- **v4 变更**：.config 差异 4 行（+CONFIG_BEGONIA_BOOT_DIAG=y、+CONFIG_DYNAMIC_DEBUG=y、-`# CONFIG_BT_FEATURE_DEBUG is not set`）；新增 `begonia_diag.c`（core_initcall 打印 `BEGONIA-DIAG-v4`：fdt 指针/totalsize、model、compat、chosen bootargs、saved_cmdline、节点存在性；6 个阶段标记；console_verbose()）；cmdline 末尾追加 `ignore_loglevel loglevel=8 initcall_debug`（180 B）；DTS/ramdisk/几何/格式未改。pack 工具新增 `--append-cmdline`；`finalize_dist.sh`/`build_device.sh` 支持非默认目标名（修复 v4 首次 finalize 的 Module.symvers/.config WARN）。
+- **最小启动**：不引入最小 initramfs（保持 stock ramdisk）；理由=变量控制、可行性风险、日志充分性（详见 TASK_REPORT §10.4）。
+- **第二次实验（待新授权，未执行）**：flash v4 → 观察 60–120 s → 进 FASTBOOT 回刷 `__boot_stock.img` → Suzaku 启动 → `adb shell su -c 'cat /sys/fs/pstore/console-ramoops-*'` 读取（该路径已被 v3 日志证明）。主假设：v3 日志止点是 quiet 抑制，v4 放开后将给出完整早期轨迹以定位真正挂点。
+- **证据**：`logs/p3a2/device/dev_*.txt`、`logs/p3a2/` 下 lk/dtbo/live/stock DT dump 与反编译、`logs/device_build_20261215_165546.log`、`artifacts/bootimg_p3a_v4/`（含 v4_hashes.txt、verify_v4.json）。

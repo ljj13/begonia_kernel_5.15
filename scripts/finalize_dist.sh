@@ -6,9 +6,11 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DIST=${1:-$ROOT/artifacts/dist_begonia}
+# 2nd arg: kernel_build target name (default: the normal begonia target).
+KBNAME=${2:-kernel_aarch64_begonia}
 GKI=$ROOT/sources/gki
-KB=$GKI/bazel-bin/common/kernel_aarch64_begonia
-CFG=$GKI/bazel-bin/common/kernel_aarch64_begonia_config/out_dir/.config
+KB=$GKI/bazel-bin/common/$KBNAME
+CFG=$GKI/bazel-bin/common/${KBNAME}_config/out_dir/.config
 
 say(){ printf '%s\n' "$*"; }
 say "=== finalize_dist: $DIST ==="

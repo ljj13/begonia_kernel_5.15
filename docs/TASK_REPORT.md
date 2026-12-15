@@ -16,7 +16,7 @@
 | P3-A / P3-B | **GO** / **GO**；P3-C、P3-D = NOT_READY（运行期） |
 | 机器判定 | `FINAL_VERDICT = CONDITIONAL_READY`（8 项运行/外部条件中 7 项 UNVERIFIED） |
 | 人工判定 | **READY_FOR_USER_AUTHORIZATION** —— 静态件齐备、身份可溯源、回退件在位；恢复未演练、无日志属已知风险，按修订不阻塞 |
-| 真机实验（§9） | **已执行一次**：Bootloader 接受 v3 镜像；内核执行未证实（全程黑屏、无 USB 枚举）；已回刷 stock boot，设备恢复正常 |
+| 真机实验（§9） | **已执行一次**：Bootloader 接受 v3 镜像；内核执行未证实（全程黑屏、无 USB 枚举）；已回刷 stock boot，设备恢复正常。**2026-12-15 修正：5.15 内核实际执行（pstore 147 B 实证，§10.1）** |
 
 ---
 
@@ -206,9 +206,9 @@
 | 验收目标 | 结论 | 依据 |
 |---|---|---|
 | Bootloader 是否接受目标镜像 | **是** | 两级 flash 均 `OKAY`，写入后 `reboot` 成功且未回落 fastboot |
-| Linux 5.15 内核是否获得执行 | **未证实** | 无串口、无 ramoops、无 adb；黑屏与无枚举都不构成内核执行证据 |
-| 最早可确认的初始化阶段 | **未知**；可确认的最早节点是“LK 已接受 boot 镜像并跳转” | 同上 |
-| 是否出现可诊断失败信息 | **没有** | 本机无串口；板级 DTB 无 `ramoops`；USB 未枚举 → 无法取 last_kmsg |
+| Linux 5.15 内核是否获得执行 | **是（2026-12-15 修正）** | 回刷 stock 后 `/sys/fs/pstore/console-ramoops-2` 含 5.15 特征日志两行（§10.1）：bootconfig 报错（5.15 特有）+ mt6785-pinctrl `invalid resource` |
+| 最早可确认的初始化阶段 | **内核 pinctrl 探测（0.138849 s）**（2026-12-15 修正） | pstore console 日志（§10.1） |
+| 是否出现可诊断失败信息 | **有（有限）** | 147 B pstore console 日志（bootconfig + pinctrl）；`quiet` 抑制了 info/debug 级日志；详见 §10 |
 | 实验后设备能否恢复正常运行 | **可以** | 回刷 stock boot 后系统正常启动、adb 可用、kernel 4.14.356 Suzaku 在位 |
 
 **未写入/未改变**：仅 `boot` 一次；未触碰 bootloader、preloader、vbmeta、super、userdata、分区表；未执行 unlock/lock；未整机回刷。
@@ -219,3 +219,146 @@
 2. 观测通道二选一：A. DTB 内建 ramoops + pstore console（不改硬件）；B. 板外 UART 引出（需拆机，本轮明确不要求）。
 3. 在观测可用之前，不建议重复写 boot——单次实验已证明“LK 接受镜像”，但无法区分内核早挂、内核未执行、显示未初始化三种情形。
 4. UFS/显示/时钟的针对性修复应以第 1 条的日志为准，不做盲改。
+
+> **2026-12-15 修正（P3-A.2，见 §10）**：§9.3 的「内核未证实」「无 ramoops」已被新证据修正——5.15 内核实际执行；ramoops/pstore 由 LK cmdline 提供且已写出 147 B 日志；板级 DTB 不被 LK 使用。§9.4 中“板级 DTB 补 ramoops”的方向不成立，已改由 cmdline 参数 + 日志级别修复。
+
+---
+
+## 10. P3-A.2 早期启动诊断与 v4（2026-12-14 13:56 – 2026-12-15）
+
+**授权边界（用户 m11359）**：只读设备取证 + 源码/构建 + 文档；不刷机、不写设备分区、不擦日志；只更新本文件与 `docs/PROGRESS.md`；不改 v3 归档；不新增验收阶段；Git commit/push 允许；WSL 内存上限 16 GB。→ **未执行任何设备写入**；等待新的授权才进行第二次刷机实验。
+
+**结论速览**：
+
+| 项 | 结果 |
+|---|---|
+| 5.15 内核是否执行 | **是（强证据，修正 §9.3）**：Suzaku 恢复后 `/sys/fs/pstore/console-ramoops-2`（147 B，mtime 2026-12-14 12:54）含 5.15 特征日志两行（见 10.1） |
+| 黑屏原因/挂点 | 内核至少运行到 **0.138849 s**（pinctrl 探测）；之后因 `quiet`（loglevel=4）info/debug 被抑制，无法判定是否继续或挂死；黑屏本身与“无显示驱动”一致，不构成失败证据 |
+| LK 对镜像的兼容性 | 未发现加载/解压/跳转兼容问题；LK 的 DT 来源为自身 DT（lk 分区）+ dtbo 分区 overlay + 运行期补丁，**不采用** 我们 boot 镜像里的板级 DTB |
+| Ramoops | **已工作**（由 LK 的 boot cmdline 参数 + 保留内存提供；5.15 已实际写入 console 日志）；无需/未添加板级 DT 节点 |
+| 日志读取路径 | 已证实：v4 实验后回刷 stock → Suzaku 启动 → `adb shell su -c 'cat /sys/fs/pstore/*'` 可取 |
+| v4 镜像 | `artifacts/bootimg_p3a_v4/pack_20261215_171227/boot_EXPERIMENTAL_OFFLINE_ONLY.img`（17,655,808 B，sha256 `94fc957b…`；15/15 校验通过） |
+| v4 变更 | +CONFIG_BEGONIA_BOOT_DIAG=y +CONFIG_DYNAMIC_DEBUG=y；新增 diag initcall 探针；cmdline 追加 `ignore_loglevel loglevel=8 initcall_debug`；DTS/ramdisk/几何不变 |
+| 第二次实验 | **未执行**（等待新授权；方案见 10.5） |
+
+### 10.1 只读取证：pstore 里的 5.15 日志（决定性证据）
+
+设备仍为 `pnq47xf6899t4huc`（begonia，已恢复 4.14.356-Suzaku）；`su` 可用（KernelSU uid=0）。通过 adb 只读采集（原始输出 `logs/p3a2/device/dev_*.txt`）：
+
+`/sys/fs/pstore/console-ramoops-2`（147 B，mtime 2026-12-14 12:54，属主 root，权限 0444）：
+
+```
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    0.138849][    T1] mt6785-pinctrl pinctrl: invalid resource
+```
+
+判定依据：
+- 第 1 行只能来自 5.15：`init/main.c` 在解析参数后对未知 `bootconfig` token 打印此句（5.15 的 `CONFIG_BOOT_CONFIG=y`，且 v3 `.config` 的 `CONFIG_CMDLINE` 含 `bootconfig`）。4.14 无此机制。
+- 第 2 行来自 5.15 的 `mt6785-pinctrl` 驱动探测：`dev_name` 显示为 `pinctrl`（vendor 风格节点名，无 unit-address），与板级 DTB 的 `pinctrl@10005000` 不同——同时证明内核使用的是 LK 的 DT（见 10.2）。
+- `pstore-1` 出现在 `/proc/consoles`（`logs/p3a2/device/dev_consoles.txt`：`pstore-1 -W- (E p a)`）；`/sys/module/ramoops/parameters/*` 实测：`mem_address=1291911168 (0x4d010000)`、`mem_size=917504 (0xe0000)`、`console_size=262144 (0x40000)`、`pmsg_size=65536 (0x10000)`、`record_size=4096`、`ftrace_size=4096`、`ecc=0`、`dump_oops=1`、`mem_type=0`；`/proc/iomem` 中 `4d010000-4d010fff` 标注 `persistent_ram`。
+- 为什么 v3 只记录两行：v3 cmdline 含 `quiet`（console loglevel=4），pstore console 重放在 `console_loglevel` 之下会抑制 info/debug（`printk.c` suppress 规则）；只有 ≤err 级消息被写出。因此“止于 0.138849 s”**不等于**挂死在该点。
+
+**证据强度**：5.15 内核已执行（进入 start_kernel、完成 pinctrl 探测前至少 0.138849 s）＝ **强**；具体失败位置/是否重启循环 ＝ **弱**（无更多日志）。
+
+### 10.2 设备树合同（取证，修正 §9.4）
+
+只读 dump 与解析（`logs/p3a2/`）：
+
+| 来源 | 大小 (B) | sha256 | 关键内容 |
+|---|---|---|---|
+| `lk` 分区（sdc32，2 MiB）内嵌 FDT @ offset 1,522,848 | 165,202 | `0f9712ae…` | model `MT6785`；pinctrl vendor 风格（`pinctrl { compatible="mediatek,mt6785-pinctrl"; reg_bases=<…>; reg_base_eint=<…>; }`，无 `reg`）；chosen bootargs 无 `quiet nodebugmon loop.max_part=7` 尾 |
+| `dtbo` 分区（sdc36，32 MiB；dump 33,554,515 B）entry 0 @ offset 64 | 88,492 | `5c5e23af…` | DTBO header magic `d7b7ab1e`，1 entry；overlay model `BEGONIA`；通过 `__fixups__` 针对 `pio`、`i2c*`、`mt6360_pmu`、`mtkfb`、`lk_charger`、`usb0phy` 等 label；无 pinctrl 节点定义 |
+| 现役 live DT `/sys/firmware/fdt` | 252,389 | `cb5a163a…` | model `MT6785V/CC`；pinctrl vendor 风格（同上）；含 mblock-12-ram_console、mblock-13-pstore（compatible `mediatek,pstore`, no-map）、mblock-14-minirdump、mblock-15-framebuffer 等 LK 注入节点；含 `__symbols__` |
+| stock boot 镜像内 DTB（offset 21,295,104） | 165,214 | `11196c44…` | model `MT6785`；pinctrl vendor 风格；chosen `...page_owner=on quiet nodebugmon loop.max_part=7` |
+| 我们的板级 DTB（v3/v4） | 14,510 | `e0e50297…` | `pinctrl@10005000`（9 个 reg + reg-names）；topckgen/infracfg syscon 等 5.15 风格节点 |
+
+结论（证据强）：
+1. LK 构建内核 DT 的来源 = **lk 分区内嵌 DT + dtbo 分区 overlay + 运行期补丁**（165,202 + 88,492 = 253,694 → live 252,389，且 model 被改成 `MT6785V/CC`）。它**不使用** boot 镜像中的 DTB（既不用 header dtb 段，也不用 kernel 尾部追尾 DTB）。
+2. 实测 kernel 见到的 pinctrl 节点名是 `pinctrl`（vendor 风格、无 reg），而不是我们 DTB 的 `pinctrl@10005000`（带 9 个 reg/reg-names）——这是 LK 丢弃我们 DTB 的直接运行期证据（`dev_err` 中 `dev_name=pinctrl` 与设备树节点名一致；`pinctrl-mt6785` 驱动 `mtk_paris_pinctrl_probe` 中 `devm_platform_ioremap_resource_byname` 因无 `reg`/`reg-names` 返回 NULL → `dev_err("invalid resource")`，见 `drivers/pinctrl/mediatek/pinctrl-paris.c`、`devres.c`）。
+3. 因此：**改板级 DTS 的 chosen/bootargs/reserved-memory 对真机启动无效**；我们的 DTB 既非启动必需，也不构成“遗漏 bootloader 依赖信息”的直接原因——LK 有自己的 DT。若要让 LK 使用我们的 DTB，需要另外的机制（如改 lk 分区的 DT/刷 dtbo 分区），**本轮不做、不建议**。
+4. 但是：我们板级 DTS 依据 5.15 主线式驱动编写（topckgen/infracfg/pinctrl/pwrap 等节点形态与 vendor DT 不同），若内核用 vendor DT 启动，则这些驱动会因“DT 合同不匹配”无法绑定（pinctrl 的 “invalid resource” 就是当前示例）——这是后续 bring-up 的真实工作项，不是镜像加载问题。
+
+### 10.3 启动链复核与镜像 v4 变更（问 2 / 问 6）
+
+- **LK 加载 v3 Image：无兼容性问题的证据**。v3 Image.gz 完整（解压后 39,881,216 B，与归档 `Image` sha256 相同）；ARM64 Image header：`text_offset=0`、`image_size=0x26b0000`、`flags=0xa`、`magic=ARMd`；加载几何与 stock 一致（kernel 0x40080000 / ramdisk 0x47c80000 / dtb 0x4bc80000，pack 几何匹配 6/6）；且 pstore 证明 LK 已把它加载并跳转进入 Linux。未发现 LK 对 Image header/gzip 有特殊要求或拒绝行为。
+- **v4 相对 v3 的全部显式变更**：
+
+| 变更 | 说明 |
+|---|---|
+| 内核配置 | `+CONFIG_BEGONIA_BOOT_DIAG=y`、`+CONFIG_DYNAMIC_DEBUG=y`；`-CONFIG_BT_FEATURE_DEBUG`（v3 的 `# CONFIG_BT_FEATURE_DEBUG is not set` 行在 v4 .config 中消失，非本次意图，属菜单依赖/默认值变化，无运行影响）；其余关键配置逐行一致（diff 仅 4 行差异） |
+| 新增诊断代码 | `drivers/soc/mediatek/begonia_diag.c`（CONFIG_BEGONIA_BOOT_DIAG）：`core_initcall(begonia_diag_early)` 调 `console_verbose()` 后 `pr_err` 打印 `BEGONIA-DIAG-v4`：`initial_boot_params` 指针/`fdt_totalsize`、machine、root compatible、`/chosen/bootargs`、`saved_command_line`、节点存在性（`/pinctrl@10005000`、`/pinctrl`、`/topckgen@10000000`、`/syscon@10000000`、`/__symbols__`、`/reserved-memory/mblock-13-pstore`、`/reserved-memory/mblock-12-ram_console`）；另在 `postcore_initcall`、`arch_initcall`、`subsys_initcall`、`fs_initcall`、`device_initcall`、`late_initcall` 打阶段标记 |
+| 构建目标 | 新 `kernel_aarch64_begonia_diag_build_config` / `kernel_aarch64_begonia_diag`（defconfig_fragments = `begonia_gki_defconfig` + `begonia_gki_diag.config`）/ `kernel_aarch64_begonia_diag_dist`（BUILD.bazel 新增 48 行） |
+| 板级 DTS | **未改**（与 v3 相同，sha256 `e0e50297…`）——因 LK 不使用（10.2）；保持单变量 |
+| ramdisk | **未改**（stock 1,819,262 B，`4ccef739…`） |
+| 打包工具/脚本 | `pack_boot_offline.py` 新增 `--append-cmdline`；`finalize_dist.sh` 支持非默认内核目标名（第 2 参数）；`build_device.sh` 传递目标名。三者纯工具改进，不影响内核二进制 |
+| boot header cmdline | 在 stock cmdline 后追加 `ignore_loglevel loglevel=8 initcall_debug`（总长 180 B；extra_cmdline 仍为空）：`bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 initcall_debug` |
+| 打包几何 | 与 v3/stock 相同（page 2048 / header v2 / dtb_addr 0x4bc80000 / 加载地址同 stock / Image.gz+板级 DTB 追尾） |
+| 未改 | 驱动行为、UFS/显示/时钟等 bring-up 逻辑、ramdisk 内容、DTS、任何安全/AVB 特性、v3 归档文件 |
+
+- **构建**：common HEAD `f7cda05ab76e3e166051aecbfcfc346dafe1c7e7`（dirty=0，branch `port/begonia-5.15-bringup`）；命令 `TARGET=//common:kernel_aarch64_begonia_diag_dist CLEAN=1 LTO=thin JOBS=8 LOCAL=1`；**BUILD_OK，702 s（11 分 43 秒）**，峰值 RSS 8,926,352 KB（约 8.5 GiB），procs 71；产物目录 `artifacts/dist_p3a2_v4_diag_20261215_165546/`（76 文件：Image 40,577,536 B、Image.gz 15,801,325 B、Image.lz4 18,948,797 B、vmlinux 539,641,936 B、mt6785-begonia.dtb 14,510 B、mt6785.dtb 10,416 B、System.map、.config 194,298 B/7141 行、Module.symvers 901,409 B、59 个 .ko、MANIFEST.txt 76 项）；`grep -a BEGONIA-DIAG-v4 Image` 命中、System.map 22 处 `begonia_diag` 符号。构建日志 `logs/device_build_20261215_165546.log`，采样 `logs/device_build_20261215_165546_mem.txt`，摘要 `logs/p3a2/build_v4_dist.txt`。
+- **v4 dist 首次 finalize 的告警已修复**：原 `finalize_dist.sh` 硬编码 `kernel_aarch64_begonia`/`kernel_aarch64_begonia_config` 路径，对新 diag 目标报 `WARN: Module.symvers/.config not found`；已改为按第 2 参数 `KBNAME` 定位并在 `build_device.sh` 传入目标名；重跑 finalize 后 `Module.symvers`/`.config` 已复制、depmod 59 行、manifest 76 项、`FINALIZE_OK`。
+- **v4 boot 镜像**：`artifacts/bootimg_p3a_v4/pack_20261215_171227/boot_EXPERIMENTAL_OFFLINE_ONLY.img`，**17,655,808 B**（占 64 MiB 分区 26.3%），sha256 `94fc957b08b393c2b47558289a29ae793b8760a3be9c911979c2673a16e80138`；`scripts/verify_boot_image.py` **15/15 PASS**（`artifacts/bootimg_p3a_v4/verify_v4.json`），layout：kernel 2,048→15,817,883（15,815,835 B = Image.gz 15,801,325 + DTB 14,510）、ramdisk 15,818,752→17,638,014（1,819,262 B）、second 0、dtb 17,639,424→17,653,934（14,510 B @ `dtb_addr=0x4bc80000`）、尾 1,874 B 全零；无 AVB；`gzip -dc Image.gz` 的 sha256 = `Image` sha256 = `2fecbeca…c505`；`PACK_GEOMETRY_MATCH=6/6`、`PACK_STATUS=OK`、`PACK_BUDGET=OK`。
+v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b…e80138`；Image.gz `db890d9f…e39dc`；Image `2fecbeca…c505`；vmlinux `cb90d502…f99496`；DTB `e0e50297…a2f9`（= v3 DTB，逐字节相同）；.config `9e0d1e63…d828a`。
+- 对照 v3：boot `4370a4b3…66302`（17,373,184 B）、Image.gz `654fcea5…ede77`（15,518,439 B）、Image 39,881,216 B、vmlinux 537,182,736 B、.config `599a534a…700f`。
+
+### 10.4 最小启动条件研究（P3-A.2.5）
+
+结论：**本轮不引入新的最小 initramfs，保持 v3/stock 的 ramdisk 不变**。
+- 理由 1（变量控制）：本轮唯一目的是建立“可读的早期日志”；v4 与 v3 的差异应只归于内核诊断 + cmdline 两处。换 ramdisk 会引入变量，若黑屏加剧无法归因。
+- 理由 2（可行性/风险）：独立最小 initramfs 需新增：静态 aarch64 `/init`（busybox 或自制）、gzip cpio 打包、ramdisk 大小/加载地址/对齐的重新验证、init 失败与内核未到 init 的区分设计。现有 `pack_boot_offline.py` 具备 `--ramdisk` 与 stock 几何推导能力，但需要额外验证与单独实验轮次。
+- 理由 3（日志充分性）：现有 stock ramdisk 的 Android init 在进入时会产生大量 kmsg；配合 `ignore_loglevel loglevel=8 initcall_debug`，只要内核能跑到 init，日志就会非常明显（`android init` 输出），足以回答“是否调度到 init”。若内核到不了 init，诊断日志会停在最后一个 initcall，同样有区分力。
+- 若后续需要更“纯净”的 init 证明，可在另一次授权实验中单独验证最小 initramfs，但不隐藏在本轮之外。
+
+### 10.5 第二次实验设计（未执行，等待授权）
+
+- **唯一授权边界**（本轮已遵守）：无任何设备写入。以下为待授权方案，不构成已执行行为。
+- **步骤（建议）**：
+  1. 前置：确认设备 `pnq47xf6899t4huc` 在 FASTBOOT；记录 v4 镜像 sha256（`94fc957b…`）与 stock 恢复件 sha256（`4fe9e846…`）。
+  2. `fastboot flash boot boot_EXPERIMENTAL_OFFLINE_ONLY.img` → `fastboot reboot`；观察 60–120 s（屏幕、USB 枚举：adb/fastboot/MTK 端口）。
+  3. 若黑屏/无枚举：人工进入 FASTBOOT（音量下+电源或重试）→ 立即 `fastboot flash boot __boot_stock.img` → reboot → 等 Suzaku 正常启动。
+  4. 读取日志：`adb -s pnq47xf6899t4huc shell su -c 'ls -l /sys/fs/pstore; cat /sys/fs/pstore/console-ramoops-*'`；可另取 `dmesg`（若 5.15 竟然启动）。
+  5. 保存原始输出（先 `ls -l` 记录大小/mtime，再 cat；避免覆盖）。
+- **主要假设**：v3 的日志止于 0.138849 s 是 `quiet` 抑制所致而非挂死；v4 的 `ignore_loglevel loglevel=8` + `console_verbose()` + `initcall_debug` 将产出完整早期轨迹，从而定位真正的停止阶段（最可能：早期驱动/initcall 阶段，vendor DT 绑定不匹配导致驱动失败，随后无显示/无 USB 继续到某处挂住或静默）。
+- **次要验证点**：diag 打印的 DT 身份（totalsize、model、节点存在性）直接证实“kernel 看到的是 LK 的 DT 还是我们的 DTB”（预期：LK 的，totalsize≈252,389 量级、model MT6785V/CC、/pinctrl 存在而 /pinctrl@10005000 不存在）；ramoops 日志长度应远大于 147 B。
+- **判据**：
+  - 出现 `BEGONIA-DIAG-v4` 且后续 init 输出 ⇒ 内核到达 init（强证据）；
+  - 只出现部分 diag/initcall 标记后停止 ⇒ 停止在最后一条标记对应的 initcall 附近（中-强，需结合 `calling … @ …` 行）；
+  - 仍只有 bootconfig/pinctrl 两行且无 diag ⇒ diag 模块未执行或 console_verbose 未影响重放（弱，需查 config/符号）；
+  - 完全无 5.15 日志 ⇒ 可能 ramoops 被清/覆盖或内核在极早期（pstore 注册前）挂死（弱；需要 UART/LK 证据）。
+- **日志读取条件（问 5）**：**有且已证实**——v3 的两行日志就是在恢复 Suzaku 之后通过 `su` + `cat /sys/fs/pstore/console-ramoops-2` 读到的（`logs/p3a2/device/dev_pstore_head.txt`）。本次恢复后 `/sys/fs/pstore` 仍只有 `console-ramoops-2`（147 B，mtime 2026-12-14 12:54）；`/proc/last_kmsg` 为 0 B；`/sys/module/ramoops/parameters/*` 与 cmdline 参数相符。限制：长时断电/拔电池可能丢失 DRAM 中保留区；避免在 v4 实验与恢复之间长时间断电；本次实验恰好证明短时断电 + FASTBOOT + 回刷后仍可读到。
+- **UART 条件**：无物理串口线，且需要拆机引出 UART0（3.3 V TTL 电平未证实）——本轮不要求、也不安排。
+
+### 10.6 用户 8 问（逐条回答）
+
+**问 1：首次黑屏最可能发生在哪个阶段？证据强度如何？**
+答：已证实 5.15 内核**确实执行**（强证据：pstore 里 5.15 特有的 bootconfig 报错 + 5.15 mt6785-pinctrl 的 `invalid resource`），至少运行到 0.138849 s 的 pinctrl 探测。最可能的“停止/失败”区间是**内核初始化早期（device/subsys initcall 阶段，pinctrl 探测前后）**——证据强度：内核已执行=强；具体挂点/是否继续=弱-中。因为 `quiet` 抑制了 info/debug 级日志，现有日志不能证明 0.138 s 就挂死，也不能排除内核继续运行到 init。黑屏本身是 5.15 无显示驱动时的预期现象，不能作为失败证据。0.138849 s 的 `invalid resource` 说明 LK 提供的 vendor 风格 DT 与我们的 5.15 pinctrl 驱动不匹配（驱动无法 ioremap reg 资源），这是“DT 合同不匹配”的强证据，也是后续需要处理的真实问题。
+
+**问 2：LK 加载新版 Image 是否存在具体兼容性问题？**
+答：**未发现**。v3 Image.gz 完整、header 为 ARM64 标准格式（text_offset=0, image_size=0x26b0000, flags=0xa, ARMd），加载几何与 stock 一致（pack 几何 6/6）；最关键的是 pstore 证明 LK 已成功加载/跳转并运行 5.15 到至少 0.138849 s。LK 不使用我们镜像里的 DTB，但这不是“Image 兼容性问题”，而是 LK 的 DT 策略（见 10.2）。
+
+**问 3：实验 DTB 是否遗漏 Bootloader 依赖的信息？**
+答：**问题不成立（LK 根本不使用我们的板级 DTB）**——LK 用自身 lk 分区内嵌 DT + dtbo 分区 overlay + 运行期补丁；证据：live DT 的 pinctrl 是 vendor 风格 `pinctrl`（无 reg、无 unit-address），与我们的 `pinctrl@10005000` 不符；live DT 的 252,389 B 与 lk DT 165,202 B + dtbo 88,492 B 规模相符且含 mblock 系列 LK 注入节点。因此“我们的 DTB 遗漏了 bootloader 依赖的信息”不是本次失败原因；反过来，我们的 DTB 包含的 5.15 风格节点（topckgen/infracfg/pinctrl/pwrap 等）与 LK/vendor DT 的节点合同不一致，这是运行期驱动绑定需要注意的后续工作。
+
+**问 4：Ramoops 是否已经正确集成？**
+答：**是（已实测工作）**。不需要板级 DTB 节点：LK 的 cmdline 提供 `ramoops.mem_address=0x4d010000 ramoops.mem_size=0xe0000 ramoops.pmsg_size=0x10000 ramoops.console_size=0x40000`，5.15 解析并创建了 pstore console 后端；v3 那次启动的日志（147 B）就是它写出的；`/sys/module/ramoops/parameters/*` 与 cmdline 一致、`/proc/consoles` 有 `pstore-1`、`/proc/iomem` 有 persistent_ram。我们**没有**在板级 DTS 里加 `ramoops` 兼容节点（既无效，也会与 cmdline 创建的 ramoops 区域冲突/双初始化风险）。限制：只能捕获内核入口之后、且 console loglevel 允许的消息；冷启动/长时断电可能丢失；本轮已用 `ignore_loglevel loglevel=8` + `console_verbose()` 补足可见性。
+
+**问 5：恢复 Suzaku 后是否有合理的日志读取路径？**
+答：**有，且已实际走通**：回刷 stock boot → 启动 Suzaku（adb 可用、su 可用）→ `cat /sys/fs/pstore/console-ramoops-*` 即读到 v3 的两行 5.15 日志（12-14 恢复后实测，`logs/p3a2/device/dev_pstore_head.txt`）。Suzaku 的 KSU `su` 可用（uid=0）。限制：需在恢复后、长时断电前读取；`/proc/last_kmsg` 为 0 B，不要依赖它。
+
+**问 6：诊断镜像 v4 实际修改了哪些内容？**
+答：见 10.3 表格：内核配置 +`CONFIG_BEGONIA_BOOT_DIAG=y` +`CONFIG_DYNAMIC_DEBUG=y`（v3→v4 .config 共 4 行差异，含一条 `BT_FEATURE_DEBUG` 行消失）；新增 `begonia_diag.c` 诊断模块（core_initcall 打印 DT 身份 + 6 个阶段标记 + `console_verbose()`）；新增 `kernel_aarch64_begonia_diag*` 构建目标；pack 工具新增 `--append-cmdline` 并在 boot cmdline 末尾追加 `ignore_loglevel loglevel=8 initcall_debug`；`finalize_dist.sh`/`build_device.sh` 支持非默认目标名；**DTS、ramdisk、加载几何、打包格式、驱动实现均未改**。v4 boot sha256 `94fc957b…`，15/15 结构 PASS。
+
+**问 7：第二次实验主要验证什么假设？**
+答：主假设——**v3 的“日志止于 0.138849 s”是 `quiet` 抑制的结果，5.15 内核实际仍在继续执行；v4 放开 loglevel 后能拿到完整早期轨迹，从而定位真正失败阶段**。同时验证：diag 打印的 DT 身份确认 kernel 看到的是 LK 的 DT（而非我们的 DTB）；ramoops/pstore 通道在放开 loglevel 后能输出大量日志；若到达 init，则可证明内核完整调度到 Android init（stock ramdisk）。单变量原则：v4 vs v3 只有“内核诊断 + cmdline”两项差异。
+
+**问 8：如果第二次实验依然黑屏，能否比第一次获得更多证据？**
+答：**能**——预期获得：`BEGONIA-DIAG-v4` 的 DT 身份问询（totalsize/model/节点存在性）、6 个 initcall 阶段标记、`initcall_debug` 的 `calling  %pS @ pid` / `initcall … returned … after … usecs` 轨迹、最后一条日志的时间与内容，以及 console 长度/内容变化。若仍完全无 5.15 日志，也至少能判定“pstore 通道在本次未产出”（相对第一次已排除 quiet 抑制），缩小问题范围到“pstore 注册前失败/保留区被清”等。上限：pstore 只能看到内核入口后、pstore 注册后（且能写 console）的日志；入口前（LK/preloader）或极早期挂死需要 UART 或 LK 侧证据；黑屏本身不能证明失败（无显示驱动）。
+
+### 10.7 证据文件（本轮新增，均只读采集或离线构建）
+
+- 设备只读取证：`logs/p3a2/device/dev_*.txt`（含 `dev_partitions.txt`、`dev_cmdline.txt`、`dev_chosen_bootargs.txt`、`dev_pstore_head.txt`、`dev_ramoops_params.txt`、`dev_reserved_ls.txt`、`dev_consoles.txt`、`dev_pinctrl_props.txt`、`dev_iomem_pstore.txt` 等）。
+- 设备树 dump/解析：`logs/p3a2/lk.img`（2,097,152 B）、`lk_dtb.bin`（165,202 B）、`lk_dtb.dts`、`dtbo.img`（33,554,515 B）、`dtbo_entry0.dtb`（88,492 B）、`dtbo_entry0.dts`、`fdt_live.bin`（252,389 B）、`live.dts`、`stock_boot.dtb`（165,214 B）、`stock.dts`、`v3_dtb.dts`。
+- v4 构建：`artifacts/dist_p3a2_v4_diag_20261215_165546/`（76 文件、MANIFEST.txt）、`logs/device_build_20261215_165546.log`、`logs/device_build_20261215_165546_mem.txt`、`logs/p3a2/build_v4_dist.txt`。
+- v4 打包/校验：`artifacts/bootimg_p3a_v4/pack_20261215_171227/`（boot img、README_OFFLINE.md、report_20261215_171228.txt）、`artifacts/bootimg_p3a_v4/verify_v4.json`、`artifacts/bootimg_p3a_v4/v4_hashes.txt`。
+
+**本轮未执行**：任何 `fastboot`/`adb shell` 写操作、任何分区擦写、任何日志删除；第二次实验等待用户新授权。
