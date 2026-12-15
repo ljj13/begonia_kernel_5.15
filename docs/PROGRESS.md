@@ -1,8 +1,8 @@
 # PROGRESS — begonia GKI 5.15 (P0–P1)
 
-最后更新：2026-12-15 18:05（WSL 本地时间）
+最后更新：2026-12-15 20:20（WSL 本地时间）
 维护规则：本文件实时反映"真实状态"，不写推测；所有结论都能顺着路径/命令复查。
-**最新状态（2026-12-15）**：**P3-A = PASS**（v4 诊断镜像已真机执行，5.15 运行到 `late_initcall_sync` 的 `clk_disable_unused` 处挂死，pstore 233,163 B 完整早期日志）；**P3-B = IN_PROGRESS**（UFS/USB/Android init 未开始）；详见 §17。
+**最新状态（2026-12-15）**：**P3-A = PASS**；**P3-B = IN_PROGRESS**（v5 `clk_ignore_unused` 单变量实验成功越过 `clk_disable_unused`，进入 Android init first stage，等待块设备 uevent；UFS/USB 仍未探测；详见 §17、§18）。
 
 ---
 
@@ -556,3 +556,51 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - **判定**：**P3-A = PASS；P3-B = IN_PROGRESS**。
 - **证据**：`logs/p3a3/`（`pre_pstore/console-ramoops-2` 147 B `991869f0…`、`post_pstore/console-ramoops-2` 233,163 B `e74c891a…`、`SHA256SUMS.txt`、`p3a3_exp.log`、`dmesg_stock_boot.txt`、`pre_*`/`post_*` 元数据）。
 
+---
+
+## 18. P3-B.1 — 时钟阻断验证（v5）与 legacy vendor DT 绑定差异取证（2026-12-15）
+
+### 18.1 v5 单变量实验（真机）
+
+- 镜像：`artifacts/bootimg_p3b_v5/begonia-p3b-v5-boot.img`（17,655,808 B，sha256 `8b123eb9…d15f89`）；仅 cmdline 追加 `clk_ignore_unused`；`verify_v5.json` 15/15 PASS，`verify_single_variable.json` PASS。
+- 操作：fastboot flash boot OKAY（18:23:03）/ reboot；120.2 s 观察无 ADB/fastboot/PnP 枚举，用户目视“卡米/logo”；人工进 FASTBOOT 回刷 stock boot OKAY（18:30:39），18:31:55 `sys.boot_completed=1` 恢复 Suzaku 4.14.356（green / bootreason=reboot）。
+- 新日志：`logs/p3b1/console-ramoops-v5.bin`（235,356 B，sha256 `2045b954…16f99c2`）。
+- 关键结果：
+  - 越过 `clk_disable_unused`：`calling clk_disable_unused` @0.474257 → `clk: Not disabling unused clocks` @0.474266 → `returned 0 after 4 usecs` @0.474270（v4 在 @0.472604 停）。
+  - `Run /init as init process` @0.476155；`init: init first stage started!` @0.479859；`ReadFstabFromDt(): failed to read fstab from dt` @0.480664；末行 `BlockDevInitializer... partition(s) not found in /sys, waiting for their uevent(s): boot, metadata, recovery, system, vbmeta` @0.652797。
+  - 阶段标记全到：postcore 0.134484 → arch 0.138548 → subsys 0.249761 → fs 0.333303 → device 0.413557 → late 0.471905。
+  - 仍失败：pinctrl `invalid resource` @0.146160（−22 @0.146177）；pwrap −22 @0.410554；serial 11002000/11003000 反复 −517（0.4159…0.4727）。
+  - 无 panic/oops/SError/watchdog；pstore 未满（235,356 < 262,132 B）。
+- 判定：**P3-A = PASS；P3-B = IN_PROGRESS**。新最远阶段 = Android init first stage（等待块设备 uevent，未进 Android 框架、未起 USB/adb）。
+
+### 18.2 绑定差异清单（11 类 / 21 条）
+
+- 文件：`docs/parts/p3b1_binding_diff.json`（35,530 B，sha256 `6f576833…5480d4`）、`docs/parts/p3b1_binding_diff.csv`（22,770 B，sha256 `b8c1dc5b…2debff`）；记录字段：vendor 节点/compatible、vendor 消费属性、5.15 要求属性、4 类硬件资源来源、已确认差异、推荐兼容、证据等级、运行期验收标准（+ v5 现状与引用）。
+- 11 类：clock_providers / clock_specifiers / reset_controllers / pinctrl / pmic_wrap / pmic_mfd / pmic_regulators / uart / ufs / usb / irq。
+- 最高优先级：
+  1. pinctrl −22：vendor `/pinctrl` 用 `reg_bases`/`reg_base_eint`；5.15 需 `reg`+`reg-names`（gpio,iocfg_*,eint）→ 早期 FDT 展开。
+  2. pwrap −22：子节点 compatible `mediatek,mt6359-pmic` 不在 5.15 slave 表（需 `mediatek,mt6359`）。
+  3. UART −517：时钟 specifier 可解析；−517 很可能来自 IRQ（sysirq）就绪时序（medium，未证）。
+  4. UFS/USB 未匹配：5.15 仅 `mediatek,mt8183-ufshci`/`mediatek,mt8183-ufsphy`；`mediatek,mt8173-mtu3`/`mediatek,mtu3`；`CONFIG_USB_MTU3` 未启用；UFS 缺 `phys`，vcc 属性语义不同。
+  5. MFD/regulator：`mediatek,mt6359`、rtc `mediatek,mt6358-rtc`、容器名 `regulators`。
+  6. scpsys 时钟 provider 在 5.15 缺失（<0x20> specifier 悬空，当前未触发）。
+
+### 18.3 时钟专项复核（修正 §17 旧推论）
+
+- `docs/parts/p3b1_clock_review.json`（6,281 B，sha256 `91707002…13d678`）。
+- 结论：**时钟表/头文件不是当前问题**：ID 头文件逐字节相同（sha256 `e31650fd…75dd`）；13 张 gate 表 243 条生效 + 41 条 DUMMY 一致；`top_muxes` 48 项一致；60 个 parents 数组一致；fixed/div/audmux 表一致；`CLK_IS_CRITICAL` 生效均 1（TOP_MUX_AXI）；`CLK_IGNORE_UNUSED` 均 0。§17 中“vendor clock ID 与 5.15 表不匹配/丢失 48 个 critical 标志”作废。
+- `clk_ignore_unused` 仅 bring-up 临时绕过；根治=消费者正确绑定并持有时钟（或恢复 4.14 门控语义），移除该参数。
+
+### 18.4 架构决策与 v6 范围
+
+- 选定 **B 为边界 + A 为机制**：独立 Begonia 专属兼容层，早期 FDT 副本规范化（仅 MT6785/begonia；不改 LK 的 memory/reserved-memory/chosen/firmware；不改通用 GKI 驱动；可回退）。C 仅最后手段；D（Clock/Reset 统一映射）当前无需求（时钟已一致、vendor 无 reset 框架）。
+- **v6 最小范围**：仅 pinctrl/EINT（reg/reg-names 展开）+ 保留 `clk_ignore_unused` + 保留诊断（BEGONIA-DIAG-v4、ignore_loglevel/loglevel=8/initcall_debug）；不改 UFS/USB/PMIC；无 v6 构建/刷机。
+
+### 18.5 最终 8 问（摘要）
+
+1) v5 仅一个功能变量（cmdline 加 `clk_ignore_unused`；payload 哈希与 v4 相同）。2) 参数生效（`clk: Not disabling unused clocks` @0.474266，`returned 0` @0.474270）。3) 越过 v4 止点（`Run /init` @0.476155、init first stage @0.479859）。4) 新最远阶段=Android init first stage（BlockDevInitializer 等待块设备 uevent，末行 @0.652797）。5) 优先修 pinctrl −22（`invalid resource` @0.146160），其次 pwrap/MFD/regulator、UART −517、UFS/USB。6) 兼容层：B 边界 + A 早期 FDT 规范化。7) v6 只改 pinctrl/EINT，保留参数与诊断。8) 设备已恢复：Suzaku 4.14.356、`sys.boot_completed=1`（18:31:55）、green。
+
+### 18.6 交付与证据
+
+- 新增/更新：`docs/TASK_REPORT.md` §12、`docs/PROGRESS.md` §18、`docs/parts/p3b1_binding_diff.json`、`docs/parts/p3b1_binding_diff.csv`、`docs/parts/p3b1_clock_review.json`、`logs/p3b1/console-ramoops-v5.bin`（本地，不入库）、`artifacts/bootimg_p3b_v5/`（本地，不入库）。
+- 边界：本轮只读设备 + 写 boot（v5 实验 1 次 + stock 恢复 1 次）；未动其它分区/引导链/userdata；未上传含设备标识的原始日志到 GitHub；未做 v6 或第 4 次实验。

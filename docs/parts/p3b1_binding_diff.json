@@ -1,0 +1,445 @@
+{
+  "schema": "p3b1-binding-diff-v1",
+  "task": "P3-B.1 legacy vendor DT <-> Linux 5.15 device binding difference inventory",
+  "generated_at": "2026-12-15T19:45:00+08:00",
+  "sources": {
+    "vendor_4_14": "/home/Fog/susfs/ksrc",
+    "kernel_5_15": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common",
+    "vendor_dts_live": "live.dts (logs/p3a2/live.dts; 252,389 B live FDT decompile)",
+    "v5_log": "logs/p3b1/console-ramoops-v5.bin (235,356 B, sha256 2045b95400117c2590bbf2c625e77dd8d027c06478924e4c90bd1a09316f99c2)"
+  },
+  "runtime_evidence": {
+    "v5_image": {
+      "path": "artifacts/bootimg_p3b_v5/begonia-p3b-v5-boot.img",
+      "bytes": 17655808,
+      "sha256": "8b123eb9c4c257e2b396aeb58d99626a50069e473c434339c7c52b08b5d15f89"
+    },
+    "v5_verify": "artifacts/bootimg_p3b_v5/verify_v5.json (15/15 PASS)",
+    "v5_single_variable": "artifacts/bootimg_p3b_v5/verify_single_variable.json (PASS; kernel/ramdisk/dtb payload hashes unchanged; only header cmdline appended clk_ignore_unused)",
+    "clk_ignore_unused_effective": true,
+    "furthest_stage": "Android init first stage (init: init first stage started! @0.479859; BlockDevInitializer.InitDevices waiting for partition uevents @0.652797; log ends)",
+    "v5_probe_failures": [
+      "mt6785-pinctrl pinctrl: invalid resource @0.146160; probe -22 @0.146177",
+      "mt-pmic-pwrap: probe of 1000d000.pwrap failed -22 @0.410554",
+      "11002000.serial / 11003000.serial: -517 @0.415947/0.415957, 0.451225/0.451313, 0.472267/0.472361, 0.472675/0.472752"
+    ],
+    "v5_unprobed_subsystems": [
+      "UFS host/phy (of_match 未匹配)",
+      "USB MTU3 (of_match 未匹配 + CONFIG_USB_MTU3 未启用)",
+      "scpsys clock provider (5.15 未注册)"
+    ]
+  },
+  "classes": [
+    {
+      "id": "clock_providers",
+      "name_zh": "时钟 provider 汇总",
+      "records": [
+        "CP-01",
+        "CP-02",
+        "CP-03",
+        "CP-04",
+        "CP-05"
+      ]
+    },
+    {
+      "id": "clock_specifiers",
+      "name_zh": "时钟消费者 specifier",
+      "records": [
+        "CS-01",
+        "CS-02",
+        "CS-03",
+        "CS-04"
+      ]
+    },
+    {
+      "id": "reset_controllers",
+      "name_zh": "复位控制器",
+      "records": [
+        "RC-01"
+      ]
+    },
+    {
+      "id": "pinctrl",
+      "name_zh": "引脚控制",
+      "records": [
+        "PIN-01",
+        "PIN-02"
+      ]
+    },
+    {
+      "id": "pmic_wrap",
+      "name_zh": "PMIC 包装器",
+      "records": [
+        "PMW-01"
+      ]
+    },
+    {
+      "id": "pmic_mfd",
+      "name_zh": "PMIC 多功能设备",
+      "records": [
+        "MFD-01"
+      ]
+    },
+    {
+      "id": "pmic_regulators",
+      "name_zh": "PMIC 稳压器",
+      "records": [
+        "REG-01"
+      ]
+    },
+    {
+      "id": "uart",
+      "name_zh": "串口",
+      "records": [
+        "UART-01"
+      ]
+    },
+    {
+      "id": "ufs",
+      "name_zh": "UFS 存储",
+      "records": [
+        "UFS-01",
+        "UFS-02"
+      ]
+    },
+    {
+      "id": "usb",
+      "name_zh": "USB",
+      "records": [
+        "USB-01",
+        "USB-02"
+      ]
+    },
+    {
+      "id": "irq",
+      "name_zh": "中断控制器",
+      "records": [
+        "IRQ-01"
+      ]
+    }
+  ],
+  "field_spec": {
+    "vendor_dt_node_compatible": "字段1: vendor DT 使用的节点路径与 compatible 字符串；若为硬编码节点路径/属性则列出节点与属性名，并给出 live.dts 行号（可得时）",
+    "vendor_consumed_attrs": "字段2: 4.14 vendor 驱动实际消费的 DT 属性/节点路径（以 4.14 源码为依据）",
+    "kernel515_required_attrs": "字段3: 5.15 驱动实际要求的 DT 属性/节点路径（以 5.15 源码为依据）",
+    "hardware_resource_source": "字段4: 4 类属性各自所需硬件资源的来源（地址/IRQ/GIC SPI/时钟表/regulator 节点），并注明在 live DT 的读法",
+    "confirmed_diff": "字段5: 已确认的差异（无差异写\"无\"）；必须标明是源码级还是运行期确认",
+    "recommended_compat": "字段6: 硬件资源相同前提下的最小兼容建议（FDT 追加/改名/补属性/专属 glue 等）",
+    "evidence_level": "字段7: 证据等级（high=源码/运行期直接证据；medium=源码推断/间接；low=推测）+ 依据",
+    "runtime_acceptance": "字段8: 下一版运行期验收标准（日志行/错误码/probe 结果）",
+    "v5_runtime_status": "附带: v5 运行期现状（-22/-517/未探测）",
+    "evidence_refs": "附带: 源码行号/日志行号引用"
+  },
+  "records": [
+    {
+      "id": "CP-01",
+      "class": "clock_providers",
+      "vendor_dt_node_compatible": "/topckgen@10000000: compatible = \"mediatek,topckgen\",\"syscon\"; reg = <0x10000000 0x1000>; #clock-cells = <1>; phandle 0x12",
+      "vendor_consumed_attrs": "4.14 clk-mt6785.c 用 of_iomap(node,0) 注册 topckgen；消费者 clocks=<0x12 因子/ID> 由 vendor clk 表解析",
+      "kernel515_required_attrs": "5.15 CLK_OF_DECLARE_DRIVER(mtk_topckgen, \"mediatek,topckgen\") 直接匹配（clk-mt6785.c:2499）；另注册 mt6785-topckgen 别名（:3465）",
+      "hardware_resource_source": "0x10000000 寄存器基址由 live DT（LK 提供）给出，与 5.15 端口代码/4.14 源一致",
+      "confirmed_diff": "无：4.14 与 5.15 top_muxes 48 项一致（顺序一致）、60 个 parents 数组一致、ID 头文件逐字节相同",
+      "recommended_compat": "无需修改（保留通用 compatible）",
+      "evidence_level": "high（源码表对比）",
+      "runtime_acceptance": "clk provider 注册（无 \"could not register clock provider\"），消费者可以解析因子/门时钟",
+      "v5_runtime_status": "v5 无 provider 注册错误日志",
+      "evidence_refs": "clk-mt6785.c:2499,3465; 4.14 clk-mt6785.c:3191"
+    },
+    {
+      "id": "CP-02",
+      "class": "clock_providers",
+      "vendor_dt_node_compatible": "/infracfg_ao@10001000: compatible = \"mediatek,infracfg_ao\",\"syscon\"; reg = <0x10001000 0x1000>; #clock-cells = <1>; phandle 0x21",
+      "vendor_consumed_attrs": "4.14 注册 infracfg_ao 时钟门（UART/UFS/PWRAP 等）",
+      "kernel515_required_attrs": "5.15 CLK_OF_DECLARE_DRIVER(mtk_infracfg_ao, \"mediatek,infracfg_ao\")（clk-mt6785.c:2538）；init 中执行 vendor 遗留调试写（INFRA_PDN_SET0..3）并打印 infra mfg debug",
+      "hardware_resource_source": "0x10001000 由 live DT reg 给出",
+      "confirmed_diff": "无：infracfg_ao 110 项门表一致（UART0_CG=21、UART1_CG=22、UFS_CG=79、UNIPRO_SCK_CG=62、UFS_MP_SAP_BCLK_CG=64、AES_UFSFDE_CG=80 等）",
+      "recommended_compat": "无需修改",
+      "evidence_level": "high（源码+运行期日志）",
+      "runtime_acceptance": "provider 注册成功；消费者（UART/PWRAP/UFS）可 get 对应门",
+      "v5_runtime_status": "v5 日志 0.000000 行 \"mtk_infracfg_ao_init: infra mfg debug: 05007ff2\" 证明 init 实际执行；无 provider 注册失败日志",
+      "evidence_refs": "clk-mt6785.c:2501-2538,2538,3467"
+    },
+    {
+      "id": "CP-03",
+      "class": "clock_providers",
+      "vendor_dt_node_compatible": "/apmixed@1000c000: compatible = \"mediatek,apmixed\",\"syscon\"; reg = <0x1000c000 0x1000>; #clock-cells = <1>; phandle 0xb2",
+      "vendor_consumed_attrs": "4.14 注册 APMIXED PLL 时钟（主 PLL 等）",
+      "kernel515_required_attrs": "5.15 CLK_OF_DECLARE_DRIVER(mtk_apmixed, \"mediatek,apmixed\")（clk-mt6785.c:2721）",
+      "hardware_resource_source": "0x1000c000 由 live DT reg 给出",
+      "confirmed_diff": "无 compatible 差异；plls 表 4.14 含 #if MT_CCF_BRINGUP 备用块（未启用），5.15 保留生效版本（未做进一步逐行 PLL 参数 diff）",
+      "recommended_compat": "无需修改",
+      "evidence_level": "high（源码）",
+      "runtime_acceptance": "PLL 注册成功、消费者因子时钟解析",
+      "v5_runtime_status": "v5 无 apmixed 错误日志",
+      "evidence_refs": "clk-mt6785.c:2721; 4.14 clk-mt6785.c:3507"
+    },
+    {
+      "id": "CP-04",
+      "class": "clock_providers",
+      "vendor_dt_node_compatible": "/scpsys@10001000: compatible = \"mediatek,scpsys\"; reg 5 段（0x10001000,0x10006000,0x1020e000,0x10000000,0x14019000）; #clock-cells = <1>; phandle 0x20",
+      "vendor_consumed_attrs": "4.14 clk-mt6785-pg.c:5050 mt_scpsys_init、:5126 CLK_OF_DECLARE_DRIVER(mtk_pg_regs, \"mediatek,scpsys\") 注册 SoC 电源域/门控时钟 provider（#clock-cells=1）；4.14 消费者（mmsys/audio 等）用 clocks=<0x20 ...>",
+      "kernel515_required_attrs": "5.15 clk-mt6785.c 未注册 \"mediatek,scpsys\" 的 clock provider（别名表只有 topckgen/infracfg/apmixed/audio/camsys/imgsys/mfgcfg/mmsys/vdec/venc/apu_*）；5.15 drivers/soc/mediatek/mtk-scpsys.c 的 of_match 只覆盖 mt2701/mt2712/mt6797/mt7622/mt7623a/mt8173，无 mt6785",
+      "hardware_resource_source": "live DT /scpsys@10001000 的 5 段 reg",
+      "confirmed_diff": "有：4.14 有 scpsys 时钟 provider，5.15 无 comparable provider；引用 <0x20 N> 的消费者无法解析/注册",
+      "recommended_compat": "需要时为 Begonia 做专属 scpsys 时钟 provider（以 4.14 clk-mt6785-pg.c 为依据评估移植）；v6 先不依赖 scpsys 消费者（mmsys/audio 等），或在兼容层决策中列为后续项，不阻塞首阶段",
+      "evidence_level": "high（源码）",
+      "runtime_acceptance": "若 v6 启用相关消费者：不再出现 <0x20> 的 -EPROBE_DEFER/\"clock not found\"；scpsys provider 注册成功",
+      "v5_runtime_status": "v5 无 scpsys probe/clock 日志（当前路径未触发该消费者）",
+      "evidence_refs": "5.15 clk-mt6785.c:3464-3495; mtk-scpsys.c of_match; 4.14 clk-mt6785-pg.c:5050,5126"
+    },
+    {
+      "id": "CP-05",
+      "class": "clock_providers",
+      "vendor_dt_node_compatible": "音频/相机/图像/显示/视频/APU 节点（vendor 4.14 通用名，如 audio@11210000 \"mediatek,audio\"、camisp@... 等）",
+      "vendor_consumed_attrs": "4.14 clk-mt6785.c:3543-3857 注册 audio/camsys/imgsys/mfgcfg/mmsys_config/vdec_gcon/venc_gcon/apu_conn/apu0/apu1/apu_vcore（通用 compatible）",
+      "kernel515_required_attrs": "5.15 clk-mt6785.c:3464-3490 为上述每个名字注册 <name> 与 mt6785-<name> 双别名，兼容 vendor 通用名",
+      "hardware_resource_source": "live DT 对应节点 reg",
+      "confirmed_diff": "无（5.15 兼容别名覆盖 4.14 使用的通用 compatible）",
+      "recommended_compat": "无需修改",
+      "evidence_level": "high（源码）",
+      "runtime_acceptance": "子系统消费者 clock 解析成功",
+      "v5_runtime_status": "未单独用日志验证（无消费者命中日志；v5 无相关 probe 错误）",
+      "evidence_refs": "5.15 clk-mt6785.c:3464-3490; 4.14 clk-mt6785.c:3543-3857"
+    },
+    {
+      "id": "CS-01",
+      "class": "clock_specifiers",
+      "vendor_dt_node_compatible": "/serial@11002000, /serial@11003000: compatible \"mediatek,mt6577-uart\"; clocks = <0x13 0x21 0x15> / <0x13 0x21 0x16>; clock-names = \"baud\",\"bus\"",
+      "vendor_consumed_attrs": "4.14 串口用 baud/bus 时钟：<0x13 0x21 0x15> = clk26m(0x13) + infracfg_ao(0x21) ID 21=UART0_CG(header:236 INFRACFG_AO_UART0_CG)，<0x21 0x16> = 22 UART1_CG",
+      "kernel515_required_attrs": "5.15 8250_mtk probe_of()：devm_clk_get(dev,\"baud\")（失败回退无名并 dev_warn \"Can't get uart clock\"），devm_clk_get(dev,\"bus\")；ID 来自同一 header",
+      "hardware_resource_source": "live DT serial reg 0x11002000/0x11003000（各 0x1000）；时钟门与 clk26m 由 live DT provider 0x13/0x21 提供",
+      "confirmed_diff": "无（header 逐字节相同，specifier 可正确解析；与 §11 旧推论相反）",
+      "recommended_compat": "无需改 specifier；-517 需另判来源",
+      "evidence_level": "high（header/specifier 核对）；-517 来源 medium",
+      "runtime_acceptance": "UART probe 不再 -517；tty 注册；无 \"Can't get uart clock\" 警告",
+      "v5_runtime_status": "v5: 11002000.serial 与 11003000.serial probe 多次 -517（0.415947/0.415957/0.451225/0.451313/0.472267/0.472361/0.472675/0.472752）；无 \"Can't get uart clock\" 警告",
+      "evidence_refs": "header:236; 8250_mtk.c:483-499; logs/p3b1/console-ramoops-v5.bin:1389-1390"
+    },
+    {
+      "id": "CS-02",
+      "class": "clock_specifiers",
+      "vendor_dt_node_compatible": "/ufshci@11270000: clocks = <0x21 0x4f 0x21 0x3e 0x21 0x40 0x21 0x50>; clock-names = \"ufs0-clock\",\"ufs0-unipro-clk\",\"ufs0-mp-clk\",\"ufs0-aes-clk\"; freq-table-hz = 8 个 0",
+      "vendor_consumed_attrs": "4.14 UFS OCR 时钟：UFS_CG=79(0x4f)、UNIPRO_SCK_CG=62(0x3e)、UFS_MP_SAP_BCLK_CG=64(0x40)、AES_UFSFDE_CG=80(0x50)；vendor 另有可选 crypto mux 时钟（4.14 ufs-mtk.c:561-575，节点未提供）",
+      "kernel515_required_attrs": "5.15 ufshcd-pltfrm.c:38 起按 clock-names + freq-table-hz 通用解析；ufshcd.c:9133 devm_clk_get(name)；ufs-mediatek.c:744-777 选项查找 \"ufs_sel\"/\"ufs_sel_max_src\"/\"ufs_sel_min_src\"（缺失则 hba->caps &= ~UFSHCD_CAP_CLK_SCALING，dev_info 提示，不阻断）",
+      "hardware_resource_source": "live DT ufshci reg 0x11270000；header 中上述 ID 一致；freq-table-hz 8 个 0 对应 4 个时钟",
+      "confirmed_diff": "specifier/ID 可匹配；5.15 无 ufs_sel* 时钟（vendor 也无）→ clock scaling 关闭（非阻断）；crypto mux 时钟未提供（5.15 也不要求）",
+      "recommended_compat": "无需改 clock specifier；clock scaling 关闭不阻断启动",
+      "evidence_level": "high（header+源码）",
+      "runtime_acceptance": "host probe 后 ufshcd_init_clocks 无 \"clk get failed\"；clock scaling 关闭接受",
+      "v5_runtime_status": "未 probe（host 驱动未匹配，见 UFS-01）",
+      "evidence_refs": "ufshcd.c:9113-9143; ufs-mediatek.c:744-777; header:258,325,365,343"
+    },
+    {
+      "id": "CS-03",
+      "class": "clock_specifiers",
+      "vendor_dt_node_compatible": "/pwrap@1000d000: clocks = <0x13 0x13>; clock-names = \"spi\",\"wrap\"",
+      "vendor_consumed_attrs": "4.14 pwrap 用 spi/wrap 时钟（clk26m）",
+      "kernel515_required_attrs": "5.15 mtk-pmic-wrap devm_clk_get(dev, \"spi\") 与 devm_clk_get(dev, \"wrap\")",
+      "hardware_resource_source": "live DT pwrap reg 0x1000d000；clk26m phandle 0x13",
+      "confirmed_diff": "无",
+      "recommended_compat": "无需修改",
+      "evidence_level": "high（源码）",
+      "runtime_acceptance": "pwrap probe 中时钟获取成功（当前 pwrap 在 child 查找处提前 -22，尚未到验证点）",
+      "v5_runtime_status": "v5 pwrap probe -22（child compatible 不匹配，见 PMW-01）；时钟未成为错误来源",
+      "evidence_refs": "mtk-pmic-wrap.c; live.dts pwrap"
+    },
+    {
+      "id": "CS-04",
+      "class": "clock_specifiers",
+      "vendor_dt_node_compatible": "vendor 消费者（mmsys/audio 等）clocks = <0x20 ...>",
+      "vendor_consumed_attrs": "4.14 scpsys 时钟 provider 提供 <0x20 N>",
+      "kernel515_required_attrs": "5.15 无 <0x20> provider（见 CP-04）；引用该 phandle 的 specifier 无法解析",
+      "hardware_resource_source": "live DT scpsys reg 5 段（但 5.15 无 provider）",
+      "confirmed_diff": "有（provider 缺失导致的 specifier 悬空）",
+      "recommended_compat": "同 CP-04：后续为 Begonia 专属 scpsys provider，或 v6 不依赖这些消费者",
+      "evidence_level": "high（源码）",
+      "runtime_acceptance": "相关消费者 probe 时不再因 <0x20> defer/fail",
+      "v5_runtime_status": "v5 未触发（无消费者命中）",
+      "evidence_refs": "见 CP-04"
+    },
+    {
+      "id": "RC-01",
+      "class": "reset_controllers",
+      "vendor_dt_node_compatible": "live.dts 无 resets / reset-names / #reset-cells 属性（grep 结果 0）",
+      "vendor_consumed_attrs": "4.14 无 reset controller 引用（vendor 树无 mediatek reset 驱动/属性）",
+      "kernel515_required_attrs": "5.15 clk-mt6785.c 无 reset 注册；无 reset 消费者",
+      "hardware_resource_source": "无（硬件复位由 4.14 vendor 代码/其他机制处理，非 DT reset 框架）",
+      "confirmed_diff": "无差异",
+      "recommended_compat": "无动作（本轮不引入 reset）",
+      "evidence_level": "high（源码+DT）",
+      "runtime_acceptance": "无需验收",
+      "v5_runtime_status": "无 reset 相关 probe/日志",
+      "evidence_refs": "live.dts; 4.14/5.15 源码 grep"
+    },
+    {
+      "id": "PIN-01",
+      "class": "pinctrl",
+      "vendor_dt_node_compatible": "/pinctrl: compatible = \"mediatek,mt6785-pinctrl\"; reg_bases = <0x14 0x15 0x16 0x17 0x18 0x19 0x1a 0x1b>; reg_base_eint = <0x1c>; gpio-ranges = <0x1d 0 0 0xd2>; 无 reg/reg-names；节点无 unit-address（dev_name = pinctrl）",
+      "vendor_consumed_attrs": "4.14 pinctrl-paris.c（约 :962-1010）读 reg_bases / reg_base_eint 并用 of_parse_phandle、of_iomap 定位 8 个 iocfg + gpio 基址；phandles：0x14 gpio@10005000(基址)、0x15 iocfg_rm@11c20000、0x16 iocfg_br@11d10000、0x17 iocfg_bl@11e20000、0x18 iocfg_lb@11e70000、0x19 iocfg_rt@11ea0000、0x1a iocfg_lt@11f20000、0x1b iocfg_tl@11f30000；0x1c apirq@1000b000",
+      "kernel515_required_attrs": "5.15 pinctrl-mt6785.c base_names[] = gpio,iocfg_rm,iocfg_br,iocfg_bl,iocfg_lb,iocfg_rt,iocfg_lt,iocfg_tl（:801-804）+ pinctrl-paris.c:924-929 devm_platform_ioremap_resource_byname(pdev, base_names[i])，EINT 单独按名 \"eint\" ioremap（pinctrl-mtk-common-v2.c:382）；要求节点有 reg（9 项）+ reg-names（9 项）",
+      "hardware_resource_source": "live DT 中 0x14..0x1c 各节点 reg 给出：0x10005000(gpio)、0x11c20000、0x11d10000、0x11e20000、0x11e70000、0x11ea0000、0x11f20000、0x11f30000、eint=0x1000b000",
+      "confirmed_diff": "有：缺 reg/reg-names → pinctrl-paris.c 的 ioremap_resource_byname 失败 → devres \"invalid resource\" → probe -22（v5 @0.146160/0.146177/0.146198）",
+      "recommended_compat": "首选：Begonia 专属早期 FDT 规范化——把 reg_bases 按 phandle 展开为 reg/reg-names（gpio,iocfg_*,eint），保留 vendor 节点其余属性；备选：在 pinctrl-paris/mt6785 兼容路径解析 reg_bases（侵入通用驱动，次选）。不替换整个 DT",
+      "evidence_level": "high（源码+运行期 -22）",
+      "runtime_acceptance": "v6 启动日志无 \"mt6785-pinctrl ... invalid resource\"/\"probe of pinctrl failed\"；pinctrl probe 成功；依赖 EINT 的消费者不再因 IRQ/GPIO 失败",
+      "v5_runtime_status": "v5 仍 -22（0.146160）",
+      "evidence_refs": "pinctrl-paris.c:924-929; common-v2.c:382; logs/p3b1/console-ramoops-v5.bin:540-542; live.dts pinctrl 节点"
+    },
+    {
+      "id": "PIN-02",
+      "class": "pinctrl",
+      "vendor_dt_node_compatible": "/apirq@1000b000: compatible = \"mediatek,apirq\"; reg = <0x1000b000 0x1000>; phandle 0x1c",
+      "vendor_consumed_attrs": "4.14 通过 reg_base_eint 引用 apirq 基址作为 EINT 寄存器块（pinctrl-paris of_iomap）",
+      "kernel515_required_attrs": "5.15 无独立 apirq 驱动；pinctrl 节点需含 reg-name \"eint\"（pinctrl-mtk-common-v2.c:382）",
+      "hardware_resource_source": "live DT apirq 节点 reg 0x1000b000",
+      "confirmed_diff": "有：5.15 不认 /apirq 节点；pinctrl 的 reg 集合缺 eint 段",
+      "recommended_compat": "与 PIN-01 同一 fixup：把 apirq 地址合入 pinctrl reg 的 \"eint\" 段；不单独写 apirq 驱动",
+      "evidence_level": "high",
+      "runtime_acceptance": "同 PIN-01（eint ioremap 成功、pinctrl interrupt-controller 注册）",
+      "v5_runtime_status": "同 PIN-01",
+      "evidence_refs": "live.dts apirq; pinctrl-paris.c; pinctrl-mtk-common-v2.c:382"
+    },
+    {
+      "id": "PMW-01",
+      "class": "pmic_wrap",
+      "vendor_dt_node_compatible": "/pwrap@1000d000: compatible = \"mediatek,mt6785-pwrap\"; 子节点 /pwrap@1000d000/mt6359-pmic: compatible = \"mediatek,mt6359-pmic\"",
+      "vendor_consumed_attrs": "4.14 pwrap 驱动接受子节点 mt6359-pmic 作为 slave（vendor 4.14 pwrap_drv_v2/mtk-pmic-wrap）",
+      "kernel515_required_attrs": "5.15 mtk-pmic-wrap.c:2189 of_slave_id = of_match_node(of_slave_match_tbl, np->child)；of_slave_match_tbl 仅 mediatek,mt6323/mt6351/mt6357/mt6358/mt6359/mt6380-regulator/mt6397（:1932-1946，mt6359 在 :1944）→ 不匹配 vendor 的 \"mediatek,mt6359-pmic\" → :2193 return -EINVAL",
+      "hardware_resource_source": "live DT pwrap reg 0x1000d000、IRQ GIC_SPI 212、clocks <0x13 0x13>（clk26m）；子节点 mt6359-pmic",
+      "confirmed_diff": "有：child compatible 不匹配 → pwrap probe -22（v4 0.409918 / v5 0.410554），阻断 mt6397 MFD/regulator/rtc",
+      "recommended_compat": "首选 FDT 规范化：在 mt6359-pmic 子节点 compatible 列表追加 \"mediatek,mt6359\"（保留原值）；备选 pwrap Begonia 专属 slave alias；不改通用 pwrap 行为",
+      "evidence_level": "high（源码+运行期 -22）",
+      "runtime_acceptance": "v6 日志无 \"mt-pmic-pwrap: probe of 1000d000.pwrap failed with error -22\"；pwrap probe 成功，随后 MFD probe 绑定",
+      "v5_runtime_status": "v5 pwrap probe -22（0.410554）",
+      "evidence_refs": "mtk-pmic-wrap.c:1932-1946,2189-2195; logs/p3b1/console-ramoops-v5.bin:1348"
+    },
+    {
+      "id": "MFD-01",
+      "class": "pmic_mfd",
+      "vendor_dt_node_compatible": "/pwrap@1000d000/mt6359-pmic: compatible \"mediatek,mt6359-pmic\"; interrupt-parent=<0x1d>; interrupts=<0xc1 4 0xd1 0>; interrupt-controller; #interrupt-cells=2; mediatek,num-pmic-irqs=0x91; 子节点 mt-pmic, mt635x-auxadc(mediatek,mt6359-auxadc), mt6359regulator(mediatek,mt6359-regulator), mt6359-rtc(mediatek,mt6359-rtc), mt6359_misc",
+      "vendor_consumed_attrs": "4.14 drivers/mfd/mt6358-core.c:502 匹配 \"mediatek,mt6359-pmic\"，注册 regulator/rtc/auxadc 等",
+      "kernel515_required_attrs": "5.15 drivers/mfd/mt6397-core.c mt6397_of_match 匹配 \"mediatek,mt6359\"（:258 附近）→ cells：mt6359-regulator(of_compatible \"mediatek,mt6359-regulator\")、mt6359-rtc(of_compatible \"mediatek,mt6358-rtc\")、mt6359-sound；无 auxadc/misc cell",
+      "hardware_resource_source": "live DT mt6359-pmic 节点及子节点",
+      "confirmed_diff": "有：父 compatible 不同（mt6359-pmic vs mt6359）；rtc 期望 \"mediatek,mt6358-rtc\" 而 vendor 为 \"mediatek,mt6359-rtc\"；auxadc/misc 无对应 cell",
+      "recommended_compat": "FDT 规范化：mt6359-pmic compatible 追加 mediatek,mt6359；mt6359-rtc compatible 追加 mediatek,mt6358-rtc；auxadc/misc 留待后续（非 v6 首项）",
+      "evidence_level": "high（源码，未运行到 probe）",
+      "runtime_acceptance": "pwrap 成功后 mt6397 绑定 mt6359，regulator/rtc 子设备创建",
+      "v5_runtime_status": "未探测（被 pwrap -22 阻断）",
+      "evidence_refs": "mt6397-core.c:252-262,118-127; 4.14 mt6358-core.c:502; live.dts mt6359-pmic"
+    },
+    {
+      "id": "REG-01",
+      "class": "pmic_regulators",
+      "vendor_dt_node_compatible": "/pwrap@1000d000/mt6359-pmic/mt6359regulator: compatible \"mediatek,mt6359-regulator\"；regulator 子节点（buck_vs1 等）直接挂在其下；UFS vcc-supply = <0x58>（ldo_vemc, regulator-name \"vemc\"）",
+      "vendor_consumed_attrs": "4.14 drivers/regulator/mt6359-regulator.c 未设 regulators_node（直接对 device node 的子节点做 of_regulator_match）",
+      "kernel515_required_attrs": "5.15 mt6359-regulator.c 每个 desc 的 .regulators_node = of_match_ptr(\"regulators\")（:50/:78/:102/:125/:146），需要名为 \"regulators\" 的容器子节点；compatible \"mediatek,mt6359-regulator\"",
+      "hardware_resource_source": "live DT mt6359regulator 子节点（电压/使能电源等）",
+      "confirmed_diff": "有：容器节点名不符（vendor=mt6359regulator 直接挂子节点；5.15 需 regulators 容器）→ of_regulator_match 找不到 regulator",
+      "recommended_compat": "FDT 规范化：为 mt6359regulator 增加/改名 regulators 容器（保证兼容 MFD/regulator 匹配），或 regulator 驱动支持 Begonia 专属容器名；结构修改在早期 FDT 阶段完成",
+      "evidence_level": "high（源码）",
+      "runtime_acceptance": "v6/UFS 阶段：mt6359-regulator probe 成功，ldo_vemc 等注册成功，UFS vcc 可 acquire",
+      "v5_runtime_status": "未探测（pwrap -22 阻断）",
+      "evidence_refs": "5.15 mt6359-regulator.c:50,78,102,125,146; 4.14 mt6359-regulator.c; live.dts mt6359regulator"
+    },
+    {
+      "id": "UART-01",
+      "class": "uart",
+      "vendor_dt_node_compatible": "/serial@11002000 & /serial@11003000: compatible \"mediatek,mt6577-uart\"; clocks/names 如 CS-01；interrupts = <0 0x73 8> / <0 0x74 8>；dmas/dma-names",
+      "vendor_consumed_attrs": "4.14 8250_mtk 使用 vendor DT；串口 IRQ 经根 interrupt-parent=<0x01>（intpol-controller@0 sysirq）解析",
+      "kernel515_required_attrs": "5.15 8250_mtk of_match \"mediatek,mt6577-uart\"（8250_mtk.c:664）；probe 顺序：platform_get_irq(pdev,0)（IRQ 域未就绪 → -EPROBE_DEFER）→ platform_get_resource → devm_ioremap → devm_kzalloc → probe_of()（时钟解析）；5.15 sysirq：irq-mtk-sysirq.c:235 IRQCHIP_DECLARE(mtk_sysirq, \"mediatek,mt6577-sysirq\")，在 CONFIG_ARCH_MEDIATEK=y 下编译（运行期无错误日志）",
+      "hardware_resource_source": "live DT serial reg 0x11002000/0x11003000、interrupt-parent 继承根 <0x01>、GICv3 480 SPIs",
+      "confirmed_diff": "compatible/clock specifier 无差异；-517 来源未证：无 \"Can't get uart clock\" 警告、infracfg provider init 已有日志 → 最可能是 platform_get_irq 时 sysirq IRQ 域就绪问题（证据 medium）",
+      "recommended_compat": "v6 先不改 UART 驱动/DT（保持单变量优先 pinctrl）；修复 pinctrl/pwrap 后重跑观察 -517 是否消失；若仍 -517，在 Begonia 兼容层/调试补丁打印 platform_get_irq 返回与 sysirq 注册状态（不改通用 8250_mtk 主逻辑）",
+      "evidence_level": "high（compat+clocks）/ medium（-517 归因）",
+      "runtime_acceptance": "v6 日志：serial 不再 -517，8250_mtk probe 成功、tty 注册；若仍错误给出明确新错误码/来源",
+      "v5_runtime_status": "v5：11002000/11003000.serial -517 多次（见 CS-01）",
+      "evidence_refs": "8250_mtk.c:483-499,521-530,664; irq-mtk-sysirq.c:235; live.dts intpol-controller@0; logs/p3b1/console-ramoops-v5.bin:1389-1390"
+    },
+    {
+      "id": "UFS-01",
+      "class": "ufs",
+      "vendor_dt_node_compatible": "/ufshci@11270000: compatible = \"mediatek,ufshci\"; reg = <0x11270000 0x2300>; interrupts = <0 0x68 8>; clocks = CS-02; freq-table-hz 8×0; vcc-supply = <0x58>; vcc-fixed-regulator; vcc-voltage = <0x2dc6c0>; vcc-voltage-plus = <0>; lanes-per-direction = <1>; mediatek,auto-hibern8-timer = <10>; mediatek,spm-level = <3>; mediatek,rpm-enable = <1>; mediatek,rpm-autosuspend-delay = <2000>; mediatek,rpm-level = <3>; 无 phys/phys-names",
+      "vendor_consumed_attrs": "4.14 drivers/scsi/ufs/ufs-mtk.c:2747 匹配 \"mediatek,ufshci\"；平台胶水 drivers/scsi/ufs/mediatek/mt6785/ufs-mtk-platform.c:561 of_find_compatible_node(NULL,NULL,\"mediatek,ufs_mphy\") 取 PHY；vcc 等属性由 vendor ufs_mtk_* 读取",
+      "kernel515_required_attrs": "5.15 ufs-mediatek.c:45 of_match 仅 \"mediatek,mt8183-ufshci\"；probe 调 ufs_mtk_bind_mphy → devm_of_phy_get_by_index(dev, np, 0) 需 DT 有 phys 属性；属性读取：boost-crypt-vcore-min、mediatek,ufs-boost-crypt、ufs-support-va09、ufs-disable-ah8、ufs-broken-vcc、ufs-pmc-via-fastauto、mediatek,ufs-vcc-by-num、mediatek,ufs-vcc-by-ver；时钟由 ufshcd-pltfrm 通用解析（vendor clock-names 满足）",
+      "hardware_resource_source": "live DT ufshci reg 0x11270000、IRQ 104、4 个 infracfg 门时钟、vcc-supply = ldo_vemc、PHY 节点 ufs_mphy@11fa0000",
+      "confirmed_diff": "有：compatible 缺 MT6785 匹配；缺 phys 属性；vcc 属性名/语义与 5.15 不同；5.15 variant 仅 mt8183，MT6785 caps/兼容性需逐项核（medium）",
+      "recommended_compat": "后续 UFS 批次：Begonia 专属 early FDT 规范化/兼容层——ufshci compatible 追加 \"mediatek,mt8183-ufshci\"（或 Begonia 专属 match glue），加 phys = <&ufs_mphy>，按 5.15 ufshcd 语义映射 vcc 属性；device_rename bootdevice 已在 5.15 端实现（common 14e1dad3a）。非 v6 首项",
+      "evidence_level": "high（源码 of_match/属性）；MT6785 caps/variant=medium（需启动后验证）",
+      "runtime_acceptance": "ufshci probe 不 -EINVAL/-EPROBE_DEFER，ufshcd 初始化成功，出现 /dev/block/sda 及 ufshcd 日志；init BlockDevInitializer 不再等待 partition uevent",
+      "v5_runtime_status": "v5 无 ufshci probe 日志（驱动未匹配，主机驱动未运行）",
+      "evidence_refs": "ufs-mediatek.c:45,744-777,792-798; 4.14 ufs-mtk.c:2747; ufs-mtk-platform.c:561; live.dts ufshci"
+    },
+    {
+      "id": "UFS-02",
+      "class": "ufs",
+      "vendor_dt_node_compatible": "/ufs_mphy@11fa0000: compatible = \"mediatek,ufs_mphy\"; reg = <0x11fa0000 0xc000>; 无 clocks/phys/resets",
+      "vendor_consumed_attrs": "4.14 由 ufs-mtk-platform.c 通过 of_find_compatible_node 找 \"mediatek,ufs_mphy\" 取 reg 资源交给 host",
+      "kernel515_required_attrs": "5.15 phy-mtk-ufs.c:205 of_match 仅 \"mediatek,mt8183-ufsphy\"；probe devm_platform_ioremap_resource(pdev,0)（:183）、ufs_mtk_phy_clk_init（:75-82）devm_clk_bulk_get 需要 clocks: \"unipro\"、\"mp\"；由 host 通过 DT phys 引用",
+      "hardware_resource_source": "live DT ufs_mphy reg 0x11fa0000/0xc000",
+      "confirmed_diff": "有：compatible 缺 MT6785；无 clocks 属性（5.15 需要 unipro/mp）；PHY-host 连接在 5.15 走 DT phys",
+      "recommended_compat": "后续 UFS 批次：FDT 规范化追加 compatible \"mediatek,mt8183-ufsphy\"、补 5.15 所需 clocks（按 MT6785 4.14 时钟树/数据手册核验，不凭 vendor ufshci 名假设）、补 phys 引用",
+      "evidence_level": "high（源码）；时钟来源 unknown 需验证",
+      "runtime_acceptance": "ufs phy probe 成功、power_on 成功、host of_phy_get 成功",
+      "v5_runtime_status": "v5 无 probe 日志",
+      "evidence_refs": "phy-mtk-ufs.c:75-82,183,205; 4.14 ufs-mtk-platform.c:561; live.dts ufs_mphy"
+    },
+    {
+      "id": "USB-01",
+      "class": "usb",
+      "vendor_dt_node_compatible": "/mtu3_0@11200000: compatible = \"mediatek,mt6785-mtu3\"; reg-names \"mac\",\"ippc\"; interrupts <0 0x60 8> ssusb_mac; clocks <0x21 0x5b 0x21 0x69> names sys_ck/rel_clk; phys=<0x33 0> phy-names=\"port0_phy\"; extcon=<0x34>; dr_mode=\"otg\"（live.dts:4409-4423）",
+      "vendor_consumed_attrs": "4.14 drivers/usb/mtu3/mtu3_plat_v2.c:785 匹配 \"mediatek,mt6785-mtu3\"",
+      "kernel515_required_attrs": "5.15 mtu3_plat.c:577-578 of_match 仅 \"mediatek,mt8173-mtu3\"/\"mediatek,mtu3\"；需要 phys 由 of_phy_get 解析（vendor 有）与特定属性（u3p-dis-msk/u2p-dis-msk/usb3-drd 等）；v5 .config：CONFIG_USB_MTU3 未设置（未编译进内核）",
+      "hardware_resource_source": "live DT mtu3_0 reg 0x11200000、IRQ 96、sys_ck/rel_clk 门、usb3_phy phandle 0x33",
+      "confirmed_diff": "有：compatible 不匹配；CONFIG_USB_MTU3 未启用；MT6785 glue/时钟/PHY 与 5.15 MT8183 系一致性未核",
+      "recommended_compat": "后续 USB 批次：打开 CONFIG_USB_MTU3=y；FDT 追加 compatible \"mediatek,mtu3\"/mt8173-mtu3 或 Begonia 专属 glue；核验 clocks/phys/reg-names 在 5.15 mtu3 的解析要求。非 v6 首项",
+      "evidence_level": "high（源码+config）；运行期未启动",
+      "runtime_acceptance": "mtu3 probe 成功（无 -EPROBE_DEFER/ENODEV）、xHCI 注册、USB 枚举",
+      "v5_runtime_status": "v5 无 USB probe 日志；CONFIG_USB_MTU3 未设置",
+      "evidence_refs": "mtu3_plat.c:577-578; 4.14 mtu3_plat_v2.c:785; v5 .config CONFIG_USB_MTU3; live.dts 4409-4423"
+    },
+    {
+      "id": "USB-02",
+      "class": "usb",
+      "vendor_dt_node_compatible": "/usb3_phy compatible \"mediatek,usb3_phy\"（:4468-4469）、/usb3@11200000 compatible \"mediatek,usb3\"（:4398-4399）、/usbphy0@11E40000（:4453）、/mt-usb@60 compatible \"mediatek,mtk-usb\"（:3784-3785）、/usb_type_c@4e \"mediatek,usb_type_c\"（:3969-3970）",
+      "vendor_consumed_attrs": "4.14 vendor USB PHY/充电/typec 驱动",
+      "kernel515_required_attrs": "5.15 无 \"mediatek,usb3_phy\"/\"mediatek,usb3\"/\"mediatek,mtk-usb\" 的 of_match（主要 5.15 USB 驱动未匹配这些 vendor 节点）；通用 phy 可选",
+      "hardware_resource_source": "live DT 上述节点 reg",
+      "confirmed_diff": "有：无匹配驱动",
+      "recommended_compat": "非 v6 首项；USB 完整 bring-up 时再按 4.14 vendor 驱动做 Begonia 专属兼容或移植",
+      "evidence_level": "medium（源码 of_match 未穷尽枚举但已查主要驱动）",
+      "runtime_acceptance": "USB 阶段 probe 成功、PHY 初始化",
+      "v5_runtime_status": "未探测",
+      "evidence_refs": "live.dts 3784-3970,4398-4469"
+    },
+    {
+      "id": "IRQ-01",
+      "class": "irq",
+      "vendor_dt_node_compatible": "根节点 interrupt-parent = <0x01>；/intpol-controller@0: compatible = \"mediatek,mt6577-sysirq\"; interrupt-parent = <0x11>(GIC); reg = <0x00 0xc53a650 0x50>; #interrupt-cells = 3; phandle 0x01；GIC: \"arm,gic-v3\"（#interrupt-cells=3, phandle 0x11）",
+      "vendor_consumed_attrs": "4.14 sysirq 提供 root 的中断映射（serial/pinctrl 等 SPI 经 sysirq）",
+      "kernel515_required_attrs": "5.15 IRQCHIP_DECLARE(mtk_sysirq, \"mediatek,mt6577-sysirq\")（irq-mtk-sysirq.c:235）；CONFIG_ARCH_MEDIATEK=y 下编译；of_irq_init 早期初始化",
+      "hardware_resource_source": "live DT sysirq reg 0xc53a650（GIC 域内）；GIC compatible 匹配 arm,gic-v3",
+      "confirmed_diff": "无（compatible 匹配）；v5 无 sysirq 初始化错误日志；serial -517 是否源于 IRQ 域就绪时序未证（medium）",
+      "recommended_compat": "不修改 DT/驱动；后续若 -517 持续，在 Begonia 兼容层调试打印 platform_get_irq 返回/IRQ 域状态",
+      "evidence_level": "high（compatible/源码）；-517 归因 medium",
+      "runtime_acceptance": "serial 不再 -517；中断消费者 probe 成功",
+      "v5_runtime_status": "v5 无 sysirq 错误；serial -517（见 UART-01）",
+      "evidence_refs": "irq-mtk-sysirq.c:235; live.dts 1-6,561-573; logs/p3b1"
+    }
+  ],
+  "summary": {
+    "classes_count": 11,
+    "records_count": 21,
+    "confirmed_runtime_failures_v5": [
+      "pinctrl -22 (first concrete probe failure)",
+      "pwrap -22",
+      "serial -517"
+    ],
+    "architecture_decision": "B+A: 独立 Begonia 专属早期 FDT 规范化兼容层（在 of_clk_init/平台设备创建前，对 FDT 副本做最小、begonia/MT6785-only 的规范化；不改写 LK 提供的 memory/reserved-memory/chosen/firmware；不改通用 GKI 驱动；C 仅用于确有必要且无法 FDT 化的点）。统一 Clock/Reset 映射保留为后续钩子，当前时钟表/头文件已一致无需 ID 映射。",
+    "v6_minimal_scope": [
+      "pinctrl/EINT 节点补 reg/reg-names（唯一首改子系统）",
+      "保留 clk_ignore_unused（临时）",
+      "保留 v4 诊断日志（BEGONIA-DIAG-v4）与 ignore_loglevel/loglevel=8/initcall_debug",
+      "不改 UFS/USB/PMIC 驱动（观察 -517 是否随 pinctrl 修复消失）"
+    ]
+  }
+}

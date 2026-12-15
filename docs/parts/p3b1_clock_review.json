@@ -1,0 +1,102 @@
+{
+  "schema": "p3b1-clock-review-v1",
+  "task": "P3-B.1 clock review: 4.14 vendor clock driver vs 5.15 ported clk-mt6785.c",
+  "generated_at": "2026-12-15T19:45:00+08:00",
+  "sources": {
+    "vendor_4_14": "/home/Fog/susfs/ksrc/drivers/clk/mediatek/clk-mt6785.c",
+    "kernel_5_15": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/clk/mediatek/clk-mt6785.c",
+    "header_4_14": "/home/Fog/susfs/ksrc/include/dt-bindings/clock/mt6785-clk.h",
+    "header_5_15": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/dt-bindings/clock/mt6785-clk.h"
+  },
+  "header": {
+    "identical": true,
+    "sha256_4_14": "e31650fd16cd471c67ee36a1f3643a492bf76e1116dfdd3d9858bb31d54d75dd",
+    "sha256_5_15": "e31650fd16cd471c67ee36a1f3643a492bf76e1116dfdd3d9858bb31d54d75dd",
+    "lines_4_14": 499
+  },
+  "gate_tables": {
+    "table_count": 13,
+    "active_entries_4_14": 243,
+    "active_entries_5_15": 243,
+    "dummy_ops_active_entries": 41,
+    "identical_after_preprocess": true,
+    "ops_identical": true,
+    "ops_count_mtk_clk_gate_ops_setclr": 22,
+    "ops_count_mtk_clk_gate_ops_setclr_inv": 7,
+    "note": "4.14 与 5.15 门表在 MT_CCF_BRINGUP=0（4.14 file:28）下逐条相同；4.14 的 #if 1//MT_CCF_BRINGUP 块（img/vdec/venc_global_con/apu_vcore）在 5.15 中保留为 DUMMY 门，两侧都生效为 DUMMY；GATE_INFRA0 宏体两侧一致，均用 &mtk_clk_gate_ops_setclr"
+  },
+  "mux": {
+    "table": "top_muxes",
+    "entries_4_14_active": 48,
+    "entries_5_15": 48,
+    "identical_order": true,
+    "clk_is_critical_4_14_active": 1,
+    "clk_is_critical_5_15": 1,
+    "clk_is_critical_clock_4_14": "TOP_MUX_AXI",
+    "clk_is_critical_clock_5_15": "TOP_MUX_AXI",
+    "note": "4.14 中 CLK_IS_CRITICAL 共 49 处，其中 48 处在 #if MT_CCF_BRINGUP 备用表（未编译；MT_CCF_BRINGUP=0），仅 1 处生效（TOP_MUX_AXI）；5.15 仅 1 处。因此“5.15 丢失 48 个 CLK_IS_CRITICAL 标志”的旧假设不成立"
+  },
+  "parent_arrays": {
+    "count_4_14": 60,
+    "count_5_15": 60,
+    "identical": true
+  },
+  "fixed_and_factor_tables": {
+    "fixed_clks": "identical (normalized)",
+    "top_divs": "identical (normalized)",
+    "top_audmuxes": "identical (normalized)",
+    "plls": "4.14 含 #if MT_CCF_BRINGUP 备用块，5.15 仅生效版本；未做预处理器展开后的逐行 PLL 参数对比（备注：不构成本次结论依据）"
+  },
+  "clk_ignore_unused_flag_occurrences": {
+    "4_14": 0,
+    "5_15": 0
+  },
+  "key_infracfg_gate_ids": {
+    "INFRACFG_AO_UART0_CG": 21,
+    "INFRACFG_AO_UART1_CG": 22,
+    "UFS_CG": 79,
+    "UNIPRO_SCK_CG": 62,
+    "UFS_MP_SAP_BCLK_CG": 64,
+    "AES_UFSFDE_CG": 80
+  },
+  "consumers": [
+    {
+      "consumer": "UART0/UART1",
+      "dt": "serial@11002000/11003000 clocks=<0x13 0x21 0x15>/<0x13 0x21 0x16> names baud,bus",
+      "clk_parse": "5.15 8250_mtk probe_of devm_clk_get(\"baud\") fallback unnamed + devm_clk_get(\"bus\"); IDs 解析正确",
+      "v5": "probe -517；无 \"Can't get uart clock\" 警告；源很可能与 IRQ/sysirq 就绪相关（medium），非时钟 specifier 不匹配"
+    },
+    {
+      "consumer": "PWRAP",
+      "dt": "pwrap@1000d000 clocks=<0x13 0x13> names spi,wrap",
+      "clk_parse": "5.15 mtk-pmic-wrap devm_clk_get spi/wrap；可解析",
+      "v5": "pwrap probe -22（child compatible 不匹配，见 PMW-01）；时钟未成错误来源"
+    },
+    {
+      "consumer": "UFS host",
+      "dt": "ufshci@11270000 clocks 4 个 infracfg 门 + names ufs0-* + freq-table-hz 8×0",
+      "clk_parse": "5.15 ufshcd-pltfrm 通用解析 clock-names+freq-table-hz；ufshcd.c:9133 devm_clk_get；ufs-mediatek.c:744-777 无 ufs_sel* 时钟时禁用 clock scaling（非阻断）",
+      "v5": "未 probe（host 驱动未匹配）"
+    },
+    {
+      "consumer": "scpsys consumers",
+      "dt": "clocks = <0x20 ...>（vendor 4.14 scpsys clock provider）",
+      "clk_parse": "5.15 无 mediatek,scpsys 时钟 provider（4.14 clk-mt6785-pg.c:5126 有）→ specifier 悬空",
+      "v5": "未触发；后续需 Begonia 专属 scpsys provider 或暂不启用相关消费者"
+    }
+  ],
+  "clk_disable_unused": {
+    "5_15_source": "drivers/clk/clk.c:1403-1451; clk_ignore_unused __initdata (file:65); __setup(\"clk_ignore_unused\", ...) (file:191); late_initcall_sync(clk_disable_unused) (file:1423)",
+    "v4": "0.472594 calling clk_disable_unused → 0.472604 \"clk: Disabling unused clocks\" → 后续无任何日志（挂死位置在该路径内，未定位具体时钟）",
+    "v5": "0.474257 calling clk_disable_unused → 0.474266 \"clk: Not disabling unused clocks\" → 0.474270 returned 0 after 4 usecs → 继续 Run /init",
+    "interpretation": "clk_ignore_unused 是已验证的临时绕行，不是根治；根治=让消费者（pinctrl/pwrap/regulators/UFS…）正确绑定并持有时钟，或恢复 4.14 时钟依赖/门控语义；不得通过给大量时钟加 CRITICAL/IGNORE_UNUSED 掩盖。"
+  },
+  "findings": [
+    "5.15 clk-mt6785.c 是 4.14 时钟树的忠实移植：ID header 逐字节相同，13 张 gate 表（243 生效条 + 41 DUMMY）、top_muxes 48 项、60 个 parents 数组、fixed_clks/top_divs/top_audmuxes 均一致；CLK_IS_CRITICAL 生效数两侧都是 1（TOP_MUX_AXI）；CLK_IGNORE_UNUSED 两侧均 0",
+    "因此 §11 中“5.15 时钟表与 4.14 不一致导致时钟问题”的假设应修正；时钟 ID/表不是当前首要问题",
+    "当前首要问题转为：vendor legacy DT 与 5.15 设备绑定不兼容 → 绝大多数平台消费者未绑定（pinctrl -22、pwrap -22、serial -517、UFS/USB 未匹配）",
+    "v4 在 clk_disable_unused 中挂死的机制解释（推断）：5.15 下消费者未绑定/未持有门控时钟，clk_disable_unused 会禁用 4.14 厂商驱动通常会保持开启的时钟；具体是哪一个时钟未证"
+  ],
+  "temporary_workaround": "cmdline 追加 clk_ignore_unused（v5 已验证：越过 clk_disable_unused 进入 Android init first stage）；仅限 bring-up 诊断阶段，长期必须移除",
+  "long_term_requirement": "修复绑定后移除 clk_ignore_unused，重跑并在无该参数下越过 clk_disable_unused；恢复门控时钟依赖语义（按 4.14 消费者行为/硬件手册），禁止批量加 CLK_IS_CRITICAL/CLK_IGNORE_UNUSED"
+}

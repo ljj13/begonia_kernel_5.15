@@ -1,7 +1,7 @@
-# Begonia (MT6785 / Redmi K30 4G) — 首次真机启动前的准入收尾
+# Begonia (MT6785 / Redmi Note 8 Pro) — 首次真机启动前的准入收尾
 
 日期：2026-12-13 · 项目仓库 `ljj13/begonia_kernel_5.15` · 内核树 `sources/gki/common` @ `49b2f247c4262620e65480eb2ee826ad552da50b`
-本报告只记录离线工作，未刷写、未启动设备、未改动 bootloader/AVB。
+本报告覆盖离线构建、门禁与真机实验记录（历史标题沿用；§9 起含真机刷写与恢复记录）。
 
 ---
 
@@ -461,3 +461,85 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 - 只写 `boot`：v4 实验 1 次、stock 恢复 1 次；未写/擦任何其它分区、未执行 unlock/lock、未改 vbmeta/DTBO/bootloader/preloader/userdata；未上传含设备标识的原始日志到 GitHub。
 - 设备恢复：`sys.boot_completed=1`、Suzaku 4.14.356 在位、`verifiedbootstate=green`。
 
+---
+
+## 12. P3-B.1 时钟阻断验证（v5）与 legacy vendor DT 兼容层取证（2026-12-15）
+
+### 12.0 对 §11 结论的修正
+
+1. **时钟表/ID 差异假设不成立**：5.15 `clk-mt6785.c` 与 4.14 Suzaku `clk-mt6785.c` 逐表一致（见 §12.3）；§11 中“vendor 4.14 clock ID 与 5.15 时钟表不匹配”与“5.15 丢失 48 个 CLK_IS_CRITICAL 标志”的判断**错误**（后者系 4.14 中 48 处标志位于 `#if MT_CCF_BRINGUP` 未编译的备用表内，生效标志两侧均只有 1 处 TOP_MUX_AXI）。
+2. **UART −517 不是时钟 specifier 不匹配**：vendor `clocks = <0x13 0x21 0x15>`（clk26m + infracfg_ao ID 21 = INFRACFG_AO_UART0_CG）与 5.15 可解析（ID 头文件逐字节相同）；v5 日志无 “Can't get uart clock” 警告；最可能来自 `platform_get_irq()` 的 IRQ 域（sysirq）就绪问题（证据=中，未证）。
+3. 笔误更正：§11 中 `mtu3_0@1000d000` 应为 `mtu3_0@11200000`。
+4. v4 在 `clk_disable_unused()` 处停止推进的**位置**证据不变；但“为何挂”的解释改为：5.15 下 pinctrl/pwrap/UART/UFS/USB 等消费者几乎全部未绑定，`clk_disable_unused` 因此禁用了 vendor 驱动会保持开启的时钟（机制推断，未证具体时钟）。
+
+### 12.1 v5 单变量实验（cmdline 追加 `clk_ignore_unused`）
+
+- **交付镜像**：`artifacts/bootimg_p3b_v5/begonia-p3b-v5-boot.img`（17,655,808 B，sha256 `8b123eb9c4c257e2b396aeb58d99626a50069e473c434339c7c52b08b5d15f89`）；与 v4 相比**仅** boot header cmdline 末尾追加 `clk_ignore_unused`；`artifacts/bootimg_p3b_v5/verify_v5.json` 15/15 PASS；`verify_single_variable.json` PASS（kernel payload 15,815,835 B、ramdisk 1,819,262 B、dtb 14,510 B 的哈希与 v4 逐一相同）。
+- **实验前状态**：Suzaku 4.14.356、`sys.boot_completed=1`、verifiedbootstate=green、bootreason=SSPM_reboot；pstore 仅 `console-ramoops-2`（233,163 B，sha256 `e74c891a…9dfbf`，即 v4 日志）。
+- **操作记录**：`adb reboot bootloader` → fastboot（18:21:46）；getvar：`unlocked yes`、`partition-size:boot 0x4000000`、`battery-voltage 4218mV`、`battery-soc-ok yes`、`secure no`；18:23:03 `fastboot flash boot` OKAY（Sending 17242 KB 0.472 s / Writing 0.039 s）+ `fastboot reboot` OKAY。**120.2 s 观察**：无 ADB/fastboot/PnP 枚举（VID 18D1/2717/0E8D/22D9/05C6 均无匹配）；用户目视 **卡米 / 显示 logo**。随后人工进入 FASTBOOT，18:30:39 回刷 stock boot OKAY（Sending 65536 KB 1.774 s / Writing 0.163 s），重启后 +24.5 s adb 上线、+75.6 s `sys.boot_completed=1`（18:31:55）→ **Suzaku 4.14.356 恢复正常**（green / bootreason=reboot）。
+- **pstore 采集**：恢复后 `console-ramoops-2` 235,356 B、mtime 18:30、sha256 `2045b95400117c2590bbf2c625e77dd8d027c06478924e4c90bd1a09316f99c2`；保存为 `logs/p3b1/console-ramoops-v5.bin`。
+- **v5 关键日志**（精确行号见 `logs/p3b1/console-ramoops-v5.bin`）：
+  - `[0.474257] calling __initstub__kmod_clk__527_1451_clk_disable_unused7s+0x0/0x4 @ 1` → `[0.474266] clk: Not disabling unused clocks` → `[0.474270] initcall ... returned 0 after 4 usecs`（v4 同点 0.472604 后即止）。
+  - `[0.476155] Run /init as init process`；`[0.479859] init: init first stage started!`；`[0.480664] init: [libfstab] ReadFstabFromDt(): failed to read fstab from dt`；末行 `[0.652797] init: ... BlockDevInitializer::InitDevices(...): partition(s) not found in /sys, waiting for their uevent(s): boot, metadata, recovery, system, vbmeta`。
+  - 诊断阶段标记全部到达：postcore 0.134484 → arch 0.138548 → subsys 0.249761 → fs 0.333303 → device 0.413557 → late 0.471905。
+  - 仍存在的 probe 失败：pinctrl `invalid resource` @0.146160 → `probe of pinctrl failed -22` @0.146177；pwrap −22 @0.410554；serial 11002000/11003000 反复 −517（0.415947/0.415957、0.451225/0.451313、0.472267/0.472361、0.472675/0.472752）。
+  - 无 panic/oops/SError/watchdog；pstore 235,356 B < 容量 262,132 B（未环绕）。
+- **判定**：**P3-A = PASS（维持）；P3-B = IN_PROGRESS**。新最远阶段 = **Android init first stage**（init 主程序已运行，BlockDevInitializer 等待块设备 uevent；未进入 Android 框架，未起 USB/adb）。v5 只证明 `clk_ignore_unused` 绕过有效；根治仍待绑定修复后移除该参数。
+
+### 12.2 绑定差异清单（11 类 / 21 条记录）
+
+- 文件：`docs/parts/p3b1_binding_diff.json`（35,530 B，sha256 `6f576833f0f3b0b30207006d1f85330ef3038c421dc8654ab2014c84f55480d4`）与 `docs/parts/p3b1_binding_diff.csv`（22,770 B，sha256 `b8c1dc5b477a0bff9ac8f56d1a604e0a9c9833bcad948c79aa78ae4b902debff`）；每条记录含 8 个必填字段（定义见 JSON `field_spec`）+ `v5_runtime_status` + `evidence_refs`。
+- 11 类：clock_providers（5 条）、clock_specifiers（4）、reset_controllers（1）、pinctrl（2）、pmic_wrap（1）、pmic_mfd（1）、pmic_regulators（1）、uart（1）、ufs（2）、usb（2）、irq（1）。
+- 核心结论（按优先级）：
+  1. **pinctrl −22**（最前的具体 probe 失败）：vendor 节点 `/pinctrl`（无 unit-address）用 `reg_bases = <0x14 … 0x1b>` + `reg_base_eint = <0x1c>`（phandle 指向 gpio@10005000、iocfg_rm@11c20000、iocfg_br@11d10000、iocfg_bl@11e20000、iocfg_lb@11e70000、iocfg_rt@11ea0000、iocfg_lt@11f20000、iocfg_tl@11f30000、apirq@1000b000 各节点 reg）；5.15 `pinctrl-paris.c:924-929` 按 `reg` + `reg-names`（gpio,iocfg_*,eint）逐名 ioremap → 缺 → devres `invalid resource`。修复=早期 FDT 规范化把 reg_bases 展开为 9 项 reg/reg-names（含 eint）。
+  2. **pwrap −22**：父节点匹配（`mediatek,mt6785-pwrap`），但子节点 `mt6359-pmic` 的 compatible `mediatek,mt6359-pmic` 不在 5.15 `of_slave_match_tbl`（只有 `mediatek,mt6323/mt6351/mt6357/mt6358/mt6359/mt6380-regulator/mt6397`；mtk-pmic-wrap.c:1932-1946,2189-2195）→ `-EINVAL`。
+  3. **UART −517**：时钟 specifier 可解析（header 一致）；−517 最可能来自 `platform_get_irq`→IRQ 域（sysirq）就绪时序（medium，未证）。
+  4. **UFS/USB 未匹配**：5.15 只匹配 `mediatek,mt8183-ufshci` 与 `mediatek,mt8183-ufsphy`（vendor 是 `mediatek,ufshci`/`mediatek,ufs_mphy`），且缺 `phys` 属性、vcc 属性名/语义不同；USB 5.15 仅 `mediatek,mt8173-mtu3`/`mediatek,mtu3`（vendor `mediatek,mt6785-mtu3`），且 `CONFIG_USB_MTU3` 未启用。
+  5. **PMIC 其余**：5.15 MFD `mt6397-core` 匹配 `mediatek,mt6359`（vendor 父节点 `mt6359-pmic`）；rtc 期望 `mediatek,mt6358-rtc`（vendor 为 `mediatek,mt6359-rtc`）；5.15 regulator 需要名为 `regulators` 的容器子节点（vendor 是 `mt6359regulator` 直接挂子节点，`of_match_ptr("regulators")`）。
+  6. **scpsys 时钟 provider**：4.14 `clk-mt6785-pg.c:5050,5126` 注册 `mediatek,scpsys` 时钟 provider（phandle 0x20），5.15 `clk-mt6785.c` 未注册 → 引用 <0x20> 的消费者 specifier 悬空（当前路径未触发）。
+  7. 其余厂商节点（audio/camsys/imgsys/mfgcfg/mmsys/vdec/venc/apu*）有 5.15 通用名别名（clk-mt6785.c:3464-3490），无需修改。
+
+### 12.3 时钟专项复核
+
+- 文件：`docs/parts/p3b1_clock_review.json`（6,281 B，sha256 `9170700238f368f39742822c7a5f2dc5a8c3f60d5744240084e991619613d678`）。
+- 结论：**时钟表/头文件不是当前首要问题**——`include/dt-bindings/clock/mt6785-clk.h` 两侧逐字节相同（499 行，sha256 `e31650fd16cd471c67ee36a1f3643a492bf76e1116dfdd3d9858bb31d54d75dd`）；13 张 gate 表 243 条生效记录 + 41 条 DUMMY 门两侧一致；`top_muxes` 48 项一致；60 个 parents 数组一致；`fixed_clks`/`top_divs`/`top_audmuxes` 一致；`CLK_IS_CRITICAL` 生效均 1（TOP_MUX_AXI）；`CLK_IGNORE_UNUSED` 均 0。
+- 关键门 ID 两侧一致：UART0_CG=21、UART1_CG=22、UFS_CG=79、UNIPRO_SCK_CG=62、UFS_MP_SAP_BCLK_CG=64、AES_UFSFDE_CG=80。
+- `clk_ignore_unused`（clk.c:1403-1411）只是 bring-up 期间临时绕过，不是修复；根治需让消费者正确绑定并持有门控时钟（或恢复 4.14 门控依赖语义），禁止给大量时钟加 CRITICAL/IGNORE_UNUSED 掩盖。
+
+### 12.4 兼容层架构决策（A/B/C/D → 选定 B 为边界 + A 为机制）
+
+- 评估：
+  - A 早期 FDT 规范化：单点、驱动零改动；必须在 `of_clk_init`/平台设备创建前执行，并严格保护 LK 提供的 memory/reserved-memory/chosen/firmware。
+  - B 独立设备专属兼容层：begonia/MT6785 专属、可回退、不污染通用 GKI；承担筛选与策略。
+  - C 驱动内部 Legacy DT 兼容：侵入 pinctrl-paris/mtk-pmic-wrap/mt6397-core/ufs-mediatek/phy-mtk-ufs 等通用驱动，维护与 GKI 同步风险大 → 仅最后手段。
+  - D 统一 Clock/Reset 映射：当前时钟表/ID 已一致无需 ID 翻译；reset 在 vendor DT 中不存在（RC-01）→ 留作后续钩子。
+- **决定：B 为责任边界（独立 Begonia 专属兼容层）+ A 为实施机制（早期 FDT 副本规范化）**。仅对 compatible `mediatek,MT6785` / model MT6785 生效；不替换整个 DT、不删除 LK 注入的 property/节点、不改写 memory/reserved-memory/chosen/firmware；修改在 FDT 副本上进行并保留回退路径；通用 GKI 驱动默认不改。
+- 理由：当前确认的差异全是 DT 结构/compatible/属性差异（pinctrl reg_bases、pwrap child compat、MFD/regulator 结构、UFS/USB compat+phys），而非驱动逻辑/时钟表差异；早期一次性规范化把影响面压到最小并可由单个开关回退。
+- **v6 最小范围**：只做 **pinctrl/EINT** 一项规范化 + 保留 `clk_ignore_unused` + 保留 v4 诊断（BEGONIA-DIAG-v4 标记）与 `ignore_loglevel loglevel=8 initcall_debug`。预期：pinctrl probe 成功；同时观察 serial −517 是否随 IRQ/GPIO 绑定变化；不改 UFS/USB/PMIC 驱动。**不进行 v6 刷机（本轮不复测设备）。**
+
+### 12.5 最终 8 问
+
+| # | 问题 | 回答（证据） |
+|---|---|---|
+| 1 | v5 是否只变一个功能变量 | **是**：仅 cmdline 追加 `clk_ignore_unused`；kernel payload / ramdisk / dtb 哈希与 v4 逐一相同（`verify_single_variable.json` PASS），镜像 sha256 `94fc957b…`→`8b123eb9…` |
+| 2 | `clk_ignore_unused` 是否实际生效 | **是**：`[0.474266] clk: Not disabling unused clocks`；`calling clk_disable_unused` @0.474257 → `returned 0 after 4 usecs` @0.474270（v4 同点为 `clk: Disabling unused clocks` @0.472604 后即止） |
+| 3 | 是否越过 v4 最后可观察阶段 | **是**：越过 `clk_disable_unused`，后续 late initcalls 完成，`Run /init as init process` @0.476155，`init: init first stage started!` @0.479859 |
+| 4 | 新最远启动阶段 | **Android init first stage**（init 主程序运行，BlockDevInitializer 等待 `/sys` 中 boot/metadata/recovery/system/vbmeta 的 uevent；末行 @0.652797；libfstab 从 DT 读 fstab 失败） |
+| 5 | 最值得优先修复的实际故障 | **pinctrl probe −22（`mt6785-pinctrl pinctrl: invalid resource` @0.146160）**：vendor 用 `reg_bases`/`reg_base_eint`，5.15 要求 `reg`+`reg-names`；这是第一个具体 probe 失败，并与 EINT/IRQ 消费者相关。其次：pwrap −22（child compatible）、UART −517、MFD/regulator 结构、UFS/USB 未匹配 |
+| 6 | 兼容层架构建议 | **B 为边界 + A 为机制**：独立 Begonia 专属早期 FDT 规范化兼容层（仅 MT6785/begonia；FDT 副本；不改 LK 的 memory/reserved-memory/chosen/firmware；不改通用 GKI 驱动；可回退）；统一 reset 映射留作后续钩子 |
+| 7 | v6 应修改哪个子系统 | **pinctrl/EINT 一项**（最小：早期 FDT 把 pinctrl 的 reg_bases/reg_base_eint 展开为 reg/reg-names 含 eint）；保留 `clk_ignore_unused` 与诊断日志；观察 serial −517 变化；**不改 UFS/USB/PMIC** |
+| 8 | 设备是否已恢复正常 | **是**：stock boot 回刷（18:30:39 OKAY）：Suzaku 4.14.356、`sys.boot_completed=1`（18:31:55）、verifiedbootstate=green、bootreason=reboot；pstore 235,356 B 已采集 |
+
+**阶段判定：P3-A = PASS；P3-B = IN_PROGRESS。**
+
+### 12.6 本轮交付与边界
+
+- 交付文件：
+  - `docs/parts/p3b1_binding_diff.json`（35,530 B，sha256 `6f576833…5480d4`）
+  - `docs/parts/p3b1_binding_diff.csv`（22,770 B，sha256 `b8c1dc5b…2debff`）
+  - `docs/parts/p3b1_clock_review.json`（6,281 B，sha256 `91707002…13d678`）
+  - `logs/p3b1/console-ramoops-v5.bin`（235,356 B，sha256 `2045b95400117c2590bbf2c625e77dd8d027c06478924e4c90bd1a09316f99c2`）
+  - `artifacts/bootimg_p3b_v5/{begonia-p3b-v5-boot.img, verify_v5.json, verify_single_variable.json}`
+  - 本地（不提交 GitHub）实验记录：`D:\Project\REDMI\__wsl\p10\pre\`、`post\`、`v5_exp.log`。
+- 本轮只读设备 + 写 `boot` 分区（v5 实验 1 次、stock 恢复 1 次）；未写/擦其它分区，未动 bootloader/preloader/TF-A/DTBO/AVB/分区表/userdata，未 unlock/relock；未上传含设备标识的原始日志到 GitHub（raw logs 保留在本地 `logs/`，本仓库 .gitignore 不纳入）。
+- 未进行 v6 构建/刷机；本轮无第 4 次设备实验。
