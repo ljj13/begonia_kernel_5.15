@@ -1,7 +1,7 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — 首次真机启动前的准入收尾
 
 日期：2026-12-13 · 项目仓库 `ljj13/begonia_kernel_5.15` · 内核树 `sources/gki/common` @ `49b2f247c4262620e65480eb2ee826ad552da50b`
-本报告覆盖离线构建、门禁与真机实验记录（历史标题沿用；§9 起含真机刷写与恢复记录）。
+本报告覆盖离线构建、门禁与真机实验记录（历史标题沿用；§9 起含真机刷写与恢复记录；§13 为 P3-B.2 v6/v7 实验记录）。
 
 ---
 
@@ -543,3 +543,121 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
   - 本地（不提交 GitHub）实验记录：`D:\Project\REDMI\__wsl\p10\pre\`、`post\`、`v5_exp.log`。
 - 本轮只读设备 + 写 `boot` 分区（v5 实验 1 次、stock 恢复 1 次）；未写/擦其它分区，未动 bootloader/preloader/TF-A/DTBO/AVB/分区表/userdata，未 unlock/relock；未上传含设备标识的原始日志到 GitHub（raw logs 保留在本地 `logs/`，本仓库 .gitignore 不纳入）。
 - 未进行 v6 构建/刷机；本轮无第 4 次设备实验。
+
+---
+
+## 13. P3-B.2：Legacy DT 兼容层、Pinctrl/EINT 修复与 v6/v7 真机实验（2026-12-16）
+
+### 13.1 本轮结论
+
+| 项 | 结果 |
+|---|---|
+| Legacy DT 兼容层实装 | **已实装并通过真机验证**：common `8f01075e2` + `93fda9fc0` + `ba920c68a`；架构 = B 边界（独立 Begonia 兼容层）+ A 机制（早期 FDT 副本规范化，仅 `mediatek,MT6785`） |
+| v6 实验结果 | **无 pstore 输出**：任何阶段都未写 ramoops/pstore；设备无 ADB/FASTBOOT/USB 枚举；后定位为 hook 在 `paging_init()` 前写线性映射地址（早于 pstore 注册 ~0.134 s）的回归 |
+| 根因修复 | `ba920c68a`：把 fixup 调用移到 `paging_init()` 之后、`unflatten_device_tree()` 之前（`arch/arm64/kernel/setup.c`） |
+| v7 实验结果 | **DT 兼容层生效**：`BEGONIA-DT-COMPAT: pinctrl reg/reg-names added (9 entries, 144 bytes); fdt 252449 -> 252693 bytes`；`pinctrl@10005000` probe **成功**（`probe of 10005000.pinctrl returned 0 after 4000 usecs` @0.152358）；`pinctrl: invalid resource` 消失；**到达 Android init first stage**（@0.485862），init 等待 `boot, metadata, recovery, system, vbmeta` 的 uevent（@0.657436，无 UFS 块设备），约 29.57 s 出现 `rcu_preempt detected stalls` 后日志止于 29.566484 |
+| 仍存在的阻塞 | pwrap `-22`（0.417337）；UART `11002000/11003000` 仍 `-517`（0.422772 起）；UFS/USB 无驱动匹配（无块设备）；UFS/PHY 兼容与属性缺失；idle 状态导致 CPU0 定时器/RCU stall（候选）；scpsys 时钟 provider 缺失（§12） |
+| 设备状态 | 已恢复：v6 恢复 16:31:59 `boot_completed=1`；v7 恢复 17:01:53 `boot_completed=1`；均 stock 4.14.356-openela-rc1-Suzaku、`verifiedbootstate=green` |
+| 阶段判定 | **P3-A = PASS；P3-B = IN_PROGRESS**（v7 越过 v5 的 pinctrl 阻塞，达到 Android init first stage；距完整 boot 仍差 PMIC/UFS/UART/idle） |
+
+### 13.2 兼容层实装（common 提交）
+
+- 提交链（`sources/gki/common`，branch `port/begonia-5.15-bringup`）：
+  - `8f01075e2` `soc: mediatek: add Begonia P3-B.2 legacy vendor DT compat layer and diag probes`（7 files，+299/-1）
+  - `93fda9fc0` `soc: mediatek: fix include order in Begonia DT compat layer`（解决 `unknown type name '__le16'` 编译错误）
+  - `ba920c68a` `arm64: setup: move Begonia DT compat fixup after paging_init`（v6 早崩修复）
+- 新增/修改文件：
+  - `drivers/soc/mediatek/begonia_dt_compat.c` + `include/linux/begonia_dt_compat.h`（提供 `begonia_dt_compat_early_fixup()`，未启用时为空 stub）
+  - `arch/arm64/kernel/setup.c`：调用点位于 `setup_arch()` 的 `if (acpi_disabled)` 块内、`paging_init()` 之后、`unflatten_device_tree()` 之前
+  - `drivers/soc/mediatek/Kconfig`（`CONFIG_BEGONIA_DT_COMPAT`，依赖 `ARCH_MEDIATEK`、`LIBFDT`）+ `Makefile`
+  - `arch/arm64/configs/begonia_gki_diag.config` 增加 `CONFIG_BEGONIA_DT_COMPAT=y`
+  - `drivers/soc/mediatek/begonia_diag.c`：arch 阶段增加 `sysirq node=<ptr> irq_domain=<ptr>` 与 `pinctrl node=<ptr> reg=<ptr> reg-names=<ptr>` 探针
+- 兼容层逻辑（仅当 root compatible 含 `mediatek,MT6785` 且配置开启）：
+  1. 找到 `/pinctrl`（或 compatible `mediatek,mt6785-pinctrl`）；若已有 `reg` 则跳过。
+  2. 读 vendor 的 `reg_bases`（8 个 phandle：gpio、iocfg_rm/br/bl/lb/rt/lt/tl）与 `reg_base_eint`（1 个 phandle：apirq@1000b000）；对每个 phandle 在 FDT 内找到对应节点并取其 `reg`（root `#address-cells=2`、`#size-cells=2`）。
+  3. 展开为 9 个 `(addr, size)` 的 `reg`（144 B）+ `reg-names` 列表 `gpio\0iocfg_rm\0iocfg_br\0iocfg_bl\0iocfg_lb\0iocfg_rt\0iocfg_lt\0iocfg_tl\0eint`。
+  4. 用 `memblock_alloc(totalsize+8192, 8)` 分配 FDT 副本缓冲区，`fdt_open_into` → `fdt_setprop` → `fdt_pack` → `early_init_dt_verify(newfdt)`，成功后替换 `initial_boot_params`；任何步骤失败则释放并保留原 FDT（回退路径）。
+  5. 成功后 `pr_err("BEGONIA-DT-COMPAT: pinctrl reg/reg-names added (9 entries, 144 bytes); fdt %d -> %d bytes")`。
+- 依据（§12.4 决策）：只改 DT 结构与属性（`reg_bases`/`reg_base_eint` → `reg`/`reg-names`），不改通用 GKI 驱动、不动 LK 的 memory/reserved-memory/chosen/firmware。
+
+### 13.3 构建与镜像（v6、v7）
+
+| 项 | v6 | v7 |
+|---|---|---|
+| common HEAD | `93fda9fc0`（dirty=0） | `ba920c68a`（dirty=0） |
+| 目标 | `//common:kernel_aarch64_begonia_diag_dist` | 同左 |
+| 构建 | CLEAN=0 增量、LTO=thin、JOBS=8、BUILD_OK **292 s**、峰值 9,201,640 KB（约 8,985 MiB）、procs 66 | CLEAN=0 增量、LTO=thin、JOBS=8、BUILD_OK **327 s**、峰值 9,040,908 KB（约 8,829 MiB）、procs 66 |
+| dist | `artifacts/dist_p3b2_v6_dtcompat_20261216_155324/` | `artifacts/dist_p3b2_v7_dtcompat_20261216_164041/` |
+| Image (40,577,536 B) | sha256 `2f8ed6e57327e8e7151eff659f0f190f2929a614d78e32c9b65df1ea582ad2ca` | sha256 `ff94831c543f28eb4b51699a9687e5a15d84639012c4b3e4e34b2bebb0d38a13` |
+| Image.gz | 15,802,948 B，`49475e816f6ea2f7e067afb8aa54ae698c94725b12468022324e95e9cd0bffaa` | 15,802,951 B，`30ba38b3770e2371442d7aa7957d0192f15c372d1416520788f855a977b8ed73` |
+| vmlinux (539,654,960 B) | `34a6f31adb453ad6723be347439eb9e3651897b9a639d4810883545ab078a135` | `06ede88720d989bfe4aa136fa75503980f81492e6138e05b2998387662f5c2c9` |
+| mt6785-begonia.dtb (14,510 B) | `e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9` | 同左（两侧同哈希） |
+| `.config`（194,325 B） | `f2ab9bcf3176083b9d50f65cda8dfdec81c0b4a52bea241d13f7eab505b0b1e6` | 同左 |
+| System.map (10,725,792 B) | `a0cd45a958a2975c5a287eb1581e795397cba22df42fc81dd891381323241d39` | `ba1fa2e08e27b5b8ed29352bd9b3df66b852698ab23ecba563af3c5469566f64` |
+| Module.symvers (901,409 B) | `559782a2ce206537f07f4010f5517734502ef919749752184bd817fb6af3c1b2` | 同左 |
+| boot 镜像 | `artifacts/bootimg_p3b_v6/pack_20261216_155952/boot_EXPERIMENTAL_OFFLINE_ONLY.img`（17,657,856 B）`139d0fd3514c809805eae63b1c4c60a1f5538612aa397481cf0b1e5cc38ef4a2` | `artifacts/bootimg_p3b_v7/pack_20261216_164635/boot_EXPERIMENTAL_OFFLINE_ONLY.img`（17,657,856 B）`0bc30abb71499cddcae4ec43066695d6d8d553c46bf72809770bf49412f96ec2` |
+| 镜像校验 | `verify_v6.json` 15/15 PASS；`verify_v5_v6_delta.json` PASS（仅 kernel payload/kernel_size/id 变化，ramdisk/second/recovery/dtb 与 cmdline 一致，compose 匹配） | `verify_v7.json` 15/15 PASS；`verify_v6_v7_delta.json` PASS（同规则；kernel_size 15,817,458→15,817,461） |
+
+- 两侧 cmdline 相同：`bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 initcall_debug clk_ignore_unused`；`PACK_GEOMETRY_MATCH=6/6`、`PACK_BUDGET=OK`、`PACK_MARGIN_BYTES=49,451,008`；kernel payload = Image.gz + board DTB（`KERNEL_PAYLOAD_BYTES`：v6 15,817,458 / v7 15,817,461）。
+- 配置差异（v5→v6）：仅新增 `CONFIG_BEGONIA_DT_COMPAT=y`（`.config` 行 5494）及 `begonia_dt_compat.c`/`setup.c`/diag 探针；`CONFIG_BEGONIA_BOOT_DIAG=y`、`CONFIG_DYNAMIC_DEBUG=y`、`CONFIG_LIBFDT=y` 自 v4 起已启用。
+- delta 校验脚本：`scripts/verify_boot_delta.py`（由原 `verify_v5_v6_delta.py` 泛化，支持 `--labels v6,v7`；v5→v6、v6→v7 JSON 已按正确标签重生成）。
+- 构建环境提示：v6 构建期间 WSL VM 两次被重启（15:32:52、15:43:32、另一次约 15:52）；根因是主机内存提交拥塞（32 GB RAM、系统托管 pagefile 逼近阈值）而非内核编译错误；处置见 `PROGRESS.md` §19.1（drop_caches keeper + CLEAN=0 增量续建）。另：`DIST_DIR` 必须是绝对路径，相对路径会被 Bazel 解析到 `sources/gki/artifacts/` 下，需复制回项目 `artifacts/`。
+
+### 13.4 v6 真机实验与恢复
+
+- **前置（16:00:29–16:00:33）**：镜像 sha `139d0fd3…` 与预期一致；stock sha `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`（67,108,864 B）；pre_state：begonia、`boot_completed=1`、vbs green、bootreason reboot、uptime 77383.27；pstore 仍是 2026-12-15 18:30 的 `console-ramoops-2`（235,356 B，`2045b954…`，v5 日志，已另存 `logs/p3b1/` 与 `p12/pre/`）；未清空。
+- **刷写（16:00:42–16:00:43）**：`adb reboot bootloader` 后 8.8 s 进 fastboot；`unlocked: yes`、`partition-size:boot: 0x4000000`、电池 4199 mV、`slot-count: 0`、`current-slot` 不存在；`fastboot flash boot`：Sending 17244 KB OKAY [0.475s] + Writing OKAY [0.040s]（总 0.552 s）；`fastboot reboot` OKAY，t0=16:00:43.791。
+- **120 s 观察（16:00:43–16:02:51）**：所有采样点 `adb_own=[]`、`fastboot=[]`、PnP 无匹配设备（仅另一台 begonia `3FYBB24914202624` 与 `emulator-5554` 在列表）；**无任何 USB 枚举**；总观测 127.7 s。
+- **恢复（16:30:47–16:32:01）**：用户手动进入 FASTBOOT 后 `fastboot flash boot __boot_stock.img`（4fe9e846…，Sending 65536 KB OKAY [1.762s] + Writing OKAY [0.163s]，总 1.964 s）→ reboot OKAY；adb online 25.1 s；`sys.boot_completed=1` 43.7 s；恢复后 4.14.356-openela-rc1-Suzaku、uptime 60.66、green。
+- **post pstore（16:32:01）**：仅有 `console-ramoops`（262,132 B，16:31，sha `195cdea30dfff9dd505ea3a9e256e117b7392ca94a72c5dfa2ba51a9edbea1c5`）与 `pmsg-ramoops-0`（65,524 B，16:31，sha `626191ad058ee878cdab4da2f981f9583876d4cdd0a906f32a9b8d934ef2259d`），均为 4.14 恢复后新产生的记录；**不存在 5.15 的 `console-ramoops-2`**；这两份日志中 `BEGONIA-DT-COMPAT`、`BEGONIA-DIAG-v4` 均为 **0 行**。
+- 结论：v6 内核没有来得及向 pstore 输出任何内容——在 pstore/ramoops 注册（v5 中约 0.134 s）之前就已经停止；与 v7 对照（有 `BEGONIA-DT-COMPAT`/diag/init 全程日志）排除“DT 内容错误导致 pstore 失效”的可能，定位到早期初始化路径。证据保存：`logs/p3b2/console-ramoops-v6.bin`（262,132 B）、`logs/p3b2/pmsg-ramoops-v6.bin`（65,524 B）；本地 `p12/pre/`、`p12/post/`、`p12/v6_exp.log`。
+
+### 13.5 v6 早崩根因与修复（`ba920c68a`）
+
+- v6 与 v5 的 kernel 二进制差异仅：`8f01075e2`（兼容层+diag）、`93fda9fc0`（include 顺序）、config 新增 `CONFIG_BEGONIA_DT_COMPAT=y`；cmdline、ramdisk、dtb、镜像几何与 v5 相同。
+- 根因：`8f01075e2` 把 `begonia_dt_compat_early_fixup()` 放在 `setup_arch()` 中 `setup_machine_fdt(__fdt_pointer)` 之后、`paging_init()` 之前；fixup 里 `memblock_alloc()` → `memblock_alloc_internal()` 返回 `phys_to_virt(alloc)`（`mm/memblock.c:1474-1504`），依赖 arm64 线性映射；而线性映射直到 `paging_init()` → `map_mem()`（`arch/arm64/mm/mmu.c:838-854`）才建立。在此之前 head.S `__create_page_tables` 只建立 idmap + 内核镜像映射（`arch/arm64/kernel/head.S:256-260`），FDT 自身通过 fixmap 访问（`fixmap_remap_fdt`，`arch/arm64/kernel/setup.c:180-213`，初始 `setup_machine_fdt` 中 remap 为 PAGE_KERNEL，`early_init_dt_scan` 之后改为 PAGE_KERNEL_RO）。因此 v6 在 `fdt_open_into(fdt, newfdt, newsize)` 写入 linear-map 虚拟地址时发生翻译异常，早于 pstore 注册，无任何可打印记录。
+- 修复：`ba920c68a` 把调用移入 `if (acpi_disabled)` 块，位于 `paging_init()` 之后、`unflatten_device_tree()` 之前（此时线性映射已建立、DT 尚未 unflatten，`initial_boot_params` 仍可替换）。v7 直接验证：`BEGONIA-DT-COMPAT` 行出现、diag `fdt_totalsize=252693`（=252449+244）、pinctrl probe 成功。
+- 证据强度：高（代码路径 + v6 零 pstore 输出 + v7 同一修复生效）；无直接异常回溯（无串口/无 pstore 记录），结论基于时序与代码推断。
+
+### 13.6 v7 真机实验与 pstore 分析
+
+- **前置（16:47:19–16:47:23）**：镜像 sha `0bc30abb…` 与预期一致；pre_state：begonia、boot_completed=1、green、uptime 981.92；pstore 为 16:31 的 `console-ramoops`（262,132 B `195cdea3…`）与 `pmsg-ramoops-0`（65,524 B `626191ad…`），未清空。
+- **刷写（16:47:31–16:47:33）**：8.8 s 进 fastboot；unlocked yes、partition-size:boot 0x4000000、battery 4231 mV、slot-count 0；`fastboot flash boot`：Sending 17244 KB OKAY [0.473s] + Writing OKAY [0.039s]（总 0.609 s）；reboot OKAY，t0=16:47:33.363。
+- **120 s 观察（16:47:33–16:49:44）**：全部采样 `adb_own=[]`、`fb=[]`、`pnp=[]`；无 USB 枚举；总 130.7 s。
+- **恢复（17:00:40–17:01:54）**：用户手动进入 FASTBOOT；stock 校验 `4fe9e846…`；`fastboot flash boot`（Sending 65536 KB OKAY [1.778s] + Writing OKAY [0.167s]，总 1.973 s）→ reboot OKAY；adb online 25.3 s（17:01:09）；`sys.boot_completed=1` 44.1 s（17:01:53.147）；恢复后 4.14.356-openela-rc1-Suzaku、uptime 61.27、green。
+- **post pstore（17:01:54）**：`/sys/fs/pstore/console-ramoops-2`，242,399 B，mtime 17:00，sha256 `6e21ea2878ab5eea4e1e7684f11bf8df68c20774ad887a4c4b740338e88a1a37`；已保存 `logs/p3b2/console-ramoops-v7.bin`（2,336 行）。**这是 5.15 v7 内核的 ramoops 控制台日志**（ramoops probe 在 0.134103 返回 0）。
+- 日志关键行（`logs/p3b2/console-ramoops-v7.bin` 行号）：
+  - `43: [ 0.000000][ T0] BEGONIA-DT-COMPAT: pinctrl reg/reg-names added (9 entries, 144 bytes); fdt 252449 -> 252693 bytes`
+  - `360-366`: diag core 进入；`fdt_ptr=… fdt_totalsize=252693`、`machine=MT6785V/CC`、`root_compatible=mediatek,MT6785`、chosen/saved cmdline（含 LK 追加 `ramoops.*` 等）、`nodes pinctrl@10005000=0 /pinctrl=1 topckgen@10000000=1 syscon@10000000=0 __symbols__=1 mblock13=1 mblock12=1`
+  - 阶段：postcore 0.134532 / arch 0.138547 / subsys 0.256443 / fs 0.339657 / device 0.420363 / late 0.477995
+  - `531: sysirq node=ffffff817f2e19a8 irq_domain=ffffff80c00d4000`；`532: pinctrl node=ffffff817f2e4cf8 reg=ffffff817f3aed9c reg-names=ffffff817f3aed44`
+  - `544: [ 0.152358] probe of 10005000.pinctrl returned 0 after 4000 usecs`
+  - `1350-1351: mt-pmic-pwrap: probe of 1000d000.pwrap failed with error -22`（0.417337）
+  - `1391-1392 / 2058-2059 / 2165-2168: probe of 11002000.serial / 11003000.serial returned -517`（0.422772、0.458162、0.478363、0.478745）；无 `Can't get uart clock` 警告
+  - `1593: probe of psci-cpuidle returned 0 after 1083 usecs`（0.445349）
+  - `2215-2216: Freeing unused kernel memory: 4608K`（0.482134）；`Run /init as init process`（0.482232）
+  - `2228: init: init first stage started!`（0.485862）；`2231: [libfstab] ReadFstabFromDt(): failed to read fstab from dt`；`2232: unknown flag: resize`
+  - `2233: [ 0.657436] init: BlockDevInitializer::InitDevices(...): partition(s) not found in /sys, waiting for their uevent(s): boot, metadata, recovery, system, vbmeta`
+  - `2234: [ 29.565830] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks`（CPU1-5,7 在 `psci_enter_idle_state`/`cpuidle_enter_state`/`do_idle`，CPU0 在 `rcu_eqs_enter`/`cpuidle_enter_state`）；`2308: [ 29.566318] rcu_preempt kthread timer wakeup didn't happen for 7275 jiffies!`；日志止于 29.566484
+- 与 v5 对比：v5 的 pinctrl probe 失败 `-22`（`pinctrl: invalid resource` @0.146160）且停在 `clk_disable_unused`（0.472604）；v5 加 `clk_ignore_unused` 后到 init first stage（0.652797 末行）。v7 在同样 `clk_ignore_unused` 的 cmdline 下，pinctrl probe 成功，init first stage 更早（0.485862），新增的 29.57 s RCU stall 是 v5 日志中未出现的新现象（v5 日志止于 0.65 s，观测时长不足以比较）。
+- 结论：兼容层机制（B+A）**成立**；pinctrl/EINT 资源映射修复生效；下一步应集中在 PMIC/pwrap、UFS、UART 与 idle 状态。
+
+### 13.7 剩余阻塞与下一轮建议
+
+1. **pwrap −22（0.417337）**：vendor `mt6359-pmic` 子节点 compatible `mediatek,mt6359-pmic` 不在 5.15 `mtk-pmic-wrap.c` 的 `of_slave_match_tbl`（期望 `mediatek,mt6359` 等）；同时 5.15 MFD/regulator/rtc 的 compatible/容器名与 vendor 不一致（§12.2）。PMIC 未绑定 → regulator/rtc/auxadc 缺失。建议下一兼容层增补：MT6785 专属 normalize（pwrap child compat → `mediatek,mt6359`、MFD 结构/`regulators` 容器、rtc 期望等），或扩展兼容映射；需先逐项核对 5.15 `mt6397-core`/`mt6359-regulator` 期望。
+2. **UART −517（0.422772 等）**：8265 系列 probe 顺序 `platform_get_irq` → `mtk8250_probe_of`；主时钟 baud 成功（无 "Can't get uart clock" 警告），sysirq irq_domain 在 diag arch 阶段非空、infracfg clock provider 初始化日志存在；−517 来自 `platform_get_irq`（IRQ 域/映射未就绪）或 `devm_clk_get("bus")`（无 provider）尚未定案。建议下一轮在 8250 probe 加 diag 或单独打印返回值定位。
+3. **UFS/USB 未匹配**：5.15 `ufs-mediatek.c` 仅匹配 `mediatek,mt8183-ufshci`、`phy-mtk-ufs.c` 仅 `mediatek,mt8183-ufsphy`；vendor `ufshci@11270000` 为 `mediatek,ufshci`、`ufs_mphy@11fa0000` 为 `mediatek,ufs_mphy`；且 5.15 需要 `phys` 属性、不同 vcc/时钟属性；`CONFIG_USB_MTU3` 未启用且 vendor `mediatek,mt6785-mtu3` 不在 5.15 匹配表。无 UFS 块设备导致 init 在 BlockDevInitializer 等待分区 uevent 后无法继续。为达到“可观测的下一阶段”，UFS host+PHY 的最小兼容（compatible 映射 + `phys` 补钩子 + 属性重命名）应作为下一轮主目标之一。
+4. **RCU stall（29.565830）**：vendor DT 有 7 个 `arm,idle-state`（PSCI power-state 参数 0x01、0x10001、0x1010001..0x1010005，含深休眠 `idledram/syspll/bus26m/suspend`）；5.15 通用 `psci-cpuidle` 探测成功；CPU1-5,7 处于 `psci_enter_idle_state`/`cpuidle_enter_state`，CPU0 定时器丢唤醒。候选：MTK 深 idle 需要 MCUPM/SSPM 协调，而通用 GKI cpuidle-psci 进入后挂死；待验证前可用 cmdline `cpuidle.off=1` 或兼容层限制 idle-state 做对照（下一轮单变量实验）。证据等级：中（时序+状态对应，未捕获异常）。
+5. **scpsys 时钟 provider**（§12）：5.15 未注册 `mediatek,scpsys` 时钟 provider，<0x20> specifier 悬空；当前未触发，后续 UFS/EMI/显示路径可能触发，建议纳入下一轮兼容层 mapping。
+6. **进度判断**：v7 已证明“DT 规范化”路线可行；后续每一轮均应保持 single-variable（一个子系统改动 + 固定 cmdline），并用 `verify_boot_delta.py` 证明 payload 关系。
+
+### 13.8 边界、设备写入与交付
+
+- 设备写入：v6 实验刷 `boot` 1 次 + stock 恢复 1 次；v7 实验刷 `boot` 1 次 + stock 恢复 1 次；**仅 `boot` 分区**；未写/擦其他分区、未动 bootloader/preloader/TF-A/DTBO/AVB/分区表/userdata、未 unlock/relock；两次实验均按授权单次执行，未盲目重复；两次均需用户手动进入 FASTBOOT 完成恢复。
+- 交付/证据：
+  - 源码：common `8f01075e2`、`93fda9fc0`、`ba920c68a`；项目仓库新增 `scripts/verify_boot_delta.py`。
+  - 镜像与校验：`artifacts/bootimg_p3b_v6/`、`artifacts/bootimg_p3b_v7/`（`begonia-p3b-v6-boot.img`、`begonia-p3b-v7-boot.img`、`verify_v6.json`、`verify_v7.json`、`verify_v5_v6_delta.json`、`verify_v6_v7_delta.json`）。
+  - 构建产物：`artifacts/dist_p3b2_v6_dtcompat_20261216_155324/`、`artifacts/dist_p3b2_v7_dtcompat_20261216_164041/`（各 76 个文件条目 + MANIFEST 头）。
+  - 日志（本地，未上传 GitHub）：`logs/p3b2/console-ramoops-v6.bin`、`pmsg-ramoops-v6.bin`、`console-ramoops-v7.bin`；`logs/device_build_20261216_155324.log`、`logs/device_build_20261216_164041.log`；本地 `D:\Project\REDMI\__wsl\p12\`（v6）、`p13\`（v7）实验与恢复记录。
+  - 本文档：`docs/TASK_REPORT.md` §13、`docs/PROGRESS.md` §19。
+- 安全：原始设备日志含设备标识，保留本地不入 GitHub；未上传原始日志。
