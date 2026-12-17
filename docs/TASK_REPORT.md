@@ -754,3 +754,138 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 8. **GitHub CI 是否恢复通过？** 上一 main `28bafe6` 的 CI run `49979337275` = success（本轮开始前）；本轮 `3daa7fd` + 文档/CI 同步提交推送后需再确认；补丁栈 0001–0015 重建树与 common `29a475909` 一致（`e08f4f75…`）。
 9. **下一版 UFS 实验镜像应包含哪些最小修改？** v9 基础上叠加 `patches/candidates/0001-ufs-legacy-dt-compat.patch`（UFS host/PHY compatible 前置、PHY phandle + host phys、PHY clocks/names、host clock-names）；不改 UFS 驱动源码、不改 dtsi（兼容层运行期转换 vendor DT）；构建 v10 独立 Thin-LTO dist，cmdline 沿用 v8/v9（含 `clk_ignore_unused`/`cpuidle.off=1` 等已验证项），单变量差异仅 kernel payload；先验证 host tests 与镜像结构。
 10. **设备是否已经恢复正常？** 是；v9 实验后已回刷 stock boot `4fe9e846…`，adb 可见，4.14.356-openela-rc1-Suzaku #1 SMP PREEMPT，`sys.boot_completed=1`，verifiedbootstate green。
+
+## 15. P3-C.1 — UFS legacy DT 兼容层、U00–U15/UART 诊断与 v10 离线交付（2026-12-17）
+
+### 15.1 阶段范围与边界
+
+- 本轮为离线开发与交付：**未刷机、未触碰设备**；设备保持 v9 实验后恢复的官方 4.14.356-openela-rc1-Suzaku、`sys.boot_completed=1`、verifiedbootstate green。真机 v10 写入待用户新授权。
+- 输入基线：v9 镜像 `artifacts/bootimg_p3b_v9/begonia-p3b-v9-boot.img` 17,661,952 B sha256 `5a54b94893931b7fe260a981541fd8d086533db9b28dfbc2a8a2a6542c1af3e1`；common `29a475909`（tree `e08f4f75492923c8358651f1b479c64ed0577e1d`）；project `0b249d6`。
+- 主要产出：common `7e2eb8eb3`（UFS host/PHY DT 规范化，修正候选 0001 缺陷）、common `550059c40`（UFS/UART/核心 supplier 诊断）、host 测试 22/22 PASS、project `4fbd696`（测试/补丁 0016–0017/文档基线）、v10 clean 构建与 `begonia-p3c-v10-boot.img`、离线调查（RTC/USB/PMIC/cpuidle/TF-A/ramdisk-fstab）与 CI 同步。
+
+### 15.2 UFS 原候选补丁 0001 的真实错误与修正
+
+| # | 原候选缺陷 | 修正 |
+|---|-----------|------|
+| 1 | `host_names` / `phy_names` 以 `sizeof - 1` 传给 `fdt_setprop`，丢掉字符串列表末尾 NUL（`fdt_stringlist_count` 少一项，host 4 项变 3 项、PHY 2 项变 1 项） | 使用完整 `sizeof(host_names)` / `sizeof(phy_names)`（列表以 `\0` 分隔且以 `\0` 结尾，长度包含结尾 NUL） |
+| 2 | 缓存 `host`/`phy`/`inf` 等节点 offset；在 `fdt_setprop` 后结构块移动、offset 失效，后续写入可能落到错误节点 | 每次属性写入后重新按路径/兼容匹配解析节点（`begonia_find_ufs_host/phy/infracfg_phandle`），不在写入后复用旧 offset |
+| 3 | PHY 未写 `#phy-cells`；host `phys` 引用无法解析 | 给 PHY 写 `#phy-cells = <0>`，并按需分配 phandle 后给 host 写 `phys = <phy_phandle>` |
+| 4 | 只按 compatible 是否已含 `mediatek,mt8183-ufshci` 判断是否需要转换：若 compat 存在但 `phys`/`#phy-cells`/clocks 等属性缺失，则整体跳过 | 改为按属性逐项规范化（每个缺失属性单独写），不只看 compatible；兼容头仅作为补充 |
+| 5 | PHY 只在 `clocks` 缺失时补 `clock-names`，出现 `clocks` 有而 `clock-names` 缺、或反之的情况不修复 | 分别检查 `clocks` 与 `clock-names`，缺哪个补哪个 |
+| 6 | phandle 生成：`max + 1` 可得到 0xfffffffe 等非法 phandle；全树无 phandle（max==0）时返回 -ENOENT 拒绝；未忽略 >=0xfffffffd 的无效 phandle | `begonia_next_phandle()` 扫描全树、忽略 ≥0xfffffffd 的非法值、从有效最大值 +1 分配（start=1）；`begonia_set_prop_if_changed()` 只在值变化时写属性 |
+| 7 | 任一步 UFS 失败即整次 DT 替换失败/回滚，连已经成功的 pinctrl/PMIC/regulator 修改也一起丢弃；或留下半改状态 | 新增 `snap` 内存快照（`memblock_alloc(newsize, 8)` + `memcpy`），仅 UFS 段失败时 `memcpy(newfdt, snap, newsize)` 回滚 UFS 段并记 `ufs_err`，已完成的其它规范化仍提交；`U00` 打印 `committed=0/1` |
+| 8 | 缺少幂等性验证与测试；重复运行/顺序变化（host 先于 PHY、已存在 phandle、重复 phandle 等）未覆盖 | 规范化函数对已符合 DT 的节点不改写（幂等）；host 测试新增 11 个 UFS 用例（见 §15.5），总 22/22 PASS |
+
+- 说明：候选 0001 的 8 类问题均为真实逻辑/DT 约定错误；原候选未编译、未进入 v9，仅在 `patches/candidates/` 保留供审计。v10 实装见 common `7e2eb8eb3`。
+
+### 15.3 UFS 资源与 5.15 驱动复用依据（回答“MT6785 能否复用”）
+
+- 5.15 目标驱动合同：`drivers/ufs/host/ufs-mediatek.c` 仅匹配 `mediatek,mt8183-ufshci`；`drivers/phy/mediatek/phy-mtk-ufs.c` 仅匹配 `mediatek,mt8183-ufsphy`；资源全部由 DT 属性驱动（`reg`、`interrupts`、`clocks`/`clock-names`、`freq-table-hz`、`vcc-supply`、`phys`、`lanes-per-direction` 等），内核公共 UFSHCD 核心为 generic 实现。兼容层把 vendor live DT 规范化为该合同即可复用现有驱动；是否真正工作需 v10 真机日志验证。
+- 资源真实来源对照（live DT `/sys/firmware/fdt` 导出的 `logs/p3a2/live.dts`）：
+
+| 资源 | vendor live DT 事实 | 5.15 侧使用 |
+|------|---------------------|--------------|
+| host reg | `ufshci@11270000` reg `0x11270000, 0x2300` | `ufs_mtk_pltfrm` 直接 ioremap |
+| host IRQ | `interrupts = <0 0x68 8>`（GIC_SPI 104，经 root `interrupt-parent=<0x01>` sysirq） | `platform_get_irq`；sysirq 域已在 v7/v9 证明存在并用于 pinctrl/pwrap |
+| host clocks | `<0x21 0x4f 0x21 0x3e 0x21 0x40 0x21 0x50>` = infracfg_ao(phandle 0x21) ID 79/62/64/80 | 规范化 `clock-names = "ufs\0unipro\0mp\0aes\0"`；5.15 `clk-mt6785.c` 中 `INFRACFG_AO_UFS_CG`、`INFRACFG_AO_UFS_MP_SAP_BCLK_CG`、`INFRACFG_AO_AES_UFSFDE_CG` 等 gate 存在 |
+| host `freq-table-hz` | 8 个 cell（4 对 `<0 0>`） | `ufshcd-pltfrm.c` `parse_clock_info()` 要求 `2 * clock count` |
+| host `phys` | 原 DT 无 `phys`（PHY 无 phandle） | 兼容层给 PHY 写 phandle 与 `#phy-cells=<0>`，给 host 写 `phys = <phy_phandle>` |
+| PHY reg | `ufs_mphy@11fa0000` reg `0x11fa0000, 0xc000`，compat `mediatek,ufs_mphy` | 前置 `mediatek,mt8183-ufsphy`；`ioremap` |
+| PHY clocks | 原 DT 无 clocks；由 host 时钟表 unipro=62 / mp=64（infracfg_ao）提供，属 vendor 资源定义 | 兼容层写 `<infracfg_phandle 62 infracfg_phandle 64>` + `clock-names="unipro\0mp\0"`；`phy-mtk-ufs.c` 需要 unipro/mp |
+| vcc | `vcc-supply = <0x58>`（`0x58`=ldo_vemc） | `ufshcd-pltfrm` regulator 查找；MT6359 表 `ldo_vemc` 匹配 |
+| reset | live DT 无 `ti,syscon-reset` 节点 | 5.15 `ufs-mediatek.c` 容忍 reset 缺失（skip_reset，dev_info） |
+| boots 命名 | `ufshci` 别名 + `androidboot.boot_devices=...11270000.ufshci,...` cmdline | `ufs-mediatek.c:1572` `device_rename(dev, "bootdevice")` 已存在 |
+
+- 未发现凭空捏造的资源：compatible 名称重叠、phandle 分配（取全树最大合法值 +1）、属性名（`phys`、`#phy-cells`、`clock-names`、`clocks`）是 5.15 驱动合同；时钟 ID/寄存器/IRQ/vcc 均出自 live vendor DT 或 5.15 已编译的 mt6785 时钟/regulator 表。
+- **TF-A/EL3 未决依赖**：5.15 `ufs-mediatek.c` 使用 `MTK_SIP_UFS_CONTROL = MTK_SIP_SMC_CMD(0x276)` 的 SMC 子命令：`UFS_MTK_SIP_VA09_PWR_CTRL`、`DEVICE_RESET`、`CRYPTO_CTRL`、`REF_CLK_NOTIFICATION`、`HOST_PWR_CTRL`、`GET_VCC_NUM`、`DEVICE_PWR_CTRL`；其中 crypto 路径检查返回值（失败清 UFSHCD_CAP_CRYPTO），`ref_clk_notify` 不检查返回值，`device_reset`/`host_pwr_ctrl` 依赖固件响应，超时返回 `-ETIMEDOUT`。设备侧 BL31/TF-A 是否实现这些子命令在仓库内无法验证；4.14 参照源码位于 `sources/ref/begonia-dev_14.0`（未找到可直接证明的实现映射）。因此“能否复用”在绑定/资源层成立，在固件协议层保留未解决依赖，需真机日志验证。
+- 结论：**MT6785 可以在 DT 规范化后复用现有 5.15 `ufs-mediatek`/`phy-mtk-ufs` 驱动尝试绑定**（两者均为 DT 资源驱动，且同属 MTK UFS2.x 家族）；但运行时（M-PHY 初始化、link startup、SCSI/LUN）未被本轮验证，TF-A SMC 0x276 与 reset 缺失是下一轮真机重点观测项。
+
+### 15.4 兼容层实装（common `7e2eb8eb3`）
+
+- `drivers/soc/mediatek/begonia_dt_compat.c` 新增：`begonia_append_compat()`（数组 192 B，防溢出）、`begonia_set_prop_if_changed()`、`begonia_next_phandle()`、`begonia_find_ufs_host()`、`begonia_find_ufs_phy()`、`begonia_find_infracfg_phandle()`、`begonia_ufs_normalize()`；兼容层先构建完整 `newfdt`，UFS 规范化前保存 `snap`，失败回滚并继续提交已有 pinctrl/PMIC/regulator 修改；最后打印：
+  `BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d`（`pr_err` 保证在 loglevel 下可见）。
+- 常量：`BEGONIA_UFS_CG_UFS 79`、`BEGONIA_UFS_CG_UNIPRO 62`、`BEGONIA_UFS_CG_MP 64`、`BEGONIA_UFS_CG_AES 80`；PHY `#phy-cells=<0>`；`BEGONIA_DT_EXTRA_SPACE 32768`。
+- 位置保持 `setup_arch()` 中 `paging_init()` 之后、`unflatten_device_tree()` 之前（`ba920c68a`）；不改 LK、dtbo、内核 cmdline、DTS。
+
+### 15.5 分阶段诊断与 UART/核心 supplier 诊断（common `550059c40`）
+
+所有诊断均为 `dev_info`/`pr_err`/`dev_err`，不改变驱动返回码或资源获取逻辑（失败路径仅在 return 前打印）；完整日志可用 `ignore_loglevel loglevel=8 initcall_debug` 采集。
+
+| 标记 | 位置 | 含义 |
+|------|------|------|
+| U00 | `begonia_dt_compat.c` | DT 规范化结果（host/phy 节点状态、ufs_changed/ufs_err、是否提交） |
+| U01 | `phy-mtk-ufs.c` | PHY probe enter / ioremap / phy_create / provider register 返回值 |
+| U02 | `phy-mtk-ufs.c` | PHY clocks get 返回（unipro、mp 两项） |
+| U03 | `phy-mtk-ufs.c` | PHY power_on 时钟使能失败/power_on ok |
+| U04 | `ufs-mediatek.c` | host probe enter / 失败 ret / probe ok |
+| U05 | `ufs-mediatek.c` | host clocks init 完成（mclk sel/max/min 状态） |
+| U06 | `ufs-mediatek.c` | regulator va09 获取结果 |
+| U07 | `ufshcd.c` | request_irq 失败 irq/ret |
+| U08 | `ufs-mediatek.c` | reset controls 获取、caps、bind_mphy（`devm_of_phy_get_by_index`）、mphy_power_on、setup_clocks(POST)、ip_ver |
+| U09 | `ufs-mediatek.c` / `ufshcd.c` | HCE enable PRE_CHANGE、hba_enable 返回 |
+| U10 | `ufs-mediatek.c` / `ufshcd.c` | link_startup PRE_CHANGE/POST、enter/ret、device_init 的 link_startup ret |
+| U11 | `ufshcd.c` | verify_dev_init / complete_dev_init / device_params_init / probe_hba 结果与 state、async_scan probe_hba |
+| U12 | `ufshcd.c` | scsi_add_host 失败/成功 |
+| U13 | `ufshcd.c` | scsi_add_wlus、async_scan add_lus、scsi_scan_host enter/done |
+| U14 | `sd.c` | block device 注册（`device_add_disk` 后）与 `dev_name` 打印 |
+| U15 | `sd.c` | partition discovery（disk 子分区计数） |
+| 8250 | `drivers/tty/serial/8250/8250_mtk.c` | probe enter、platform_get_irq 结果、probe_of ret、baud/unnamed/bus clk 查找、dma-names 数量、runtime_resume ret、serial8250_register_8250_port line |
+| core supplier | `drivers/base/dd.c` | 对 `mediatek,mt6577-uart` 设备在 `really_probe` 供应商检查返回 `-EPROBE_DEFER` 时打印 `BEGONIA-DIAG: core supplier deferral before driver <name> probe, ret=<ret>` 及每个 supplier 的 status |
+
+- 上述文件共 9 处修改（UFS 兼容 + 7 个驱动/`dd.c` 诊断 + 测试文件），patch `0016-soc-mediatek-normalize-vendor-UFS-host-and-PHY-nodes-in-Begonia-DT-compat.patch`、`0017-soc-mediatek-add-P3-C-1-UFS-and-UART-boot-diagnostics.patch`；`kernel/src` 快照同步 35 个文件。
+
+### 15.6 host 测试（22/22 PASS）
+
+- `tools/dt_compat_test/test_dt_compat.c` 扩展至 22 项：原有 pinctrl/PMIC/regulator/异常/幂等/live_dtb 等 11 项 + 新增 11 项 UFS 用例：
+  `vendor_host_and_phy_convert`、`already_converted_noop`、`idempotent_second_run`、`missing_phy_node`、`missing_infracfg_clock_provider`、`phy_clocks_written`、`host_names_full_length_nul`、`repeated_phandle_rejected_or_handled`、`invalid_phandle_ignored`、`ufs_failure_rolls_back_only_ufs`、`unrelated_properties_preserved`。
+- 构建：`p15/build_v10.sh`（`gcc -Wall -Wextra -Werror -O1 -g -I. test_dt_compat_v10.c`，链接 `-lfdt`）；运行 `LIVE_DTB=/home/Fog/projects/begonia-gki-5.15/logs/p3a2/fdt_live.bin /tmp/test_dt_compat_v10` → **22/22 tests passed**。
+- 测试修正记录：`fdt_property_string` 对含 NUL 的兼容列表截断（改 `fdt_property(... sizeof)`）、`begonia_next_phandle` 忽略 ≥0xfffffffd 非法 phandle、测试构建中 pwrap 节点未闭合导致路径查询失败。
+
+### 15.7 v10 干净构建、打包与镜像校验
+
+- 构建命令：`TARGET=//common:kernel_aarch64_begonia_diag_dist DIST_DIR=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c1_v10_ufsdiag_20261217_153607 CLEAN=1 LTO=thin JOBS=6 LOCAL=1 scripts/build_device.sh`；开始 `20261217_153607`、结束 `15:49`（约 13.5 分钟）；266 actions；峰值内存 8,852,904 KB / 107 procs；`BUILD_OK`（`v10_build_stdout.log`、`logs/device_build_20261217_153607.log`）。
+- 配置：`# CONFIG_RTC_DRV_MT6397 is not set`、`# CONFIG_USB_MTU3 is not set` 等未变；`CONFIG_EROFS_FS=y`、`CONFIG_EXT4_FS=y`、`CONFIG_F2FS_FS=y`、`CONFIG_DM_VERITY=y`、`CONFIG_BLK_DEV_DM=y`、`CONFIG_CFI_CLANG=y`、`CONFIG_LTO_CLANG_THIN=y`、`CONFIG_SHADOW_CALL_STACK=y`、`CONFIG_MODVERSIONS=y`、`CONFIG_MODULE_SIG=y`；`.config` sha256 `f2ab9bcf3176083b9d50f65cda8dfdec81c0b4a52bea241d13f7eab505b0b1e6` 与 v9 **逐字节相同**；clang 17.0.2。
+- dist（76 个文件）：Image 40,643,072 B sha `a39d35b6be9f3fe6dc10af9fad0d595957864b85d05591c77358f750f306c1d1`；Image.gz 15,810,712 B sha `402160151ee6dce03f366ecfd441eb31621a459c3ee8c4daa2a9701d9bd13a69`；`mt6785-begonia.dtb` 14,510 B sha `e0e50297474c7cdefe23dfb76a550694d7ebbb1eff87d23e51d414c2340ea2f9`（与 v9 相同）；System.map 10,726,919 B sha `01eaeaee0bcd5739f9773144a21ce2c5626ad30d161785d21e7e9c0c469b6a04`；vmlinux 539,791,712 B。
+- 打包：`python3 scripts/pack_boot_offline.py --pack --kernel <dist>/Image.gz --dtb <dist>/mt6785-begonia.dtb --mtk-image-gz-dtb --out artifacts/bootimg_p3c_v10 --append-cmdline "ignore_loglevel loglevel=8 initcall_debug clk_ignore_unused cpuidle.off=1"`；`pack_20261217_155024/report_20261217_155026.txt`：PACK_BYTES 17,666,048、GEOMETRY_MATCH 6/6、BUDGET OK（margin 49,442,816）、cmdline 与 v9 完全一致（append 串同一组令牌）。镜像：`artifacts/bootimg_p3c_v10/begonia-p3c-v10-boot.img` sha256 `bf04d9631ab6c29c6de9f71d64bdd3a1df58d6e20412f8fcc81036e1ebf83c8e`。
+- `verify_v10.json`：`BOOT_IMAGE_STRUCTURE_PASS 15/15`（layout：kernel 2048..15827270 = 15,825,222 B；ramdisk 15828992..17648254 = 1,819,262 B；dtb 17649664..17664174 = 14,510 B；tail 1,874 B），sha `de0d7564b41114a4271b8a6ba57e49dbb196a2581e44ea38f1d6dc1f5109f378`。
+- `verify_v9_v10_delta.json`（kernel-only）：`VERDICT=PASS`、`OTHER_PAYLOADS_EQUAL=True`、`KERNEL_CHANGED=True`、`CMDLINE_EQUAL=True`、`UNEXPECTED_FIELD_DIFFS=[]`、`FIELD_DIFFS={"kernel_size":{v9:15820971,v10:15825222},"id":...}`；compose 校验 v10 payload = Image.gz + dtb 匹配；sha `aa4c868cd8a53a6a1f2388b6576ed5c6343a97d5df20ea31863b00e7e52b5b5e`。
+- v10 vs v9 实际差异：仅 kernel payload（+4,251 B：UFS DT 规范化 + UFS/UART/核心诊断；新 Image.gz 15,810,712 B vs 15,806,461 B）、boot header 的 kernel_size 与 id 相应变化、总镜像 17,666,048 vs 17,661,952；ramdisk/DTB/cmdline/page 2048/加载布局/其他字段全部一致；`.config` 一致；v10 为 CLEAN=1 独立构建（v9 为 CLEAN=0 增量构建）。UFS 规范化与 UART 诊断是两个源码变量，不宣称单变量。
+
+### 15.8 离线调查结果（未消耗设备写入）
+
+- **RTC**：v9/v10 `.config` 未开 `CONFIG_RTC_DRV_MT6397`（`# CONFIG_RTC_DRV_MT6397 is not set`）；vendor DT `mt6359_rtc` compat `mediatek,mt6359-rtc`（base 0x580）与 5.15 MFD cell `of_compatible="mediatek,mt6358-rtc"` / rtc-mt6397 驱动匹配表不符，v9 日志 `mt6359-rtc: Failed to locate of_node [id: -1]`。后续需要：兼容层改写 compatible（或 MFD/rtc 驱动增加 `mediatek,mt6359-rtc` 匹配）+ 开启 `CONFIG_RTC_DRV_MT6397=y`；否则时间同步与部分 Android 服务可能受影响（非首阶段启动直接阻断项）。
+- **USB/UDC/ADB**：v9/v10 `.config` `# CONFIG_USB_MTU3 is not set`、`CONFIG_USB_CONFIGFS=y`、`CONFIG_USB_F_FS=y`、无 `CONFIG_USB_CONFIGFS_F_ADB`；5.15 `mtu3_plat.c` 仅匹配 `mediatek,mt8173-mtu3`/`mediatek,mtu3`（vendor 是 `mediatek,mt6785-mtu3`），`phy-mtk-tphy.c` 无 `mediatek,mt6785-phy`/`usb3_phy` 匹配，且 5.15 无 `mediatek,extcon-usb` 驱动；vendor DT 有 `mtu3_0@11200000`、`usb3@11200000`、`usb3_xhci@11200000`、`usbphy0@11E40000`、`usb3_phy`、`extcon_usb`。结论：USB gadget/ADB 当前不可用（v7/v9 实验中也无 ADB），需要后续移植 MT6785 USB3/PHY/extcon/充电器驱动并启用 USB_MTU3；本轮无 adb 环境仅能依赖 pstore 取证。
+- **first-stage init/ramdisk/fstab**：从 `__boot_stock.img` 切片 `[19474432:21293694]` 得 1,819,262 B gzip ramdisk，解包含 `init`（4,052,608 B）、`fstab.mt6785`（5,398 B）、GSI AVB 公钥（q/r/s developer-gsi）与空目录。`fstab.mt6785`：system/product/system_ext/vendor/odm 位于 super 内的 logical 分区，`erofs ro wait,avb,logical,first_stage_mount`（system/vendor 带 avb=vbmeta、三项 avb_keys）；`/metadata` ext4 `wait,formattable,check,first_stage_mount`；`/data` ext4/f2fs `latemount,check,formattable,quota,resize,fileencryption=aes-256-xts:aes-256-cts:v1` 等；其余大量 by-name 分区。v9 日志：`[libfstab] ReadFstabFromDt(): failed to read fstab from dt`、`unknown flag: resize`、`BlockDevInitializer waiting partition(s): boot, metadata, recovery, system, vbmeta` → 10.66 s 超时 → `InitFatalReboot: signal 6` → reboot bootloader。即 first-stage 卡在**无 UFS 块设备/无分区**；`androidboot.boot_devices` 已含 `bootdevice,...,11270000.ufshci,...`。UFS 驱动正常后需验证：块设备枚举与分区（U14/U15）、`by-name` 符号链接、`bootdevice` 重命名、dynamic partition super→dm-linear、AVB/vbmeta、metadata/data 挂载与加密；内核侧 DM/VERITY/EXT4/F2FS/EROFS(builtin)/LOOP/BINDERFS 配置已具备。
+- **PMIC rails 41 vs 43**：v9 日志 `HWCID=0x5920`（< MT6359P 0x5930）→ 用 5.15 `mt6359_regulators[]`（43 项）；vendor DT `mt6359regulator` 下 41 个 rail 节点全部与表 `of_match` 名称匹配，多出的 2 项为 `buck_vcore_sshub`、`ldo_vsram_others_sshub`（vendor DT 无此两节点，属驱动默认注册，不影响供应商资源）；`ufshci` 的 `vcc-supply=<0x58>` 对应 DT `ldo_vemc`，在 MT6359 表中存在，匹配正常。
+- **cpuidle/PSCI**：live DT `psci` 为 `arm,psci-1.0`/`method="smc"`；8 个 cortex-a55 CPU 的 `cpu-idle-states` 指向 7 个 `arm,idle-state`，`arm,psci-suspend-param` 依次为 1、0x10001(mcdi-cpu)、0x1010001(mcdi-cluster)、0x1010002(idledram)、0x1010003(idlesyspll)、0x1010004(idlebus26m)、0x1010005(suspend)；v8 已证明 generic psci-cpuidle 进入 vendor 深 idle 触发 RCU stall，`cpuidle.off=1` 可规避（`cpuidle_init1 returned -19`、`arm_idle_init6 returned -95`）；v10 沿用 `cpuidle.off=1`。
+- **4.14 参照**：`sources/ref/begonia-dev_14.0`（另有 aosp-13/fifteen/lineage-24.0）可用于后续 UFS/PMIC/USB/RTC 校对。
+
+### 15.9 仓库、CI 与交付
+
+- common：`29a475909` → `7e2eb8eb3`（UFS DT 兼容）→ `550059c40`（诊断），HEAD tree `d484958f5f7d05a53a87a581d167841d3485c040`；`afaaa030..HEAD` = 35 files changed, 11038 insertions(+), 25 deletions(-)；patches 0001–0017 连续。
+- project：`4fbd696`（UFS compat + 诊断 + 22 tests + patches 0016–0017 + fetch_base EXPECT_TREE `d484958f…`）；本轮文档/CI 同步提交随后推送；`.github/workflows/full-build.yml` 更新 `EXPECTED_TREE=d484958f…`、patch count 10→17、parent `HEAD~17`；`.github/workflows/ci.yml` provenance 与 `scripts/ci_full_provenance.sh` 默认 EXPECTED_TREE 同步；README 身份表更新。
+- CI 预期：push 后自动运行 `ci.yml`（identity/static/gate/source-archive）；`full-build.yml`（workflow_dispatch）按任务要求主动触发并核验；最终结果见交付 `GIT_LOG.txt`/GitHub Actions。
+- 交付拷贝：`D:\Project\REDMI\__gki_deliver`（bootimg `begonia-p3c-v10-boot.img`、verify/delta json、README/report、configs `p3c1_v10.config`/`MANIFEST.txt`、patches 含 0016/0017、scripts、evidence/dt_compat_test、logs、docs、SHA256SUMS.txt）。
+
+### 15.10 剩余问题与下一轮建议
+
+1. 真机 v10 写入未获授权 → 未刷写；设备当前 stock 4.14。
+2. TF-A SMC 0x276 子命令实现状态未知；reset 控制器缺失（skip_reset）依赖 LK/预置状态。
+3. RTC 驱动配置/`mediatek,mt6359-rtc` 兼容；USB MTU3/PHY/extcon 移植；这些是 UFS 之后 Android 要跑起来仍需补齐的项。
+4. first-stage 后续：UFS 块设备出现后验证 bootdevice/by-name、super/dm-linear、AVB、metadata/data 挂载。
+5. UART -517 诊断已具备精确定位能力（8250 probe 全路径 + 核心 supplier 打印），需 v10 真机日志确认；本轮未实测。
+6. 下一轮（新授权后）只能验证到：U00–U15 诊断链 + UART 根因；最多推进到 first-stage 挂载阶段（若 UFS/link/SCSI/LUN 成功）；不保证完整开机。
+
+### 15.11 最终回答（P3-C.1 十一问）
+
+1. **原候选补丁的真实错误**：见 §15.2 八项：`sizeof-1` 丢尾 NUL；缓存 FDT offset 失效；PHY 缺 `#phy-cells`；只判 compatible 不判属性；PHY `clocks`/`clock-names` 不对称检查；phandle 生成非法/边界错误；UFS 失败回滚波及整棵 DT/半改状态；缺幂等与测试覆盖。
+2. **MT6785 能否复用 5.15 UFS 驱动**：可以（DT 规范化后按 `mediatek,mt8183-ufshci`/`mt8183-ufsphy` 合同绑定，资源全部由 DT/5.15 mt6785 时钟与 regulator 表提供）；但运行时与 TF-A 协议层未验证，需真机日志确认。
+3. **UFS 依赖资源是否全部有真实来源**：是——reg 0x11270000/0x2300、IRQ GIC_SPI 104（经 sysirq）、host clocks infracfg_ao 79/62/64/80、PHY reg 0x11fa0000/0xc000 与 clocks 62/64、vcc-supply=ldo_vemc、freq-table-hz、lanes/属性均出自 live vendor DT 或 5.15 mt6785 表；新增的 phandle/`phys`/`#phy-cells`/`clock-names` 为 5.15 合同所需映射。
+4. **UFS PHY 是否具备完整初始化条件**：DT 合同已完整（compat、reg、clocks unipro/mp、clock-names、phandle、`#phy-cells`、host `phys` 引用），5.15 `phy-mtk-ufs` 可匹配；但 M-PHY 复位/时钟依赖 TF-A/LK 固件与预置状态，reset 控制器缺失、运行时未验证，因此不能宣称已满足全部初始化条件。
+5. **是否存在未解决的 TF-A 依赖**：是——`MTK_SIP_UFS_CONTROL` SMC(0x276) 子命令（VA09、DEVICE_RESET、CRYPTO_CTRL、REF_CLK、HOST/DEVICE_PWR、GET_VCC_NUM），设备 BL31 实现未知，仓库内不可验证；crypto 失败可降级，reset/电源 SMC 超时会失败。
+6. **UART -517 是否具备精确定位能力**：是——8250_mtk.c 已在 probe enter / platform_get_irq / probe_of / baud clk / unnamed clk / bus clk / dma-names / runtime_resume / register 处打印返回码，`dd.c` 对 `mediatek,mt6577-uart` 在核心 supplier 检查返回 `-EPROBE_DEFER` 时打印 supplier 状态；v10 真机日志即可定位 IRQ 还是 bus clk/供应商。本轮未实测。
+7. **v10 是否完成独立干净构建**：是——`CLEAN=1 LTO=thin JOBS=6 LOCAL=1`，266 actions，`BUILD_OK`，dist 76 文件，Image.gz 15,810,712 B；镜像 17,666,048 B sha `bf04d9631ab6c29c6de9f71d64bdd3a1df58d6e20412f8fcc81036e1ebf83c8e`；verify 15/15 PASS、v9→v10 delta PASS。
+8. **v10 与 v9 的实际差异**：仅 kernel payload +4,251 B（UFS DT 兼容实装 + UFS/UART/核心诊断），Image.gz 15,806,461→15,810,712 B；header kernel_size/id 与镜像大小 17,661,952→17,666,048 B 随之变化；ramdisk/DTB/cmdline/page/加载布局、.config 全部相同；v10 为 clean 构建，v9 为增量。两个源码变量（UFS 功能 + 诊断）不称单变量。
+9. **UFS 成功识别后 Android 还缺少的条件**：first-stage 需 bootdevice/by-name 与分区枚举正确后，依赖 super 动态分区 dm-linear、AVB/vbmeta 校验、metadata/data 挂载与 fileencryption、system/vendor 等 logical 分区（内核 DM/VERITY/EXT4/F2FS/EROFS builtin 已具备）；另缺 RTC 驱动/DT 匹配（`CONFIG_RTC_DRV_MT6397` 未开、`mediatek,mt6359-rtc` 不匹配）、USB/UDC/ADB gadget（USB_MTU3 未开、无 MT6785 MTU3/PHY/extcon 驱动配置）以及后续显示等外设；TF-A UFS SMC 与 reset 预置状态也需真机确认。
+10. **GitHub 是否完整同步并通过 CI**：本轮代码/补丁/文档/CI 修改将提交并推送 origin/main，并触发 `ci.yml` 与 `full-build.yml`；结果以 GitHub Actions 为准（推送后记录 run 状态）。当前已完成本地一致性校验（patches 0001–0017 重建树 = `d484958f…`，kernel/src 一致）。
+11. **下一轮真机实验可以验证到哪个阶段**：v10 刷 boot 后按 U00→U01–U03(PHY)→U04–U09(host 资源/HCE)→U10(link)→U11/U12/U13(SCSI/LUN)→U14/U15(块设备/分区) 逐级验证；UART -517 定位到具体函数；若 UFS 全链路成功，first-stage 可能越过分区等待并进入 super/AVB 阶段；若 TF-A SMC/link 失败则在 U08/U10 停止。最远目标为 first-stage 挂载阶段，完整 Android 仍需后续 RTC/USB/显示等；不承诺成功。

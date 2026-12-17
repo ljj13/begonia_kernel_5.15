@@ -48,7 +48,7 @@ bash scripts/fetch_base.sh /tmp/begonia-5.15
 # 2. 脚本会自动应用 patches/*.patch
 
 # 3. 校验 tree hash 必须等于
-#    e1329be5c492256992a5f0d44769e252435e6a8e
+#    d484958f5f7d05a53a87a581d167841d3485c040
 ```
 
 `scripts/fetch_base.sh` 在结束后会打印 `TREE_IDENTICAL` 或 `TREE_MISMATCH`。
@@ -100,9 +100,9 @@ python3 scripts/p3_gate.py            # 生成 P3 准入判定
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15` 2026-10） |
-| 移植 HEAD | `49b2f247c4262620e65480eb2ee826ad552da50b` |
-| tree hash | `e1329be5c492256992a5f0d44769e252435e6a8e` |
-| 补丁 | `patches/0001`–`0010`，22 文件，+9735 / −8 |
+| 移植 HEAD | `550059c40` |
+| tree hash | `d484958f5f7d05a53a87a581d167841d3485c040` |
+| 补丁 | `patches/0001`–`0017`，35 文件，+11038 / −25 |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 免责声明与边界

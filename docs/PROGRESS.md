@@ -704,3 +704,34 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 设备写入：v8（1 boot + 1 stock）+ v9（1 boot + 1 stock）= 4 次写 boot；未动其他分区/引导链/AVB/DTBO/userdata；两次均用户手动进 FASTBOOT。
 - 设备最终已恢复（4.14.356 Suzaku、boot_completed=1、green，13:27:39）。
 - 待办：提交并推送 `3daa7fd` + 本轮改动；确认 CI 通过；同步 `D:\Project\REDMI\__gki_deliver`；停止/确认 keeper 后台任务已停止。
+
+## 21. P3-C.1 — UFS legacy DT 兼容层、U00–U15/UART 诊断与 v10 离线交付（2026-12-17，未刷机）
+
+### 21.1 范围与边界
+- 用户任务（m13832）：实装 UFS legacy DT 兼容层（修正候选 0001）、U00–U15 分阶段诊断、UART -517 精确定位、核心 supplier 诊断、≥14 host 测试、v10 独立 clean 构建、离线并行调查、CI/push/delivery、更新现有 docs 并回答 11 问。**未刷机**；设备保持 v9 实验后恢复的 stock 4.14（boot_completed=1, vbs green）。
+
+### 21.2 common 提交与缺陷修正
+- `7e2eb8eb3`：`begonia_dt_compat.c` 实装 UFS host/PHY 规范化（`begonia_ufs_normalize` 等），修正候选 0001 八类缺陷：`sizeof-1` 丢尾 NUL、FDT node offset 生命周期、PHY 缺 `#phy-cells`、只判 compatible 不判属性、clocks/clock-names 不对称、phandle 产生非法值/无 phandle 树失败、失败回滚波及整 DT、缺幂等与测试覆盖；新增 snapshot 回滚（仅 UFS 段）与 U00 打印 `BEGONIA-UFS: U00 DT fixup done host/phy/ufs_changed/ufs_err/committed`。
+- `550059c40`：U00–U15 与 UART/core supplier 诊断（`phy-mtk-ufs.c`、`ufs-mediatek.c`、`ufshcd.c`、`ufshcd-pltfrm.c`、`sd.c`、`8250_mtk.c`、`drivers/base/dd.c`），只增打印不改控制流；核心 supplier 仅对 `mediatek,mt6577-uart` 打印 deferral 与 supplier status。
+- common HEAD tree `d484958f5f7d05a53a87a581d167841d3485c040`；`afaaa030..HEAD` = 35 files, +11038/-25；patches 0001–0017；project `4fbd696`。
+
+### 21.3 host 测试
+- `tools/dt_compat_test/test_dt_compat.c` 22 项（原 11 + 新 11 UFS 用例：转换、已转换 no-op、幂等、缺 PHY、缺 infracfg、PHY 时钟、host 名 NUL 长度、重复 phandle、非法 phandle 忽略、失败仅回滚 UFS、保真不动无关属性）；`LIVE_DTB=logs/p3a2/fdt_live.bin` → **22/22 PASS**。
+
+### 21.4 v10 干净构建与镜像
+- `CLEAN=1 LTO=thin JOBS=6 LOCAL=1`，15:36:07–15:49，266 actions，峰值 8,852,904 KB，`BUILD_OK`；dist `artifacts/dist_p3c1_v10_ufsdiag_20261217_153607`（76 文件）：Image 40,643,072 B `a39d35b6…`；Image.gz 15,810,712 B `40216015…`；DTB 14,510 B `e0e50297…`；`.config` `f2ab9bcf…` 与 v9 逐字节相同；vmlinux 539,791,712 B。
+- 打包（cmdline 与 v9 相同追加 `ignore_loglevel loglevel=8 initcall_debug clk_ignore_unused cpuidle.off=1`）：`artifacts/bootimg_p3c_v10/pack_20261217_155024`，镜像 `begonia-p3c-v10-boot.img` 17,666,048 B sha `bf04d9631ab6c29c6de9f71d64bdd3a1df58d6e20412f8fcc81036e1ebf83c8e`；verify 15/15 PASS（sha json `de0d7564…`）；v9→v10 delta PASS（kernel-only，OTHER_PAYLOADS_EQUAL=True，CMDLINE_EQUAL=True，kernel_size 15,820,971→15,825,222，id 变；json `aa4c868c…`）。差异仅 kernel payload +4,251 B。
+
+### 21.5 离线调查（未用真机）
+- RTC：`CONFIG_RTC_DRV_MT6397` 未开 + `mediatek,mt6359-rtc` vs `mediatek,mt6358-rtc` 不匹配 → of_node 缺失。
+- USB/ADB：`USB_MTU3` 未开；5.15 无 MT6785 MTU3/PHY/extcon 驱动匹配；cmdline 有 `androidboot.usbconfigfs=true` 但 gadget/ADB 当前不可用。
+- ramdisk/fstab 审计：stock ramdisk（1,819,262 B gzip）含 init/fstab.mt6785/GSI avb keys；system/vendor 等 logical erofs first_stage_mount、metadata formattable、data fileencryption；v9 first-stage 因无 boot/metadata/recovery/system/vbmeta 分区而等待 10.66 s→超时重启；EROFS 为 builtin、DM/VERITY/EXT4/F2FS 配置齐备。
+- PMIC rails：HWCID 0x5920 < 0x5930 → MT6359 表注册 43 项；vendor DT 41 节点全部匹配，多出 2 项为 SSHUB rails 不存在于 vendor DT；`vcc-supply=<ldo_vemc>` 匹配。
+- cpuidle/PSCI：7 个 `arm,idle-state`（params 1/0x10001/0x1010001..5），v8 已证 `cpuidle.off=1` 规避 stall；v10 沿用。
+- TF-A：5.15 `MTK_SIP_UFS_CONTROL` SMC 0x276 子命令依赖 BL31 实现，仓库内不可验证；reset 控制器缺失（skip_reset）。
+- UFS 资源审计：host reg/irq/clocks(79/62/64/80)/freq-table-hz、PHY reg/clocks(62/64)、vcc-supply 全部源自 live vendor DT 或 5.15 mt6785 时钟/regulator 表；5.15 clk-mt6785.c 存在 UFS gate。
+
+### 21.6 CI、交付与下一轮
+- `.github/workflows/full-build.yml` 的 EXPECTED_TREE 更新为 `d484958f…`、patch count 10→17、`HEAD~17`；`ci.yml`/`ci_full_provenance.sh`/README 同步期望树；本轮 project 文档/CI 提交并推送后触发 `ci.yml`；主动触发 `full-build.yml` 并核对结果（见后续提交/交付记录）。
+- 交付 `D:\Project\REDMI\__gki_deliver`：镜像/verify/delta/README/report、configs `p3c1_v10.*`、patches 0016–0017、scripts、evidence/dt_compat_test、logs、docs、SHA256SUMS。
+- 下一轮（待新授权）v10 真机：验证 U00–U15 诊断链与 UART -517 根因；若 UFS 全链路成功可至 first-stage 挂载阶段；完整 Android 仍缺 RTC/USB/外设等。本轮未创建新 Markdown 报告（仅更新本文件与 TASK_REPORT.md）。
