@@ -737,3 +737,36 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 文档提交 `6c9aee5` 触发 `ci.yml` run `50009871981`：attempt 1 因 `Install dtc` 时 `packages.microsoft.com` 的 apt 源 403 失败（runner 外部瞬时故障，与代码无关）；重跑 attempt 2 success（4/4 jobs）。
 - 交付 `D:\Project\REDMI\__gki_deliver`：镜像/verify/delta/README/report、configs `p3c1_v10.*`、patches 0016–0017、scripts、evidence/dt_compat_test、logs、docs、SHA256SUMS。
 - 下一轮（待新授权）v10 真机：验证 U00–U15 诊断链与 UART -517 根因；若 UFS 全链路成功可至 first-stage 挂载阶段；完整 Android 仍缺 RTC/USB/外设等。本轮未创建新 Markdown 报告（仅更新本文件与 TASK_REPORT.md）。
+
+## 22. P3-C.2 — v10 真机 UFS bring-up、根因修复与 v11 离线交付（2026-12-17）
+
+### 22.1 授权与边界
+- 用户 m14756 授权一次 v10 真机启动实验 + 实验后 Suzaku 恢复，并允许实验后继续源码修复/构建/push/CI；目标设备 begonia（`pnq47xf6899t4huc`，标识仅本地），实验镜像 v10 17,666,048 B sha `bf04d963…`，恢复 `__boot_stock.img` 67,108,864 B sha `4fe9e846…`。禁止格式化/擦除/改 userdata-metadata-super-vbmeta/LK-preloader-DTBO-bootloader/回锁/改 AVB/整机刷写/连续多版本自动刷；所有操作指定序列号。本轮仅 boot 分区 2 次写入（v10 一次、stock 恢复一次），用户手动进 FASTBOOT；v11 未写设备。
+
+### 22.2 v10 真机实验与恢复
+- pre 17:23:00：begonia、boot_completed=1、vbs green、bootreason PMIC_cold_reboot、uptime 14188.83、4.14.356 Suzaku；pstore `console-ramoops-2` 262,132 B sha `3dcf73fc…`（pre 副本 `logs/p3c2/console-ramoops-pre-v10.bin`、`p16/pre`）。
+- 17:23:18 重启 bootloader，8.8 s fastboot 就绪（unlocked yes、secure no、battery 4199 mV）；flash boot 17,252 KB OK（Sending 0.467 s + Writing 0.039 s），reboot 17:23:28.434；120 s 观察（122.4 s）：目标 adb/fastboot/PnP USB 均无枚举，屏幕停小米 logo（0x3）；仅见其他设备与 emulator-5554。
+- 用户 17:58 手动进 FASTBOOT；17:58:25–17:59:45 恢复：flash stock OK（Sending 1.735 s + Writing 0.145 s）、reboot 17:58:28.188、adb 25.4 s 上线、boot_completed 50.2 s；restored_info 4.14.356-openela-rc1-Suzaku #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026 | uptime 67.65 | vbs green | PMIC_cold_reboot | device=begonia。
+- 恢复后 pstore 仅 `console-ramoops-2` 262,132 B sha `a4dbd061ec51603800656ac78540d98b7128d15de8410619ed099c19c092dfbe`（无 dmesg-ramoops/pmsg-ramoops）；保存 `p16/post/console-ramoops-2` 与 `logs/p3c2/console-ramoops-v10.bin`；实验日志 `p16/v10_exp.log`、`p16/v10_flash_observe.ps1`、`p16/v10_recover_capture.ps1`。
+
+### 22.3 v10 pstore 分析（根因确认）
+- 日志 262,132 B、2,552 行、约 0.008–10.792 s；256 KiB console ring 环绕导致字符损坏与最早段（U00/DT fixup 打印）丢失；39 行含 BEGONIA 标记；无 panic/oops/SError/watchdog；末行 10.792323 `reboot: Restarting system with command 'bootloader'`（first-stage 等分区 10.6 s 超时→InitFatalReboot）。
+- 遗留项：pinctrl returned 0；pwrap returned 0；`clk: Not disabling unused clocks`；`cpuidle_init1 returned -19` / `arm_idle_init6 returned -95`；`mt6359-rtc: Failed to locate of_node [id: -1]` 仍在；运行 10.79 s <30 s 无 RCU stall。
+- U00–U15：U00 UNVERIFIED（打印被覆盖，但 U05/U01 证明 DT 规范化生效）；U01 PASS（PHY probe/provider ret=0）；U02 PASS（PHY clocks）；U03 NOT_REACHED（mphy power_on 在 ufs_mtk_init 中）；U04 FAIL（host probe `probe of bootdevice returned -517` 0.457408、多次重试至 0.574581）；U05 PASS（parse_clock_info cnt=4 sz=8 ret=0，ufs/unipro/mp/aes）；U06 FAIL（parse_regulator_info ret=0 但 `ufshcd_get_vreg: vcc get failed, err=-517`）；U07 platform_get_irq 328 PASS、request_irq NOT_REACHED；U08–U15 NOT_REACHED（`ufshcd_init` 在 `ufshcd_hba_init` 的 `ufshcd_init_vreg`(ufshcd.c:9236) 早退，未到 `ufshcd_variant_hba_init`(:9244)→`ufs_mtk_init` 与 IRQ/SCSI）。
+- UART -517 根因：fw_devlink supplier `11000880.dma-controller`（`mediatek,mt6577-uart-dma`，dmas 引用自 serial）因 `CONFIG_MTK_UART_APDMA` 未编入而处于 DL_STATE_DORMANT（status=0）→ core supplier 检查在 `mediatek,mt6577-uart` probe 前返回 -EPROBE_DEFER；`8250_mtk` probe 从未进入（无其诊断行）。live DT DMA 节点 reg 4 组=4 通道、interrupts 4、clock 43 apdma、#dma-cells=1、dma-bits=0x22，但缺 `dma-requests`（驱动默认 8 会越界）与 33-bit 标记。
+- UFS vcc -517 根因：v10 compat 的 `begonia_convert_regulators` 将 41 rail 克隆到 `regulators` 容器但保留 phandle 在原节点（clone 跳过 phandle）；`vcc-supply=<0x58>` 解析到原 `ldo_vemc`（无 regulator_dev）；5.15 regulator 驱动仅注册 `regulators` 容器下节点 → `regulator_dev_lookup`→`of_find_regulator_by_node` 失败→-EPROBE_DEFER。
+
+### 22.4 v11 源码修复与提交
+- common 分支 `port/begonia-5.15-bringup`：`85ce4ffce`（regulator phandle 迁移 + UART APDMA DT 规范化）、`4054d0b0b`（启用 `CONFIG_MTK_UART_APDMA=y` + mtk-uart-apdma probe 诊断）；HEAD `4054d0b0b325992405a7810749e4b77be0e5fc89`，tree `e24b1abbd78c80945bbe2b116ef1621c2e150a45`；`afaaa030..HEAD` = 36 files +11235/−25；patches 0001–0019（新增 0018/0019）。
+- 代码要点：`begonia_dt_compat.c` 新增 `begonia_move_phandle_prop()`（`<u32>` phandle 跳过 0 和 ≥0xfffffffd；setprop 后重新 `fdt_path_offset` 再 delprop）；`begonia_clone_node` 移动 `"phandle"`/`"linux,phandle"`；UART DMA 规范化函数（`begonia_uart_dma_normalize`：按 reg_len/16 设 `dma-requests`、33bits 补 `mediatek,dma-33bits`，日志 `UART: APDMA dma-requests=%u added`）；fixup snapshot 回滚覆盖 UFS+UART、最终打印 `uart dma normalized=%d`；`begonia_gki_diag.config` 加 `CONFIG_MTK_UART_APDMA=y`；mtk-uart-apdma.c probe 诊断。
+- host 测试 `tools/dt_compat_test` 扩至 26 项；`LIVE_DTB=logs/p3a2/fdt_live.bin make -C tools/dt_compat_test clean run` → **26/26 PASS**。曾因 `begonia_move_phandle_prop` setprop 后结构移动、旧 src offset delprop 返回 -4（10/26 失败），修复为重新 path_offset（`p16/v11_fix_phandle.py`）。
+- project 提交 `2866a85`（patches 0018/0019、kernel/src 同步 36 文件、fetch_base.sh/ci.yml/full-build.yml/ci_full_provenance.sh 期望树 `e24b1abb…`、full-build patch count 19 / parent HEAD~19、README 更新）。
+
+### 22.5 v11 构建/打包/校验
+- `p16/launch_v11.sh`（WSL 内生成时间戳，避免 pwsh 变量插值问题）2026-12-17 18:29:34 启动：`CLEAN=1 LTO=thin JOBS=6 LOCAL=1 TARGET=//common:kernel_aarch64_begonia_diag_dist DIST_DIR=…/artifacts/dist_p3c2_v11_ufsdiag_20261217_182934`；`logs/v11_build_20261217_182934.out`：Bazel 822.426s/Critical Path 768.50s、266 actions、`BUILD_OK`；device_build exit 0 824 s、峰值 RSS 8,926,632 KB/95 procs；dist 76 文件（MANIFEST 76）。
+- dist：Image 40,643,072 B `f6db897c…`；Image.gz 15,819,005 B `fa14c51a…`；dtb 14,510 B `e0e50297…`；System.map 10,732,196 B `e4f86ff0…`；.config 194,314 B `a91817cf…`（新增 CONFIG_MTK_UART_APDMA=y；CFI/LTO thin/SCS/MODVERSIONS/MODULE_SIG 均 y）；vmlinux 540,028,528 B `27fdd2e4…`。
+- pack：`artifacts/bootimg_p3c_v11/pack_20261217_184350/report_20261217_184351.txt`（PACK_BYTES 17,674,240、margin 49,434,624、GEOMETRY 6/6、cmdline 同 v10）；镜像 `artifacts/bootimg_p3c_v11/begonia-p3c-v11-boot.img` 17,674,240 B sha256 `3e3a23029f83d007099efdce50f073ba2e0148f53924536a28ba307522a90897`。
+- verify 15/15 PASS（`verify_v11.json`；kernel payload 15,833,515 B、ramdisk 1,819,262 B、dtb 14,510 B、tail 1,874 B）；delta v10→v11 kernel-only PASS（OTHER_PAYLOADS_EQUAL、CMDLINE_EQUAL、kernel_size 15,825,222→15,833,515、id 变；`verify_v10_v11_delta.json`）；仅 kernel payload 变化（+8,293 B）。
+
+### 22.6 待办回填
+- push `2866a85` + docs 提交；CI `ci.yml` 与 `full-build.yml` 结果；`__gki_deliver` 同步；最终 14 问。
