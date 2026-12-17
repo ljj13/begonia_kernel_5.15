@@ -1,0 +1,35 @@
+From e3740a8b38149a3eb3f6997f5032376f05bd0078 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 05:39:18 +0800
+Subject: [PATCH] arm64: configs: enable MT6785 USB PHY in begonia USB target
+
+The P3-D.1 USB config fragment documented the ported PHY driver but
+did not enable CONFIG_PHY_MTK_MT6785_USB, so the P3-D.1 USB build
+compiled mtu3 without its MT6785 PHY driver (dist .config:
+'# CONFIG_PHY_MTK_MT6785_USB is not set'). Enable it explicitly.
+---
+ arch/arm64/configs/begonia_gki_usb.config | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/configs/begonia_gki_usb.config b/arch/arm64/configs/begonia_gki_usb.config
+index 3f0487e99..5191a4bd9 100755
+--- a/arch/arm64/configs/begonia_gki_usb.config
++++ b/arch/arm64/configs/begonia_gki_usb.config
+@@ -7,6 +7,7 @@ CONFIG_BEGONIA_USB_DT_COMPAT=y
+ # The MT6785 USB2 PHY driver (PHY_MTK_MT6785_USB) and the mtu3 MT6785
+ # quirk support are ported for P3-D.1 USB2.0 device mode bring-up; the
+ # vendor XHCI/Type-C/extcon drivers are still not ported.
++CONFIG_PHY_MTK_MT6785_USB=y
+ CONFIG_USB_MTU3=y
+ CONFIG_USB_MTU3_GADGET=y
+ 
+@@ -15,4 +16,4 @@ CONFIG_USB_MTU3_GADGET=y
+ CONFIG_USB_GADGET=y
+ CONFIG_USB_CONFIGFS=y
+ CONFIG_USB_F_FS=y
+-CONFIG_USB_CONFIGFS_F_FS=y
+\ No newline at end of file
++CONFIG_USB_CONFIGFS_F_FS=y
+-- 
+2.43.0
+
