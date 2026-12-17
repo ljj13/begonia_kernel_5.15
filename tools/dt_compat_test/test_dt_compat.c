@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Host test harness for drivers/soc/mediatek/begonia_dt_compat.c
- * (Begonia P3-B.3 v9: pinctrl + PMIC compatible + regulators container).
+ * (Begonia P3-C.2 v11: pinctrl + PMIC + regulators + UFS + UART APDMA;
+ *  regulator phandles are moved onto the cloned rails).
  *
  * Builds synthetic vendor-style FDTs with the bundled libfdt, runs the
  * conversion hook and checks the result.  No kernel headers are needed
@@ -94,6 +95,10 @@ struct cfg {
 	bool ufs_dup_phandle;
 	bool ufs_invalid_phandle;
 	bool ufs_no_infracfg;
+	bool with_uart;
+	bool uart_requests_present;
+	bool uart_33bits_present;
+	bool uart_bad_reg;
 	int rail_count;
 	bool big_rails;
 	int rail_payload;
@@ -229,6 +234,80 @@ static void add_ufs_nodes(void *fdt, const struct cfg *c)
 		add_ufs_phy_node(fdt, c);
 }
 
+static void add_uart_nodes(void *fdt, const struct cfg *c)
+{
+	u32 dreg[16] = {
+		0, cpu_to_be32(0x11000880), 0, cpu_to_be32(0x80),
+		0, cpu_to_be32(0x11000900), 0, cpu_to_be32(0x80),
+		0, cpu_to_be32(0x11000980), 0, cpu_to_be32(0x80),
+		0, cpu_to_be32(0x11000a00), 0, cpu_to_be32(0x80),
+	};
+	u32 dintr[12] = {
+		0, cpu_to_be32(0x86), cpu_to_be32(8),
+		0, cpu_to_be32(0x87), cpu_to_be32(8),
+		0, cpu_to_be32(0x88), cpu_to_be32(8),
+		0, cpu_to_be32(0x89), cpu_to_be32(8),
+	};
+	u32 dclk[2] = { cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x2b) };
+	u32 dmas0[4] = {
+		cpu_to_be32(0x32), cpu_to_be32(0),
+		cpu_to_be32(0x32), cpu_to_be32(1),
+	};
+	u32 dmas1[4] = {
+		cpu_to_be32(0x32), cpu_to_be32(2),
+		cpu_to_be32(0x32), cpu_to_be32(3),
+	};
+	u32 sreg0[4] = { 0, cpu_to_be32(0x11002000), 0, cpu_to_be32(0x1000) };
+	u32 sreg1[4] = { 0, cpu_to_be32(0x11003000), 0, cpu_to_be32(0x1000) };
+	u32 sint0[3] = { 0, cpu_to_be32(0x73), cpu_to_be32(8) };
+	u32 sint1[3] = { 0, cpu_to_be32(0x74), cpu_to_be32(8) };
+	u32 sclk0[3] = { cpu_to_be32(0x13), cpu_to_be32(TEST_UFS_INFRA_PHANDLE),
+			 cpu_to_be32(0x15) };
+	u32 sclk1[3] = { cpu_to_be32(0x13), cpu_to_be32(TEST_UFS_INFRA_PHANDLE),
+			 cpu_to_be32(0x16) };
+	int rlen = c->uart_bad_reg ? 12 : (int)sizeof(dreg);
+
+	if (!c->with_uart)
+		return;
+
+	F(fdt_begin_node(fdt, "dma-controller@11000880"));
+	F(fdt_property_string(fdt, "compatible", "mediatek,mt6577-uart-dma"));
+	F(fdt_property(fdt, "reg", dreg, rlen));
+	F(fdt_property(fdt, "interrupts", dintr, sizeof(dintr)));
+	F(fdt_property(fdt, "clocks", dclk, sizeof(dclk)));
+	F(fdt_property_string(fdt, "clock-names", "apdma"));
+	F(fdt_property_u32(fdt, "#dma-cells", 1));
+	F(fdt_property_u32(fdt, "dma-bits", 0x22));
+	F(fdt_property_u32(fdt, "phandle", 0x32));
+	if (c->uart_requests_present)
+		F(fdt_property_u32(fdt, "dma-requests", 4));
+	if (c->uart_33bits_present)
+		F(fdt_property(fdt, "mediatek,dma-33bits", NULL, 0));
+	F(fdt_end_node(fdt));
+
+	F(fdt_begin_node(fdt, "serial@11002000"));
+	F(fdt_property_string(fdt, "compatible", "mediatek,mt6577-uart"));
+	F(fdt_property(fdt, "reg", sreg0, sizeof(sreg0)));
+	F(fdt_property(fdt, "interrupts", sint0, sizeof(sint0)));
+	F(fdt_property(fdt, "clocks", sclk0, sizeof(sclk0)));
+	F(fdt_property(fdt, "clock-names", "baud\0bus", sizeof("baud\0bus")));
+	F(fdt_property(fdt, "dmas", dmas0, sizeof(dmas0)));
+	F(fdt_property(fdt, "dma-names", "tx\0rx", sizeof("tx\0rx")));
+	F(fdt_property_u32(fdt, "phandle", 0x101));
+	F(fdt_end_node(fdt));
+
+	F(fdt_begin_node(fdt, "serial@11003000"));
+	F(fdt_property_string(fdt, "compatible", "mediatek,mt6577-uart"));
+	F(fdt_property(fdt, "reg", sreg1, sizeof(sreg1)));
+	F(fdt_property(fdt, "interrupts", sint1, sizeof(sint1)));
+	F(fdt_property(fdt, "clocks", sclk1, sizeof(sclk1)));
+	F(fdt_property(fdt, "clock-names", "baud\0bus", sizeof("baud\0bus")));
+	F(fdt_property(fdt, "dmas", dmas1, sizeof(dmas1)));
+	F(fdt_property(fdt, "dma-names", "tx\0rx", sizeof("tx\0rx")));
+	F(fdt_property_u32(fdt, "phandle", 0x102));
+	F(fdt_end_node(fdt));
+}
+
 static void add_extra_nodes(void *fdt)
 {
 	u32 mem_reg[4] = { 0, cpu_to_be32(0x40000000), 0, cpu_to_be32(0x3e605000) };
@@ -334,7 +413,7 @@ static void *build_dt(const struct cfg *c)
 	}
 	F(fdt_end_node(buf));
 	add_extra_nodes(buf);
-	if (c->with_ufs && !c->ufs_no_infracfg) {
+	if ((c->with_ufs && !c->ufs_no_infracfg) || c->with_uart) {
 		F(fdt_begin_node(buf, "infracfg_ao@10001000"));
 		F(fdt_property_string(buf, "compatible",
 				      "mediatek,infracfg_ao\0syscon"));
@@ -343,6 +422,7 @@ static void *build_dt(const struct cfg *c)
 		F(fdt_end_node(buf));
 	}
 	add_ufs_nodes(buf, c);
+	add_uart_nodes(buf, c);
 	F(fdt_end_node(buf));
 	F(fdt_end_node(buf));
 	F(fdt_finish(buf));
@@ -473,6 +553,21 @@ static void check_ufs(void *fdt)
 	CHECK(fdt_getprop(fdt, phy, "phandle", NULL) != NULL);
 }
 
+static void check_uart_dma(void *fdt)
+{
+	int dma = fdt_path_offset(fdt, "/dma-controller@11000880");
+	const void *p;
+	int len;
+
+	CHECK(dma >= 0);
+	p = fdt_getprop(fdt, dma, "dma-requests", &len);
+	CHECK(p != NULL && len == 4);
+	CHECK(be32_to_cpu(*(const u32 *)p) == 4);
+	p = fdt_getprop(fdt, dma, "mediatek,dma-33bits", &len);
+	CHECK(p != NULL && len == 0);
+	CHECK(fdt_get_phandle(fdt, dma) == 0x32);
+}
+
 static void check_prop_equal(void *a, void *b, const char *path,
 			     const char *prop)
 {
@@ -507,13 +602,17 @@ static void check_pmic_and_regs(void *fdt, int nrails)
 	node = fdt_path_offset(fdt, "/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/ldo_test0");
 	CHECK(node >= 0);
 	CHECK(fdt_getprop(fdt, node, "regulator-name", NULL) != NULL);
-	CHECK(fdt_getprop(fdt, node, "phandle", NULL) == NULL);
+	/* the clone takes over the vendor phandle (0x100 + rail index) */
+	CHECK(fdt_get_phandle(fdt, node) == 0x100);
 	CHECK(fdt_getprop(fdt, node, "linux,phandle", NULL) == NULL);
 	CHECK(fdt_getprop(fdt, node, "regulator-min-microvolt", NULL) != NULL);
-	/* original rail node keeps its phandle */
+	/* supply phandle resolution lands on the registered clone */
+	CHECK(fdt_node_offset_by_phandle(fdt, 0x100) == node);
+	/* original rail node stays but loses its phandle (no duplicate) */
 	node = fdt_path_offset(fdt, "/pwrap@1000d000/mt6359-pmic/mt6359regulator/ldo_test0");
 	CHECK(node >= 0);
-	CHECK(fdt_getprop(fdt, node, "phandle", NULL) != NULL);
+	CHECK(fdt_getprop(fdt, node, "phandle", NULL) == NULL);
+	CHECK(fdt_getprop(fdt, node, "linux,phandle", NULL) == NULL);
 }
 
 static void reset_counters(void)
@@ -750,6 +849,18 @@ static void test_live_dtb(void)
 	CHECK(shim_free_count == 1);
 	check_pinctrl((void *)initial_boot_params);
 	check_ufs((void *)initial_boot_params);
+	check_uart_dma((void *)initial_boot_params);
+	{
+		int rail = fdt_path_offset((void *)initial_boot_params,
+			"/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/ldo_vemc");
+		int orig = fdt_path_offset((void *)initial_boot_params,
+			"/pwrap@1000d000/mt6359-pmic/mt6359regulator/ldo_vemc");
+
+		CHECK(rail >= 0 && orig >= 0);
+		CHECK(fdt_get_phandle((void *)initial_boot_params, rail) == 0x58);
+		CHECK(fdt_node_offset_by_phandle((void *)initial_boot_params, 0x58) == rail);
+		CHECK(fdt_getprop((void *)initial_boot_params, orig, "phandle", NULL) == NULL);
+	}
 	pmic = find_pmic((void *)initial_boot_params);
 	CHECK(pmic >= 0);
 	CHECK(compat_has((void *)initial_boot_params, pmic, "mediatek,mt6359"));
@@ -988,6 +1099,113 @@ static void test_ufs_preserve_untouched(void)
 	free(fdt);
 }
 
+/* 23. UART APDMA vendor DT: dma-requests derived from reg entries, 33-bit flag added */
+static void test_uart_dma_convert(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_uart = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+	int ser;
+	const void *p;
+	int len;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
+	fdt = (void *)initial_boot_params;
+	check_pinctrl(fdt);
+	check_pmic_and_regs(fdt, 2);
+	check_uart_dma(fdt);
+	ser = fdt_path_offset(fdt, "/serial@11002000");
+	CHECK(ser >= 0);
+	p = fdt_getprop(fdt, ser, "dma-names", &len);
+	CHECK(p != NULL && len == (int)sizeof("tx\0rx"));
+	CHECK(fdt_get_phandle(fdt, ser) == 0x101);
+	free(fdt);
+}
+
+/* 24. UART APDMA already normalized: nothing to do, no allocation */
+static void test_uart_already_normalized(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .pinctrl_already = true, .pmic_already = true,
+			 .prebuilt_regs_container = true, .rail_count = 2,
+			 .with_uart = true, .uart_requests_present = true,
+			 .uart_33bits_present = true };
+	void *dt = build_dt(&c);
+	size_t sz = fdt_totalsize(dt);
+	void *ref = malloc(sz);
+
+	memcpy(ref, dt, sz);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == dt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(memcmp(dt, ref, sz) == 0);
+	free(ref);
+	free(dt);
+}
+
+/* 25. malformed APDMA reg: UART step rolls back, rest still converted */
+static void test_uart_bad_reg(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_uart = true,
+			 .uart_bad_reg = true, .with_ufs = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+	int dma;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
+	fdt = (void *)initial_boot_params;
+	check_pinctrl(fdt);
+	check_pmic_and_regs(fdt, 2);
+	check_ufs(fdt);
+	dma = fdt_path_offset(fdt, "/dma-controller@11000880");
+	CHECK(dma >= 0);
+	CHECK(fdt_getprop(fdt, dma, "dma-requests", NULL) == NULL);
+	CHECK(fdt_getprop(fdt, dma, "mediatek,dma-33bits", NULL) == NULL);
+	free(fdt);
+}
+
+/* 26. UART normalization idempotent: second run is a no-op */
+static void test_uart_idempotent(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 1, .with_uart = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+	size_t sz;
+	void *snap;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	check_uart_dma(fdt);
+	sz = fdt_totalsize(fdt);
+	snap = malloc(sz);
+	memcpy(snap, fdt, sz);
+	reset_counters();
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == fdt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(memcmp(fdt, snap, sz) == 0);
+	free(snap);
+	free(fdt);
+}
+
 struct test {
 	const char *name;
 	void (*fn)(void);
@@ -1018,6 +1236,10 @@ int main(void)
 		{ "ufs_invalid_phandle", test_ufs_invalid_phandle },
 		{ "ufs_failure_keeps_others", test_ufs_failure_keeps_others },
 		{ "ufs_preserve_untouched", test_ufs_preserve_untouched },
+		{ "uart_dma_convert", test_uart_dma_convert },
+		{ "uart_already_normalized", test_uart_already_normalized },
+		{ "uart_bad_reg", test_uart_bad_reg },
+		{ "uart_idempotent", test_uart_idempotent },
 	};
 	int i, n = sizeof(tests) / sizeof(tests[0]);
 	int before;

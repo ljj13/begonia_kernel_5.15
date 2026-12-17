@@ -1,0 +1,327 @@
+From 85ce4ffce7bbca07055229a16832f915fa3017c8 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Thu, 17 Dec 2026 18:17:47 +0800
+Subject: [PATCH 18/19] soc: mediatek: fix regulator phandles and normalize
+ UART APDMA DT
+
+P3-C.2 v10 log analysis showed ufs and vcc supply lookups failing with
+-EPROBE_DEFER while the v9 regulator container probe succeeded:
+the cloned rails dropped the vendor phandle, so hand-written supply
+phandles resolved to the original (unregistered) rail nodes.
+
+Move the vendor phandle/linux,phandle onto the cloned rail node before
+deleting it from the source node (re-resolving the source offset after
+fdt_setprop, which can shift the structure block).  Also normalize the
+UART APDMA node for 5.15: derive dma-requests from the reg entries
+(four channels in the vendor DT) and translate dma-bits >= 33 into the
+upstream mediatek,dma-33bits flag, so the APDMA controller probes and
+fw_devlink releases both mt6577-uart ports.  UART and UFS normalization
+form one rollback snapshot transaction; a failure in either restores
+the copy to the pre-UART/UFS state without dropping pinctrl/PMIC work.
+---
+ drivers/soc/mediatek/begonia_dt_compat.c | 218 ++++++++++++++++++++---
+ 1 file changed, 198 insertions(+), 20 deletions(-)
+
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index d462f7d6b..047d620fb 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -13,7 +13,13 @@
+  *    ("mediatek,mt6359") nor the MT6397 MFD driver ("mediatek,mt6359");
+  *  - the regulator rails are direct children of the "mt6359regulator"
+  *    node, while the 5.15 mt6359-regulator driver looks for them inside a
+- *    "regulators" container node.
++ *    "regulators" container node; the rail phandles are moved onto the
++ *    cloned nodes so supply references resolve to the registered
++ *    regulator_dev;
++ *  - the UART APDMA controller node lacks "dma-requests" and uses the
++ *    vendor "dma-bits" property instead of the upstream
++ *    "mediatek,dma-33bits" flag, so the 5.15 mtk-uart-apdma driver fails
++ *    to probe and fw_devlink keeps the mt6577-uart ports deferred.
+  *  - the UFS host ("mediatek,ufshci") and M-PHY ("mediatek,ufs_mphy")
+  *    nodes use the 4.14 bindings and names; the 5.15 ufs-mediatek and
+  *    phy-mtk-ufs drivers match "mediatek,mt8183-ufshci" /
+@@ -188,6 +194,47 @@ static int __init begonia_pmic_add_compat(void *fdt, int pmic)
+ 	return 1;
+ }
+ 
++/*
++ * Move a valid phandle property from the vendor node to its clone so that
++ * existing phandle references (regulator supply consumers, aliases) resolve
++ * to the node the 5.15 driver actually registers.  Absent or invalid
++ * properties are left alone.
++ */
++static int __init begonia_move_phandle_prop(void *fdt, const char *dst_path,
++					    const char *src_path,
++					    const char *pname)
++{
++	int src, dst, len, err;
++	const void *pval;
++	__be32 be;
++	u32 ph;
++
++	src = fdt_path_offset(fdt, src_path);
++	dst = fdt_path_offset(fdt, dst_path);
++	if (src < 0 || dst < 0)
++		return -ENOENT;
++	pval = fdt_getprop(fdt, src, pname, &len);
++	if (!pval)
++		return 0;
++	if (len != (int)sizeof(be))
++		return 0;
++	memcpy(&be, pval, sizeof(be));
++	ph = be32_to_cpu(be);
++	if (!ph || ph >= 0xfffffffdU)
++		return 0;
++	err = fdt_setprop(fdt, dst, pname, &be, sizeof(be));
++	if (err)
++		return err;
++	/*
++	 * Adding the property may have moved the structure block contents,
++	 * so the source node offset must be looked up again before deleting.
++	 */
++	src = fdt_path_offset(fdt, src_path);
++	if (src < 0)
++		return src;
++	return fdt_delprop(fdt, src, pname);
++}
++
+ static int __init begonia_clone_props(void *fdt, const char *dst_path,
+ 				      const char *src_path)
+ {
+@@ -259,6 +306,14 @@ static int __init begonia_clone_node(void *fdt, const char *dst_parent,
+ 	if (err)
+ 		return err;
+ 
++	err = begonia_move_phandle_prop(fdt, dst_path, src_path, "phandle");
++	if (err)
++		return err;
++	err = begonia_move_phandle_prop(fdt, dst_path, src_path,
++					"linux,phandle");
++	if (err)
++		return err;
++
+ 	for (;;) {
+ 		int src = fdt_path_offset(fdt, src_path);
+ 		int d = fdt_path_offset(fdt, dst_path);
+@@ -292,10 +347,12 @@ static int __init begonia_clone_node(void *fdt, const char *dst_parent,
+ 
+ /*
+  * Clone every direct child of the vendor "mt6359regulator" node into a new
+- * "regulators" container.  The original rail nodes stay in place, so every
+- * existing phandle reference (supply consumers, aliases) keeps resolving;
+- * the clones omit phandle/linux,phandle to avoid duplicate phandle values.
+- * Returns the number of cloned rails, or a negative errno.
++ * "regulators" container.  The 5.15 mt6359-regulator driver only registers
++ * rail nodes below "regulators", so the cloned nodes take over the vendor
++ * phandle values (moved, not duplicated): supply references then resolve to
++ * the nodes that are actually bound to a regulator_dev.  The original rail
++ * nodes remain in place without a phandle.  Returns the number of cloned
++ * rails, or a negative errno.
+  */
+ static int __init begonia_convert_regulators(void *fdt, int regnode)
+ {
+@@ -642,6 +699,108 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
+ 	return 0;
+ }
+ 
++/* ---------------------------------------------------------------------- */
++/* UART APDMA (MT6785) legacy DT normalization                             */
++/* ---------------------------------------------------------------------- */
++
++#define BEGONIA_UART_DMA_PATH	"/dma-controller@11000880"
++/* MT6785 root has #address-cells = 2 and #size-cells = 2. */
++#define BEGONIA_UART_DMA_WORDS	4
++
++static int __init begonia_find_uart_dma(const void *fdt)
++{
++	int node;
++
++	node = fdt_path_offset(fdt, BEGONIA_UART_DMA_PATH);
++	if (node >= 0)
++		return node;
++	return fdt_node_offset_by_compatible(fdt, -1,
++					     "mediatek,mt6577-uart-dma");
++}
++
++static bool __init begonia_uart_dma_33bits(const void *fdt, int node)
++{
++	const void *p;
++	__be32 be;
++	int len;
++
++	p = fdt_getprop(fdt, node, "dma-bits", &len);
++	if (!p || len != (int)sizeof(be))
++		return false;
++	memcpy(&be, p, sizeof(be));
++	return be32_to_cpu(be) >= 33;
++}
++
++static bool __init begonia_uart_dma_needs_normalize(const void *fdt)
++{
++	int node = begonia_find_uart_dma(fdt);
++
++	if (node < 0)
++		return false;
++	if (!fdt_getprop(fdt, node, "dma-requests", NULL))
++		return true;
++	if (begonia_uart_dma_33bits(fdt, node) &&
++	    !fdt_getprop(fdt, node, "mediatek,dma-33bits", NULL))
++		return true;
++	return false;
++}
++
++/*
++ * The 5.15 mtk-uart-apdma driver defaults to 8 request lines while the
++ * vendor DT only describes 4 (reg and interrupts), so probe fails unless
++ * "dma-requests" says 4.  Also translate the vendor "dma-bits" width into
++ * the upstream "mediatek,dma-33bits" flag.  Without these the APDMA
++ * controller never probes and fw_devlink keeps both mt6577-uart ports
++ * deferred forever (-EPROBE_DEFER / -517).
++ */
++static int __init begonia_uart_dma_normalize(void *fdt, int *changed_out)
++{
++	int node, rlen, err, changed = 0;
++	const void *reg;
++	__be32 be;
++	u32 count;
++
++	*changed_out = 0;
++	node = begonia_find_uart_dma(fdt);
++	if (node < 0)
++		return 0;
++
++	reg = fdt_getprop(fdt, node, "reg", &rlen);
++	if (!reg || rlen <= 0 || (rlen % (BEGONIA_UART_DMA_WORDS * 4))) {
++		pr_err("%s: UART: APDMA reg property missing/malformed (len=%d)\n",
++		       BEGONIA_DT_TAG, rlen);
++		return -EINVAL;
++	}
++	count = rlen / (BEGONIA_UART_DMA_WORDS * 4);
++	if (!count || count > 32) {
++		pr_err("%s: UART: APDMA reg channel count out of range (%u)\n",
++		       BEGONIA_DT_TAG, count);
++		return -EINVAL;
++	}
++
++	if (!fdt_getprop(fdt, node, "dma-requests", NULL)) {
++		be = cpu_to_be32(count);
++		err = fdt_setprop(fdt, node, "dma-requests", &be,
++				  sizeof(be));
++		if (err)
++			return err;
++		changed = 1;
++		pr_err("%s: UART: APDMA dma-requests=%u added\n",
++		       BEGONIA_DT_TAG, count);
++	}
++	if (begonia_uart_dma_33bits(fdt, node) &&
++	    !fdt_getprop(fdt, node, "mediatek,dma-33bits", NULL)) {
++		err = fdt_setprop_empty(fdt, node, "mediatek,dma-33bits");
++		if (err)
++			return err;
++		changed = 1;
++		pr_err("%s: UART: APDMA mediatek,dma-33bits added\n",
++		       BEGONIA_DT_TAG);
++	}
++	*changed_out = changed;
++	return 0;
++}
++
+ void __init begonia_dt_compat_early_fixup(void)
+ {
+ 	const void *fdt = initial_boot_params;
+@@ -655,6 +814,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	int ac, sc, words, nent = 0, i, err, newsize;
+ 	int pmic_added = 0, regs_cloned = 0;
+ 	int ufs_present, ufs_phy_present, ufs_changed = 0, ufs_err = 0;
++	int need_uart = 0, uart_changed = 0, uart_err = 0;
+ 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
+ 	void *snap = NULL;
+ 	const void *compat;
+@@ -698,8 +858,10 @@ void __init begonia_dt_compat_early_fixup(void)
+ 
+ 	ufs_present = begonia_find_ufs_host(fdt) >= 0;
+ 	ufs_phy_present = begonia_find_ufs_phy(fdt) >= 0;
++	need_uart = begonia_uart_dma_needs_normalize(fdt);
+ 
+-	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present) {
++	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
++	    !need_uart) {
+ 		pr_info("%s: DT already normalized, nothing to do\n",
+ 			BEGONIA_DT_TAG);
+ 		return;
+@@ -823,31 +985,47 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	}
+ 
+ 	/*
+-	 * UFS normalization is a separate transaction: on failure the copy is
+-	 * restored to its state right before the UFS step, so the already
+-	 * applied pinctrl/PMIC/regulator conversions stay valid.
++	 * UART APDMA and UFS normalization are transactions of their own: on
++	 * failure the copy is restored to its state right before the step, so
++	 * the already applied pinctrl/PMIC/regulator conversions stay valid.
+ 	 */
+-	if (ufs_present) {
++	if (ufs_present || need_uart) {
+ 		snap = memblock_alloc(newsize, 8);
+ 		if (!snap) {
+-			pr_err("%s: UFS: cannot allocate rollback copy (%d bytes)\n",
++			pr_err("%s: DT: cannot allocate rollback copy (%d bytes)\n",
+ 			       BEGONIA_DT_TAG, newsize);
+ 			ufs_err = -ENOMEM;
++			uart_err = -ENOMEM;
+ 		} else {
+ 			memcpy(snap, newfdt, newsize);
+-			ufs_err = begonia_ufs_normalize(newfdt, &ufs_changed);
+-			if (ufs_err < 0) {
+-				pr_err("%s: UFS: DT normalization failed (%d); UFS nodes left unchanged\n",
+-				       BEGONIA_DT_TAG, ufs_err);
+-				memcpy(newfdt, snap, newsize);
+-				ufs_changed = 0;
++			if (need_uart) {
++				uart_err = begonia_uart_dma_normalize(newfdt,
++								     &uart_changed);
++				if (uart_err < 0) {
++					pr_err("%s: UART: DT normalization failed (%d); UART nodes left unchanged\n",
++					       BEGONIA_DT_TAG, uart_err);
++					memcpy(newfdt, snap, newsize);
++					uart_changed = 0;
++				}
++			}
++			if (ufs_present) {
++				ufs_err = begonia_ufs_normalize(newfdt,
++								&ufs_changed);
++				if (ufs_err < 0) {
++					pr_err("%s: UFS: DT normalization failed (%d); UFS nodes left unchanged\n",
++					       BEGONIA_DT_TAG, ufs_err);
++					memcpy(newfdt, snap, newsize);
++					ufs_changed = 0;
++					uart_changed = 0;
++				}
+ 			}
+ 			memblock_free_ptr(snap, newsize);
+ 			snap = NULL;
+ 		}
+ 	}
+ 
+-	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed) {
++	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
++	    !uart_changed) {
+ 		pr_err("BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+ 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
+ 		memblock_free_ptr(newfdt, newsize);
+@@ -866,9 +1044,9 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		goto err_free;
+ 	}
+ 
+-	pr_err("%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; fdt %u -> %u bytes\n",
++	pr_err("%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; uart dma normalized=%d; fdt %u -> %u bytes\n",
+ 	       BEGONIA_DT_TAG, nent, nent * words * (int)sizeof(u32),
+-	       pmic_added, regs_cloned, oldsize,
++	       pmic_added, regs_cloned, uart_changed, oldsize,
+ 	       (unsigned int)fdt_totalsize(newfdt));
+ 	pr_err("BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+ 	       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 1);
+-- 
+2.43.0
+

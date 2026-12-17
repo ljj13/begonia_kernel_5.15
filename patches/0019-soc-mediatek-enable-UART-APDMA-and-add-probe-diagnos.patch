@@ -1,0 +1,80 @@
+From 4054d0b0b325992405a7810749e4b77be0e5fc89 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Thu, 17 Dec 2026 18:17:47 +0800
+Subject: [PATCH 19/19] soc: mediatek: enable UART APDMA and add probe
+ diagnostics
+
+Enable CONFIG_MTK_UART_APDMA in the Begonia diag fragment and print the
+APDMA probe path (enter, clock lookup, dma_requests, 33-bit flag and
+mapped channels) so the next real-device boot can confirm the controller
+binds and the UART ports leave deferred probing.
+---
+ arch/arm64/configs/begonia_gki_diag.config |  7 +++++++
+ drivers/dma/mediatek/mtk-uart-apdma.c      | 12 ++++++++++++
+ 2 files changed, 19 insertions(+)
+
+diff --git a/arch/arm64/configs/begonia_gki_diag.config b/arch/arm64/configs/begonia_gki_diag.config
+index ed3127a14..b20b7e465 100644
+--- a/arch/arm64/configs/begonia_gki_diag.config
++++ b/arch/arm64/configs/begonia_gki_diag.config
+@@ -21,3 +21,10 @@ CONFIG_DYNAMIC_DEBUG=y
+ 
+ # New in v6 (P3-B.2): legacy vendor DT normalization for 5.15 drivers.
+ CONFIG_BEGONIA_DT_COMPAT=y
++
++# New in v11 (P3-C.2): UART APDMA supplier.  The vendor DT routes
++# serial@11002000/11003000 through dma-controller@11000880, so fw_devlink
++# kept both 8250_mtk ports in -EPROBE_DEFER (-517) while this driver was
++# not built.  The DT compat layer supplies "dma-requests" (4) and
++# "mediatek,dma-33bits" for the vendor DT bindings.
++CONFIG_MTK_UART_APDMA=y
+diff --git a/drivers/dma/mediatek/mtk-uart-apdma.c b/drivers/dma/mediatek/mtk-uart-apdma.c
+index c1e132a11..e080aebbf 100644
+--- a/drivers/dma/mediatek/mtk-uart-apdma.c
++++ b/drivers/dma/mediatek/mtk-uart-apdma.c
+@@ -482,6 +482,8 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
+ 	struct mtk_chan *c;
+ 	unsigned int i;
+ 
++	dev_info(&pdev->dev, "begonia-diag: apdma probe enter\n");
++
+ 	mtkd = devm_kzalloc(&pdev->dev, sizeof(*mtkd), GFP_KERNEL);
+ 	if (!mtkd)
+ 		return -ENOMEM;
+@@ -489,9 +491,12 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
+ 	mtkd->clk = devm_clk_get(&pdev->dev, NULL);
+ 	if (IS_ERR(mtkd->clk)) {
+ 		dev_err(&pdev->dev, "No clock specified\n");
++		dev_info(&pdev->dev, "begonia-diag: apdma clk lookup failed (%ld)\n",
++			 PTR_ERR(mtkd->clk));
+ 		rc = PTR_ERR(mtkd->clk);
+ 		return rc;
+ 	}
++	dev_info(&pdev->dev, "begonia-diag: apdma clk ok\n");
+ 
+ 	if (of_property_read_bool(np, "mediatek,dma-33bits"))
+ 		mtkd->support_33bits = true;
+@@ -527,6 +532,9 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
+ 			 "Using %u as missing dma-requests property\n",
+ 			 MTK_UART_APDMA_NR_VCHANS);
+ 	}
++	dev_info(&pdev->dev,
++		 "begonia-diag: apdma dma_requests=%u support_33bits=%d\n",
++		 mtkd->dma_requests, mtkd->support_33bits);
+ 
+ 	for (i = 0; i < mtkd->dma_requests; i++) {
+ 		c = devm_kzalloc(mtkd->ddev.dev, sizeof(*c), GFP_KERNEL);
+@@ -549,6 +557,10 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
+ 		c->irq = rc;
+ 	}
+ 
++	dev_info(&pdev->dev,
++		 "begonia-diag: apdma channels mapped=%u\n",
++		 mtkd->dma_requests);
++
+ 	pm_runtime_enable(&pdev->dev);
+ 	pm_runtime_set_active(&pdev->dev);
+ 
+-- 
+2.43.0
+
