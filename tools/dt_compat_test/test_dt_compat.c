@@ -19,6 +19,7 @@
 #include <libfdt.h>
 #include <linux/types.h>
 #include <linux/kernel.h>
+#include <linux/io.h>
 
 void *initial_boot_params;
 int shim_verbose;
@@ -1414,6 +1415,557 @@ struct test {
 	void (*fn)(void);
 };
 
+
+/* ================================================================== */
+/* P3-C.4.1 early pstore marker tests                                 */
+/* ================================================================== */
+
+extern void begonia_early_marker(const char *fmt, ...);
+extern void begonia_marker_test_reset(void);
+
+#define SHIM_RAM_BASE		0x4d000000ULL
+#define SHIM_RAM_SIZE		0x100000UL
+#define MARKER_RSV_BASE		0x4d010000ULL
+#define MARKER_RSV_SIZE		0xe0000ULL
+#define MARKER_CONSOLE_PHYS	0x4d09f000ULL
+#define MARKER_SIG		0x43474244u
+#define MARKER_ARGS		"console=tty0 quiet ramoops.mem_address=0x4d010000 " \
+				"ramoops.mem_size=0xe0000 ramoops.pmsg_size=0x10000 " \
+				"ramoops.console_size=0x40000"
+
+struct test_prz_hdr {
+	u32 sig;
+	u32 start;
+	u32 size;
+};
+
+static u8 shim_ram[SHIM_RAM_SIZE];
+static int shim_map_calls;
+static int shim_unmap_calls;
+static int shim_map_fail;
+
+void *early_memremap(u64 phys_addr, unsigned long size)
+{
+	if (shim_map_fail || !size)
+		return NULL;
+	if (phys_addr < SHIM_RAM_BASE ||
+	    phys_addr - SHIM_RAM_BASE > SHIM_RAM_SIZE - size)
+		return NULL;
+	shim_map_calls++;
+	return &shim_ram[phys_addr - SHIM_RAM_BASE];
+}
+
+void early_memunmap(void *addr, unsigned long size)
+{
+	(void)size;
+	if (addr)
+		shim_unmap_calls++;
+}
+
+static struct test_prz_hdr *marker_hdr(u64 phys)
+{
+	return (struct test_prz_hdr *)&shim_ram[phys - SHIM_RAM_BASE];
+}
+
+static void marker_begin(void)
+{
+	begonia_marker_test_reset();
+	memset(shim_ram, 0, sizeof(shim_ram));
+	shim_map_calls = 0;
+	shim_unmap_calls = 0;
+	shim_map_fail = 0;
+}
+
+enum rsv_kind {
+	RSV_NONE,
+	RSV_OK,
+	RSV_NO_NOMAP,
+	RSV_WRONG_SIZE,
+	RSV_NO_CHILD,
+};
+
+static void *build_marker_dt(const char *bootargs, enum rsv_kind rsv,
+			     int have_memory, int memory_covers)
+{
+	void *buf = calloc(1, 64 * 1024);
+	u32 mem_reg[4] = { 0, cpu_to_be32(0x40000000),
+			   memory_covers ? cpu_to_be32(1) : cpu_to_be32(0),
+			   memory_covers ? cpu_to_be32(0x80000000) :
+					   cpu_to_be32(0x10000) };
+	u32 rsv_reg[4] = { 0, cpu_to_be32(0x4d010000), 0,
+			   cpu_to_be32(0xe0000) };
+	u32 rsv_bad[4] = { 0, cpu_to_be32(0x4d010000), 0,
+			   cpu_to_be32(0x1000) };
+
+	if (!buf)
+		exit(2);
+	F(fdt_create(buf, 64 * 1024));
+	F(fdt_finish_reservemap(buf));
+	F(fdt_begin_node(buf, ""));
+	F(fdt_property_string(buf, "compatible", "mediatek,MT6785"));
+	F(fdt_property_u32(buf, "#address-cells", 2));
+	F(fdt_property_u32(buf, "#size-cells", 2));
+	F(fdt_begin_node(buf, "chosen"));
+	F(fdt_property_string(buf, "bootargs", bootargs));
+	F(fdt_end_node(buf));
+	if (have_memory) {
+		F(fdt_begin_node(buf, "memory@40000000"));
+		F(fdt_property_string(buf, "device_type", "memory"));
+		F(fdt_property(buf, "reg", mem_reg, sizeof(mem_reg)));
+		F(fdt_end_node(buf));
+	}
+	if (rsv != RSV_NONE) {
+		F(fdt_begin_node(buf, "reserved-memory"));
+		F(fdt_property_u32(buf, "#address-cells", 2));
+		F(fdt_property_u32(buf, "#size-cells", 2));
+		F(fdt_property(buf, "ranges", NULL, 0));
+		if (rsv != RSV_NO_CHILD) {
+			F(fdt_begin_node(buf, "mblock-13-pstore"));
+			F(fdt_property(buf, "reg",
+				       rsv == RSV_WRONG_SIZE ? rsv_bad : rsv_reg,
+				       sizeof(rsv_reg)));
+			if (rsv != RSV_NO_NOMAP)
+				F(fdt_property(buf, "no-map", NULL, 0));
+			F(fdt_end_node(buf));
+		}
+		F(fdt_end_node(buf));
+	}
+	F(fdt_end_node(buf));
+	F(fdt_finish(buf));
+	return buf;
+}
+
+static void check_marker_at(u64 phys, const char *expect)
+{
+	struct test_prz_hdr *h = marker_hdr(phys);
+	size_t n = strlen(expect);
+
+	CHECK(h->sig == MARKER_SIG);
+	CHECK(h->start == n);
+	CHECK(h->size == n);
+	CHECK(memcmp((u8 *)h + 12, expect, n) == 0);
+}
+
+static void check_no_marker_at(u64 phys)
+{
+	struct test_prz_hdr *h = marker_hdr(phys);
+
+	CHECK(h->sig == 0);
+	CHECK(h->start == 0);
+	CHECK(h->size == 0);
+}
+
+/* Read a persistent_ram zone the way both 4.14 and 5.15 save_old() do. */
+static size_t prz_read_ring(const u8 *zone, size_t zone_size, u8 *out,
+			    size_t out_cap)
+{
+	const struct test_prz_hdr *h = (const struct test_prz_hdr *)zone;
+	const u8 *data = zone + 12;
+	size_t buffer_size = zone_size - 12;
+	size_t start = h->start;
+	size_t size = h->size;
+
+	if (h->sig != MARKER_SIG)
+		return 0;
+	if (!size && !start)
+		return 0;
+	if (size > buffer_size || start > size)
+		return 0;
+	if (size > out_cap)
+		return 0;
+	memcpy(out, data + start, size - start);
+	memcpy(out + size - start, data, start);
+	return size;
+}
+
+/* Simulate persistent_ram_write(): size first, then start advance, then
+ * write at the old start (with wrap). */
+static void prz_ring_write(u8 *zone, size_t zone_size, const u8 *data,
+			   size_t count)
+{
+	struct test_prz_hdr *h = (struct test_prz_hdr *)zone;
+	u8 *buf = zone + 12;
+	size_t buffer_size = zone_size - 12;
+	size_t old_start = h->start;
+	size_t start = old_start;
+	size_t size = h->size;
+	size_t c = count;
+	size_t rem, new_size, adv;
+
+	if (c > buffer_size) {
+		data += c - buffer_size;
+		c = buffer_size;
+	}
+	adv = c;
+	new_size = size + c;
+	if (new_size > buffer_size)
+		new_size = buffer_size;
+	h->size = new_size;
+	if (c) {
+		rem = buffer_size - start;
+		if (rem < c) {
+			memcpy(buf + start, data, rem);
+			data += rem;
+			c -= rem;
+			start = 0;
+		}
+		memcpy(buf + start, data, c);
+	}
+	h->start = (old_start + adv) % buffer_size;
+}
+
+static void test_marker_normal(void)
+{
+	void *dt;
+
+	marker_begin();
+	dt = build_marker_dt(MARKER_ARGS, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	begonia_early_marker("BEGONIA-BOOT: phase=test\n");
+	check_marker_at(MARKER_CONSOLE_PHYS, "BEGONIA-BOOT: phase=test\n");
+	CHECK(shim_map_calls == 1);
+	CHECK(shim_unmap_calls == 1);
+	free(dt);
+}
+
+static void test_marker_missing_params(void)
+{
+	static const char *const args[] = {
+		"console=tty0 quiet",
+		"ramoops.mem_address=0x4d010000",
+		"ramoops.mem_size=0xe0000",
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(args); i++) {
+		void *dt;
+
+		marker_begin();
+		dt = build_marker_dt(args[i], RSV_OK, 1, 1);
+		initial_boot_params = dt;
+		begonia_early_marker("NO-PARAMS\n");
+		check_no_marker_at(MARKER_CONSOLE_PHYS);
+		CHECK(shim_map_calls == 0);
+		free(dt);
+	}
+}
+
+static void test_marker_decimal(void)
+{
+	char args[256];
+	void *dt;
+
+	snprintf(args, sizeof(args),
+		 "console=tty0 ramoops.mem_address=%llu ramoops.mem_size=%llu "
+		 "ramoops.pmsg_size=%llu ramoops.console_size=%llu",
+		 (unsigned long long)0x4d010000ULL,
+		 (unsigned long long)0xe0000ULL,
+		 (unsigned long long)0x10000ULL,
+		 (unsigned long long)0x40000ULL);
+	marker_begin();
+	dt = build_marker_dt(args, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	begonia_early_marker("DECIMAL\n");
+	check_marker_at(MARKER_CONSOLE_PHYS, "DECIMAL\n");
+	free(dt);
+}
+
+static void test_marker_hex(void)
+{
+	const char *args = "quiet ramoops.console_size=0x8000 "
+			   "ramoops.console_size=0X40000 ramoops.pmsg_size=0x10000 "
+			   "ramoops.mem_size=0xE0000 ramoops.mem_address=0x4D010000";
+	void *dt;
+
+	marker_begin();
+	dt = build_marker_dt(args, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	begonia_early_marker("HEX\n");
+	check_marker_at(MARKER_CONSOLE_PHYS, "HEX\n");
+	free(dt);
+}
+
+static void test_marker_bad_address(void)
+{
+	static const char *const args[] = {
+		"ramoops.mem_address=0x5d010000 ramoops.mem_size=0xe0000",
+		"ramoops.mem_address=0x4d010800 ramoops.mem_size=0xe0000",
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(args); i++) {
+		void *dt;
+
+		marker_begin();
+		dt = build_marker_dt(args[i], RSV_OK, 1, 1);
+		initial_boot_params = dt;
+		begonia_early_marker("BAD-ADDR\n");
+		check_no_marker_at(MARKER_CONSOLE_PHYS);
+		CHECK(shim_map_calls == 0);
+		free(dt);
+	}
+}
+
+static void test_marker_overflow(void)
+{
+	const char *wrap_addr = "ramoops.mem_address=0xfffffffffffff000 "
+				"ramoops.mem_size=0x2000";
+	const char *big_val = "ramoops.mem_address=0x4d010000 "
+			      "ramoops.mem_size=0x10000000000000000";
+	const char *bad_hex = "ramoops.mem_address=0x4d01zzzz "
+			      "ramoops.mem_size=0xe0000";
+	const char *const args[] = { wrap_addr, big_val, bad_hex };
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(args); i++) {
+		void *dt;
+
+		marker_begin();
+		dt = build_marker_dt(args[i], RSV_OK, 1, 1);
+		initial_boot_params = dt;
+		begonia_early_marker("OVERFLOW\n");
+		check_no_marker_at(MARKER_CONSOLE_PHYS);
+		CHECK(shim_map_calls == 0);
+		free(dt);
+	}
+}
+
+static void test_marker_invalid_rsv(void)
+{
+	struct bad {
+		enum rsv_kind rsv;
+		int have_memory;
+		int memory_covers;
+	} bad[] = {
+		{ RSV_OK, 0, 1 },
+		{ RSV_OK, 1, 0 },
+		{ RSV_NONE, 1, 1 },
+		{ RSV_NO_NOMAP, 1, 1 },
+		{ RSV_WRONG_SIZE, 1, 1 },
+		{ RSV_NO_CHILD, 1, 1 },
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(bad); i++) {
+		void *dt;
+
+		marker_begin();
+		dt = build_marker_dt(MARKER_ARGS, bad[i].rsv,
+				     bad[i].have_memory, bad[i].memory_covers);
+		initial_boot_params = dt;
+		begonia_early_marker("BAD-RSV\n");
+		check_no_marker_at(MARKER_CONSOLE_PHYS);
+		CHECK(shim_map_calls == 0);
+		free(dt);
+	}
+}
+
+static void test_marker_unmapped(void)
+{
+	void *dt;
+
+	marker_begin();
+	dt = build_marker_dt(MARKER_ARGS, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	shim_map_fail = 1;
+	begonia_early_marker("NO-MAP\n");
+	check_no_marker_at(MARKER_CONSOLE_PHYS);
+	CHECK(shim_map_calls == 0);
+	shim_map_fail = 0;
+	begonia_early_marker("AGAIN\n");
+	check_no_marker_at(MARKER_CONSOLE_PHYS);
+	CHECK(shim_map_calls == 0);
+	free(dt);
+}
+
+static void test_marker_append(void)
+{
+	void *dt;
+	struct test_prz_hdr *h;
+	const char *expect = "A\nBC\nDEF\n";
+
+	marker_begin();
+	dt = build_marker_dt(MARKER_ARGS, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	begonia_early_marker("A\n");
+	begonia_early_marker("BC\n");
+	begonia_early_marker("DEF\n");
+	h = marker_hdr(MARKER_CONSOLE_PHYS);
+	check_marker_at(MARKER_CONSOLE_PHYS, expect);
+	CHECK(h->sig == MARKER_SIG);
+	CHECK(h->start == strlen(expect));
+	CHECK(shim_map_calls == 3);
+	CHECK(shim_unmap_calls == 3);
+	free(dt);
+}
+
+static void test_marker_cap(void)
+{
+	const char *small = "ramoops.mem_address=0x4d010000 "
+			    "ramoops.mem_size=0x4000 ramoops.console_size=0x1000 "
+			    "ramoops.ftrace_size=0x1000 ramoops.pmsg_size=0x1000";
+	const u64 phys = 0x4d011000ULL;
+	struct test_prz_hdr *h;
+	char chunk[151];
+	void *dt;
+	int i;
+
+	memset(chunk, 'Z', 150);
+	chunk[150] = 0;
+	marker_begin();
+	dt = build_marker_dt(small, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	for (i = 0; i < 27; i++)
+		begonia_early_marker("%s", chunk);
+	CHECK(marker_hdr(phys)->size == 4050);
+	begonia_early_marker("YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY");
+	h = marker_hdr(phys);
+	CHECK(h->sig == MARKER_SIG);
+	CHECK(h->start == 4084);
+	CHECK(h->size == 4084);
+	CHECK(h->size == 0x1000 - 12);
+	CHECK(memcmp((u8 *)h + 12, chunk, 150) == 0);
+	begonia_early_marker("Q");
+	CHECK(h->size == 4084);
+	CHECK(shim_map_calls == 28);
+	CHECK(shim_unmap_calls == 28);
+	free(dt);
+}
+
+static void test_marker_4_14_compat(void)
+{
+	void *dt;
+	u8 zone[0x40000];
+	u8 out[64];
+	size_t n;
+
+	marker_begin();
+	dt = build_marker_dt(MARKER_ARGS, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	begonia_early_marker("A\n");
+	begonia_early_marker("B\n");
+	check_marker_at(MARKER_CONSOLE_PHYS, "A\nB\n");
+	memcpy(zone, marker_hdr(MARKER_CONSOLE_PHYS), sizeof(zone));
+	n = prz_read_ring(zone, sizeof(zone), out, sizeof(out));
+	CHECK(n == 4);
+	CHECK(memcmp(out, "A\nB\n", 4) == 0);
+	free(dt);
+}
+
+static void test_marker_5_15_register(void)
+{
+	void *dt;
+	struct test_prz_hdr *h;
+	u8 out[64];
+	size_t n;
+	const size_t zone_size = 0x40000;
+	const size_t buffer_size = zone_size - 12;
+
+	marker_begin();
+	dt = build_marker_dt(MARKER_ARGS, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	begonia_early_marker("HELLO\n");
+	h = marker_hdr(MARKER_CONSOLE_PHYS);
+	/* persistent_ram_post_init: sig param for console is 0, stored sig is
+	 * sig ^ PERSISTENT_RAM_SIG; validate size/start; save_old; then
+	 * PRZ_FLAG_ZAP_OLD clears start/size but leaves data/sig. */
+	CHECK(h->sig == (0u ^ MARKER_SIG));
+	CHECK(h->size <= buffer_size && h->start <= h->size);
+	n = prz_read_ring((const u8 *)h, zone_size, out, sizeof(out));
+	CHECK(n == 6);
+	CHECK(memcmp(out, "HELLO\n", 6) == 0);
+	/* zap */
+	h->start = 0;
+	h->size = 0;
+	CHECK(h->sig == MARKER_SIG);
+	n = prz_read_ring((const u8 *)h, zone_size, out, sizeof(out));
+	CHECK(n == 0);
+	free(dt);
+}
+
+static void test_marker_ring_wrap(void)
+{
+	const char *small = "ramoops.mem_address=0x4d010000 "
+			    "ramoops.mem_size=0x4000 ramoops.console_size=0x1000 "
+			    "ramoops.ftrace_size=0x1000 ramoops.pmsg_size=0x1000";
+	const u64 phys = 0x4d011000ULL;
+	const size_t zone_size = 0x1000;
+	const size_t buffer_size = zone_size - 12;
+	u8 *zone;
+	u8 out[0x1000];
+	u8 b[3000];
+	u8 c[2000];
+	static u8 expect[6000];
+	size_t n, off = 0;
+	void *dt;
+
+	marker_begin();
+	dt = build_marker_dt(small, RSV_OK, 1, 1);
+	initial_boot_params = dt;
+	/* marker 5 bytes, then append 3000 + 2000 bytes through the ring */
+	begonia_early_marker("MARK\n");
+	zone = (u8 *)marker_hdr(phys);
+	CHECK(marker_hdr(phys)->start == 5 && marker_hdr(phys)->size == 5);
+
+	memset(b, 'B', sizeof(b));
+	memset(c, 'C', sizeof(c));
+	prz_ring_write(zone, zone_size, b, sizeof(b));
+	prz_ring_write(zone, zone_size, c, sizeof(c));
+	/* check header invariants after wrap */
+	CHECK(marker_hdr(phys)->sig == MARKER_SIG);
+	CHECK(marker_hdr(phys)->size == buffer_size);
+	CHECK(marker_hdr(phys)->start ==
+	      (5 + 3000 + 2000) % buffer_size);
+
+	n = prz_read_ring(zone, zone_size, out, sizeof(out));
+	CHECK(n == buffer_size);
+	/* expected = last 4084 bytes of "MARK\n" + 3000*B + 2000*C */
+	memcpy(expect + off, "MARK\n", 5);
+	off += 5;
+	memcpy(expect + off, b, sizeof(b));
+	off += sizeof(b);
+	memcpy(expect + off, c, sizeof(c));
+	off += sizeof(c);
+	CHECK(off == 5 + 3000 + 2000);
+	CHECK(memcmp(out, expect + off - buffer_size, buffer_size) == 0);
+	free(dt);
+}
+
+static void test_marker_live_dtb(void)
+{
+	const char *path = getenv("LIVE_DTB");
+	FILE *f;
+	long sz;
+	void *buf;
+	struct test_prz_hdr *h;
+
+	if (!path) {
+		printf("(skipped) ");
+		return;
+	}
+	marker_begin();
+	f = fopen(path, "rb");
+	CHECK(f != NULL);
+	fseek(f, 0, SEEK_END);
+	sz = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	CHECK(sz > 0);
+	buf = malloc(sz);
+	CHECK(buf != NULL);
+	CHECK(fread(buf, 1, sz, f) == (size_t)sz);
+	fclose(f);
+
+	initial_boot_params = buf;
+	begonia_early_marker("LIVE\n");
+	h = marker_hdr(MARKER_CONSOLE_PHYS);
+	CHECK(h->sig == MARKER_SIG);
+	CHECK(h->size == 5 && h->start == 5);
+	CHECK(memcmp((u8 *)h + 12, "LIVE\n", 5) == 0);
+	CHECK(shim_map_calls == 1);
+	free(buf);
+}
+
+
 int main(void)
 {
 	struct test tests[] = {
@@ -1447,6 +1999,20 @@ int main(void)
 		{ "usb_already_normalized", test_usb_already_normalized },
 		{ "usb_no_vusb_rail", test_usb_no_vusb_rail },
 		{ "usb_idempotent", test_usb_idempotent },
+		{ "marker_normal", test_marker_normal },
+		{ "marker_missing_params", test_marker_missing_params },
+		{ "marker_decimal", test_marker_decimal },
+		{ "marker_hex", test_marker_hex },
+		{ "marker_bad_address", test_marker_bad_address },
+		{ "marker_overflow", test_marker_overflow },
+		{ "marker_invalid_rsv", test_marker_invalid_rsv },
+		{ "marker_unmapped", test_marker_unmapped },
+		{ "marker_append", test_marker_append },
+		{ "marker_cap", test_marker_cap },
+		{ "marker_4_14_compat", test_marker_4_14_compat },
+		{ "marker_5_15_register", test_marker_5_15_register },
+		{ "marker_ring_wrap", test_marker_ring_wrap },
+		{ "marker_live_dtb", test_marker_live_dtb },
 	};
 	int i, n = sizeof(tests) / sizeof(tests[0]);
 	int before;

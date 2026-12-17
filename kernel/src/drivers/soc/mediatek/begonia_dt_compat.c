@@ -36,10 +36,10 @@
 
 #include <asm/barrier.h>
 #include <asm/cacheflush.h>
-#include <asm/memory.h>
 #include <linux/begonia_dt_compat.h>
 #include <linux/errno.h>
 #include <linux/init.h>
+#include <linux/io.h>
 #include <linux/kernel.h>
 #include <linux/libfdt.h>
 #include <linux/memblock.h>
@@ -82,6 +82,8 @@ early_param("begonia.diag_level", begonia_diag_level_setup);
 #define BEGONIA_RAMOOPS_SIG		0x43474244u
 #define BEGONIA_RAMOOPS_HDR		12
 #define BEGONIA_RAMOOPS_MAX_MARKER	4096
+#define BEGONIA_RAMOOPS_DEFAULT_SIZE	4096ULL
+#define BEGONIA_PAGE_SIZE		4096ULL
 
 struct begonia_prz_hdr {
 	u32 sig;
@@ -89,82 +91,246 @@ struct begonia_prz_hdr {
 	u32 size;
 };
 
-static struct begonia_prz_hdr *begonia_marker_hdr;
-static u8 *begonia_marker_data;
-static u32 begonia_marker_used;
-static u32 begonia_marker_size;
+struct begonia_ramoops_args {
+	u64 mem_address;
+	u64 mem_size;
+	u64 record_size;
+	u64 console_size;
+	u64 ftrace_size;
+	u64 pmsg_size;
+	u64 ecc;
+	u64 mem_type;
+};
 
-static int begonia_arg_hex(const char *args, int len, const char *key,
-			   unsigned long long *out, bool *seen)
+enum begonia_marker_state {
+	BEGONIA_MARKER_UNINIT = 0,
+	BEGONIA_MARKER_READY,
+	BEGONIA_MARKER_DISABLED,
+};
+
+static int begonia_marker_state = BEGONIA_MARKER_UNINIT;
+static u64 begonia_marker_console_phys;
+static u32 begonia_marker_used;
+static u32 begonia_marker_max;
+
+#ifdef BEGONIA_HOST_TEST
+void begonia_marker_test_reset(void)
+{
+	begonia_marker_state = BEGONIA_MARKER_UNINIT;
+	begonia_marker_console_phys = 0;
+	begonia_marker_used = 0;
+	begonia_marker_max = 0;
+}
+#endif
+
+/*
+ * Parse a bootarg integer.  Mirrors the kernel's base-0 parsing: 0x hex,
+ * leading 0 octal, otherwise decimal.  Overflow or trailing garbage is an
+ * error so the marker stays disabled instead of using a truncated value.
+ */
+static int begonia_parse_u64(const char *str, size_t len, u64 *out)
+{
+	u64 value = 0;
+	unsigned int base = 10;
+	size_t i = 0;
+	unsigned int digits = 0;
+
+	if (!len)
+		return -EINVAL;
+	if (len > 2 && str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) {
+		base = 16;
+		i = 2;
+	} else if (len > 1 && str[0] == '0') {
+		base = 8;
+		i = 1;
+	}
+	for (; i < len; i++) {
+		unsigned int d;
+		char c = str[i];
+
+		if (c >= '0' && c <= '9')
+			d = c - '0';
+		else if (c >= 'a' && c <= 'f')
+			d = c - 'a' + 10;
+		else if (c >= 'A' && c <= 'F')
+			d = c - 'A' + 10;
+		else
+			return -EINVAL;
+		if (d >= base)
+			return -EINVAL;
+		if (value > (~0ULL - d) / base)
+			return -ERANGE;
+		value = value * base + d;
+		digits++;
+	}
+	if (!digits)
+		return -EINVAL;
+	*out = value;
+	return 0;
+}
+
+static int begonia_bootargs_u64(const char *args, int len, const char *key,
+				u64 *out)
 {
 	const char *p = args, *end = args + len;
 	size_t klen = strlen(key);
+	bool seen = false;
+	u64 value = 0;
 
-	if (seen)
-		*seen = false;
 	while (p < end) {
-		const char *tok = p;
-		const char *q;
-		unsigned long long v = 0;
-		int digits = 0;
+		const char *tok, *val;
+		size_t tlen, vlen;
+		int err;
 
-		while (p < end && *p != ' ')
+		while (p < end && (*p == ' ' || *p == '\t' ||
+				   *p == '\n' || *p == '\r' || *p == '\0'))
 			p++;
-		if ((int)(p - tok) > (int)klen && !strncmp(tok, key, klen) &&
-		    tok[klen] == '=') {
-			q = tok + klen + 1;
-			if (q + 1 < p && q[0] == '0' &&
-			    (q[1] == 'x' || q[1] == 'X'))
-				q += 2;
-			while (q < p) {
-				int d;
-
-				if (*q >= '0' && *q <= '9')
-					d = *q - '0';
-				else if (*q >= 'a' && *q <= 'f')
-					d = *q - 'a' + 10;
-				else if (*q >= 'A' && *q <= 'F')
-					d = *q - 'A' + 10;
-				else
-					break;
-				if (digits >= 16)
-					break;
-				v = (v << 4) | (unsigned int)d;
-				digits++;
-				q++;
-			}
-			if (digits && q == p) {
-				*out = v;
-				if (seen)
-					*seen = true;
-				return 0;
-			}
-			return -EINVAL;
-		}
-		while (p < end && *p == ' ')
+		tok = p;
+		while (p < end && *p != ' ' && *p != '\t' &&
+		       *p != '\n' && *p != '\r' && *p != '\0')
 			p++;
+		tlen = p - tok;
+		if (tlen < klen + 1 || strncmp(tok, key, klen) ||
+		    tok[klen] != '=')
+			continue;
+		val = tok + klen + 1;
+		vlen = tlen - klen - 1;
+		err = begonia_parse_u64(val, vlen, &value);
+		if (err)
+			return err;
+		seen = true;
 	}
-	return -ENOENT;
+	if (!seen)
+		return -ENOENT;
+	*out = value;
+	return 0;
 }
 
-static bool begonia_pow2(unsigned long long v)
+static u64 begonia_rounddown_pow2(u64 v)
 {
-	return v && !(v & (v - 1));
+	u64 p = 1;
+
+	if (!v)
+		return 0;
+	while (p <= v >> 1)
+		p <<= 1;
+	return p;
+}
+
+static int begonia_fdt_read_num(const __be32 **pp, int cells, u64 *out)
+{
+	const __be32 *p = *pp;
+	u64 v = 0;
+	int i;
+
+	if (cells < 1 || cells > 2)
+		return -EINVAL;
+	for (i = 0; i < cells; i++)
+		v = (v << 32) | be32_to_cpu(p[i]);
+	*pp = p + cells;
+	*out = v;
+	return 0;
+}
+
+static bool begonia_fdt_range_covers(const void *reg, int reglen, int ac,
+				     int sc, u64 base, u64 size)
+{
+	const u8 *rp = reg;
+	const __be32 *p = (const __be32 *)rp;
+	const __be32 *end = (const __be32 *)(rp + reglen);
+	int tuple = (ac + sc) * 4;
+
+	if (ac < 1 || ac > 2 || sc < 1 || sc > 2 || reglen < tuple ||
+	    (reglen % tuple))
+		return false;
+	while (p + ac + sc <= end) {
+		u64 rbase, rsize;
+
+		if (begonia_fdt_read_num(&p, ac, &rbase) ||
+		    begonia_fdt_read_num(&p, sc, &rsize))
+			return false;
+		if (rsize >= size && rbase <= base &&
+		    base - rbase <= rsize - size)
+			return true;
+	}
+	return false;
+}
+
+/* The ramoops area must be a no-map reserved-memory child: its linear map
+ * alias is absent, so only an explicit temporary fixmap mapping is safe. */
+static bool begonia_ramoops_rsv_ok(const void *fdt, int root, u64 base,
+				   u64 size)
+{
+	int rsv = fdt_path_offset(fdt, "/reserved-memory");
+	int ac, sc, node;
+
+	if (rsv < 0)
+		return false;
+	ac = fdt_address_cells(fdt, rsv);
+	sc = fdt_size_cells(fdt, rsv);
+	if (ac < 0)
+		ac = fdt_address_cells(fdt, root);
+	if (sc < 0)
+		sc = fdt_size_cells(fdt, root);
+	for (node = fdt_first_subnode(fdt, rsv); node >= 0;
+	     node = fdt_next_subnode(fdt, node)) {
+		const void *reg;
+		int rlen;
+
+		if (fdt_getprop(fdt, node, "no-map", NULL) == NULL)
+			continue;
+		reg = fdt_getprop(fdt, node, "reg", &rlen);
+		if (!reg || rlen <= 0)
+			continue;
+		if (begonia_fdt_range_covers(reg, rlen, ac, sc, base, size))
+			return true;
+	}
+	return false;
+}
+
+static bool begonia_ramoops_memory_ok(const void *fdt, int root, u64 base,
+				      u64 size)
+{
+	int ac = fdt_address_cells(fdt, root);
+	int sc = fdt_size_cells(fdt, root);
+	int node;
+
+	if (ac < 1 || ac > 2 || sc < 1 || sc > 2)
+		return false;
+	for (node = fdt_first_subnode(fdt, root); node >= 0;
+	     node = fdt_next_subnode(fdt, node)) {
+		const char *dtype;
+		const void *reg;
+		int rlen;
+
+		dtype = fdt_getprop(fdt, node, "device_type", NULL);
+		if (!dtype || strcmp(dtype, "memory"))
+			continue;
+		reg = fdt_getprop(fdt, node, "reg", &rlen);
+		if (!reg || rlen <= 0)
+			continue;
+		if (begonia_fdt_range_covers(reg, rlen, ac, sc, base, size))
+			return true;
+	}
+	return false;
 }
 
 static int begonia_marker_setup(void)
 {
 	const void *fdt = initial_boot_params;
 	const char *args;
-	unsigned long long mem_addr = 0, mem_size = 0;
-	unsigned long long console_size, pmsg_size, ftrace_size;
-	unsigned long long console_phys, dump_size;
-	int chosen, len;
-	bool have;
+	struct begonia_ramoops_args a;
+	int chosen, len, root, err;
+	u64 dump_size, consumed = 0, console_phys, max_marker, sum;
 
-	if (begonia_marker_hdr)
-		return 0;
+	if (begonia_marker_state != BEGONIA_MARKER_UNINIT)
+		return begonia_marker_state == BEGONIA_MARKER_READY ? 0 : -EINVAL;
+	begonia_marker_state = BEGONIA_MARKER_DISABLED;
+
 	if (!fdt || fdt_check_header(fdt))
+		return -EINVAL;
+	root = fdt_path_offset(fdt, "/");
+	if (root < 0)
 		return -EINVAL;
 	chosen = fdt_path_offset(fdt, "/chosen");
 	if (chosen < 0)
@@ -172,55 +338,126 @@ static int begonia_marker_setup(void)
 	args = fdt_getprop(fdt, chosen, "bootargs", &len);
 	if (!args || len <= 0)
 		return -ENOENT;
-	if (begonia_arg_hex(args, len, "ramoops.mem_address", &mem_addr,
-			    &have) || !have)
-		return -ENOENT;
-	if (begonia_arg_hex(args, len, "ramoops.mem_size", &mem_size, &have) ||
-	    !have)
-		return -ENOENT;
-	if (begonia_arg_hex(args, len, "ramoops.console_size", &console_size,
-			    &have) || !have)
-		console_size = 4096;
-	if (begonia_arg_hex(args, len, "ramoops.pmsg_size", &pmsg_size, &have) ||
-	    !have)
-		pmsg_size = 4096;
-	if (begonia_arg_hex(args, len, "ramoops.ftrace_size", &ftrace_size,
-			    &have) || !have)
-		ftrace_size = 4096;
 
-	if (!mem_addr || !mem_size || console_size > mem_size)
+	memset(&a, 0, sizeof(a));
+	a.record_size = BEGONIA_RAMOOPS_DEFAULT_SIZE;
+	a.console_size = BEGONIA_RAMOOPS_DEFAULT_SIZE;
+	a.ftrace_size = BEGONIA_RAMOOPS_DEFAULT_SIZE;
+	a.pmsg_size = BEGONIA_RAMOOPS_DEFAULT_SIZE;
+
+	err = begonia_bootargs_u64(args, len, "ramoops.mem_address",
+				   &a.mem_address);
+	if (err)
+		return err;
+	err = begonia_bootargs_u64(args, len, "ramoops.mem_size", &a.mem_size);
+	if (err)
+		return err;
+#define BEGONIA_OPT_ARG(name, field) do { \
+		err = begonia_bootargs_u64(args, len, name, &a.field); \
+		if (err && err != -ENOENT) \
+			return err; \
+	} while (0)
+	BEGONIA_OPT_ARG("ramoops.record_size", record_size);
+	BEGONIA_OPT_ARG("ramoops.console_size", console_size);
+	BEGONIA_OPT_ARG("ramoops.ftrace_size", ftrace_size);
+	BEGONIA_OPT_ARG("ramoops.pmsg_size", pmsg_size);
+	BEGONIA_OPT_ARG("ramoops.ecc", ecc);
+	BEGONIA_OPT_ARG("ramoops.mem_type", mem_type);
+#undef BEGONIA_OPT_ARG
+
+	if (a.ecc != 0)
+		return -EINVAL;	/* ECC layout not modelled */
+	if (a.mem_type > 2)
 		return -EINVAL;
-	if (!begonia_pow2(console_size) || !begonia_pow2(pmsg_size) ||
-	    !begonia_pow2(ftrace_size))
+	if (!a.mem_address || !a.mem_size)
 		return -EINVAL;
-	if (console_size < BEGONIA_RAMOOPS_HDR + BEGONIA_RAMOOPS_MAX_MARKER)
+	if ((a.mem_address & (BEGONIA_PAGE_SIZE - 1)) ||
+	    (a.mem_size & (BEGONIA_PAGE_SIZE - 1)))
 		return -EINVAL;
-	if (console_size + pmsg_size + ftrace_size + 4096 > mem_size)
-		return -EINVAL;
-	dump_size = mem_size - console_size - ftrace_size - pmsg_size;
-	console_phys = mem_addr + dump_size;
-	if (console_phys + console_size > mem_addr + mem_size)
+	if (a.mem_address > ~0ULL - a.mem_size)
 		return -EINVAL;
 
-	begonia_marker_hdr = (struct begonia_prz_hdr *)__va(console_phys);
-	begonia_marker_data = (u8 *)(begonia_marker_hdr + 1);
+	if (a.record_size && (a.record_size & (a.record_size - 1)))
+		a.record_size = begonia_rounddown_pow2(a.record_size);
+	if (a.console_size && (a.console_size & (a.console_size - 1)))
+		a.console_size = begonia_rounddown_pow2(a.console_size);
+	if (a.ftrace_size && (a.ftrace_size & (a.ftrace_size - 1)))
+		a.ftrace_size = begonia_rounddown_pow2(a.ftrace_size);
+	if (a.pmsg_size && (a.pmsg_size & (a.pmsg_size - 1)))
+		a.pmsg_size = begonia_rounddown_pow2(a.pmsg_size);
+
+	if (a.console_size <= BEGONIA_RAMOOPS_HDR)
+		return -EINVAL;
+	if (a.console_size > a.mem_size)
+		return -EINVAL;
+	sum = a.console_size;
+	if (a.ftrace_size > ~0ULL - sum)
+		return -EINVAL;
+	sum += a.ftrace_size;
+	if (a.pmsg_size > ~0ULL - sum)
+		return -EINVAL;
+	sum += a.pmsg_size;
+	if (sum > a.mem_size)
+		return -EINVAL;
+	dump_size = a.mem_size - sum;
+
+	/* Recompute the 5.15 dmesg zone stride exactly like
+	 * ramoops_init_przs(): count = dump/record, size aligned down to 2. */
+	if (dump_size && a.record_size) {
+		u64 count = dump_size / a.record_size;
+		u64 zone_size;
+
+		if (!count)
+			return -EINVAL;
+		zone_size = (dump_size / count) & ~1ULL;
+		if (!zone_size || count > ~0ULL / zone_size)
+			return -EINVAL;
+		consumed = count * zone_size;
+		if (consumed > dump_size)
+			return -EINVAL;
+	}
+	if (a.mem_address > ~0ULL - consumed)
+		return -EINVAL;
+	console_phys = a.mem_address + consumed;
+	if (console_phys & (BEGONIA_PAGE_SIZE - 1))
+		return -EINVAL;
+	if (console_phys > ~0ULL - a.console_size)
+		return -EINVAL;
+	if (console_phys + a.console_size > a.mem_address + a.mem_size)
+		return -EINVAL;
+	if (!begonia_ramoops_memory_ok(fdt, root, a.mem_address, a.mem_size))
+		return -EINVAL;
+	if (!begonia_ramoops_rsv_ok(fdt, root, a.mem_address, a.mem_size))
+		return -EINVAL;
+
+	max_marker = a.console_size - BEGONIA_RAMOOPS_HDR;
+	if (max_marker > BEGONIA_RAMOOPS_MAX_MARKER)
+		max_marker = BEGONIA_RAMOOPS_MAX_MARKER;
+	if (!max_marker || max_marker > 0xffffffffULL)
+		return -EINVAL;
+
+	begonia_marker_console_phys = console_phys;
 	begonia_marker_used = 0;
-	begonia_marker_size = (u32)(console_size - BEGONIA_RAMOOPS_HDR);
-	/* Invalidate any old ramoops console record before pstore starts. */
-	begonia_marker_hdr->sig = 0;
-	begonia_marker_hdr->start = 0;
-	begonia_marker_hdr->size = 0;
-	wmb();
-	dcache_clean_poc((unsigned long)begonia_marker_hdr,
-			 (unsigned long)(begonia_marker_data +
-					 begonia_marker_size));
+	begonia_marker_max = (u32)max_marker;
+	begonia_marker_state = BEGONIA_MARKER_READY;
 	return 0;
 }
 
+/*
+ * Append an early marker to the 5.15 ramoops console zone, and thereby to the
+ * 4.14 bconsole zone at the same physical address.  The area is no-map RAM
+ * (absent from the linear map), so it is accessed only through a temporary
+ * early fixmap mapping (normal cacheable memory), cleaned to the PoC before
+ * the mapping is removed.  Format: 12-byte persistent_ram_buffer header
+ * (sig 0x43474244, start=0, size=used) followed by the marker text.
+ */
 void __init begonia_early_marker(const char *fmt, ...)
 {
 	va_list args;
 	char buf[160];
+	struct begonia_prz_hdr *hdr;
+	void *map;
+	u32 new_used, map_len;
 	int n;
 
 	if (begonia_marker_setup())
@@ -232,18 +469,25 @@ void __init begonia_early_marker(const char *fmt, ...)
 		return;
 	if (n >= (int)sizeof(buf))
 		n = sizeof(buf) - 1;
-	if (begonia_marker_used + n > begonia_marker_size ||
-	    begonia_marker_used + n > BEGONIA_RAMOOPS_MAX_MARKER)
+	if ((u32)n > begonia_marker_max - begonia_marker_used)
 		return;
-	memcpy(begonia_marker_data + begonia_marker_used, buf, n);
-	begonia_marker_used += n;
-	begonia_marker_hdr->start = 0;
-	begonia_marker_hdr->size = begonia_marker_used;
+	new_used = begonia_marker_used + (u32)n;
+	map_len = BEGONIA_RAMOOPS_HDR + new_used;
+	map = early_memremap(begonia_marker_console_phys, map_len);
+	if (!map) {
+		begonia_marker_state = BEGONIA_MARKER_DISABLED;
+		return;
+	}
+	hdr = (struct begonia_prz_hdr *)map;
+	memcpy((u8 *)map + BEGONIA_RAMOOPS_HDR + begonia_marker_used, buf, n);
+	hdr->start = new_used;
+	hdr->size = new_used;
 	wmb();
-	begonia_marker_hdr->sig = BEGONIA_RAMOOPS_SIG;
-	dcache_clean_poc((unsigned long)begonia_marker_hdr,
-			 (unsigned long)(begonia_marker_data +
-					 begonia_marker_used));
+	hdr->sig = BEGONIA_RAMOOPS_SIG;
+	dcache_clean_poc((unsigned long)map,
+			 (unsigned long)map + map_len);
+	early_memunmap(map, map_len);
+	begonia_marker_used = new_used;
 }
 
 /*
