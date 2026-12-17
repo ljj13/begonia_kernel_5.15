@@ -732,6 +732,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - UFS 资源审计：host reg/irq/clocks(79/62/64/80)/freq-table-hz、PHY reg/clocks(62/64)、vcc-supply 全部源自 live vendor DT 或 5.15 mt6785 时钟/regulator 表；5.15 clk-mt6785.c 存在 UFS gate。
 
 ### 21.6 CI、交付与下一轮
-- `.github/workflows/full-build.yml` 的 EXPECTED_TREE 更新为 `d484958f…`、patch count 10→17、`HEAD~17`；`ci.yml`/`ci_full_provenance.sh`/README 同步期望树；本轮 project 文档/CI 提交并推送后触发 `ci.yml`；主动触发 `full-build.yml` 并核对结果（见后续提交/交付记录）。
+- `.github/workflows/full-build.yml` 的 EXPECTED_TREE 更新为 `d484958f…`、patch count 10→17、`HEAD~17`；`ci.yml`/`ci_full_provenance.sh`/README 同步期望树。project 提交 `bdbcc92` 已推送 origin/main。
+- CI 结果：`ci.yml` run `50006007861` success（4/4 jobs）；`full-build.yml` 手动触发（diag dist target、thin、jobs=4）run `50006231022` success（preflight + full build 全部步骤；patch count 17、common HEAD=367be8ad…、tree=d484958f…、`BUILD_OK`、`VERIFY_OK`、dist_file_count=78）。
 - 交付 `D:\Project\REDMI\__gki_deliver`：镜像/verify/delta/README/report、configs `p3c1_v10.*`、patches 0016–0017、scripts、evidence/dt_compat_test、logs、docs、SHA256SUMS。
 - 下一轮（待新授权）v10 真机：验证 U00–U15 诊断链与 UART -517 根因；若 UFS 全链路成功可至 first-stage 挂载阶段；完整 Android 仍缺 RTC/USB/外设等。本轮未创建新 Markdown 报告（仅更新本文件与 TASK_REPORT.md）。
