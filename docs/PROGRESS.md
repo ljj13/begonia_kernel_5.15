@@ -768,5 +768,9 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - pack：`artifacts/bootimg_p3c_v11/pack_20261217_184350/report_20261217_184351.txt`（PACK_BYTES 17,674,240、margin 49,434,624、GEOMETRY 6/6、cmdline 同 v10）；镜像 `artifacts/bootimg_p3c_v11/begonia-p3c-v11-boot.img` 17,674,240 B sha256 `3e3a23029f83d007099efdce50f073ba2e0148f53924536a28ba307522a90897`。
 - verify 15/15 PASS（`verify_v11.json`；kernel payload 15,833,515 B、ramdisk 1,819,262 B、dtb 14,510 B、tail 1,874 B）；delta v10→v11 kernel-only PASS（OTHER_PAYLOADS_EQUAL、CMDLINE_EQUAL、kernel_size 15,825,222→15,833,515、id 变；`verify_v10_v11_delta.json`）；仅 kernel payload 变化（+8,293 B）。
 
-### 22.6 待办回填
-- push `2866a85` + docs 提交；CI `ci.yml` 与 `full-build.yml` 结果；`__gki_deliver` 同步；最终 14 问。
+### 22.6 GitHub、CI 与交付
+- project 提交 `2866a85`、`2e2ac87` 已推送 origin/main。
+- `ci.yml` run `50035404691`：attempt 1 于 `dts build & kconfig checks` 的 base git fetch 遇 `GnuTLS recv error (-110) / early EOF`（网络瞬时故障）失败；rerun attempt 2 **success（4/4 jobs）**。
+- `full-build.yml` run `50035462428`（diag target、thin、jobs=4）**success**：patch count 19、common HEAD `f1ca051a…`、tree `e24b1abb…`、`BUILD_OK`、`VERIFY_OK`、`verify_rc=0`、`dist_file_count=78`。
+- 交付 `D:\Project\REDMI\__gki_deliver` 已同步 v11 镜像/verify/delta/README/report、configs `p3c2_v11.*`、patches 0001–0019、scripts、evidence/p3c2_v11、evidence/dt_compat_test（26 tests）、logs/p3c2_evidence、evidence/p16_v11_work、docs、GIT_LOG.txt、SHA256SUMS.txt（338 files / 336 sha lines）；v3–v10 历史结果保留。
+- 最终设备状态：恢复 stock 4.14.356 Suzaku，boot_completed=1、vbs green、adb 在线，未再写入。
