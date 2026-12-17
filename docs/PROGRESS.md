@@ -808,3 +808,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - Android first stage：5.15 无 UFS 块设备，first-stage mount 未达；stock ramdisk 1,819,262 B 未改，ramdisk adb gadget 审计待做。
 - UFS 阶段：仅 v10 证据（U01/U02 PASS、U04 FAIL -517、U05 PASS、U07 platform_get_irq 328、U12 ufshcd_init -517；其余 NOT_REACHED）；v11 修复未验证；TF-A SMC 阶段未到。
 - 真机只执行 v11 一次实验与 stock 恢复；v12/USB 镜像等待新授权。
+
+### 23.7 GitHub/CI/交付
+- project `e24879d` 已推送 origin/main；`ci.yml` run `50066705837` **success（4/4 jobs）**；`full-build.yml` run `50066878072` **success**（target `//common:kernel_aarch64_begonia_usb_diag_dist`，lto thin，jobs 4；preflight + full kernel build 15m3s 全部步骤成功）：patch_count=21、common_tree `3ec861d65de56d3eed988024c8b391eb4b4757dc`、common_dirty_files=0、`BUILD_OK`/`FINALIZE_OK`/`PROVENANCE_OK`、dist_file_count=78、Image sha `fa4a3b675082df60517765a6eb61e78b0a8c58a5a495d7188afe992fac383472`；证据 artifact `begonia-full-build-50066878072.zip`、日志 artifact ID 17124706374。
+- 本 §23.7 与 TASK_REPORT §17.9/Q15 回填为文档提交；推送后再次触发 `ci.yml` 并等待成功；交付同步 `D:\Project\REDMI\__gki_deliver`（`sync_deliver_v13.sh`）。
