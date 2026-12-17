@@ -773,4 +773,5 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - `ci.yml` run `50035404691`：attempt 1 于 `dts build & kconfig checks` 的 base git fetch 遇 `GnuTLS recv error (-110) / early EOF`（网络瞬时故障）失败；rerun attempt 2 **success（4/4 jobs）**。
 - `full-build.yml` run `50035462428`（diag target、thin、jobs=4）**success**：patch count 19、common HEAD `f1ca051a…`、tree `e24b1abb…`、`BUILD_OK`、`VERIFY_OK`、`verify_rc=0`、`dist_file_count=78`。
 - 交付 `D:\Project\REDMI\__gki_deliver` 已同步 v11 镜像/verify/delta/README/report、configs `p3c2_v11.*`、patches 0001–0019、scripts、evidence/p3c2_v11、evidence/dt_compat_test（26 tests）、logs/p3c2_evidence、evidence/p16_v11_work、docs、GIT_LOG.txt、SHA256SUMS.txt（338 files / 336 sha lines）；v3–v10 历史结果保留。
+- 文档提交 `6222ac3` 触发的最终 `ci.yml` run `50039375917` **success（4/4 jobs）**。
 - 最终设备状态：恢复 stock 4.14.356 Suzaku，boot_completed=1、vbs green、adb 在线，未再写入。
