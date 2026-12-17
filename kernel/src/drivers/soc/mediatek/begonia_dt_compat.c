@@ -14,6 +14,11 @@
  *  - the regulator rails are direct children of the "mt6359regulator"
  *    node, while the 5.15 mt6359-regulator driver looks for them inside a
  *    "regulators" container node.
+ *  - the UFS host ("mediatek,ufshci") and M-PHY ("mediatek,ufs_mphy")
+ *    nodes use the 4.14 bindings and names; the 5.15 ufs-mediatek and
+ *    phy-mtk-ufs drivers match "mediatek,mt8183-ufshci" /
+ *    "mediatek,mt8183-ufsphy" and need a generic-PHY "phys" reference,
+ *    "#phy-cells", the vendor 4-lane clock names and PHY clocks.
  *
  * This hook runs after paging_init() (so the linear map covers memblock
  * allocations) and before unflatten_device_tree(), and normalizes the
@@ -347,6 +352,296 @@ static int __init begonia_convert_regulators(void *fdt, int regnode)
 	}
 }
 
+/* ---------------------------------------------------------------------- */
+/* UFS (MT6785) legacy DT normalization                                    */
+/* ---------------------------------------------------------------------- */
+
+/*
+ * Clock gate IDs of the MT6785 infracfg_ao provider, from the vendor
+ * mt6785-clk.h and the 5.15 in-tree mt6785.dtsi reference.
+ */
+#define BEGONIA_UFS_CG_UFS		79
+#define BEGONIA_UFS_CG_UNIPRO		62
+#define BEGONIA_UFS_CG_MP		64
+#define BEGONIA_UFS_CG_AES		80
+
+static int __init begonia_find_ufs_host(const void *fdt)
+{
+	int node;
+
+	node = fdt_path_offset(fdt, "/ufshci@11270000");
+	if (node >= 0)
+		return node;
+	node = fdt_node_offset_by_compatible(fdt, -1, "mediatek,ufshci");
+	if (node >= 0)
+		return node;
+	return fdt_node_offset_by_compatible(fdt, -1,
+					     "mediatek,mt8183-ufshci");
+}
+
+static int __init begonia_find_ufs_phy(const void *fdt)
+{
+	int node;
+
+	node = fdt_path_offset(fdt, "/ufs_mphy@11fa0000");
+	if (node >= 0)
+		return node;
+	node = fdt_node_offset_by_compatible(fdt, -1, "mediatek,ufs_mphy");
+	if (node >= 0)
+		return node;
+	return fdt_node_offset_by_compatible(fdt, -1,
+					     "mediatek,mt8183-ufsphy");
+}
+
+static u32 __init begonia_find_infracfg_phandle(const void *fdt)
+{
+	int node;
+
+	node = fdt_node_offset_by_compatible(fdt, -1, "mediatek,infracfg_ao");
+	if (node < 0)
+		node = fdt_path_offset(fdt, "/infracfg_ao@10001000");
+	if (node < 0)
+		return 0;
+	return fdt_get_phandle(fdt, node);
+}
+
+static int __init begonia_append_compat(void *fdt, int node, const char *add)
+{
+	char buf[192];
+	const void *compat;
+	int len, alen = (int)strlen(add), newlen, err;
+
+	compat = fdt_getprop(fdt, node, "compatible", &len);
+	if (!compat || len <= 0)
+		return -EINVAL;
+	if (begonia_dt_compat_has(compat, len, add))
+		return 0;
+	newlen = len + alen + 1;
+	if (newlen > (int)sizeof(buf))
+		return -ENOSPC;
+	memcpy(buf, compat, len);
+	memcpy(buf + len, add, alen + 1);
+	err = fdt_setprop(fdt, node, "compatible", buf, newlen);
+	if (err)
+		return err;
+	return 1;
+}
+
+/*
+ * Set a property only when its current value differs.  Returns 1 when the
+ * FDT was changed, 0 when it already matched, or a negative libfdt error.
+ */
+static int __init begonia_set_prop_if_changed(void *fdt, int node,
+					      const char *name,
+					      const void *val, int len)
+{
+	const void *cur;
+	int curlen, err;
+
+	cur = fdt_getprop(fdt, node, name, &curlen);
+	if (cur && curlen == len && (!len || !memcmp(cur, val, len)))
+		return 0;
+	err = fdt_setprop(fdt, node, name, val, len);
+	if (err)
+		return err;
+	return 1;
+}
+
+static u32 __init begonia_next_phandle(const void *fdt)
+{
+	u32 max = 0;
+	int node, depth = 0;
+
+	for (node = fdt_next_node(fdt, -1, &depth); node >= 0;
+	     node = fdt_next_node(fdt, node, &depth)) {
+		u32 ph = fdt_get_phandle(fdt, node);
+
+		if (ph < 0xfffffffdU && ph > max)
+			max = ph;
+	}
+	if (max == 0 || max >= 0xfffffffdU)
+		return 0;
+	return max + 1;
+}
+
+static int __init begonia_phandle_uses(const void *fdt, u32 handle)
+{
+	int node, depth = 0, uses = 0;
+
+	for (node = fdt_next_node(fdt, -1, &depth); node >= 0;
+	     node = fdt_next_node(fdt, node, &depth)) {
+		if (fdt_get_phandle(fdt, node) == handle)
+			uses++;
+	}
+	return uses;
+}
+
+/*
+ * Normalize the vendor UFS host + M-PHY nodes in place.  Every property
+ * update is idempotent and node offsets are re-resolved after each change
+ * because fdt_setprop() may move the properties of later nodes.
+ */
+static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
+{
+	static const char host_names[] = "ufs\0unipro\0mp\0aes";
+	static const char phy_names[] = "unipro\0mp";
+	static const u32 host_ids[] = {
+		BEGONIA_UFS_CG_UFS, BEGONIA_UFS_CG_UNIPRO,
+		BEGONIA_UFS_CG_MP, BEGONIA_UFS_CG_AES,
+	};
+	static const u32 phy_ids[] = {
+		BEGONIA_UFS_CG_UNIPRO, BEGONIA_UFS_CG_MP,
+	};
+	u32 freqs[8] = { 0 };
+	__be32 be;
+	u32 infra, phy_phandle;
+	int node, err, changed = 0;
+
+	*changed_out = 0;
+	node = begonia_find_ufs_host(fdt);
+	if (node < 0)
+		return 0;
+	infra = begonia_find_infracfg_phandle(fdt);
+	if (!infra) {
+		pr_err("%s: UFS: infracfg_ao clock provider phandle missing\n",
+		       BEGONIA_DT_TAG);
+		return -ENOENT;
+	}
+
+	/* PHY node: compatible, #phy-cells, phandle, clocks + clock-names */
+	node = begonia_find_ufs_phy(fdt);
+	if (node < 0) {
+		pr_err("%s: UFS: M-PHY node (mediatek,ufs_mphy) missing\n",
+		       BEGONIA_DT_TAG);
+		return -ENOENT;
+	}
+	err = begonia_append_compat(fdt, node, "mediatek,mt8183-ufsphy");
+	if (err < 0)
+		return err;
+	changed += err;
+
+	node = begonia_find_ufs_phy(fdt);
+	be = 0;
+	err = begonia_set_prop_if_changed(fdt, node, "#phy-cells", &be,
+					  sizeof(be));
+	if (err < 0)
+		return err;
+	changed += err;
+
+	node = begonia_find_ufs_phy(fdt);
+	phy_phandle = fdt_get_phandle(fdt, node);
+	/*
+	 * Allocate a fresh handle when the PHY has none or when the existing
+	 * one is shared with another node (duplicate phandle).  A duplicated
+	 * handle on the PHY is replaced with a unique value; other nodes keep
+	 * their own phandle so their references stay intact.
+	 */
+	if (phy_phandle &&
+	    (phy_phandle >= 0xfffffffdU ||
+	     begonia_phandle_uses(fdt, phy_phandle) > 1)) {
+		pr_err("%s: UFS: PHY phandle 0x%x is invalid/duplicated, assigning a new one\n",
+		       BEGONIA_DT_TAG, phy_phandle);
+		phy_phandle = 0;
+	}
+	if (!phy_phandle) {
+		phy_phandle = begonia_next_phandle(fdt);
+		if (!phy_phandle) {
+			pr_err("%s: UFS: cannot allocate PHY phandle\n",
+			       BEGONIA_DT_TAG);
+			return -ERANGE;
+		}
+		be = cpu_to_be32(phy_phandle);
+		err = fdt_setprop(fdt, node, "phandle", &be, sizeof(be));
+		if (err)
+			return err;
+		/* A stale legacy alias would shadow/conflict with "phandle". */
+		node = begonia_find_ufs_phy(fdt);
+		if (fdt_getprop(fdt, node, "linux,phandle", NULL))
+			fdt_delprop(fdt, node, "linux,phandle");
+		changed++;
+	} else if (!fdt_getprop(fdt, node, "phandle", NULL)) {
+		/* Only the legacy "linux,phandle" property existed. */
+		be = cpu_to_be32(phy_phandle);
+		err = fdt_setprop(fdt, node, "phandle", &be, sizeof(be));
+		if (err)
+			return err;
+		node = begonia_find_ufs_phy(fdt);
+		fdt_delprop(fdt, node, "linux,phandle");
+		changed++;
+	}
+
+	node = begonia_find_ufs_phy(fdt);
+	err = begonia_set_prop_if_changed(fdt, node, "clock-names",
+					  phy_names, sizeof(phy_names));
+	if (err < 0)
+		return err;
+	changed += err;
+
+	node = begonia_find_ufs_phy(fdt);
+	{
+		__be32 pcells[4];
+		int i;
+
+		for (i = 0; i < 2; i++) {
+			pcells[i * 2] = cpu_to_be32(infra);
+			pcells[i * 2 + 1] = cpu_to_be32(phy_ids[i]);
+		}
+		err = begonia_set_prop_if_changed(fdt, node, "clocks", pcells,
+						  sizeof(pcells));
+		if (err < 0)
+			return err;
+		changed += err;
+	}
+
+	/* Host node: compatible, clocks, clock-names, freq-table-hz, phys */
+	node = begonia_find_ufs_host(fdt);
+	err = begonia_append_compat(fdt, node, "mediatek,mt8183-ufshci");
+	if (err < 0)
+		return err;
+	changed += err;
+
+	node = begonia_find_ufs_host(fdt);
+	err = begonia_set_prop_if_changed(fdt, node, "clock-names",
+					  host_names, sizeof(host_names));
+	if (err < 0)
+		return err;
+	changed += err;
+
+	node = begonia_find_ufs_host(fdt);
+	{
+		__be32 hcells[8];
+		int i;
+
+		for (i = 0; i < 4; i++) {
+			hcells[i * 2] = cpu_to_be32(infra);
+			hcells[i * 2 + 1] = cpu_to_be32(host_ids[i]);
+		}
+		err = begonia_set_prop_if_changed(fdt, node, "clocks", hcells,
+						  sizeof(hcells));
+		if (err < 0)
+			return err;
+		changed += err;
+	}
+
+	node = begonia_find_ufs_host(fdt);
+	err = begonia_set_prop_if_changed(fdt, node, "freq-table-hz", freqs,
+					  sizeof(freqs));
+	if (err < 0)
+		return err;
+	changed += err;
+
+	node = begonia_find_ufs_host(fdt);
+	be = cpu_to_be32(phy_phandle);
+	err = begonia_set_prop_if_changed(fdt, node, "phys", &be,
+					  sizeof(be));
+	if (err < 0)
+		return err;
+	changed += err;
+
+	*changed_out = changed;
+	return 0;
+}
+
 void __init begonia_dt_compat_early_fixup(void)
 {
 	const void *fdt = initial_boot_params;
@@ -359,7 +654,9 @@ void __init begonia_dt_compat_early_fixup(void)
 	int len, rlen, nlen = 0;
 	int ac, sc, words, nent = 0, i, err, newsize;
 	int pmic_added = 0, regs_cloned = 0;
+	int ufs_present, ufs_phy_present, ufs_changed = 0, ufs_err = 0;
 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
+	void *snap = NULL;
 	const void *compat;
 	int clen;
 	u32 ph;
@@ -399,7 +696,10 @@ void __init begonia_dt_compat_early_fixup(void)
 			BEGONIA_DT_TAG);
 	}
 
-	if (!need_pinctrl && !need_pmic && !need_reg) {
+	ufs_present = begonia_find_ufs_host(fdt) >= 0;
+	ufs_phy_present = begonia_find_ufs_phy(fdt) >= 0;
+
+	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present) {
 		pr_info("%s: DT already normalized, nothing to do\n",
 			BEGONIA_DT_TAG);
 		return;
@@ -522,6 +822,38 @@ void __init begonia_dt_compat_early_fixup(void)
 		}
 	}
 
+	/*
+	 * UFS normalization is a separate transaction: on failure the copy is
+	 * restored to its state right before the UFS step, so the already
+	 * applied pinctrl/PMIC/regulator conversions stay valid.
+	 */
+	if (ufs_present) {
+		snap = memblock_alloc(newsize, 8);
+		if (!snap) {
+			pr_err("%s: UFS: cannot allocate rollback copy (%d bytes)\n",
+			       BEGONIA_DT_TAG, newsize);
+			ufs_err = -ENOMEM;
+		} else {
+			memcpy(snap, newfdt, newsize);
+			ufs_err = begonia_ufs_normalize(newfdt, &ufs_changed);
+			if (ufs_err < 0) {
+				pr_err("%s: UFS: DT normalization failed (%d); UFS nodes left unchanged\n",
+				       BEGONIA_DT_TAG, ufs_err);
+				memcpy(newfdt, snap, newsize);
+				ufs_changed = 0;
+			}
+			memblock_free_ptr(snap, newsize);
+			snap = NULL;
+		}
+	}
+
+	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed) {
+		pr_err("BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
+		memblock_free_ptr(newfdt, newsize);
+		return;
+	}
+
 	err = fdt_pack(newfdt);
 	if (err) {
 		pr_err("%s: fdt_pack failed (%d)\n", BEGONIA_DT_TAG, err);
@@ -538,6 +870,8 @@ void __init begonia_dt_compat_early_fixup(void)
 	       BEGONIA_DT_TAG, nent, nent * words * (int)sizeof(u32),
 	       pmic_added, regs_cloned, oldsize,
 	       (unsigned int)fdt_totalsize(newfdt));
+	pr_err("BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+	       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 1);
 	return;
 
 err_free:

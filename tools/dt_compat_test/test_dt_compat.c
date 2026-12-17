@@ -85,10 +85,23 @@ struct cfg {
 	bool bad_phandle;
 	bool non_target;
 	bool invalid_pmic_compat;
+	bool with_ufs;
+	bool ufs_no_phy;
+	bool ufs_already;
+	bool ufs_no_clocks;
+	bool ufs_no_clock_names;
+	bool ufs_phy_first;
+	bool ufs_dup_phandle;
+	bool ufs_invalid_phandle;
+	bool ufs_no_infracfg;
 	int rail_count;
 	bool big_rails;
 	int rail_payload;
 };
+
+#define TEST_UFS_PHY_PHANDLE	0x130
+#define TEST_UFS_HOST_PHANDLE	0x126
+#define TEST_UFS_INFRA_PHANDLE	0x21
 
 static const char both_pmic_compat[] =
 	"mediatek,mt6359-pmic\0mediatek,mt6359";
@@ -127,6 +140,126 @@ static void add_rails(void *fdt, const struct cfg *c)
 		F(fdt_end_node(fdt));
 	}
 	free(big);
+}
+
+static void add_ufs_phy_node(void *fdt, const struct cfg *c)
+{
+	u32 reg[4] = { 0, cpu_to_be32(0x11fa0000), 0, cpu_to_be32(0xc000) };
+	u32 clocks[4] = {
+		cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x3e),
+		cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x40),
+	};
+	u32 ph = TEST_UFS_PHY_PHANDLE;
+
+	if (c->ufs_dup_phandle)
+		ph = 0x1d;
+	else if (c->ufs_invalid_phandle)
+		ph = 0xfffffffeU;
+
+	F(fdt_begin_node(fdt, "ufs_mphy@11fa0000"));
+	if (c->ufs_already)
+		F(fdt_property(fdt, "compatible",
+			"mediatek,ufs_mphy\0mediatek,mt8183-ufsphy",
+			sizeof("mediatek,ufs_mphy\0mediatek,mt8183-ufsphy")));
+	else
+		F(fdt_property_string(fdt, "compatible", "mediatek,ufs_mphy"));
+	F(fdt_property(fdt, "reg", reg, sizeof(reg)));
+	if (c->ufs_already) {
+		F(fdt_property_u32(fdt, "#phy-cells", 0));
+		F(fdt_property(fdt, "clocks", clocks, sizeof(clocks)));
+		F(fdt_property(fdt, "clock-names",
+			       "unipro\0mp", sizeof("unipro\0mp")));
+		F(fdt_property_u32(fdt, "phandle", ph));
+	} else if (c->ufs_dup_phandle || c->ufs_invalid_phandle) {
+		F(fdt_property_u32(fdt, "phandle", ph));
+	}
+	F(fdt_end_node(fdt));
+}
+
+static void add_ufs_host_node(void *fdt, const struct cfg *c)
+{
+	u32 reg[4] = { 0, cpu_to_be32(0x11270000), 0, cpu_to_be32(0x2300) };
+	u32 intr[3] = { 0, cpu_to_be32(0x68), cpu_to_be32(8) };
+	u32 vclocks[8] = {
+		cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x4f),
+		cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x3e),
+		cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x40),
+		cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x50),
+	};
+	u32 freqs[8] = { 0 };
+	u32 supply = cpu_to_be32(0x58);
+	u32 phys = cpu_to_be32(TEST_UFS_PHY_PHANDLE);
+
+	F(fdt_begin_node(fdt, "ufshci@11270000"));
+	if (c->ufs_already)
+		F(fdt_property(fdt, "compatible",
+			"mediatek,ufshci\0mediatek,mt8183-ufshci",
+			sizeof("mediatek,ufshci\0mediatek,mt8183-ufshci")));
+	else
+		F(fdt_property_string(fdt, "compatible", "mediatek,ufshci"));
+	F(fdt_property(fdt, "reg", reg, sizeof(reg)));
+	F(fdt_property(fdt, "interrupts", intr, sizeof(intr)));
+	if (c->ufs_already) {
+		F(fdt_property(fdt, "clocks", vclocks, sizeof(vclocks)));
+		F(fdt_property(fdt, "clock-names",
+			       "ufs\0unipro\0mp\0aes", sizeof("ufs\0unipro\0mp\0aes")));
+		F(fdt_property(fdt, "freq-table-hz", freqs, sizeof(freqs)));
+		F(fdt_property(fdt, "phys", &phys, sizeof(phys)));
+	} else {
+		if (!c->ufs_no_clocks)
+			F(fdt_property(fdt, "clocks", vclocks, sizeof(vclocks)));
+		if (!c->ufs_no_clock_names)
+			F(fdt_property_string(fdt, "clock-names",
+				"ufs0-clock\0ufs0-unipro-clk\0ufs0-mp-clk\0ufs0-aes-clk"));
+		F(fdt_property(fdt, "freq-table-hz", freqs, sizeof(freqs)));
+		F(fdt_property(fdt, "vcc-supply", &supply, sizeof(supply)));
+	}
+	F(fdt_property_u32(fdt, "phandle", TEST_UFS_HOST_PHANDLE));
+	F(fdt_end_node(fdt));
+}
+
+static void add_ufs_nodes(void *fdt, const struct cfg *c)
+{
+	if (!c->with_ufs)
+		return;
+	if (!c->ufs_no_phy && c->ufs_phy_first)
+		add_ufs_phy_node(fdt, c);
+	add_ufs_host_node(fdt, c);
+	if (!c->ufs_no_phy && !c->ufs_phy_first)
+		add_ufs_phy_node(fdt, c);
+}
+
+static void add_extra_nodes(void *fdt)
+{
+	u32 mem_reg[4] = { 0, cpu_to_be32(0x40000000), 0, cpu_to_be32(0x3e605000) };
+	u32 rsv_reg[4] = { 0, cpu_to_be32(0x4d000000), 0, cpu_to_be32(0x10000) };
+
+	F(fdt_begin_node(fdt, "chosen"));
+	F(fdt_property_string(fdt, "bootargs",
+			      "console=tty0 console=ttyS0,921600n1 root=/dev/ram quiet"));
+	F(fdt_property_string(fdt, "stdout-path", "serial0:921600n8"));
+	F(fdt_end_node(fdt));
+
+	F(fdt_begin_node(fdt, "memory@40000000"));
+	F(fdt_property(fdt, "reg", mem_reg, sizeof(mem_reg)));
+	F(fdt_property_string(fdt, "device_type", "memory"));
+	F(fdt_end_node(fdt));
+
+	F(fdt_begin_node(fdt, "reserved-memory"));
+	F(fdt_property_u32(fdt, "#address-cells", 2));
+	F(fdt_property_u32(fdt, "#size-cells", 2));
+	F(fdt_property(fdt, "ranges", NULL, 0));
+	F(fdt_begin_node(fdt, "mblock-12-ram_console@4d000000"));
+	F(fdt_property(fdt, "reg", rsv_reg, sizeof(rsv_reg)));
+	F(fdt_property(fdt, "no-map", NULL, 0));
+	F(fdt_end_node(fdt));
+	F(fdt_end_node(fdt));
+
+	F(fdt_begin_node(fdt, "firmware"));
+	F(fdt_begin_node(fdt, "android"));
+	F(fdt_property_string(fdt, "compatible", "android,firmware"));
+	F(fdt_end_node(fdt));
+	F(fdt_end_node(fdt));
 }
 
 static void *build_dt(const struct cfg *c)
@@ -200,6 +333,17 @@ static void *build_dt(const struct cfg *c)
 		F(fdt_end_node(buf));
 	}
 	F(fdt_end_node(buf));
+	add_extra_nodes(buf);
+	if (c->with_ufs && !c->ufs_no_infracfg) {
+		F(fdt_begin_node(buf, "infracfg_ao@10001000"));
+		F(fdt_property_string(buf, "compatible",
+				      "mediatek,infracfg_ao\0syscon"));
+		F(fdt_property_u32(buf, "#clock-cells", 1));
+		F(fdt_property_u32(buf, "phandle", TEST_UFS_INFRA_PHANDLE));
+		F(fdt_end_node(buf));
+	}
+	add_ufs_nodes(buf, c);
+	F(fdt_end_node(buf));
 	F(fdt_end_node(buf));
 	F(fdt_finish(buf));
 	return buf;
@@ -266,6 +410,84 @@ static int compat_has(void *fdt, int node, const char *want)
 			break;
 	}
 	return 0;
+}
+
+static void check_ufs(void *fdt)
+{
+	int host = fdt_path_offset(fdt, "/ufshci@11270000");
+	int phy = fdt_path_offset(fdt, "/ufs_mphy@11fa0000");
+	const void *prop;
+	const u32 *w;
+	int len;
+	u32 ph;
+
+	CHECK(host >= 0);
+	CHECK(phy >= 0);
+	CHECK(compat_has(fdt, host, "mediatek,ufshci"));
+	CHECK(compat_has(fdt, host, "mediatek,mt8183-ufshci"));
+	CHECK(compat_has(fdt, phy, "mediatek,ufs_mphy"));
+	CHECK(compat_has(fdt, phy, "mediatek,mt8183-ufsphy"));
+
+	prop = fdt_getprop(fdt, host, "clock-names", &len);
+	CHECK(prop != NULL);
+	CHECK(len == (int)sizeof("ufs\0unipro\0mp\0aes"));
+	CHECK(memcmp(prop, "ufs\0unipro\0mp\0aes", len) == 0);
+	prop = fdt_getprop(fdt, phy, "clock-names", &len);
+	CHECK(prop != NULL);
+	CHECK(len == (int)sizeof("unipro\0mp"));
+	CHECK(memcmp(prop, "unipro\0mp", len) == 0);
+
+	prop = fdt_getprop(fdt, host, "clocks", &len);
+	CHECK(prop != NULL);
+	CHECK(len == 8 * 4);
+	w = prop;
+	CHECK(be32_to_cpu(w[0]) == TEST_UFS_INFRA_PHANDLE &&
+	      be32_to_cpu(w[1]) == 0x4f);
+	CHECK(be32_to_cpu(w[2]) == TEST_UFS_INFRA_PHANDLE &&
+	      be32_to_cpu(w[3]) == 0x3e);
+	CHECK(be32_to_cpu(w[4]) == TEST_UFS_INFRA_PHANDLE &&
+	      be32_to_cpu(w[5]) == 0x40);
+	CHECK(be32_to_cpu(w[6]) == TEST_UFS_INFRA_PHANDLE &&
+	      be32_to_cpu(w[7]) == 0x50);
+	prop = fdt_getprop(fdt, phy, "clocks", &len);
+	CHECK(prop != NULL);
+	CHECK(len == 4 * 4);
+	w = prop;
+	CHECK(be32_to_cpu(w[0]) == TEST_UFS_INFRA_PHANDLE &&
+	      be32_to_cpu(w[1]) == 0x3e);
+	CHECK(be32_to_cpu(w[2]) == TEST_UFS_INFRA_PHANDLE &&
+	      be32_to_cpu(w[3]) == 0x40);
+
+	prop = fdt_getprop(fdt, host, "freq-table-hz", &len);
+	CHECK(prop != NULL && len == 8 * 4);
+	prop = fdt_getprop(fdt, phy, "#phy-cells", &len);
+	CHECK(prop != NULL && len == 4 &&
+	      be32_to_cpu(*(const u32 *)prop) == 0);
+
+	prop = fdt_getprop(fdt, host, "phys", &len);
+	CHECK(prop != NULL && len == 4);
+	ph = be32_to_cpu(*(const u32 *)prop);
+	CHECK(ph != 0 && ph < 0xfffffffdU);
+	CHECK(ph == (u32)fdt_get_phandle(fdt, phy));
+	CHECK(fdt_getprop(fdt, phy, "linux,phandle", NULL) == NULL);
+	CHECK(fdt_getprop(fdt, phy, "phandle", NULL) != NULL);
+}
+
+static void check_prop_equal(void *a, void *b, const char *path,
+			     const char *prop)
+{
+	int na = fdt_path_offset(a, path), nb = fdt_path_offset(b, path);
+	const void *pa, *pb;
+	int la, lb;
+
+	CHECK(na >= 0);
+	CHECK(nb >= 0);
+	pa = fdt_getprop(a, na, prop, &la);
+	pb = fdt_getprop(b, nb, prop, &lb);
+	CHECK(pa != NULL);
+	CHECK(pb != NULL);
+	CHECK(la == lb);
+	CHECK(memcmp(pa, pb, la) == 0);
 }
 
 static void check_pmic_and_regs(void *fdt, int nrails)
@@ -524,8 +746,10 @@ static void test_live_dtb(void)
 	initial_boot_params = buf;
 	begonia_dt_compat_early_fixup();
 	CHECK(initial_boot_params != buf);
-	CHECK(shim_alloc_count == 1);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
 	check_pinctrl((void *)initial_boot_params);
+	check_ufs((void *)initial_boot_params);
 	pmic = find_pmic((void *)initial_boot_params);
 	CHECK(pmic >= 0);
 	CHECK(compat_has((void *)initial_boot_params, pmic, "mediatek,mt6359"));
@@ -537,6 +761,231 @@ static void test_live_dtb(void)
 	printf("(rails=%d) ", n);
 	CHECK(n >= 40);
 	free((void *)initial_boot_params);
+}
+
+/* 12. UFS vendor nodes normalized (host + PHY) */
+static void test_ufs_vendor_convert(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_ufs = true };
+	void *dt = build_dt(&c);
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
+	check_pinctrl((void *)initial_boot_params);
+	check_pmic_and_regs((void *)initial_boot_params, 2);
+	check_ufs((void *)initial_boot_params);
+	free((void *)initial_boot_params);
+}
+
+/* 13. UFS DT already converted: bytes untouched, copy freed */
+static void test_ufs_already_converted(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .pinctrl_already = true, .pmic_already = true,
+			 .prebuilt_regs_container = true, .with_ufs = true,
+			 .ufs_already = true, .rail_count = 2 };
+	void *dt = build_dt(&c);
+	size_t sz = fdt_totalsize(dt);
+	void *ref = malloc(sz);
+
+	memcpy(ref, dt, sz);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 2);
+	CHECK(memcmp(dt, ref, sz) == 0);
+	free(ref);
+	free(dt);
+}
+
+/* 14. UFS fixup idempotent */
+static void test_ufs_idempotent(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_ufs = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+	size_t sz;
+	void *snap;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	check_ufs(fdt);
+	sz = fdt_totalsize(fdt);
+	snap = malloc(sz);
+	memcpy(snap, fdt, sz);
+	reset_counters();
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == fdt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 2);
+	CHECK(memcmp(fdt, snap, sz) == 0);
+	check_ufs(fdt);
+	free(snap);
+	free(fdt);
+}
+
+/* 15. UFS PHY missing: UFS rollback, pinctrl/PMIC still converted */
+static void test_ufs_missing_phy(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_ufs = true, .ufs_no_phy = true };
+	void *dt = build_dt(&c);
+	int host;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	check_pinctrl((void *)initial_boot_params);
+	check_pmic_and_regs((void *)initial_boot_params, 2);
+	host = fdt_path_offset((void *)initial_boot_params, "/ufshci@11270000");
+	CHECK(host >= 0);
+	CHECK(!compat_has((void *)initial_boot_params, host, "mediatek,mt8183-ufshci"));
+	free((void *)initial_boot_params);
+}
+
+/* 16/17. UFS host clocks or clock-names missing: normalized */
+static void test_ufs_missing_props(bool no_clocks)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 1, .with_ufs = true,
+			 .ufs_no_clocks = no_clocks,
+			 .ufs_no_clock_names = !no_clocks };
+	void *dt = build_dt(&c);
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	check_ufs((void *)initial_boot_params);
+	free((void *)initial_boot_params);
+}
+
+static void test_ufs_missing_props_clocks(void)
+{
+	test_ufs_missing_props(true);
+}
+
+static void test_ufs_missing_props_names(void)
+{
+	test_ufs_missing_props(false);
+}
+
+/* 18. PHY before host: offsets re-resolved correctly */
+static void test_ufs_phy_first(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 1, .with_ufs = true,
+			 .ufs_phy_first = true };
+	void *dt = build_dt(&c);
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	check_pinctrl((void *)initial_boot_params);
+	check_pmic_and_regs((void *)initial_boot_params, 1);
+	check_ufs((void *)initial_boot_params);
+	free((void *)initial_boot_params);
+}
+
+/* 19. duplicated PHY phandle: assigned a new unique one, pinctrl intact */
+static void test_ufs_duplicate_phandle(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 1, .with_ufs = true,
+			 .ufs_dup_phandle = true };
+	void *dt = build_dt(&c);
+	int pinctrl, phy;
+	void *ph;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	ph = (void *)initial_boot_params;
+	pinctrl = fdt_path_offset(ph, "/pinctrl");
+	phy = fdt_path_offset(ph, "/ufs_mphy@11fa0000");
+	CHECK(pinctrl >= 0 && phy >= 0);
+	CHECK(fdt_get_phandle(ph, pinctrl) == 0x1d);
+	CHECK(fdt_get_phandle(ph, phy) != 0x1d);
+	check_ufs(ph);
+	free(ph);
+}
+
+/* 20. invalid (0xfffffffe) PHY phandle: replaced */
+static void test_ufs_invalid_phandle(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 1, .with_ufs = true,
+			 .ufs_invalid_phandle = true };
+	void *dt = build_dt(&c);
+	int phy;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	check_ufs((void *)initial_boot_params);
+	phy = fdt_path_offset((void *)initial_boot_params, "/ufs_mphy@11fa0000");
+	CHECK((u32)fdt_get_phandle((void *)initial_boot_params, phy) < 0xfffffffdU);
+	free((void *)initial_boot_params);
+}
+
+/* 21. UFS failure (missing infracfg provider) keeps pinctrl/PMIC intact */
+static void test_ufs_failure_keeps_others(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_ufs = true,
+			 .ufs_no_infracfg = true };
+	void *dt = build_dt(&c);
+	int host, phy;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	check_pinctrl((void *)initial_boot_params);
+	check_pmic_and_regs((void *)initial_boot_params, 2);
+	host = fdt_path_offset((void *)initial_boot_params, "/ufshci@11270000");
+	phy = fdt_path_offset((void *)initial_boot_params, "/ufs_mphy@11fa0000");
+	CHECK(host >= 0 && phy >= 0);
+	CHECK(!compat_has((void *)initial_boot_params, host, "mediatek,mt8183-ufshci"));
+	CHECK(!compat_has((void *)initial_boot_params, phy, "mediatek,mt8183-ufsphy"));
+	free((void *)initial_boot_params);
+}
+
+/* 22. memory/reserved-memory/chosen/firmware untouched by UFS conversion */
+static void test_ufs_preserve_untouched(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 1, .with_ufs = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	fdt = (void *)initial_boot_params;
+	check_prop_equal(dt, fdt, "/chosen", "bootargs");
+	check_prop_equal(dt, fdt, "/chosen", "stdout-path");
+	check_prop_equal(dt, fdt, "/memory@40000000", "reg");
+	check_prop_equal(dt, fdt, "/reserved-memory/mblock-12-ram_console@4d000000",
+			 "reg");
+	check_prop_equal(dt, fdt, "/firmware/android", "compatible");
+	free(fdt);
 }
 
 struct test {
@@ -558,6 +1007,17 @@ int main(void)
 		{ "idempotent", test_idempotent },
 		{ "failure_cleanup", test_failure_cleanup },
 		{ "live_dtb", test_live_dtb },
+		{ "ufs_vendor_convert", test_ufs_vendor_convert },
+		{ "ufs_already_converted", test_ufs_already_converted },
+		{ "ufs_idempotent", test_ufs_idempotent },
+		{ "ufs_missing_phy", test_ufs_missing_phy },
+		{ "ufs_missing_clocks", test_ufs_missing_props_clocks },
+		{ "ufs_missing_clock_names", test_ufs_missing_props_names },
+		{ "ufs_phy_first", test_ufs_phy_first },
+		{ "ufs_duplicate_phandle", test_ufs_duplicate_phandle },
+		{ "ufs_invalid_phandle", test_ufs_invalid_phandle },
+		{ "ufs_failure_keeps_others", test_ufs_failure_keeps_others },
+		{ "ufs_preserve_untouched", test_ufs_preserve_untouched },
 	};
 	int i, n = sizeof(tests) / sizeof(tests[0]);
 	int before;
