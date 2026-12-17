@@ -16,6 +16,7 @@
 #include <ufs/ufshcd.h>
 #include "ufshcd-pltfrm.h"
 #include <ufs/unipro.h>
+#include <linux/begonia_dt_compat.h>
 
 #define UFSHCD_DEFAULT_LANES_PER_DIRECTION		2
 
@@ -102,11 +103,11 @@ static int ufshcd_parse_clock_info(struct ufs_hba *hba)
 			clki->keep_link_active = true;
 		dev_dbg(dev, "%s: min %u max %u name %s\n", "freq-table-hz",
 				clki->min_freq, clki->max_freq, clki->name);
-		dev_info(dev, "BEGONIA-UFS: U05 clk[%d]=%s\n", i / 2, clki->name);
+		begonia_dev_diag(2, dev, "BEGONIA-UFS: U05 clk[%d]=%s\n", i / 2, clki->name);
 		list_add_tail(&clki->list, &hba->clk_list_head);
 	}
 out:
-	dev_info(dev, "BEGONIA-UFS: U05 parse_clock_info cnt=%d sz=%zu ret=%d\n",
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U05 parse_clock_info cnt=%d sz=%zu ret=%d\n",
 		 cnt, sz, ret);
 	return ret;
 }
@@ -156,7 +157,7 @@ int ufshcd_populate_vreg(struct device *dev, const char *name,
 		vreg->max_uA = 0;
 	}
 out:
-	dev_info(dev, "BEGONIA-UFS: U06 regulator %s %s\n", name,
+	begonia_dev_diag(2, dev, "BEGONIA-UFS: U06 regulator %s %s\n", name,
 		 vreg ? "found" : "absent");
 	*out_vreg = vreg;
 	return 0;
@@ -349,13 +350,13 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
 
 	mmio_base = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(mmio_base)) {
-		dev_info(dev, "BEGONIA-UFS: U04 pltfrm ioremap failed ret=%ld\n",
+		begonia_dev_diag(1, dev, "BEGONIA-UFS: U04 pltfrm ioremap failed ret=%ld\n",
 			 PTR_ERR(mmio_base));
 		return PTR_ERR(mmio_base);
 	}
 
 	irq = platform_get_irq(pdev, 0);
-	dev_info(dev, "BEGONIA-UFS: U07 pltfrm platform_get_irq -> %d\n", irq);
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U07 pltfrm platform_get_irq -> %d\n", irq);
 	if (irq < 0)
 		return irq;
 
@@ -368,14 +369,14 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
 	hba->vops = vops;
 
 	err = ufshcd_parse_clock_info(hba);
-	dev_info(dev, "BEGONIA-UFS: U05 pltfrm parse_clock_info ret=%d\n", err);
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U05 pltfrm parse_clock_info ret=%d\n", err);
 	if (err) {
 		dev_err(dev, "%s: clock parse failed %d\n",
 				__func__, err);
 		return err;
 	}
 	err = ufshcd_parse_regulator_info(hba);
-	dev_info(dev, "BEGONIA-UFS: U06 pltfrm parse_regulator_info ret=%d\n", err);
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U06 pltfrm parse_regulator_info ret=%d\n", err);
 	if (err) {
 		dev_err(dev, "%s: regulator init failed %d\n",
 				__func__, err);
@@ -385,7 +386,7 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
 	ufshcd_init_lanes_per_dir(hba);
 
 	err = ufshcd_init(hba, mmio_base, irq);
-	dev_info(dev, "BEGONIA-UFS: U12 pltfrm ufshcd_init ret=%d\n", err);
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U12 pltfrm ufshcd_init ret=%d\n", err);
 	if (err) {
 		dev_err(dev, "Initialization failed\n");
 		return err;

@@ -25,6 +25,7 @@
 #include "ufshcd-pltfrm.h"
 #include <ufs/ufs_quirks.h>
 #include <ufs/unipro.h>
+#include <linux/begonia_dt_compat.h>
 #include "ufs-mediatek.h"
 
 #define CREATE_TRACE_POINTS
@@ -197,7 +198,7 @@ static void ufs_mtk_init_reset(struct ufs_hba *hba)
 				   "unipro_rst");
 	ufs_mtk_init_reset_control(hba, &host->crypto_reset,
 				   "crypto_rst");
-	dev_info(hba->dev, "BEGONIA-UFS: U08 reset controls hci=%d unipro=%d crypto=%d\n",
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U08 reset controls hci=%d unipro=%d crypto=%d\n",
 		 !!host->hci_reset, !!host->unipro_reset, !!host->crypto_reset);
 }
 
@@ -231,7 +232,7 @@ static int ufs_mtk_hce_enable_notify(struct ufs_hba *hba,
 		ufshcd_writel(hba,
 			      ufshcd_readl(hba, REG_UFS_XOUFS_CTRL) | 0x80,
 			      REG_UFS_XOUFS_CTRL);
-		dev_info(hba->dev, "BEGONIA-UFS: U09 HCE enable PRE_CHANGE done\n");
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U09 HCE enable PRE_CHANGE done\n");
 	}
 
 	return 0;
@@ -245,7 +246,7 @@ static int ufs_mtk_bind_mphy(struct ufs_hba *hba)
 	int err = 0;
 
 	host->mphy = devm_of_phy_get_by_index(dev, np, 0);
-	dev_info(dev, "BEGONIA-UFS: U08 bind_mphy devm_of_phy_get_by_index -> %s%ld\n",
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U08 bind_mphy devm_of_phy_get_by_index -> %s%ld\n",
 		 IS_ERR(host->mphy) ? "err=" : "ok ",
 		 IS_ERR(host->mphy) ? PTR_ERR(host->mphy) : 0L);
 
@@ -601,10 +602,10 @@ static void ufs_mtk_init_va09_pwr_ctrl(struct ufs_hba *hba)
 	host->reg_va09 = regulator_get(hba->dev, "va09");
 	if (IS_ERR(host->reg_va09)) {
 		dev_info(hba->dev, "failed to get va09");
-		dev_info(hba->dev, "BEGONIA-UFS: U06 regulator va09 ret=%ld\n",
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U06 regulator va09 ret=%ld\n",
 			 PTR_ERR(host->reg_va09));
 	} else {
-		dev_info(hba->dev, "BEGONIA-UFS: U06 regulator va09 ok\n");
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U06 regulator va09 ok\n");
 		host->caps |= UFS_MTK_CAP_VA09_PWR_CTRL;
 	}
 }
@@ -916,9 +917,9 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 	if (host->caps & UFS_MTK_CAP_DISABLE_AH8)
 		hba->caps |= UFSHCD_CAP_HIBERN8_WITH_CLK_GATING;
 
-	dev_info(dev, "BEGONIA-UFS: U08 caps=0x%x\n", host->caps);
+	begonia_dev_diag(2, dev, "BEGONIA-UFS: U08 caps=0x%x\n", host->caps);
 	ufs_mtk_init_clocks(hba);
-	dev_info(dev, "BEGONIA-UFS: U05 host clocks init done mclk sel=%d max=%d min=%d\n",
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U05 host clocks init done mclk sel=%d max=%d min=%d\n",
 		 !!host->mclk.ufs_sel_clki, !!host->mclk.ufs_sel_max_clki,
 		 !!host->mclk.ufs_sel_min_clki);
 
@@ -930,13 +931,13 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 	 * Enable phy clocks specifically here.
 	 */
 	err = ufs_mtk_mphy_power_on(hba, true);
-	dev_info(dev, "BEGONIA-UFS: U08 mphy_power_on ret=%d\n", err);
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U08 mphy_power_on ret=%d\n", err);
 	err = ufs_mtk_setup_clocks(hba, true, POST_CHANGE);
-	dev_info(dev, "BEGONIA-UFS: U08 setup_clocks(POST) ret=%d\n", err);
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U08 setup_clocks(POST) ret=%d\n", err);
 	err = 0;
 
 	host->ip_ver = ufshcd_readl(hba, REG_UFS_MTK_IP_VER);
-	dev_info(dev, "BEGONIA-UFS: U08 ip_ver=0x%x\n", host->ip_ver);
+	begonia_dev_diag(2, dev, "BEGONIA-UFS: U08 ip_ver=0x%x\n", host->ip_ver);
 
 	/* Initialize pm-qos request */
 	cpu_latency_qos_add_request(&host->pm_qos_req, PM_QOS_DEFAULT_VALUE);
@@ -1134,12 +1135,12 @@ static int ufs_mtk_link_startup_notify(struct ufs_hba *hba,
 	switch (stage) {
 	case PRE_CHANGE:
 		ret = ufs_mtk_pre_link(hba);
-		dev_info(hba->dev, "BEGONIA-UFS: U10 link_startup PRE_CHANGE ret=%d\n",
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 link_startup PRE_CHANGE ret=%d\n",
 			 ret);
 		break;
 	case POST_CHANGE:
 		ufs_mtk_post_link(hba);
-		dev_info(hba->dev, "BEGONIA-UFS: U10 link_startup POST_CHANGE done\n");
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 link_startup POST_CHANGE done\n");
 		break;
 	default:
 		ret = -EINVAL;
@@ -1558,7 +1559,7 @@ static int ufs_mtk_probe(struct platform_device *pdev)
 	struct platform_device *reset_pdev;
 	struct device_link *link;
 
-	dev_info(dev, "BEGONIA-UFS: U04 host probe enter %pOF\n", dev->of_node);
+	begonia_dev_diag(2, dev, "BEGONIA-UFS: U04 host probe enter %pOF\n", dev->of_node);
 
 	reset_node = of_find_compatible_node(NULL, NULL,
 					     "ti,syscon-reset");
@@ -1604,9 +1605,9 @@ skip_reset:
 out:
 	if (err) {
 		dev_info(dev, "probe failed %d\n", err);
-		dev_info(dev, "BEGONIA-UFS: U04 host probe failed ret=%d\n", err);
+		begonia_dev_diag(1, dev, "BEGONIA-UFS: U04 host probe failed ret=%d\n", err);
 	} else {
-		dev_info(dev, "BEGONIA-UFS: U04 host probe ok\n");
+		begonia_dev_diag(1, dev, "BEGONIA-UFS: U04 host probe ok\n");
 	}
 
 	of_node_put(reset_node);

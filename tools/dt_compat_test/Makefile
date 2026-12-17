@@ -4,7 +4,7 @@
 COMMON ?= ../../sources/gki/common
 LIBFDT := $(COMMON)/scripts/dtc/libfdt
 CC ?= gcc
-CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Ishim -I$(LIBFDT)
+CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DCONFIG_BEGONIA_DT_COMPAT -Ishim -I$(COMMON)/include -I$(LIBFDT)
 SRCS := test_dt_compat.c \
 	$(COMMON)/drivers/soc/mediatek/begonia_dt_compat.c \
 	$(LIBFDT)/fdt.c $(LIBFDT)/fdt_ro.c $(LIBFDT)/fdt_rw.c $(LIBFDT)/fdt_sw.c \
@@ -14,7 +14,7 @@ SRCS := test_dt_compat.c \
 .PHONY: all run clean
 all: test_dt_compat
 
-test_dt_compat: $(SRCS) shim/linux/*.h
+test_dt_compat: $(SRCS) shim/linux/*.h shim/asm/*.h
 	$(CC) $(CFLAGS) -o $@ $(SRCS)
 
 run: test_dt_compat

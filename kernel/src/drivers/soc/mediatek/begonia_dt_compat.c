@@ -34,6 +34,10 @@
  * place.  Built only with CONFIG_BEGONIA_DT_COMPAT (diagnostic build).
  */
 
+#include <asm/barrier.h>
+#include <asm/cacheflush.h>
+#include <asm/memory.h>
+#include <linux/begonia_dt_compat.h>
 #include <linux/errno.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
@@ -49,6 +53,198 @@
  * compatible string and the cloned regulator nodes. */
 #define BEGONIA_DT_EXTRA_SPACE	32768
 #define BEGONIA_DT_MAX_DEPTH	8
+
+int begonia_diag_level = 2;
+unsigned int begonia_diag_uart_defer_count;
+unsigned int begonia_diag_supplier_dormant_count;
+
+static int __init begonia_diag_level_setup(char *str)
+{
+	int level;
+
+	if (!str)
+		return 0;
+	while (*str == ' ' || *str == '\t')
+		str++;
+	if (*str < '0' || *str > '3')
+		return 0;
+	level = *str - '0';
+	str++;
+	if (*str && *str != ' ' && *str != '\n' && *str != '\t')
+		return 0;
+	begonia_diag_level = level;
+	if (begonia_diag_level >= 3)
+		initcall_debug = true;
+	return 0;
+}
+early_param("begonia.diag_level", begonia_diag_level_setup);
+
+#define BEGONIA_RAMOOPS_SIG		0x43474244u
+#define BEGONIA_RAMOOPS_HDR		12
+#define BEGONIA_RAMOOPS_MAX_MARKER	4096
+
+struct begonia_prz_hdr {
+	u32 sig;
+	u32 start;
+	u32 size;
+};
+
+static struct begonia_prz_hdr *begonia_marker_hdr;
+static u8 *begonia_marker_data;
+static u32 begonia_marker_used;
+static u32 begonia_marker_size;
+
+static int begonia_arg_hex(const char *args, int len, const char *key,
+			   unsigned long long *out, bool *seen)
+{
+	const char *p = args, *end = args + len;
+	size_t klen = strlen(key);
+
+	if (seen)
+		*seen = false;
+	while (p < end) {
+		const char *tok = p;
+		const char *q;
+		unsigned long long v = 0;
+		int digits = 0;
+
+		while (p < end && *p != ' ')
+			p++;
+		if ((int)(p - tok) > (int)klen && !strncmp(tok, key, klen) &&
+		    tok[klen] == '=') {
+			q = tok + klen + 1;
+			if (q + 1 < p && q[0] == '0' &&
+			    (q[1] == 'x' || q[1] == 'X'))
+				q += 2;
+			while (q < p) {
+				int d;
+
+				if (*q >= '0' && *q <= '9')
+					d = *q - '0';
+				else if (*q >= 'a' && *q <= 'f')
+					d = *q - 'a' + 10;
+				else if (*q >= 'A' && *q <= 'F')
+					d = *q - 'A' + 10;
+				else
+					break;
+				if (digits >= 16)
+					break;
+				v = (v << 4) | (unsigned int)d;
+				digits++;
+				q++;
+			}
+			if (digits && q == p) {
+				*out = v;
+				if (seen)
+					*seen = true;
+				return 0;
+			}
+			return -EINVAL;
+		}
+		while (p < end && *p == ' ')
+			p++;
+	}
+	return -ENOENT;
+}
+
+static bool begonia_pow2(unsigned long long v)
+{
+	return v && !(v & (v - 1));
+}
+
+static int begonia_marker_setup(void)
+{
+	const void *fdt = initial_boot_params;
+	const char *args;
+	unsigned long long mem_addr = 0, mem_size = 0;
+	unsigned long long console_size, pmsg_size, ftrace_size;
+	unsigned long long console_phys, dump_size;
+	int chosen, len;
+	bool have;
+
+	if (begonia_marker_hdr)
+		return 0;
+	if (!fdt || fdt_check_header(fdt))
+		return -EINVAL;
+	chosen = fdt_path_offset(fdt, "/chosen");
+	if (chosen < 0)
+		return -ENOENT;
+	args = fdt_getprop(fdt, chosen, "bootargs", &len);
+	if (!args || len <= 0)
+		return -ENOENT;
+	if (begonia_arg_hex(args, len, "ramoops.mem_address", &mem_addr,
+			    &have) || !have)
+		return -ENOENT;
+	if (begonia_arg_hex(args, len, "ramoops.mem_size", &mem_size, &have) ||
+	    !have)
+		return -ENOENT;
+	if (begonia_arg_hex(args, len, "ramoops.console_size", &console_size,
+			    &have) || !have)
+		console_size = 4096;
+	if (begonia_arg_hex(args, len, "ramoops.pmsg_size", &pmsg_size, &have) ||
+	    !have)
+		pmsg_size = 4096;
+	if (begonia_arg_hex(args, len, "ramoops.ftrace_size", &ftrace_size,
+			    &have) || !have)
+		ftrace_size = 4096;
+
+	if (!mem_addr || !mem_size || console_size > mem_size)
+		return -EINVAL;
+	if (!begonia_pow2(console_size) || !begonia_pow2(pmsg_size) ||
+	    !begonia_pow2(ftrace_size))
+		return -EINVAL;
+	if (console_size < BEGONIA_RAMOOPS_HDR + BEGONIA_RAMOOPS_MAX_MARKER)
+		return -EINVAL;
+	if (console_size + pmsg_size + ftrace_size + 4096 > mem_size)
+		return -EINVAL;
+	dump_size = mem_size - console_size - ftrace_size - pmsg_size;
+	console_phys = mem_addr + dump_size;
+	if (console_phys + console_size > mem_addr + mem_size)
+		return -EINVAL;
+
+	begonia_marker_hdr = (struct begonia_prz_hdr *)__va(console_phys);
+	begonia_marker_data = (u8 *)(begonia_marker_hdr + 1);
+	begonia_marker_used = 0;
+	begonia_marker_size = (u32)(console_size - BEGONIA_RAMOOPS_HDR);
+	/* Invalidate any old ramoops console record before pstore starts. */
+	begonia_marker_hdr->sig = 0;
+	begonia_marker_hdr->start = 0;
+	begonia_marker_hdr->size = 0;
+	wmb();
+	dcache_clean_poc((unsigned long)begonia_marker_hdr,
+			 (unsigned long)(begonia_marker_data +
+					 begonia_marker_size));
+	return 0;
+}
+
+void __init begonia_early_marker(const char *fmt, ...)
+{
+	va_list args;
+	char buf[160];
+	int n;
+
+	if (begonia_marker_setup())
+		return;
+	va_start(args, fmt);
+	n = vsnprintf(buf, sizeof(buf), fmt, args);
+	va_end(args);
+	if (n <= 0)
+		return;
+	if (n >= (int)sizeof(buf))
+		n = sizeof(buf) - 1;
+	if (begonia_marker_used + n > begonia_marker_size ||
+	    begonia_marker_used + n > BEGONIA_RAMOOPS_MAX_MARKER)
+		return;
+	memcpy(begonia_marker_data + begonia_marker_used, buf, n);
+	begonia_marker_used += n;
+	begonia_marker_hdr->start = 0;
+	begonia_marker_hdr->size = begonia_marker_used;
+	wmb();
+	begonia_marker_hdr->sig = BEGONIA_RAMOOPS_SIG;
+	dcache_clean_poc((unsigned long)begonia_marker_hdr,
+			 (unsigned long)(begonia_marker_data +
+					 begonia_marker_used));
+}
 
 /*
  * Must match the base_names[] array of the 5.15 pinctrl-mt6785 driver
@@ -117,14 +313,14 @@ static const void * __init begonia_reg_for_phandle(const void *fdt, u32 phandle,
 	const void *reg;
 
 	if (node < 0) {
-		pr_err("%s: no node for phandle 0x%x\n", BEGONIA_DT_TAG,
+		begonia_diag(1, "%s: no node for phandle 0x%x\n", BEGONIA_DT_TAG,
 		       phandle);
 		return NULL;
 	}
 
 	reg = fdt_getprop(fdt, node, "reg", rlen);
 	if (!reg || *rlen < words * (int)sizeof(u32)) {
-		pr_err("%s: node for phandle 0x%x has no usable reg\n",
+		begonia_diag(1, "%s: node for phandle 0x%x has no usable reg\n",
 		       BEGONIA_DT_TAG, phandle);
 		return NULL;
 	}
@@ -366,7 +562,7 @@ static int __init begonia_convert_regulators(void *fdt, int regnode)
 		return -ENAMETOOLONG;
 
 	if (fdt_subnode_offset(fdt, regnode, "regulators") >= 0) {
-		pr_info("%s: regulators container already present\n",
+		begonia_diag(2, "%s: regulators container already present\n",
 			BEGONIA_DT_TAG);
 		return 0;
 	}
@@ -560,7 +756,7 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
 		return 0;
 	infra = begonia_find_infracfg_phandle(fdt);
 	if (!infra) {
-		pr_err("%s: UFS: infracfg_ao clock provider phandle missing\n",
+		begonia_diag(1, "%s: UFS: infracfg_ao clock provider phandle missing\n",
 		       BEGONIA_DT_TAG);
 		return -ENOENT;
 	}
@@ -568,7 +764,7 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
 	/* PHY node: compatible, #phy-cells, phandle, clocks + clock-names */
 	node = begonia_find_ufs_phy(fdt);
 	if (node < 0) {
-		pr_err("%s: UFS: M-PHY node (mediatek,ufs_mphy) missing\n",
+		begonia_diag(1, "%s: UFS: M-PHY node (mediatek,ufs_mphy) missing\n",
 		       BEGONIA_DT_TAG);
 		return -ENOENT;
 	}
@@ -596,14 +792,14 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
 	if (phy_phandle &&
 	    (phy_phandle >= 0xfffffffdU ||
 	     begonia_phandle_uses(fdt, phy_phandle) > 1)) {
-		pr_err("%s: UFS: PHY phandle 0x%x is invalid/duplicated, assigning a new one\n",
+		begonia_diag(1, "%s: UFS: PHY phandle 0x%x is invalid/duplicated, assigning a new one\n",
 		       BEGONIA_DT_TAG, phy_phandle);
 		phy_phandle = 0;
 	}
 	if (!phy_phandle) {
 		phy_phandle = begonia_next_phandle(fdt);
 		if (!phy_phandle) {
-			pr_err("%s: UFS: cannot allocate PHY phandle\n",
+			begonia_diag(1, "%s: UFS: cannot allocate PHY phandle\n",
 			       BEGONIA_DT_TAG);
 			return -ERANGE;
 		}
@@ -767,13 +963,13 @@ static int __init begonia_uart_dma_normalize(void *fdt, int *changed_out)
 
 	reg = fdt_getprop(fdt, node, "reg", &rlen);
 	if (!reg || rlen <= 0 || (rlen % (BEGONIA_UART_DMA_WORDS * 4))) {
-		pr_err("%s: UART: APDMA reg property missing/malformed (len=%d)\n",
+		begonia_diag(1, "%s: UART: APDMA reg property missing/malformed (len=%d)\n",
 		       BEGONIA_DT_TAG, rlen);
 		return -EINVAL;
 	}
 	count = rlen / (BEGONIA_UART_DMA_WORDS * 4);
 	if (!count || count > 32) {
-		pr_err("%s: UART: APDMA reg channel count out of range (%u)\n",
+		begonia_diag(1, "%s: UART: APDMA reg channel count out of range (%u)\n",
 		       BEGONIA_DT_TAG, count);
 		return -EINVAL;
 	}
@@ -785,7 +981,7 @@ static int __init begonia_uart_dma_normalize(void *fdt, int *changed_out)
 		if (err)
 			return err;
 		changed = 1;
-		pr_err("%s: UART: APDMA dma-requests=%u added\n",
+		begonia_diag(2, "%s: UART: APDMA dma-requests=%u added\n",
 		       BEGONIA_DT_TAG, count);
 	}
 	if (begonia_uart_dma_33bits(fdt, node) &&
@@ -794,7 +990,7 @@ static int __init begonia_uart_dma_normalize(void *fdt, int *changed_out)
 		if (err)
 			return err;
 		changed = 1;
-		pr_err("%s: UART: APDMA mediatek,dma-33bits added\n",
+		begonia_diag(2, "%s: UART: APDMA mediatek,dma-33bits added\n",
 		       BEGONIA_DT_TAG);
 	}
 	*changed_out = changed;
@@ -826,13 +1022,15 @@ void __init begonia_dt_compat_early_fixup(void)
 		return;
 	if (!begonia_dt_is_mt6785(fdt))
 		return;
+	begonia_early_marker("BEGONIA-BOOT: phase=fixup_enter oldsize=%u\n",
+			     fdt_totalsize(fdt));
 
 	root = fdt_path_offset(fdt, "/");
 	ac = fdt_address_cells(fdt, root);
 	sc = fdt_size_cells(fdt, root);
 	words = ac + sc;
 	if (ac != 2 || sc != 2) {
-		pr_warn("%s: unexpected root cells %d/%d, skipping\n",
+		begonia_diag(1, "%s: unexpected root cells %d/%d, skipping\n",
 			BEGONIA_DT_TAG, ac, sc);
 		return;
 	}
@@ -852,39 +1050,43 @@ void __init begonia_dt_compat_early_fixup(void)
 		    fdt_subnode_offset(fdt, regulator, "regulators") < 0)
 			need_reg = true;
 	} else {
-		pr_info("%s: no vendor mt6359 PMIC node found\n",
+		begonia_diag(2, "%s: no vendor mt6359 PMIC node found\n",
 			BEGONIA_DT_TAG);
 	}
 
 	ufs_present = begonia_find_ufs_host(fdt) >= 0;
 	ufs_phy_present = begonia_find_ufs_phy(fdt) >= 0;
 	need_uart = begonia_uart_dma_needs_normalize(fdt);
+	begonia_early_marker("BEGONIA-BOOT: phase=fixup_scan pinctrl=%d pmic=%d reg=%d uart=%d ufs=%d\n",
+			     need_pinctrl, need_pmic, need_reg, need_uart,
+			     ufs_present);
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
 	    !need_uart) {
-		pr_info("%s: DT already normalized, nothing to do\n",
+		begonia_diag(2, "%s: DT already normalized, nothing to do\n",
 			BEGONIA_DT_TAG);
+		begonia_early_marker("BEGONIA-BOOT: phase=fixup_noop\n");
 		return;
 	}
 
 	if (need_pinctrl) {
 		reg_bases = fdt_getprop(fdt, pinctrl, "reg_bases", &len);
 		if (!reg_bases || len != 8 * (int)sizeof(u32)) {
-			pr_warn("%s: pinctrl reg_bases missing/unexpected (len=%d)\n",
+			begonia_diag(1, "%s: pinctrl reg_bases missing/unexpected (len=%d)\n",
 				BEGONIA_DT_TAG, len);
 			return;
 		}
 		reg_base_eint = fdt_getprop(fdt, pinctrl, "reg_base_eint",
 					    &len);
 		if (!reg_base_eint || len != (int)sizeof(u32)) {
-			pr_warn("%s: pinctrl reg_base_eint missing/unexpected\n",
+			begonia_diag(1, "%s: pinctrl reg_base_eint missing/unexpected\n",
 				BEGONIA_DT_TAG);
 			return;
 		}
 
 		nent = ARRAY_SIZE(begonia_pinctrl_names);
 		if (nent * words > (int)ARRAY_SIZE(regbuf)) {
-			pr_warn("%s: pinctrl reg buffer too small\n",
+			begonia_diag(1, "%s: pinctrl reg buffer too small\n",
 				BEGONIA_DT_TAG);
 			return;
 		}
@@ -907,7 +1109,7 @@ void __init begonia_dt_compat_early_fixup(void)
 			int l = strlen(name) + 1;
 
 			if (nlen + l > (int)sizeof(namebuf)) {
-				pr_warn("%s: pinctrl reg-names buffer too small\n",
+				begonia_diag(1, "%s: pinctrl reg-names buffer too small\n",
 					BEGONIA_DT_TAG);
 				return;
 			}
@@ -920,49 +1122,52 @@ void __init begonia_dt_compat_early_fixup(void)
 	newsize = oldsize + BEGONIA_DT_EXTRA_SPACE;
 	newfdt = memblock_alloc(newsize, 8);
 	if (!newfdt) {
-		pr_err("%s: cannot allocate FDT copy (%d bytes)\n",
+		begonia_diag(1, "%s: cannot allocate FDT copy (%d bytes)\n",
 		       BEGONIA_DT_TAG, newsize);
 		return;
 	}
 
 	err = fdt_open_into(fdt, newfdt, newsize);
 	if (err) {
-		pr_err("%s: fdt_open_into failed (%d)\n", BEGONIA_DT_TAG, err);
+		begonia_diag(1, "%s: fdt_open_into failed (%d)\n", BEGONIA_DT_TAG, err);
 		goto err_free;
 	}
 
 	if (need_pinctrl) {
 		pinctrl = begonia_find_pinctrl(newfdt);
 		if (pinctrl < 0) {
-			pr_err("%s: pinctrl node lost after copy\n",
+			begonia_diag(1, "%s: pinctrl node lost after copy\n",
 			       BEGONIA_DT_TAG);
 			goto err_free;
 		}
 		err = fdt_setprop(newfdt, pinctrl, "reg", regbuf,
 				  nent * words * (int)sizeof(u32));
 		if (err) {
-			pr_err("%s: fdt_setprop(reg) failed (%d)\n",
+			begonia_diag(1, "%s: fdt_setprop(reg) failed (%d)\n",
 			       BEGONIA_DT_TAG, err);
 			goto err_free;
 		}
 		err = fdt_setprop(newfdt, pinctrl, "reg-names", namebuf, nlen);
 		if (err) {
-			pr_err("%s: fdt_setprop(reg-names) failed (%d)\n",
+			begonia_diag(1, "%s: fdt_setprop(reg-names) failed (%d)\n",
 			       BEGONIA_DT_TAG, err);
 			goto err_free;
 		}
 	}
 
+	if (need_pinctrl)
+		begonia_early_marker("BEGONIA-BOOT: phase=pinctrl_done\n");
+
 	if (need_pmic) {
 		pmic = begonia_find_pmic(newfdt);
 		if (pmic < 0) {
-			pr_err("%s: PMIC node lost after copy\n",
+			begonia_diag(1, "%s: PMIC node lost after copy\n",
 			       BEGONIA_DT_TAG);
 			goto err_free;
 		}
 		pmic_added = begonia_pmic_add_compat(newfdt, pmic);
 		if (pmic_added < 0) {
-			pr_err("%s: adding PMIC compatible failed (%d)\n",
+			begonia_diag(1, "%s: adding PMIC compatible failed (%d)\n",
 			       BEGONIA_DT_TAG, pmic_added);
 			goto err_free;
 		}
@@ -972,17 +1177,20 @@ void __init begonia_dt_compat_early_fixup(void)
 		pmic = begonia_find_pmic(newfdt);
 		regulator = begonia_find_regulator(newfdt, pmic);
 		if (regulator < 0) {
-			pr_err("%s: regulator node lost after copy\n",
+			begonia_diag(1, "%s: regulator node lost after copy\n",
 			       BEGONIA_DT_TAG);
 			goto err_free;
 		}
 		regs_cloned = begonia_convert_regulators(newfdt, regulator);
 		if (regs_cloned < 0) {
-			pr_err("%s: regulator container conversion failed (%d)\n",
+			begonia_diag(1, "%s: regulator container conversion failed (%d)\n",
 			       BEGONIA_DT_TAG, regs_cloned);
 			goto err_free;
 		}
 	}
+
+	begonia_early_marker("BEGONIA-BOOT: phase=regulators_done rails=%d\n",
+			     regs_cloned);
 
 	/*
 	 * UART APDMA and UFS normalization are transactions of their own: on
@@ -992,7 +1200,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	if (ufs_present || need_uart) {
 		snap = memblock_alloc(newsize, 8);
 		if (!snap) {
-			pr_err("%s: DT: cannot allocate rollback copy (%d bytes)\n",
+			begonia_diag(1, "%s: DT: cannot allocate rollback copy (%d bytes)\n",
 			       BEGONIA_DT_TAG, newsize);
 			ufs_err = -ENOMEM;
 			uart_err = -ENOMEM;
@@ -1002,7 +1210,7 @@ void __init begonia_dt_compat_early_fixup(void)
 				uart_err = begonia_uart_dma_normalize(newfdt,
 								     &uart_changed);
 				if (uart_err < 0) {
-					pr_err("%s: UART: DT normalization failed (%d); UART nodes left unchanged\n",
+					begonia_diag(1, "%s: UART: DT normalization failed (%d); UART nodes left unchanged\n",
 					       BEGONIA_DT_TAG, uart_err);
 					memcpy(newfdt, snap, newsize);
 					uart_changed = 0;
@@ -1012,7 +1220,7 @@ void __init begonia_dt_compat_early_fixup(void)
 				ufs_err = begonia_ufs_normalize(newfdt,
 								&ufs_changed);
 				if (ufs_err < 0) {
-					pr_err("%s: UFS: DT normalization failed (%d); UFS nodes left unchanged\n",
+					begonia_diag(1, "%s: UFS: DT normalization failed (%d); UFS nodes left unchanged\n",
 					       BEGONIA_DT_TAG, ufs_err);
 					memcpy(newfdt, snap, newsize);
 					ufs_changed = 0;
@@ -1024,34 +1232,42 @@ void __init begonia_dt_compat_early_fixup(void)
 		}
 	}
 
+	begonia_early_marker("BEGONIA-BOOT: phase=uart_ufs_done uart_changed=%d uart_err=%d ufs_changed=%d ufs_err=%d\n",
+			     uart_changed, uart_err, ufs_changed, ufs_err);
+
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
 	    !uart_changed) {
-		pr_err("BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+		begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
 		memblock_free_ptr(newfdt, newsize);
 		return;
 	}
 
+	begonia_early_marker("BEGONIA-BOOT: phase=commit oldsize=%u\n",
+			     oldsize);
 	err = fdt_pack(newfdt);
 	if (err) {
-		pr_err("%s: fdt_pack failed (%d)\n", BEGONIA_DT_TAG, err);
+		begonia_diag(1, "%s: fdt_pack failed (%d)\n", BEGONIA_DT_TAG, err);
 		goto err_free;
 	}
 
 	if (!early_init_dt_verify(newfdt)) {
-		pr_err("%s: early_init_dt_verify failed on patched FDT\n",
+		begonia_diag(1, "%s: early_init_dt_verify failed on patched FDT\n",
 		       BEGONIA_DT_TAG);
 		goto err_free;
 	}
+	begonia_early_marker("BEGONIA-BOOT: phase=commit_ok size=%u\n",
+			     (unsigned int)fdt_totalsize(newfdt));
 
-	pr_err("%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; uart dma normalized=%d; fdt %u -> %u bytes\n",
+	begonia_diag(1, "%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; uart dma normalized=%d; fdt %u -> %u bytes\n",
 	       BEGONIA_DT_TAG, nent, nent * words * (int)sizeof(u32),
 	       pmic_added, regs_cloned, uart_changed, oldsize,
 	       (unsigned int)fdt_totalsize(newfdt));
-	pr_err("BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+	begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 	       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 1);
 	return;
 
 err_free:
+	begonia_early_marker("BEGONIA-BOOT: phase=fixup_free_fail\n");
 	memblock_free_ptr(newfdt, newsize);
 }

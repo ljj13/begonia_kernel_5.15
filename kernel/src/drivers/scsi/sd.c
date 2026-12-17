@@ -69,6 +69,7 @@
 #include <scsi/scsi_host.h>
 #include <scsi/scsi_ioctl.h>
 #include <scsi/scsicam.h>
+#include <linux/begonia_dt_compat.h>
 
 #include "sd.h"
 #include "scsi_priv.h"
@@ -3473,13 +3474,15 @@ static int sd_probe(struct device *dev)
 	{
 		int part_count = 0;
 
-		sd_printk(KERN_INFO, sdkp,
-			  "BEGONIA-UFS: U14 block device %s registered\n",
-			  gd->disk_name);
+		if (begonia_diag_enabled(1))
+			sd_printk(KERN_INFO, sdkp,
+				  "BEGONIA-UFS: U14 block device %s registered\n",
+				  gd->disk_name);
 		device_for_each_child(disk_to_dev(gd), &part_count,
 				      begonia_sd_partition_count);
-		sd_printk(KERN_INFO, sdkp,
-			  "BEGONIA-UFS: U15 partitions=%d\n", part_count);
+		if (begonia_diag_enabled(1))
+			sd_printk(KERN_INFO, sdkp,
+				  "BEGONIA-UFS: U15 partitions=%d\n", part_count);
 	}
 	if (sdkp->capacity)
 		sd_dif_config_host(sdkp);

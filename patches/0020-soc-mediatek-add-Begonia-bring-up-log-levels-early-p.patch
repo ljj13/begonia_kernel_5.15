@@ -1,0 +1,1429 @@
+From 537dfd8a0a05fd12fa417881d0ececbdb53cebc8 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Thu, 17 Dec 2026 20:35:34 +0800
+Subject: [PATCH] soc: mediatek: add Begonia bring-up log levels, early pstore
+ markers and deferred-probe summaries
+
+Add begonia.diag_level (0-3) gating with per-driver begonia_dev_diag() diagnostics, early persistent-RAM markers written for the 5.15 console ramoops zone during DT fixup, and once-per-stage deferred-probe summaries for the UART core supplier chain. No functional change at the default level 2 beyond log formatting.
+---
+ drivers/base/dd.c                        |  21 +-
+ drivers/dma/mediatek/mtk-uart-apdma.c    |  11 +-
+ drivers/phy/mediatek/phy-mtk-ufs.c       |   9 +-
+ drivers/scsi/sd.c                        |  13 +-
+ drivers/soc/mediatek/begonia_diag.c      |  60 +++--
+ drivers/soc/mediatek/begonia_dt_compat.c | 286 ++++++++++++++++++++---
+ drivers/tty/serial/8250/8250_mtk.c       |  27 +--
+ drivers/ufs/core/ufshcd.c                |  45 ++--
+ drivers/ufs/host/ufs-mediatek.c          |  31 +--
+ drivers/ufs/host/ufshcd-pltfrm.c         |  17 +-
+ include/linux/begonia_dt_compat.h        |  40 +++-
+ 11 files changed, 429 insertions(+), 131 deletions(-)
+
+diff --git a/drivers/base/dd.c b/drivers/base/dd.c
+index cb26a8902..bf73ae0f3 100644
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -29,6 +29,7 @@
+ #include <linux/pm_runtime.h>
+ #include <linux/pinctrl/devinfo.h>
+ #include <linux/slab.h>
++#include <linux/begonia_dt_compat.h>
+ 
+ #include "base.h"
+ #include "power/power.h"
+@@ -558,13 +559,23 @@ static int really_probe(struct device *dev, struct device_driver *drv)
+ 	if (ret) {
+ 		if (dev->of_node &&
+ 		    of_device_is_compatible(dev->of_node, "mediatek,mt6577-uart")) {
++#ifdef CONFIG_BEGONIA_DT_COMPAT
+ 			struct device_link *link;
+ 
+-			dev_info(dev, "BEGONIA-DIAG: core supplier deferral before driver %s probe, ret=%d\n",
+-				 drv->name, ret);
+-			list_for_each_entry(link, &dev->links.suppliers, c_node)
+-				dev_info(dev, "BEGONIA-DIAG: supplier %s status=%d\n",
+-					 dev_name(link->supplier), link->status);
++			if (begonia_diag_uart_defer_count < 4) {
++				begonia_dev_diag(1, dev, "BEGONIA-DIAG: core supplier deferral before driver %s probe, ret=%d\n",
++						 drv->name, ret);
++				list_for_each_entry(link, &dev->links.suppliers, c_node) {
++					begonia_dev_diag(2, dev, "BEGONIA-DIAG: supplier %s status=%d\n",
++							 dev_name(link->supplier), link->status);
++					if (link->status == DL_STATE_DORMANT &&
++					    begonia_diag_supplier_dormant_count < 0xffffffffu)
++						begonia_diag_supplier_dormant_count++;
++				}
++			}
++			if (begonia_diag_uart_defer_count < 0xffffffffu)
++				begonia_diag_uart_defer_count++;
++#endif
+ 		}
+ 		return ret;
+ 	}
+diff --git a/drivers/dma/mediatek/mtk-uart-apdma.c b/drivers/dma/mediatek/mtk-uart-apdma.c
+index e080aebbf..69d1853d3 100644
+--- a/drivers/dma/mediatek/mtk-uart-apdma.c
++++ b/drivers/dma/mediatek/mtk-uart-apdma.c
+@@ -22,6 +22,7 @@
+ #include <linux/pm_runtime.h>
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
++#include <linux/begonia_dt_compat.h>
+ 
+ #include "../virt-dma.h"
+ 
+@@ -482,7 +483,7 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
+ 	struct mtk_chan *c;
+ 	unsigned int i;
+ 
+-	dev_info(&pdev->dev, "begonia-diag: apdma probe enter\n");
++	begonia_dev_diag(2, &pdev->dev, "begonia-diag: apdma probe enter\n");
+ 
+ 	mtkd = devm_kzalloc(&pdev->dev, sizeof(*mtkd), GFP_KERNEL);
+ 	if (!mtkd)
+@@ -491,12 +492,12 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
+ 	mtkd->clk = devm_clk_get(&pdev->dev, NULL);
+ 	if (IS_ERR(mtkd->clk)) {
+ 		dev_err(&pdev->dev, "No clock specified\n");
+-		dev_info(&pdev->dev, "begonia-diag: apdma clk lookup failed (%ld)\n",
++		begonia_dev_diag(1, &pdev->dev, "begonia-diag: apdma clk lookup failed (%ld)\n",
+ 			 PTR_ERR(mtkd->clk));
+ 		rc = PTR_ERR(mtkd->clk);
+ 		return rc;
+ 	}
+-	dev_info(&pdev->dev, "begonia-diag: apdma clk ok\n");
++	begonia_dev_diag(1, &pdev->dev, "begonia-diag: apdma clk ok\n");
+ 
+ 	if (of_property_read_bool(np, "mediatek,dma-33bits"))
+ 		mtkd->support_33bits = true;
+@@ -532,7 +533,7 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
+ 			 "Using %u as missing dma-requests property\n",
+ 			 MTK_UART_APDMA_NR_VCHANS);
+ 	}
+-	dev_info(&pdev->dev,
++	begonia_dev_diag(1, &pdev->dev,
+ 		 "begonia-diag: apdma dma_requests=%u support_33bits=%d\n",
+ 		 mtkd->dma_requests, mtkd->support_33bits);
+ 
+@@ -557,7 +558,7 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
+ 		c->irq = rc;
+ 	}
+ 
+-	dev_info(&pdev->dev,
++	begonia_dev_diag(1, &pdev->dev,
+ 		 "begonia-diag: apdma channels mapped=%u\n",
+ 		 mtkd->dma_requests);
+ 
+diff --git a/drivers/phy/mediatek/phy-mtk-ufs.c b/drivers/phy/mediatek/phy-mtk-ufs.c
+index 90883fd80..c543a7718 100644
+--- a/drivers/phy/mediatek/phy-mtk-ufs.c
++++ b/drivers/phy/mediatek/phy-mtk-ufs.c
+@@ -10,6 +10,7 @@
+ #include <linux/module.h>
+ #include <linux/phy/phy.h>
+ #include <linux/platform_device.h>
++#include <linux/begonia_dt_compat.h>
+ 
+ /* mphy register and offsets */
+ #define MP_GLB_DIG_8C               0x008C
+@@ -81,7 +82,7 @@ static int ufs_mtk_phy_clk_init(struct ufs_mtk_phy *phy)
+ 	clks[0].id = "unipro";
+ 	clks[1].id = "mp";
+ 	ret = devm_clk_bulk_get(dev, UFSPHY_CLKS_CNT, clks);
+-	dev_info(dev, "BEGONIA-UFS: U02 PHY clocks get ret=%d (unipro,mp)\n", ret);
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U02 PHY clocks get ret=%d (unipro,mp)\n", ret);
+ 	return ret;
+ }
+ 
+@@ -152,7 +153,7 @@ static int ufs_mtk_phy_power_on(struct phy *generic_phy)
+ 	}
+ 
+ 	ufs_mtk_phy_set_active(phy);
+-	dev_info(phy->dev, "BEGONIA-UFS: U03 PHY power_on ok\n");
++	begonia_dev_diag(1, phy->dev, "BEGONIA-UFS: U03 PHY power_on ok\n");
+ 
+ 	return 0;
+ }
+@@ -187,7 +188,7 @@ static int ufs_mtk_phy_probe(struct platform_device *pdev)
+ 		dev_err(dev, "BEGONIA-UFS: U01 PHY probe alloc failed\n");
+ 		return -ENOMEM;
+ 	}
+-	dev_info(dev, "BEGONIA-UFS: U01 PHY probe enter %pOF\n", dev->of_node);
++	begonia_dev_diag(2, dev, "BEGONIA-UFS: U01 PHY probe enter %pOF\n", dev->of_node);
+ 
+ 	phy->mmio = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(phy->mmio)) {
+@@ -213,7 +214,7 @@ static int ufs_mtk_phy_probe(struct platform_device *pdev)
+ 
+ 	phy_provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
+ 	ret = PTR_ERR_OR_ZERO(phy_provider);
+-	dev_info(dev, "BEGONIA-UFS: U01 PHY provider register ret=%d\n", ret);
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U01 PHY provider register ret=%d\n", ret);
+ 
+ 	return ret;
+ }
+diff --git a/drivers/scsi/sd.c b/drivers/scsi/sd.c
+index b8c528ef6..96bb6c15d 100644
+--- a/drivers/scsi/sd.c
++++ b/drivers/scsi/sd.c
+@@ -69,6 +69,7 @@
+ #include <scsi/scsi_host.h>
+ #include <scsi/scsi_ioctl.h>
+ #include <scsi/scsicam.h>
++#include <linux/begonia_dt_compat.h>
+ 
+ #include "sd.h"
+ #include "scsi_priv.h"
+@@ -3473,13 +3474,15 @@ static int sd_probe(struct device *dev)
+ 	{
+ 		int part_count = 0;
+ 
+-		sd_printk(KERN_INFO, sdkp,
+-			  "BEGONIA-UFS: U14 block device %s registered\n",
+-			  gd->disk_name);
++		if (begonia_diag_enabled(1))
++			sd_printk(KERN_INFO, sdkp,
++				  "BEGONIA-UFS: U14 block device %s registered\n",
++				  gd->disk_name);
+ 		device_for_each_child(disk_to_dev(gd), &part_count,
+ 				      begonia_sd_partition_count);
+-		sd_printk(KERN_INFO, sdkp,
+-			  "BEGONIA-UFS: U15 partitions=%d\n", part_count);
++		if (begonia_diag_enabled(1))
++			sd_printk(KERN_INFO, sdkp,
++				  "BEGONIA-UFS: U15 partitions=%d\n", part_count);
+ 	}
+ 	if (sdkp->capacity)
+ 		sd_dif_config_host(sdkp);
+diff --git a/drivers/soc/mediatek/begonia_diag.c b/drivers/soc/mediatek/begonia_diag.c
+index f65ffeb37..1570c65a7 100644
+--- a/drivers/soc/mediatek/begonia_diag.c
++++ b/drivers/soc/mediatek/begonia_diag.c
+@@ -9,6 +9,7 @@
+  * "quiet".
+  */
+ 
++#include <linux/begonia_dt_compat.h>
+ #include <linux/init.h>
+ #include <linux/irqdomain.h>
+ #include <linux/printk.h>
+@@ -17,7 +18,7 @@
+ #include <linux/libfdt.h>
+ #include <linux/string.h>
+ 
+-#define BEGONIA_DIAG_TAG	"BEGONIA-DIAG-v4"
++#define BEGONIA_DIAG_TAG	"BEGONIA-DIAG-v5"
+ 
+ static int __init begonia_diag_node(const char *path)
+ {
+@@ -31,7 +32,8 @@ static int __init begonia_diag_node(const char *path)
+ 
+ static int __init begonia_diag_stage(const char *stage)
+ {
+-	pr_err("%s: initcall stage=%s reached\n", BEGONIA_DIAG_TAG, stage);
++	begonia_diag(1, "%s: initcall stage=%s reached\n",
++		     BEGONIA_DIAG_TAG, stage);
+ 	return 0;
+ }
+ 
+@@ -43,14 +45,17 @@ static int __init begonia_diag_core(void)
+ 	/* Force verbose console: the LK cmdline carries "quiet" (loglevel 4). */
+ 	console_verbose();
+ 
+-	pr_err("%s: core_initcall entered\n", BEGONIA_DIAG_TAG);
++	begonia_early_marker("BEGONIA-BOOT: phase=diag_core\n");
++	begonia_diag(1, "%s: core_initcall entered (diag_level=%d)\n",
++		     BEGONIA_DIAG_TAG, begonia_diag_level);
+ 
+ 	if (initial_boot_params) {
+-		pr_err("%s: fdt_ptr=%px fdt_totalsize=%u\n", BEGONIA_DIAG_TAG,
++		begonia_diag(2, "%s: fdt_ptr=%px fdt_totalsize=%u\n",
++			     BEGONIA_DIAG_TAG,
+ 		       initial_boot_params, fdt_totalsize(initial_boot_params));
+ 		machine = of_flat_dt_get_machine_name();
+ 	}
+-	pr_err("%s: machine=%s\n", BEGONIA_DIAG_TAG,
++	begonia_diag(2, "%s: machine=%s\n", BEGONIA_DIAG_TAG,
+ 	       machine ? machine : "<null>");
+ 
+ 	{
+@@ -59,7 +64,7 @@ static int __init begonia_diag_core(void)
+ 
+ 		if (root &&
+ 		    of_property_read_string(root, "compatible", &compat) == 0)
+-			pr_err("%s: root_compatible=%s\n",
++			begonia_diag(2, "%s: root_compatible=%s\n",
+ 			       BEGONIA_DIAG_TAG, compat);
+ 		of_node_put(root);
+ 	}
+@@ -69,13 +74,14 @@ static int __init begonia_diag_core(void)
+ 
+ 		if (chosen &&
+ 		    of_property_read_string(chosen, "bootargs", &cmdline) == 0)
+-			pr_err("%s: chosen.bootargs=%s\n",
++			begonia_diag(2, "%s: chosen.bootargs=%s\n",
+ 			       BEGONIA_DIAG_TAG, cmdline);
+ 		of_node_put(chosen);
+ 	}
+ 
+-	pr_err("%s: saved_cmdline=%s\n", BEGONIA_DIAG_TAG, saved_command_line);
+-	pr_err("%s: nodes pinctrl@10005000=%d /pinctrl=%d topckgen@10000000=%d syscon@10000000=%d __symbols__=%d mblock13=%d mblock12=%d\n",
++	begonia_diag(2, "%s: saved_cmdline=%s\n",
++		     BEGONIA_DIAG_TAG, saved_command_line);
++	begonia_diag(2, "%s: nodes pinctrl@10005000=%d /pinctrl=%d topckgen@10000000=%d syscon@10000000=%d __symbols__=%d mblock13=%d mblock12=%d\n",
+ 	       BEGONIA_DIAG_TAG,
+ 	       begonia_diag_node("/pinctrl@10005000"),
+ 	       begonia_diag_node("/pinctrl"),
+@@ -100,11 +106,12 @@ static int __init begonia_diag_arch(void)
+ 	struct irq_domain *dom;
+ 	const char *path;
+ 
+-	pr_err("%s: initcall stage=arch reached\n", BEGONIA_DIAG_TAG);
++	begonia_diag(1, "%s: initcall stage=arch reached\n",
++		     BEGONIA_DIAG_TAG);
+ 
+ 	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6577-sysirq");
+ 	dom = np ? irq_find_host(np) : NULL;
+-	pr_err("%s: sysirq node=%px irq_domain=%px\n",
++	begonia_diag(2, "%s: sysirq node=%px irq_domain=%px\n",
+ 	       BEGONIA_DIAG_TAG, np, dom);
+ 	of_node_put(np);
+ 
+@@ -113,25 +120,27 @@ static int __init begonia_diag_arch(void)
+ 		const void *reg = of_get_property(np, "reg", NULL);
+ 		const void *reg_names = of_get_property(np, "reg-names", NULL);
+ 
+-		pr_err("%s: pinctrl node=%px reg=%px reg-names=%px\n",
++		begonia_diag(2, "%s: pinctrl node=%px reg=%px reg-names=%px\n",
+ 		       BEGONIA_DIAG_TAG, np, reg, reg_names);
+ 		of_node_put(np);
+ 	} else {
+-		pr_err("%s: pinctrl node not found\n", BEGONIA_DIAG_TAG);
++		begonia_diag(1, "%s: pinctrl node not found\n",
++			     BEGONIA_DIAG_TAG);
+ 	}
+ 
+ 	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6359");
+ 	path = np ? np->full_name : "<null>";
+-	pr_err("%s: pmic mfd node=%s\n", BEGONIA_DIAG_TAG, path);
++	begonia_diag(2, "%s: pmic mfd node=%s\n", BEGONIA_DIAG_TAG, path);
+ 	of_node_put(np);
+ 
+ 	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators");
+-	pr_err("%s: regulators container=%s\n", BEGONIA_DIAG_TAG,
++	begonia_diag(2, "%s: regulators container=%s\n", BEGONIA_DIAG_TAG,
+ 	       np ? "present" : "missing");
+ 	of_node_put(np);
+ 
+ 	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/buck_vs1");
+-	pr_err("%s: regulators/buck_vs1=%s\n", BEGONIA_DIAG_TAG,
++	begonia_diag(2, "%s: regulators/buck_vs1=%s\n",
++			     BEGONIA_DIAG_TAG,
+ 	       np ? "present" : "missing");
+ 	of_node_put(np);
+ 	return 0;
+@@ -150,14 +159,29 @@ static int __init begonia_diag_fs(void)
+ }
+ fs_initcall(begonia_diag_fs);
+ 
++static void __init begonia_diag_summary(const char *stage)
++{
++#ifdef CONFIG_BEGONIA_DT_COMPAT
++	begonia_diag(1, "%s: summary stage=%s uart_defer=%u supplier_dormant=%u\n",
++		     BEGONIA_DIAG_TAG, stage, begonia_diag_uart_defer_count,
++		     begonia_diag_supplier_dormant_count);
++#else
++	(void)stage;
++#endif
++}
++
+ static int __init begonia_diag_device(void)
+ {
+-	return begonia_diag_stage("device");
++	begonia_diag_stage("device");
++	begonia_diag_summary("device");
++	return 0;
+ }
+ device_initcall(begonia_diag_device);
+ 
+ static int __init begonia_diag_late(void)
+ {
+-	return begonia_diag_stage("late");
++	begonia_diag_stage("late");
++	begonia_diag_summary("late");
++	return 0;
+ }
+ late_initcall(begonia_diag_late);
+\ No newline at end of file
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index 047d620fb..27a0add66 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -34,6 +34,10 @@
+  * place.  Built only with CONFIG_BEGONIA_DT_COMPAT (diagnostic build).
+  */
+ 
++#include <asm/barrier.h>
++#include <asm/cacheflush.h>
++#include <asm/memory.h>
++#include <linux/begonia_dt_compat.h>
+ #include <linux/errno.h>
+ #include <linux/init.h>
+ #include <linux/kernel.h>
+@@ -50,6 +54,198 @@
+ #define BEGONIA_DT_EXTRA_SPACE	32768
+ #define BEGONIA_DT_MAX_DEPTH	8
+ 
++int begonia_diag_level = 2;
++unsigned int begonia_diag_uart_defer_count;
++unsigned int begonia_diag_supplier_dormant_count;
++
++static int __init begonia_diag_level_setup(char *str)
++{
++	int level;
++
++	if (!str)
++		return 0;
++	while (*str == ' ' || *str == '\t')
++		str++;
++	if (*str < '0' || *str > '3')
++		return 0;
++	level = *str - '0';
++	str++;
++	if (*str && *str != ' ' && *str != '\n' && *str != '\t')
++		return 0;
++	begonia_diag_level = level;
++	if (begonia_diag_level >= 3)
++		initcall_debug = true;
++	return 0;
++}
++early_param("begonia.diag_level", begonia_diag_level_setup);
++
++#define BEGONIA_RAMOOPS_SIG		0x43474244u
++#define BEGONIA_RAMOOPS_HDR		12
++#define BEGONIA_RAMOOPS_MAX_MARKER	4096
++
++struct begonia_prz_hdr {
++	u32 sig;
++	u32 start;
++	u32 size;
++};
++
++static struct begonia_prz_hdr *begonia_marker_hdr;
++static u8 *begonia_marker_data;
++static u32 begonia_marker_used;
++static u32 begonia_marker_size;
++
++static int begonia_arg_hex(const char *args, int len, const char *key,
++			   unsigned long long *out, bool *seen)
++{
++	const char *p = args, *end = args + len;
++	size_t klen = strlen(key);
++
++	if (seen)
++		*seen = false;
++	while (p < end) {
++		const char *tok = p;
++		const char *q;
++		unsigned long long v = 0;
++		int digits = 0;
++
++		while (p < end && *p != ' ')
++			p++;
++		if ((int)(p - tok) > (int)klen && !strncmp(tok, key, klen) &&
++		    tok[klen] == '=') {
++			q = tok + klen + 1;
++			if (q + 1 < p && q[0] == '0' &&
++			    (q[1] == 'x' || q[1] == 'X'))
++				q += 2;
++			while (q < p) {
++				int d;
++
++				if (*q >= '0' && *q <= '9')
++					d = *q - '0';
++				else if (*q >= 'a' && *q <= 'f')
++					d = *q - 'a' + 10;
++				else if (*q >= 'A' && *q <= 'F')
++					d = *q - 'A' + 10;
++				else
++					break;
++				if (digits >= 16)
++					break;
++				v = (v << 4) | (unsigned int)d;
++				digits++;
++				q++;
++			}
++			if (digits && q == p) {
++				*out = v;
++				if (seen)
++					*seen = true;
++				return 0;
++			}
++			return -EINVAL;
++		}
++		while (p < end && *p == ' ')
++			p++;
++	}
++	return -ENOENT;
++}
++
++static bool begonia_pow2(unsigned long long v)
++{
++	return v && !(v & (v - 1));
++}
++
++static int begonia_marker_setup(void)
++{
++	const void *fdt = initial_boot_params;
++	const char *args;
++	unsigned long long mem_addr = 0, mem_size = 0;
++	unsigned long long console_size, pmsg_size, ftrace_size;
++	unsigned long long console_phys, dump_size;
++	int chosen, len;
++	bool have;
++
++	if (begonia_marker_hdr)
++		return 0;
++	if (!fdt || fdt_check_header(fdt))
++		return -EINVAL;
++	chosen = fdt_path_offset(fdt, "/chosen");
++	if (chosen < 0)
++		return -ENOENT;
++	args = fdt_getprop(fdt, chosen, "bootargs", &len);
++	if (!args || len <= 0)
++		return -ENOENT;
++	if (begonia_arg_hex(args, len, "ramoops.mem_address", &mem_addr,
++			    &have) || !have)
++		return -ENOENT;
++	if (begonia_arg_hex(args, len, "ramoops.mem_size", &mem_size, &have) ||
++	    !have)
++		return -ENOENT;
++	if (begonia_arg_hex(args, len, "ramoops.console_size", &console_size,
++			    &have) || !have)
++		console_size = 4096;
++	if (begonia_arg_hex(args, len, "ramoops.pmsg_size", &pmsg_size, &have) ||
++	    !have)
++		pmsg_size = 4096;
++	if (begonia_arg_hex(args, len, "ramoops.ftrace_size", &ftrace_size,
++			    &have) || !have)
++		ftrace_size = 4096;
++
++	if (!mem_addr || !mem_size || console_size > mem_size)
++		return -EINVAL;
++	if (!begonia_pow2(console_size) || !begonia_pow2(pmsg_size) ||
++	    !begonia_pow2(ftrace_size))
++		return -EINVAL;
++	if (console_size < BEGONIA_RAMOOPS_HDR + BEGONIA_RAMOOPS_MAX_MARKER)
++		return -EINVAL;
++	if (console_size + pmsg_size + ftrace_size + 4096 > mem_size)
++		return -EINVAL;
++	dump_size = mem_size - console_size - ftrace_size - pmsg_size;
++	console_phys = mem_addr + dump_size;
++	if (console_phys + console_size > mem_addr + mem_size)
++		return -EINVAL;
++
++	begonia_marker_hdr = (struct begonia_prz_hdr *)__va(console_phys);
++	begonia_marker_data = (u8 *)(begonia_marker_hdr + 1);
++	begonia_marker_used = 0;
++	begonia_marker_size = (u32)(console_size - BEGONIA_RAMOOPS_HDR);
++	/* Invalidate any old ramoops console record before pstore starts. */
++	begonia_marker_hdr->sig = 0;
++	begonia_marker_hdr->start = 0;
++	begonia_marker_hdr->size = 0;
++	wmb();
++	dcache_clean_poc((unsigned long)begonia_marker_hdr,
++			 (unsigned long)(begonia_marker_data +
++					 begonia_marker_size));
++	return 0;
++}
++
++void __init begonia_early_marker(const char *fmt, ...)
++{
++	va_list args;
++	char buf[160];
++	int n;
++
++	if (begonia_marker_setup())
++		return;
++	va_start(args, fmt);
++	n = vsnprintf(buf, sizeof(buf), fmt, args);
++	va_end(args);
++	if (n <= 0)
++		return;
++	if (n >= (int)sizeof(buf))
++		n = sizeof(buf) - 1;
++	if (begonia_marker_used + n > begonia_marker_size ||
++	    begonia_marker_used + n > BEGONIA_RAMOOPS_MAX_MARKER)
++		return;
++	memcpy(begonia_marker_data + begonia_marker_used, buf, n);
++	begonia_marker_used += n;
++	begonia_marker_hdr->start = 0;
++	begonia_marker_hdr->size = begonia_marker_used;
++	wmb();
++	begonia_marker_hdr->sig = BEGONIA_RAMOOPS_SIG;
++	dcache_clean_poc((unsigned long)begonia_marker_hdr,
++			 (unsigned long)(begonia_marker_data +
++					 begonia_marker_used));
++}
++
+ /*
+  * Must match the base_names[] array of the 5.15 pinctrl-mt6785 driver
+  * (drivers/pinctrl/mediatek/pinctrl-mt6785.c) plus its separate EINT bank.
+@@ -117,14 +313,14 @@ static const void * __init begonia_reg_for_phandle(const void *fdt, u32 phandle,
+ 	const void *reg;
+ 
+ 	if (node < 0) {
+-		pr_err("%s: no node for phandle 0x%x\n", BEGONIA_DT_TAG,
++		begonia_diag(1, "%s: no node for phandle 0x%x\n", BEGONIA_DT_TAG,
+ 		       phandle);
+ 		return NULL;
+ 	}
+ 
+ 	reg = fdt_getprop(fdt, node, "reg", rlen);
+ 	if (!reg || *rlen < words * (int)sizeof(u32)) {
+-		pr_err("%s: node for phandle 0x%x has no usable reg\n",
++		begonia_diag(1, "%s: node for phandle 0x%x has no usable reg\n",
+ 		       BEGONIA_DT_TAG, phandle);
+ 		return NULL;
+ 	}
+@@ -366,7 +562,7 @@ static int __init begonia_convert_regulators(void *fdt, int regnode)
+ 		return -ENAMETOOLONG;
+ 
+ 	if (fdt_subnode_offset(fdt, regnode, "regulators") >= 0) {
+-		pr_info("%s: regulators container already present\n",
++		begonia_diag(2, "%s: regulators container already present\n",
+ 			BEGONIA_DT_TAG);
+ 		return 0;
+ 	}
+@@ -560,7 +756,7 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
+ 		return 0;
+ 	infra = begonia_find_infracfg_phandle(fdt);
+ 	if (!infra) {
+-		pr_err("%s: UFS: infracfg_ao clock provider phandle missing\n",
++		begonia_diag(1, "%s: UFS: infracfg_ao clock provider phandle missing\n",
+ 		       BEGONIA_DT_TAG);
+ 		return -ENOENT;
+ 	}
+@@ -568,7 +764,7 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
+ 	/* PHY node: compatible, #phy-cells, phandle, clocks + clock-names */
+ 	node = begonia_find_ufs_phy(fdt);
+ 	if (node < 0) {
+-		pr_err("%s: UFS: M-PHY node (mediatek,ufs_mphy) missing\n",
++		begonia_diag(1, "%s: UFS: M-PHY node (mediatek,ufs_mphy) missing\n",
+ 		       BEGONIA_DT_TAG);
+ 		return -ENOENT;
+ 	}
+@@ -596,14 +792,14 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
+ 	if (phy_phandle &&
+ 	    (phy_phandle >= 0xfffffffdU ||
+ 	     begonia_phandle_uses(fdt, phy_phandle) > 1)) {
+-		pr_err("%s: UFS: PHY phandle 0x%x is invalid/duplicated, assigning a new one\n",
++		begonia_diag(1, "%s: UFS: PHY phandle 0x%x is invalid/duplicated, assigning a new one\n",
+ 		       BEGONIA_DT_TAG, phy_phandle);
+ 		phy_phandle = 0;
+ 	}
+ 	if (!phy_phandle) {
+ 		phy_phandle = begonia_next_phandle(fdt);
+ 		if (!phy_phandle) {
+-			pr_err("%s: UFS: cannot allocate PHY phandle\n",
++			begonia_diag(1, "%s: UFS: cannot allocate PHY phandle\n",
+ 			       BEGONIA_DT_TAG);
+ 			return -ERANGE;
+ 		}
+@@ -767,13 +963,13 @@ static int __init begonia_uart_dma_normalize(void *fdt, int *changed_out)
+ 
+ 	reg = fdt_getprop(fdt, node, "reg", &rlen);
+ 	if (!reg || rlen <= 0 || (rlen % (BEGONIA_UART_DMA_WORDS * 4))) {
+-		pr_err("%s: UART: APDMA reg property missing/malformed (len=%d)\n",
++		begonia_diag(1, "%s: UART: APDMA reg property missing/malformed (len=%d)\n",
+ 		       BEGONIA_DT_TAG, rlen);
+ 		return -EINVAL;
+ 	}
+ 	count = rlen / (BEGONIA_UART_DMA_WORDS * 4);
+ 	if (!count || count > 32) {
+-		pr_err("%s: UART: APDMA reg channel count out of range (%u)\n",
++		begonia_diag(1, "%s: UART: APDMA reg channel count out of range (%u)\n",
+ 		       BEGONIA_DT_TAG, count);
+ 		return -EINVAL;
+ 	}
+@@ -785,7 +981,7 @@ static int __init begonia_uart_dma_normalize(void *fdt, int *changed_out)
+ 		if (err)
+ 			return err;
+ 		changed = 1;
+-		pr_err("%s: UART: APDMA dma-requests=%u added\n",
++		begonia_diag(2, "%s: UART: APDMA dma-requests=%u added\n",
+ 		       BEGONIA_DT_TAG, count);
+ 	}
+ 	if (begonia_uart_dma_33bits(fdt, node) &&
+@@ -794,7 +990,7 @@ static int __init begonia_uart_dma_normalize(void *fdt, int *changed_out)
+ 		if (err)
+ 			return err;
+ 		changed = 1;
+-		pr_err("%s: UART: APDMA mediatek,dma-33bits added\n",
++		begonia_diag(2, "%s: UART: APDMA mediatek,dma-33bits added\n",
+ 		       BEGONIA_DT_TAG);
+ 	}
+ 	*changed_out = changed;
+@@ -826,13 +1022,15 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		return;
+ 	if (!begonia_dt_is_mt6785(fdt))
+ 		return;
++	begonia_early_marker("BEGONIA-BOOT: phase=fixup_enter oldsize=%u\n",
++			     fdt_totalsize(fdt));
+ 
+ 	root = fdt_path_offset(fdt, "/");
+ 	ac = fdt_address_cells(fdt, root);
+ 	sc = fdt_size_cells(fdt, root);
+ 	words = ac + sc;
+ 	if (ac != 2 || sc != 2) {
+-		pr_warn("%s: unexpected root cells %d/%d, skipping\n",
++		begonia_diag(1, "%s: unexpected root cells %d/%d, skipping\n",
+ 			BEGONIA_DT_TAG, ac, sc);
+ 		return;
+ 	}
+@@ -852,39 +1050,43 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		    fdt_subnode_offset(fdt, regulator, "regulators") < 0)
+ 			need_reg = true;
+ 	} else {
+-		pr_info("%s: no vendor mt6359 PMIC node found\n",
++		begonia_diag(2, "%s: no vendor mt6359 PMIC node found\n",
+ 			BEGONIA_DT_TAG);
+ 	}
+ 
+ 	ufs_present = begonia_find_ufs_host(fdt) >= 0;
+ 	ufs_phy_present = begonia_find_ufs_phy(fdt) >= 0;
+ 	need_uart = begonia_uart_dma_needs_normalize(fdt);
++	begonia_early_marker("BEGONIA-BOOT: phase=fixup_scan pinctrl=%d pmic=%d reg=%d uart=%d ufs=%d\n",
++			     need_pinctrl, need_pmic, need_reg, need_uart,
++			     ufs_present);
+ 
+ 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
+ 	    !need_uart) {
+-		pr_info("%s: DT already normalized, nothing to do\n",
++		begonia_diag(2, "%s: DT already normalized, nothing to do\n",
+ 			BEGONIA_DT_TAG);
++		begonia_early_marker("BEGONIA-BOOT: phase=fixup_noop\n");
+ 		return;
+ 	}
+ 
+ 	if (need_pinctrl) {
+ 		reg_bases = fdt_getprop(fdt, pinctrl, "reg_bases", &len);
+ 		if (!reg_bases || len != 8 * (int)sizeof(u32)) {
+-			pr_warn("%s: pinctrl reg_bases missing/unexpected (len=%d)\n",
++			begonia_diag(1, "%s: pinctrl reg_bases missing/unexpected (len=%d)\n",
+ 				BEGONIA_DT_TAG, len);
+ 			return;
+ 		}
+ 		reg_base_eint = fdt_getprop(fdt, pinctrl, "reg_base_eint",
+ 					    &len);
+ 		if (!reg_base_eint || len != (int)sizeof(u32)) {
+-			pr_warn("%s: pinctrl reg_base_eint missing/unexpected\n",
++			begonia_diag(1, "%s: pinctrl reg_base_eint missing/unexpected\n",
+ 				BEGONIA_DT_TAG);
+ 			return;
+ 		}
+ 
+ 		nent = ARRAY_SIZE(begonia_pinctrl_names);
+ 		if (nent * words > (int)ARRAY_SIZE(regbuf)) {
+-			pr_warn("%s: pinctrl reg buffer too small\n",
++			begonia_diag(1, "%s: pinctrl reg buffer too small\n",
+ 				BEGONIA_DT_TAG);
+ 			return;
+ 		}
+@@ -907,7 +1109,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 			int l = strlen(name) + 1;
+ 
+ 			if (nlen + l > (int)sizeof(namebuf)) {
+-				pr_warn("%s: pinctrl reg-names buffer too small\n",
++				begonia_diag(1, "%s: pinctrl reg-names buffer too small\n",
+ 					BEGONIA_DT_TAG);
+ 				return;
+ 			}
+@@ -920,49 +1122,52 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	newsize = oldsize + BEGONIA_DT_EXTRA_SPACE;
+ 	newfdt = memblock_alloc(newsize, 8);
+ 	if (!newfdt) {
+-		pr_err("%s: cannot allocate FDT copy (%d bytes)\n",
++		begonia_diag(1, "%s: cannot allocate FDT copy (%d bytes)\n",
+ 		       BEGONIA_DT_TAG, newsize);
+ 		return;
+ 	}
+ 
+ 	err = fdt_open_into(fdt, newfdt, newsize);
+ 	if (err) {
+-		pr_err("%s: fdt_open_into failed (%d)\n", BEGONIA_DT_TAG, err);
++		begonia_diag(1, "%s: fdt_open_into failed (%d)\n", BEGONIA_DT_TAG, err);
+ 		goto err_free;
+ 	}
+ 
+ 	if (need_pinctrl) {
+ 		pinctrl = begonia_find_pinctrl(newfdt);
+ 		if (pinctrl < 0) {
+-			pr_err("%s: pinctrl node lost after copy\n",
++			begonia_diag(1, "%s: pinctrl node lost after copy\n",
+ 			       BEGONIA_DT_TAG);
+ 			goto err_free;
+ 		}
+ 		err = fdt_setprop(newfdt, pinctrl, "reg", regbuf,
+ 				  nent * words * (int)sizeof(u32));
+ 		if (err) {
+-			pr_err("%s: fdt_setprop(reg) failed (%d)\n",
++			begonia_diag(1, "%s: fdt_setprop(reg) failed (%d)\n",
+ 			       BEGONIA_DT_TAG, err);
+ 			goto err_free;
+ 		}
+ 		err = fdt_setprop(newfdt, pinctrl, "reg-names", namebuf, nlen);
+ 		if (err) {
+-			pr_err("%s: fdt_setprop(reg-names) failed (%d)\n",
++			begonia_diag(1, "%s: fdt_setprop(reg-names) failed (%d)\n",
+ 			       BEGONIA_DT_TAG, err);
+ 			goto err_free;
+ 		}
+ 	}
+ 
++	if (need_pinctrl)
++		begonia_early_marker("BEGONIA-BOOT: phase=pinctrl_done\n");
++
+ 	if (need_pmic) {
+ 		pmic = begonia_find_pmic(newfdt);
+ 		if (pmic < 0) {
+-			pr_err("%s: PMIC node lost after copy\n",
++			begonia_diag(1, "%s: PMIC node lost after copy\n",
+ 			       BEGONIA_DT_TAG);
+ 			goto err_free;
+ 		}
+ 		pmic_added = begonia_pmic_add_compat(newfdt, pmic);
+ 		if (pmic_added < 0) {
+-			pr_err("%s: adding PMIC compatible failed (%d)\n",
++			begonia_diag(1, "%s: adding PMIC compatible failed (%d)\n",
+ 			       BEGONIA_DT_TAG, pmic_added);
+ 			goto err_free;
+ 		}
+@@ -972,18 +1177,21 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		pmic = begonia_find_pmic(newfdt);
+ 		regulator = begonia_find_regulator(newfdt, pmic);
+ 		if (regulator < 0) {
+-			pr_err("%s: regulator node lost after copy\n",
++			begonia_diag(1, "%s: regulator node lost after copy\n",
+ 			       BEGONIA_DT_TAG);
+ 			goto err_free;
+ 		}
+ 		regs_cloned = begonia_convert_regulators(newfdt, regulator);
+ 		if (regs_cloned < 0) {
+-			pr_err("%s: regulator container conversion failed (%d)\n",
++			begonia_diag(1, "%s: regulator container conversion failed (%d)\n",
+ 			       BEGONIA_DT_TAG, regs_cloned);
+ 			goto err_free;
+ 		}
+ 	}
+ 
++	begonia_early_marker("BEGONIA-BOOT: phase=regulators_done rails=%d\n",
++			     regs_cloned);
++
+ 	/*
+ 	 * UART APDMA and UFS normalization are transactions of their own: on
+ 	 * failure the copy is restored to its state right before the step, so
+@@ -992,7 +1200,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	if (ufs_present || need_uart) {
+ 		snap = memblock_alloc(newsize, 8);
+ 		if (!snap) {
+-			pr_err("%s: DT: cannot allocate rollback copy (%d bytes)\n",
++			begonia_diag(1, "%s: DT: cannot allocate rollback copy (%d bytes)\n",
+ 			       BEGONIA_DT_TAG, newsize);
+ 			ufs_err = -ENOMEM;
+ 			uart_err = -ENOMEM;
+@@ -1002,7 +1210,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 				uart_err = begonia_uart_dma_normalize(newfdt,
+ 								     &uart_changed);
+ 				if (uart_err < 0) {
+-					pr_err("%s: UART: DT normalization failed (%d); UART nodes left unchanged\n",
++					begonia_diag(1, "%s: UART: DT normalization failed (%d); UART nodes left unchanged\n",
+ 					       BEGONIA_DT_TAG, uart_err);
+ 					memcpy(newfdt, snap, newsize);
+ 					uart_changed = 0;
+@@ -1012,7 +1220,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 				ufs_err = begonia_ufs_normalize(newfdt,
+ 								&ufs_changed);
+ 				if (ufs_err < 0) {
+-					pr_err("%s: UFS: DT normalization failed (%d); UFS nodes left unchanged\n",
++					begonia_diag(1, "%s: UFS: DT normalization failed (%d); UFS nodes left unchanged\n",
+ 					       BEGONIA_DT_TAG, ufs_err);
+ 					memcpy(newfdt, snap, newsize);
+ 					ufs_changed = 0;
+@@ -1024,34 +1232,42 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		}
+ 	}
+ 
++	begonia_early_marker("BEGONIA-BOOT: phase=uart_ufs_done uart_changed=%d uart_err=%d ufs_changed=%d ufs_err=%d\n",
++			     uart_changed, uart_err, ufs_changed, ufs_err);
++
+ 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
+ 	    !uart_changed) {
+-		pr_err("BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
++		begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+ 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
+ 		memblock_free_ptr(newfdt, newsize);
+ 		return;
+ 	}
+ 
++	begonia_early_marker("BEGONIA-BOOT: phase=commit oldsize=%u\n",
++			     oldsize);
+ 	err = fdt_pack(newfdt);
+ 	if (err) {
+-		pr_err("%s: fdt_pack failed (%d)\n", BEGONIA_DT_TAG, err);
++		begonia_diag(1, "%s: fdt_pack failed (%d)\n", BEGONIA_DT_TAG, err);
+ 		goto err_free;
+ 	}
+ 
+ 	if (!early_init_dt_verify(newfdt)) {
+-		pr_err("%s: early_init_dt_verify failed on patched FDT\n",
++		begonia_diag(1, "%s: early_init_dt_verify failed on patched FDT\n",
+ 		       BEGONIA_DT_TAG);
+ 		goto err_free;
+ 	}
++	begonia_early_marker("BEGONIA-BOOT: phase=commit_ok size=%u\n",
++			     (unsigned int)fdt_totalsize(newfdt));
+ 
+-	pr_err("%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; uart dma normalized=%d; fdt %u -> %u bytes\n",
++	begonia_diag(1, "%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; uart dma normalized=%d; fdt %u -> %u bytes\n",
+ 	       BEGONIA_DT_TAG, nent, nent * words * (int)sizeof(u32),
+ 	       pmic_added, regs_cloned, uart_changed, oldsize,
+ 	       (unsigned int)fdt_totalsize(newfdt));
+-	pr_err("BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
++	begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+ 	       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 1);
+ 	return;
+ 
+ err_free:
++	begonia_early_marker("BEGONIA-BOOT: phase=fixup_free_fail\n");
+ 	memblock_free_ptr(newfdt, newsize);
+ }
+diff --git a/drivers/tty/serial/8250/8250_mtk.c b/drivers/tty/serial/8250/8250_mtk.c
+index 096f2c8b7..d1fcde7a2 100644
+--- a/drivers/tty/serial/8250/8250_mtk.c
++++ b/drivers/tty/serial/8250/8250_mtk.c
+@@ -19,6 +19,7 @@
+ #include <linux/dma-mapping.h>
+ #include <linux/tty.h>
+ #include <linux/tty_flip.h>
++#include <linux/begonia_dt_compat.h>
+ 
+ #include "8250.h"
+ 
+@@ -486,33 +487,33 @@ static int mtk8250_probe_of(struct platform_device *pdev, struct uart_port *p,
+ 		 * For compatibility with older device trees try unnamed
+ 		 * clk when no baud clk can be found.
+ 		 */
+-		dev_info(&pdev->dev, "begonia-diag: 8250 baud clk lookup failed (%ld), trying unnamed\n",
++		begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 baud clk lookup failed (%ld), trying unnamed\n",
+ 			 PTR_ERR(data->uart_clk));
+ 		data->uart_clk = devm_clk_get(&pdev->dev, NULL);
+ 		if (IS_ERR(data->uart_clk)) {
+ 			dev_warn(&pdev->dev, "Can't get uart clock\n");
+-			dev_info(&pdev->dev, "begonia-diag: 8250 unnamed clk lookup failed (%ld)\n",
++			begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 unnamed clk lookup failed (%ld)\n",
+ 				 PTR_ERR(data->uart_clk));
+ 			return PTR_ERR(data->uart_clk);
+ 		}
+ 
+-		dev_info(&pdev->dev, "begonia-diag: 8250 unnamed uart clk ok\n");
++		begonia_dev_diag(2, &pdev->dev, "begonia-diag: 8250 unnamed uart clk ok\n");
+ 		return 0;
+ 	}
+-	dev_info(&pdev->dev, "begonia-diag: 8250 baud clk ok\n");
++	begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 baud clk ok\n");
+ 
+ 	data->bus_clk = devm_clk_get(&pdev->dev, "bus");
+ 	if (IS_ERR(data->bus_clk)) {
+-		dev_info(&pdev->dev, "begonia-diag: 8250 bus clk lookup failed (%ld)\n",
++		begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 bus clk lookup failed (%ld)\n",
+ 			 PTR_ERR(data->bus_clk));
+ 		return PTR_ERR(data->bus_clk);
+ 	}
+-	dev_info(&pdev->dev, "begonia-diag: 8250 bus clk ok\n");
++	begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 bus clk ok\n");
+ 
+ 	data->dma = NULL;
+ #ifdef CONFIG_SERIAL_8250_DMA
+ 	dmacnt = of_property_count_strings(pdev->dev.of_node, "dma-names");
+-	dev_info(&pdev->dev, "begonia-diag: 8250 dma-names count=%d\n", dmacnt);
++	begonia_dev_diag(2, &pdev->dev, "begonia-diag: 8250 dma-names count=%d\n", dmacnt);
+ 	if (dmacnt == 2) {
+ 		data->dma = devm_kzalloc(&pdev->dev, sizeof(*data->dma),
+ 					 GFP_KERNEL);
+@@ -536,14 +537,14 @@ static int mtk8250_probe(struct platform_device *pdev)
+ 	struct resource *regs;
+ 	int irq, err;
+ 
+-	dev_info(&pdev->dev, "begonia-diag: 8250 probe enter\n");
++	begonia_dev_diag(2, &pdev->dev, "begonia-diag: 8250 probe enter\n");
+ 	irq = platform_get_irq(pdev, 0);
+ 	if (irq < 0) {
+-		dev_info(&pdev->dev, "begonia-diag: 8250 platform_get_irq failed (%d)\n",
++		begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 platform_get_irq failed (%d)\n",
+ 			 irq);
+ 		return irq;
+ 	}
+-	dev_info(&pdev->dev, "begonia-diag: 8250 platform_get_irq ok irq=%d\n", irq);
++	begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 platform_get_irq ok irq=%d\n", irq);
+ 
+ 	regs = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+ 	if (!regs) {
+@@ -564,7 +565,7 @@ static int mtk8250_probe(struct platform_device *pdev)
+ 
+ 	if (pdev->dev.of_node) {
+ 		err = mtk8250_probe_of(pdev, &uart.port, data);
+-		dev_info(&pdev->dev, "begonia-diag: 8250 probe_of ret=%d\n", err);
++		begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 probe_of ret=%d\n", err);
+ 		if (err)
+ 			return err;
+ 	} else
+@@ -597,12 +598,12 @@ static int mtk8250_probe(struct platform_device *pdev)
+ 
+ 	pm_runtime_enable(&pdev->dev);
+ 	err = mtk8250_runtime_resume(&pdev->dev);
+-	dev_info(&pdev->dev, "begonia-diag: 8250 runtime_resume ret=%d\n", err);
++	begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 runtime_resume ret=%d\n", err);
+ 	if (err)
+ 		goto err_pm_disable;
+ 
+ 	data->line = serial8250_register_8250_port(&uart);
+-	dev_info(&pdev->dev, "begonia-diag: 8250 serial8250_register_8250_port line=%d\n",
++	begonia_dev_diag(1, &pdev->dev, "begonia-diag: 8250 serial8250_register_8250_port line=%d\n",
+ 		 data->line);
+ 	if (data->line < 0) {
+ 		err = data->line;
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index 9b038fde3..5c8cfa139 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -42,6 +42,7 @@
+ 
+ #undef CREATE_TRACE_POINTS
+ #include <trace/hooks/ufshcd.h>
++#include <linux/begonia_dt_compat.h>
+ 
+ #define UFSHCD_ENABLE_INTRS	(UTP_TRANSFER_REQ_COMPL |\
+ 				 UTP_TASK_REQ_COMPL |\
+@@ -4826,7 +4827,7 @@ int ufshcd_hba_enable(struct ufs_hba *hba)
+ 		ret = ufshcd_hba_execute_hce(hba);
+ 	}
+ 
+-	dev_info(hba->dev, "BEGONIA-UFS: U09 hba_enable ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U09 hba_enable ret=%d\n", ret);
+ 	return ret;
+ }
+ EXPORT_SYMBOL_GPL(ufshcd_hba_enable);
+@@ -4904,7 +4905,7 @@ static int ufshcd_link_startup(struct ufs_hba *hba)
+ 		link_startup_again = true;
+ 
+ link_startup:
+-	dev_info(hba->dev, "BEGONIA-UFS: U10 link_startup enter\n");
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U10 link_startup enter\n");
+ 	do {
+ 		ufshcd_vops_link_startup_notify(hba, PRE_CHANGE);
+ 
+@@ -4972,7 +4973,7 @@ static int ufshcd_link_startup(struct ufs_hba *hba)
+ 		ufshcd_print_pwr_info(hba);
+ 		ufshcd_print_evt_hist(hba);
+ 	}
+-	dev_info(hba->dev, "BEGONIA-UFS: U10 link_startup ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 link_startup ret=%d\n", ret);
+ 	return ret;
+ }
+ 
+@@ -8493,7 +8494,7 @@ static int ufshcd_add_lus(struct ufs_hba *hba)
+ 
+ 	/* Add required well known logical units to scsi mid layer */
+ 	ret = ufshcd_scsi_add_wlus(hba);
+-	dev_info(hba->dev, "BEGONIA-UFS: U13 scsi_add_wlus ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U13 scsi_add_wlus ret=%d\n", ret);
+ 	if (ret)
+ 		goto out;
+ 
+@@ -8515,9 +8516,9 @@ static int ufshcd_add_lus(struct ufs_hba *hba)
+ 
+ 	ufs_bsg_probe(hba);
+ 	ufshpb_init(hba);
+-	dev_info(hba->dev, "BEGONIA-UFS: U13 scsi_scan_host enter\n");
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U13 scsi_scan_host enter\n");
+ 	scsi_scan_host(hba->host);
+-	dev_info(hba->dev, "BEGONIA-UFS: U13 scsi_scan_host done\n");
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U13 scsi_scan_host done\n");
+ 
+ out:
+ 	return ret;
+@@ -8608,7 +8609,7 @@ static int ufshcd_device_init(struct ufs_hba *hba, bool init_dev_params)
+ 	hba->ufshcd_state = UFSHCD_STATE_RESET;
+ 
+ 	ret = ufshcd_link_startup(hba);
+-	dev_info(hba->dev, "BEGONIA-UFS: U10 device_init link_startup ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 device_init link_startup ret=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -8627,13 +8628,13 @@ static int ufshcd_device_init(struct ufs_hba *hba, bool init_dev_params)
+ 
+ 	/* Verify device initialization by sending NOP OUT UPIU */
+ 	ret = ufshcd_verify_dev_init(hba);
+-	dev_info(hba->dev, "BEGONIA-UFS: U11 verify_dev_init ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 verify_dev_init ret=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+ 	/* Initiate UFS initialization, and waiting until completion */
+ 	ret = ufshcd_complete_dev_init(hba);
+-	dev_info(hba->dev, "BEGONIA-UFS: U11 complete_dev_init ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 complete_dev_init ret=%d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -8643,7 +8644,7 @@ static int ufshcd_device_init(struct ufs_hba *hba, bool init_dev_params)
+ 	 */
+ 	if (init_dev_params) {
+ 		ret = ufshcd_device_params_init(hba);
+-		dev_info(hba->dev, "BEGONIA-UFS: U11 device_params_init ret=%d\n", ret);
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 device_params_init ret=%d\n", ret);
+ 		if (ret)
+ 			return ret;
+ 		if (is_mcq_supported(hba) && !hba->scsi_host_added) {
+@@ -8659,10 +8660,10 @@ static int ufshcd_device_init(struct ufs_hba *hba, bool init_dev_params)
+ 			ret = scsi_add_host(host, hba->dev);
+ 			if (ret) {
+ 				dev_err(hba->dev, "scsi_add_host failed\n");
+-				dev_info(hba->dev, "BEGONIA-UFS: U12 scsi_add_host failed ret=%d\n", ret);
++				begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U12 scsi_add_host failed ret=%d\n", ret);
+ 				return ret;
+ 			}
+-			dev_info(hba->dev, "BEGONIA-UFS: U12 scsi_add_host ok\n");
++			begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U12 scsi_add_host ok\n");
+ 			hba->scsi_host_added = true;
+ 		} else if (is_mcq_supported(hba)) {
+ 			/* UFSHCD_QUIRK_REINIT_AFTER_MAX_GEAR_SWITCH is set */
+@@ -8709,7 +8710,7 @@ static int ufshcd_probe_hba(struct ufs_hba *hba, bool init_dev_params)
+ 	int ret;
+ 
+ 	ret = ufshcd_device_init(hba, init_dev_params);
+-	dev_info(hba->dev, "BEGONIA-UFS: U11 probe_hba device_init ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 probe_hba device_init ret=%d\n", ret);
+ 	if (ret)
+ 		goto out;
+ 
+@@ -8760,7 +8761,7 @@ static int ufshcd_probe_hba(struct ufs_hba *hba, bool init_dev_params)
+ 	else if (hba->ufshcd_state == UFSHCD_STATE_RESET)
+ 		hba->ufshcd_state = UFSHCD_STATE_OPERATIONAL;
+ 	spin_unlock_irqrestore(hba->host->host_lock, flags);
+-	dev_info(hba->dev, "BEGONIA-UFS: U11 probe_hba ret=%d state=%d\n", ret,
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 probe_hba ret=%d state=%d\n", ret,
+ 		 hba->ufshcd_state);
+ 
+ 	trace_ufshcd_init(dev_name(hba->dev), ret,
+@@ -8782,14 +8783,14 @@ static void ufshcd_async_scan(void *data, async_cookie_t cookie)
+ 	down(&hba->host_sem);
+ 	/* Initialize hba, detect and initialize UFS device */
+ 	ret = ufshcd_probe_hba(hba, true);
+-	dev_info(hba->dev, "BEGONIA-UFS: U11 async_scan probe_hba ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 async_scan probe_hba ret=%d\n", ret);
+ 	up(&hba->host_sem);
+ 	if (ret)
+ 		goto out;
+ 
+ 	/* Probe and add UFS logical units  */
+ 	ret = ufshcd_add_lus(hba);
+-	dev_info(hba->dev, "BEGONIA-UFS: U13 async_scan add_lus ret=%d\n", ret);
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U13 async_scan add_lus ret=%d\n", ret);
+ 
+ out:
+ 	pm_runtime_put_sync(hba->dev);
+@@ -10423,11 +10424,11 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
+ 	err = devm_request_irq(dev, irq, ufshcd_intr, IRQF_SHARED, UFSHCD, hba);
+ 	if (err) {
+ 		dev_err(hba->dev, "request irq failed\n");
+-		dev_info(hba->dev, "BEGONIA-UFS: U07 request_irq failed irq=%d ret=%d\n",
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U07 request_irq failed irq=%d ret=%d\n",
+ 			 irq, err);
+ 		goto out_disable;
+ 	} else {
+-		dev_info(hba->dev, "BEGONIA-UFS: U07 request_irq ok irq=%d\n", irq);
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U07 request_irq ok irq=%d\n", irq);
+ 		hba->is_irq_enabled = true;
+ 	}
+ 
+@@ -10435,10 +10436,10 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
+ 		err = scsi_add_host(host, hba->dev);
+ 		if (err) {
+ 			dev_err(hba->dev, "scsi_add_host failed\n");
+-			dev_info(hba->dev, "BEGONIA-UFS: U12 scsi_add_host failed ret=%d\n", err);
++			begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U12 scsi_add_host failed ret=%d\n", err);
+ 			goto out_disable;
+ 		}
+-		dev_info(hba->dev, "BEGONIA-UFS: U12 scsi_add_host ok\n");
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U12 scsi_add_host ok\n");
+ 	}
+ 
+ 	hba->tmf_tag_set = (struct blk_mq_tag_set) {
+@@ -10473,10 +10474,10 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
+ 		dev_err(hba->dev, "Host controller enable failed\n");
+ 		ufshcd_print_evt_hist(hba);
+ 		ufshcd_print_host_state(hba);
+-		dev_info(hba->dev, "BEGONIA-UFS: U09 init hba_enable failed ret=%d\n", err);
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U09 init hba_enable failed ret=%d\n", err);
+ 		goto free_tmf_queue;
+ 	}
+-	dev_info(hba->dev, "BEGONIA-UFS: U09 init hba_enable ok\n");
++	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U09 init hba_enable ok\n");
+ 
+ 	/*
+ 	 * Set the default power management level for runtime and system PM.
+diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
+index fb90f2d02..87621779a 100644
+--- a/drivers/ufs/host/ufs-mediatek.c
++++ b/drivers/ufs/host/ufs-mediatek.c
+@@ -25,6 +25,7 @@
+ #include "ufshcd-pltfrm.h"
+ #include <ufs/ufs_quirks.h>
+ #include <ufs/unipro.h>
++#include <linux/begonia_dt_compat.h>
+ #include "ufs-mediatek.h"
+ 
+ #define CREATE_TRACE_POINTS
+@@ -197,7 +198,7 @@ static void ufs_mtk_init_reset(struct ufs_hba *hba)
+ 				   "unipro_rst");
+ 	ufs_mtk_init_reset_control(hba, &host->crypto_reset,
+ 				   "crypto_rst");
+-	dev_info(hba->dev, "BEGONIA-UFS: U08 reset controls hci=%d unipro=%d crypto=%d\n",
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U08 reset controls hci=%d unipro=%d crypto=%d\n",
+ 		 !!host->hci_reset, !!host->unipro_reset, !!host->crypto_reset);
+ }
+ 
+@@ -231,7 +232,7 @@ static int ufs_mtk_hce_enable_notify(struct ufs_hba *hba,
+ 		ufshcd_writel(hba,
+ 			      ufshcd_readl(hba, REG_UFS_XOUFS_CTRL) | 0x80,
+ 			      REG_UFS_XOUFS_CTRL);
+-		dev_info(hba->dev, "BEGONIA-UFS: U09 HCE enable PRE_CHANGE done\n");
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U09 HCE enable PRE_CHANGE done\n");
+ 	}
+ 
+ 	return 0;
+@@ -245,7 +246,7 @@ static int ufs_mtk_bind_mphy(struct ufs_hba *hba)
+ 	int err = 0;
+ 
+ 	host->mphy = devm_of_phy_get_by_index(dev, np, 0);
+-	dev_info(dev, "BEGONIA-UFS: U08 bind_mphy devm_of_phy_get_by_index -> %s%ld\n",
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U08 bind_mphy devm_of_phy_get_by_index -> %s%ld\n",
+ 		 IS_ERR(host->mphy) ? "err=" : "ok ",
+ 		 IS_ERR(host->mphy) ? PTR_ERR(host->mphy) : 0L);
+ 
+@@ -601,10 +602,10 @@ static void ufs_mtk_init_va09_pwr_ctrl(struct ufs_hba *hba)
+ 	host->reg_va09 = regulator_get(hba->dev, "va09");
+ 	if (IS_ERR(host->reg_va09)) {
+ 		dev_info(hba->dev, "failed to get va09");
+-		dev_info(hba->dev, "BEGONIA-UFS: U06 regulator va09 ret=%ld\n",
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U06 regulator va09 ret=%ld\n",
+ 			 PTR_ERR(host->reg_va09));
+ 	} else {
+-		dev_info(hba->dev, "BEGONIA-UFS: U06 regulator va09 ok\n");
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U06 regulator va09 ok\n");
+ 		host->caps |= UFS_MTK_CAP_VA09_PWR_CTRL;
+ 	}
+ }
+@@ -916,9 +917,9 @@ static int ufs_mtk_init(struct ufs_hba *hba)
+ 	if (host->caps & UFS_MTK_CAP_DISABLE_AH8)
+ 		hba->caps |= UFSHCD_CAP_HIBERN8_WITH_CLK_GATING;
+ 
+-	dev_info(dev, "BEGONIA-UFS: U08 caps=0x%x\n", host->caps);
++	begonia_dev_diag(2, dev, "BEGONIA-UFS: U08 caps=0x%x\n", host->caps);
+ 	ufs_mtk_init_clocks(hba);
+-	dev_info(dev, "BEGONIA-UFS: U05 host clocks init done mclk sel=%d max=%d min=%d\n",
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U05 host clocks init done mclk sel=%d max=%d min=%d\n",
+ 		 !!host->mclk.ufs_sel_clki, !!host->mclk.ufs_sel_max_clki,
+ 		 !!host->mclk.ufs_sel_min_clki);
+ 
+@@ -930,13 +931,13 @@ static int ufs_mtk_init(struct ufs_hba *hba)
+ 	 * Enable phy clocks specifically here.
+ 	 */
+ 	err = ufs_mtk_mphy_power_on(hba, true);
+-	dev_info(dev, "BEGONIA-UFS: U08 mphy_power_on ret=%d\n", err);
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U08 mphy_power_on ret=%d\n", err);
+ 	err = ufs_mtk_setup_clocks(hba, true, POST_CHANGE);
+-	dev_info(dev, "BEGONIA-UFS: U08 setup_clocks(POST) ret=%d\n", err);
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U08 setup_clocks(POST) ret=%d\n", err);
+ 	err = 0;
+ 
+ 	host->ip_ver = ufshcd_readl(hba, REG_UFS_MTK_IP_VER);
+-	dev_info(dev, "BEGONIA-UFS: U08 ip_ver=0x%x\n", host->ip_ver);
++	begonia_dev_diag(2, dev, "BEGONIA-UFS: U08 ip_ver=0x%x\n", host->ip_ver);
+ 
+ 	/* Initialize pm-qos request */
+ 	cpu_latency_qos_add_request(&host->pm_qos_req, PM_QOS_DEFAULT_VALUE);
+@@ -1134,12 +1135,12 @@ static int ufs_mtk_link_startup_notify(struct ufs_hba *hba,
+ 	switch (stage) {
+ 	case PRE_CHANGE:
+ 		ret = ufs_mtk_pre_link(hba);
+-		dev_info(hba->dev, "BEGONIA-UFS: U10 link_startup PRE_CHANGE ret=%d\n",
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 link_startup PRE_CHANGE ret=%d\n",
+ 			 ret);
+ 		break;
+ 	case POST_CHANGE:
+ 		ufs_mtk_post_link(hba);
+-		dev_info(hba->dev, "BEGONIA-UFS: U10 link_startup POST_CHANGE done\n");
++		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 link_startup POST_CHANGE done\n");
+ 		break;
+ 	default:
+ 		ret = -EINVAL;
+@@ -1558,7 +1559,7 @@ static int ufs_mtk_probe(struct platform_device *pdev)
+ 	struct platform_device *reset_pdev;
+ 	struct device_link *link;
+ 
+-	dev_info(dev, "BEGONIA-UFS: U04 host probe enter %pOF\n", dev->of_node);
++	begonia_dev_diag(2, dev, "BEGONIA-UFS: U04 host probe enter %pOF\n", dev->of_node);
+ 
+ 	reset_node = of_find_compatible_node(NULL, NULL,
+ 					     "ti,syscon-reset");
+@@ -1604,9 +1605,9 @@ static int ufs_mtk_probe(struct platform_device *pdev)
+ out:
+ 	if (err) {
+ 		dev_info(dev, "probe failed %d\n", err);
+-		dev_info(dev, "BEGONIA-UFS: U04 host probe failed ret=%d\n", err);
++		begonia_dev_diag(1, dev, "BEGONIA-UFS: U04 host probe failed ret=%d\n", err);
+ 	} else {
+-		dev_info(dev, "BEGONIA-UFS: U04 host probe ok\n");
++		begonia_dev_diag(1, dev, "BEGONIA-UFS: U04 host probe ok\n");
+ 	}
+ 
+ 	of_node_put(reset_node);
+diff --git a/drivers/ufs/host/ufshcd-pltfrm.c b/drivers/ufs/host/ufshcd-pltfrm.c
+index 6492e5ad7..389cdcff4 100644
+--- a/drivers/ufs/host/ufshcd-pltfrm.c
++++ b/drivers/ufs/host/ufshcd-pltfrm.c
+@@ -16,6 +16,7 @@
+ #include <ufs/ufshcd.h>
+ #include "ufshcd-pltfrm.h"
+ #include <ufs/unipro.h>
++#include <linux/begonia_dt_compat.h>
+ 
+ #define UFSHCD_DEFAULT_LANES_PER_DIRECTION		2
+ 
+@@ -102,11 +103,11 @@ static int ufshcd_parse_clock_info(struct ufs_hba *hba)
+ 			clki->keep_link_active = true;
+ 		dev_dbg(dev, "%s: min %u max %u name %s\n", "freq-table-hz",
+ 				clki->min_freq, clki->max_freq, clki->name);
+-		dev_info(dev, "BEGONIA-UFS: U05 clk[%d]=%s\n", i / 2, clki->name);
++		begonia_dev_diag(2, dev, "BEGONIA-UFS: U05 clk[%d]=%s\n", i / 2, clki->name);
+ 		list_add_tail(&clki->list, &hba->clk_list_head);
+ 	}
+ out:
+-	dev_info(dev, "BEGONIA-UFS: U05 parse_clock_info cnt=%d sz=%zu ret=%d\n",
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U05 parse_clock_info cnt=%d sz=%zu ret=%d\n",
+ 		 cnt, sz, ret);
+ 	return ret;
+ }
+@@ -156,7 +157,7 @@ int ufshcd_populate_vreg(struct device *dev, const char *name,
+ 		vreg->max_uA = 0;
+ 	}
+ out:
+-	dev_info(dev, "BEGONIA-UFS: U06 regulator %s %s\n", name,
++	begonia_dev_diag(2, dev, "BEGONIA-UFS: U06 regulator %s %s\n", name,
+ 		 vreg ? "found" : "absent");
+ 	*out_vreg = vreg;
+ 	return 0;
+@@ -349,13 +350,13 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
+ 
+ 	mmio_base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(mmio_base)) {
+-		dev_info(dev, "BEGONIA-UFS: U04 pltfrm ioremap failed ret=%ld\n",
++		begonia_dev_diag(1, dev, "BEGONIA-UFS: U04 pltfrm ioremap failed ret=%ld\n",
+ 			 PTR_ERR(mmio_base));
+ 		return PTR_ERR(mmio_base);
+ 	}
+ 
+ 	irq = platform_get_irq(pdev, 0);
+-	dev_info(dev, "BEGONIA-UFS: U07 pltfrm platform_get_irq -> %d\n", irq);
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U07 pltfrm platform_get_irq -> %d\n", irq);
+ 	if (irq < 0)
+ 		return irq;
+ 
+@@ -368,14 +369,14 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
+ 	hba->vops = vops;
+ 
+ 	err = ufshcd_parse_clock_info(hba);
+-	dev_info(dev, "BEGONIA-UFS: U05 pltfrm parse_clock_info ret=%d\n", err);
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U05 pltfrm parse_clock_info ret=%d\n", err);
+ 	if (err) {
+ 		dev_err(dev, "%s: clock parse failed %d\n",
+ 				__func__, err);
+ 		return err;
+ 	}
+ 	err = ufshcd_parse_regulator_info(hba);
+-	dev_info(dev, "BEGONIA-UFS: U06 pltfrm parse_regulator_info ret=%d\n", err);
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U06 pltfrm parse_regulator_info ret=%d\n", err);
+ 	if (err) {
+ 		dev_err(dev, "%s: regulator init failed %d\n",
+ 				__func__, err);
+@@ -385,7 +386,7 @@ int ufshcd_pltfrm_init(struct platform_device *pdev,
+ 	ufshcd_init_lanes_per_dir(hba);
+ 
+ 	err = ufshcd_init(hba, mmio_base, irq);
+-	dev_info(dev, "BEGONIA-UFS: U12 pltfrm ufshcd_init ret=%d\n", err);
++	begonia_dev_diag(1, dev, "BEGONIA-UFS: U12 pltfrm ufshcd_init ret=%d\n", err);
+ 	if (err) {
+ 		dev_err(dev, "Initialization failed\n");
+ 		return err;
+diff --git a/include/linux/begonia_dt_compat.h b/include/linux/begonia_dt_compat.h
+index 662114968..82445820e 100644
+--- a/include/linux/begonia_dt_compat.h
++++ b/include/linux/begonia_dt_compat.h
+@@ -2,10 +2,48 @@
+ #ifndef _LINUX_BEGONIA_DT_COMPAT_H
+ #define _LINUX_BEGONIA_DT_COMPAT_H
+ 
++#include <linux/types.h>
++
+ #ifdef CONFIG_BEGONIA_DT_COMPAT
++/*
++ * Begonia bring-up diagnostics verbosity:
++ *   0 = normal kernel log only (no custom diagnostics)
++ *   1 = key boot milestones and failures
++ *   2 = full UFS/UART/PMIC diagnostics (default)
++ *   3 = level 2 plus initcall_debug
++ */
++extern int begonia_diag_level;
+ void begonia_dt_compat_early_fixup(void);
++void begonia_early_marker(const char *fmt, ...);
++
++/* Repeated deferral counters, reported once by the stage summary. */
++extern unsigned int begonia_diag_uart_defer_count;
++extern unsigned int begonia_diag_supplier_dormant_count;
++
++static inline bool begonia_diag_enabled(int level)
++{
++	return begonia_diag_level >= level;
++}
++
++#define begonia_dev_diag(level, dev, fmt, ...)				\
++	do {								\
++		if (begonia_diag_level >= (level))			\
++			dev_info(dev, fmt, ##__VA_ARGS__);		\
++	} while (0)
++
++#define begonia_diag(level, fmt, ...)					\
++	do {								\
++		if (begonia_diag_level >= (level))			\
++			pr_err(fmt, ##__VA_ARGS__);			\
++	} while (0)
+ #else
+ static inline void begonia_dt_compat_early_fixup(void) { }
++static inline void begonia_early_marker(const char *fmt, ...) { }
++static inline bool begonia_diag_enabled(int level) { return false; }
++#define begonia_dev_diag(level, dev, fmt, ...)				\
++	do { no_printk(fmt, ##__VA_ARGS__); } while (0)
++#define begonia_diag(level, fmt, ...)					\
++	do { no_printk(fmt, ##__VA_ARGS__); } while (0)
+ #endif
+ 
+-#endif /* _LINUX_BEGONIA_DT_COMPAT_H */
+\ No newline at end of file
++#endif /* _LINUX_BEGONIA_DT_COMPAT_H */
+-- 
+2.43.0
+

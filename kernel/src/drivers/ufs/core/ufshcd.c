@@ -42,6 +42,7 @@
 
 #undef CREATE_TRACE_POINTS
 #include <trace/hooks/ufshcd.h>
+#include <linux/begonia_dt_compat.h>
 
 #define UFSHCD_ENABLE_INTRS	(UTP_TRANSFER_REQ_COMPL |\
 				 UTP_TASK_REQ_COMPL |\
@@ -4826,7 +4827,7 @@ int ufshcd_hba_enable(struct ufs_hba *hba)
 		ret = ufshcd_hba_execute_hce(hba);
 	}
 
-	dev_info(hba->dev, "BEGONIA-UFS: U09 hba_enable ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U09 hba_enable ret=%d\n", ret);
 	return ret;
 }
 EXPORT_SYMBOL_GPL(ufshcd_hba_enable);
@@ -4904,7 +4905,7 @@ static int ufshcd_link_startup(struct ufs_hba *hba)
 		link_startup_again = true;
 
 link_startup:
-	dev_info(hba->dev, "BEGONIA-UFS: U10 link_startup enter\n");
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U10 link_startup enter\n");
 	do {
 		ufshcd_vops_link_startup_notify(hba, PRE_CHANGE);
 
@@ -4972,7 +4973,7 @@ out:
 		ufshcd_print_pwr_info(hba);
 		ufshcd_print_evt_hist(hba);
 	}
-	dev_info(hba->dev, "BEGONIA-UFS: U10 link_startup ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 link_startup ret=%d\n", ret);
 	return ret;
 }
 
@@ -8493,7 +8494,7 @@ static int ufshcd_add_lus(struct ufs_hba *hba)
 
 	/* Add required well known logical units to scsi mid layer */
 	ret = ufshcd_scsi_add_wlus(hba);
-	dev_info(hba->dev, "BEGONIA-UFS: U13 scsi_add_wlus ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U13 scsi_add_wlus ret=%d\n", ret);
 	if (ret)
 		goto out;
 
@@ -8515,9 +8516,9 @@ static int ufshcd_add_lus(struct ufs_hba *hba)
 
 	ufs_bsg_probe(hba);
 	ufshpb_init(hba);
-	dev_info(hba->dev, "BEGONIA-UFS: U13 scsi_scan_host enter\n");
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U13 scsi_scan_host enter\n");
 	scsi_scan_host(hba->host);
-	dev_info(hba->dev, "BEGONIA-UFS: U13 scsi_scan_host done\n");
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U13 scsi_scan_host done\n");
 
 out:
 	return ret;
@@ -8608,7 +8609,7 @@ static int ufshcd_device_init(struct ufs_hba *hba, bool init_dev_params)
 	hba->ufshcd_state = UFSHCD_STATE_RESET;
 
 	ret = ufshcd_link_startup(hba);
-	dev_info(hba->dev, "BEGONIA-UFS: U10 device_init link_startup ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 device_init link_startup ret=%d\n", ret);
 	if (ret)
 		return ret;
 
@@ -8627,13 +8628,13 @@ static int ufshcd_device_init(struct ufs_hba *hba, bool init_dev_params)
 
 	/* Verify device initialization by sending NOP OUT UPIU */
 	ret = ufshcd_verify_dev_init(hba);
-	dev_info(hba->dev, "BEGONIA-UFS: U11 verify_dev_init ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 verify_dev_init ret=%d\n", ret);
 	if (ret)
 		return ret;
 
 	/* Initiate UFS initialization, and waiting until completion */
 	ret = ufshcd_complete_dev_init(hba);
-	dev_info(hba->dev, "BEGONIA-UFS: U11 complete_dev_init ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 complete_dev_init ret=%d\n", ret);
 	if (ret)
 		return ret;
 
@@ -8643,7 +8644,7 @@ static int ufshcd_device_init(struct ufs_hba *hba, bool init_dev_params)
 	 */
 	if (init_dev_params) {
 		ret = ufshcd_device_params_init(hba);
-		dev_info(hba->dev, "BEGONIA-UFS: U11 device_params_init ret=%d\n", ret);
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 device_params_init ret=%d\n", ret);
 		if (ret)
 			return ret;
 		if (is_mcq_supported(hba) && !hba->scsi_host_added) {
@@ -8659,10 +8660,10 @@ static int ufshcd_device_init(struct ufs_hba *hba, bool init_dev_params)
 			ret = scsi_add_host(host, hba->dev);
 			if (ret) {
 				dev_err(hba->dev, "scsi_add_host failed\n");
-				dev_info(hba->dev, "BEGONIA-UFS: U12 scsi_add_host failed ret=%d\n", ret);
+				begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U12 scsi_add_host failed ret=%d\n", ret);
 				return ret;
 			}
-			dev_info(hba->dev, "BEGONIA-UFS: U12 scsi_add_host ok\n");
+			begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U12 scsi_add_host ok\n");
 			hba->scsi_host_added = true;
 		} else if (is_mcq_supported(hba)) {
 			/* UFSHCD_QUIRK_REINIT_AFTER_MAX_GEAR_SWITCH is set */
@@ -8709,7 +8710,7 @@ static int ufshcd_probe_hba(struct ufs_hba *hba, bool init_dev_params)
 	int ret;
 
 	ret = ufshcd_device_init(hba, init_dev_params);
-	dev_info(hba->dev, "BEGONIA-UFS: U11 probe_hba device_init ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 probe_hba device_init ret=%d\n", ret);
 	if (ret)
 		goto out;
 
@@ -8760,7 +8761,7 @@ out:
 	else if (hba->ufshcd_state == UFSHCD_STATE_RESET)
 		hba->ufshcd_state = UFSHCD_STATE_OPERATIONAL;
 	spin_unlock_irqrestore(hba->host->host_lock, flags);
-	dev_info(hba->dev, "BEGONIA-UFS: U11 probe_hba ret=%d state=%d\n", ret,
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 probe_hba ret=%d state=%d\n", ret,
 		 hba->ufshcd_state);
 
 	trace_ufshcd_init(dev_name(hba->dev), ret,
@@ -8782,14 +8783,14 @@ static void ufshcd_async_scan(void *data, async_cookie_t cookie)
 	down(&hba->host_sem);
 	/* Initialize hba, detect and initialize UFS device */
 	ret = ufshcd_probe_hba(hba, true);
-	dev_info(hba->dev, "BEGONIA-UFS: U11 async_scan probe_hba ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U11 async_scan probe_hba ret=%d\n", ret);
 	up(&hba->host_sem);
 	if (ret)
 		goto out;
 
 	/* Probe and add UFS logical units  */
 	ret = ufshcd_add_lus(hba);
-	dev_info(hba->dev, "BEGONIA-UFS: U13 async_scan add_lus ret=%d\n", ret);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U13 async_scan add_lus ret=%d\n", ret);
 
 out:
 	pm_runtime_put_sync(hba->dev);
@@ -10423,11 +10424,11 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 	err = devm_request_irq(dev, irq, ufshcd_intr, IRQF_SHARED, UFSHCD, hba);
 	if (err) {
 		dev_err(hba->dev, "request irq failed\n");
-		dev_info(hba->dev, "BEGONIA-UFS: U07 request_irq failed irq=%d ret=%d\n",
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U07 request_irq failed irq=%d ret=%d\n",
 			 irq, err);
 		goto out_disable;
 	} else {
-		dev_info(hba->dev, "BEGONIA-UFS: U07 request_irq ok irq=%d\n", irq);
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U07 request_irq ok irq=%d\n", irq);
 		hba->is_irq_enabled = true;
 	}
 
@@ -10435,10 +10436,10 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 		err = scsi_add_host(host, hba->dev);
 		if (err) {
 			dev_err(hba->dev, "scsi_add_host failed\n");
-			dev_info(hba->dev, "BEGONIA-UFS: U12 scsi_add_host failed ret=%d\n", err);
+			begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U12 scsi_add_host failed ret=%d\n", err);
 			goto out_disable;
 		}
-		dev_info(hba->dev, "BEGONIA-UFS: U12 scsi_add_host ok\n");
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U12 scsi_add_host ok\n");
 	}
 
 	hba->tmf_tag_set = (struct blk_mq_tag_set) {
@@ -10473,10 +10474,10 @@ int ufshcd_init(struct ufs_hba *hba, void __iomem *mmio_base, unsigned int irq)
 		dev_err(hba->dev, "Host controller enable failed\n");
 		ufshcd_print_evt_hist(hba);
 		ufshcd_print_host_state(hba);
-		dev_info(hba->dev, "BEGONIA-UFS: U09 init hba_enable failed ret=%d\n", err);
+		begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U09 init hba_enable failed ret=%d\n", err);
 		goto free_tmf_queue;
 	}
-	dev_info(hba->dev, "BEGONIA-UFS: U09 init hba_enable ok\n");
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U09 init hba_enable ok\n");
 
 	/*
 	 * Set the default power management level for runtime and system PM.

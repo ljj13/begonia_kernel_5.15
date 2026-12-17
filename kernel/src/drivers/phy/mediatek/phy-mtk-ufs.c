@@ -10,6 +10,7 @@
 #include <linux/module.h>
 #include <linux/phy/phy.h>
 #include <linux/platform_device.h>
+#include <linux/begonia_dt_compat.h>
 
 /* mphy register and offsets */
 #define MP_GLB_DIG_8C               0x008C
@@ -81,7 +82,7 @@ static int ufs_mtk_phy_clk_init(struct ufs_mtk_phy *phy)
 	clks[0].id = "unipro";
 	clks[1].id = "mp";
 	ret = devm_clk_bulk_get(dev, UFSPHY_CLKS_CNT, clks);
-	dev_info(dev, "BEGONIA-UFS: U02 PHY clocks get ret=%d (unipro,mp)\n", ret);
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U02 PHY clocks get ret=%d (unipro,mp)\n", ret);
 	return ret;
 }
 
@@ -152,7 +153,7 @@ static int ufs_mtk_phy_power_on(struct phy *generic_phy)
 	}
 
 	ufs_mtk_phy_set_active(phy);
-	dev_info(phy->dev, "BEGONIA-UFS: U03 PHY power_on ok\n");
+	begonia_dev_diag(1, phy->dev, "BEGONIA-UFS: U03 PHY power_on ok\n");
 
 	return 0;
 }
@@ -187,7 +188,7 @@ static int ufs_mtk_phy_probe(struct platform_device *pdev)
 		dev_err(dev, "BEGONIA-UFS: U01 PHY probe alloc failed\n");
 		return -ENOMEM;
 	}
-	dev_info(dev, "BEGONIA-UFS: U01 PHY probe enter %pOF\n", dev->of_node);
+	begonia_dev_diag(2, dev, "BEGONIA-UFS: U01 PHY probe enter %pOF\n", dev->of_node);
 
 	phy->mmio = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(phy->mmio)) {
@@ -213,7 +214,7 @@ static int ufs_mtk_phy_probe(struct platform_device *pdev)
 
 	phy_provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
 	ret = PTR_ERR_OR_ZERO(phy_provider);
-	dev_info(dev, "BEGONIA-UFS: U01 PHY provider register ret=%d\n", ret);
+	begonia_dev_diag(1, dev, "BEGONIA-UFS: U01 PHY provider register ret=%d\n", ret);
 
 	return ret;
 }

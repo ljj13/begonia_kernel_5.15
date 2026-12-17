@@ -21,6 +21,15 @@
 
 void *initial_boot_params;
 int shim_verbose;
+bool initcall_debug;
+
+static unsigned char shim_va_area[0x40000];
+
+void *shim_va(unsigned long long pa)
+{
+	(void)pa;
+	return shim_va_area;
+}
 
 static int shim_alloc_count;
 static int shim_free_count;

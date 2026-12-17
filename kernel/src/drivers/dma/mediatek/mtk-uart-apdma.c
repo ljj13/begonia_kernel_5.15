@@ -22,6 +22,7 @@
 #include <linux/pm_runtime.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
+#include <linux/begonia_dt_compat.h>
 
 #include "../virt-dma.h"
 
@@ -482,7 +483,7 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
 	struct mtk_chan *c;
 	unsigned int i;
 
-	dev_info(&pdev->dev, "begonia-diag: apdma probe enter\n");
+	begonia_dev_diag(2, &pdev->dev, "begonia-diag: apdma probe enter\n");
 
 	mtkd = devm_kzalloc(&pdev->dev, sizeof(*mtkd), GFP_KERNEL);
 	if (!mtkd)
@@ -491,12 +492,12 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
 	mtkd->clk = devm_clk_get(&pdev->dev, NULL);
 	if (IS_ERR(mtkd->clk)) {
 		dev_err(&pdev->dev, "No clock specified\n");
-		dev_info(&pdev->dev, "begonia-diag: apdma clk lookup failed (%ld)\n",
+		begonia_dev_diag(1, &pdev->dev, "begonia-diag: apdma clk lookup failed (%ld)\n",
 			 PTR_ERR(mtkd->clk));
 		rc = PTR_ERR(mtkd->clk);
 		return rc;
 	}
-	dev_info(&pdev->dev, "begonia-diag: apdma clk ok\n");
+	begonia_dev_diag(1, &pdev->dev, "begonia-diag: apdma clk ok\n");
 
 	if (of_property_read_bool(np, "mediatek,dma-33bits"))
 		mtkd->support_33bits = true;
@@ -532,7 +533,7 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
 			 "Using %u as missing dma-requests property\n",
 			 MTK_UART_APDMA_NR_VCHANS);
 	}
-	dev_info(&pdev->dev,
+	begonia_dev_diag(1, &pdev->dev,
 		 "begonia-diag: apdma dma_requests=%u support_33bits=%d\n",
 		 mtkd->dma_requests, mtkd->support_33bits);
 
@@ -557,7 +558,7 @@ static int mtk_uart_apdma_probe(struct platform_device *pdev)
 		c->irq = rc;
 	}
 
-	dev_info(&pdev->dev,
+	begonia_dev_diag(1, &pdev->dev,
 		 "begonia-diag: apdma channels mapped=%u\n",
 		 mtkd->dma_requests);
 

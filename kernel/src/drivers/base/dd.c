@@ -29,6 +29,7 @@
 #include <linux/pm_runtime.h>
 #include <linux/pinctrl/devinfo.h>
 #include <linux/slab.h>
+#include <linux/begonia_dt_compat.h>
 
 #include "base.h"
 #include "power/power.h"
@@ -558,13 +559,23 @@ static int really_probe(struct device *dev, struct device_driver *drv)
 	if (ret) {
 		if (dev->of_node &&
 		    of_device_is_compatible(dev->of_node, "mediatek,mt6577-uart")) {
+#ifdef CONFIG_BEGONIA_DT_COMPAT
 			struct device_link *link;
 
-			dev_info(dev, "BEGONIA-DIAG: core supplier deferral before driver %s probe, ret=%d\n",
-				 drv->name, ret);
-			list_for_each_entry(link, &dev->links.suppliers, c_node)
-				dev_info(dev, "BEGONIA-DIAG: supplier %s status=%d\n",
-					 dev_name(link->supplier), link->status);
+			if (begonia_diag_uart_defer_count < 4) {
+				begonia_dev_diag(1, dev, "BEGONIA-DIAG: core supplier deferral before driver %s probe, ret=%d\n",
+						 drv->name, ret);
+				list_for_each_entry(link, &dev->links.suppliers, c_node) {
+					begonia_dev_diag(2, dev, "BEGONIA-DIAG: supplier %s status=%d\n",
+							 dev_name(link->supplier), link->status);
+					if (link->status == DL_STATE_DORMANT &&
+					    begonia_diag_supplier_dormant_count < 0xffffffffu)
+						begonia_diag_supplier_dormant_count++;
+				}
+			}
+			if (begonia_diag_uart_defer_count < 0xffffffffu)
+				begonia_diag_uart_defer_count++;
+#endif
 		}
 		return ret;
 	}
