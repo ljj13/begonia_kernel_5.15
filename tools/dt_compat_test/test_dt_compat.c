@@ -114,6 +114,7 @@ struct cfg {
 	bool with_usb;
 	bool usb_already;
 	bool usb_no_vusb;
+	bool usb_no_va09;
 	int rail_count;
 	bool big_rails;
 	int rail_payload;
@@ -165,6 +166,14 @@ static void add_rails(void *fdt, const struct cfg *c)
 		F(fdt_property_u32(fdt, "regulator-min-microvolt", 3000000));
 		F(fdt_property_u32(fdt, "regulator-max-microvolt", 3000000));
 		F(fdt_property_u32(fdt, "phandle", 0xce));
+		F(fdt_end_node(fdt));
+	}
+	if (c->with_usb && !c->usb_no_va09) {
+		F(fdt_begin_node(fdt, "ldo_va09"));
+		F(fdt_property_string(fdt, "regulator-name", "va09"));
+		F(fdt_property_u32(fdt, "regulator-min-microvolt", 900000));
+		F(fdt_property_u32(fdt, "regulator-max-microvolt", 1200000));
+		F(fdt_property_u32(fdt, "phandle", 0xe0));
 		F(fdt_end_node(fdt));
 	}
 	free(big);
@@ -345,6 +354,7 @@ static void add_usb_nodes(void *fdt, const struct cfg *c)
 	u32 phys[2] = { cpu_to_be32(0x33), cpu_to_be32(0) };
 	u32 extcon = cpu_to_be32(0x34);
 	u32 supply = cpu_to_be32(0xce);
+	u32 va09 = cpu_to_be32(0xe0);
 
 	if (!c->with_usb)
 		return;
@@ -364,11 +374,15 @@ static void add_usb_nodes(void *fdt, const struct cfg *c)
 	F(fdt_property_u32(fdt, "phy-cells", 1));
 	F(fdt_property(fdt, "phys", phys, sizeof(phys)));
 	F(fdt_property_string(fdt, "phy-names", "port0_phy"));
-	F(fdt_property(fdt, "extcon", &extcon, sizeof(extcon)));
+	if (!c->usb_already)
+		F(fdt_property(fdt, "extcon", &extcon, sizeof(extcon)));
 	F(fdt_property_string(fdt, "dr_mode",
 			      c->usb_already ? "peripheral" : "otg"));
-	if (c->usb_already)
+	if (c->usb_already) {
 		F(fdt_property(fdt, "vusb33-supply", &supply, sizeof(supply)));
+		F(fdt_property(fdt, "va09-supply", &va09, sizeof(va09)));
+		F(fdt_property_string(fdt, "maximum-speed", "high-speed"));
+	}
 	F(fdt_property_string(fdt, "status", "okay"));
 	F(fdt_property_u32(fdt, "phandle", 0x11e));
 	F(fdt_end_node(fdt));
@@ -663,11 +677,24 @@ static void check_usb_gadget(void *fdt)
 	ph = be32_to_cpu(*(const u32 *)p);
 	CHECK(ph == 0xce);
 	CHECK((u32)fdt_get_phandle(fdt, rail) == ph);
+	rail = fdt_path_offset(fdt,
+		"/pwrap@1000d000/mt6359-pmic/regulators/ldo_va09");
+	CHECK(rail >= 0);
+	CHECK(fdt_get_phandle(fdt, rail) == 0xe0);
+	p = fdt_getprop(fdt, node, "va09-supply", &len);
+	CHECK(p != NULL && len == 4);
+	ph = be32_to_cpu(*(const u32 *)p);
+	CHECK(ph == 0xe0);
+	CHECK((u32)fdt_get_phandle(fdt, rail) == ph);
+	p = fdt_getprop(fdt, node, "maximum-speed", &len);
+	CHECK(p != NULL && len == (int)sizeof("high-speed"));
+	CHECK(memcmp(p, "high-speed", len) == 0);
+	/* extcon has no 5.15 provider: property removed */
+	p = fdt_getprop(fdt, node, "extcon", &len);
+	CHECK(p == NULL);
 	/* vendor-only properties are preserved untouched */
 	p = fdt_getprop(fdt, node, "phy-cells", &len);
 	CHECK(p != NULL && len == 4 && be32_to_cpu(*(const u32 *)p) == 1);
-	p = fdt_getprop(fdt, node, "extcon", &len);
-	CHECK(p != NULL && len == 4);
 	p = fdt_getprop(fdt, node, "clocks", &len);
 	CHECK(p != NULL && len == 16);
 }
@@ -1345,7 +1372,7 @@ static void test_usb_gadget_convert(void)
 	CHECK(shim_free_count == 1);
 	fdt = (void *)initial_boot_params;
 	check_pinctrl(fdt);
-	check_pmic_and_regs(fdt, 3);	/* 2 synthetic rails + ldo_vusb */
+	check_pmic_and_regs(fdt, 4);	/* 2 synthetic rails + ldo_vusb + ldo_va09 */
 	check_usb_gadget(fdt);
 	free(fdt);
 }
@@ -1389,16 +1416,56 @@ static void test_usb_no_vusb_rail(void)
 	begonia_dt_compat_early_fixup();
 	CHECK(initial_boot_params != dt);
 	fdt = (void *)initial_boot_params;
-	check_pmic_and_regs(fdt, 2);
+	check_pmic_and_regs(fdt, 3);
 	node = fdt_path_offset(fdt, "/mtu3_0@11200000");
 	CHECK(node >= 0);
 	CHECK(fdt_getprop(fdt, node, "vusb33-supply", &len) == NULL);
+	p = fdt_getprop(fdt, node, "va09-supply", &len);
+	CHECK(p != NULL && len == 4);
+	CHECK(be32_to_cpu(*(const u32 *)p) == 0xe0);
 	p = fdt_getprop(fdt, node, "clock-names", &len);
 	CHECK(p != NULL && len == (int)sizeof("sys_ck\0ref_ck"));
 	CHECK(memcmp(p, "sys_ck\0ref_ck", len) == 0);
 	p = fdt_getprop(fdt, node, "dr_mode", &len);
 	CHECK(p != NULL && len == (int)sizeof("peripheral"));
 	CHECK(memcmp(p, "peripheral", len) == 0);
+	p = fdt_getprop(fdt, node, "maximum-speed", &len);
+	CHECK(p != NULL && len == (int)sizeof("high-speed"));
+	CHECK(memcmp(p, "high-speed", len) == 0);
+	CHECK(fdt_getprop(fdt, node, "extcon", &len) == NULL);
+	free(fdt);
+}
+
+/* 31. no "va09" regulator rail: only va09-supply skipped */
+static void test_usb_no_va09_rail(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_usb = true,
+			 .usb_no_va09 = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+	int node;
+	const void *p;
+	int len;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	fdt = (void *)initial_boot_params;
+	check_pmic_and_regs(fdt, 3);	/* 2 synthetic rails + ldo_vusb */
+	node = fdt_path_offset(fdt, "/mtu3_0@11200000");
+	CHECK(node >= 0);
+	CHECK(fdt_getprop(fdt, node, "va09-supply", &len) == NULL);
+	p = fdt_getprop(fdt, node, "vusb33-supply", &len);
+	CHECK(p != NULL && len == 4);
+	CHECK(be32_to_cpu(*(const u32 *)p) == 0xce);
+	p = fdt_getprop(fdt, node, "maximum-speed", &len);
+	CHECK(p != NULL && len == (int)sizeof("high-speed"));
+	CHECK(memcmp(p, "high-speed", len) == 0);
+	CHECK(fdt_getprop(fdt, node, "extcon", &len) == NULL);
+	p = fdt_getprop(fdt, node, "clock-names", &len);
+	CHECK(p != NULL && len == (int)sizeof("sys_ck\0ref_ck"));
 	free(fdt);
 }
 
@@ -2018,6 +2085,7 @@ int main(void)
 		{ "usb_gadget_convert", test_usb_gadget_convert },
 		{ "usb_already_normalized", test_usb_already_normalized },
 		{ "usb_no_vusb_rail", test_usb_no_vusb_rail },
+		{ "usb_no_va09_rail", test_usb_no_va09_rail },
 		{ "usb_idempotent", test_usb_idempotent },
 		{ "marker_normal", test_marker_normal },
 		{ "marker_missing_params", test_marker_missing_params },

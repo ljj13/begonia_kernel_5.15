@@ -1,0 +1,1548 @@
+From bd7e546ce14cb898cd55f7549520692a7f79f631 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 05:19:40 +0800
+Subject: [PATCH] usb: mediatek: add MT6785 USB PHY/mtu3 support and DT
+ normalization
+
+Port the vendor MT6785 port0 USB PHY (MT_PHY_V2 register layout) as a
+standalone generic PHY driver and add MT6785 quirk support to the 5.15
+mtu3 gadget driver: skips the extra PD glue, reads U3D_SSUSB_HW_ID,
+forces VBUS and enables the va09 regulator. Extend the legacy DT
+normalization for the mtu3 node (va09-supply, remove extcon, set
+maximum-speed=high-speed) and enable CONFIG_PHY_MTK_MT6785_USB=y in the
+USB diagnostic config fragment. Host tests: 45/45.
+---
+ arch/arm64/configs/begonia_gki_usb.config  |   7 +-
+ drivers/phy/mediatek/Kconfig               |  12 +
+ drivers/phy/mediatek/Makefile              |   1 +
+ drivers/phy/mediatek/phy-mtk-mt6785-regs.h | 757 +++++++++++++++++++++
+ drivers/phy/mediatek/phy-mtk-mt6785.c      | 454 ++++++++++++
+ drivers/soc/mediatek/begonia_dt_compat.c   |  64 +-
+ drivers/usb/mtu3/mtu3.h                    |   3 +
+ drivers/usb/mtu3/mtu3_core.c               |  26 +-
+ drivers/usb/mtu3/mtu3_plat.c               |  47 ++
+ 9 files changed, 1361 insertions(+), 10 deletions(-)
+ create mode 100644 drivers/phy/mediatek/phy-mtk-mt6785-regs.h
+ create mode 100644 drivers/phy/mediatek/phy-mtk-mt6785.c
+
+diff --git a/arch/arm64/configs/begonia_gki_usb.config b/arch/arm64/configs/begonia_gki_usb.config
+index 480627595..3f0487e99 100755
+--- a/arch/arm64/configs/begonia_gki_usb.config
++++ b/arch/arm64/configs/begonia_gki_usb.config
+@@ -4,10 +4,9 @@
+ CONFIG_BEGONIA_USB_DT_COMPAT=y
+ 
+ # Upstream MediaTek MTU3 controller driver in gadget-only mode (ADB).
+-# The MT6785 USB PHY/XHCI/Type-C/extcon drivers are NOT ported yet and are
+-# recorded as gaps in the P3-D.0 dependency matrix; this fragment only
+-# compiles the controller driver plus the legacy DT normalization so the
+-# porting step can be validated by a clean build.
++# The MT6785 USB2 PHY driver (PHY_MTK_MT6785_USB) and the mtu3 MT6785
++# quirk support are ported for P3-D.1 USB2.0 device mode bring-up; the
++# vendor XHCI/Type-C/extcon drivers are still not ported.
+ CONFIG_USB_MTU3=y
+ CONFIG_USB_MTU3_GADGET=y
+ 
+diff --git a/drivers/phy/mediatek/Kconfig b/drivers/phy/mediatek/Kconfig
+index 55f8e6c04..f49816a62 100644
+--- a/drivers/phy/mediatek/Kconfig
++++ b/drivers/phy/mediatek/Kconfig
+@@ -55,3 +55,15 @@ config PHY_MTK_MIPI_DSI
+ 	select GENERIC_PHY
+ 	help
+ 	  Support MIPI DSI for Mediatek SoCs.
++
++config PHY_MTK_MT6785_USB
++	tristate "MediaTek MT6785 USB PHY Driver"
++	depends on ARCH_MEDIATEK || COMPILE_TEST
++	depends on OF
++	depends on HAS_IOMEM
++	select GENERIC_PHY
++	help
++	  Support for the USB2.0/3.0 port0 PHY on MediaTek MT6785 SoCs.
++	  MT6785 uses the vendor MT_PHY_V2 register layout, which is
++	  different from the MTK T-PHY driver, so it is provided by a
++	  separate driver.  Only the init/power sequences are supported.
+diff --git a/drivers/phy/mediatek/Makefile b/drivers/phy/mediatek/Makefile
+index ace660fbe..db2c7292c 100644
+--- a/drivers/phy/mediatek/Makefile
++++ b/drivers/phy/mediatek/Makefile
+@@ -16,3 +16,4 @@ phy-mtk-mipi-dsi-drv-y			:= phy-mtk-mipi-dsi.o
+ phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt8173.o
+ phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt8183.o
+ obj-$(CONFIG_PHY_MTK_MIPI_DSI)		+= phy-mtk-mipi-dsi-drv.o
++obj-$(CONFIG_PHY_MTK_MT6785_USB)		+= phy-mtk-mt6785.o
+diff --git a/drivers/phy/mediatek/phy-mtk-mt6785-regs.h b/drivers/phy/mediatek/phy-mtk-mt6785-regs.h
+new file mode 100644
+index 000000000..90241f890
+--- /dev/null
++++ b/drivers/phy/mediatek/phy-mtk-mt6785-regs.h
+@@ -0,0 +1,757 @@
++/*
++ * Copyright (C) 2017 MediaTek Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 as
++ * published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++ * GNU General Public License for more details.
++ */
++
++
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * MT6785 USB PHY port 0 register definitions, imported from the vendor
++ * 4.14 driver drivers/phy/mediatek/phy-mtk-ssusb-reg.h.  The vendor
++ * get_devinfo_with_index() efuse helper declaration was removed.
++ */
++#ifndef __MT6785_USB_PHY_REGS_H
++#define __MT6785_USB_PHY_REGS_H
++
++#define SSUSB_SIFSLV_SPLLC_BASE         (MTK_USB_PHY_SPLLC_BASE)
++#define SSUSB_SIFSLV_FMREG              (MTK_USB_PHY_FMREG_BASE)
++#define SSUSB_SIFSLV_U2PHY_COM_BASE     (MTK_USB_PHY_U2_BASE)
++#define SSUSB_SIFSLV_U3PHYD_BASE        (MTK_USB_PHY_U3PHYD_BASE)
++#define SSUSB_USB30_PHYA_SIV_B2_BASE    (MTK_USB_PHY_B2_BASE)
++#define SSUSB_USB30_PHYA_SIV_B_BASE     (MTK_USB_PHY_PHYA_BASE)
++#define SSUSB_SIFSLV_U3PHYA_DA_BASE     (MTK_USB_PHY_PHYA_DA_BASE)
++
++/* ///////////////////////////////////////////// */
++/**   SSUSB_SIFSLV_SPLLC_BASE **/
++#define U3D_SPLLC_XTALCTL3              (SSUSB_SIFSLV_SPLLC_BASE + 0x18)
++
++/* XTALCTL3 */
++#define RG_SSUSB_XTALCTL_REV                      (0xf<<12)
++#define RG_SSUSB_BIASIMR_EN                       (0x1<<11)
++#define RG_SSUSB_FORCE_BIASIMR_EN                 (0x1<<10)
++#define RG_SSUSB_XTAL_RX_PWD                      (0x1<<9)
++#define RG_SSUSB_FRC_XTAL_RX_PWD                  (0x1<<8)
++#define RG_SSUSB_CKBG_PROB_SEL                    (0x3<<6)
++#define RG_SSUSB_XTAL_PROB_SEL                    (0x3<<4)
++#define RG_SSUSB_XTAL_VREGBIAS_LPF_ENB            (0x1<<3)
++#define RG_SSUSB_XTAL_FRC_VREGBIAS_LPF_ENB        (0x1<<2)
++#define RG_SSUSB_XTAL_VREGBIAS_PWD                (0x1<<1)
++#define RG_SSUSB_XTAL_FRC_VREGBIAS_PWD            (0x1<<0)
++
++#define RG_SSUSB_XTALCTL_REV_OFST                 (12)
++#define RG_SSUSB_BIASIMR_EN_OFST                  (11)
++#define RG_SSUSB_FORCE_BIASIMR_EN_OFST            (10)
++#define RG_SSUSB_XTAL_RX_PWD_OFST                 (9)
++#define RG_SSUSB_FRC_XTAL_RX_PWD_OFST             (8)
++#define RG_SSUSB_CKBG_PROB_SEL_OFST               (6)
++#define RG_SSUSB_XTAL_PROB_SEL_OFST               (4)
++#define RG_SSUSB_XTAL_VREGBIAS_LPF_ENB_OFST       (3)
++#define RG_SSUSB_XTAL_FRC_VREGBIAS_LPF_ENB_OFST   (2)
++#define RG_SSUSB_XTAL_VREGBIAS_PWD_OFST           (1)
++#define RG_SSUSB_XTAL_FRC_VREGBIAS_PWD_OFST       (0)
++
++/* ///////////////////////////////////////////// */
++/**   SSUSB_SIFSLV_FMREG **/
++#define RG_SSUSB_SIFSLV_FMCR0           (SSUSB_SIFSLV_FMREG + 0x00)
++#define RG_SSUSB_SIFSLV_FMCR1           (SSUSB_SIFSLV_FMREG + 0x04)
++#define RG_SSUSB_SIFSLV_FMCR2           (SSUSB_SIFSLV_FMREG + 0x08)
++#define RG_SSUSB_SIFSLV_FMMONR0         (SSUSB_SIFSLV_FMREG + 0x0c)
++#define RG_SSUSB_SIFSLV_FMMONR1         (SSUSB_SIFSLV_FMREG + 0x10)
++
++/* RG_SSUSB_SIFSLV_FMCR0 */
++#define RG_LOCKTH                       (0xf<<28)
++#define RG_MONCLK_SEL                   (0x3<<26)
++#define RG_FM_MODE                      (0x1<<25)
++#define RG_FREQDET_EN                   (0x1<<24)
++#define RG_CYCLECNT                     (0xffffff<<0)
++
++#define RG_LOCKTH_OFST                  (28)
++#define RG_MONCLK_SEL_OFST              (26)
++#define RG_FM_MODE_OFST                 (25)
++#define RG_FREQDET_EN_OFST              (24)
++#define RG_CYCLECNT_OFST                (0)
++
++/* RG_SSUSB_SIFSLV_FMCR1 */
++#define RG_TARGET                       (0xffffffff<<0)
++
++#define RG_TARGET_OFST                  (0)
++
++/* RG_SSUSB_SIFSLV_FMCR2 */
++#define RG_OFFSET                       (0xffffffff<<0)
++
++#define RG_OFFSET_OFST                  (0)
++
++/* RG_SSUSB_SIFSLV_FMMONR0 */
++#define USB_FM_OUT                      (0xffffffff<<0)
++
++#define USB_FM_OUT_OFST                 (0)
++
++/* RG_SSUSB_SIFSLV_FMMONR1 */
++#define RG_MONCLK_SEL_2                 (0x1<<9)
++#define RG_FRCK_EN                      (0x1<<8)
++#define USBPLL_LOCK                     (0x1<<1)
++#define USB_FM_VLD                      (0x1<<0)
++
++#define RG_MONCLK_SEL_2_OFST            (9)
++#define RG_FRCK_EN_OFST                 (8)
++#define USBPLL_LOCK_OFST                (1)
++#define USB_FM_VLD_OFST                 (0)
++
++
++#define U2_SR_COEF                      28
++#define U3D_PHY_REF_CK                  26
++
++/* ///////////////////////////////////////////// */
++/**   SSUSB_SIFSLV_U2PHY_COM_BASE **/
++#define U3D_USBPHYACR0      (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0000)
++#define U3D_USBPHYACR1      (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0004)
++#define U3D_USBPHYACR2      (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0008)
++#define U3D_USBPHYACR5      (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0014)
++#define U3D_USBPHYACR6      (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0018)
++#define U3D_U2PHYACR3       (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x001c)
++#define U3D_U2PHYACR4       (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0020)
++#define U3D_U2PHYDCR0       (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0060)
++#define U3D_U2PHYDCR1       (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0064)
++#define U3D_U2PHYDTM0       (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0068)
++#define U3D_U2PHYDTM1       (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x006C)
++#define U3D_U2PHYDMON1      (SSUSB_SIFSLV_U2PHY_COM_BASE + 0x0074)
++
++/* U3D_USBPHYACR0 */
++#define RG_USB20_MPX_OUT_SEL               (0x7<<28)
++#define RG_USB20_TX_PH_ROT_SEL             (0x7<<24)
++#define RG_USB20_PLL_DIVEN                 (0x7<<20)
++#define RG_USB20_PLL_BR                    (0x1<<18)
++#define RG_USB20_PLL_BP                    (0x1<<17)
++#define RG_USB20_PLL_BLP                   (0x1<<16)
++#define RG_USB20_USBPLL_FORCE_ON           (0x1<<15)
++#define RG_USB20_PLL_FBDIV                 (0x7f<<8)
++#define RG_USB20_PLL_PREDIV                (0x3<<6)
++#define RG_USB20_INTR_EN                   (0x1<<5)
++#define RG_USB20_REF_EN                    (0x1<<4)
++#define RG_USB20_BGR_DIV                   (0x3<<2)
++#define RG_SIFSLV_CHP_EN                   (0x1<<1)
++#define RG_SIFSLV_BGR_EN                   (0x1<<0)
++
++#define RG_USB20_MPX_OUT_SEL_OFST          (28)
++#define RG_USB20_TX_PH_ROT_SEL_OFST        (24)
++#define RG_USB20_PLL_DIVEN_OFST            (20)
++#define RG_USB20_PLL_BR_OFST               (18)
++#define RG_USB20_PLL_BP_OFST               (17)
++#define RG_USB20_PLL_BLP_OFST              (16)
++#define RG_USB20_USBPLL_FORCE_ON_OFST      (15)
++#define RG_USB20_PLL_FBDIV_OFST            (8)
++#define RG_USB20_PLL_PREDIV_OFST           (6)
++#define RG_USB20_INTR_EN_OFST              (5)
++#define RG_USB20_REF_EN_OFST               (4)
++#define RG_USB20_BGR_DIV_OFST              (2)
++#define RG_SIFSLV_CHP_EN_OFST              (1)
++#define RG_SIFSLV_BGR_EN_OFST              (0)
++
++
++/* U3D_USBPHYACR1 */
++#define RG_USB20_INTR_CAL                  (0x1f<<19)
++#define RG_USB20_OTG_VBUSTH                (0x7<<16)
++#define RG_USB20_VRT_VREF_SEL              (0x7<<12)
++#define RG_USB20_TERM_VREF_SEL             (0x7<<8)
++#define RG_USB20_MPX_SEL                   (0xff<<0)
++
++#define RG_USB20_INTR_CAL_OFST             (19)
++#define RG_USB20_OTG_VBUSTH_OFST           (16)
++#define RG_USB20_VRT_VREF_SEL_OFST         (12)
++#define RG_USB20_TERM_VREF_SEL_OFST        (8)
++#define RG_USB20_MPX_SEL_OFST              (0)
++
++/* U3D_USBPHYACR2 */
++#define RG_SIFSLV_USB20_PLL_FORCE_MODE		(0x1<<18)
++#define RG_SIFSLV_MAC_BANDGAP_EN           (0x1<<17)
++#define RG_SIFSLV_MAC_CHOPPER_EN           (0x1<<16)
++#define RG_USB20_CLKREF_REV                (0xffff<<0)
++
++#define RG_SIFSLV_USB20_PLL_FORCE_MODE_OFST	(18)
++#define RG_SIFSLV_MAC_BANDGAP_EN_OFST      (17)
++#define RG_SIFSLV_MAC_CHOPPER_EN_OFST      (16)
++#define RG_USB20_CLKREF_REV_OFST           (0)
++
++/* U3D_USBPHYACR5 */
++#define RG_USB20_DISC_FIT_EN               (0x1<<28)
++#define RG_USB20_INIT_SQ_EN_DG             (0x3<<26)
++#define RG_USB20_HSTX_TMODE_SEL            (0x3<<24)
++#define RG_USB20_SQD                       (0x3<<22)
++#define RG_USB20_DISCD                     (0x3<<20)
++#define RG_USB20_HSTX_TMODE_EN             (0x1<<19)
++#define RG_USB20_PHYD_MONEN                (0x1<<18)
++#define RG_USB20_INLPBK_EN                 (0x1<<17)
++#define RG_USB20_CHIRP_EN                  (0x1<<16)
++#define RG_USB20_HSTX_SRCAL_EN             (0x1<<15)
++#define RG_USB20_HSTX_SRCTRL               (0x7<<12)
++#define RG_USB20_HS_100U_U3_EN             (0x1<<11)
++#define RG_USB20_GBIAS_ENB                 (0x1<<10)
++#define RG_USB20_DM_ABIST_SOURCE_EN        (0x1<<7)
++#define RG_USB20_DM_ABIST_SELE             (0xf<<0)
++
++#define RG_USB20_DISC_FIT_EN_OFST          (28)
++#define RG_USB20_INIT_SQ_EN_DG_OFST        (26)
++#define RG_USB20_HSTX_TMODE_SEL_OFST       (24)
++#define RG_USB20_SQD_OFST                  (22)
++#define RG_USB20_DISCD_OFST                (20)
++#define RG_USB20_HSTX_TMODE_EN_OFST        (19)
++#define RG_USB20_PHYD_MONEN_OFST           (18)
++#define RG_USB20_INLPBK_EN_OFST            (17)
++#define RG_USB20_CHIRP_EN_OFST             (16)
++#define RG_USB20_HSTX_SRCAL_EN_OFST        (15)
++#define RG_USB20_HSTX_SRCTRL_OFST          (12)
++#define RG_USB20_HS_100U_U3_EN_OFST        (11)
++#define RG_USB20_GBIAS_ENB_OFST            (10)
++#define RG_USB20_DM_ABIST_SOURCE_EN_OFST   (7)
++#define RG_USB20_DM_ABIST_SELE_OFST        (0)
++
++/* U3D_USBPHYACR6 */
++#define RG_USB20_PHY_REV_6                 (0x3<<30)
++#define RG_USB20_PHY_REV                   (0xef<<24)
++#define RG_USB20_BC11_SW_EN                (0x1<<23)
++#define RG_USB20_SR_CLK_SEL                (0x1<<22)
++#define RG_USB20_OTG_VBUSCMP_EN            (0x1<<20)
++#define RG_USB20_OTG_ABIST_EN              (0x1<<19)
++#define RG_USB20_OTG_ABIST_SELE            (0x7<<16)
++#define RG_USB20_HSRX_MMODE_SELE           (0x3<<12)
++#define RG_USB20_HSRX_BIAS_EN_SEL          (0x3<<9)
++#define RG_USB20_HSRX_TMODE_EN             (0x1<<8)
++#define RG_USB20_DISCTH                    (0xf<<4)
++#define RG_USB20_SQTH                      (0xf<<0)
++
++#define RG_USB20_PHY_REV_6_OFST            (30)
++#define RG_USB20_PHY_REV_OFST              (24)
++#define RG_USB20_BC11_SW_EN_OFST           (23)
++#define RG_USB20_SR_CLK_SEL_OFST           (22)
++#define RG_USB20_OTG_VBUSCMP_EN_OFST       (20)
++#define RG_USB20_OTG_ABIST_EN_OFST         (19)
++#define RG_USB20_OTG_ABIST_SELE_OFST       (16)
++#define RG_USB20_HSRX_MMODE_SELE_OFST      (12)
++#define RG_USB20_HSRX_BIAS_EN_SEL_OFST     (9)
++#define RG_USB20_HSRX_TMODE_EN_OFST        (8)
++#define RG_USB20_DISCTH_OFST               (4)
++#define RG_USB20_SQTH_OFST                 (0)
++
++/* U3D_U2PHYACR3 */
++#define RG_USB20_HSTX_DBIST                (0xf<<28)
++#define RG_USB20_HSTX_BIST_EN              (0x1<<26)
++#define RG_USB20_HSTX_I_EN_MODE            (0x3<<24)
++#define RG_USB20_USB11_TMODE_EN            (0x1<<19)
++#define RG_USB20_TMODE_FS_LS_TX_EN         (0x1<<18)
++#define RG_USB20_TMODE_FS_LS_RCV_EN        (0x1<<17)
++#define RG_USB20_TMODE_FS_LS_MODE          (0x1<<16)
++#define RG_USB20_HS_TERM_EN_MODE           (0x3<<13)
++#define RG_USB20_PUPD_BIST_EN              (0x1<<12)
++#define RG_USB20_EN_PU_DM                  (0x1<<11)
++#define RG_USB20_EN_PD_DM                  (0x1<<10)
++#define RG_USB20_EN_PU_DP                  (0x1<<9)
++#define RG_USB20_EN_PD_DP                  (0x1<<8)
++
++#define RG_USB20_HSTX_DBIST_OFST           (28)
++#define RG_USB20_HSTX_BIST_EN_OFST         (26)
++#define RG_USB20_HSTX_I_EN_MODE_OFST       (24)
++#define RG_USB20_USB11_TMODE_EN_OFST       (19)
++#define RG_USB20_TMODE_FS_LS_TX_EN_OFST    (18)
++#define RG_USB20_TMODE_FS_LS_RCV_EN_OFST   (17)
++#define RG_USB20_TMODE_FS_LS_MODE_OFST     (16)
++#define RG_USB20_HS_TERM_EN_MODE_OFST      (13)
++#define RG_USB20_PUPD_BIST_EN_OFST         (12)
++#define RG_USB20_EN_PU_DM_OFST             (11)
++#define RG_USB20_EN_PD_DM_OFST             (10)
++#define RG_USB20_EN_PU_DP_OFST             (9)
++#define RG_USB20_EN_PD_DP_OFST             (8)
++
++/* U3D_U2PHYACR4 */
++#define RG_USB20_DP_100K_MODE              (0x1<<18)
++#define RG_USB20_DM_100K_EN                (0x1<<17)
++#define USB20_DP_100K_EN                   (0x1<<16)
++#define USB20_GPIO_DM_I                    (0x1<<15)
++#define USB20_GPIO_DP_I                    (0x1<<14)
++#define USB20_GPIO_DM_OE                   (0x1<<13)
++#define USB20_GPIO_DP_OE                   (0x1<<12)
++#define RG_USB20_GPIO_CTL                  (0x1<<9)
++#define USB20_GPIO_MODE                    (0x1<<8)
++#define RG_USB20_TX_BIAS_EN                (0x1<<5)
++#define RG_USB20_TX_VCMPDN_EN              (0x1<<4)
++#define RG_USB20_HS_SQ_EN_MODE             (0x3<<2)
++#define RG_USB20_HS_RCV_EN_MODE            (0x3<<0)
++
++#define RG_USB20_DP_100K_MODE_OFST         (18)
++#define RG_USB20_DM_100K_EN_OFST           (17)
++#define USB20_DP_100K_EN_OFST              (16)
++#define USB20_GPIO_DM_I_OFST               (15)
++#define USB20_GPIO_DP_I_OFST               (14)
++#define USB20_GPIO_DM_OE_OFST              (13)
++#define USB20_GPIO_DP_OE_OFST              (12)
++#define RG_USB20_GPIO_CTL_OFST             (9)
++#define USB20_GPIO_MODE_OFST               (8)
++#define RG_USB20_TX_BIAS_EN_OFST           (5)
++#define RG_USB20_TX_VCMPDN_EN_OFST         (4)
++#define RG_USB20_HS_SQ_EN_MODE_OFST        (2)
++#define RG_USB20_HS_RCV_EN_MODE_OFST       (0)
++
++/* U3D_U2PHYDCR0 */
++#define RG_USB20_CDR_TST                   (0x3<<30)
++#define RG_USB20_GATED_ENB                 (0x1<<29)
++#define RG_USB20_TESTMODE                  (0x3<<26)
++#define RG_SIFSLV_USB20_PLL_STABLE         (0x1<<25)
++#define RG_SIFSLV_USB20_PLL_FORCE_ON       (0x1<<24)
++#define RG_USB20_PHYD_RESERVE              (0xffff<<8)
++#define RG_USB20_EBTHRLD                   (0x1<<7)
++#define RG_USB20_EARLY_HSTX_I              (0x1<<6)
++#define RG_USB20_TX_TST                    (0x1<<5)
++#define RG_USB20_NEGEDGE_ENB               (0x1<<4)
++#define RG_USB20_CDR_FILT                  (0xf<<0)
++
++#define RG_USB20_CDR_TST_OFST              (30)
++#define RG_USB20_GATED_ENB_OFST            (29)
++#define RG_USB20_TESTMODE_OFST             (26)
++#define RG_SIFSLV_USB20_PLL_STABLE_OFST    (25)
++#define RG_SIFSLV_USB20_PLL_FORCE_ON_OFST  (24)
++#define RG_USB20_PHYD_RESERVE_OFST         (8)
++#define RG_USB20_EBTHRLD_OFST              (7)
++#define RG_USB20_EARLY_HSTX_I_OFST         (6)
++#define RG_USB20_TX_TST_OFST               (5)
++#define RG_USB20_NEGEDGE_ENB_OFST          (4)
++#define RG_USB20_CDR_FILT_OFST             (0)
++
++/* U3D_U2PHYDCR1 */
++#define RG_USB20_PROBE_SEL                 (0xff<<24)
++#define RG_USB20_DRVVBUS                   (0x1<<23)
++#define RG_DEBUG_EN                        (0x1<<22)
++#define RG_USB20_OTG_PROBE                 (0x3<<20)
++#define RG_USB20_SW_PLLMODE                (0x3<<18)
++#define E60802_RG_USB20_SW_PLLMODE         (0x3<<18)
++#define RG_USB20_BERTH                     (0x3<<16)
++#define RG_USB20_LBMODE                    (0x3<<13)
++#define RG_USB20_FORCE_TAP                 (0x1<<12)
++#define RG_USB20_TAPSEL                    (0xfff<<0)
++
++/* U3D_U2PHYDCR1 */
++#define RG_USB20_PROBE_SEL_OFST            (24)
++#define RG_USB20_DRVVBUS_OFST              (23)
++#define RG_DEBUG_EN_OFST                   (22)
++#define RG_USB20_OTG_PROBE_OFST            (20)
++#define RG_USB20_SW_PLLMODE_OFST           (18)
++#define E60802_RG_USB20_SW_PLLMODE_OFST    (18)
++#define RG_USB20_BERTH_OFST                (16)
++#define RG_USB20_LBMODE_OFST               (13)
++#define RG_USB20_FORCE_TAP_OFST            (12)
++#define RG_USB20_TAPSEL_OFST               (0)
++
++/* U3D_U2PHYDTM0 */
++#define RG_UART_MODE                       (0x3<<30)
++#define FORCE_UART_I                       (0x1<<29)
++#define FORCE_UART_BIAS_EN                 (0x1<<28)
++#define FORCE_UART_TX_OE                   (0x1<<27)
++#define FORCE_UART_EN                      (0x1<<26)
++#define FORCE_USB_CLKEN                    (0x1<<25)
++#define FORCE_DRVVBUS                      (0x1<<24)
++#define FORCE_DATAIN                       (0x1<<23)
++#define FORCE_TXVALID                      (0x1<<22)
++#define FORCE_DM_PULLDOWN                  (0x1<<21)
++#define FORCE_DP_PULLDOWN                  (0x1<<20)
++#define FORCE_XCVRSEL                      (0x1<<19)
++#define FORCE_SUSPENDM                     (0x1<<18)
++#define FORCE_TERMSEL                      (0x1<<17)
++#define FORCE_OPMODE                       (0x1<<16)
++#define UTMI_MUXSEL                        (0x1<<15)
++#define RG_RESET                           (0x1<<14)
++#define RG_DATAIN                          (0xf<<10)
++#define RG_TXVALIDH                        (0x1<<9)
++#define RG_TXVALID                         (0x1<<8)
++#define RG_DMPULLDOWN                      (0x1<<7)
++#define RG_DPPULLDOWN                      (0x1<<6)
++#define RG_XCVRSEL                         (0x3<<4)
++#define RG_SUSPENDM                        (0x1<<3)
++#define RG_TERMSEL                         (0x1<<2)
++#define RG_OPMODE                          (0x3<<0)
++
++#define RG_UART_MODE_OFST                  (30)
++#define FORCE_UART_I_OFST                  (29)
++#define FORCE_UART_BIAS_EN_OFST            (28)
++#define FORCE_UART_TX_OE_OFST              (27)
++#define FORCE_UART_EN_OFST                 (26)
++#define FORCE_USB_CLKEN_OFST               (25)
++#define FORCE_DRVVBUS_OFST                 (24)
++#define FORCE_DATAIN_OFST                  (23)
++#define FORCE_TXVALID_OFST                 (22)
++#define FORCE_DM_PULLDOWN_OFST             (21)
++#define FORCE_DP_PULLDOWN_OFST             (20)
++#define FORCE_XCVRSEL_OFST                 (19)
++#define FORCE_SUSPENDM_OFST                (18)
++#define FORCE_TERMSEL_OFST                 (17)
++#define FORCE_OPMODE_OFST                  (16)
++#define UTMI_MUXSEL_OFST                   (15)
++#define RG_RESET_OFST                      (14)
++#define RG_DATAIN_OFST                     (10)
++#define RG_TXVALIDH_OFST                   (9)
++#define RG_TXVALID_OFST                    (8)
++#define RG_DMPULLDOWN_OFST                 (7)
++#define RG_DPPULLDOWN_OFST                 (6)
++#define RG_XCVRSEL_OFST                    (4)
++#define RG_SUSPENDM_OFST                   (3)
++#define RG_TERMSEL_OFST                    (2)
++#define RG_OPMODE_OFST                     (0)
++
++/* U3D_U2PHYDTM1 */
++#define RG_USB20_PRBS7_EN                  (0x1<<31)
++#define RG_USB20_PRBS7_BITCNT              (0x3f<<24)
++#define RG_USB20_CLK48M_EN                 (0x1<<23)
++#define RG_USB20_CLK60M_EN                 (0x1<<22)
++#define RG_UART_I                          (0x1<<19)
++#define RG_UART_BIAS_EN                    (0x1<<18)
++#define RG_UART_TX_OE                      (0x1<<17)
++#define RG_UART_EN                         (0x1<<16)
++#define RG_IP_U2_PORT_POWER                (0x1<<15)
++#define FORCE_IP_U2_PORT_POWER             (0x1<<14)
++#define FORCE_VBUSVALID                    (0x1<<13)
++#define FORCE_SESSEND                      (0x1<<12)
++#define FORCE_BVALID                       (0x1<<11)
++#define FORCE_AVALID                       (0x1<<10)
++#define FORCE_IDDIG                        (0x1<<9)
++#define FORCE_IDPULLUP                     (0x1<<8)
++#define RG_VBUSVALID                       (0x1<<5)
++#define RG_SESSEND                         (0x1<<4)
++#define RG_BVALID                          (0x1<<3)
++#define RG_AVALID                          (0x1<<2)
++#define RG_IDDIG                           (0x1<<1)
++#define RG_IDPULLUP                        (0x1<<0)
++
++#define RG_USB20_PRBS7_EN_OFST             (31)
++#define RG_USB20_PRBS7_BITCNT_OFST         (24)
++#define RG_USB20_CLK48M_EN_OFST            (23)
++#define RG_USB20_CLK60M_EN_OFST            (22)
++#define RG_UART_I_OFST                     (19)
++#define RG_UART_BIAS_EN_OFST               (18)
++#define RG_UART_TX_OE_OFST                 (17)
++#define RG_UART_EN_OFST                    (16)
++#define RG_IP_U2_PORT_POWER_OFST           (15)
++#define FORCE_IP_U2_PORT_POWER_OFST        (14)
++#define FORCE_VBUSVALID_OFST               (13)
++#define FORCE_SESSEND_OFST                 (12)
++#define FORCE_BVALID_OFST                  (11)
++#define FORCE_AVALID_OFST                  (10)
++#define FORCE_IDDIG_OFST                   (9)
++#define FORCE_IDPULLUP_OFST                (8)
++#define RG_VBUSVALID_OFST                  (5)
++#define RG_SESSEND_OFST                    (4)
++#define RG_BVALID_OFST                     (3)
++#define RG_AVALID_OFST                     (2)
++#define RG_IDDIG_OFST                      (1)
++#define RG_IDPULLUP_OFST                   (0)
++
++/* U3D_U2PHYDMON1 */
++#define USB20_UART_O                       (0x1<<31)
++#define RGO_USB20_LB_PASS                  (0x1<<30)
++#define RGO_USB20_LB_DONE                  (0x1<<29)
++#define AD_USB20_BVALID                    (0x1<<28)
++#define USB20_IDDIG                        (0x1<<27)
++#define AD_USB20_VBUSVALID                 (0x1<<26)
++#define AD_USB20_SESSEND                   (0x1<<25)
++#define AD_USB20_AVALID                    (0x1<<24)
++#define USB20_LINE_STATE                   (0x3<<22)
++#define USB20_HST_DISCON                   (0x1<<21)
++#define USB20_TX_READY                     (0x1<<20)
++#define USB20_RX_ERROR                     (0x1<<19)
++#define USB20_RX_ACTIVE                    (0x1<<18)
++#define USB20_RX_VALIDH                    (0x1<<17)
++#define USB20_RX_VALID                     (0x1<<16)
++#define USB20_DATA_OUT                     (0xffff<<0)
++
++#define USB20_UART_O_OFST                  (31)
++#define RGO_USB20_LB_PASS_OFST             (30)
++#define RGO_USB20_LB_DONE_OFST             (29)
++#define AD_USB20_BVALID_OFST               (28)
++#define USB20_IDDIG_OFST                   (27)
++#define AD_USB20_VBUSVALID_OFST            (26)
++#define AD_USB20_SESSEND_OFST              (25)
++#define AD_USB20_AVALID_OFST               (24)
++#define USB20_LINE_STATE_OFST              (22)
++#define USB20_HST_DISCON_OFST              (21)
++#define USB20_TX_READY_OFST                (20)
++#define USB20_RX_ERROR_OFST                (19)
++#define USB20_RX_ACTIVE_OFST               (18)
++#define USB20_RX_VALIDH_OFST               (17)
++#define USB20_RX_VALID_OFST                (16)
++#define USB20_DATA_OUT_OFST                (0)
++
++/* ///////////////////////////////////////////// */
++/**   SSUSB_SIFSLV_U3PHYD_BASE **/
++#define U3D_PHYD_MIX0		(SSUSB_SIFSLV_U3PHYD_BASE + 0x00)
++#define U3D_PHYD_IMPCAL0	(SSUSB_SIFSLV_U3PHYD_BASE + 0x10)
++#define U3D_PHYD_IMPCAL1	(SSUSB_SIFSLV_U3PHYD_BASE + 0x14)
++#define U3D_PHYD_RX0		(SSUSB_SIFSLV_U3PHYD_BASE + 0x2c)
++#define U3D_PHYD_T2RLB		(SSUSB_SIFSLV_U3PHYD_BASE + 0x30)
++#define U3D_PHYD_PIPE0		(SSUSB_SIFSLV_U3PHYD_BASE + 0x40)
++#define U3D_PHYD_CDR0		(SSUSB_SIFSLV_U3PHYD_BASE + 0x58)
++#define U3D_PHYD_CDR1		(SSUSB_SIFSLV_U3PHYD_BASE + 0x5c)
++#define U3D_PHYD_EQ_EYE3	(SSUSB_SIFSLV_U3PHYD_BASE + 0xdc)
++#define U3D_PHYD_MIX6		(SSUSB_SIFSLV_U3PHYD_BASE + 0xe8)
++
++
++
++/* U3D_PHYD_IMPCAL0 */
++#define RG_SSUSB_FORCE_TX_IMPSEL           (0x1<<31)
++#define RG_SSUSB_TX_IMPCAL_EN              (0x1<<30)
++#define RG_SSUSB_FORCE_TX_IMPCAL_EN        (0x1<<29)
++#define RG_SSUSB_TX_IMPSEL                 (0x1f<<24)
++#define RG_SSUSB_TX_IMPCAL_CALCYC          (0x3f<<16)
++#define RG_SSUSB_TX_IMPCAL_STBCYC          (0x1f<<10)
++#define RG_SSUSB_TX_IMPCAL_CYCCNT          (0x3ff<<0)
++
++#define RG_SSUSB_FORCE_TX_IMPSEL_OFST      (31)
++#define RG_SSUSB_TX_IMPCAL_EN_OFST         (30)
++#define RG_SSUSB_FORCE_TX_IMPCAL_EN_OFST   (29)
++#define RG_SSUSB_TX_IMPSEL_OFST            (24)
++#define RG_SSUSB_TX_IMPCAL_CALCYC_OFST     (16)
++#define RG_SSUSB_TX_IMPCAL_STBCYC_OFST     (10)
++#define RG_SSUSB_TX_IMPCAL_CYCCNT_OFST     (0)
++
++/* U3D_PHYD_IMPCAL1 */
++#define RG_SSUSB_FORCE_RX_IMPSEL           (0x1<<31)
++#define RG_SSUSB_RX_IMPCAL_EN              (0x1<<30)
++#define RG_SSUSB_FORCE_RX_IMPCAL_EN        (0x1<<29)
++#define RG_SSUSB_RX_IMPSEL                 (0x1f<<24)
++#define RG_SSUSB_RX_IMPCAL_CALCYC          (0x3f<<16)
++#define RG_SSUSB_RX_IMPCAL_STBCYC          (0x1f<<10)
++#define RG_SSUSB_RX_IMPCAL_CYCCNT          (0x3ff<<0)
++
++#define RG_SSUSB_FORCE_RX_IMPSEL_OFST      (31)
++#define RG_SSUSB_RX_IMPCAL_EN_OFST         (30)
++#define RG_SSUSB_FORCE_RX_IMPCAL_EN_OFST   (29)
++#define RG_SSUSB_RX_IMPSEL_OFST            (24)
++#define RG_SSUSB_RX_IMPCAL_CALCYC_OFST     (16)
++#define RG_SSUSB_RX_IMPCAL_STBCYC_OFST     (10)
++#define RG_SSUSB_RX_IMPCAL_CYCCNT_OFST     (0)
++
++/* U3D_PHYD_CDR0 */
++#define RG_SSUSB_CDR_BIC_LTR               (0xf<<28)
++
++#define RG_SSUSB_CDR_BIC_LTR_OFST     (28)
++
++/* U3D_PHYD_CDR1 */
++#define RG_SSUSB_CDR_BIR_LTD1              (0x1f<<24)
++#define RG_SSUSB_CDR_BIR_LTR               (0x1f<<16)
++#define RG_SSUSB_CDR_BIR_LTD0              (0x1f<<8)
++#define RG_SSUSB_CDR_BW_SEL                (0x3<<6)
++#define RG_SSUSB_CDR_BIC_LTD1              (0xf<<0)
++
++#define RG_SSUSB_CDR_BIR_LTD1_OFST         (24)
++#define RG_SSUSB_CDR_BIR_LTR_OFST          (16)
++#define RG_SSUSB_CDR_BIR_LTD0_OFST         (8)
++#define RG_SSUSB_CDR_BW_SEL_OFST           (6)
++#define RG_SSUSB_CDR_BIC_LTD1_OFST         (0)
++
++/* U3D_PHYD_MIX6 */
++#define RG_SSUSB_IDEMSEL                   (0x1f<<21)
++#define RG_SSUSB_FORCE_IDEMSEL             (0x1<<20)
++#define RG_SSUSB_IDRVSEL                   (0x1f<<15)
++#define RG_SSUSB_FORCE_IDRVSEL             (0x1<<14)
++
++#define RG_SSUSB_IDEMSEL_OFST              (21)
++#define RG_SSUSB_FORCE_IDEMSEL_OFST        (20)
++#define RG_SSUSB_IDRVSEL_OFST              (15)
++#define RG_SSUSB_FORCE_IDRVSEL_OFST        (14)
++
++
++/* ///////////////////////////////////////////// */
++/**   SSUSB_USB30_PHYA_SIV_B2_BASE **/
++#define U3D_B2_PHYD_RXDET2		(SSUSB_USB30_PHYA_SIV_B2_BASE + 0x2c)
++
++/* U3D_B2_PHYD_RXDET2 */
++#define RG_SSUSB_PHYD_TRAINDEC_FORCE_CGEN  (0x1<<31)
++#define RG_SSUSB_PHYD_BERTLB_FORCE_CGEN    (0x1<<30)
++#define RG_SSUSB_PHYD_T2RLB_FORCE_CGEN     (0x1<<29)
++#define RG_SSUSB_LCK2REF_EXT_EN            (0x1<<28)
++#define RG_SSUSB_G2_LCK2REF_EXT_SEL        (0xf<<24)
++#define RG_SSUSB_LCK2REF_EXT_SEL           (0xf<<20)
++#define RG_SSUSB_PDN_T_SEL                 (0x3<<18)
++#define RG_SSUSB_RXDET_STB3_SET_P3         (0x1ff<<9)
++#define RG_SSUSB_RXDET_STB2_SET_P3         (0x1ff<<0)
++
++#define RG_SSUSB_PHYD_TRAINDEC_FORCE_CGEN_OFST (31)
++#define RG_SSUSB_PHYD_BERTLB_FORCE_CGEN_OFST (30)
++#define RG_SSUSB_PHYD_T2RLB_FORCE_CGEN_OFST (29)
++#define RG_SSUSB_LCK2REF_EXT_EN_OFST       (28)
++#define RG_SSUSB_G2_LCK2REF_EXT_SEL_OFST   (24)
++#define RG_SSUSB_LCK2REF_EXT_SEL_OFST      (20)
++#define RG_SSUSB_PDN_T_SEL_OFST            (18)
++#define RG_SSUSB_RXDET_STB3_SET_P3_OFST    (9)
++#define RG_SSUSB_RXDET_STB2_SET_P3_OFST    (0)
++
++/* ///////////////////////////////////////////// */
++/**   SSUSB_USB30_PHYA_SIV_B_BASE **/
++#define U3D_USB30_PHYA_REG0 (SSUSB_USB30_PHYA_SIV_B_BASE + 0x0000)
++#define U3D_USB30_PHYA_REG1 (SSUSB_USB30_PHYA_SIV_B_BASE + 0x0004)
++#define U3D_USB30_PHYA_REG6 (SSUSB_USB30_PHYA_SIV_B_BASE + 0x0018)
++#define U3D_USB30_PHYA_REG8 (SSUSB_USB30_PHYA_SIV_B_BASE + 0x0020)
++#define U3D_USB30_PHYA_REGB (SSUSB_USB30_PHYA_SIV_B_BASE + 0x002C)
++
++
++/* U3D_USB30_PHYA_REG0 */
++#define RG_SSUSB_BGR_EN                    (0x1<<31)
++#define RG_SSUSB_CHPEN                     (0x1<<30)
++#define RG_SSUSB_BG_DIV                    (0x3<<28)
++#define RG_SSUSB_INTR_EN                   (0x1<<26)
++#define RG_SSUSB_MPX_EN                    (0x1<<24)
++#define RG_SSUSB_MPX_SEL                   (0xff<<16)
++#define RG_SSUSB_IEXT_INTR_CTRL            (0x3f<<10)
++#define RG_SSUSB_VRT_VREF_SEL              (0xf<<6)
++#define RG_SSUSB_REF_EN                    (0x1<<5)
++#define RG_SSUSB_BG_MONEN                  (0x1<<4)
++#define RG_SSUSB_INT_BIAS_SEL              (0x1<<3)
++#define RG_SSUSB_EXT_BIAS_SEL              (0x1<<2)
++
++#define RG_SSUSB_BGR_EN_OFST               (31)
++#define RG_SSUSB_CHPEN_OFST                (30)
++#define RG_SSUSB_BG_DIV_OFST               (28)
++#define RG_SSUSB_INTR_EN_OFST              (26)
++#define RG_SSUSB_MPX_EN_OFST               (24)
++#define RG_SSUSB_MPX_SEL_OFST              (16)
++#define RG_SSUSB_IEXT_INTR_CTRL_OFST       (10)
++#define RG_SSUSB_RG_SSUSB_VRT_VREF_SEL     (6)
++#define RG_SSUSB_REF_EN_OFST               (5)
++#define RG_SSUSB_BG_MONEN_OFST             (4)
++#define RG_SSUSB_INT_BIAS_SEL_OFST         (3)
++#define RG_SSUSB_EXT_BIAS_SEL_OFST         (2)
++
++/* U3D_USB30_PHYA_REG1 */
++#define RG_SSUSB_VUSB10_ON (1<<29)
++#define RG_SSUSB_VUSB10_ON_OFST (29)
++
++/* U3D_USB30_PHYA_REG6 */
++#define RG_SSUSB_TX_EIDLE_CM               (0xf<<28)
++#define RG_SSUSB_RXLBTX_EN                 (0x1<<27)
++#define RG_SSUSB_TXLBRX_EN                 (0x1<<26)
++#define RG_SSUSB_RESERVE6                  (0x1<<22)
++#define RG_SSUSB_RESERVE                   (0x3ff<<16)
++#define RG_SSUSB_PLL_POSDIV                (0x3<<14)
++#define RG_SSUSB_PLL_AUTOK_LOAD            (0x1<<13)
++#define RG_SSUSB_PLL_VOD_EN                (0x1<<12)
++#define RG_SSUSB_PLL_MONREF_EN             (0x1<<11)
++#define RG_SSUSB_PLL_MONCK_EN              (0x1<<10)
++#define RG_SSUSB_PLL_MONVC_EN              (0x1<<9)
++#define RG_SSUSB_PLL_RLH_EN                (0x1<<8)
++#define RG_SSUSB_PLL_AUTOK_KS              (0x3<<6)
++#define RG_SSUSB_PLL_AUTOK_KF              (0x3<<4)
++#define RG_SSUSB_PLL_RST_DLY               (0x3<<2)
++
++#define RG_SSUSB_TX_EIDLE_CM_OFST          (28)
++#define RG_SSUSB_RXLBTX_EN_OFST            (27)
++#define RG_SSUSB_TXLBRX_EN_OFST            (26)
++#define RG_SSUSB_RESERVE6_OFST             (22)
++#define RG_SSUSB_RESERVE_OFST              (16)
++#define RG_SSUSB_PLL_POSDIV_OFST           (14)
++#define RG_SSUSB_PLL_AUTOK_LOAD_OFST       (13)
++#define RG_SSUSB_PLL_VOD_EN_OFST           (12)
++#define RG_SSUSB_PLL_MONREF_EN_OFST        (11)
++#define RG_SSUSB_PLL_MONCK_EN_OFST         (10)
++#define RG_SSUSB_PLL_MONVC_EN_OFST         (9)
++#define RG_SSUSB_PLL_RLH_EN_OFST           (8)
++#define RG_SSUSB_PLL_AUTOK_KS_OFST         (6)
++#define RG_SSUSB_PLL_AUTOK_KF_OFST         (4)
++#define RG_SSUSB_PLL_RST_DLY_OFST          (2)
++
++/* U3D_USB30_PHYA_REG8 */
++#define RG_SSUSB_CDR_BYPASS                (0x3<<3)
++
++#define RG_SSUSB_CDR_BYPASS_OFST           (3)
++
++/* U3D_USB30_PHYA_REGB */
++#define RG_SSUSB_RESERVE10                 (0x1<<10)
++
++#define RG_SSUSB_RESERVE10_OFST                 (10)
++
++
++/* ///////////////////////////////////////////// */
++/**   SSUSB_SIFSLV_U3PHYA_DA_BASE **/
++#define U3D_U3PHYA_DA_REG0	(SSUSB_SIFSLV_U3PHYA_DA_BASE + 0x0)
++#define U3D_U3PHYA_DA_REG32 (SSUSB_SIFSLV_U3PHYA_DA_BASE + 0x0060)
++#define U3D_U3PHYA_DA_REG36 (SSUSB_SIFSLV_U3PHYA_DA_BASE + 0x0070)
++
++/* U3D_U3PHYA_DA_REG0 */
++#define RG_PCIE_SPEED_PE2D                 (0x1<<24)
++#define RG_PCIE_SPEED_PE2H                 (0x1<<23)
++#define RG_PCIE_SPEED_PE1D                 (0x1<<22)
++#define RG_PCIE_SPEED_PE1H                 (0x1<<21)
++#define RG_PCIE_SPEED_U3                   (0x1<<20)
++#define RG_SSUSB_XTAL_EXT_EN_PE2D          (0x3<<18)
++#define RG_SSUSB_XTAL_EXT_EN_PE2H          (0x3<<16)
++#define RG_SSUSB_XTAL_EXT_EN_PE1D          (0x3<<14)
++#define RG_SSUSB_XTAL_EXT_EN_PE1H          (0x3<<12)
++#define RG_SSUSB_XTAL_EXT_EN_U3            (0x3<<10)
++#define RG_SSUSB_CDR_REFCK_SEL_PE2D        (0x3<<8)
++#define RG_SSUSB_CDR_REFCK_SEL_PE2H        (0x3<<6)
++#define RG_SSUSB_CDR_REFCK_SEL_PE1D        (0x3<<4)
++#define RG_SSUSB_CDR_REFCK_SEL_PE1H        (0x3<<2)
++#define RG_SSUSB_CDR_REFCK_SEL_U3          (0x3<<0)
++
++#define RG_PCIE_SPEED_PE2D_OFST            (24)
++#define RG_PCIE_SPEED_PE2H_OFST            (23)
++#define RG_PCIE_SPEED_PE1D_OFST            (22)
++#define RG_PCIE_SPEED_PE1H_OFST            (21)
++#define RG_PCIE_SPEED_U3_OFST              (20)
++#define RG_SSUSB_XTAL_EXT_EN_PE2D_OFST     (18)
++#define RG_SSUSB_XTAL_EXT_EN_PE2H_OFST     (16)
++#define RG_SSUSB_XTAL_EXT_EN_PE1D_OFST     (14)
++#define RG_SSUSB_XTAL_EXT_EN_PE1H_OFST     (12)
++#define RG_SSUSB_XTAL_EXT_EN_U3_OFST       (10)
++#define RG_SSUSB_CDR_REFCK_SEL_PE2D_OFST   (8)
++#define RG_SSUSB_CDR_REFCK_SEL_PE2H_OFST   (6)
++#define RG_SSUSB_CDR_REFCK_SEL_PE1D_OFST   (4)
++#define RG_SSUSB_CDR_REFCK_SEL_PE1H_OFST   (2)
++#define RG_SSUSB_CDR_REFCK_SEL_U3_OFST     (0)
++
++/* U3D_U3PHYA_DA_REG32  */
++#define RG_SSUSB_EQ_RSTEP1_PE2D_OFST       (30)
++#define RG_SSUSB_EQ_RSTEP1_PE2H_OFST       (28)
++#define RG_SSUSB_EQ_RSTEP1_PE1D_OFST       (26)
++#define RG_SSUSB_EQ_RSTEP1_PE1H_OFST       (24)
++#define RG_SSUSB_EQ_RSTEP1_U3_OFST         (22)
++#define RG_SSUSB_LFPS_DEGLITCH_PE2D_OFST   (20)
++#define RG_SSUSB_LFPS_DEGLITCH_PE2H_OFST   (18)
++#define RG_SSUSB_LFPS_DEGLITCH_PE1D_OFST   (16)
++#define RG_SSUSB_LFPS_DEGLITCH_PE1H_OFST   (14)
++#define RG_SSUSB_LFPS_DEGLITCH_U3_OFST     (12)
++#define RG_SSUSB_CDR_KVSEL_PE2D_OFST       (11)
++#define RG_SSUSB_CDR_KVSEL_PE2H_OFST       (10)
++#define RG_SSUSB_CDR_KVSEL_PE1D_OFST       (9)
++#define RG_SSUSB_CDR_KVSEL_PE1H_OFST       (8)
++#define RG_SSUSB_CDR_KVSEL_U3_OFST         (7)
++#define RG_SSUSB_CDR_FBDIV_PE2D_OFST       (0)
++
++/* U3D_reg32 */
++#define RG_SSUSB_EQ_RSTEP1_PE2D            (0x3<<30)
++#define RG_SSUSB_EQ_RSTEP1_PE2H            (0x3<<28)
++#define RG_SSUSB_EQ_RSTEP1_PE1D            (0x3<<26)
++#define RG_SSUSB_EQ_RSTEP1_PE1H            (0x3<<24)
++#define RG_SSUSB_EQ_RSTEP1_U3              (0x3<<22)
++#define RG_SSUSB_LFPS_DEGLITCH_PE2D        (0x3<<20)
++#define RG_SSUSB_LFPS_DEGLITCH_PE2H        (0x3<<18)
++#define RG_SSUSB_LFPS_DEGLITCH_PE1D        (0x3<<16)
++#define RG_SSUSB_LFPS_DEGLITCH_PE1H        (0x3<<14)
++#define RG_SSUSB_LFPS_DEGLITCH_U3          (0x3<<12)
++#define RG_SSUSB_CDR_KVSEL_PE2D            (0x1<<11)
++#define RG_SSUSB_CDR_KVSEL_PE2H            (0x1<<10)
++#define RG_SSUSB_CDR_KVSEL_PE1D            (0x1<<9)
++#define RG_SSUSB_CDR_KVSEL_PE1H            (0x1<<8)
++#define RG_SSUSB_CDR_KVSEL_U3              (0x1<<7)
++#define RG_SSUSB_CDR_FBDIV_PE2D            (0x7f<<0)
++
++/* U3D_U3PHYA_DA_REG36*/
++#define RG_SSUSB_DA_SSUSB_PLL_BAND         (0x3F<<11)
++#define RG_SSUSB_DA_SSUSB_PLL_BAND_OFST    (11)
++
++/* ///////////////////////////////////////////// */
++
++#endif /* __MT6785_USB_PHY_REGS_H */
++
+diff --git a/drivers/phy/mediatek/phy-mtk-mt6785.c b/drivers/phy/mediatek/phy-mtk-mt6785.c
+new file mode 100644
+index 000000000..8139e8033
+--- /dev/null
++++ b/drivers/phy/mediatek/phy-mtk-mt6785.c
+@@ -0,0 +1,454 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * MediaTek MT6785 USB PHY driver (port 0, MT_PHY_V2 register layout).
++ *
++ * Ported from the vendor 4.14 driver drivers/phy/mediatek/phy-mtk-mt6785.c
++ * (which used the vendor private mtk_phy framework) to a standalone generic
++ * PHY driver for the 5.15 GKI kernel.  Only the init / power-on / power-off
++ * register sequences needed for USB2.0 device mode bring-up are kept; the
++ * vendor-only efuse helper (get_devinfo_with_index) is not available in the
++ * GKI kernel, so phy_efuse_settings() is omitted.
++ *
++ * Copyright (C) 2017 MediaTek Inc.
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/phy/phy.h>
++
++struct mt6785_usb_phy {
++	struct device *dev;
++	void __iomem *phy_base;
++	void __iomem *ippc_base;
++	void __iomem *port_base;
++	void __iomem *sif_misc;
++	void __iomem *sif_fmreg;
++	void __iomem *sif_u2phy_com;
++	void __iomem *sif_spllc;
++	void __iomem *sif_chip;
++	void __iomem *sif_u3phyd;
++	void __iomem *sif_u3phyd_bank2;
++	void __iomem *sif_u3phya;
++	void __iomem *sif_u3phya_da;
++	struct clk *clk;
++	struct mutex lock;
++	int clk_count;
++	struct phy *phy;
++	u32 u2_vrt_ref;
++	u32 u2_term_ref;
++	u32 u2_enhance;
++	bool tuning_inited;
++};
++
++#define MTK_USB_PHY_BASE		(phy->phy_base)
++#define MTK_USB_PHY_PORT_BASE		(phy->port_base)
++#define MTK_USB_PHY_MISC_BASE		(phy->sif_misc)
++#define MTK_USB_PHY_FMREG_BASE		(phy->sif_fmreg)
++#define MTK_USB_PHY_SPLLC_BASE		(phy->sif_spllc)
++#define MTK_USB_PHY_U2_BASE		(phy->sif_u2phy_com)
++#define MTK_USB_PHY_CHIP_BASE		(phy->sif_chip)
++#define MTK_USB_PHY_U3PHYD_BASE		(phy->sif_u3phyd)
++#define MTK_USB_PHY_B2_BASE		(phy->sif_u3phyd_bank2)
++#define MTK_USB_PHY_PHYA_BASE		(phy->sif_u3phya)
++#define MTK_USB_PHY_PHYA_DA_BASE	(phy->sif_u3phya_da)
++
++#include "phy-mtk-mt6785-regs.h"
++
++static void u3phy_write32(void __iomem *addr, int offset, int mask, int value)
++{
++	u32 cur = readl(addr);
++	u32 val = (cur & ~(u32)mask) | (((u32)value << offset) & (u32)mask);
++
++	writel(val, addr);
++}
++
++static u32 u3phy_read32(void __iomem *addr)
++{
++	return readl(addr);
++}
++
++static int mt6785_phy_clk_on(struct mt6785_usb_phy *phy)
++{
++	int ret = 0;
++
++	if (!phy->clk)
++		return 0;
++	mutex_lock(&phy->lock);
++	if (phy->clk_count == 0) {
++		ret = clk_prepare_enable(phy->clk);
++		if (ret) {
++			mutex_unlock(&phy->lock);
++			return ret;
++		}
++	}
++	phy->clk_count++;
++	mutex_unlock(&phy->lock);
++	return ret;
++}
++
++static void mt6785_phy_clk_off(struct mt6785_usb_phy *phy)
++{
++	if (!phy->clk)
++		return;
++	mutex_lock(&phy->lock);
++	if (phy->clk_count > 0) {
++		phy->clk_count--;
++		if (phy->clk_count == 0)
++			clk_disable_unprepare(phy->clk);
++	}
++	mutex_unlock(&phy->lock);
++}
++
++static void phy_advance_settings(struct mt6785_usb_phy *phy)
++{
++	/* RG_SSUSB_TX_EIDLE_CM, PHYA+0x20[31:28] = 4'b1000 */
++	u3phy_write32((MTK_USB_PHY_PHYA_BASE + 0x20), 28, (0xf << 28), 0x8);
++	/* rg_ssusb_cdr_bir_ltr, U3PHYD+0x5c[20:16] = 5'b01101 */
++	u3phy_write32((MTK_USB_PHY_U3PHYD_BASE + 0x5c), 16, (0x1f << 16), 0xd);
++}
++
++static int phy_slew_rate_calibration(struct mt6785_usb_phy *phy)
++{
++	int i, fm_out = 0, tmp, ret = 0;
++
++	/* enable USB ring oscillator */
++	u3phy_write32(U3D_USBPHYACR5, RG_USB20_HSTX_SRCAL_EN_OFST,
++		      RG_USB20_HSTX_SRCAL_EN, 1);
++	udelay(1);
++
++	/* enable free run clock */
++	u3phy_write32(RG_SSUSB_SIFSLV_FMMONR1, RG_FRCK_EN_OFST,
++		      RG_FRCK_EN, 0x1);
++	/* setting cyclecnt */
++	u3phy_write32(RG_SSUSB_SIFSLV_FMCR0, RG_CYCLECNT_OFST,
++		      RG_CYCLECNT, 0x400);
++	/* enable frequency meter */
++	u3phy_write32(RG_SSUSB_SIFSLV_FMCR0, RG_FREQDET_EN_OFST,
++		      RG_FREQDET_EN, 0x1);
++	mdelay(1);
++
++	/* wait for FM detection done, 10ms timeout */
++	for (i = 0; i < 10; i++) {
++		fm_out = u3phy_read32(RG_SSUSB_SIFSLV_FMMONR0);
++		if (fm_out) {
++			ret = 0;
++			break;
++		}
++		ret = 1;
++		mdelay(1);
++	}
++	u3phy_write32(RG_SSUSB_SIFSLV_FMCR0, RG_FREQDET_EN_OFST,
++		      RG_FREQDET_EN, 0);
++	u3phy_write32(RG_SSUSB_SIFSLV_FMMONR1, RG_FRCK_EN_OFST,
++		      RG_FRCK_EN, 0);
++	if (fm_out == 0) {
++		u3phy_write32(U3D_USBPHYACR5, RG_USB20_HSTX_SRCTRL_OFST,
++			      RG_USB20_HSTX_SRCTRL, 0x4);
++		ret = 1;
++	} else {
++		tmp = (1024 * U3D_PHY_REF_CK * U2_SR_COEF) / (fm_out * 1000);
++		u3phy_write32(U3D_USBPHYACR5, RG_USB20_HSTX_SRCTRL_OFST,
++			      RG_USB20_HSTX_SRCTRL, tmp);
++	}
++	u3phy_write32(U3D_USBPHYACR5, RG_USB20_HSTX_SRCAL_EN_OFST,
++		      RG_USB20_HSTX_SRCAL_EN, 0);
++	return ret;
++}
++
++#define VAL_MAX_WIDTH_2 0x3
++#define VAL_MAX_WIDTH_3 0x7
++static void usb_phy_tuning(struct mt6785_usb_phy *phy)
++{
++	struct device_node *of_node;
++
++	if (!phy->tuning_inited) {
++		phy->u2_vrt_ref = 6;
++		phy->u2_term_ref = 6;
++		phy->u2_enhance = 1;
++		of_node = of_find_compatible_node(NULL, NULL,
++						  "mediatek,phy_tuning");
++		if (of_node) {
++			of_property_read_u32(of_node, "u2_vrt_ref",
++					     &phy->u2_vrt_ref);
++			of_property_read_u32(of_node, "u2_term_ref",
++					     &phy->u2_term_ref);
++			of_property_read_u32(of_node, "u2_enhance",
++					     &phy->u2_enhance);
++			of_node_put(of_node);
++		}
++		phy->tuning_inited = true;
++		dev_info(phy->dev,
++			 "u2_vrt_ref:%u, u2_term_ref:%u, u2_enhance:%u\n",
++			 phy->u2_vrt_ref, phy->u2_term_ref,
++			 phy->u2_enhance);
++	}
++	if (phy->u2_vrt_ref <= VAL_MAX_WIDTH_3)
++		u3phy_write32(U3D_USBPHYACR1, RG_USB20_VRT_VREF_SEL_OFST,
++			      RG_USB20_VRT_VREF_SEL, phy->u2_vrt_ref);
++	if (phy->u2_term_ref <= VAL_MAX_WIDTH_3)
++		u3phy_write32(U3D_USBPHYACR1, RG_USB20_TERM_VREF_SEL_OFST,
++			      RG_USB20_TERM_VREF_SEL, phy->u2_term_ref);
++	if (phy->u2_enhance <= VAL_MAX_WIDTH_2)
++		u3phy_write32(U3D_USBPHYACR6, RG_USB20_PHY_REV_6_OFST,
++			      RG_USB20_PHY_REV_6, phy->u2_enhance);
++}
++
++static int phy_init_soc(struct mt6785_usb_phy *phy)
++{
++	int ret;
++
++	ret = mt6785_phy_clk_on(phy);
++	if (ret) {
++		dev_err(phy->dev, "failed to enable phy clock: %d\n", ret);
++		return ret;
++	}
++	udelay(250);
++
++	u3phy_write32(U3D_USB30_PHYA_REG1, RG_SSUSB_VUSB10_ON_OFST,
++		      RG_SSUSB_VUSB10_ON, 1);
++
++	/* switch to USB function (system register, force ip into usb mode) */
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_UART_EN_OFST, FORCE_UART_EN, 0);
++	u3phy_write32(U3D_U2PHYDTM1, RG_UART_EN_OFST, RG_UART_EN, 0);
++	u3phy_write32(U3D_U2PHYACR4, RG_USB20_GPIO_CTL_OFST,
++		      RG_USB20_GPIO_CTL, 0);
++	u3phy_write32(U3D_U2PHYACR4, USB20_GPIO_MODE_OFST,
++		      USB20_GPIO_MODE, 0);
++	u3phy_write32(U3D_U2PHYDTM0, RG_UART_MODE_OFST, RG_UART_MODE, 0);
++	u3phy_write32(U3D_USBPHYACR6, RG_USB20_BC11_SW_EN_OFST,
++		      RG_USB20_BC11_SW_EN, 0);
++	u3phy_write32(U3D_U2PHYACR4, RG_USB20_DP_100K_MODE_OFST,
++		      RG_USB20_DP_100K_MODE, 1);
++	u3phy_write32(U3D_U2PHYACR4, USB20_DP_100K_EN_OFST,
++		      USB20_DP_100K_EN, 0);
++	u3phy_write32(U3D_U2PHYACR4, RG_USB20_DM_100K_EN_OFST,
++		      RG_USB20_DM_100K_EN, 0);
++	u3phy_write32(U3D_USBPHYACR6, RG_USB20_OTG_VBUSCMP_EN_OFST,
++		      RG_USB20_OTG_VBUSCMP_EN, 0);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_SUSPENDM_OFST,
++		      FORCE_SUSPENDM, 0);
++
++	udelay(800);
++
++	u3phy_write32(U3D_U2PHYDTM1, FORCE_VBUSVALID_OFST,
++		      FORCE_VBUSVALID, 1);
++	u3phy_write32(U3D_U2PHYDTM1, FORCE_AVALID_OFST, FORCE_AVALID, 1);
++	u3phy_write32(U3D_U2PHYDTM1, FORCE_SESSEND_OFST, FORCE_SESSEND, 1);
++
++	mt6785_phy_clk_off(phy);
++	return 0;
++}
++
++static void phy_savecurrent(struct mt6785_usb_phy *phy)
++{
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_UART_EN_OFST, FORCE_UART_EN, 0);
++	u3phy_write32(U3D_U2PHYDTM1, RG_UART_EN_OFST, RG_UART_EN, 0);
++	u3phy_write32(U3D_U2PHYACR4, RG_USB20_GPIO_CTL_OFST,
++		      RG_USB20_GPIO_CTL, 0);
++	u3phy_write32(U3D_U2PHYACR4, USB20_GPIO_MODE_OFST,
++		      USB20_GPIO_MODE, 0);
++	u3phy_write32(U3D_USBPHYACR6, RG_USB20_BC11_SW_EN_OFST,
++		      RG_USB20_BC11_SW_EN, 0);
++	u3phy_write32(U3D_U2PHYDTM0, RG_SUSPENDM_OFST, RG_SUSPENDM, 1);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_SUSPENDM_OFST, FORCE_SUSPENDM, 1);
++	udelay(2000);
++	u3phy_write32(U3D_U2PHYDTM0, RG_DPPULLDOWN_OFST, RG_DPPULLDOWN, 1);
++	u3phy_write32(U3D_U2PHYDTM0, RG_DMPULLDOWN_OFST, RG_DMPULLDOWN, 1);
++	u3phy_write32(U3D_U2PHYDTM0, RG_XCVRSEL_OFST, RG_XCVRSEL, 0x1);
++	u3phy_write32(U3D_U2PHYDTM0, RG_TERMSEL_OFST, RG_TERMSEL, 1);
++	u3phy_write32(U3D_U2PHYDTM0, RG_DATAIN_OFST, RG_DATAIN, 0);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_DP_PULLDOWN_OFST,
++		      FORCE_DP_PULLDOWN, 1);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_DM_PULLDOWN_OFST,
++		      FORCE_DM_PULLDOWN, 1);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_XCVRSEL_OFST, FORCE_XCVRSEL, 1);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_TERMSEL_OFST, FORCE_TERMSEL, 1);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_DATAIN_OFST, FORCE_DATAIN, 1);
++	udelay(800);
++	u3phy_write32(U3D_U2PHYDTM0, RG_SUSPENDM_OFST, RG_SUSPENDM, 0);
++	udelay(1);
++	u3phy_write32(U3D_U2PHYDTM1, RG_VBUSVALID_OFST, RG_VBUSVALID, 0);
++	u3phy_write32(U3D_U2PHYDTM1, RG_AVALID_OFST, RG_AVALID, 0);
++	u3phy_write32(U3D_U2PHYDTM1, RG_SESSEND_OFST, RG_SESSEND, 1);
++	u3phy_write32(U3D_USB30_PHYA_REG1, RG_SSUSB_VUSB10_ON_OFST,
++		      RG_SSUSB_VUSB10_ON, 1);
++	udelay(10);
++	mt6785_phy_clk_off(phy);
++}
++
++static int phy_recover(struct mt6785_usb_phy *phy)
++{
++	int ret;
++
++	ret = mt6785_phy_clk_on(phy);
++	if (ret) {
++		dev_err(phy->dev, "failed to enable phy clock: %d\n", ret);
++		return ret;
++	}
++	udelay(250);
++	u3phy_write32(U3D_USB30_PHYA_REG1, RG_SSUSB_VUSB10_ON_OFST,
++		      RG_SSUSB_VUSB10_ON, 1);
++
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_UART_EN_OFST, FORCE_UART_EN, 0);
++	u3phy_write32(U3D_U2PHYDTM1, RG_UART_EN_OFST, RG_UART_EN, 0);
++	u3phy_write32(U3D_U2PHYACR4, RG_USB20_GPIO_CTL_OFST,
++		      RG_USB20_GPIO_CTL, 0);
++	u3phy_write32(U3D_U2PHYACR4, USB20_GPIO_MODE_OFST,
++		      USB20_GPIO_MODE, 0);
++
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_SUSPENDM_OFST, FORCE_SUSPENDM, 0);
++	u3phy_write32(U3D_U2PHYDTM0, RG_DPPULLDOWN_OFST, RG_DPPULLDOWN, 0);
++	u3phy_write32(U3D_U2PHYDTM0, RG_DMPULLDOWN_OFST, RG_DMPULLDOWN, 0);
++	u3phy_write32(U3D_U2PHYDTM0, RG_XCVRSEL_OFST, RG_XCVRSEL, 0);
++	u3phy_write32(U3D_U2PHYDTM0, RG_TERMSEL_OFST, RG_TERMSEL, 0);
++	u3phy_write32(U3D_U2PHYDTM0, RG_DATAIN_OFST, RG_DATAIN, 0);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_DP_PULLDOWN_OFST,
++		      FORCE_DP_PULLDOWN, 0);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_DM_PULLDOWN_OFST,
++		      FORCE_DM_PULLDOWN, 0);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_XCVRSEL_OFST, FORCE_XCVRSEL, 0);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_TERMSEL_OFST, FORCE_TERMSEL, 0);
++	u3phy_write32(U3D_U2PHYDTM0, FORCE_DATAIN_OFST, FORCE_DATAIN, 0);
++	u3phy_write32(U3D_USBPHYACR6, RG_USB20_BC11_SW_EN_OFST,
++		      RG_USB20_BC11_SW_EN, 0);
++	udelay(800);
++
++	u3phy_write32(U3D_U2PHYDTM1, RG_VBUSVALID_OFST, RG_VBUSVALID, 1);
++	u3phy_write32(U3D_U2PHYDTM1, RG_AVALID_OFST, RG_AVALID, 1);
++	u3phy_write32(U3D_U2PHYDTM1, RG_SESSEND_OFST, RG_SESSEND, 0);
++
++	/* vendor phy_efuse_settings() (get_devinfo_with_index) omitted */
++	u3phy_write32(U3D_USBPHYACR6, RG_USB20_DISCTH_OFST,
++		      RG_USB20_DISCTH, 0xF);
++	usb_phy_tuning(phy);
++	phy_advance_settings(phy);
++	phy_slew_rate_calibration(phy);
++	/* keep the clock enabled until power_off/exit */
++	return 0;
++}
++
++static int mt6785_usb_phy_init(struct phy *gphy)
++{
++	struct mt6785_usb_phy *phy = phy_get_drvdata(gphy);
++	int ret = phy_init_soc(phy);
++
++	dev_info(phy->dev, "init %s\n", ret ? "failed" : "done");
++	return ret;
++}
++
++static int mt6785_usb_phy_exit(struct phy *gphy)
++{
++	struct mt6785_usb_phy *phy = phy_get_drvdata(gphy);
++
++	mt6785_phy_clk_off(phy);
++	dev_info(phy->dev, "exit done\n");
++	return 0;
++}
++
++static int mt6785_usb_phy_power_on(struct phy *gphy)
++{
++	struct mt6785_usb_phy *phy = phy_get_drvdata(gphy);
++	int ret = phy_recover(phy);
++
++	dev_info(phy->dev, "power_on %s\n", ret ? "failed" : "done");
++	return ret;
++}
++
++static int mt6785_usb_phy_power_off(struct phy *gphy)
++{
++	struct mt6785_usb_phy *phy = phy_get_drvdata(gphy);
++
++	phy_savecurrent(phy);
++	dev_info(phy->dev, "power_off done\n");
++	return 0;
++}
++
++static const struct phy_ops mt6785_usb_phy_ops = {
++	.init		= mt6785_usb_phy_init,
++	.exit		= mt6785_usb_phy_exit,
++	.power_on	= mt6785_usb_phy_power_on,
++	.power_off	= mt6785_usb_phy_power_off,
++	.owner		= THIS_MODULE,
++};
++
++static int mt6785_usb_phy_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct mt6785_usb_phy *phy;
++	struct phy_provider *provider;
++	int ret;
++
++	phy = devm_kzalloc(dev, sizeof(*phy), GFP_KERNEL);
++	if (!phy)
++		return -ENOMEM;
++	phy->dev = dev;
++	mutex_init(&phy->lock);
++
++	phy->phy_base = devm_platform_ioremap_resource_byname(pdev, "sif_base");
++	if (IS_ERR(phy->phy_base)) {
++		dev_err(dev, "failed to map sif_base\n");
++		return PTR_ERR(phy->phy_base);
++	}
++	phy->ippc_base = devm_platform_ioremap_resource_byname(pdev, "ippc");
++	if (IS_ERR(phy->ippc_base)) {
++		dev_err(dev, "failed to map ippc\n");
++		return PTR_ERR(phy->ippc_base);
++	}
++
++	phy->clk = devm_clk_get_optional(dev, "ref_clk");
++	if (IS_ERR(phy->clk)) {
++		ret = PTR_ERR(phy->clk);
++		dev_err(dev, "failed to get ref_clk: %d\n", ret);
++		return ret;
++	}
++
++	phy->port_base = phy->phy_base;
++	phy->sif_misc = phy->port_base + 0x0000;
++	phy->sif_fmreg = phy->port_base + 0x0100;
++	phy->sif_u2phy_com = phy->port_base + 0x0300;
++	phy->sif_spllc = phy->port_base + 0x0700;
++	phy->sif_chip = phy->port_base + 0x0800;
++	phy->sif_u3phyd = phy->port_base + 0x0900;
++	phy->sif_u3phyd_bank2 = phy->port_base + 0x0a00;
++	phy->sif_u3phya = phy->port_base + 0x0b00;
++	phy->sif_u3phya_da = phy->port_base + 0x0c00;
++
++	phy->phy = devm_phy_create(dev, NULL, &mt6785_usb_phy_ops);
++	if (IS_ERR(phy->phy)) {
++		dev_err(dev, "failed to create phy\n");
++		return PTR_ERR(phy->phy);
++	}
++	phy_set_drvdata(phy->phy, phy);
++
++	provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
++	if (IS_ERR(provider)) {
++		dev_err(dev, "failed to register phy provider\n");
++		return PTR_ERR(provider);
++	}
++	platform_set_drvdata(pdev, phy);
++	dev_info(dev, "MT6785 USB PHY (port0, v2 layout) registered\n");
++	return 0;
++}
++
++static const struct of_device_id mt6785_usb_phy_of_match[] = {
++	{ .compatible = "mediatek,mt6785-phy" },
++	{ },
++};
++MODULE_DEVICE_TABLE(of, mt6785_usb_phy_of_match);
++
++static struct platform_driver mt6785_usb_phy_driver = {
++	.probe = mt6785_usb_phy_probe,
++	.driver = {
++		.name = "mt6785-usb-phy",
++		.of_match_table = mt6785_usb_phy_of_match,
++	},
++};
++module_platform_driver(mt6785_usb_phy_driver);
++
++MODULE_DESCRIPTION("MediaTek MT6785 USB PHY driver");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index feae9717a..1ff29e2c7 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -1214,6 +1214,15 @@ static bool __init begonia_usb_needs_normalize(const void *fdt)
+ 	if (!fdt_getprop(fdt, node, "vusb33-supply", NULL) &&
+ 	    begonia_find_regulator_by_name(fdt, "vusb") >= 0)
+ 		return true;
++	if (!fdt_getprop(fdt, node, "va09-supply", NULL) &&
++	    begonia_find_regulator_by_name(fdt, "va09") >= 0)
++		return true;
++	if (fdt_getprop(fdt, node, "extcon", NULL))
++		return true;
++	mode = fdt_getprop(fdt, node, "maximum-speed", &len);
++	if (!mode || len <= 0 || mode[len - 1] != '\0' ||
++	    strcmp(mode, "high-speed"))
++		return true;
+ 	return false;
+ }
+ 
+@@ -1226,7 +1235,11 @@ static bool __init begonia_usb_needs_normalize(const void *fdt)
+  *    property so it follows the cloned mt6359 regulator node;
+  *  - dr_mode = "peripheral": upstream mtu3 parses OTG/host resources
+  *    (vbus regulator, extcon) before the gadget-only override, and the
+- *    vendor extcon/Type-C drivers have no 5.15 equivalent.
++ *    vendor extcon/Type-C drivers have no 5.15 equivalent;
++ *  - va09-supply: MT6785 mtu3 v2 power sequence enables the va09 rail;
++ *  - extcon: removed because the vendor mediatek,extcon-usb provider has
++ *    no 5.15 driver and the fw_devlink supplier link would stay dormant;
++ *  - maximum-speed = "high-speed": USB2.0 device-mode bring-up only.
+  * The compatible string is deliberately NOT rewritten: the MT6785 mtu3
+  * is the v2 IP handled by the vendor driver, and the 5.15 upstream mtu3
+  * driver does not claim this compatible yet.
+@@ -1286,6 +1299,55 @@ static int __init begonia_usb_normalize(void *fdt, int *changed_out)
+ 		}
+ 	}
+ 
++	node = begonia_find_mtu3(fdt);
++	if (node >= 0 && !fdt_getprop(fdt, node, "va09-supply", NULL)) {
++		int rail = begonia_find_regulator_by_name(fdt, "va09");
++
++		if (rail >= 0) {
++			u32 ph = fdt_get_phandle(fdt, rail);
++
++			if (ph > 0 && ph < 0xfffffffdU) {
++				__be32 be = cpu_to_be32(ph);
++
++				err = fdt_setprop(fdt, node, "va09-supply",
++						  &be, sizeof(be));
++				if (err)
++					return err;
++				changed++;
++				begonia_diag(2, "%s: USB: mtu3 va09-supply = <0x%x> added\n",
++					     BEGONIA_DT_TAG, ph);
++			}
++		} else {
++			begonia_diag(2, "%s: USB: no va09 regulator rail found, va09-supply not added\n",
++				     BEGONIA_DT_TAG);
++		}
++	}
++
++	node = begonia_find_mtu3(fdt);
++	if (node >= 0 && fdt_getprop(fdt, node, "extcon", NULL)) {
++		err = fdt_delprop(fdt, node, "extcon");
++		if (err)
++			return err;
++		changed++;
++		begonia_diag(2, "%s: USB: mtu3 extcon property removed (no 5.15 extcon provider)\n",
++			     BEGONIA_DT_TAG);
++	}
++
++	node = begonia_find_mtu3(fdt);
++	if (node >= 0) {
++		mode = fdt_getprop(fdt, node, "maximum-speed", &len);
++		if (!mode || len <= 0 || mode[len - 1] != '\0' ||
++		    strcmp(mode, "high-speed")) {
++			err = fdt_setprop_string(fdt, node, "maximum-speed",
++						 "high-speed");
++			if (err)
++				return err;
++			changed++;
++			begonia_diag(2, "%s: USB: mtu3 maximum-speed set to high-speed\n",
++				     BEGONIA_DT_TAG);
++		}
++	}
++
+ 	*changed_out = changed;
+ 	return 0;
+ }
+diff --git a/drivers/usb/mtu3/mtu3.h b/drivers/usb/mtu3/mtu3.h
+index 022bbdc54..0c0fb80e3 100644
+--- a/drivers/usb/mtu3/mtu3.h
++++ b/drivers/usb/mtu3/mtu3.h
+@@ -249,7 +249,10 @@ struct ssusb_mtk {
+ 	int wakeup_irq;
+ 	/* common power & clock */
+ 	struct regulator *vusb33;
++	struct regulator *va09;
+ 	struct clk_bulk_data clks[BULK_CLKS_CNT];
++	bool mt6785_quirk;
++	bool force_vbus;
+ 	/* otg */
+ 	struct otg_switch_mtk otg_switch;
+ 	enum usb_dr_mode dr_mode;
+diff --git a/drivers/usb/mtu3/mtu3_core.c b/drivers/usb/mtu3/mtu3_core.c
+index 3ea5145a8..a2d2dd0fa 100644
+--- a/drivers/usb/mtu3/mtu3_core.c
++++ b/drivers/usb/mtu3/mtu3_core.c
+@@ -116,6 +116,9 @@ static int mtu3_device_enable(struct mtu3 *mtu)
+ 			mtu3_setbits(ibase, SSUSB_U3_CTRL(0),
+ 				     SSUSB_U3_PORT_DUAL_MODE);
+ 	}
++	/* MT6785 (MTU3 v2 IP): force OTG select on U2 port0 like vendor v2 */
++	if (mtu->ssusb->mt6785_quirk)
++		mtu3_setbits(ibase, SSUSB_U2_CTRL(0), SSUSB_U2_PORT_OTG_SEL);
+ 
+ 	return ssusb_check_clocks(mtu->ssusb, check_clk);
+ }
+@@ -659,8 +662,11 @@ static void mtu3_regs_init(struct mtu3 *mtu)
+ 
+ 	/* U2/U3 detected by HW */
+ 	mtu3_writel(mbase, U3D_DEVICE_CONF, 0);
+-	/* vbus detected by HW */
+-	mtu3_clrbits(mbase, U3D_MISC_CTRL, VBUS_FRC_EN | VBUS_ON);
++	/* vbus detected by HW; MT6785 (v2 IP) forces VBUS like vendor HAL */
++	if (mtu->ssusb->force_vbus)
++		mtu3_setbits(mbase, U3D_MISC_CTRL, VBUS_FRC_EN | VBUS_ON);
++	else
++		mtu3_clrbits(mbase, U3D_MISC_CTRL, VBUS_FRC_EN | VBUS_ON);
+ 	/* use new QMU format when HW version >= 0x1003 */
+ 	if (mtu->gen2cp)
+ 		mtu3_writel(mbase, U3D_QFCR, ~0x0);
+@@ -852,9 +858,19 @@ static int mtu3_hw_init(struct mtu3 *mtu)
+ 	u32 value;
+ 	int ret;
+ 
+-	value = mtu3_readl(mtu->ippc_base, U3D_SSUSB_IP_TRUNK_VERS);
+-	mtu->hw_version = IP_TRUNK_VERS(value);
+-	mtu->gen2cp = !!(mtu->hw_version >= MTU3_TRUNK_VERS_1003);
++	if (mtu->ssusb->mt6785_quirk) {
++		/*
++		 * MT6785 (MTU3 v2): the vendor driver reads U3D_SSUSB_HW_ID
++		 * directly and does not use the Gen2 packet format.
++		 */
++		value = mtu3_readl(mtu->ippc_base, U3D_SSUSB_HW_ID);
++		mtu->hw_version = value;
++		mtu->gen2cp = false;
++	} else {
++		value = mtu3_readl(mtu->ippc_base, U3D_SSUSB_IP_TRUNK_VERS);
++		mtu->hw_version = IP_TRUNK_VERS(value);
++		mtu->gen2cp = !!(mtu->hw_version >= MTU3_TRUNK_VERS_1003);
++	}
+ 
+ 	value = mtu3_readl(mtu->ippc_base, U3D_SSUSB_IP_DEV_CAP);
+ 	mtu->is_u3_ip = !!SSUSB_IP_DEV_U3_PORT_NUM(value);
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index 4c4dcbf17..612ea3455 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -25,6 +25,26 @@ int ssusb_check_clocks(struct ssusb_mtk *ssusb, u32 ex_clks)
+ 	u32 value, check_val;
+ 	int ret;
+ 
++	if (ssusb->mt6785_quirk) {
++		/*
++		 * MT6785 (MTU3 v2 IP): the vendor mtu3_plat_v2.c driver only
++		 * waits for SSUSB_SYS125_RST_B_STS and just logs a timeout, it
++		 * never fails the probe because of the extra STS bits.
++		 */
++		check_val = ex_clks | SSUSB_SYS125_RST_B_STS;
++		ret = readl_poll_timeout(ibase + U3D_SSUSB_IP_PW_STS1, value,
++				(check_val == (value & check_val)), 100, 20000);
++		if (ret)
++			dev_info(ssusb->dev, "clks of sts1 are not stable!\n");
++
++		ret = readl_poll_timeout(ibase + U3D_SSUSB_IP_PW_STS2, value,
++				(value & SSUSB_U2_MAC_SYS_RST_B_STS), 100, 10000);
++		if (ret)
++			dev_info(ssusb->dev, "mac2 clock is not stable\n");
++
++		return 0;
++	}
++
+ 	check_val = ex_clks | SSUSB_SYS125_RST_B_STS | SSUSB_SYSPLL_STABLE |
+ 			SSUSB_REF_RST_B_STS;
+ 
+@@ -137,6 +157,14 @@ static int ssusb_rscs_init(struct ssusb_mtk *ssusb)
+ 		goto vusb33_err;
+ 	}
+ 
++	if (ssusb->va09) {
++		ret = regulator_enable(ssusb->va09);
++		if (ret) {
++			dev_err(ssusb->dev, "failed to enable va09\n");
++			goto va09_err;
++		}
++	}
++
+ 	ret = clk_bulk_prepare_enable(BULK_CLKS_CNT, ssusb->clks);
+ 	if (ret)
+ 		goto clks_err;
+@@ -160,6 +188,9 @@ static int ssusb_rscs_init(struct ssusb_mtk *ssusb)
+ phy_init_err:
+ 	clk_bulk_disable_unprepare(BULK_CLKS_CNT, ssusb->clks);
+ clks_err:
++	if (ssusb->va09)
++		regulator_disable(ssusb->va09);
++va09_err:
+ 	regulator_disable(ssusb->vusb33);
+ vusb33_err:
+ 	return ret;
+@@ -168,6 +199,8 @@ static int ssusb_rscs_init(struct ssusb_mtk *ssusb)
+ static void ssusb_rscs_exit(struct ssusb_mtk *ssusb)
+ {
+ 	clk_bulk_disable_unprepare(BULK_CLKS_CNT, ssusb->clks);
++	if (ssusb->va09)
++		regulator_disable(ssusb->va09);
+ 	regulator_disable(ssusb->vusb33);
+ 	ssusb_phy_power_off(ssusb);
+ 	ssusb_phy_exit(ssusb);
+@@ -204,6 +237,19 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
+ 		return PTR_ERR(ssusb->vusb33);
+ 	}
+ 
++	ssusb->va09 = devm_regulator_get_optional(dev, "va09");
++	if (IS_ERR(ssusb->va09)) {
++		ret = PTR_ERR(ssusb->va09);
++		if (ret != -ENODEV && ret != -ENOENT)
++			return ret;
++		ssusb->va09 = NULL;
++	}
++
++	ssusb->mt6785_quirk = of_device_is_compatible(node,
++						      "mediatek,mt6785-mtu3");
++	ssusb->force_vbus = ssusb->mt6785_quirk ||
++		of_property_read_bool(node, "mediatek,force_vbus_det");
++
+ 	clks[0].id = "sys_ck";
+ 	clks[1].id = "ref_ck";
+ 	clks[2].id = "mcu_ck";
+@@ -575,6 +621,7 @@ static const struct dev_pm_ops mtu3_pm_ops = {
+ 
+ static const struct of_device_id mtu3_of_match[] = {
+ 	{.compatible = "mediatek,mt8173-mtu3",},
++	{.compatible = "mediatek,mt6785-mtu3",},
+ 	{.compatible = "mediatek,mtu3",},
+ 	{},
+ };
+-- 
+2.43.0
+

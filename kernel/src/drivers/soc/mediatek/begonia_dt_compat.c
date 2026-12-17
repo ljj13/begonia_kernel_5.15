@@ -1214,6 +1214,15 @@ static bool __init begonia_usb_needs_normalize(const void *fdt)
 	if (!fdt_getprop(fdt, node, "vusb33-supply", NULL) &&
 	    begonia_find_regulator_by_name(fdt, "vusb") >= 0)
 		return true;
+	if (!fdt_getprop(fdt, node, "va09-supply", NULL) &&
+	    begonia_find_regulator_by_name(fdt, "va09") >= 0)
+		return true;
+	if (fdt_getprop(fdt, node, "extcon", NULL))
+		return true;
+	mode = fdt_getprop(fdt, node, "maximum-speed", &len);
+	if (!mode || len <= 0 || mode[len - 1] != '\0' ||
+	    strcmp(mode, "high-speed"))
+		return true;
 	return false;
 }
 
@@ -1226,7 +1235,11 @@ static bool __init begonia_usb_needs_normalize(const void *fdt)
  *    property so it follows the cloned mt6359 regulator node;
  *  - dr_mode = "peripheral": upstream mtu3 parses OTG/host resources
  *    (vbus regulator, extcon) before the gadget-only override, and the
- *    vendor extcon/Type-C drivers have no 5.15 equivalent.
+ *    vendor extcon/Type-C drivers have no 5.15 equivalent;
+ *  - va09-supply: MT6785 mtu3 v2 power sequence enables the va09 rail;
+ *  - extcon: removed because the vendor mediatek,extcon-usb provider has
+ *    no 5.15 driver and the fw_devlink supplier link would stay dormant;
+ *  - maximum-speed = "high-speed": USB2.0 device-mode bring-up only.
  * The compatible string is deliberately NOT rewritten: the MT6785 mtu3
  * is the v2 IP handled by the vendor driver, and the 5.15 upstream mtu3
  * driver does not claim this compatible yet.
@@ -1282,6 +1295,55 @@ static int __init begonia_usb_normalize(void *fdt, int *changed_out)
 				return err;
 			changed++;
 			begonia_diag(2, "%s: USB: mtu3 dr_mode normalized to peripheral\n",
+				     BEGONIA_DT_TAG);
+		}
+	}
+
+	node = begonia_find_mtu3(fdt);
+	if (node >= 0 && !fdt_getprop(fdt, node, "va09-supply", NULL)) {
+		int rail = begonia_find_regulator_by_name(fdt, "va09");
+
+		if (rail >= 0) {
+			u32 ph = fdt_get_phandle(fdt, rail);
+
+			if (ph > 0 && ph < 0xfffffffdU) {
+				__be32 be = cpu_to_be32(ph);
+
+				err = fdt_setprop(fdt, node, "va09-supply",
+						  &be, sizeof(be));
+				if (err)
+					return err;
+				changed++;
+				begonia_diag(2, "%s: USB: mtu3 va09-supply = <0x%x> added\n",
+					     BEGONIA_DT_TAG, ph);
+			}
+		} else {
+			begonia_diag(2, "%s: USB: no va09 regulator rail found, va09-supply not added\n",
+				     BEGONIA_DT_TAG);
+		}
+	}
+
+	node = begonia_find_mtu3(fdt);
+	if (node >= 0 && fdt_getprop(fdt, node, "extcon", NULL)) {
+		err = fdt_delprop(fdt, node, "extcon");
+		if (err)
+			return err;
+		changed++;
+		begonia_diag(2, "%s: USB: mtu3 extcon property removed (no 5.15 extcon provider)\n",
+			     BEGONIA_DT_TAG);
+	}
+
+	node = begonia_find_mtu3(fdt);
+	if (node >= 0) {
+		mode = fdt_getprop(fdt, node, "maximum-speed", &len);
+		if (!mode || len <= 0 || mode[len - 1] != '\0' ||
+		    strcmp(mode, "high-speed")) {
+			err = fdt_setprop_string(fdt, node, "maximum-speed",
+						 "high-speed");
+			if (err)
+				return err;
+			changed++;
+			begonia_diag(2, "%s: USB: mtu3 maximum-speed set to high-speed\n",
 				     BEGONIA_DT_TAG);
 		}
 	}

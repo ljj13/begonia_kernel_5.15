@@ -33,8 +33,8 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 docs/             P0–P2 全部技术报告（P2_CLOSURE_REPORT.md 为阶段总报告）
 docs/parts/       各章节原始草稿（由 docs 汇总生成，保留以供审计）
 scripts/          构建、校验、打包、门禁脚本（bash + python3）
-patches/          0001–0024 内核移植补丁（基于固定 base commit）
-kernel/src/       补丁涉及的 37 个文件在 HEAD 的完整快照，便于直接阅读
+patches/          0001–0025 内核移植补丁（基于固定 base commit）
+kernel/src/       补丁涉及的 44 个文件在 HEAD 的完整快照，便于直接阅读
 identities/       base/head commit、tree hash、provenance、SHA-256 清单等身份证据
 .github/workflows/ CI：身份复现、DTS 编译、静态门禁、ABI 差异、完整构建（需自托管 runner）
 ```
@@ -48,7 +48,7 @@ bash scripts/fetch_base.sh /tmp/begonia-5.15
 # 2. 脚本会自动应用 patches/*.patch
 
 # 3. 校验 tree hash 必须等于
-#    dbc94e9f5641766daf2a59660c5d0f8c97a84a69
+#    36042bb50a1f45bc908545620f10ce29f7c5e45b
 ```
 
 `scripts/fetch_base.sh` 在结束后会打印 `TREE_IDENTICAL` 或 `TREE_MISMATCH`。
@@ -100,9 +100,9 @@ python3 scripts/p3_gate.py            # 生成 P3 准入判定
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15` 2026-10） |
-| 移植 HEAD | `316cd0e7e` |
-| tree hash | `dbc94e9f5641766daf2a59660c5d0f8c97a84a69` |
-| 补丁 | `patches/0001`–`0024`，37 文件，+11963 / −25 |
+| 移植 HEAD | `bd7e546ce` |
+| tree hash | `36042bb50a1f45bc908545620f10ce29f7c5e45b` |
+| 补丁 | `patches/0001`–`0025`，44 文件，+13319 / −30 |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 免责声明与边界
