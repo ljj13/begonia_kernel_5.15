@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Host test harness for drivers/soc/mediatek/begonia_dt_compat.c
- * (Begonia P3-C.2 v11: pinctrl + PMIC + regulators + UFS + UART APDMA;
- *  regulator phandles are moved onto the cloned rails).
+ * (Begonia P3-C.3 v12 + P3-D.0 USB preparation: pinctrl + PMIC + regulators
+ *  + UFS + UART APDMA + MTU3 gadget-only normalization; regulator phandles
+ *  are moved onto the cloned rails).
  *
  * Builds synthetic vendor-style FDTs with the bundled libfdt, runs the
  * conversion hook and checks the result.  No kernel headers are needed
@@ -108,6 +109,9 @@ struct cfg {
 	bool uart_requests_present;
 	bool uart_33bits_present;
 	bool uart_bad_reg;
+	bool with_usb;
+	bool usb_already;
+	bool usb_no_vusb;
 	int rail_count;
 	bool big_rails;
 	int rail_payload;
@@ -151,6 +155,14 @@ static void add_rails(void *fdt, const struct cfg *c)
 		F(fdt_property_u32(fdt, "phandle", 0x100 + r));
 		if (big)
 			F(fdt_property(fdt, "big-prop", big, c->rail_payload));
+		F(fdt_end_node(fdt));
+	}
+	if (c->with_usb && !c->usb_no_vusb) {
+		F(fdt_begin_node(fdt, "ldo_vusb"));
+		F(fdt_property_string(fdt, "regulator-name", "vusb"));
+		F(fdt_property_u32(fdt, "regulator-min-microvolt", 3000000));
+		F(fdt_property_u32(fdt, "regulator-max-microvolt", 3000000));
+		F(fdt_property_u32(fdt, "phandle", 0xce));
 		F(fdt_end_node(fdt));
 	}
 	free(big);
@@ -317,6 +329,49 @@ static void add_uart_nodes(void *fdt, const struct cfg *c)
 	F(fdt_end_node(fdt));
 }
 
+static void add_usb_nodes(void *fdt, const struct cfg *c)
+{
+	u32 reg[8] = {
+		0, cpu_to_be32(0x11201000), 0, cpu_to_be32(0x3000),
+		0, cpu_to_be32(0x11203e00), 0, cpu_to_be32(0x100),
+	};
+	u32 intr[3] = { 0, cpu_to_be32(0x60), cpu_to_be32(8) };
+	u32 clk[4] = {
+		cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x5b),
+		cpu_to_be32(TEST_UFS_INFRA_PHANDLE), cpu_to_be32(0x69),
+	};
+	u32 phys[2] = { cpu_to_be32(0x33), cpu_to_be32(0) };
+	u32 extcon = cpu_to_be32(0x34);
+	u32 supply = cpu_to_be32(0xce);
+
+	if (!c->with_usb)
+		return;
+	F(fdt_begin_node(fdt, "mtu3_0@11200000"));
+	F(fdt_property_string(fdt, "compatible", "mediatek,mt6785-mtu3"));
+	F(fdt_property(fdt, "reg", reg, sizeof(reg)));
+	F(fdt_property_string(fdt, "reg-names", "mac\0ippc"));
+	F(fdt_property(fdt, "interrupts", intr, sizeof(intr)));
+	F(fdt_property_string(fdt, "interrupt-names", "ssusb_mac"));
+	F(fdt_property(fdt, "clocks", clk, sizeof(clk)));
+	if (c->usb_already)
+		F(fdt_property(fdt, "clock-names", "sys_ck\0ref_ck",
+			       sizeof("sys_ck\0ref_ck")));
+	else
+		F(fdt_property(fdt, "clock-names", "sys_ck\0rel_clk",
+			       sizeof("sys_ck\0rel_clk")));
+	F(fdt_property_u32(fdt, "phy-cells", 1));
+	F(fdt_property(fdt, "phys", phys, sizeof(phys)));
+	F(fdt_property_string(fdt, "phy-names", "port0_phy"));
+	F(fdt_property(fdt, "extcon", &extcon, sizeof(extcon)));
+	F(fdt_property_string(fdt, "dr_mode",
+			      c->usb_already ? "peripheral" : "otg"));
+	if (c->usb_already)
+		F(fdt_property(fdt, "vusb33-supply", &supply, sizeof(supply)));
+	F(fdt_property_string(fdt, "status", "okay"));
+	F(fdt_property_u32(fdt, "phandle", 0x11e));
+	F(fdt_end_node(fdt));
+}
+
 static void add_extra_nodes(void *fdt)
 {
 	u32 mem_reg[4] = { 0, cpu_to_be32(0x40000000), 0, cpu_to_be32(0x3e605000) };
@@ -422,7 +477,8 @@ static void *build_dt(const struct cfg *c)
 	}
 	F(fdt_end_node(buf));
 	add_extra_nodes(buf);
-	if ((c->with_ufs && !c->ufs_no_infracfg) || c->with_uart) {
+	if ((c->with_ufs && !c->ufs_no_infracfg) || c->with_uart ||
+	    c->with_usb) {
 		F(fdt_begin_node(buf, "infracfg_ao@10001000"));
 		F(fdt_property_string(buf, "compatible",
 				      "mediatek,infracfg_ao\0syscon"));
@@ -432,6 +488,7 @@ static void *build_dt(const struct cfg *c)
 	}
 	add_ufs_nodes(buf, c);
 	add_uart_nodes(buf, c);
+	add_usb_nodes(buf, c);
 	F(fdt_end_node(buf));
 	F(fdt_end_node(buf));
 	F(fdt_finish(buf));
@@ -575,6 +632,41 @@ static void check_uart_dma(void *fdt)
 	p = fdt_getprop(fdt, dma, "mediatek,dma-33bits", &len);
 	CHECK(p != NULL && len == 0);
 	CHECK(fdt_get_phandle(fdt, dma) == 0x32);
+}
+
+static void check_usb_gadget(void *fdt)
+{
+	int node = fdt_path_offset(fdt, "/mtu3_0@11200000");
+	int rail;
+	const void *p;
+	int len;
+	u32 ph;
+
+	CHECK(node >= 0);
+	CHECK(compat_has(fdt, node, "mediatek,mt6785-mtu3"));
+	CHECK(!compat_has(fdt, node, "mediatek,mtu3"));
+	p = fdt_getprop(fdt, node, "clock-names", &len);
+	CHECK(p != NULL && len == (int)sizeof("sys_ck\0ref_ck"));
+	CHECK(memcmp(p, "sys_ck\0ref_ck", len) == 0);
+	p = fdt_getprop(fdt, node, "dr_mode", &len);
+	CHECK(p != NULL && len == (int)sizeof("peripheral"));
+	CHECK(memcmp(p, "peripheral", len) == 0);
+	rail = fdt_path_offset(fdt,
+		"/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/ldo_vusb");
+	CHECK(rail >= 0);
+	CHECK(fdt_get_phandle(fdt, rail) == 0xce);
+	p = fdt_getprop(fdt, node, "vusb33-supply", &len);
+	CHECK(p != NULL && len == 4);
+	ph = be32_to_cpu(*(const u32 *)p);
+	CHECK(ph == 0xce);
+	CHECK((u32)fdt_get_phandle(fdt, rail) == ph);
+	/* vendor-only properties are preserved untouched */
+	p = fdt_getprop(fdt, node, "phy-cells", &len);
+	CHECK(p != NULL && len == 4 && be32_to_cpu(*(const u32 *)p) == 1);
+	p = fdt_getprop(fdt, node, "extcon", &len);
+	CHECK(p != NULL && len == 4);
+	p = fdt_getprop(fdt, node, "clocks", &len);
+	CHECK(p != NULL && len == 16);
 }
 
 static void check_prop_equal(void *a, void *b, const char *path,
@@ -859,6 +951,7 @@ static void test_live_dtb(void)
 	check_pinctrl((void *)initial_boot_params);
 	check_ufs((void *)initial_boot_params);
 	check_uart_dma((void *)initial_boot_params);
+	check_usb_gadget((void *)initial_boot_params);
 	{
 		int rail = fdt_path_offset((void *)initial_boot_params,
 			"/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/ldo_vemc");
@@ -1215,6 +1308,107 @@ static void test_uart_idempotent(void)
 	free(fdt);
 }
 
+/* 27. USB gadget vendor DT: mtu3 clocks/supply/mode normalized */
+static void test_usb_gadget_convert(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_usb = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
+	fdt = (void *)initial_boot_params;
+	check_pinctrl(fdt);
+	check_pmic_and_regs(fdt, 3);	/* 2 synthetic rails + ldo_vusb */
+	check_usb_gadget(fdt);
+	free(fdt);
+}
+
+/* 28. USB DT already normalized: no allocation, bytes untouched */
+static void test_usb_already_normalized(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .pinctrl_already = true, .pmic_already = true,
+			 .prebuilt_regs_container = true, .rail_count = 2,
+			 .with_usb = true, .usb_already = true };
+	void *dt = build_dt(&c);
+	size_t sz = fdt_totalsize(dt);
+	void *ref = malloc(sz);
+
+	memcpy(ref, dt, sz);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == dt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(memcmp(dt, ref, sz) == 0);
+	free(ref);
+	free(dt);
+}
+
+/* 29. no "vusb" regulator rail: supply skipped, clock+mode still applied */
+static void test_usb_no_vusb_rail(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_usb = true,
+			 .usb_no_vusb = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+	int node;
+	const void *p;
+	int len;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params != dt);
+	fdt = (void *)initial_boot_params;
+	check_pmic_and_regs(fdt, 2);
+	node = fdt_path_offset(fdt, "/mtu3_0@11200000");
+	CHECK(node >= 0);
+	CHECK(fdt_getprop(fdt, node, "vusb33-supply", &len) == NULL);
+	p = fdt_getprop(fdt, node, "clock-names", &len);
+	CHECK(p != NULL && len == (int)sizeof("sys_ck\0ref_ck"));
+	CHECK(memcmp(p, "sys_ck\0ref_ck", len) == 0);
+	p = fdt_getprop(fdt, node, "dr_mode", &len);
+	CHECK(p != NULL && len == (int)sizeof("peripheral"));
+	CHECK(memcmp(p, "peripheral", len) == 0);
+	free(fdt);
+}
+
+/* 30. USB normalization idempotent: second run is a no-op */
+static void test_usb_idempotent(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 1, .with_usb = true };
+	void *dt = build_dt(&c);
+	void *fdt;
+	size_t sz;
+	void *snap;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	check_usb_gadget(fdt);
+	sz = fdt_totalsize(fdt);
+	snap = malloc(sz);
+	memcpy(snap, fdt, sz);
+	reset_counters();
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == fdt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(memcmp(fdt, snap, sz) == 0);
+	free(snap);
+	free(fdt);
+}
+
 struct test {
 	const char *name;
 	void (*fn)(void);
@@ -1249,6 +1443,10 @@ int main(void)
 		{ "uart_already_normalized", test_uart_already_normalized },
 		{ "uart_bad_reg", test_uart_bad_reg },
 		{ "uart_idempotent", test_uart_idempotent },
+		{ "usb_gadget_convert", test_usb_gadget_convert },
+		{ "usb_already_normalized", test_usb_already_normalized },
+		{ "usb_no_vusb_rail", test_usb_no_vusb_rail },
+		{ "usb_idempotent", test_usb_idempotent },
 	};
 	int i, n = sizeof(tests) / sizeof(tests[0]);
 	int before;

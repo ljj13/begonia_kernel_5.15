@@ -94,4 +94,20 @@ config BEGONIA_DT_COMPAT
 	  in-memory FDT into the "reg"/"reg-names" form expected by the 5.15
 	  drivers.  Only for the Begonia diagnostic build.
 
+config BEGONIA_USB_DT_COMPAT
+	bool "Begonia (MT6785) legacy USB gadget DT compatibility (P3-D.0)"
+	depends on BEGONIA_DT_COMPAT
+	depends on USB_MTU3
+	help
+	  Optional P3-D.0 USB/ADB preparation for the Begonia bring-up.
+	  Normalizes the vendor MT6785 MTU3 controller node for the in-tree
+	  5.15 mtu3 driver in gadget-only mode: renames the vendor
+	  "rel_clk" clock-names entry to "ref_ck", adds the vusb33 supply
+	  reference to the vendor "vusb" regulator rail, and sets dr_mode to
+	  "peripheral" so the OTG/host resource path (vendor extcon, which
+	  has no 5.15 driver) is skipped.  The compatible string and the
+	  MT6785 USB PHY/XHCI/Type-C drivers are intentionally left for a
+	  dedicated port; only enable this together with CONFIG_USB_MTU3 in
+	  the USB preparation target.
+
 endmenu

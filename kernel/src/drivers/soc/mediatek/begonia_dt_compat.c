@@ -997,6 +997,236 @@ static int __init begonia_uart_dma_normalize(void *fdt, int *changed_out)
 	return 0;
 }
 
+/* ---------------------------------------------------------------------- */
+/* USB gadget (MT6785) legacy DT normalization (P3-D.0, optional)         */
+/* ---------------------------------------------------------------------- */
+
+#ifdef CONFIG_BEGONIA_USB_DT_COMPAT
+
+#define BEGONIA_USB_MTU3_PATH	"/mtu3_0@11200000"
+
+static int __init begonia_find_mtu3(const void *fdt)
+{
+	int node;
+
+	node = fdt_path_offset(fdt, BEGONIA_USB_MTU3_PATH);
+	if (node >= 0)
+		return node;
+	node = fdt_node_offset_by_compatible(fdt, -1, "mediatek,mt6785-mtu3");
+	if (node >= 0)
+		return node;
+	return fdt_node_offset_by_compatible(fdt, -1, "mediatek,mtu3");
+}
+
+/* Return true when the mtu3 node has a "clock-names" entry named "rel_clk". */
+static bool __init begonia_usb_has_rel_clk(const void *fdt, int node)
+{
+	const char *cur, *p, *end;
+	int len;
+
+	cur = fdt_getprop(fdt, node, "clock-names", &len);
+	if (!cur || len <= 0)
+		return false;
+	p = cur;
+	end = cur + len;
+	while (p < end) {
+		const char *nul = memchr(p, 0, end - p);
+
+		if (!nul)
+			break;
+		if (!strcmp(p, "rel_clk"))
+			return true;
+		p = nul + 1;
+	}
+	return false;
+}
+
+/*
+ * The vendor mtu3 node names its second clock "rel_clk"; the 5.15 mtusb
+ * driver requests "ref_ck" (mtu3_plat.c get_ssusb_rscs).  Rename only that
+ * entry, keeping the property length and the other entries intact.
+ */
+static int __init begonia_usb_fix_clock_names(void *fdt, int node,
+					      int *changed_out)
+{
+	const char *cur;
+	int len, pos = 0, outlen = 0, err;
+	char buf[128];
+
+	*changed_out = 0;
+	cur = fdt_getprop(fdt, node, "clock-names", &len);
+	if (!cur || len <= 0)
+		return 0;
+	/* Validate NUL termination of every string first. */
+	for (pos = 0; pos < len; ) {
+		const char *s = cur + pos;
+		const char *nul = memchr(s, 0, len - pos);
+
+		if (!nul) {
+			begonia_diag(1, "%s: USB: mtu3 clock-names malformed\n",
+				     BEGONIA_DT_TAG);
+			return -EINVAL;
+		}
+		pos += (int)(nul - s) + 1;
+	}
+	if (!begonia_usb_has_rel_clk(fdt, node))
+		return 0;
+
+	if (len > (int)sizeof(buf))
+		return -ENOSPC;
+	for (pos = 0; pos < len; ) {
+		const char *s = cur + pos;
+		int sl = (int)strlen(s) + 1;
+		char tmp[16];
+		const char *out = s;
+		int ol = sl;
+
+		if (!strcmp(s, "rel_clk")) {
+			memcpy(tmp, "ref_ck", sizeof("ref_ck"));
+			out = tmp;
+			ol = (int)sizeof("ref_ck");
+		}
+		if (outlen + ol > (int)sizeof(buf))
+			return -ENOSPC;
+		memcpy(buf + outlen, out, ol);
+		outlen += ol;
+		pos += sl;
+	}
+	err = fdt_setprop(fdt, node, "clock-names", buf, outlen);
+	if (err)
+		return err;
+	*changed_out = 1;
+	begonia_diag(2, "%s: USB: mtu3 clock-names rel_clk renamed to ref_ck\n",
+		     BEGONIA_DT_TAG);
+	return 0;
+}
+
+static int __init begonia_find_regulator_by_name(const void *fdt,
+						 const char *name)
+{
+	int node = -1;
+	int len = (int)strlen(name) + 1;
+
+	for (;;) {
+		node = fdt_node_offset_by_prop_value(fdt, node,
+						     "regulator-name",
+						     name, len);
+		if (node < 0)
+			return node;
+		if (fdt_get_phandle(fdt, node) > 0)
+			return node;
+	}
+}
+
+static bool __init begonia_usb_needs_normalize(const void *fdt)
+{
+	int node;
+	const char *mode;
+	int len;
+
+	node = begonia_find_mtu3(fdt);
+	if (node < 0)
+		return false;
+	if (begonia_usb_has_rel_clk(fdt, node))
+		return true;
+	mode = fdt_getprop(fdt, node, "dr_mode", &len);
+	if (!mode || len <= 0 || mode[len - 1] != '\0' ||
+	    strcmp(mode, "peripheral"))
+		return true;
+	if (!fdt_getprop(fdt, node, "vusb33-supply", NULL) &&
+	    begonia_find_regulator_by_name(fdt, "vusb") >= 0)
+		return true;
+	return false;
+}
+
+/*
+ * Normalize the vendor mtu3 controller node for the 5.15 mtu3 driver in
+ * gadget-only (ADB) mode:
+ *  - clock-names: vendor "rel_clk" -> upstream "ref_ck";
+ *  - vusb33-supply: upstream supply name for the vendor "vusb" rail
+ *    (ldo_vusb); the phandle is resolved through the regulator-name
+ *    property so it follows the cloned mt6359 regulator node;
+ *  - dr_mode = "peripheral": upstream mtu3 parses OTG/host resources
+ *    (vbus regulator, extcon) before the gadget-only override, and the
+ *    vendor extcon/Type-C drivers have no 5.15 equivalent.
+ * The compatible string is deliberately NOT rewritten: the MT6785 mtu3
+ * is the v2 IP handled by the vendor driver, and the 5.15 upstream mtu3
+ * driver does not claim this compatible yet.
+ */
+static int __init begonia_usb_normalize(void *fdt, int *changed_out)
+{
+	int node, err, changed = 0, r;
+	const char *mode;
+	int len;
+
+	*changed_out = 0;
+	node = begonia_find_mtu3(fdt);
+	if (node < 0)
+		return 0;
+
+	err = begonia_usb_fix_clock_names(fdt, node, &r);
+	if (err < 0)
+		return err;
+	changed += r;
+
+	node = begonia_find_mtu3(fdt);
+	if (node >= 0 && !fdt_getprop(fdt, node, "vusb33-supply", NULL)) {
+		int rail = begonia_find_regulator_by_name(fdt, "vusb");
+
+		if (rail >= 0) {
+			u32 ph = fdt_get_phandle(fdt, rail);
+
+			if (ph > 0 && ph < 0xfffffffdU) {
+				__be32 be = cpu_to_be32(ph);
+
+				err = fdt_setprop(fdt, node, "vusb33-supply",
+						  &be, sizeof(be));
+				if (err)
+					return err;
+				changed++;
+				begonia_diag(2, "%s: USB: mtu3 vusb33-supply = <0x%x> added\n",
+					     BEGONIA_DT_TAG, ph);
+			}
+		} else {
+			begonia_diag(2, "%s: USB: no vusb regulator rail found, vusb33-supply not added\n",
+				     BEGONIA_DT_TAG);
+		}
+	}
+
+	node = begonia_find_mtu3(fdt);
+	if (node >= 0) {
+		mode = fdt_getprop(fdt, node, "dr_mode", &len);
+		if (!mode || len <= 0 || mode[len - 1] != '\0' ||
+		    strcmp(mode, "peripheral")) {
+			err = fdt_setprop_string(fdt, node, "dr_mode",
+						 "peripheral");
+			if (err)
+				return err;
+			changed++;
+			begonia_diag(2, "%s: USB: mtu3 dr_mode normalized to peripheral\n",
+				     BEGONIA_DT_TAG);
+		}
+	}
+
+	*changed_out = changed;
+	return 0;
+}
+
+#else /* !CONFIG_BEGONIA_USB_DT_COMPAT */
+
+static bool __init begonia_usb_needs_normalize(const void *fdt)
+{
+	return false;
+}
+
+static int __init begonia_usb_normalize(void *fdt, int *changed_out)
+{
+	*changed_out = 0;
+	return 0;
+}
+
+#endif /* CONFIG_BEGONIA_USB_DT_COMPAT */
+
 void __init begonia_dt_compat_early_fixup(void)
 {
 	const void *fdt = initial_boot_params;
@@ -1011,6 +1241,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	int pmic_added = 0, regs_cloned = 0;
 	int ufs_present, ufs_phy_present, ufs_changed = 0, ufs_err = 0;
 	int need_uart = 0, uart_changed = 0, uart_err = 0;
+	int need_usb = 0, usb_changed = 0, usb_err = 0;
 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
 	void *snap = NULL;
 	const void *compat;
@@ -1057,12 +1288,13 @@ void __init begonia_dt_compat_early_fixup(void)
 	ufs_present = begonia_find_ufs_host(fdt) >= 0;
 	ufs_phy_present = begonia_find_ufs_phy(fdt) >= 0;
 	need_uart = begonia_uart_dma_needs_normalize(fdt);
-	begonia_early_marker("BEGONIA-BOOT: phase=fixup_scan pinctrl=%d pmic=%d reg=%d uart=%d ufs=%d\n",
+	need_usb = begonia_usb_needs_normalize(fdt);
+	begonia_early_marker("BEGONIA-BOOT: phase=fixup_scan pinctrl=%d pmic=%d reg=%d uart=%d ufs=%d usb=%d\n",
 			     need_pinctrl, need_pmic, need_reg, need_uart,
-			     ufs_present);
+			     ufs_present, need_usb);
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
-	    !need_uart) {
+	    !need_uart && !need_usb) {
 		begonia_diag(2, "%s: DT already normalized, nothing to do\n",
 			BEGONIA_DT_TAG);
 		begonia_early_marker("BEGONIA-BOOT: phase=fixup_noop\n");
@@ -1197,7 +1429,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	 * failure the copy is restored to its state right before the step, so
 	 * the already applied pinctrl/PMIC/regulator conversions stay valid.
 	 */
-	if (ufs_present || need_uart) {
+	if (ufs_present || need_uart || need_usb) {
 		snap = memblock_alloc(newsize, 8);
 		if (!snap) {
 			begonia_diag(1, "%s: DT: cannot allocate rollback copy (%d bytes)\n",
@@ -1227,16 +1459,29 @@ void __init begonia_dt_compat_early_fixup(void)
 					uart_changed = 0;
 				}
 			}
+			if (need_usb) {
+				usb_err = begonia_usb_normalize(newfdt,
+								&usb_changed);
+				if (usb_err < 0) {
+					begonia_diag(1, "%s: USB: DT normalization failed (%d); UART/UFS/USB nodes left unchanged\n",
+					       BEGONIA_DT_TAG, usb_err);
+					memcpy(newfdt, snap, newsize);
+					usb_changed = 0;
+					ufs_changed = 0;
+					uart_changed = 0;
+				}
+			}
 			memblock_free_ptr(snap, newsize);
 			snap = NULL;
 		}
 	}
 
-	begonia_early_marker("BEGONIA-BOOT: phase=uart_ufs_done uart_changed=%d uart_err=%d ufs_changed=%d ufs_err=%d\n",
-			     uart_changed, uart_err, ufs_changed, ufs_err);
+	begonia_early_marker("BEGONIA-BOOT: phase=uart_ufs_done uart_changed=%d uart_err=%d ufs_changed=%d ufs_err=%d usb_changed=%d usb_err=%d\n",
+			     uart_changed, uart_err, ufs_changed, ufs_err,
+			     usb_changed, usb_err);
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
-	    !uart_changed) {
+	    !uart_changed && !usb_changed) {
 		begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
 		memblock_free_ptr(newfdt, newsize);
@@ -1265,6 +1510,9 @@ void __init begonia_dt_compat_early_fixup(void)
 	       (unsigned int)fdt_totalsize(newfdt));
 	begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 	       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 1);
+	if (need_usb)
+		begonia_diag(1, "%s: USB gadget DT normalized=%d\n",
+			     BEGONIA_DT_TAG, usb_changed);
 	return;
 
 err_free:

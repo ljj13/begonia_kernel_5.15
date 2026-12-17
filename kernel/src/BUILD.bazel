@@ -933,3 +933,54 @@ copy_to_dist_dir(
     flat = True,
 )
 # --- END begonia P3-A.2 boot diagnostics build ------------------------------
+
+# --- BEGIN begonia P3-D.0 USB gadget preparation build ----------------------
+# P3-D.0 (USB/ADB) preparation variant.  Same sources/config as the diag
+# target plus:
+#   * arch/arm64/configs/begonia_gki_usb.config
+#     (CONFIG_BEGONIA_USB_DT_COMPAT, CONFIG_USB_MTU3,
+#      CONFIG_USB_MTU3_GADGET).
+# This target is independent from kernel_aarch64_begonia_diag and is NOT
+# used for the P3-C diagnostic boot image.
+kernel_build_config(
+    name = "kernel_aarch64_begonia_usb_diag_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_usb_diag",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_usb_diag_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_usb.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_usb_diag_dist",
+    data = [
+        ":kernel_aarch64_begonia_usb_diag",
+    ],
+    flat = True,
+)
+# --- END begonia P3-D.0 USB gadget preparation build ------------------------
