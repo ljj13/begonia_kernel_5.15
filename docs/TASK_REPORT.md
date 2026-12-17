@@ -866,6 +866,7 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 - project：`4fbd696`（UFS compat + 诊断 + 22 tests + patches 0016–0017 + fetch_base EXPECT_TREE `d484958f…`）；文档/CI 同步提交 `bdbcc92`（2026-12-17 推送至 origin/main）；`.github/workflows/full-build.yml` 更新 `EXPECTED_TREE=d484958f…`、patch count 10→17、parent `HEAD~17`；`.github/workflows/ci.yml` provenance 与 `scripts/ci_full_provenance.sh` 默认 EXPECTED_TREE 同步；README 身份表更新。
 - CI 实际结果（2026-12-17）：
   - `ci.yml` run `50006007861`（push `bdbcc92`）**success**：source identity & patch reproduction、source provenance & sha256 manifest、dts build & kconfig checks、P3 gate (static report) 4/4 jobs 均成功（https://github.com/ljj13/begonia_kernel_5.15/actions/runs/50006007861）。
+  - 文档提交 `6c9aee5` 触发 `ci.yml` run `50009871981`：首次 attempt 在 `Install dtc` 步骤因 `packages.microsoft.com` 返回 403（外部 apt 源瞬时故障）失败，re-run attempt 2 **success**（4/4 jobs）。
   - `full-build.yml` 手动触发（target `//common:kernel_aarch64_begonia_diag_dist`、lto `thin`、jobs `4`）run `50006231022` **success**：preflight 与 full kernel build 全部步骤成功；Apply port patch series 输出 `patch count: 17`、common HEAD=`367be8ad64724bab7970449a6190f8b1f6b8b107`、tree=`d484958f5f7d05a53a87a581d167841d3485c040`；`BUILD_OK`、`VERIFY_OK`（`verify_rc=0`）、`dist_file_count=78`（https://github.com/ljj13/begonia_kernel_5.15/actions/runs/50006231022）。
 - 交付拷贝：`D:\Project\REDMI\__gki_deliver`（bootimg `begonia-p3c-v10-boot.img`、verify/delta json、README/report、configs `p3c1_v10.config`/`MANIFEST.txt`、patches 含 0016/0017、scripts、evidence/dt_compat_test、logs、docs、SHA256SUMS.txt）。
 
