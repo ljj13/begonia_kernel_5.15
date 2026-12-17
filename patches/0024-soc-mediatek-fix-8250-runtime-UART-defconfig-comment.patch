@@ -1,0 +1,32 @@
+From 316cd0e7e02a03a6c8d5e62db73769a7122c50ab Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 01:50:52 +0800
+Subject: [PATCH] soc: mediatek: fix 8250 runtime UART defconfig comment
+
+Drop the CONFIG_ token from the explanatory comment: Kleaf's config checker parses any line mentioning CONFIG_SERIAL_8250_RUNTIME_UARTS=0 as a duplicate/continuation expectation and aborts the build before compiling.
+---
+ arch/arm64/configs/begonia_gki_defconfig | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm64/configs/begonia_gki_defconfig b/arch/arm64/configs/begonia_gki_defconfig
+index d34a01d80..9b9c93d67 100644
+--- a/arch/arm64/configs/begonia_gki_defconfig
++++ b/arch/arm64/configs/begonia_gki_defconfig
+@@ -33,11 +33,11 @@ CONFIG_PINCTRL_MT6785=y
+ # drivers/tty/serial/8250/Kconfig:449-455, depends on SERIAL_8250 (GKI has =y).
+ # Needed for earlycon on the MT6785 UART even before the full driver binds.
+ CONFIG_SERIAL_8250_MT6577=y
+-# 5.15 8250 core only registers ports while runtime slots exist:
+-# gki_defconfig pins CONFIG_SERIAL_8250_RUNTIME_UARTS=0, so nr_uarts==0 and
++# 5.15 8250 core only registers ports while runtime slots exist.
++# gki_defconfig pins the runtime UART count to 0, so nr_uarts is 0 and
+ # serial8250_register_8250_port() returns -ENOSPC (-28) for 8250_mtk even
+ # after a successful probe_of. drivers/tty/serial/8250/Kconfig:183-199
+-# (default 4, range 0..NR_UARTS).
++# documents the default (4) and the 0..NR_UARTS range.
+ CONFIG_SERIAL_8250_RUNTIME_UARTS=4
+ 
+ # --- Watchdog ---------------------------------------------------------------
+-- 
+2.43.0
+

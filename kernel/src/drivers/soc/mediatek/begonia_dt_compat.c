@@ -11,11 +11,15 @@
  *  - the MT6359 PMIC node is named "mt6359-pmic" with compatible
  *    "mediatek,mt6359-pmic", which matches neither the pwrap slave table
  *    ("mediatek,mt6359") nor the MT6397 MFD driver ("mediatek,mt6359");
- *  - the regulator rails are direct children of the "mt6359regulator"
- *    node, while the 5.15 mt6359-regulator driver looks for them inside a
- *    "regulators" container node; the rail phandles are moved onto the
- *    cloned nodes so supply references resolve to the registered
- *    regulator_dev;
+ *  - the vendor "mt6359regulator" node (compatible
+ *    "mediatek,mt6359-regulator") is nested one level below the PMIC MFD
+ *    node, but the 5.15 mt6359-regulator driver passes config.dev =
+ *    mt6397->dev and desc->regulators_node = "regulators", so the
+ *    regulator core searches for a direct child named "regulators" of the
+ *    PMIC MFD node and matches rail child node names.  The vendor node is
+ *    renamed in place to "regulators": its compatible, rails and rail
+ *    phandles stay untouched, and supply references keep resolving to the
+ *    registered regulator_dev;
  *  - the UART APDMA controller node lacks "dma-requests" and uses the
  *    vendor "dma-bits" property instead of the upstream
  *    "mediatek,dma-33bits" flag, so the 5.15 mtk-uart-apdma driver fails
@@ -50,9 +54,8 @@
 
 #define BEGONIA_DT_TAG		"BEGONIA-DT-COMPAT"
 /* Extra room for the pinctrl "reg"/"reg-names" properties, the added PMIC
- * compatible string and the cloned regulator nodes. */
+ * compatible string and the regulator node rename. */
 #define BEGONIA_DT_EXTRA_SPACE	32768
-#define BEGONIA_DT_MAX_DEPTH	8
 
 int begonia_diag_level = 2;
 unsigned int begonia_diag_uart_defer_count;
@@ -635,218 +638,49 @@ static int __init begonia_pmic_add_compat(void *fdt, int pmic)
 }
 
 /*
- * Move a valid phandle property from the vendor node to its clone so that
- * existing phandle references (regulator supply consumers, aliases) resolve
- * to the node the 5.15 driver actually registers.  Absent or invalid
- * properties are left alone.
+ * Rename the vendor "mt6359regulator" node to "regulators" so the 5.15
+ * mt6359-regulator driver can find it.  The driver registers rails with
+ * regulator_register(), whose of_regulator.c lookup uses config.dev
+ * (mt6397->dev, the PMIC MFD node) and desc->regulators_node ("regulators"):
+ * regulator_of_get_init_node() does of_get_child_by_name(pmic_node,
+ * "regulators") and then matches the DIRECT child rail names against
+ * desc->of_match.  The vendor DT nests the compatible
+ * "mediatek,mt6359-regulator" node one level too deep ("mt6359regulator"),
+ * so the PMIC MFD node has no "regulators" child, every rdev is registered
+ * without an of_node and consumers get -EPROBE_DEFER forever.
+ *
+ * Renaming the node in place yields the layout the driver expects
+ * (<pmic>/regulators/<rail>, compatible on the regulators node, rails as
+ * its direct children) and keeps the rail nodes, their phandles and all
+ * supply references intact.  The MFD cell still matches the node by its
+ * "mediatek,mt6359-regulator" compatible.  Returns 1 when renamed, 0 if the
+ * node already has the right name, or a negative errno.
  */
-static int __init begonia_move_phandle_prop(void *fdt, const char *dst_path,
-					    const char *src_path,
-					    const char *pname)
+static int __init begonia_convert_regulators(void *fdt, int pmic, int regnode)
 {
-	int src, dst, len, err;
-	const void *pval;
-	__be32 be;
-	u32 ph;
+	const char *name;
+	const void *compat;
+	int len, existing, err;
 
-	src = fdt_path_offset(fdt, src_path);
-	dst = fdt_path_offset(fdt, dst_path);
-	if (src < 0 || dst < 0)
-		return -ENOENT;
-	pval = fdt_getprop(fdt, src, pname, &len);
-	if (!pval)
+	name = fdt_get_name(fdt, regnode, &len);
+	if (!name)
+		return -EINVAL;
+	if (!strcmp(name, "regulators"))
 		return 0;
-	if (len != (int)sizeof(be))
-		return 0;
-	memcpy(&be, pval, sizeof(be));
-	ph = be32_to_cpu(be);
-	if (!ph || ph >= 0xfffffffdU)
-		return 0;
-	err = fdt_setprop(fdt, dst, pname, &be, sizeof(be));
-	if (err)
-		return err;
-	/*
-	 * Adding the property may have moved the structure block contents,
-	 * so the source node offset must be looked up again before deleting.
-	 */
-	src = fdt_path_offset(fdt, src_path);
-	if (src < 0)
-		return src;
-	return fdt_delprop(fdt, src, pname);
-}
 
-static int __init begonia_clone_props(void *fdt, const char *dst_path,
-				      const char *src_path)
-{
-	char namebuf[64];
-	u8 valbuf[256];
+	compat = fdt_getprop(fdt, regnode, "compatible", &len);
+	if (!compat || len <= 0 ||
+	    !begonia_dt_compat_has(compat, len, "mediatek,mt6359-regulator"))
+		return -EINVAL;
 
-	for (;;) {
-		int src = fdt_path_offset(fdt, src_path);
-		int dst = fdt_path_offset(fdt, dst_path);
-		int poff, plen = 0, found = 0, err;
-		const char *pname;
-		const void *pval;
+	existing = fdt_subnode_offset(fdt, pmic, "regulators");
+	if (existing >= 0 && existing != regnode)
+		return -EEXIST;
 
-		if (src < 0)
-			return src;
-		if (dst < 0)
-			return dst;
-
-		fdt_for_each_property_offset(poff, fdt, src) {
-			pval = fdt_getprop_by_offset(fdt, poff, &pname, &plen);
-			if (!pval)
-				continue;
-			if (!strcmp(pname, "phandle") ||
-			    !strcmp(pname, "linux,phandle"))
-				continue;
-			if (fdt_getprop(fdt, dst, pname, NULL))
-				continue;
-			strscpy(namebuf, pname, sizeof(namebuf));
-			if (plen >= (int)sizeof(valbuf))
-				return -ENOSPC;
-			memcpy(valbuf, pval, plen);
-			found = 1;
-			break;
-		}
-		if (!found)
-			return 0;
-
-		err = fdt_setprop(fdt, fdt_path_offset(fdt, dst_path), namebuf,
-				  valbuf, plen);
-		if (err)
-			return err;
-	}
-}
-
-static int __init begonia_clone_node(void *fdt, const char *dst_parent,
-				     const char *src_parent, const char *name,
-				     int depth)
-{
-	char dst_path[256], src_path[256], child_name[64];
-	int err, dst;
-
-	if (depth > BEGONIA_DT_MAX_DEPTH)
-		return -ELOOP;
-	if (snprintf(dst_path, sizeof(dst_path), "%s/%s", dst_parent, name) >=
-	    (int)sizeof(dst_path))
-		return -ENAMETOOLONG;
-	if (snprintf(src_path, sizeof(src_path), "%s/%s", src_parent, name) >=
-	    (int)sizeof(src_path))
-		return -ENAMETOOLONG;
-
-	dst = fdt_path_offset(fdt, dst_parent);
-	if (dst < 0)
-		return dst;
-	err = fdt_add_subnode(fdt, dst, name);
+	err = fdt_set_name(fdt, regnode, "regulators");
 	if (err < 0)
 		return err;
-
-	err = begonia_clone_props(fdt, dst_path, src_path);
-	if (err)
-		return err;
-
-	err = begonia_move_phandle_prop(fdt, dst_path, src_path, "phandle");
-	if (err)
-		return err;
-	err = begonia_move_phandle_prop(fdt, dst_path, src_path,
-					"linux,phandle");
-	if (err)
-		return err;
-
-	for (;;) {
-		int src = fdt_path_offset(fdt, src_path);
-		int d = fdt_path_offset(fdt, dst_path);
-		int child, found = 0;
-
-		if (src < 0)
-			return src;
-		if (d < 0)
-			return d;
-
-		fdt_for_each_subnode(child, fdt, src) {
-			const char *cname = fdt_get_name(fdt, child, NULL);
-
-			if (!cname)
-				continue;
-			if (fdt_subnode_offset(fdt, d, cname) >= 0)
-				continue;
-			strscpy(child_name, cname, sizeof(child_name));
-			found = 1;
-			break;
-		}
-		if (!found)
-			return 0;
-
-		err = begonia_clone_node(fdt, dst_path, src_path, child_name,
-					 depth + 1);
-		if (err)
-			return err;
-	}
-}
-
-/*
- * Clone every direct child of the vendor "mt6359regulator" node into a new
- * "regulators" container.  The 5.15 mt6359-regulator driver only registers
- * rail nodes below "regulators", so the cloned nodes take over the vendor
- * phandle values (moved, not duplicated): supply references then resolve to
- * the nodes that are actually bound to a regulator_dev.  The original rail
- * nodes remain in place without a phandle.  Returns the number of cloned
- * rails, or a negative errno.
- */
-static int __init begonia_convert_regulators(void *fdt, int regnode)
-{
-	char regpath[256], dstpath[320];
-	int err, cloned = 0;
-
-	if (fdt_get_path(fdt, regnode, regpath, sizeof(regpath)) < 0)
-		return -ENAMETOOLONG;
-	if (snprintf(dstpath, sizeof(dstpath), "%s/regulators", regpath) >=
-	    (int)sizeof(dstpath))
-		return -ENAMETOOLONG;
-
-	if (fdt_subnode_offset(fdt, regnode, "regulators") >= 0) {
-		begonia_diag(2, "%s: regulators container already present\n",
-			BEGONIA_DT_TAG);
-		return 0;
-	}
-
-	err = fdt_add_subnode(fdt, regnode, "regulators");
-	if (err < 0)
-		return err;
-
-	for (;;) {
-		int r = fdt_path_offset(fdt, regpath);
-		int d = fdt_path_offset(fdt, dstpath);
-		int child, found = 0;
-		char name[64];
-
-		if (r < 0)
-			return r;
-		if (d < 0)
-			return d;
-
-		fdt_for_each_subnode(child, fdt, r) {
-			const char *cn = fdt_get_name(fdt, child, NULL);
-
-			if (!cn)
-				continue;
-			if (!strcmp(cn, "regulators"))
-				continue;
-			if (fdt_subnode_offset(fdt, d, cn) >= 0)
-				continue;
-			strscpy(name, cn, sizeof(name));
-			found = 1;
-			break;
-		}
-		if (!found)
-			return cloned;
-
-		err = begonia_clone_node(fdt, dstpath, regpath, name, 1);
-		if (err)
-			return err;
-		cloned++;
-	}
+	return 1;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1521,9 +1355,12 @@ void __init begonia_dt_compat_early_fixup(void)
 		    !begonia_dt_compat_has(compat, clen, "mediatek,mt6359"))
 			need_pmic = true;
 		regulator = begonia_find_regulator(fdt, pmic);
-		if (regulator >= 0 &&
-		    fdt_subnode_offset(fdt, regulator, "regulators") < 0)
-			need_reg = true;
+		if (regulator >= 0) {
+			const char *rname = fdt_get_name(fdt, regulator, NULL);
+
+			if (!rname || strcmp(rname, "regulators"))
+				need_reg = true;
+		}
 	} else {
 		begonia_diag(2, "%s: no vendor mt6359 PMIC node found\n",
 			BEGONIA_DT_TAG);
@@ -1657,15 +1494,15 @@ void __init begonia_dt_compat_early_fixup(void)
 			       BEGONIA_DT_TAG);
 			goto err_free;
 		}
-		regs_cloned = begonia_convert_regulators(newfdt, regulator);
+		regs_cloned = begonia_convert_regulators(newfdt, pmic, regulator);
 		if (regs_cloned < 0) {
-			begonia_diag(1, "%s: regulator container conversion failed (%d)\n",
+			begonia_diag(1, "%s: regulator node conversion failed (%d)\n",
 			       BEGONIA_DT_TAG, regs_cloned);
 			goto err_free;
 		}
 	}
 
-	begonia_early_marker("BEGONIA-BOOT: phase=regulators_done rails=%d\n",
+	begonia_early_marker("BEGONIA-BOOT: phase=regulators_done renamed=%d\n",
 			     regs_cloned);
 
 	/*
@@ -1748,7 +1585,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	begonia_early_marker("BEGONIA-BOOT: phase=commit_ok size=%u\n",
 			     (unsigned int)fdt_totalsize(newfdt));
 
-	begonia_diag(1, "%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; uart dma normalized=%d; fdt %u -> %u bytes\n",
+	begonia_diag(1, "%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator node normalized=%d; uart dma normalized=%d; fdt %u -> %u bytes\n",
 	       BEGONIA_DT_TAG, nent, nent * words * (int)sizeof(u32),
 	       pmic_added, regs_cloned, uart_changed, oldsize,
 	       (unsigned int)fdt_totalsize(newfdt));

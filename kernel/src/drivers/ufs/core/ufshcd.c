@@ -9216,14 +9216,17 @@ static int ufshcd_hba_init(struct ufs_hba *hba)
 	 * of the initialization here.
 	 */
 	err = ufshcd_init_hba_vreg(hba);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U06 hba_vreg init ret=%d\n", err);
 	if (err)
 		goto out;
 
 	err = ufshcd_setup_hba_vreg(hba, true);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U06 hba_vreg setup ret=%d\n", err);
 	if (err)
 		goto out;
 
 	err = ufshcd_init_clocks(hba);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U05 init_clocks ret=%d\n", err);
 	if (err)
 		goto out_disable_hba_vreg;
 
@@ -9231,18 +9234,22 @@ static int ufshcd_hba_init(struct ufs_hba *hba)
 		hba->dev_ref_clk_freq = ufshcd_parse_ref_clk_property(hba);
 
 	err = ufshcd_setup_clocks(hba, true);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U05 setup_clocks ret=%d\n", err);
 	if (err)
 		goto out_disable_hba_vreg;
 
 	err = ufshcd_init_vreg(hba);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U06 init_vreg ret=%d\n", err);
 	if (err)
 		goto out_disable_clks;
 
 	err = ufshcd_setup_vreg(hba, true);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U06 setup_vreg ret=%d\n", err);
 	if (err)
 		goto out_disable_clks;
 
 	err = ufshcd_variant_hba_init(hba);
+	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U08 variant_hba_init ret=%d\n", err);
 	if (err)
 		goto out_disable_vreg;
 

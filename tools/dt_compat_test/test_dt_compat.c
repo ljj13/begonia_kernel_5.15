@@ -91,7 +91,8 @@ static int failures;
 struct cfg {
 	bool with_pmic;
 	bool with_regulators;
-	bool prebuilt_regs_container;
+	bool regs_upstream;
+	bool conflict_regs;
 	bool pinctrl_already;
 	bool pmic_already;
 	bool bad_phandle;
@@ -464,15 +465,16 @@ static void *build_dt(const struct cfg *c)
 				c->invalid_pmic_compat ? "mediatek,mt6359-bogus" : "mediatek,mt6359-pmic"));
 		F(fdt_property_u32(buf, "phandle", 0xbd));
 		if (c->with_regulators) {
-			F(fdt_begin_node(buf, "mt6359regulator"));
+			F(fdt_begin_node(buf, c->regs_upstream ?
+					 "regulators" : "mt6359regulator"));
 			F(fdt_property_string(buf, "compatible", "mediatek,mt6359-regulator"));
 			F(fdt_property_u32(buf, "phandle", 0xc0));
 			add_rails(buf, c);
-			if (c->prebuilt_regs_container) {
+			F(fdt_end_node(buf));
+			if (c->conflict_regs) {
 				F(fdt_begin_node(buf, "regulators"));
 				F(fdt_end_node(buf));
 			}
-			F(fdt_end_node(buf));
 		}
 		F(fdt_end_node(buf));
 	}
@@ -653,7 +655,7 @@ static void check_usb_gadget(void *fdt)
 	CHECK(p != NULL && len == (int)sizeof("peripheral"));
 	CHECK(memcmp(p, "peripheral", len) == 0);
 	rail = fdt_path_offset(fdt,
-		"/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/ldo_vusb");
+		"/pwrap@1000d000/mt6359-pmic/regulators/ldo_vusb");
 	CHECK(rail >= 0);
 	CHECK(fdt_get_phandle(fdt, rail) == 0xce);
 	p = fdt_getprop(fdt, node, "vusb33-supply", &len);
@@ -690,31 +692,29 @@ static void check_prop_equal(void *a, void *b, const char *path,
 static void check_pmic_and_regs(void *fdt, int nrails)
 {
 	int pmic = find_pmic(fdt);
-	int regnode, regs;
-	int node;
+	int regs, node;
 
 	CHECK(pmic >= 0);
 	CHECK(compat_has(fdt, pmic, "mediatek,mt6359-pmic"));
 	CHECK(compat_has(fdt, pmic, "mediatek,mt6359"));
-	regnode = fdt_subnode_offset(fdt, pmic, "mt6359regulator");
-	CHECK(regnode >= 0);
-	regs = fdt_subnode_offset(fdt, regnode, "regulators");
+	/*
+	 * 5.15 mt6359-regulator: config.dev = mt6397->dev (PMIC MFD node),
+	 * desc->regulators_node = "regulators".  regulator_of_get_init_node()
+	 * searches the direct child "regulators" of the PMIC node and matches
+	 * the rails by their direct child node names.
+	 */
+	regs = fdt_subnode_offset(fdt, pmic, "regulators");
 	CHECK(regs >= 0);
+	CHECK(compat_has(fdt, regs, "mediatek,mt6359-regulator"));
 	CHECK(count_subnodes(fdt, regs) == nrails);
-	node = fdt_path_offset(fdt, "/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/ldo_test0");
+	CHECK(fdt_subnode_offset(fdt, pmic, "mt6359regulator") < 0);
+	node = fdt_path_offset(fdt, "/pwrap@1000d000/mt6359-pmic/regulators/ldo_test0");
 	CHECK(node >= 0);
 	CHECK(fdt_getprop(fdt, node, "regulator-name", NULL) != NULL);
-	/* the clone takes over the vendor phandle (0x100 + rail index) */
+	/* rail nodes keep their vendor phandles in place (no clone) */
 	CHECK(fdt_get_phandle(fdt, node) == 0x100);
-	CHECK(fdt_getprop(fdt, node, "linux,phandle", NULL) == NULL);
 	CHECK(fdt_getprop(fdt, node, "regulator-min-microvolt", NULL) != NULL);
-	/* supply phandle resolution lands on the registered clone */
 	CHECK(fdt_node_offset_by_phandle(fdt, 0x100) == node);
-	/* original rail node stays but loses its phandle (no duplicate) */
-	node = fdt_path_offset(fdt, "/pwrap@1000d000/mt6359-pmic/mt6359regulator/ldo_test0");
-	CHECK(node >= 0);
-	CHECK(fdt_getprop(fdt, node, "phandle", NULL) == NULL);
-	CHECK(fdt_getprop(fdt, node, "linux,phandle", NULL) == NULL);
 }
 
 static void reset_counters(void)
@@ -746,7 +746,7 @@ static void test_already_converted(void)
 {
 	struct cfg c = { .with_pmic = true, .with_regulators = true,
 			 .pinctrl_already = true, .pmic_already = true,
-			 .prebuilt_regs_container = true, .rail_count = 2 };
+			 .regs_upstream = true, .rail_count = 2 };
 	void *dt = build_dt(&c);
 
 	reset_counters();
@@ -812,13 +812,13 @@ static void test_bad_phandle(void)
 	free(dt);
 }
 
-/* 6. pre-existing regulators container: no duplicate, rails stay */
+/* 6. upstream "regulators" node already in place: rails stay untouched */
 static void test_existing_regulators(void)
 {
 	struct cfg c = { .with_pmic = true, .with_regulators = true,
-			 .prebuilt_regs_container = true, .rail_count = 2 };
+			 .regs_upstream = true, .rail_count = 2 };
 	void *dt = build_dt(&c);
-	int pmic, regnode, regs;
+	int pmic, regs;
 
 	reset_counters();
 	initial_boot_params = dt;
@@ -828,20 +828,20 @@ static void test_existing_regulators(void)
 	pmic = find_pmic((void *)initial_boot_params);
 	CHECK(pmic >= 0);
 	CHECK(compat_has((void *)initial_boot_params, pmic, "mediatek,mt6359"));
-	regnode = fdt_subnode_offset((void *)initial_boot_params, pmic, "mt6359regulator");
-	CHECK(regnode >= 0);
-	regs = fdt_subnode_offset((void *)initial_boot_params, regnode, "regulators");
+	CHECK(fdt_subnode_offset((void *)initial_boot_params, pmic, "mt6359regulator") < 0);
+	regs = fdt_subnode_offset((void *)initial_boot_params, pmic, "regulators");
 	CHECK(regs >= 0);
-	CHECK(count_subnodes((void *)initial_boot_params, regs) == 0);
-	CHECK(count_subnodes((void *)initial_boot_params, regnode) == 3);
+	CHECK(compat_has((void *)initial_boot_params, regs, "mediatek,mt6359-regulator"));
+	CHECK(count_subnodes((void *)initial_boot_params, regs) == 2);
+	check_pmic_and_regs((void *)initial_boot_params, 2);
 	free((void *)initial_boot_params);
 }
 
-/* 7. not enough FDT space: abort cleanly, original untouched, copy freed */
-static void test_space_exhaustion(void)
+/* 7. conflicting pre-existing "regulators" sibling: fail cleanly, untouched */
+static void test_regulator_conflict(void)
 {
 	struct cfg c = { .with_pmic = true, .with_regulators = true,
-			 .rail_count = 80, .big_rails = true, .rail_payload = 600 };
+			 .conflict_regs = true, .rail_count = 2 };
 	void *dt = build_dt(&c);
 	size_t sz = fdt_totalsize(dt);
 	void *ref = malloc(sz);
@@ -899,24 +899,47 @@ static void test_idempotent(void)
 	free(fdt);
 }
 
-/* 10. failure cleanup: original FDT bytes preserved and allocation freed */
-static void test_failure_cleanup(void)
+/*
+ * 10. regulator core lookup emulation: with config.dev->of_node pointing at
+ * the PMIC MFD node and desc->regulators_node = "regulators",
+ * regulator_of_get_init_node() must find the regulators node as a direct
+ * child and each rail by its child node name; every rail phandle must
+ * resolve to a node that the driver would register (rdev->dev.of_node).
+ */
+static void test_regulator_core_lookup(void)
 {
 	struct cfg c = { .with_pmic = true, .with_regulators = true,
-			 .rail_count = 60, .big_rails = true, .rail_payload = 700 };
+			 .rail_count = 3 };
 	void *dt = build_dt(&c);
-	size_t sz = fdt_totalsize(dt);
-	void *ref = malloc(sz);
+	void *fdt;
+	int pmic, search, rail;
+	char name[32], i;
 
-	memcpy(ref, dt, sz);
 	reset_counters();
 	initial_boot_params = dt;
 	begonia_dt_compat_early_fixup();
-	CHECK(initial_boot_params == dt);
-	CHECK(shim_alloc_count == shim_free_count);
-	CHECK(memcmp(dt, ref, sz) == 0);
-	free(ref);
-	free(dt);
+	CHECK(initial_boot_params != dt);
+	fdt = (void *)initial_boot_params;
+	pmic = find_pmic(fdt);
+	CHECK(pmic >= 0);
+	/* of_get_child_by_name(dev->of_node, desc->regulators_node) */
+	search = fdt_subnode_offset(fdt, pmic, "regulators");
+	CHECK(search >= 0);
+	CHECK(compat_has(fdt, search, "mediatek,mt6359-regulator"));
+	for (i = 0; i < 3; i++) {
+		int ph;
+
+		snprintf(name, sizeof(name), "ldo_test%d", i);
+		/* the driver walks direct children of "regulators" and compares
+		 * the child node name with desc->of_match */
+		rail = fdt_subnode_offset(fdt, search, name);
+		CHECK(rail >= 0);
+		ph = fdt_get_phandle(fdt, rail);
+		CHECK(ph == 0x100 + i);
+		/* of_find_regulator_by_node(node) matches the rdev of_node */
+		CHECK(fdt_node_offset_by_phandle(fdt, ph) == rail);
+	}
+	free(fdt);
 }
 
 /* 11. optional: real live device tree (LIVE_DTB env var) */
@@ -926,7 +949,7 @@ static void test_live_dtb(void)
 	FILE *f;
 	long sz;
 	void *buf;
-	int pmic, regnode, regs, n;
+	int pmic, regs, n;
 
 	if (!path) {
 		printf("(skipped)\n");
@@ -955,22 +978,19 @@ static void test_live_dtb(void)
 	check_usb_gadget((void *)initial_boot_params);
 	{
 		int rail = fdt_path_offset((void *)initial_boot_params,
-			"/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/ldo_vemc");
-		int orig = fdt_path_offset((void *)initial_boot_params,
-			"/pwrap@1000d000/mt6359-pmic/mt6359regulator/ldo_vemc");
+			"/pwrap@1000d000/mt6359-pmic/regulators/ldo_vemc");
 
-		CHECK(rail >= 0 && orig >= 0);
+		CHECK(rail >= 0);
 		CHECK(fdt_get_phandle((void *)initial_boot_params, rail) == 0x58);
 		CHECK(fdt_node_offset_by_phandle((void *)initial_boot_params, 0x58) == rail);
-		CHECK(fdt_getprop((void *)initial_boot_params, orig, "phandle", NULL) == NULL);
 	}
 	pmic = find_pmic((void *)initial_boot_params);
 	CHECK(pmic >= 0);
 	CHECK(compat_has((void *)initial_boot_params, pmic, "mediatek,mt6359"));
-	regnode = fdt_subnode_offset((void *)initial_boot_params, pmic, "mt6359regulator");
-	CHECK(regnode >= 0);
-	regs = fdt_subnode_offset((void *)initial_boot_params, regnode, "regulators");
+	regs = fdt_subnode_offset((void *)initial_boot_params, pmic, "regulators");
 	CHECK(regs >= 0);
+	CHECK(compat_has((void *)initial_boot_params, regs, "mediatek,mt6359-regulator"));
+	CHECK(fdt_subnode_offset((void *)initial_boot_params, pmic, "mt6359regulator") < 0);
 	n = count_subnodes((void *)initial_boot_params, regs);
 	printf("(rails=%d) ", n);
 	CHECK(n >= 40);
@@ -1001,7 +1021,7 @@ static void test_ufs_already_converted(void)
 {
 	struct cfg c = { .with_pmic = true, .with_regulators = true,
 			 .pinctrl_already = true, .pmic_already = true,
-			 .prebuilt_regs_container = true, .with_ufs = true,
+			 .regs_upstream = true, .with_ufs = true,
 			 .ufs_already = true, .rail_count = 2 };
 	void *dt = build_dt(&c);
 	size_t sz = fdt_totalsize(dt);
@@ -1236,7 +1256,7 @@ static void test_uart_already_normalized(void)
 {
 	struct cfg c = { .with_pmic = true, .with_regulators = true,
 			 .pinctrl_already = true, .pmic_already = true,
-			 .prebuilt_regs_container = true, .rail_count = 2,
+			 .regs_upstream = true, .rail_count = 2,
 			 .with_uart = true, .uart_requests_present = true,
 			 .uart_33bits_present = true };
 	void *dt = build_dt(&c);
@@ -1335,7 +1355,7 @@ static void test_usb_already_normalized(void)
 {
 	struct cfg c = { .with_pmic = true, .with_regulators = true,
 			 .pinctrl_already = true, .pmic_already = true,
-			 .prebuilt_regs_container = true, .rail_count = 2,
+			 .regs_upstream = true, .rail_count = 2,
 			 .with_usb = true, .usb_already = true };
 	void *dt = build_dt(&c);
 	size_t sz = fdt_totalsize(dt);
@@ -1975,10 +1995,10 @@ int main(void)
 		{ "invalid_pmic_compat", test_invalid_pmic_compat },
 		{ "bad_phandle", test_bad_phandle },
 		{ "existing_regulators", test_existing_regulators },
-		{ "space_exhaustion", test_space_exhaustion },
+		{ "regulator_conflict", test_regulator_conflict },
 		{ "non_target", test_non_target },
 		{ "idempotent", test_idempotent },
-		{ "failure_cleanup", test_failure_cleanup },
+		{ "regulator_core_lookup", test_regulator_core_lookup },
 		{ "live_dtb", test_live_dtb },
 		{ "ufs_vendor_convert", test_ufs_vendor_convert },
 		{ "ufs_already_converted", test_ufs_already_converted },

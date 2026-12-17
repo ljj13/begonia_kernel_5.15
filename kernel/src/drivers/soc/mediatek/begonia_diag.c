@@ -133,12 +133,12 @@ static int __init begonia_diag_arch(void)
 	begonia_diag(2, "%s: pmic mfd node=%s\n", BEGONIA_DIAG_TAG, path);
 	of_node_put(np);
 
-	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators");
+	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/regulators");
 	begonia_diag(2, "%s: regulators container=%s\n", BEGONIA_DIAG_TAG,
 	       np ? "present" : "missing");
 	of_node_put(np);
 
-	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/buck_vs1");
+	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/regulators/buck_vs1");
 	begonia_diag(2, "%s: regulators/buck_vs1=%s\n",
 			     BEGONIA_DIAG_TAG,
 	       np ? "present" : "missing");

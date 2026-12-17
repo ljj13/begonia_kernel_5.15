@@ -33,6 +33,12 @@ CONFIG_PINCTRL_MT6785=y
 # drivers/tty/serial/8250/Kconfig:449-455, depends on SERIAL_8250 (GKI has =y).
 # Needed for earlycon on the MT6785 UART even before the full driver binds.
 CONFIG_SERIAL_8250_MT6577=y
+# 5.15 8250 core only registers ports while runtime slots exist.
+# gki_defconfig pins the runtime UART count to 0, so nr_uarts is 0 and
+# serial8250_register_8250_port() returns -ENOSPC (-28) for 8250_mtk even
+# after a successful probe_of. drivers/tty/serial/8250/Kconfig:183-199
+# documents the default (4) and the 0..NR_UARTS range.
+CONFIG_SERIAL_8250_RUNTIME_UARTS=4
 
 # --- Watchdog ---------------------------------------------------------------
 # drivers/watchdog/Kconfig:836-845, depends on ARCH_MEDIATEK.
