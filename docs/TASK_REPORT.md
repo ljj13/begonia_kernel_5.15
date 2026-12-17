@@ -1,7 +1,7 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — 首次真机启动前的准入收尾
 
 日期：2026-12-13 · 项目仓库 `ljj13/begonia_kernel_5.15` · 内核树 `sources/gki/common` @ `49b2f247c4262620e65480eb2ee826ad552da50b`
-本报告覆盖离线构建、门禁与真机实验记录（历史标题沿用；§9 起含真机刷写与恢复记录；§13 为 P3-B.2 v6/v7 实验记录）。
+本报告覆盖离线构建、门禁与真机实验记录（历史标题沿用；§9 起含真机刷写与恢复记录；§13 为 P3-B.2 v6/v7 实验记录；§14 为 P3-B.3 v8/v9 实验记录）。
 
 ---
 
@@ -661,3 +661,96 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
   - 日志（本地，未上传 GitHub）：`logs/p3b2/console-ramoops-v6.bin`、`pmsg-ramoops-v6.bin`、`console-ramoops-v7.bin`；`logs/device_build_20261216_155324.log`、`logs/device_build_20261216_164041.log`；本地 `D:\Project\REDMI\__wsl\p12\`（v6）、`p13\`（v7）实验与恢复记录。
   - 本文档：`docs/TASK_REPORT.md` §13、`docs/PROGRESS.md` §19。
 - 安全：原始设备日志含设备标识，保留本地不入 GitHub；未上传原始日志。
+
+
+---
+
+## 14. P3-B.3 — 基础硬件兼容与运行稳定性（v8 / v9 / UART / UFS 准备 / CI）
+
+日期：2026-12-17 · 内核树 `sources/gki/common` @ `29a475909`（v9；v8 为 `ba920c68a` 构建）· 报告 §13 为 P3-B.2。
+
+### 14.1 阶段决议与边界
+
+- 继承 P3-B.2（项目仓库 `42acd77`）：**P3-A = PASS、P3-B = IN_PROGRESS**；Legacy DT 兼容层与 Pinctrl/EINT 修复已由 v7 真机验证。
+- 采用连续开发模式，授权 v8（cmdline 增加 `cpuidle.off=1` 单变量、不重编内核）与 v9（Pwrap/MFD/Regulator 兼容）各一次真机实验及正常恢复；只写 `boot` 分区；不重做 Full-LTO / ABI / 逐位可复现 / 恢复能力验收。
+- 未修改 bootloader/preloader/TF-A/DTBO/AVB/分区表/userdata；未改变 LK、DTBO、AVB 状态；未写入任何 UFS 数据、未启动未验证的 UFS 写入测试。
+- 原始日志含设备标识，只在本地 `logs/` 与 `D:\Project\REDMI\__wsl\`，不入 GitHub。
+
+### 14.2 P3-B.3.1 — v8：仅 cmdline 追加 `cpuidle.off=1`（不重编内核）
+
+- 镜像：复用 v7 的 kernel payload（`Image.gz` 15,802,951 B），只在 boot image 头部 cmdline 追加 `cpuidle.off=1`；pack 目录 `artifacts/bootimg_p3b_v8/pack_20261217_123751/`，`begonia-p3b-v8-boot.img` 17,657,856 B，sha256 `d943d2996be6c733f0afc4b273b89f63a0aabc85edb468839f4d803147e71630`。
+- 校验：`verify_v8.json` = `BOOT_IMAGE_STRUCTURE_PASS`（15/15）；`verify_v7_v8_delta.json` = PASS（**cmdline-only**：kernel/ramdisk/dtb/geometry 全部相同，唯一差异是 cmdline 追加项）。
+- 真机（2026-12-17 12:38–12:43）：pre_state begonia / boot_completed=1 / green / uptime 70680 s；pstore 保留 v7 日志（242,399 B `6e21ea28…`，未清空）；fastboot 9.2 s；`fastboot flash boot` OK（17,244 KB，0.476 s + 0.040 s）；reboot 12:39:04；120 s 观察期间无 ADB/FASTBOOT/匹配 USB 设备枚举（与 v4–v7 相同）；用户手动进入 FASTBOOT；12:42:00 回刷 stock boot `4fe9e846…`（65,536 KB，1.767 s + 0.164 s）成功；恢复 4.14.356 Suzaku，`sys.boot_completed=1`，green。
+- post pstore：`console-ramoops-2` 262,132 B，mtime 12:42，sha256 `58b4e7b756650d45e6786f99d84bfacc3e490f56439f355e43d26759252e6f67`（2,679 行，环形缓冲写满），保存 `logs/p3b3/console-ramoops-v8.bin`。
+- 结果：
+  - `cpuidle.off=1` **生效**：日志 `cpuidle_init1 returned -19`（0.124587）、`arm_idle_init6 returned -95`（0.447419）、`failed to register cpuidle driver`（0.447645）；`psci-cpuidle` 平台驱动仍绑定但无 cpuidle 驱动注册。
+  - 无 RCU stall（0 次），无新 timer/IRQ/PSCI 异常；调度正常：init 分区轮询 0.657 s 开始等待，10.660 s `partition(s) not found after polling timeout` → `InitFatalReboot: signal 6`（10.675–10.680 s）→ 10.681576 `reboot: Restarting system with command 'bootloader'`。**持续运行证据仅到 10.68 s**（被 init 主动重启终止，不是持续 >29.6 s 运行），pstore 环已写满。
+  - 判定：**CPUIDLE_RELATED_STALL_MITIGATED**；按任务要求不宣称根因已定位/修复，也不仅凭无新 stall 宣称稳定。
+  - Pinctrl probe 仍成功（`10005000.pinctrl returned 0`）；Android init first stage 正常（`init first stage started!` 0.483977 s）。
+
+### 14.3 P3-B.3.2 — Pwrap / MT6359 MFD / Regulator 兼容层（common `29a475909`）
+
+- 扩展 `drivers/soc/mediatek/begonia_dt_compat.c`（+468/-84，`29a475909`）：
+  - `begonia_find_pmic()` / `begonia_find_regulator()`：定位 vendor `pwrap@1000d000` 下 compatible `mediatek,mt6359-pmic` 的子节点与 `mediatek,mt6359-regulator` 的 regulator 节点。
+  - `begonia_pmic_add_compat()`：在 PMIC compatible 列表**前置** `mediatek,mt6359` 并保留原 `mediatek,mt6359-pmic`，使 pwrap slave 表（`mtk-pmic-wrap.c` `of_slave_match_tbl`）与 `mt6397-core` MFD 同时匹配。
+  - `begonia_convert_regulators()` / `begonia_clone_node()` / `begonia_clone_props()`：在 regulator 节点下新建 `regulators` 容器并**克隆**原有电源轨子节点（保留 phandle、boot-on/always-on、min/max-microvolt、supply 引用等全部属性），不移动/不删除原节点，不猜测电压、不改电气限制、不改时序。
+  - 诊断：`begonia_diag.c` 新增 `regulators container=present` / `buck_vs1=present` 探针（+18/-?）。
+  - 执行位置保持 v7 已验证的 `setup_arch()` 中 `paging_init()` 之后、`unflatten_device_tree()` 之前（`arch/arm64/kernel/setup.c`）；未把线性映射写操作移回 `paging_init()` 前。
+  - FDT 额外空间 `BEGONIA_DT_EXTRA_SPACE 32768`；失败路径释放新 FDT 且不替换 `initial_boot_params`（原 FDT 保持完整）。
+- 离线测试：`tools/dt_compat_test/`（commit `3daa7fd`）编译真实 `begonia_dt_compat.c` + 内核自带 `scripts/dtc/libfdt` + shim 头文件；11 项：normal_vendor / already_converted / missing_pmic / invalid_pmic_compat / bad_phandle / existing_regulators / space_exhaustion / non_target / idempotent / failure_cleanup / live_dtb。本轮复跑 **11/11 PASS**（live_dtb 用 `logs/p3a2/live.dts` 重新 dtc 编译后加载，rails=41）。
+
+### 14.4 P3-B.3.3 — v9 构建与真机验收
+
+- 构建：`CLEAN=0 LTO=thin JOBS=8`、`TARGET=//common:kernel_aarch64_begonia_diag_dist`、独立 `DIST_DIR=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3b3_v9_pmic_20261217_131347`；common `29a475909` dirty=0；**BUILD_OK 321 s**（13:19:15），峰值 RSS 9,077,780 KB、日志 `logs/device_build_20261217_131347.log`。
+- 产物：Image 40,577,536 B `11fd84d1…`；Image.gz 15,806,461 B `c96c8d32…`；Image.lz4 18,952,346 B `1f39d5c8…`；vmlinux 539,667,200 B `20be7124…`；`mt6785-begonia.dtb` 14,510 B `e0e50297…`（未变）；`.config` 194,325 B `f2ab9bcf…`（与 v7/v8 相同）；System.map 10,725,792 B `81f683bf…`；Module.symvers `559782a2…`。
+- 打包：`artifacts/bootimg_p3b_v9/pack_20261217_132022/boot_EXPERIMENTAL_OFFLINE_ONLY.img` 17,661,952 B sha256 `5a54b94893931b7fe260a981541fd8d086533db9b28dfbc2a8a2a6542c1af3e1`（= `artifacts/bootimg_p3b_v9/begonia-p3b-v9-boot.img`）；cmdline 同 v8（含 `cpuidle.off=1`）；`verify_v9.json` = `BOOT_IMAGE_STRUCTURE_PASS`（15/15）；`verify_v8_v9_delta.json` = PASS（kernel-only：仅 kernel payload 改变，cmdline/ramdisk/dtb/几何一致；v9 kernel payload sha `a141db68…`）。
+- 真机（13:22–13:27）：pre_state begonia / boot_completed=1 / green / `PMIC_cold_reboot` / uptime 2396 s / pstore 为 v8 日志 262,132 B `58b4e7b7…`；fastboot 8.8 s；`fastboot flash boot` OK（17,248 KB，0.482 s + 0.055 s）；reboot 13:22:17；120 s 无 ADB/FASTBOOT/USB 枚举；用户手动 FASTBOOT；13:26:22 回刷 stock boot `4fe9e846…`（65,536 KB，1.761 s + 0.145 s）成功；adb online 24.9 s、boot_completed 50.2 s；恢复 4.14.356 Suzaku（uptime 67.13、green、`PMIC_cold_reboot`）。
+- post pstore：`console-ramoops-2` 262,132 B，mtime 13:26，sha256 `3dcf73fc19a535d694bdf08e920ab7821c7ead2046c23b8620067b17865a8d1f`；保存 `logs/p3b3/console-ramoops-v9.bin`（有少量 ring 损坏乱码字符，主体可读）。
+- v9 运行结果（按验收层级区分）：
+  1. **驱动绑定**：`probe of 1000d000.pwrap returned 0 after 500 usecs`（0.423110，-22 消除）；`probe of 1000d000.pwrap:mt6359-pmic returned 0 after 3280 usecs`（0.445644）→ pwrap 与 MFD 均绑定成功。
+  2. **MFD 子设备创建**：shutdown 列表出现 `mt6397 1000d000.pwrap:mt6359-pmic: shutdown`、`mt6359-regulator`、`mt6359-sound`、`mt6359_gauge` 等；`mt6359-rtc: Failed to locate of_node [id: -1]`（5.15 RTC cell 期望 `mediatek,mt6358-rtc`，vendor 为 `mediatek,mt6359-rtc`，未绑定，待下一轮）。
+  3. **Regulator 注册**：`mt6359-regulator mt6359-regulator: HWCID=0x5920, using MT6359 regulator table (43 rails)`（0.442901），`probe of mt6359-regulator returned 0` → 43 轨已注册；**实际供电功能（consumer 电压、上电时序）未验证**，不能与绑定/注册/功能混为一谈。
+  4. Pinctrl/EINT 仍成功（`10005000.pinctrl returned 0` 0.156319）；UART 仍 `-517`（11002000 0.429803、0.467312；11003000 0.429013）；`cpuidle.off=1` 仍生效；init 仍等待分区：`BlockDevInitializer ... partition(s) not found` @0.668082 → `partition(s) not found after polling timeout` @10.678368 → `InitFatalReboot: signal 6` @10.679545 → ~10.692 重启 bootloader；无 RCU stall。
+
+### 14.5 P3-B.3.4 — UART `-517` 精确定位（源码合同 + 候选补丁）
+
+- 已知：v7/v8/v9 日志均无 `"Can't get uart clock"` 警告 → baud clk（`clk26m`）成功；`mtk8250_probe_of()` 中剩余可能返回 -EPROBE_DEFER 的路径只有两处：`platform_get_irq(pdev, 0)`（`8250_mtk.c:521`）与 `devm_clk_get(&pdev->dev, "bus")`（`mtk8250_probe_of()` 内）。
+- 排除/证据：
+  - IRQ 路径：`of_irq_get()`（`drivers/of/irq.c:399`）返回 -EPROBE_DEFER 的唯一条件是 `irq_find_host(oirq.np)` 为空；diag 在 arch 阶段打印 `sysirq node=… irq_domain=ffffff80c00d4000` 非空（v7）；pwrap probe 返回 0 说明其 IRQ（GIC_SPI 212 → phandle 0x01 sysirq → IRQ）映射成功（`mtk-pmic-wrap.c` 失败时不打印 `probe … returned 0`）；v9 pwrap 子设备/regulator probe 成功进一步佐证 → `platform_get_irq` 返回 -517 可能性低，但不能完全排除（取决于 serial 节点自身 interrupt specifier 解析）。
+  - Clock 路径：`serial@11002000` 节点 `interrupts = <0 0x73 0x08>`、`clocks = <0x13 0x21 0x15>`（baud=clk26m，bus=infracfg_ao ID 21）；`serial@11003000` bus=ID 22；`clk-mt6785.c` `mtk_infracfg_ao_init` 0.000000 打印 `infra mfg debug: 05007ff2`（vendor compatible 别名）→ provider 已注册；`of_clk_get_hw_from_clkspec()` 要求 provider node == specifier phandle（0x21 = `infracfg_ao@10001000`）；`of_parse_clkspec()` 按 `clock-names="bus"` 取 clocks[1]，不匹配时返回更早错误而非 -517。
+  - 未定案：需在 8250 probe 内加一次性 dev_info 打印返回码定位。候选补丁 `patches/candidates/0002-uart-8250-mtk-diagnostics.patch`（`git apply --check` 通过；只加诊断打印，不改变返回码、不伪造资源；**未编入 v9、未构建验证**）。
+
+### 14.6 P3-B.3.5 — UFS Host / PHY 适配准备（候选补丁 + 测试计划）
+
+- 实际 Vendor Live DT（`logs/p3a2/live.dts`）：`ufshci@11270000` compatible `"mediatek,ufshci"`、reg 0x2300、`interrupts = <0 0x68 0x08>`（GIC_SPI 104 → sysirq）、`clocks = <0x21 0x4f 0x21 0x3e 0x21 0x40 0x21 0x50>`（infracfg_ao ID 79/62/64/80）、`clock-names = ufs0-clock/ufs0-unipro-clk/ufs0-mp-clk/ufs0-aes-clk`、`freq-table-hz` 8 cell（4 对 `<0 0>`）、`vcc-supply = <0x58>`、`vcc-fixed-regulator`、`vcc-voltage = <0x2dc6c0>`；别名 `ufshci = "/ufshci@11270000"`。`ufs_mphy@11fa0000` compatible `"mediatek,ufs_mphy"`、reg 0xc000、**无 phandle、无 clocks/clock-names**。
+- 5.15 目标驱动合同：`ufs-mediatek.c` 仅匹配 `"mediatek,mt8183-ufshci"`；`phy-mtk-ufs.c` 仅 `"mediatek,mt8183-ufsphy"`；`ufs_mtk_bind_mphy()` 用 `devm_of_phy_get_by_index(dev, np, 0)` → host 必须有 `phys`；PHY `ufs_mtk_phy_clk_init()` 需要 `devm_clk_bulk_get` 的 `"unipro"`、`"mp"`；host 4 个 clocks 对应 4 个 clock-names；reset 可选（无 `ti,syscon-reset` 节点则 `skip_reset`；`hci_rst/unipro_rst/crypto_rst` 缺失仅 dev_info）；`ufs_mtk_init_clocks` 的 `ufs_sel*` 缺失只禁用 clk scaling（dev_info，不阻断）；VCC 走 `ufshcd-pltfrm` 的 `vcc-supply`。
+- 候选补丁 `patches/candidates/0001-ufs-legacy-dt-compat.patch`（`git apply --check` 通过；**未编译、未进入 v9、未在设备上加载**）：新增 `begonia_ufs_convert()`：① host compatible 前置 `mediatek,mt8183-ufshci`；② 给 PHY 节点补 phandle（若缺，取全树最大 phandle+1）并给 host 写 `phys`；③ host `clock-names` 改写为 `ufs, unipro, mp, aes`（保留 clocks 顺序 79/62/64/80）；④ PHY compatible 前置 `mediatek,mt8183-ufsphy`；⑤ PHY 补 `clocks`（infracfg_ao phandle 62、64）与 `clock-names = "unipro","mp"`；保留 `vcc-supply` 等原属性。
+- 仍存在的依赖/风险：① host IRQ 经 sysirq（已在 pinctrl/pmic 上证明）；② vendor `vcc-fixed-regulator`/`vcc-voltage` 等属性名与 5.15 不同，5.15 是否直接用 `vcc-supply` 需首次启动日志确认；③ reset 控制器不在 vendor DT，5.15 默认 skip_reset，依赖 LK/预置 UFS 初始化状态；**TF-A/EL3 固件接口、`refclk_ctrl`、存储加密兼容性风险保留**；④ M-PHY 初始化、link startup、SCSI host、LUN 枚举、`bootdevice` 路径分别验收；⑤ 无 UFS 数据写入测试。
+- 测试计划（下一阶段，需新授权）：v9 基础上叠加候选补丁构建 v10（独立 dist/镜像）；先跑 host tests（`tools/dt_compat_test` 扩展 UFS 用例）与结构/单变量校验；刷 boot 后按层级收日志：host probe → PHY probe → link startup → SCSI host → LUN → by-name/bootdevice；每次只刷 boot、每次恢复 stock；任何硬件异常立即停止。
+
+### 14.7 P3-B.3.6 — GitHub CI 修复
+
+- 根因（上轮遗留）：`Patch series inventory` 失败 = 补丁栈与 common 源码不同步（缺 0012–0014、`kernel/src` 快照过期、`fetch_base.sh` 的 `EXP_TREE` 固定为旧树 `a4243ee8…`）。P3-B.2 末已提交 `28bafe6`（补齐 0012–0014、同步 kernel/src、`EXP_TREE` 改为 `a4243ee8…`），其 CI run `49979337275` = **success**（2026-12-17 04:54 UTC）。
+- 本轮续修（未提交改动在 WSL 工作区）：生成 `patches/0015-soc-mediatek-extend-Begonia-DT-compat-layer-with-PMIC.patch`（`git format-patch -1 29a475909`）；在 `/home/Fog/ci_test_tree` 于 0001–0014 之上 `git am` 0015 成功，重建树 `e08f4f75492923c8358651f1b479c64ed0577e1d` = common `29a475909^{tree}`；`scripts/fetch_base.sh` 与 `.github/workflows/ci.yml` 的期望树均更新为 `e08f4f75…`；`kernel/src/drivers/soc/mediatek/{begonia_dt_compat.c,begonia_diag.c}` 已同步最新版本。
+- 未破坏检查：补丁清单检查仍要求编号从 0001 连续；`patches/candidates/*.patch` 不在 `patches/*.patch` glob 内，不影响清单；CI 修复/host tests 提交独立（`3daa7fd`）。
+- 未重复执行 full-build.yml 云端完整构建（本轮只有轻量 CI）。
+
+### 14.8 边界、设备状态与交付
+
+- 设备写入：v8 刷 boot 1 次 + stock 恢复 1 次；v9 刷 boot 1 次 + stock 恢复 1 次 = 共 4 次写 boot 分区；未动其他分区/引导链/AVB/DTBO/userdata。
+- 设备状态：两次实验后均已回刷 stock boot `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84` 并确认 4.14.356-openela-rc1-Suzaku、`sys.boot_completed=1`、green；最终恢复完成于 13:27:39。
+- 交付：common `29a475909`；项目仓库 `3daa7fd`（host tests + cmdline-only delta verifier）+ 待提交的本轮改动（patch 0015、candidates、kernel/src、CI 树哈希、§14/§20 文档）；镜像与校验 `artifacts/bootimg_p3b_v8/`、`artifacts/bootimg_p3b_v9/`；dist `artifacts/dist_p3b3_v9_pmic_20261217_131347/`；日志 `logs/p3b3/console-ramoops-v8.bin`、`console-ramoops-v9.bin`。
+- 并行说明：v8/v9 依次执行、每次恢复后再进行下一次；未开展盲试，未扩大写入范围。
+
+### 14.9 最终回答（P3-B.3 十问）
+
+1. **v8 的 cpuidle.off=1 是否实际生效？** 是：`cpuidle_init1 returned -19`、`arm_idle_init6 returned -95`、`failed to register cpuidle driver`（0.124/0.447 s）。
+2. **RCU stall 是否消失，有无持续运行证据？** 消失（0 次）；init 轮询超时 10.660 s、InitFatalReboot 10.675 s、reboot 10.682 s，证明调度器/定时器在 >10 s 内仍正常；因 init 主动重启，无法证明 >29.6 s 持续运行，pstore 环已写满 262,132 B。判定 `CPUIDLE_RELATED_STALL_MITIGATED`（不等于根因修复）。
+3. **Pinctrl/EINT 是否保持正常？** 是：`probe of 10005000.pinctrl returned 0`，无 `invalid resource`。
+4. **Pwrap 是否成功初始化？** 是：v9 `probe of 1000d000.pwrap returned 0`，-22 消除。
+5. **MT6359 MFD 和 Regulator 是否成功注册？** MFD 子设备已创建（`probe of 1000d000.pwrap:mt6359-pmic returned 0`；shutdown 列表含 mt6359-regulator/sound/gauge）；Regulator 打印 43 rails 且 probe 0；RTC 子设备 `of_node` 未找到（`mediatek,mt6358-rtc` vs vendor `mediatek,mt6359-rtc`）；实际供电功能未验证。
+6. **UART -517 的真实来源？** 尚未 100% 确定；已排除 baud clk 与 sysirq 缺失，剩余 `platform_get_irq` 或 `devm_clk_get("bus")` 两候选；已生成诊断候选补丁待下一版实测。
+7. **UFS 兼容层还缺哪些具体依赖？** compatible（host `mediatek,mt8183-ufshci`、phy `mediatek,mt8183-ufsphy`）、host `phys` 引用（给 PHY 补 phandle）、PHY clocks `"unipro","mp"`（infracfg_ao ID 62/64）与 host clock-names 标准名、`vcc-supply` 保留、reset 可选（缺失 skip_reset 风险）、IRQ 经 sysirq（已通）、M-PHY/link/SCSI/LUN/bootdevice 分层验收；vendor `ufs_mphy` 无 phandle/clocks。
+8. **GitHub CI 是否恢复通过？** 上一 main `28bafe6` 的 CI run `49979337275` = success（本轮开始前）；本轮 `3daa7fd` + 文档/CI 同步提交推送后需再确认；补丁栈 0001–0015 重建树与 common `29a475909` 一致（`e08f4f75…`）。
+9. **下一版 UFS 实验镜像应包含哪些最小修改？** v9 基础上叠加 `patches/candidates/0001-ufs-legacy-dt-compat.patch`（UFS host/PHY compatible 前置、PHY phandle + host phys、PHY clocks/names、host clock-names）；不改 UFS 驱动源码、不改 dtsi（兼容层运行期转换 vendor DT）；构建 v10 独立 Thin-LTO dist，cmdline 沿用 v8/v9（含 `clk_ignore_unused`/`cpuidle.off=1` 等已验证项），单变量差异仅 kernel payload；先验证 host tests 与镜像结构。
+10. **设备是否已经恢复正常？** 是；v9 实验后已回刷 stock boot `4fe9e846…`，adb 可见，4.14.356-openela-rc1-Suzaku #1 SMP PREEMPT，`sys.boot_completed=1`，verifiedbootstate green。

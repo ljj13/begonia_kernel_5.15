@@ -98,6 +98,7 @@ static int __init begonia_diag_arch(void)
 {
 	struct device_node *np;
 	struct irq_domain *dom;
+	const char *path;
 
 	pr_err("%s: initcall stage=arch reached\n", BEGONIA_DIAG_TAG);
 
@@ -118,6 +119,21 @@ static int __init begonia_diag_arch(void)
 	} else {
 		pr_err("%s: pinctrl node not found\n", BEGONIA_DIAG_TAG);
 	}
+
+	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6359");
+	path = np ? np->full_name : "<null>";
+	pr_err("%s: pmic mfd node=%s\n", BEGONIA_DIAG_TAG, path);
+	of_node_put(np);
+
+	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators");
+	pr_err("%s: regulators container=%s\n", BEGONIA_DIAG_TAG,
+	       np ? "present" : "missing");
+	of_node_put(np);
+
+	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/mt6359regulator/regulators/buck_vs1");
+	pr_err("%s: regulators/buck_vs1=%s\n", BEGONIA_DIAG_TAG,
+	       np ? "present" : "missing");
+	of_node_put(np);
 	return 0;
 }
 arch_initcall(begonia_diag_arch);

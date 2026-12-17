@@ -64,3 +64,4 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+tools/dt_compat_test/test_dt_compat

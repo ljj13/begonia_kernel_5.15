@@ -1,0 +1,238 @@
+From c093a2538e50976473b1c8d544537f47940b44ec Mon Sep 17 00:00:00 2001
+From: ljj13 <ljj13@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 13:52:43 +0800
+Subject: [PATCH] soc: mediatek: UFS host/PHY legacy DT compat candidate for
+ MT6785 vendor DT
+
+---
+ drivers/soc/mediatek/begonia_dt_compat.c | 184 ++++++++++++++++++++++-
+ 1 file changed, 180 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index d5face018..2d5326eaa 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -347,6 +347,156 @@ static int __init begonia_convert_regulators(void *fdt, int regnode)
+ 	}
+ }
+ 
++
++/* ---- P3-B.4 candidate: legacy vendor UFS host/PHY DT normalization ----
++ *
++ * The vendor UFS host node uses compatible "mediatek,ufshci" and a
++ * "mediatek,ufs_mphy" PHY node without a phandle, clocks or a host phys link.
++ * The 5.15 drivers (ufs-mediatek.c, phy-mtk-ufs.c) only match
++ * "mediatek,mt8183-ufshci" / "mediatek,mt8183-ufsphy" and require
++ * phys=<&phy>, clock-names "unipro"/"mp" on the PHY and standard
++ * "ufs"/"unipro"/"mp"/"aes" host clock names.
++ */
++static int __init begonia_ufs_prepend_compat(void *fdt, int node,
++					     const char *compat)
++{
++	const void *old;
++	u8 buf[192];
++	int len, clen = strlen(compat) + 1, err;
++
++	old = fdt_getprop(fdt, node, "compatible", &len);
++	if (!old || len <= 0)
++		return -ENOENT;
++	if (begonia_dt_compat_has(old, len, compat))
++		return 0;
++	if (clen + len > (int)sizeof(buf))
++		return -ENOSPC;
++	memcpy(buf, compat, clen);
++	memcpy(buf + clen, old, len);
++	err = fdt_setprop(fdt, node, "compatible", buf, clen + len);
++	return err ? err : 1;
++}
++
++static int __init begonia_ufs_phy_phandle(void *fdt, int phy, u32 *out)
++{
++	int off = -1, depth, err;
++	u32 max = 0, ph, val;
++
++	ph = fdt_get_phandle(fdt, phy);
++	if (ph) {
++		*out = ph;
++		return 0;
++	}
++	while ((off = fdt_next_node(fdt, off, &depth)) >= 0) {
++		val = fdt_get_phandle(fdt, off);
++		if (val > max)
++			max = val;
++	}
++	if (max == 0 || max >= 0xfffffffe)
++		return -ENOENT;
++	*out = max + 1;
++	err = fdt_setprop_u32(fdt, phy, "phandle", *out);
++	return err;
++}
++
++static int __init begonia_ufs_convert(void *fdt)
++{
++	static const u8 host_names[] = "ufs\0unipro\0mp\0aes";
++	static const u8 phy_names[] = "unipro\0mp";
++	int host, phy, inf, err, changed = 0;
++	const void *prop;
++	u32 ph, inf_ph, clks[4];
++	int len;
++
++	host = fdt_node_offset_by_compatible(fdt, -1, "mediatek,ufshci");
++	phy = fdt_node_offset_by_compatible(fdt, -1, "mediatek,ufs_mphy");
++	if (host < 0 && phy < 0)
++		return -ENOENT;
++
++	if (host >= 0) {
++		err = begonia_ufs_prepend_compat(fdt, host,
++						 "mediatek,mt8183-ufshci");
++		if (err < 0) {
++			pr_err("%s: UFS host compatible failed (%d)\n",
++			       BEGONIA_DT_TAG, err);
++			return err;
++		}
++		changed += err;
++
++		if (!fdt_getprop(fdt, host, "phys", NULL)) {
++			if (phy < 0) {
++				pr_err("%s: UFS PHY node missing\n",
++				       BEGONIA_DT_TAG);
++				return -ENOENT;
++			}
++			err = begonia_ufs_phy_phandle(fdt, phy, &ph);
++			if (err) {
++				pr_err("%s: UFS PHY phandle failed (%d)\n",
++				       BEGONIA_DT_TAG, err);
++				return err;
++			}
++			err = fdt_setprop_u32(fdt, host, "phys", ph);
++			if (err)
++				return err;
++			changed++;
++		}
++
++		prop = fdt_getprop(fdt, host, "clock-names", &len);
++		if (prop && len > 0 && !begonia_dt_compat_has(prop, len, "ufs")) {
++			err = fdt_setprop(fdt, host, "clock-names",
++					  host_names, sizeof(host_names) - 1);
++			if (err)
++				return err;
++			changed++;
++		}
++	}
++
++	if (phy >= 0) {
++		err = begonia_ufs_prepend_compat(fdt, phy,
++						 "mediatek,mt8183-ufsphy");
++		if (err < 0) {
++			pr_err("%s: UFS PHY compatible failed (%d)\n",
++			       BEGONIA_DT_TAG, err);
++			return err;
++		}
++		changed += err;
++
++		if (!fdt_getprop(fdt, phy, "clocks", NULL)) {
++			inf = fdt_node_offset_by_compatible(fdt, -1,
++							   "mediatek,infracfg_ao");
++			if (inf < 0)
++				inf = fdt_node_offset_by_compatible(fdt, -1,
++						"mediatek,mt6785-infracfg_ao");
++			if (inf < 0) {
++				pr_err("%s: no infracfg_ao clock provider\n",
++				       BEGONIA_DT_TAG);
++				return -ENOENT;
++			}
++			inf_ph = fdt_get_phandle(fdt, inf);
++			if (!inf_ph) {
++				pr_err("%s: infracfg_ao has no phandle\n",
++				       BEGONIA_DT_TAG);
++				return -ENOENT;
++			}
++			clks[0] = cpu_to_fdt32(inf_ph);
++			clks[1] = cpu_to_fdt32(62);	/* UNIPRO_SCK_CG */
++			clks[2] = cpu_to_fdt32(inf_ph);
++			clks[3] = cpu_to_fdt32(64);	/* UFS_MP_SAP_BCLK_CG */
++			err = fdt_setprop(fdt, phy, "clocks", clks,
++					  sizeof(clks));
++			if (err)
++				return err;
++			err = fdt_setprop(fdt, phy, "clock-names",
++					  phy_names, sizeof(phy_names) - 1);
++			if (err)
++				return err;
++			changed++;
++		}
++	}
++
++	return changed;
++}
++
+ void __init begonia_dt_compat_early_fixup(void)
+ {
+ 	const void *fdt = initial_boot_params;
+@@ -358,8 +508,10 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	int root, pinctrl = -ENOENT, pmic = -ENOENT, regulator = -ENOENT;
+ 	int len, rlen, nlen = 0;
+ 	int ac, sc, words, nent = 0, i, err, newsize;
+-	int pmic_added = 0, regs_cloned = 0;
++	int pmic_added = 0, regs_cloned = 0, ufs_changed = 0;
++	int host = -ENOENT, phy = -ENOENT;
+ 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
++	bool need_ufs = false;
+ 	const void *compat;
+ 	int clen;
+ 	u32 ph;
+@@ -399,7 +551,22 @@ void __init begonia_dt_compat_early_fixup(void)
+ 			BEGONIA_DT_TAG);
+ 	}
+ 
+-	if (!need_pinctrl && !need_pmic && !need_reg) {
++	host = fdt_node_offset_by_compatible(fdt, -1, "mediatek,ufshci");
++	if (host >= 0) {
++		compat = fdt_getprop(fdt, host, "compatible", &clen);
++		if (compat &&
++		    !begonia_dt_compat_has(compat, clen, "mediatek,mt8183-ufshci"))
++			need_ufs = true;
++	}
++	phy = fdt_node_offset_by_compatible(fdt, -1, "mediatek,ufs_mphy");
++	if (phy >= 0) {
++		compat = fdt_getprop(fdt, phy, "compatible", &clen);
++		if (compat &&
++		    !begonia_dt_compat_has(compat, clen, "mediatek,mt8183-ufsphy"))
++			need_ufs = true;
++	}
++
++	if (!need_pinctrl && !need_pmic && !need_reg && !need_ufs) {
+ 		pr_info("%s: DT already normalized, nothing to do\n",
+ 			BEGONIA_DT_TAG);
+ 		return;
+@@ -522,6 +689,15 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		}
+ 	}
+ 
++	if (need_ufs) {
++		ufs_changed = begonia_ufs_convert(newfdt);
++		if (ufs_changed < 0) {
++			pr_err("%s: UFS normalization failed (%d)\n",
++			       BEGONIA_DT_TAG, ufs_changed);
++			goto err_free;
++		}
++	}
++
+ 	err = fdt_pack(newfdt);
+ 	if (err) {
+ 		pr_err("%s: fdt_pack failed (%d)\n", BEGONIA_DT_TAG, err);
+@@ -534,9 +710,9 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		goto err_free;
+ 	}
+ 
+-	pr_err("%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; fdt %u -> %u bytes\n",
++	pr_err("%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator container cloned=%d rails; ufs changes=%d; fdt %u -> %u bytes\n",
+ 	       BEGONIA_DT_TAG, nent, nent * words * (int)sizeof(u32),
+-	       pmic_added, regs_cloned, oldsize,
++	       pmic_added, regs_cloned, ufs_changed, oldsize,
+ 	       (unsigned int)fdt_totalsize(newfdt));
+ 	return;
+ 
+-- 
+2.43.0
+

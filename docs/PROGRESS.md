@@ -1,8 +1,8 @@
 # PROGRESS — begonia GKI 5.15 (P0–P1)
 
-最后更新：2026-12-16 17:20（WSL 本地时间）
+最后更新：2026-12-17 14:05（WSL 本地时间）
 维护规则：本文件实时反映"真实状态"，不写推测；所有结论都能顺着路径/命令复查。
-**最新状态（2026-12-16）**：**P3-A = PASS**；**P3-B = IN_PROGRESS**（P3-B.2：Legacy DT 兼容层已实装并生效——v7 pinctrl probe 成功、到达 Android init first stage；v6 早崩已定位为 hook 位于 paging_init() 前写线性映射地址并修复（ba920c68a）；剩余 pwrap −22、UART −517、UFS/USB 无匹配、idle/RCU stall；详见 §19）。
+**最新状态（2026-12-17）**：**P3-A = PASS**；**P3-B = IN_PROGRESS**（P3-B.3：v8 `cpuidle.off=1` 生效且无 RCU stall（运行至 10.68 s 由 init 主动重启，判定 `CPUIDLE_RELATED_STALL_MITIGATED`）；v9 PMIC/MT6359 compat 生效：pwrap probe 0、MFD 绑定、regulator 43 rails probe 0，RTC of_node 未找到；pinctrl/EINT 保持成功；UART -517 仍为 -517（候选诊断补丁已备）；UFS host/PHY 候选兼容补丁已备；详见 §20）。
 
 ---
 
@@ -665,3 +665,42 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 本地日志（不入 GitHub）：`logs/p3b2/console-ramoops-v6.bin`、`pmsg-ramoops-v6.bin`、`console-ramoops-v7.bin`；`logs/device_build_20261216_155324.log`、`logs/device_build_20261216_164041.log`；`D:\Project\REDMI\__wsl\p12\`、`p13\`（实验/恢复脚本与 raw 输出）。
 - 设备写入：v6/v7 各 `boot` 刷写 1 次 + stock 恢复 1 次，共 4 次写 boot；未动其他分区/引导链/AVB/userdata；两次均需用户手动进入 FASTBOOT；未上传含设备标识的原始日志。
 - 待办：停止 keeper 后台任务（`pwsh-f8eb22e0dc2e4127`）已完成/或待停止。
+
+
+---
+
+## 20. P3-B.3 — 基础硬件兼容与运行稳定性（2026-12-17）
+
+- 阶段决议：P3-A = PASS、P3-B = IN_PROGRESS；继承 P3-B.2（`42acd77`）；连续模式完成 v8、v9 两次真机实验+恢复，UART/UFS 离线准备与 CI 修复。
+
+### 20.1 v8（cmdline-only `cpuidle.off=1`，不重编 kernel）
+
+- 镜像：`artifacts/bootimg_p3b_v8/begonia-p3b-v8-boot.img` 17,657,856 B sha `d943d299…`；pack `pack_20261217_123751`；`verify_v8.json` PASS；`verify_v7_v8_delta.json` PASS（cmdline-only）。
+- 真机 12:38–12:43：pre_state uptime 70680/1/green；fastboot 9.2 s；flash OK 0.557 s；reboot 12:39:04；120 s 无 ADB/FASTBOOT/USB 枚举；用户进 FASTBOOT；12:42:00 恢复 stock boot（1.937 s）成功。
+- post pstore `logs/p3b3/console-ramoops-v8.bin` 262,132 B sha `58b4e7b7…`，2,679 行。
+- 结果：cpuidle.off=1 生效（cpuidle_init1 -19、arm_idle_init6 -95、failed to register cpuidle driver）；无 RCU stall；调度正常到 10.68 s（10.660 轮询超时 → InitFatalReboot 10.675 → reboot 10.682）——持续运行证据仅至 10.68 s；判定 `CPUIDLE_RELATED_STALL_MITIGATED`（不宣称根因修复）；pinctrl 仍成功；init first stage 正常。
+
+### 20.2 PMIC/regulator 兼容层（common `29a475909`）
+
+- 扩展 `begonia_dt_compat.c`：PMIC compatible 前置 `mediatek,mt6359`；克隆 `regulators` 容器保留全部属性/phandle；不改电压/时序；保持 paging_init 后执行位置；失败不替换 initial_boot_params；FDT 额外 32 KB。
+- host tests `tools/dt_compat_test`（`3daa7fd`）：11/11 PASS（含 live_dtb，rails=41）。
+
+### 20.3 v9 构建与真机（13:13–13:27）
+
+- 构建：独立 `DIST_DIR=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3b3_v9_pmic_20261217_131347`，`CLEAN=0 LTO=thin JOBS=8`、common `29a475909` dirty=0；BUILD_OK 321 s；峰值 RSS 9,077,780 KB。Image.gz 15,806,461 B `c96c8d32…`；.config 与 v7/v8 相同 `f2ab9bcf…`。
+- 镜像：`artifacts/bootimg_p3b_v9/pack_20261217_132022/boot_EXPERIMENTAL_OFFLINE_ONLY.img` 17,661,952 B sha `5a54b948…`（= `begonia-p3b-v9-boot.img`）；`verify_v9.json` PASS；`verify_v8_v9_delta.json` PASS（kernel-only）。
+- 真机：pre_state 13:22（uptime 2396，pstore=v8 log）；fastboot 8.8 s；flash OK 0.577 s；reboot 13:22:17；120 s 无枚举；用户 FASTBOOT；13:26:22 恢复 stock（1.910 s）→ adb 24.9 s → boot_completed 50.2 s；最终 13:27:39 完成。
+- post pstore `logs/p3b3/console-ramoops-v9.bin` 262,132 B sha `3dcf73fc…`（少量 ring 乱码）。
+- v9 结果：pwrap probe 0（0.423110，-22 消除）；MFD `1000d000.pwrap:mt6359-pmic` probe 0；regulator 打印 `HWCID=0x5920 ... 43 rails` 且 probe 0；mt6359-rtc of_node 未找到；pinctrl/EINT 仍成功；UART 仍 -517；cpuidle.off=1 仍生效；init 仍分区等待 → 10.68 s 轮询超时 → InitFatalReboot → 重启 bootloader；无 RCU stall。
+
+### 20.4 UART -517 / UFS 准备 / CI
+
+- UART：排除 baud clk（无 warning）、sysirq 缺失（diag 域非空+pwrap probe 0 反证）；剩余 `platform_get_irq` 或 `devm_clk_get("bus")`；候选 `patches/candidates/0002-uart-8250-mtk-diagnostics.patch`（apply-check OK，未构建）。
+- UFS：vendor DT 合同与 5.15 驱动合同核对（host `mediatek,ufshci`→`mediatek,mt8183-ufshci` 前置、PHY `mediatek,ufs_mphy`→`mediatek,mt8183-ufsphy` 前置 + 补 phandle/clocks、host phys、clock-names→ufs/unipro/mp/aes、infracfg 62/64、vcc-supply 保留、reset 可选）；候选 `patches/candidates/0001-ufs-legacy-dt-compat.patch`（apply-check OK，未编译/未入 v9）。
+- CI：`28bafe6` run 49979337275 = success；本轮生成 `patches/0015-…PMIC.patch`，`/home/Fog/ci_test_tree` am 后树 `e08f4f75…` = common `29a475909^{tree}`；`scripts/fetch_base.sh`、`.github/workflows/ci.yml` 期望树更新为 `e08f4f75…`；`kernel/src` 同步；待提交推送。
+
+### 20.5 边界、设备与交付
+
+- 设备写入：v8（1 boot + 1 stock）+ v9（1 boot + 1 stock）= 4 次写 boot；未动其他分区/引导链/AVB/DTBO/userdata；两次均用户手动进 FASTBOOT。
+- 设备最终已恢复（4.14.356 Suzaku、boot_completed=1、green，13:27:39）。
+- 待办：提交并推送 `3daa7fd` + 本轮改动；确认 CI 通过；同步 `D:\Project\REDMI\__gki_deliver`；停止/确认 keeper 后台任务已停止。
