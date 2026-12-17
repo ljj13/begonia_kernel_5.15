@@ -1,0 +1,61 @@
+From ba920c68abbf1aa0cb5c0b0c20558e100230f03e Mon Sep 17 00:00:00 2001
+From: begonia bringup <begonia@localhost>
+Date: Wed, 16 Dec 2026 16:39:59 +0800
+Subject: [PATCH 14/14] arm64: setup: move Begonia DT compat fixup after
+ paging_init
+
+begonia_dt_compat_early_fixup() calls memblock_alloc() and writes the
+returned linear-map pointer via fdt_open_into().  Before paging_init()
+arm64 has no linear map for arbitrary RAM, so the v6 image faulted before
+pstore was registered.  Move the hook after paging_init() and before
+unflatten_device_tree().
+---
+ arch/arm64/kernel/setup.c                | 12 ++++++++----
+ drivers/soc/mediatek/begonia_dt_compat.c |  3 ++-
+ 2 files changed, 10 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
+index 9d006bb97..dfa347226 100644
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -314,9 +314,6 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 
+ 	setup_machine_fdt(__fdt_pointer);
+ 
+-	/* P3-B.2: normalize legacy MT6785 vendor DT for 5.15 drivers */
+-	begonia_dt_compat_early_fixup();
+-
+ 	/*
+ 	 * Initialise the static keys early as they may be enabled by the
+ 	 * cpufeature code and early parameters.
+@@ -354,8 +351,15 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
+ 	/* Parse the ACPI tables for possible boot-time configuration */
+ 	acpi_boot_table_init();
+ 
+-	if (acpi_disabled)
++	if (acpi_disabled) {
++		/*
++		 * P3-B.2: normalize legacy MT6785 vendor DT for 5.15 drivers.
++		 * Must run after paging_init() so the linear map covers the
++		 * memblock-allocated FDT copy.
++		 */
++		begonia_dt_compat_early_fixup();
+ 		unflatten_device_tree();
++	}
+ 
+ 	bootmem_init();
+ 
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index fe3dbc91b..53fdb7d35 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -9,7 +9,8 @@
+  * "reg_base_eint" phandles instead of the upstream "reg" + "reg-names"
+  * properties expected by the 5.15 pinctrl-mt6785 driver.
+  *
+- * This hook runs right after early_init_dt_scan() and normalizes the
++ * This hook runs after paging_init() (so the linear map covers memblock
++ * allocations) and before unflatten_device_tree(), and normalizes the
+  * in-memory FDT copy for the 5.15 drivers: it resolves the pinctrl phandles
+  * into a nine-entry "reg" property (gpio, 7 iocfg banks, eint) and builds the
+  * matching "reg-names".  The original DTB is left untouched; a memblock

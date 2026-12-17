@@ -10,6 +10,7 @@
  */
 
 #include <linux/init.h>
+#include <linux/irqdomain.h>
 #include <linux/printk.h>
 #include <linux/of.h>
 #include <linux/of_fdt.h>
@@ -95,7 +96,29 @@ postcore_initcall(begonia_diag_postcore);
 
 static int __init begonia_diag_arch(void)
 {
-	return begonia_diag_stage("arch");
+	struct device_node *np;
+	struct irq_domain *dom;
+
+	pr_err("%s: initcall stage=arch reached\n", BEGONIA_DIAG_TAG);
+
+	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6577-sysirq");
+	dom = np ? irq_find_host(np) : NULL;
+	pr_err("%s: sysirq node=%px irq_domain=%px\n",
+	       BEGONIA_DIAG_TAG, np, dom);
+	of_node_put(np);
+
+	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-pinctrl");
+	if (np) {
+		const void *reg = of_get_property(np, "reg", NULL);
+		const void *reg_names = of_get_property(np, "reg-names", NULL);
+
+		pr_err("%s: pinctrl node=%px reg=%px reg-names=%px\n",
+		       BEGONIA_DIAG_TAG, np, reg, reg_names);
+		of_node_put(np);
+	} else {
+		pr_err("%s: pinctrl node not found\n", BEGONIA_DIAG_TAG);
+	}
+	return 0;
 }
 arch_initcall(begonia_diag_arch);
 

@@ -81,4 +81,17 @@ config BEGONIA_BOOT_DIAG
 	  the device tree identity the kernel actually received and initcall
 	  stage markers; not enabled in the normal device target.
 
+config BEGONIA_DT_COMPAT
+	bool "Begonia (MT6785) legacy vendor DT compatibility layer"
+	depends on ARCH_MEDIATEK
+	depends on OF_EARLY_FLATTREE
+	select LIBFDT
+	help
+	  P3-B.2 legacy device-tree normalization for the Begonia GKI
+	  bring-up.  The vendor LK passes a 4.14-style device tree where the
+	  MT6785 pinctrl node describes its register banks with
+	  "reg_bases"/"reg_base_eint" phandles.  This option rewrites the
+	  in-memory FDT into the "reg"/"reg-names" form expected by the 5.15
+	  drivers.  Only for the Begonia diagnostic build.
+
 endmenu
