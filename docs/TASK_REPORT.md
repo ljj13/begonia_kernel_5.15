@@ -1,7 +1,9 @@
-# Begonia (MT6785 / Redmi Note 8 Pro) — 首次真机启动前的准入收尾
+# Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-日期：2026-12-13 · 项目仓库 `ljj13/begonia_kernel_5.15` · 内核树 `sources/gki/common` @ `49b2f247c4262620e65480eb2ee826ad552da50b`
-本报告覆盖离线构建、门禁与真机实验记录（历史标题沿用；§9 起含真机刷写与恢复记录；§13 为 P3-B.2 v6/v7 实验记录；§14 为 P3-B.3 v8/v9 实验记录）。
+最新更新：2026-12-17 · 项目仓库 `ljj13/begonia_kernel_5.15` · 当前阶段 **P3-C.3**（v11 真机已执行并恢复；v12 离线构建/校验完成待真机授权；supplier 审计首版；P3-D.0 USB 适配准备独立完成）
+**当前真实状态**：P3-A = PASS；P3-B = IN_PROGRESS（v8 起 `cpuidle.off=1` 无 RCU stall；v9 PMIC/regulator 43 rails 生效；v10 定位 UART -517（APDMA supplier 未启用）与 UFS `vcc` -517（regulator 克隆未迁 phandle），init 10.66 s 超时自动重启；v11 修复源码但真机屏幕卡小米 Logo、恢复后 pstore 为空（修复未真机验证）；v12 诊断分级/early pstore marker/去重汇总离线构建镜像 `cd49b893…` 待新授权真机；UFS 深层链路仍阻塞，未见上电/HCE/link/存储识别）；**P3-C.3 = IN_PROGRESS（v11 真机已执行恢复；v12 离线完成待真机授权；UFS 深层未达）**；**P3-D.0 = IN_PROGRESS（USB：依赖矩阵、Kconfig、Legacy DT 规范化、patch 0021、30 host tests、独立目标构建与 USB 镜像 `c15d2d6c…` 完成；缺 MT6785 MTU3 v2/USB PHY/XHCI/extcon 驱动移植，真机 USB 未验证）**。
+**章节索引**：§9–§11 P3-A 真机（v3/v4）；§12–§13 P3-B.1/P3-B.2（v5/v6/v7）；§14 P3-B.3（v8/v9）；§15 P3-C.1（v10 离线）；§16 P3-C.2（v10 真机/根因/v11 构建与 CI）；§17 P3-C.3（v11 真机、v12、supplier 审计、P3-D.0 USB、16 问与 CI/交付）。
+本报告结构沿用历史标题；各节按时间顺序追加，头部为当前真实状态。
 
 ---
 
@@ -974,3 +976,82 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 - 文档提交 `6222ac3`（记录 CI/full-build 结果）已推送并被合入 origin/main；其触发的最终 `ci.yml` run `50039375917` **success（4/4 jobs）**；此后未再改动仓库。
 - 原始设备日志/设备标识仅保留本地（未进入 git/CI）；设备操作仅一次 v10 boot 写入与一次 stock 恢复。
 
+## 17. P3-C.3 — v11 真机实验、v12 诊断治理、全平台 supplier 审计与 P3-D.0 USB 适配准备（2026-12-17）
+
+### 17.1 授权范围与边界
+- 用户授权（2026-12-17 18:20，P3-C.3.1）：仅允许对目标设备 `pnq47xf6899t4huc` 做一次 v11 真机 boot 实验（镜像 `begonia-p3c-v11-boot.img`，sha256 `3e3a2302…`，17,674,240 B）；预采 pstore → 刷入 boot → 120 s 观察（ADB/fastboot/USB PnP/自动重启/屏幕）→ 手动 FASTBOOT → 回刷 `__boot_stock.img` → 等 Suzaku → `su` 读取 `/sys/fs/pstore`；禁止格式化、erase、修改 userdata/metadata/super/vbmeta/LK/preloader/DTBO/bootloader、修改 AVB、整机刷写、自动多版本连环刷写。v12 与 P3-D.0 USB 镜像的真机写入**未授权**，本轮未执行。
+- P3-C.3.7 要求：完成 v12 离线构建（独立 Thin-LTO clean build）、host tests、镜像 15 项校验、SHA256/provenance、v11→v12 delta，生成 `begonia-p3c-v12-boot.img`；真机写入等待新授权。P3-D.0：USB/ADB 提前开发（依赖矩阵、必需 Kconfig、legacy DT 规范化、可独立构建补丁、编译验证、验收判据），USB 修改独立提交，不混入 UFS 根因对照镜像。
+- 最终 16 问见 §17.8。
+
+### 17.2 v11 真机实验（已执行并恢复）
+- 镜像：`artifacts/bootimg_p3c_v11/begonia-p3c-v11-boot.img` 17,674,240 B sha256 `3e3a23029f83d007099efdce50f073ba2e0148f53924536a28ba307522a90897`（P3-C.2 构建，含 commit `85ce4ffce` UART APDMA/regulator phandle 修复与 `4054d0b0b` UART APDMA Kconfig/诊断）。
+- 时间线（`logs/p3c3/v11_exp.log`，原 `p17/v11_exp.log`）：
+  - 19:26:22 开始；设备 begonia，`sys.boot_completed=1`，vbs green，bootreason `PMIC_cold_reboot`，uptime 5266.92 s；pre pstore 存在 `console-ramoops-2` 262,132 B sha `a4dbd061ec51603800656ac78540d98b7128d15de8410619ed099c19c092dfbe`（v10 日志），已保存到 `logs/p3c3/pre_console-ramoops-2.bin`（与 `p17/pre/console-ramoops-2` 相同）。
+  - 19:26:23 reboot bootloader；fastboot 8.9 s 就绪；getvar unlocked yes、partition-size:boot 0x4000000、battery 4202 mV、battery-soc-ok yes、secure no、product begonia、slot-count 0；19:26:33.815 flash OK（17,260 KiB；Sending 0.465 s + Writing 0.052 s）；19:26:33.904 reboot。
+  - 120 s 观察（19:26:34–19:28:37，实际 123.2 s）：无目标 ADB、无目标 fastboot、无匹配 USB PnP（仅另一台设备与 emulator-5554）；屏幕停在小米 Logo（用户“卡米了”）。未出现自动重启。
+  - 19:29:36 用户手动进 FASTBOOT；19:29:39 stock flash OK（65,536 KiB；1.725 s + 0.145 s）；reboot 19:29:39.324；ADB 27.1 s 上线；boot_completed 50.2 s；系统恢复 `4.14.356-openela-rc1-Suzaku #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026`，uptime 69.36 s，vbs green，PMIC_cold_reboot，device begonia。
+  - 19:30:58 恢复后 pstore：`/sys/fs/pstore` **为空**；`mqsas-console-ramoops.bin` 262,132 B sha `195cdea30dfff9dd505ea3a9e256e117b7392ca94a72c5dfa2ba51a9edbea1c5`（2026-12-16 旧 4.14 日志）；`last_kmsg.txt` 80 B sha `2862a66a348eb6baac8eab3119cc1559f511d2409446e282499b7bdd1382791d`（内容仅 `ram console header, hw_status: 2048, fiq step 0. Not Clear, old status is 2048.`）；`dropbox_last_kmsg.txt` 509 B sha `b2f17fa8…`；`p17/post/post_meta.txt` 记录 post_capture ls=total 0。
+- 判定：v11 真机**无任何 5.15 pstore/console 运行期证据** → 无法判定走到哪个阶段；UFS regulator 修复、UART APDMA 修复均“未验证”。屏幕卡小米 logo 且 pstore 为空，与 v11 在极早期（pstore/ramoops 注册 ~0.13–0.14 s 之前）挂死一致，但也无法排除 ramoops zone 被其它路径置空；v10 同流程有日志（首条 ~0.008 s），说明差异在 v11 的运行期行为。v12 新增 early persistent_ram marker 用于下次定位。
+- 恢复结果：设备已回刷 stock 4.14，`sys.boot_completed=1`、adb 在线、root 可用；此后未再写入设备。
+
+### 17.3 v11 源码修复（已进入 v11/v12 树，真机未验证）
+- UART `-517` 根因（v10 日志）：fw_devlink 把 live DT 中 `serial@11002000/11003000` 的 `dmas=<&dma-controller 0/1…>` 解析为 supplier `11000880.dma-controller`（compatible `mediatek,mt6577-uart-dma`），但 5.15 构建 `CONFIG_MTK_UART_APDMA` 未启用（驱动未注册、supplier 永不绑定），UART probe 被 device core 的 `device_links_check_suppliers()` 永久阻塞在 `-EPROBE_DEFER`；另 APDMA 驱动默认 `MTK_UART_APDMA_NR_VCHANS=8` 需 `dma-requests=4`（live DT 只有 4 个 reg/irq），live DT `dma-bits=0x22` 需 `mediatek,dma-33bits`。修复：commits `85ce4ffce`、`4054d0b0b`：diag config fragment 增加 `CONFIG_MTK_UART_APDMA=y`；compat 层 `begonia_uart_dma_normalize()` 为 APDMA 节点补 `dma-requests=<4>` 与 `mediatek,dma-33bits`；`mtk-uart-apdma.c` 增加 probe 诊断。
+- UFS `vcc -517` 根因（v10 日志）：5.15 `ufshcd_get_vreg()` 用 `devm_regulator_get(dev,"vcc")`；consumer `vcc-supply` phandle 0x58 指向 vendor `mt6359regulator` 下原 rail 节点，而 v9 compat 把 rail 克隆到新建 `regulators` 容器供 5.15 `mt6359-regulator` 驱动匹配时**未复制 phandle**，原节点无驱动注册 → `of_find_regulator_by_node()` 永远返回 NULL → `-EPROBE_DEFER`。修复（`85ce4ffce`）：`begonia_move_phandle_prop()` 把 `phandle`/`linux,phandle` 从原 rail 节点迁移到克隆节点（校验范围、失败回滚），`ufshcd-pltfrm.c` 等诊断保留。
+- host tests：`tools/dt_compat_test` 26/26 PASS（含 live DT，v11 后）。
+
+### 17.4 v12 诊断治理与离线构建（未刷真机）
+- 变更（common commit `537dfd8a0a05fd12fa417881d0ececbdb53cebc8`，tree `cdaaa63abae148e55f31166671a0534708218119`，项目 patch `0020`、`f71f3b5`）：
+  - 诊断级别：`include/linux/begonia_dt_compat.h` 新增 `begonia_diag_level`（0–3；默认 2：UFS/UART/PMIC 详细诊断；1：里程碑与失败；0：上游正常；3：附加 `initcall_debug`）、`begonia_dev_diag()`/`begonia_diag()`/`begonia_early_marker()` 与计数器。
+  - 早期 pstore marker：在 `begonia_dt_compat_early_fixup()` 与 diag core_initcall 中直接向 LK 提供的 ramoops console 区（4.14 `bconsole` 区 = 5.15 console 区，物理地址 0x4d09f000；`persistent_ram_buffer` 12 B 头 + `PERSISTENT_RAM_SIG 0x43474244`）写入小段标记（不等待 pstore 注册），使用 `dcache_clean_poc` 刷新到 PoC。
+  - 日志收敛：`dd.c` 对 UART supplier `-EPROBE_DEFER` 只打印前若干次并计数汇总；driver 内重复的 probe/deferred 日志按级别降级或去重；期末汇总。未扩大 ramoops 分区，保留内核版本/发布标签字符串。
+  - cmdline：移除 `initcall_debug`，追加 `begonia.diag_level=2`（其余沿用 v10/v11：`ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1`）。
+- 构建：CLEAN=1、Thin LTO、JOBS=6；dist `artifacts/dist_p3c3_v12_diag_20261217_203720`（76 文件）；Bazel 801.669 s、Critical Path 737.61 s、266 actions、FINALIZE_OK、BUILD_OK；峰值 `peak_mem_kb=9695812`、`peak_proc=66`、`peak_clang=13`。
+- 哈希：Image 40,643,072 B `da02da29bfb11461f1ccb98c1b468055f31f2abd875bd83a598331cf99c5b5b3`；Image.gz 15,820,931 B `7a5b63846eceb6e141c1e312d0916d48c191154c010c2e7dfb7b815db8efa994`；mt6785-begonia.dtb 14,510 B `e0e50297…`；System.map 10,732,502 B `48c54c00…`；.config 194,314 B `a91817cf…`；vmlinux 540,049,272 B `cba48e71…`。
+- 镜像：`artifacts/bootimg_p3c_v12/begonia-p3c-v12-boot.img` 17,676,288 B sha256 `cd49b893d48540d1e431c6ad7cc8b6fdf44b1b690a20de747835b6bdab8dedb3`；`verify_v12.json` 15/15 PASS（kernel 15,835,441 B；ramdisk 1,819,262 B、dtb 14,510 B、second 0、tail 1,874 未变；OS 16.0.0 / patch 2025-11 等保持）。
+- delta `verify_v11_v12_delta.json`：strict verdict FAIL 为预期（本轮有意改 cmdline：删 `initcall_debug`、加 `begonia.diag_level=2`）；OTHER_PAYLOADS_EQUAL=True、KERNEL_CHANGED=True、CMDLINE_EQUAL=False、UNEXPECTED_FIELD_DIFFS=[]；FIELD_DIFFS 仅 kernel_size 15,833,515→15,835,441、id 变化；compose new_matches true（expected kernel payload sha `80737e185dad4959005e7727b647db43872c56857769e35dbe3b17f1d63a5177`）。
+- 真机写入：未授权，未执行。
+
+### 17.5 全平台 supplier 审计（P3-C.3.5）
+- 工具：`scripts/supplier_audit.py`；报告 `docs/parts/p3c3_supplier_audit.json/.csv`（项目 commit `78f3fd2`）。方法：解析 live DT（`logs/p3c3_fdt_live_now.bin`，252,393 B sha `99812a033fd2da125d6f4336d9dec0af4dd539bf0a5c83ac7f1191491dcf89c3`）、5.15 驱动 compat 索引（含 `CLK_OF_DECLARE`/`IRQCHIP_DECLARE` 扩展扫描、`CONFIG_` 前缀修正）、v12 `.config`；解析中断、时钟、复位、regulator、power-domain、PHY、DMA、pinctrl、GPIO、IOMMU、interconnect、mailbox、nvmem 等 specifier 引用；输出 issues（`no_5.15_driver_matches_consumer_compat`、`consumer_driver_config_disabled`、`no_5.15_driver_matches_provider_compat`、`legacy_dma_requests_missing`）与优先级 P0–P3。
+- 首版统计（v12 配置）：supplier refs 806；按 class：interrupt 244（issues 193）、clock 366（335）、mailbox 24（24）、dma 4（4）、pinctrl 147（147）、regulator 17（16）、phy 2（2）、gpio 2（2）；按 issue：`no_5.15_driver_matches_consumer_compat` 675、`consumer_driver_config_disabled` 35、`no_5.15_driver_matches_provider_compat` 65、`legacy_dma_requests_missing` 4；优先级 P0 540 / P1 56 / P2 75 / P3 135；`refs_with_issues` 723。
+- 解读：审计为启发式首版清单；大量 vendor-only 平台节点（syscon/GCE/SCPSYS/GFX 等）在 5.15 无驱动，不等于全部阻断启动；本轮依据日志确证的阻断项为 UART APDMA supplier（已修）与 UFS regulator phandle（已修）。未全局关闭 fw_devlink。
+
+### 17.6 P3-D.0 USB/ADB 提前开发（独立提交/镜像，未刷真机）
+- 依赖取证（4.14 vs 5.15）：live DT 中 `mtu3_0@11200000`（compatible `mediatek,mt6785-mtu3`，reg mac+ippc，clocks `<0x21 0x5b 0x21 0x69>` names `sys_ck`,`rel_clk`，`phys <0x33 0>`，`extcon <0x34>`，`dr_mode=otg`）；`usbphy0@11E40000`（compatible `mediatek,mt6785-phy`，vendor phy-mtk framework，reg sif_base+ippc，#phy-cells=1，child `usb_phy_tuning`）；`usb3_phy`（`mediatek,usb3_phy`）；`usb3_xhci@11200000`（`mediatek,mt67xx-xhci`，reg mac+0x1000，irq 97，clocks sys_ck(0x69)，phys 0x33 0）；`extcon_usb`（`mediatek,extcon-usb`）；`ldo_vusb` rail（`regulator-name=vusb`，3.0 V，phandle 0xce）。
+- 5.15 差距：`mtu3` 仅匹配 `mediatek,mt8173-mtu3`/`mediatek,mtu3`（vendor 4.14 为 MTU3 v2：`mtu3_plat_v2.c` + MT6785 HAL ~1270 行，未移植）；`mtk-tphy` 仅匹配 mt2701/mt2712/mt8173/mt8195/generic-tphy（无 `mediatek,mt6785-phy`；vendor `phy-mtk.c`+`phy-mtk-mt6785.c` ~1095 行未移植）；`xhci-mtk` 不匹配 `mediatek,mt67xx-xhci`；无 vendor extcon-usb/Type-C 驱动。`USB_MTU3` Kconfig（依赖 USB||USB_GADGET、ARCH_MEDIATEK||COMPILE_TEST，select `USB_XHCI_MTK` 当 USB_XHCI_HCD，choice HOST/GADGET/DUAL_ROLE）。
+- 本轮交付（common `b4d9dc59746ca0f081eeb2d24ec62a3c80fdfd30`，tree `3ec861d65de56d3eed988024c8b391eb4b4757dc`；项目 patch `0021`、commit `a1cf480`）：
+  - `begonia_usb_normalize()`（由 `CONFIG_BEGONIA_USB_DT_COMPAT` 控制，依赖 `BEGONIA_DT_COMPAT && USB_MTU3`）：将 vendor mtu3 节点 `clock-names` 的 `rel_clk` 改为 `ref_ck`；添加 `vusb33-supply` 指向 `regulators` 容器中 `regulator-name="vusb"` 的 rail phandle；设 `dr_mode="peripheral"`（跳过 OTG host-role/vbus/extcon 资源路径）；带 snapshot 回滚与 `BEGONIA-USB: USB gadget DT normalized=%d` 诊断；保留 compatible/phys/clocks，不伪造 PHY/XHCI/Type-C 驱动。
+  - `arch/arm64/configs/begonia_gki_usb.config`：`CONFIG_MTK_UART_APDMA=y`、`CONFIG_BEGONIA_USB_DT_COMPAT=y`、`CONFIG_USB_MTU3=y`、`CONFIG_USB_MTU3_GADGET=y`；`BUILD.bazel` 新目标 `//common:kernel_aarch64_begonia_usb_diag`/`_dist`（defconfig_fragments = begonia_gki + begonia_gki_diag + begonia_gki_usb + lto）；`Kconfig` 新 `BEGONIA_USB_DT_COMPAT`。
+  - host tests 扩至 **30/30 PASS**（新增 USB 规范化 4 测试）；`docs/parts/p3d0_usb_dependency_matrix.json/.csv`（10 项：依赖矩阵、Kconfig、DT 规范化、状态、差距、验收判据 6 条）。
+  - 独立构建：CLEAN=1、Thin LTO、JOBS=6；dist `artifacts/dist_p3d0_usb_diag_20261217_212402`（76 文件）；Bazel 871.593 s、Critical Path 801.91 s、266 actions、BUILD_OK。哈希：Image 40,786,432 B `ff1da5673b789d4769b77e2a63f18a5cc195c8e047445096615513ac2800d232`、Image.gz 15,870,008 B `0d1d144998bd9050ce20ccb693f283b4fb5a09fc951f93bb1f323b34e648f9ec`、mt6785-begonia.dtb 14,510 B `e0e50297…`、System.map `1534b08e…`、.config `57566e25…`、vmlinux `c7666d29…`。配置生效：`CONFIG_USB_MTU3=y`、`CONFIG_USB_MTU3_GADGET=y`、`USB_GADGET/USB_CONFIGFS/USB_F_FS/USB_CONFIGFS_F_FS/USB_ROLE_SWITCH/EXTCON/MTK_UART_APDMA/BEGONIA_USB_DT_COMPAT/BEGONIA_DT_COMPAT/BEGONIA_BOOT_DIAG/PHY_MTK_UFS` 均 y；`CONFIG_USB_XHCI_MTK=y`（由 `USB_MTU3` select）；`PHY_MTK_TPHY` 未设；Image 字符串含 `BEGONIA-USB: USB gadget DT normalized=%d`，System.map 含 `mtu3_probe`。
+  - USB 镜像：`artifacts/bootimg_p3d0_usb/begonia-p3d0-usb-boot.img` 17,725,440 B sha256 `c15d2d6c9a1494bb9093ba88770bfd5498734e622d6a1bb98cd0ed9755120b47`；`verify_p3d0_usb.json` 15/15 PASS（kernel 15,884,518 B、ramdisk 1,819,262 B、dtb 14,510 B）；delta v12→p3d0usb `kernel-only` **PASS**（OTHER_PAYLOADS_EQUAL=True、KERNEL_CHANGED=True、CMDLINE_EQUAL=True、仅 kernel_size/id 变、compose matches true）。真机未授权、未刷写。
+  - 未完成差距：MT6785 MTU3 v2 HAL、USB2/USB3 PHY（vendor phy framework）、mt67xx XHCI、extcon/Type-C 驱动移植；ramdisk ADB gadget 配置审计；设备侧 USB 验证（`/sys/class/udc`、configfs gadget bind、adb devices）—验收判据见依赖矩阵 meta。
+
+### 17.7 其余 P3-C.3 子项状态
+- Android first stage：stock ramdisk 1,819,262 B 未改；4.14 侧行为为 `BlockDevInitializer` 等待 boot/metadata/recovery/system/vbmeta 分区 uevent，超时后 `InitFatalReboot`（5.15 v8/v9/v10 复现：v10 于 10.66 s 轮询超时、10.79 s reboot bootloader）。当前 5.15 无 UFS block device，first-stage mount 不可能成功。ramdisk `init.usb.rc`/adb gadget 配置审计尚未执行（矩阵标记 `NEEDS_RAMDISK_AUDIT`）。
+- UFS 深层阶段 U00–U15：当前唯一真机证据为 v10 pstore：U01/U02 PASS（PHY probe 0、clocks ret 0）、U04 FAIL -517（`ufshcd_get_vreg: vcc get failed, err=-517`）、U05 PASS（clocks cnt=4）、U06 vcc 失败、U07 `platform_get_irq -> 328` PASS（request_irq 未达）、U12 `ufshcd_init ret=-517`；U03/U08/U09/U10/U11/U13/U14/U15 NOT_REACHED。v11 的两项修复未在真机验证（pstore 空）。
+- TF-A/UFS SMC：v10 未到达 UFS SMC/HCE 阶段；5.15 `ufs-mediatek.c` 中 MTK_SIP_UFS_CONTROL 字符串未检出，SMC 调用路径需进一步代码审计；无真机证据。
+- pstore wrap 治理：v10 日志 262,132 B 存在环回覆盖（首条 ~0.008 s、旧 0–0.008 s 丢失，部分行损坏）；未扩大 ramoops 区域；v12 用 `begonia.diag_level`（默认 2，L1 仅里程碑/失败）与重复打印去重汇总降低噪声；early marker 在 pstore 注册前直接写入 console 区；内核版本/发布标签保留。
+- 用户“卡米了”（19:31:02）对应 v11 实验期间屏幕卡小米 Logo；已通过回刷 stock 恢复。
+
+### 17.8 最终 16 问答复（P3-C.3）
+1. **v11 走到了哪个阶段？** 无法判定。恢复后 `/sys/fs/pstore` 为空（实验前为 v10 日志 sha `a4dbd061…`），无任何 5.15 日志/early marker；屏幕停小米 Logo、120 s 无 adb/fastboot/USB。只能确认 LK 接受镜像并启动、设备未崩溃重启；不能推断进入 init。
+2. **UFS regulator `vcc -517` 修复效果？** 源码修复已编入 v11/v12（regulator phandle 迁移），但真机未验证（v11 无 pstore 输出）。
+3. **UART APDMA `-517` 修复效果？** 同上：`CONFIG_MTK_UART_APDMA=y` + `dma-requests`/`mediatek,dma-33bits` 已编入 v11/v12，真机未验证。
+4. **PHY 上电（U03）？** NOT_REACHED：v10 在 UFS `ufshcd_get_vreg` -517 处早退，未到 PHY power_on；v11 无日志。
+5. **HCE（U09）？** NOT_REACHED。
+6. **TF-A 兼容？** 未到达 SMC/HCE 阶段，无设备证据；v10 日志止于 `ufshcd_init ret=-517`。
+7. **Link Startup（U10）？** NOT_REACHED。
+8. **存储/LUN/GPT？** NOT_REACHED：无 UFS block device；v10 中 first-stage init 等 boot 等分区 10.66 s 超时后自动重启，10.79 s `reboot: Restarting system with command 'bootloader'`。
+9. **first-stage mount？** NOT_REACHED（无块设备）。
+10. **其它永久 deferred probe？** 无 v11/v12 真机日志；v10 确证 UART 因 APDMA supplier `mode=0 (DORMANT)` 永久 -517（已修源码）；供应商审计 806 refs 中 723 带启发式问题，绝大多数是 5.15 无 vendor-only 驱动，不全是阻断项。
+11. **供应商审计真实问题数？** 首版 `refs_with_issues=723`（P0 540 / P1 56 / P2 75 / P3 135）；按 issue：`no_5.15_driver_matches_consumer_compat` 675、`consumer_driver_config_disabled` 35、`no_5.15_driver_matches_provider_compat` 65、`legacy_dma_requests_missing` 4；启发式清单，需真机日志确认实际阻断项（已确证阻断：UART APDMA、UFS regulator phandle，均已修源码）。
+12. **pstore wrap 如何处理？** 保持 ramoops 256 KiB console 区不变；v12 通过 early marker（直接写 4.14 bconsole = 5.15 console 物理区 0x4d09f000，`persistent_ram_buffer` sig `0x43474244`，`dcache_clean_poc`）、`begonia.diag_level`（默认 2，L1 仅里程碑/失败，L3 自动 initcall_debug）、deferred/supplier 打印去重与汇总降低噪声并保留版本标签；v10 环回丢失/损坏已在文档记录。
+13. **USB/ADB 代码完成了吗？** 部分完成（独立提交 common `b4d9dc597` / project `a1cf480`，patch 0021）；已完成：依赖矩阵 JSON/CSV、Kconfig（`begonia_gki_usb.config`）、Legacy DT 规范化（`begonia_usb_normalize`）、独立构建目标、30 host tests、USB 镜像 `begonia-p3d0-usb-boot.img`（17,725,440 B，sha `c15d2d6c…`）与 15/15 校验/对 v12 kernel-only delta PASS；未完成：MT6785 MTU3 v2 HAL、USB2/USB3 PHY、mt67xx XHCI、extcon/Type-C 驱动移植、ramdisk adb gadget 配置审计、真机 USB 验证。
+14. **v12 修了什么？** 诊断分级 0–3（默认 2）、early pstore marker（fixup + diag core）、supplier/deferred 诊断去重与计数汇总、UFS/UART/PMIC/DT 日志分级、cmdline 去掉 `initcall_debug` 加 `begonia.diag_level=2`；独立 Thin-LTO clean build，镜像 `cd49b893…`，15/15 PASS；**未刷真机**（待新授权）。
+15. **GitHub 和 CI 是否同步？** 见 §17.9（docs 提交后推送并触发 ci.yml / full-build.yml）。
+16. **设备是否恢复？** 是。已回刷 `__boot_stock.img`（sha `4fe9e846…`），Suzaku 4.14 启动、`sys.boot_completed=1`、adb 在线、vbs green、bootreason `PMIC_cold_reboot`；post pstore 为空；未写入 v12/USB 镜像。
+
+### 17.9 GitHub/CI/交付（完成后回填）
+- common HEAD `b4d9dc59746ca0f081eeb2d24ec62a3c80fdfd30`，tree `3ec861d65de56d3eed988024c8b391eb4b4757dc`；project 本地提交 `f71f3b5`（v12/诊断治理/patch 0020）、`78f3fd2`（supplier 审计）、`a1cf480`（USB/patch 0021/30 tests）；CI 期望树、patch 计数（21）、README 已更新（4 文件）。
+- 本轮文档提交与 push 结果在完成推送/CI 后追加。
