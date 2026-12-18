@@ -291,13 +291,21 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
 
 	if (ssusb->mt6785_quirk) {
 		/*
-		 * The vendor MT6785 DT describes "mac" (0x11201000+0x3000)
-		 * and "ippc" (0x11203e00+0x100) as two reg ranges that
-		 * overlap each other, and the MT6785 USB PHY (probed first
-		 * through the phys phandle) already owns the shared ippc
-		 * window. devm_platform_ioremap_resource_byname() takes an
-		 * exclusive mem-region reservation and fails with -EBUSY
-		 * (observed on v14/p3d2), so map the window non-exclusively.
+		 * P3-D.4.1: MT6785 IPPC ownership.
+		 *
+		 * The MT6785 DT describes "mac" as 0x11201000+0x3000, which
+		 * already covers the "ippc" window 0x11203e00+0x100. MTU3
+		 * requests the whole "mac" range exclusively in
+		 * ssusb_gadget_init(), so MTU3 is the single owner of the
+		 * complete 0x11201000-0x11203fff window, including IPPC.
+		 *
+		 * Requesting "ippc" a second time through
+		 * devm_platform_ioremap_resource_byname() would conflict with
+		 * MTU3's own exclusive "mac" reservation and fail with -EBUSY
+		 * (observed on v15/p3d3, where the PHY still held "ippc").
+		 * The MT6785 USB PHY driver never accessed IPPC and no longer
+		 * requests or maps it, so map the overlapping sub-window as a
+		 * plain non-exclusive alias of the region MTU3 already owns.
 		 */
 		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "ippc");
 		if (!res) {

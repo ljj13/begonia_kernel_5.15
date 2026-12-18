@@ -1,0 +1,82 @@
+From da5b0dc19e77bddb97ea2f53f0e813939f239ada Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 20:15:45 +0800
+Subject: [PATCH] usb: mtu3/phy-mt6785: single IPPC owner on MT6785
+
+P3-D.4.1: the vendor DT lists ippc (0x11203e00+0x100) both inside the MTU3 mac range (0x11201000+0x3000) and as a second reg of usbphy0.
+- phy-mtk-mt6785: drop the unused ippc mapping/reservation entirely (no register access in this driver).
+- mtu3: keep the MT6785 non-exclusive ippc alias (devm_ioremap) but document that MTU3's exclusive mac request already covers the whole 0x11201000-0x11203fff window, so IPPC has a single owner (MTU3).
+Host tests 46/46 PASS incl. live DTB.
+---
+ drivers/phy/mediatek/phy-mtk-mt6785.c | 14 ++++++++------
+ drivers/usb/mtu3/mtu3_plat.c          | 22 +++++++++++++++-------
+ 2 files changed, 23 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/phy/mediatek/phy-mtk-mt6785.c b/drivers/phy/mediatek/phy-mtk-mt6785.c
+index 8139e8033..59df086dd 100644
+--- a/drivers/phy/mediatek/phy-mtk-mt6785.c
++++ b/drivers/phy/mediatek/phy-mtk-mt6785.c
+@@ -24,7 +24,6 @@
+ struct mt6785_usb_phy {
+ 	struct device *dev;
+ 	void __iomem *phy_base;
+-	void __iomem *ippc_base;
+ 	void __iomem *port_base;
+ 	void __iomem *sif_misc;
+ 	void __iomem *sif_fmreg;
+@@ -394,11 +393,14 @@ static int mt6785_usb_phy_probe(struct platform_device *pdev)
+ 		dev_err(dev, "failed to map sif_base\n");
+ 		return PTR_ERR(phy->phy_base);
+ 	}
+-	phy->ippc_base = devm_platform_ioremap_resource_byname(pdev, "ippc");
+-	if (IS_ERR(phy->ippc_base)) {
+-		dev_err(dev, "failed to map ippc\n");
+-		return PTR_ERR(phy->ippc_base);
+-	}
++	/*
++	 * P3-D.4.1: the vendor DT lists a second "ippc" reg range for the
++	 * PHY, but this driver never reads or writes any IPPC register
++	 * (verified: no ippc_base dereference exists in this file). The
++	 * MTU3 controller owns that window (U3D_SSUSB_IP_PW_CTRL0/1/2,
++	 * U3D_SSUSB_HW_ID, ...), so leave the resource to MTU3 and do not
++	 * reserve or map it here.
++	 */
+ 
+ 	phy->clk = devm_clk_get_optional(dev, "ref_clk");
+ 	if (IS_ERR(phy->clk)) {
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index 140a5b60a..ea3e00232 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -291,13 +291,21 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
+ 
+ 	if (ssusb->mt6785_quirk) {
+ 		/*
+-		 * The vendor MT6785 DT describes "mac" (0x11201000+0x3000)
+-		 * and "ippc" (0x11203e00+0x100) as two reg ranges that
+-		 * overlap each other, and the MT6785 USB PHY (probed first
+-		 * through the phys phandle) already owns the shared ippc
+-		 * window. devm_platform_ioremap_resource_byname() takes an
+-		 * exclusive mem-region reservation and fails with -EBUSY
+-		 * (observed on v14/p3d2), so map the window non-exclusively.
++		 * P3-D.4.1: MT6785 IPPC ownership.
++		 *
++		 * The MT6785 DT describes "mac" as 0x11201000+0x3000, which
++		 * already covers the "ippc" window 0x11203e00+0x100. MTU3
++		 * requests the whole "mac" range exclusively in
++		 * ssusb_gadget_init(), so MTU3 is the single owner of the
++		 * complete 0x11201000-0x11203fff window, including IPPC.
++		 *
++		 * Requesting "ippc" a second time through
++		 * devm_platform_ioremap_resource_byname() would conflict with
++		 * MTU3's own exclusive "mac" reservation and fail with -EBUSY
++		 * (observed on v15/p3d3, where the PHY still held "ippc").
++		 * The MT6785 USB PHY driver never accessed IPPC and no longer
++		 * requests or maps it, so map the overlapping sub-window as a
++		 * plain non-exclusive alias of the region MTU3 already owns.
+ 		 */
+ 		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "ippc");
+ 		if (!res) {
+-- 
+2.43.0
+

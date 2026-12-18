@@ -24,7 +24,6 @@
 struct mt6785_usb_phy {
 	struct device *dev;
 	void __iomem *phy_base;
-	void __iomem *ippc_base;
 	void __iomem *port_base;
 	void __iomem *sif_misc;
 	void __iomem *sif_fmreg;
@@ -394,11 +393,14 @@ static int mt6785_usb_phy_probe(struct platform_device *pdev)
 		dev_err(dev, "failed to map sif_base\n");
 		return PTR_ERR(phy->phy_base);
 	}
-	phy->ippc_base = devm_platform_ioremap_resource_byname(pdev, "ippc");
-	if (IS_ERR(phy->ippc_base)) {
-		dev_err(dev, "failed to map ippc\n");
-		return PTR_ERR(phy->ippc_base);
-	}
+	/*
+	 * P3-D.4.1: the vendor DT lists a second "ippc" reg range for the
+	 * PHY, but this driver never reads or writes any IPPC register
+	 * (verified: no ippc_base dereference exists in this file). The
+	 * MTU3 controller owns that window (U3D_SSUSB_IP_PW_CTRL0/1/2,
+	 * U3D_SSUSB_HW_ID, ...), so leave the resource to MTU3 and do not
+	 * reserve or map it here.
+	 */
 
 	phy->clk = devm_clk_get_optional(dev, "ref_clk");
 	if (IS_ERR(phy->clk)) {
