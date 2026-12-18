@@ -1,0 +1,91 @@
+From 666c5c88985c31c4c4ae8948badc5bf1b20f2eca Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 19 Dec 2026 00:12:45 +0800
+Subject: [PATCH] watchdog: mtk_wdt: keep bootloader watchdog alive until
+ userspace daemon takes over
+
+P3-C.8.4: on MT6785 (begonia) the bootloader arms TOPRGU with a 31 s timeout. mtk_wdt reprograms it to 31 s at probe, but Android's watchdogd is not started until keymaster/vold/zygote dependencies are ready; v16 was reset ~31.8 s after probe.
+- Add module param begonia_wdt_keepalive (bool, default true) and a 5 s timer that pings the hardware watchdog only while the watchdog core reports WDOG_HW_RUNNING and !watchdog_active().
+- Once userspace opens /dev/watchdog the timer stops feeding and control returns to watchdogd; the hardware timeout/nowayout semantics are unchanged.
+- Probe prints a clear marker when the early keepalive is armed.
+---
+ drivers/watchdog/mtk_wdt.c | 36 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 36 insertions(+)
+
+diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index a9d67ead9..ed85a7397 100644
+--- a/drivers/watchdog/mtk_wdt.c
++++ b/drivers/watchdog/mtk_wdt.c
+@@ -18,6 +18,7 @@
+ #include <linux/init.h>
+ #include <linux/io.h>
+ #include <linux/kernel.h>
++#include <linux/timer.h>
+ #include <linux/module.h>
+ #include <linux/moduleparam.h>
+ #include <linux/of.h>
+@@ -59,12 +60,24 @@
+ 
+ static bool nowayout = WATCHDOG_NOWAYOUT;
+ static unsigned int timeout;
++/*
++ * Begonia: keep the bootloader-enabled hardware watchdog alive until a
++ * userspace watchdog daemon actually opens /dev/watchdog.  Without this the
++ * WDT fires ~31 s after probe on MT6785 when Android is still bringing up
++ * keymaster/zygote and the userspace watchdog has not started yet.  The
++ * timer stops feeding as soon as the watchdog core marks the device active
++ * (WDOG_ACTIVE), so a real userspace watchdog keeps full control.
++ */
++static bool begonia_wdt_keepalive = true;
++module_param(begonia_wdt_keepalive, bool, 0644);
++#define BEGONIA_WDT_KEEPALIVE_MS 5000
+ 
+ struct mtk_wdt_dev {
+ 	struct watchdog_device wdt_dev;
+ 	void __iomem *wdt_base;
+ 	spinlock_t lock; /* protects WDT_SWSYSRST reg */
+ 	struct reset_controller_dev rcdev;
++	struct timer_list keepalive;
+ };
+ 
+ struct mtk_wdt_data {
+@@ -191,6 +204,20 @@ static int mtk_wdt_ping(struct watchdog_device *wdt_dev)
+ 	return 0;
+ }
+ 
++static void begonia_wdt_keepalive_fn(struct timer_list *t)
++{
++	struct mtk_wdt_dev *mtk_wdt = from_timer(mtk_wdt, t, keepalive);
++	struct watchdog_device *wdt_dev = &mtk_wdt->wdt_dev;
++
++	if (!begonia_wdt_keepalive || !test_bit(WDOG_HW_RUNNING, &wdt_dev->status) ||
++	    watchdog_active(wdt_dev))
++		return;
++
++	mtk_wdt_ping(wdt_dev);
++	mod_timer(&mtk_wdt->keepalive,
++		  jiffies + msecs_to_jiffies(BEGONIA_WDT_KEEPALIVE_MS));
++}
++
+ static int mtk_wdt_set_timeout(struct watchdog_device *wdt_dev,
+ 				unsigned int timeout)
+ {
+@@ -380,6 +407,15 @@ static int mtk_wdt_probe(struct platform_device *pdev)
+ 	dev_info(dev, "Watchdog enabled (timeout=%d sec, nowayout=%d)\n",
+ 		 mtk_wdt->wdt_dev.timeout, nowayout);
+ 
++	if (begonia_wdt_keepalive &&
++	    test_bit(WDOG_HW_RUNNING, &mtk_wdt->wdt_dev.status)) {
++		timer_setup(&mtk_wdt->keepalive, begonia_wdt_keepalive_fn, 0);
++		mod_timer(&mtk_wdt->keepalive,
++			  jiffies + msecs_to_jiffies(BEGONIA_WDT_KEEPALIVE_MS));
++		dev_info(dev, "BEGONIA-WDT: kernel keepalive every %d ms until /dev/watchdog is opened by userspace\n",
++			 BEGONIA_WDT_KEEPALIVE_MS);
++	}
++
+ 	wdt_data = of_device_get_match_data(dev);
+ 	if (wdt_data) {
+ 		err = toprgu_register_reset_controller(pdev,
+-- 
+2.43.0
+
