@@ -1,13 +1,11 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-18 21:45 更新）**：本轮 **P3-C.7 + P3-D.4 + P3-E.2 + P3-F.1** 已完成授权范围内的全部离线工作与三次真机实验（v15 / p3d3 / p3e0，各一次，逐次恢复原厂 4.14.356-Suzaku，adb 在线、boot_completed=1）。
-> - **v15 真机**：运行到内核 29.97 s（second-stage init 6.409 s，vold/servicemanager/logd/apex 已起）；RPM autosuspend 禁用后无任何 runtime suspend/resume 回调；~30 s 静默复位根因 = **TOPRGU 看门狗 compatible `mediatek,toprgu` 无 5.15 驱动匹配**（非 UFS resume 挂死）；patch 0032 追加 `mediatek,mt6589-wdt` 修复。
-> - **p3d3 真机**：MTU3 probe 成功、PHY power_on 成功、**musb-hdrc UDC 注册成功**（IPPC -16 已消除）；但该次启动 UFS link_startup 重试 20 次失败，未到 Gadget/枚举。
-> - **p3e0 真机**：simpledrm probe + fbcon 内核侧成功（135x146），屏幕仍停小米 Logo → 转 P3-E.2 原生 MT6785 DRM/KMS（patch 0035 离线构建通过）。
-> - **Hardware RNG**（patch 0033）、**legacy ION/dmabuf heaps 兼容**（patch 0036）、**UFS forensics**（patch 0034）均 IMPLEMENTED_NOT_TESTED。
-> - 离线候选全部构建/verify 通过：`begonia-p3c-v16-boot.img` 17,680,384 B sha256 `0da00e88…`；`begonia-p3d4-usb-boot.img` 17,735,680 B `f97eb96b…`；`begonia-p3e2-display-boot.img` 17,903,616 B `201acf0e…`；`begonia-p3f1-vendor-boot.img` 17,692,672 B `f4a37a16…`；`begonia-p3d4-usb-diagnostic-boot.img` 16,214,016 B `9dd5696a…`。
-> - 仓库：common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`（tree `4d938e223981a267e9440e00eff4f82e9ef194b5`），patches 0001–0036；project HEAD `0f2b08f7`（+ 本报告提交）。CI run `50304493552` success；full-build 结果与交付同步见 §29.9。
-> - 本轮起无额外真机写入；下一步需新授权（v16 / p3e2 / p3d4 / p3f1 候选）。最终 22 问见 §29.10；完整历史见 §1–§28。
+> **当前状态（2026-12-19 00:15 更新）**：本轮 **P3-C.8 + P3-D.5 + P3-E.3 + P3-F.2** 已完成：两次授权真机实验（A=v16、C=p3e2，各一次，恢复原厂 4.14.356-Suzaku，adb 在线、boot_completed=1、green）；B（p3d4-usb-diagnostic）因内嵌内核来源过旧（8f0e7733a，缺 0031/0032/0033）按规则跳过未刷。
+> - **v16 真机（A）**：运行到内核 **31.722750 s**（WDT 修复生效，越过 30 s；first-stage mount 成功进入 second-stage init：servicemanager/hwservicemanager/vold/vdc 等已起）；~31.8 s 复位根因 = **TOPRGU 看门狗被 mtk_wdt 接管重新编程为 31 s、Android 用户态 watchdogd 因 Keymaster 依赖未就绪尚未打开 /dev/watchdog 无人喂狗**；Android 用户态当前首要阻塞 = vendor Keymaster/beanpod/Microtrust TEEI（-65528 闭源），非内核 UFS。
+> - **p3e2 真机（C）**：用户目视确认屏幕出现 **八条彩条 + 阶段号 + 色块/文字**（fbcon 残留旧色条属预期）→ **P3-E.3 可视化 PASS**（simpledrm + begonia_fbtest + fbcon → LK 扫描输出路径真机 VERIFIED）；该次内核日志未捕获（pstore 仍为 v16 旧数据）。
+> - **v17 内核修复（P3-C.8.4）**：`drivers/watchdog/mtk_wdt.c` 新增早期内核喂狗（模块参数 `begonia_wdt_keepalive` 默认 true，5 s 定时器，仅 `WDOG_HW_RUNNING && !watchdog_active()` 时 ping，用户态打开 /dev/watchdog 后自动停止）；common `666c5c889` tree `ee653c57…`，patch 0037；离线候选 `begonia-p3c-v17-boot.img` 17,682,432 B sha256 `d5e2a55e46d9caccfa3b41a2207e127c190d2755644423e33cfd97b2981e163a`（verify 15/15、delta v16→v17 PASS）。
+> - 仓库：common HEAD `666c5c88985c31c4c4ae8948badc5bf1b20f2eca`（tree `ee653c57a916af042e10fe83d40b143be59db028`），patches 0001–0037；project `d6ffc566`（+ 本报告提交）。CI / full-build / 交付见 §30.8。
+> - 本轮授权三次已用完（A、C 各一次，B 跳过）；无进一步设备写入；下一步真机验证（v17、重建含最新修复的 USB 诊断镜像等）需新授权。详见 §30；历史见 §1–§29。
 
 本报告结构沿用历史标题；各节按时间顺序追加，头部为当前真实状态。
 
@@ -1499,3 +1497,55 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
 2. 真机刷 **begonia-p3e2-display-boot.img** 验证原生 DRM 与 fbtest 可视化（屏幕是否出现色条/阶段号）；若否，据 pstore 区分 DSI/PLL/OVL/RDMA 等阻塞。
 3. 真机刷 **begonia-p3d4-usb-diagnostic-boot.img**（不依赖 UFS/Android）验证 UDC、Gadget、枚举与 Windows PnP；并刷 **begonia-p3d4-usb-boot.img** 验证 UFS+USB 同启。
 4. 视需要尝试 **begonia-p3f1-vendor-boot.img**（/dev/ion + dmabuf heaps 与 vendor HAL 兼容）与综合候选；继续 P3-F.1 用户态兼容（TEEI 闭源边界、vendor keymaster 等）。
+
+## 30. P3-C.8 + P3-D.5 + P3-E.3 + P3-F.2（2026-12-18 夜–2026-12-19 凌晨）— v16/p3e2 真机实验、WDT 复位根因、v17 内核喂狗修复
+
+### 30.1 本轮授权与实验纪律（P3-C.8）
+- 授权：最多三次真机实验，每个指定镜像最多一次；目标设备 begonia `pnq47xf6899t4huc`；每次结束必须恢复现役原厂 boot（Suzaku 4.14.356）；不得同时操作设备；写入前确认上一轮已恢复（最后一次 v12.1/v16 之前均确认 adb 在线、boot_completed=1、green）；任何变体或重新构建不得冒充授权镜像；发现来源不一致/已知重大缺陷应停止该实验并记录，不得冒险。
+- 实验 A（v16 主线）：已执行一次。镜像 `begonia-p3c-v16-boot.img` 17,680,384 B sha256 `0da00e880caf685dd8042facb0a0ea913e51a7077f6f53e85678d48607bb64a2`。
+- 实验 B（`begonia-p3d4-usb-diagnostic-boot.img`，16,214,016 B sha256 `9dd5696a…`）：**跳过，未刷**。核查其内嵌内核为 `8f0e7733a5bfb7e1edf6cd1299654abcb71b8cef`（tree `c6f87270…`），早于 patch 0031（IPPC 单所有者）、0032（TOPRGU WDT compat）、0033（MT67XX hwrng），属于源码来源与预期不一致且含已知重大缺陷（无 WDT 修复），按规则停止该实验。其离线结构/QEMU 结果（51/51 + 4/4）仍为 VERIFIED 离线证据，真机枚举 UNVERIFIED。
+- 实验 C（`begonia-p3e2-display-boot.img`）：已执行一次。镜像 17,903,616 B sha256 `201acf0ef24f1db8d8d04d818450d5947028d58f86b559170a689ac9ed8a23f0`，manifest kernel_commit `266a4cd25981c92c2aa068cde6db86f060ff9632`（tree `f41a3e5b…`，含 WDT compat 修复——已核实祖先），配置含 `CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y`、`CONFIG_DRM_MEDIATEK=y`、`CONFIG_PHY_MTK_MIPI_DSI_MT6785=y`、`CONFIG_DRM_PANEL_CSOT_NT36672A=y`、`CONFIG_BACKLIGHT_LM36273=y`、`CONFIG_VT=y`、`CONFIG_FRAMEBUFFER_CONSOLE=y`。安全审计：display/DTS 提交未改 `begonia_dt_compat.c`；live DT 显示节点仍为 vendor 风格（`mmsys_config@14000000` "mediatek,mmsys_config\0syscon"、`disp_mutex1@14030000`、`dsi1@1401f000`、`mipi_tx0@11e50000`，无 mainline compat/panel/lm36273 节点），原生 DRM/panel/PHY/backlight 驱动均不会 bind；fbtest 写入被 width/height/pitch 裁剪到 ≤10.2 MB，仅覆盖 LK framebuffer 保留区 0x7d9b0000..（36,077,568 B）内，不触及 no-map `mblock-15-framebuffer` 未证实区域之外。
+
+### 30.2 实验 A（v16）真机结果（23:45:58 刷入 → 23:50:00 用户进 fastboot → 23:50:03 自动恢复 stock）
+- 刷机/观察：镜像/stock SHA 核对一致；23:45:58 tboot；180 s 观察期（实际观察至 180.9 s）Windows 无目标 adb / fastboot / USB PnP；23:50:00 用户手动进入 fastboot；watcher 自动回刷 stock（flash OK 23:50:03）；adb online 25.6 s，boot_completed 48.6 s，vbs green，恢复 4.14.356-Suzaku 正常。
+- pstore（`p25\post_v16\`，WSL `logs/p3c8/`）：`console-ramoops-2` 88,306 B sha256 `c9dca9f6af24ecd2d40a8729799741e385ac8d169c53494934287ff18fd7f02c`；`dmesg-ramoops-1.enc.z` 3,049 B；`pmsg-ramoops-0.enc.z` 19,074 B sha256 `09ca8d4ac9a9b0e74664bef3e7eb286458d6eb36d5d33e0d7b6c05e98b131bb6`。console 日志 1017 行（~640 带时间戳，ECC 有损坏字符但可读），最后时间戳 **31.722750 s**。
+- 关键日志事实（VERIFIED，来自 v16 console-ramoops）：
+  - `BEGONIA-DT-COMPAT: ... wdt compat added=1`；0.804830 `mtk-wdt 10007000.toprgu: Watchdog enabled (timeout=31 sec, nowayout=0)` —— patch 0032 生效，TOPRGU 硬件看门狗已被 5.15 mtk_wdt 接管并重新编程为 31 s（`mtk_wdt_init` 见 WDT_MODE_EN → WDOG_HW_RUNNING；`mtk_wdt_set_timeout` 重写 31 s）。
+  - UFS：PHY/clock/regulator 正常；`U10 link_startup enter` 0.881674 → `link_startup ret=0` → `U11 probe_hba ret=0 state=1`；HCE/link startup 成功。运行期 refclk ack 告警出现在 8.885 / 10.519 / 25.198 / 30.202 s（`missing ack of refclk req, reg: 0x1` 等），但链路保持至日志结束，未见 SCSI/IO 错误。
+  - 内核 `Freeing unused kernel memory` 完成；1.106434 `init: init first stage started!`；`[libfstab] ReadFstabFromDt() failed` 后 1.507 s `ReadDefaultFstab(): target default fstab path=/vendor/etc/fstab.mt6785`；**未再出现** v12.1/v13 的 `Wait for partitions` / `InitFatalReboot` → first-stage mount 已过（PARTIAL：日志未逐条打印各分区挂载，但 init 已进入后续阶段）。
+  - second-stage init 证据：servicemanager（T241）、hwservicemanager（T242 `/system/system_ext/bin/hwservicemanager`）、vold（pid 258）、`vdc keymaster earlyBootEnded`（pid 349）、apex/keystore 等；vold 于 6.7 s/9.0 s 再次读取 fstab。
+  - **当前 Android 用户态主要阻塞**：Keymaster 服务缺失 —— `Could not find 'android.hardware.keymaster@4.0::IKeymasterDevice/default' for ctl.interface_start`、`servicemanager: 'android.security.maintenance' could not be found...`、`vold ... Waited one second for android.security.maintenance`（14.70–30.8 s 每秒循环）、`init: Have been waiting SVC_EXEC service 'exec 5 (/system/bin/vdc keymaster earlyBootEnded)' for 16611ms`；另有 8.119166 `udc_lib: disagrees about version of symbol module_layout`（vendor udc_lib.ko 无法加载）。无 Zygote / system_server / SurfaceFlinger 启动记录。
+  - 日志结尾：31.722296 `vs1: disabling`、31.722750 `vgpu11: disabling`（regulator_late_cleanup 的 30 s 延迟 work 打印）后截断。0.805 s + 31 s ≈ 31.8 s，与 mtk_wdt 31 s 到期（无人喂狗）一致；超时来源判定为硬件看门狗复位（VERIFIED 时间吻合；寄存器复位原因未能直接读出 UNVERIFIED）。
+- 结论：WDT 接管修复有效（30 s 硬截断延后到 31.72 s，且超过 30 s）；但 mtk_wdt 未被用户态 watchdogd 打开/喂狗前，约 31.8 s 仍会被看门狗复位。v16 已证明 first-stage mount 成功并进入 second-stage init；Android 用户态当前首要阻塞是 vendor Keymaster/beanpod/Microtrust TEEI 依赖（-65528，闭源），而非内核 UFS。
+
+### 30.3 实验 C（p3e2）真机结果（23:54:49 刷入 → 23:58:19 用户进 fastboot → 23:58:22 自动恢复 stock）
+- 刷机：镜像/sha 核对一致；23:54:49 tboot；观察期无 adb/fastboot/PnP；23:58:19 用户手动进 fastboot；watcher 自动回刷 stock OK（23:58:22），adb online 25.3 s，boot_completed 50.7 s，vbs green。
+- **用户目视确认（VERIFIED）**：屏幕出现**彩条**（白/黄/青/绿/紫/红/蓝/黑八条竖条）、**阶段编号**、色块与文字/代码显示；颜色数字转代码时画面有残留（旧色条未清除，fbcon 只重绘文字区域，属预期行为，不是硬件错误）。→ **P3-E.3 可视化验收 PASS**：simpledrm + begonia_fbtest + fbcon 的 kernel→memory→LK 扫描输出路径在真机可见（Route A 成立）；之前 v13/v14/p3e0 屏幕停小米 Logo 的问题定位（AB24 格式转换 WARNING / fbtest 缺失 / LK 在 Linux 期间停止扫描）由本候选绕过并可见输出。
+- 恢复后 23:59:40 抓取的 `p25/post/`（即 post_p3e2）中 `console-ramoops-2` 仍是 **v16 的同一份数据**（88,306 B sha256 `c9dca9f6…`，与 v16 post 完全相同；pre 抓取 23:54 同样如此；`mqsas_console-ramoops` 262,132 B 亦为 vendor 复制的旧内容）——即 p3e2 这次启动没有产生新的 ramoops dump（未崩溃、用户手动进 fastboot，pstore 槽位仍保留 v16 数据），因此 **p3e2 内核日志 NOT_CAPTURED / UNVERIFIED**；该次启动的驱动内部事件（fbtest 阶段、DRM bind 成功与否）仍 UNVERIFIED，仅可视输出为 VERIFIED。
+- 残留显示问题（低优先级）：fbcon 切换/清屏前旧色条残留；可在 fbtest 结束前用黑/清屏刷满 framebuffer 修复（未在本轮修改）。
+
+### 30.4 v17 内核修复：WDT 接管后的早期内核喂狗（`drivers/watchdog/mtk_wdt.c`）
+- 根因：Android 用户态 watchdogd 在 keymaster 等依赖就绪前无法启动/打开 `/dev/watchdog`；但 bootloader 使能的 TOPRGU 看门狗已被 mtk_wdt 重新编程为 31 s，自 probe（0.805 s）起无人喂狗 → ~31.8 s 硬件复位。
+- 修复（源码已修改，待生成 patch 0037）：新增模块参数 `begonia_wdt_keepalive`（bool，默认 true，0644）与 `BEGONIA_WDT_KEEPALIVE_MS 5000`；`struct mtk_wdt_dev` 增加 `struct timer_list keepalive`；新增 `begonia_wdt_keepalive_fn()`：仅当 `begonia_wdt_keepalive && WDOG_HW_RUNNING && !watchdog_active(wdt_dev)` 时调用 `mtk_wdt_ping()` 并每 5 s 重挂定时器；probe 中在 `devm_watchdog_register_device()` 成功后若硬件已在运行则 `timer_setup + mod_timer` 并在定时器到期时继续；一旦用户态 watchdogd 打开 `/dev/watchdog`（watchdog core 置 WDOG_ACTIVE）定时器自动停止喂狗，控制权交还用户态；关闭参数可恢复原行为（`mtk_wdt.begonia_wdt_keepalive=0`）。probe 后打印 `BEGONIA-WDT: kernel keepalive every 5000 ms until /dev/watchdog is opened by userspace`。涉及 `#include <linux/timer.h>`。
+- 该修改只在内核接管硬件看门狗时喂狗，不关闭看门狗、不延长硬件超时、不伪装 nowayout，用户态 watchdogd 正常工作后完全退出；比延长超时更安全。
+- v17 diag 构建（第一次，00:02:16，未含 keepalive）：`dist_p3c8_v17_diag_20261219_000216` 76 文件 BUILD_OK（增量缓存 1 action）；Image sha256 `64307ef8657c04d96e0ebaa7f9b5abc9a0ac2b262d653b8015e3582aaac50c4d`（40,643,072 B，与 21:38 的 `dist_p3c7_v16_diag_20261218_213812` 相同输出，已核实 Image strings 含 `mt6785_refclk_bypass` / `mt6785_rpm_diag` / `F10–F14` 等 0034 诊断字符串，HEAD `17d08057f`、tree `4d938e22…`、common dirty=0）；System.map `5b1a9576…`、.config `a34d3039…`。
+- v17 diag 重建（含 keepalive 修复）：见 §30.8（构建/打包/提交/CI/交付）。
+
+### 30.5 P3-D.5 USB 诊断镜像审计
+- `begonia-p3d4-usb-diagnostic-boot.img` 离线结果：51/51 结构校验 PASS、QEMU 4/4 模拟 PASS、kernel 为 p3d3 Image `a772fa84…`、dtb `32150709…`、自定义 initramfs cpio 665,600 B、init 663,424 B（sha `0c4e5e38…`）、cmdline 含 `rdinit=/init usbdiag.timeout=180 ... usbdiag.action=poweroff`。但其内嵌内核来自 `8f0e7733a`（早于 0031/0032/0033），本轮**未刷**真机；真机验证 USB 枚举/UDC 仍需新授权并重建含最新修复的诊断镜像（P3-D.6）。
+- p3d3 真机（前轮）已证明 PHY power_on、MTU3 probe、`musb-hdrc` UDC 注册成功（patch 0028 + 0031）；USB Gadget/枚举/ADB 仍未真机到达。
+
+### 30.6 v16 之后的 UFS/refclk 观察（P3-C.8.5）
+- v16 日志中 8.885 / 10.519 / 25.198 / 30.202 s 出现 `missing ack of refclk req` 告警（`reg: 0x1`），但 UFS link 保持、未出现 I/O 错误；v15 的 RPM 禁用策略仍生效（无 runtime suspend/resume 回调），因此 refclk req/ack 在正常运行时（非 runtime PM）也会偶发超时告警。暂不改动（避免引入回归）；已备 0034 的 F10–F14 配对诊断与 `mt6785_refclk_bypass` 实验开关（默认关闭、未在任何镜像启用）。下一步若需可重测 runtime autosuspend（`mt6785_rpm_diag=1`）或 refclk 源码定位。
+
+### 30.7 P3-G.0 下一阶段硬件预研初扫（live DT，只读）
+- 触摸：`time 7157` `ts_novatek` 节点 compatible `novatek,NVT-ts-spi`（reset-gpio 0x1d 2、irq-gpio 0x1d 1 0x2001、reset-tddi、swrst-n8-addr 0x3f0fe、spi-rd-fast-addr 0x3f310、config-array-size 2、两组 cfg_0/cfg_1：fw `novatek_nt36672a_g7_fw01.bin`/`fw02.bin`、mp、clicknum `nvt+csot`/`nvt+tianma`）；另有 `cap_touch@14`（mediatek,cap_touch）、`touch_spi@0`、goodix,touch/mediatek,touch。5.15 `drivers/input/touchscreen` 无 Novatek 驱动（未移植；需从 vendor 4.14 移植并加 DT compat）。
+- GPU：`mali@13040000` compatible "mediatek,mali\0arm,mali-midgard\0arm,mali-bifrost"，interrupt-names GPU/MMU/JOB/EVENT/PWR；`mediatek,mt6785-gpufreq`；`mali_tb@13fbd000`。5.15 无 ARM kbase/Mali bifrost DRM 驱动（vendor GPU 为闭源 kbase），需评估移植可行性；Panfrost 不支持该 GPU 版本。
+- 电池/充电/温控：`smb1351-charger@1d`（qcom,smb1351-charger）、`mediatek,mt6359_gauge`、`mediatek,gauge_timer_service`、`battery`（vendor MTK fuel gauge 表 battery0_profile_t0..）、`mediatek,flashlights_mt6360` 等；5.15 缺 MT6359 gauge/charger/MT6360/thermal 驱动移植（暂未开始，列为下一阶段 P3-G 候选）。
+
+### 30.8 GitHub / CI / full-build / 交付（本轮）
+- v17 内核修复提交（common）：`666c5c88985c31c4c4ae8948badc5bf1b20f2eca` "watchdog: mtk_wdt: keep bootloader watchdog alive until userspace daemon takes over"，tree `ee653c57a916af042e10fe83d40b143be59db028`；生成 `patches/0037-watchdog-mtk_wdt-keep-bootloader-watchdog-alive-unti.patch`；`kernel/src/drivers/watchdog/mtk_wdt.c` 快照同步；common dirty=0。
+- project 提交 `d6ffc566` "P3-C.8.4: v17 mtk_wdt early keepalive until userspace watchdogd opens /dev/watchdog (patch 0037)"：patches 0001–0037、kernel/src（73 文件）、`scripts/fetch_base.sh` EXP_TREE=`ee653c57a916af042e10fe83d40b143be59db028`、full-build.yml EXPECTED_TREE、patch 数 `-eq 37` / `HEAD~37`、ci.yml expected_tree、`scripts/ci_full_provenance.sh`、README（移植 HEAD `666c5c889`、tree、补丁 73 文件 +16925/−71）；已推送 GitHub main（`39fdc46e..d6ffc566`）。
+- v17 diag 重建：`artifacts/dist_p3c8_v17_diag_20261219_000651`（76 文件，BUILD_OK，00:06:51–00:11:31 约 280 s，Thin-LTO jobs=4 增量构建；构建时 common dirty=1 仅 mtk_wdt.c 修复，随后原样提交为 `666c5c889`）；Image sha256 `3aa7b294a5109d904209a49ae881e798d904ef4789ef17057211ced10fa7f54f`（40,643,072 B）、Image.gz `4062bc4fa984ff4f4a101248a668f89b8adfc63dad5e503320107282d55ac57d`、vmlinux `6f24bc22b8b2eff575dbde3efe72d526108427883e6d7d43e01a16a075a14633`（540,220,712 B）、System.map `69451bb033bf9c7a4787c03a1ef7aac23b9168c58bcbdd4cc5ad358cb0cc9e2a`、.config `a34d3039e12a5014de2498fb0bd4bb078bbe306a31c21d399b028280457d3994`、dtb `32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4`（14,486 B）；Image strings 含 `BEGONIA-WDT: kernel keepalive every %d ms until /dev/watchdog is opened by userspace`（1 处），System.map 含 `begonia_wdt_keepalive_fn`；配置含 MEDIATEK_WATCHDOG=y、WATCHDOG_HANDLE_BOOT_ENABLED=y、NOWAYOUT 未设、BEGONIA_DT_COMPAT=y、BEGONIA_BOOT_DIAG=y、HW_RANDOM_MT67XX=y、LTO_CLANG_THIN=y。
+- v17 打包/校验（`p25/pack_verify_v17.sh`）：`artifacts/bootimg_p3c_v17/begonia-p3c-v17-boot.img` **17,682,432 B sha256 `d5e2a55e46d9caccfa3b41a2207e127c190d2755644423e33cfd97b2981e163a`**；`verify_v17.json` 15/15 PASS（layout kernel 2048..15843387 15,841,339 B、ramdisk 15,845,376..17,664,638 1,819,262 B、dtb 17,666,048..17,680,534 14,486 B、tail 1,898 B）；delta v16→v17 kernel-only PASS（OTHER_PAYLOADS_EQUAL=True、CMDLINE_EQUAL=True、KERNEL_CHANGED=True；kernel_size 15,840,514→15,841,339；expected_kernel_payload_sha256 `4ad75a88a0f038781cbd3bdad34e1f1e2a2a1cff25c4de272f0e9ecdd896216c`；BASE_SHA `0da00e88…` NEW_SHA `d5e2a55e…`）；`report_20261219_001357.txt`；`manifest_v17.txt`（kernel_commit `666c5c889…`、kernel_tree `ee653c57…`）。**v17 为离线候选，本轮未刷真机**。
+- 交付：见文末同步结果。
