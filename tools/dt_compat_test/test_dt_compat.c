@@ -20,6 +20,7 @@
 #include <linux/types.h>
 #include <linux/kernel.h>
 #include <linux/io.h>
+#include <linux/begonia_dt_display.h>
 
 void *initial_boot_params;
 int shim_verbose;
@@ -66,6 +67,7 @@ bool early_init_dt_verify(void *params)
 
 extern void begonia_dt_compat_early_fixup(void);
 static void check_display_simplefb(void *fdt);
+static void check_display_drm(void *fdt);
 
 static int failures;
 
@@ -1049,6 +1051,7 @@ static void test_live_dtb(void)
 	check_uart_dma((void *)initial_boot_params);
 	check_usb_gadget((void *)initial_boot_params);
 	check_display_simplefb((void *)initial_boot_params);
+	check_display_drm((void *)initial_boot_params);
 	check_watchdog((void *)initial_boot_params);
 	{
 		int rail = fdt_path_offset((void *)initial_boot_params,
@@ -1068,6 +1071,39 @@ static void test_live_dtb(void)
 	n = count_subnodes((void *)initial_boot_params, regs);
 	printf("(rails=%d) ", n);
 	CHECK(n >= 40);
+	{
+		const char *dump = getenv("DUMP_NORMALIZED");
+		void *fdt = (void *)initial_boot_params;
+		void *snap;
+		int sz2;
+
+		F(fdt_pack(fdt));
+		if (dump) {
+			FILE *o = fopen(dump, "wb");
+			int tsz = fdt_totalsize(fdt);
+
+			CHECK(o != NULL);
+			CHECK(fwrite(fdt, 1, tsz, o) == (size_t)tsz);
+			fclose(o);
+		}
+		/* A second early-fixup pass over the normalized live DT is a
+		 * strict no-op: no memblock allocation, same pointer, same bytes.
+		 */
+		sz2 = fdt_totalsize(fdt);
+		snap = malloc(sz2);
+		CHECK(snap != NULL);
+		memcpy(snap, fdt, sz2);
+		reset_counters();
+		initial_boot_params = fdt;
+		begonia_dt_compat_early_fixup();
+		CHECK(initial_boot_params == fdt);
+		/* Other legacy normalizers may still take a temporary working
+		 * copy; it must be released, and the DT must be byte-identical. */
+		CHECK(shim_free_count == shim_alloc_count);
+		CHECK((int)fdt_totalsize(fdt) == sz2);
+		CHECK(memcmp(fdt, snap, sz2) == 0);
+		free(snap);
+	}
 	free((void *)initial_boot_params);
 }
 
@@ -2202,6 +2238,956 @@ static void test_watchdog_compat(void)
 }
 
 
+/*
+ * P3-E.4.2 native DRM DT normalization tests.
+ *
+ * These tests build vendor-style MT6785 display nodes from the values
+ * observed in the live LK DT and in the 4.14 display drivers.  They check
+ * both the normalized properties and the parking/independence rules.
+ */
+struct dcfg {
+	bool non_target;
+	bool no_pinctrl, no_apmixed, no_mmsys, no_mutex, no_phy;
+	bool no_ovl, no_rdma, no_dsi, no_wdt;
+	bool with_wdt;
+	bool bad_mmsys_reg, no_mmsys_phandle, bad_apmixed_phandle;
+	bool conflict_ovl_clocks, conflict_phy_cells;
+	bool no_phy_phandle;
+	bool bad_dsi_graph, foreign_panel_child;
+};
+
+static int ds_add_node(void *fdt, int parent, const char *name)
+{
+	int n = fdt_add_subnode(fdt, parent, name);
+
+	if (n < 0) {
+		fprintf(stderr, "  libfdt add subnode %s failed: %d\n", name, n);
+		exit(2);
+	}
+	return n;
+}
+
+static void ds_reg(void *fdt, int n, u64 base, u64 size)
+{
+	__be32 r[4];
+
+	r[0] = cpu_to_be32((u32)(base >> 32));
+	r[1] = cpu_to_be32((u32)base);
+	r[2] = cpu_to_be32((u32)(size >> 32));
+	r[3] = cpu_to_be32((u32)size);
+	F(fdt_setprop(fdt, n, "reg", r, sizeof(r)));
+}
+
+static void ds_irq(void *fdt, int n, u32 irq)
+{
+	__be32 v[3];
+
+	v[0] = cpu_to_be32(0);
+	v[1] = cpu_to_be32(irq);
+	v[2] = cpu_to_be32(8);
+	F(fdt_setprop(fdt, n, "interrupts", v, sizeof(v)));
+}
+
+static void ds_compat_syscon(void *fdt, int n, const char *vendor)
+{
+	char buf[128];
+	size_t l = strlen(vendor) + 1;
+
+	CHECK(l + 7 <= sizeof(buf));
+	memcpy(buf, vendor, l);
+	memcpy(buf + l, "syscon", 7);
+	F(fdt_setprop(fdt, n, "compatible", buf, (int)(l + 7)));
+}
+
+static void ds_phandle(void *fdt, int n, u32 ph)
+{
+	F(fdt_setprop_u32(fdt, n, "phandle", ph));
+}
+
+/* Add vendor display nodes to an already writable FDT. */
+static void ds_add_vendor_nodes(void *fdt, const struct dcfg *d)
+{
+	int root = fdt_path_offset(fdt, "/");
+	int n, p, ep;
+
+	CHECK(root >= 0);
+	if (!d->no_pinctrl) {
+		n = ds_add_node(fdt, root, "pinctrl@10005000");
+		F(fdt_setprop_string(fdt, n, "compatible",
+				    "mediatek,mt6785-pinctrl"));
+		F(fdt_setprop(fdt, n, "gpio-controller", NULL, 0));
+		F(fdt_setprop_u32(fdt, n, "#gpio-cells", 2));
+		ds_reg(fdt, n, 0x10005000ULL, 0x1000);
+		ds_phandle(fdt, n, 0x211);
+	}
+	if (!d->no_apmixed) {
+		n = ds_add_node(fdt, root, "apmixed@1000c000");
+		ds_compat_syscon(fdt, n, "mediatek,apmixed");
+		F(fdt_setprop_u32(fdt, n, "#clock-cells", 1));
+		if (d->bad_apmixed_phandle)
+			ds_phandle(fdt, n, 0);
+		else
+			ds_phandle(fdt, n, 0x202);
+		ds_reg(fdt, n, 0x1000c000ULL, 0x1000);
+	}
+	if (!d->no_mmsys) {
+		n = ds_add_node(fdt, root, "mmsys_config@14000000");
+		ds_compat_syscon(fdt, n, "mediatek,mmsys_config");
+		ds_reg(fdt, n, d->bad_mmsys_reg ? 0x14001000ULL : 0x14000000ULL,
+		       0x1000);
+		ds_irq(fdt, n, 0x107);
+		F(fdt_setprop_u32(fdt, n, "#clock-cells", 1));
+		if (!d->no_mmsys_phandle)
+			ds_phandle(fdt, n, 0x201);
+	}
+	if (!d->no_mutex) {
+		n = ds_add_node(fdt, root, "mm_mutex@14016000");
+		F(fdt_setprop_string(fdt, n, "compatible", "mediatek,mm_mutex"));
+		ds_reg(fdt, n, 0x14016000ULL, 0x1000);
+		ds_irq(fdt, n, 0xf1);
+		ds_phandle(fdt, n, 0x203);
+	}
+	n = ds_add_node(fdt, root, "disp_mutex1@14030000");
+	F(fdt_setprop_string(fdt, n, "compatible", "mediatek,disp_mutex1"));
+	ds_reg(fdt, n, 0x14030000ULL, 0x1000);
+	ds_phandle(fdt, n, 0x204);
+
+	if (!d->no_phy) {
+		n = ds_add_node(fdt, root, "mipi_tx0@11e50000");
+		F(fdt_setprop_string(fdt, n, "compatible", "mediatek,mipi_tx0"));
+		ds_reg(fdt, n, 0x11e50000ULL, 0x1000);
+		if (!d->no_phy_phandle)
+			ds_phandle(fdt, n, 0x205);
+		if (d->conflict_phy_cells)
+			F(fdt_setprop_u32(fdt, n, "#clock-cells", 1));
+	}
+	n = ds_add_node(fdt, root, "mipi_tx1@10216000");
+	F(fdt_setprop_string(fdt, n, "compatible", "mediatek,mipi_tx1"));
+	ds_reg(fdt, n, 0x10216000ULL, 0x1000);
+	ds_phandle(fdt, n, 0x206);
+
+	if (!d->no_ovl) {
+		n = ds_add_node(fdt, root, "disp_ovl0@14008000");
+		F(fdt_setprop_string(fdt, n, "compatible", "mediatek,disp_ovl0"));
+		ds_reg(fdt, n, 0x14008000ULL, 0x1000);
+		ds_irq(fdt, n, 0xf9);
+		ds_phandle(fdt, n, 0x207);
+		if (d->conflict_ovl_clocks) {
+			__be32 bad[2] = { cpu_to_be32(1), cpu_to_be32(2) };
+
+			F(fdt_setprop(fdt, n, "clocks", bad, sizeof(bad)));
+		}
+	}
+	if (!d->no_rdma) {
+		n = ds_add_node(fdt, root, "disp_rdma0@1400b000");
+		F(fdt_setprop_string(fdt, n, "compatible", "mediatek,disp_rdma0"));
+		ds_reg(fdt, n, 0x1400b000ULL, 0x1000);
+		ds_irq(fdt, n, 0xfc);
+		ds_phandle(fdt, n, 0x208);
+	}
+	if (!d->no_dsi) {
+		n = ds_add_node(fdt, root, "dsi0@14014000");
+		F(fdt_setprop_string(fdt, n, "compatible", "mediatek,dsi0"));
+		ds_reg(fdt, n, 0x14014000ULL, 0x1000);
+		ds_irq(fdt, n, 0x104);
+		ds_phandle(fdt, n, 0x209);
+		if (d->bad_dsi_graph) {
+			p = ds_add_node(fdt, n, "port");
+			F(fdt_setprop_u32(fdt, p, "reg", 0));
+			ep = ds_add_node(fdt, p, "endpoint");
+			F(fdt_setprop_u32(fdt, ep, "reg", 0));
+			ds_phandle(fdt, ep, 0x20b);
+			/* Points at mmsys, not at an endpoint. */
+			F(fdt_setprop_u32(fdt, ep, "remote-endpoint", 0x201));
+		}
+		if (d->foreign_panel_child) {
+			p = ds_add_node(fdt, n, "panel@99");
+			F(fdt_setprop_string(fdt, p, "compatible",
+					    "csot,fhd-nt36672a-vdo"));
+			F(fdt_setprop_u32(fdt, p, "reg", 0x99));
+		}
+	}
+	n = ds_add_node(fdt, root, "dsi1@1401f000");
+	F(fdt_setprop_string(fdt, n, "compatible", "mediatek,dsi1"));
+	ds_reg(fdt, n, 0x1401f000ULL, 0x1000);
+	ds_phandle(fdt, n, 0x20a);
+	if (d->with_wdt) {
+		n = ds_add_node(fdt, root, "toprgu@10007000");
+		F(fdt_setprop_string(fdt, n, "compatible", "mediatek,toprgu"));
+		ds_reg(fdt, n, 0x10007000ULL, 0x1000);
+	}
+}
+
+static void *build_disp_dt(const struct dcfg *d)
+{
+	void *raw = calloc(1, BIG_CAP);
+	void *out = calloc(1, BIG_CAP);
+
+	if (!raw || !out) {
+		fprintf(stderr, "  FAIL: build_disp_dt out of memory\n");
+		exit(2);
+	}
+	F(fdt_create(raw, BIG_CAP));
+	F(fdt_finish_reservemap(raw));
+	F(fdt_begin_node(raw, ""));
+	F(fdt_property_string(raw, "compatible",
+			      d->non_target ? "mediatek,MT6795" : "mediatek,MT6785"));
+	F(fdt_property_string(raw, "model", "MT6785V/CC"));
+	F(fdt_property_u32(raw, "#address-cells", 2));
+	F(fdt_property_u32(raw, "#size-cells", 2));
+	F(fdt_end_node(raw));
+	F(fdt_finish(raw));
+	F(fdt_open_into(raw, out, BIG_CAP));
+	free(raw);
+	ds_add_vendor_nodes(out, d);
+	return out;
+}
+
+static u32 ds_get_u32(void *fdt, int node, const char *name, int *ok)
+{
+	int len;
+	const __be32 *p = fdt_getprop(fdt, node, name, &len);
+
+	*ok = p && len == 4;
+	return *ok ? be32_to_cpu(*p) : 0xdeadbeef;
+}
+
+static void check_graph_pair(void *fdt)
+{
+	int dsi = fdt_path_offset(fdt, "/dsi0@14014000");
+	int dport, dep, panel, pport, pep;
+	int len;
+	const __be32 *p;
+	u32 dph, pph;
+
+	CHECK(dsi >= 0);
+	dport = fdt_subnode_offset(fdt, dsi, "port");
+	CHECK(dport >= 0);
+	dep = fdt_subnode_offset(fdt, dport, "endpoint");
+	CHECK(dep >= 0);
+	panel = fdt_subnode_offset(fdt, dsi, "panel@0");
+	CHECK(panel >= 0);
+	pport = fdt_subnode_offset(fdt, panel, "port");
+	CHECK(pport >= 0);
+	pep = fdt_subnode_offset(fdt, pport, "endpoint");
+	CHECK(pep >= 0);
+
+	CHECK(compat_has(fdt, panel, "csot,fhd-nt36672a-vdo"));
+	CHECK(ds_get_u32(fdt, panel, "reg", &len) == 0 && len);
+	/* DSI is a one-cell bus node; single graph nodes rely on implicit id 0. */
+	CHECK(ds_get_u32(fdt, dsi, "#address-cells", &len) == 1 && len);
+	CHECK(ds_get_u32(fdt, dsi, "#size-cells", &len) == 0 && len);
+
+	dph = fdt_get_phandle(fdt, dep);
+	pph = fdt_get_phandle(fdt, pep);
+	CHECK(dph != 0 && pph != 0 && dph != pph);
+	CHECK(fdt_node_offset_by_phandle(fdt, dph) == dep);
+	CHECK(fdt_node_offset_by_phandle(fdt, pph) == pep);
+	p = fdt_getprop(fdt, dep, "remote-endpoint", &len);
+	CHECK(p && len == 4 && be32_to_cpu(*p) == pph);
+	p = fdt_getprop(fdt, pep, "remote-endpoint", &len);
+	CHECK(p && len == 4 && be32_to_cpu(*p) == dph);
+
+	/* Panel reset: pin 44 from vendor pinctrl group lcm_rst_out0/1,
+	 * active-high because the 5.15 panel inverts GPIOD_OUT_LOW at probe.
+	 */
+	p = fdt_getprop(fdt, panel, "reset-gpios", &len);
+	CHECK(p && len == 12);
+	{
+		int pio = fdt_node_offset_by_compatible(fdt, -1,
+							"mediatek,mt6785-pinctrl");
+		u32 pio_ph;
+
+		CHECK(pio >= 0);
+		pio_ph = fdt_get_phandle(fdt, pio);
+		CHECK(pio_ph != 0);
+		CHECK(fdt_node_offset_by_phandle(fdt, pio_ph) == pio);
+		CHECK(be32_to_cpu(p[0]) == pio_ph && be32_to_cpu(p[1]) == 44 &&
+		      be32_to_cpu(p[2]) == 0);
+	}
+	/* LM36273 parent is unbound vendor i2c0: no backlight link is faked. */
+	CHECK(fdt_getprop(fdt, panel, "backlight", &len) == NULL &&
+	      len == -FDT_ERR_NOTFOUND);
+}
+
+static u32 ds_node_phandle(void *fdt, const char *path)
+{
+	int n = fdt_path_offset(fdt, path);
+	u32 ph;
+
+	if (n < 0) {
+		fprintf(stderr, "  FAIL: ds_node_phandle path %s (%d)\n", path, n);
+		exit(2);
+	}
+	ph = fdt_get_phandle(fdt, n);
+	if (ph == 0 || ph == 0xffffffffu ||
+	    fdt_node_offset_by_phandle(fdt, ph) != n) {
+		fprintf(stderr, "  FAIL: ds_node_phandle bad phandle for %s\n", path);
+		exit(2);
+	}
+	return ph;
+}
+
+static void check_ovl_rdma_full(void *fdt)
+{
+	int n, len;
+	const __be32 *p;
+	u32 mmsys_ph = ds_node_phandle(fdt, "/mmsys_config@14000000");
+
+	n = fdt_path_offset(fdt, "/disp_ovl0@14008000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,disp_ovl0"));
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-disp-ovl"));
+	p = fdt_getprop(fdt, n, "clocks", &len);
+	CHECK(p && len == 8);
+	CHECK(be32_to_cpu(p[0]) == mmsys_ph && be32_to_cpu(p[1]) == 20);
+	p = fdt_getprop(fdt, n, "interrupts", &len);
+	CHECK(p && len == 12 && be32_to_cpu(p[1]) == 0xf9);
+
+	n = fdt_path_offset(fdt, "/disp_rdma0@1400b000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,disp_rdma0"));
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-disp-rdma"));
+	p = fdt_getprop(fdt, n, "clocks", &len);
+	CHECK(p && len == 8);
+	CHECK(be32_to_cpu(p[0]) == mmsys_ph && be32_to_cpu(p[1]) == 23);
+	p = fdt_getprop(fdt, n, "interrupts", &len);
+	CHECK(p && len == 12 && be32_to_cpu(p[1]) == 0xfc);
+}
+
+static void check_drm_parked(void *fdt)
+{
+	int n, len;
+	const __be32 *p;
+
+	n = fdt_path_offset(fdt, "/disp_mutex1@14030000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,disp_mutex1"));
+	CHECK(!compat_has(fdt, n, "mediatek,mt6785-disp-mutex"));
+	n = fdt_path_offset(fdt, "/mipi_tx1@10216000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,mipi_tx1"));
+	CHECK(!compat_has(fdt, n, "mediatek,mt6785-mipi-tx"));
+	CHECK(fdt_getprop(fdt, n, "clocks", &len) == NULL);
+	n = fdt_path_offset(fdt, "/dsi1@1401f000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,dsi1"));
+	CHECK(!compat_has(fdt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_getprop(fdt, n, "clocks", &len) == NULL);
+	CHECK(fdt_getprop(fdt, n, "phys", &len) == NULL);
+	CHECK(fdt_subnode_offset(fdt, n, "panel@0") < 0);
+	(void)p;
+}
+
+/* Full expected state for the live DT and for the synthetic vendor DT. */
+static void check_display_drm(void *fdt)
+{
+	int n, len, ok;
+	const __be32 *p;
+	u32 v, phy_ph;
+
+	n = fdt_path_offset(fdt, "/mmsys_config@14000000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,mmsys_config"));
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-mmsys"));
+	/* Same node already matches the generic clock init; adding the
+	 * mt6785 clock alias would execute that init twice.
+	 */
+	CHECK(!compat_has(fdt, n, "mediatek,mt6785-mmsys_config"));
+	p = fdt_getprop(fdt, n, "reg", &len);
+	CHECK(p && len == 16);
+	CHECK(be32_to_cpu(p[1]) == 0x14000000 && be32_to_cpu(p[3]) == 0x1000);
+
+	n = fdt_path_offset(fdt, "/mm_mutex@14016000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,mm_mutex"));
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-disp-mutex"));
+
+	n = fdt_path_offset(fdt, "/mipi_tx0@11e50000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,mipi_tx0"));
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-mipi-tx"));
+	p = fdt_getprop(fdt, n, "clocks", &len);
+	CHECK(p && len == 8);
+	{
+		int ap = fdt_path_offset(fdt, "/apmixed@1000c000");
+		u32 ap_ph;
+
+		if (ap < 0)
+			ap = fdt_node_offset_by_compatible(fdt, -1,
+							   "mediatek,apmixed");
+		CHECK(ap >= 0);
+		ap_ph = fdt_get_phandle(fdt, ap);
+		CHECK(ap_ph != 0);
+		CHECK(be32_to_cpu(p[0]) == ap_ph && be32_to_cpu(p[1]) == 23);
+	}
+	v = ds_get_u32(fdt, n, "#clock-cells", &ok);
+	CHECK(ok && v == 0);
+	v = ds_get_u32(fdt, n, "#phy-cells", &ok);
+	CHECK(ok && v == 0);
+	p = fdt_getprop(fdt, n, "clock-output-names", &len);
+	CHECK(p && len == 13 && !strcmp((const char *)p, "mipi_tx0_pll"));
+	phy_ph = fdt_get_phandle(fdt, n);
+	CHECK(phy_ph != 0 && phy_ph != 0xffffffffu);
+
+	check_ovl_rdma_full(fdt);
+
+	n = fdt_path_offset(fdt, "/dsi0@14014000");
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, "mediatek,dsi0"));
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-dsi"));
+	p = fdt_getprop(fdt, n, "clocks", &len);
+	CHECK(p && len == 20);
+	{
+		u32 mmsys_ph = ds_node_phandle(fdt, "/mmsys_config@14000000");
+
+		CHECK(be32_to_cpu(p[0]) == mmsys_ph && be32_to_cpu(p[1]) == 32 &&
+		      be32_to_cpu(p[2]) == mmsys_ph && be32_to_cpu(p[3]) == 33 &&
+		      be32_to_cpu(p[4]) == phy_ph);
+	}
+	p = fdt_getprop(fdt, n, "clock-names", &len);
+	CHECK(p && len == (int)sizeof("engine\0digital\0hs") &&
+	      !memcmp(p, "engine\0digital\0hs", sizeof("engine\0digital\0hs")));
+	p = fdt_getprop(fdt, n, "phys", &len);
+	CHECK(p && len == 4 && be32_to_cpu(p[0]) == phy_ph);
+	p = fdt_getprop(fdt, n, "phy-names", &len);
+	CHECK(p && len == 5 && !strcmp((const char *)p, "dphy"));
+	p = fdt_getprop(fdt, n, "interrupts", &len);
+	CHECK(p && len > 0);
+
+	check_graph_pair(fdt);
+	check_drm_parked(fdt);
+}
+
+static void check_compat_only(void *fdt, const char *path,
+			      const char *vendor, const char *target)
+{
+	int n = fdt_path_offset(fdt, path);
+	int len;
+
+	CHECK(n >= 0);
+	CHECK(compat_has(fdt, n, vendor));
+	CHECK(!target || compat_has(fdt, n, target));
+	(void)len;
+}
+
+static void test_drm_vendor_normalize(void)
+{
+	struct dcfg d = { 0 };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int err;
+
+	CHECK(begonia_display_dt_needs_normalize(dt));
+	err = begonia_display_dt_normalize(dt, &changed);
+	CHECK(err == 0 && changed);
+	check_display_drm(dt);
+	check_compat_only(dt, "/mmsys_config@14000000",
+			  "mediatek,mmsys_config", "mediatek,mt6785-mmsys");
+	/* The secondary MUTEX1 node must remain vendor-only. */
+	{
+		int mx = fdt_path_offset(dt, "/disp_mutex1@14030000");
+
+		CHECK(mx >= 0 && compat_has(dt, mx, "mediatek,disp_mutex1") &&
+		      !compat_has(dt, mx, "mediatek,mt6785-disp-mutex"));
+	}
+	CHECK(!begonia_display_dt_needs_normalize(dt));
+	free(dt);
+}
+
+/*
+ * The real LK DT leaves mipi_tx0 without a phandle.  The PHY must get a
+ * fresh unique handle and DSI must reference exactly that handle; a second
+ * pass must not allocate another one.
+ */
+static void test_drm_phy_phandle_synthesized(void)
+{
+	struct dcfg d = { .no_phy_phandle = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	u32 phy_ph;
+	int n, len, ok, v;
+
+	CHECK(begonia_display_dt_needs_normalize(dt));
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	n = fdt_path_offset(dt, "/mipi_tx0@11e50000");
+	CHECK(n >= 0);
+	CHECK(fdt_getprop(dt, n, "phandle", &len) != NULL && len == 4);
+	phy_ph = ds_node_phandle(dt, "/mipi_tx0@11e50000");
+	CHECK(phy_ph != 0x205 && phy_ph > 0x211);
+	check_display_drm(dt);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	v = ds_get_u32(dt, n, "phys", &ok);
+	CHECK(ok && (u32)v == phy_ph);
+	CHECK(fdt_node_offset_by_phandle(dt, phy_ph) ==
+	      fdt_path_offset(dt, "/mipi_tx0@11e50000"));
+	/* Idempotent: the synthesized phandle is kept, nothing new added. */
+	changed = true;
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && !changed);
+	CHECK(ds_node_phandle(dt, "/mipi_tx0@11e50000") == phy_ph);
+	CHECK(!begonia_display_dt_needs_normalize(dt));
+	free(dt);
+}
+
+static void test_drm_idempotent(void)
+{
+	struct dcfg d = { 0 };
+	void *dt = build_disp_dt(&d);
+	void *snap;
+	bool changed = true;
+	int err, sz;
+
+	CHECK(begonia_display_dt_needs_normalize(dt));
+	err = begonia_display_dt_normalize(dt, &changed);
+	CHECK(err == 0 && changed);
+	F(fdt_pack(dt));
+	sz = fdt_totalsize(dt);
+	snap = malloc(sz);
+	CHECK(snap != NULL);
+	memcpy(snap, dt, sz);
+
+	changed = true;
+	err = begonia_display_dt_normalize(dt, &changed);
+	CHECK(err == 0 && !changed);
+	CHECK(!begonia_display_dt_needs_normalize(dt));
+	CHECK(fdt_check_header(dt) == 0);
+	CHECK((int)fdt_totalsize(dt) == sz);
+	CHECK(memcmp(dt, snap, sz) == 0);
+	free(snap);
+	free(dt);
+}
+
+static void test_drm_non_target(void)
+{
+	struct dcfg d = { .non_target = true };
+	void *dt = build_disp_dt(&d);
+	void *snap = malloc(BIG_CAP);
+	bool changed = true;
+
+	CHECK(snap != NULL);
+	memcpy(snap, dt, BIG_CAP);
+	CHECK(!begonia_display_dt_needs_normalize(dt));
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && !changed);
+	CHECK(memcmp(dt, snap, BIG_CAP) == 0);
+	free(snap);
+	free(dt);
+}
+
+static void test_drm_missing_vendor_nodes(void)
+{
+	struct dcfg d = { .no_pinctrl = true, .no_apmixed = true,
+			  .no_mmsys = true, .no_mutex = true, .no_phy = true,
+			  .no_ovl = true, .no_rdma = true, .no_dsi = true };
+	void *dt = build_disp_dt(&d);
+	void *snap = malloc(BIG_CAP);
+	bool changed = true;
+
+	CHECK(snap != NULL);
+	memcpy(snap, dt, BIG_CAP);
+	CHECK(!begonia_display_dt_needs_normalize(dt));
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && !changed);
+	CHECK(memcmp(dt, snap, BIG_CAP) == 0);
+	free(snap);
+	free(dt);
+}
+
+static void test_drm_missing_mmsys(void)
+{
+	struct dcfg d = { .no_mmsys = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len;
+	const __be32 *p;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	check_compat_only(dt, "/mm_mutex@14016000", "mediatek,mm_mutex",
+			  "mediatek,mt6785-disp-mutex");
+	n = fdt_path_offset(dt, "/mipi_tx0@11e50000");
+	CHECK(n >= 0 && compat_has(dt, n, "mediatek,mt6785-mipi-tx"));
+	check_drm_parked(dt);
+	/* Providers missing: OVL/RDMA/DSI are parked, no panel is invented. */
+	n = fdt_path_offset(dt, "/disp_ovl0@14008000");
+	CHECK(n >= 0 && !compat_has(dt, n, "mediatek,mt6785-disp-ovl"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	n = fdt_path_offset(dt, "/disp_rdma0@1400b000");
+	CHECK(n >= 0 && !compat_has(dt, n, "mediatek,mt6785-disp-rdma"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(n >= 0);
+	p = fdt_getprop(dt, n, "compatible", &len);
+	CHECK(p && len == (int)sizeof("mediatek,dsi0"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_getprop(dt, n, "phys", &len) == NULL);
+	CHECK(fdt_subnode_offset(dt, n, "port") < 0);
+	CHECK(fdt_subnode_offset(dt, n, "panel@0") < 0);
+	free(dt);
+}
+
+static void test_drm_missing_apmixed(void)
+{
+	struct dcfg d = { .no_apmixed = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	n = fdt_path_offset(dt, "/mipi_tx0@11e50000");
+	CHECK(n >= 0);
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-mipi-tx"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_getprop(dt, n, "#phy-cells", &len) == NULL);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(n >= 0);
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_subnode_offset(dt, n, "panel@0") < 0);
+	/* Independent components still normalized. */
+	n = fdt_path_offset(dt, "/mmsys_config@14000000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-mmsys"));
+	n = fdt_path_offset(dt, "/mm_mutex@14016000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-disp-mutex"));
+	check_ovl_rdma_full(dt);
+	free(dt);
+}
+
+static void test_drm_missing_phy(void)
+{
+	struct dcfg d = { .no_phy = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	CHECK(fdt_path_offset(dt, "/mipi_tx0@11e50000") < 0);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(n >= 0);
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_getprop(dt, n, "phys", &len) == NULL);
+	CHECK(fdt_subnode_offset(dt, n, "panel@0") < 0);
+	check_ovl_rdma_full(dt);
+	free(dt);
+}
+
+static void test_drm_missing_dsi(void)
+{
+	struct dcfg d = { .no_dsi = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	CHECK(fdt_path_offset(dt, "/dsi0@14014000") < 0);
+	/* No DSI node means no synthesized panel anywhere. */
+	CHECK(fdt_path_offset(dt, "/panel@0") < 0);
+	CHECK(fdt_path_offset(dt, "/dsi1@1401f000/panel@0") < 0);
+	check_compat_only(dt, "/mmsys_config@14000000",
+			  "mediatek,mmsys_config", "mediatek,mt6785-mmsys");
+	check_ovl_rdma_full(dt);
+	free(dt);
+}
+
+static void test_drm_invalid_mmsys_phandle(void)
+{
+	struct dcfg d = { .no_mmsys_phandle = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	/* MMSYS itself cannot be a clock provider without a phandle: parked
+	 * before any write, together with its consumers.
+	 */
+	n = fdt_path_offset(dt, "/mmsys_config@14000000");
+	CHECK(n >= 0);
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-mmsys"));
+	CHECK(fdt_getprop(dt, n, "phandle", &len) == NULL);
+	n = fdt_path_offset(dt, "/disp_ovl0@14008000");
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-disp-ovl"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	n = fdt_path_offset(dt, "/disp_rdma0@1400b000");
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-disp-rdma"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_subnode_offset(dt, n, "panel@0") < 0);
+	/* Other subsystems unaffected. */
+	n = fdt_path_offset(dt, "/mm_mutex@14016000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-disp-mutex"));
+	n = fdt_path_offset(dt, "/mipi_tx0@11e50000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-mipi-tx"));
+	free(dt);
+}
+
+static void test_drm_invalid_apmixed_phandle(void)
+{
+	struct dcfg d = { .bad_apmixed_phandle = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	n = fdt_path_offset(dt, "/mipi_tx0@11e50000");
+	CHECK(n >= 0 && !compat_has(dt, n, "mediatek,mt6785-mipi-tx"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_getprop(dt, n, "clock-output-names", &len) == NULL);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(n >= 0 && !compat_has(dt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_subnode_offset(dt, n, "panel@0") < 0);
+	check_ovl_rdma_full(dt);
+	free(dt);
+}
+
+static void test_drm_bad_mmsys_reg(void)
+{
+	struct dcfg d = { .bad_mmsys_reg = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	n = fdt_path_offset(dt, "/mmsys_config@14000000");
+	CHECK(n >= 0 && !compat_has(dt, n, "mediatek,mt6785-mmsys"));
+	n = fdt_path_offset(dt, "/disp_ovl0@14008000");
+	CHECK(n >= 0 && !compat_has(dt, n, "mediatek,mt6785-disp-ovl"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(n >= 0 && !compat_has(dt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_subnode_offset(dt, n, "panel@0") < 0);
+	n = fdt_path_offset(dt, "/mm_mutex@14016000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-disp-mutex"));
+	n = fdt_path_offset(dt, "/mipi_tx0@11e50000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-mipi-tx"));
+	free(dt);
+}
+
+static void test_drm_conflict_ovl_clocks(void)
+{
+	struct dcfg d = { .conflict_ovl_clocks = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len;
+	const __be32 *p;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	n = fdt_path_offset(dt, "/disp_ovl0@14008000");
+	CHECK(n >= 0);
+	/* Conflicting node left untouched: no target compatible appended. */
+	CHECK(compat_has(dt, n, "mediatek,disp_ovl0"));
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-disp-ovl"));
+	p = fdt_getprop(dt, n, "clocks", &len);
+	CHECK(p && len == 8);
+	CHECK(be32_to_cpu(p[0]) == 1 && be32_to_cpu(p[1]) == 2);
+	CHECK(fdt_getprop(dt, n, "clock-names", &len) == NULL);
+	/* RDMA, DSI, PHY and MUTEX still normalized. */
+	n = fdt_path_offset(dt, "/mmsys_config@14000000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-mmsys"));
+	n = fdt_path_offset(dt, "/mm_mutex@14016000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-disp-mutex"));
+	n = fdt_path_offset(dt, "/mipi_tx0@11e50000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-mipi-tx"));
+	n = fdt_path_offset(dt, "/disp_rdma0@1400b000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-disp-rdma"));
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(compat_has(dt, n, "mediatek,mt6785-dsi"));
+	check_graph_pair(dt);
+	check_drm_parked(dt);
+	free(dt);
+}
+
+static void test_drm_conflict_phy_cells(void)
+{
+	struct dcfg d = { .conflict_phy_cells = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len, ok;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	n = fdt_path_offset(dt, "/mipi_tx0@11e50000");
+	CHECK(n >= 0);
+	CHECK(compat_has(dt, n, "mediatek,mipi_tx0"));
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-mipi-tx"));
+	CHECK(ds_get_u32(dt, n, "#clock-cells", &ok) == 1 && ok);
+	CHECK(fdt_getprop(dt, n, "#phy-cells", &len) == NULL);
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_getprop(dt, n, "clock-output-names", &len) == NULL);
+	/* DSI depends on the PHY and must also stay vendor-only. */
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(n >= 0 && !compat_has(dt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_subnode_offset(dt, n, "panel@0") < 0);
+	check_ovl_rdma_full(dt);
+	free(dt);
+}
+
+static void test_drm_bad_graph(void)
+{
+	struct dcfg d = { .bad_dsi_graph = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len, ok, p, ep;
+	u32 v;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(n >= 0);
+	CHECK(compat_has(dt, n, "mediatek,dsi0"));
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_getprop(dt, n, "phys", &len) == NULL);
+	CHECK(fdt_subnode_offset(dt, n, "panel@0") < 0);
+	/* Existing malformed graph is preserved, not rewritten. */
+	p = fdt_subnode_offset(dt, n, "port");
+	CHECK(p >= 0);
+	ep = fdt_subnode_offset(dt, p, "endpoint");
+	CHECK(ep >= 0);
+	v = ds_get_u32(dt, ep, "remote-endpoint", &ok);
+	CHECK(ok && v == 0x201);
+	check_ovl_rdma_full(dt);
+	free(dt);
+}
+
+static void test_drm_foreign_panel(void)
+{
+	struct dcfg d = { .foreign_panel_child = true };
+	void *dt = build_disp_dt(&d);
+	bool changed = false;
+	int n, len, panel;
+
+	CHECK(begonia_display_dt_normalize(dt, &changed) == 0 && changed);
+	n = fdt_path_offset(dt, "/dsi0@14014000");
+	CHECK(n >= 0);
+	CHECK(compat_has(dt, n, "mediatek,dsi0"));
+	CHECK(!compat_has(dt, n, "mediatek,mt6785-dsi"));
+	CHECK(fdt_getprop(dt, n, "clocks", &len) == NULL);
+	CHECK(fdt_subnode_offset(dt, n, "port") < 0);
+	CHECK(fdt_path_offset(dt, "/dsi0@14014000/panel@0") < 0);
+	panel = fdt_path_offset(dt, "/dsi0@14014000/panel@99");
+	CHECK(panel >= 0);
+	CHECK(compat_has(dt, panel, "csot,fhd-nt36672a-vdo"));
+	CHECK(fdt_getprop(dt, panel, "reset-gpios", &len) == NULL);
+	check_ovl_rdma_full(dt);
+	free(dt);
+}
+
+/*
+ * The early-fixup hook must commit DRM normalization together with an
+ * independent normalization (watchdog), must keep a conflicting component
+ * parked without discarding the others, and its second run must be a pure
+ * no-op with no memblock allocation.
+ */
+static void test_drm_early_fixup_wdt(void)
+{
+	struct dcfg d = { .with_wdt = true, .conflict_ovl_clocks = true };
+	void *dt = build_disp_dt(&d);
+	void *fdt, *snap;
+	int n, len, sz;
+	u32 v, phy_ph, mmsys_ph;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	CHECK(shim_alloc_count == 1 && shim_free_count == 0);
+	/* Watchdog normalization coexists with DRM normalization. */
+	n = fdt_path_offset(fdt, "/toprgu@10007000");
+	CHECK(n >= 0 && compat_has(fdt, n, "mediatek,toprgu") &&
+	      compat_has(fdt, n, "mediatek,mt6589-wdt"));
+	/* Conflicting OVL stays parked. */
+	n = fdt_path_offset(fdt, "/disp_ovl0@14008000");
+	CHECK(n >= 0 && !compat_has(fdt, n, "mediatek,mt6785-disp-ovl"));
+	/* All independent DRM pieces are present in the committed FDT. */
+	n = fdt_path_offset(fdt, "/mmsys_config@14000000");
+	CHECK(n >= 0 && compat_has(fdt, n, "mediatek,mt6785-mmsys"));
+	mmsys_ph = fdt_get_phandle(fdt, n);
+	CHECK(mmsys_ph != 0);
+	n = fdt_path_offset(fdt, "/mm_mutex@14016000");
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-disp-mutex"));
+	n = fdt_path_offset(fdt, "/mipi_tx0@11e50000");
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-mipi-tx"));
+	phy_ph = fdt_get_phandle(fdt, n);
+	CHECK(phy_ph != 0);
+	n = fdt_path_offset(fdt, "/disp_rdma0@1400b000");
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-disp-rdma"));
+	CHECK(fdt_getprop(fdt, n, "clocks", &len) != NULL && len == 8);
+	n = fdt_path_offset(fdt, "/dsi0@14014000");
+	CHECK(compat_has(fdt, n, "mediatek,mt6785-dsi"));
+	{
+		int ok;
+
+		v = ds_get_u32(fdt, n, "phys", &ok);
+		CHECK(ok && v == phy_ph);
+	}
+	(void)mmsys_ph;
+	check_graph_pair(fdt);
+	check_drm_parked(fdt);
+
+	/* Second boot/fixup pass: already normalized -> no observable change.
+	 * (The legacy fixup may still take and release a temporary copy.) */
+	F(fdt_pack(fdt));
+	sz = fdt_totalsize(fdt);
+	snap = malloc(sz);
+	CHECK(snap != NULL);
+	memcpy(snap, fdt, sz);
+	reset_counters();
+	initial_boot_params = fdt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == fdt);
+	CHECK(shim_free_count == shim_alloc_count);
+	CHECK((int)fdt_totalsize(fdt) == sz && memcmp(fdt, snap, sz) == 0);
+	free(snap);
+	free(fdt);
+}
+
+/*
+ * Hook ordering: DRM normalization happens before the UART/UFS/USB
+ * rollback snapshot.  A failing later UFS step must restore only that
+ * step while NT_COMPAT/regulator pinctrl/PMIC and DRM changes stay.
+ */
+static void test_drm_survives_ufs_rollback(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .rail_count = 2, .with_ufs = true,
+			 .ufs_no_infracfg = true };
+	struct dcfg d = { .no_pinctrl = true };
+	void *raw = build_dt(&c);
+	void *base = calloc(1, BIG_CAP);
+	void *fdt;
+	int host, phy, pn;
+
+	CHECK(base != NULL);
+	F(fdt_open_into(raw, base, BIG_CAP));
+	free(raw);
+	/* The legacy fixture already has /pinctrl with vendor reg_bases; give
+	 * that provider GPIO-controller properties so the panel reset can be
+	 * synthesized against it (do not add a second pinctrl node: libfdt's
+	 * path lookup would resolve "/pinctrl" to the unit-addressed one). */
+	pn = fdt_path_offset(base, "/pinctrl");
+	CHECK(pn >= 0);
+	F(fdt_setprop(base, pn, "gpio-controller", NULL, 0));
+	F(fdt_setprop_u32(base, pn, "#gpio-cells", 2));
+	ds_add_vendor_nodes(base, &d);
+	reset_counters();
+	initial_boot_params = base;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != base);
+	CHECK(shim_alloc_count == 2 && shim_free_count == 1);
+	/* Earlier normalizers are intact... */
+	check_pinctrl(fdt);
+	check_pmic_and_regs(fdt, 2);
+	/* ...the failing UFS transaction was rolled back... */
+	host = fdt_path_offset(fdt, "/ufshci@11270000");
+	phy = fdt_path_offset(fdt, "/ufs_mphy@11fa0000");
+	CHECK(host >= 0 && phy >= 0);
+	CHECK(!compat_has(fdt, host, "mediatek,mt8183-ufshci"));
+	CHECK(!compat_has(fdt, phy, "mediatek,mt8183-ufsphy"));
+	/* ...and the DRM layer was not rolled back with it. */
+	check_display_drm(fdt);
+	free(fdt);
+}
+
 int main(void)
 {
 	struct test tests[] = {
@@ -2237,6 +3223,24 @@ int main(void)
 		{ "usb_no_va09_rail", test_usb_no_va09_rail },
 		{ "usb_idempotent", test_usb_idempotent },
 		{ "display_simplefb", test_display_simplefb },
+		{ "drm_vendor_normalize", test_drm_vendor_normalize },
+		{ "drm_phy_phandle_synthesized", test_drm_phy_phandle_synthesized },
+		{ "drm_idempotent", test_drm_idempotent },
+		{ "drm_non_target", test_drm_non_target },
+		{ "drm_missing_vendor_nodes", test_drm_missing_vendor_nodes },
+		{ "drm_missing_mmsys", test_drm_missing_mmsys },
+		{ "drm_missing_apmixed", test_drm_missing_apmixed },
+		{ "drm_missing_phy", test_drm_missing_phy },
+		{ "drm_missing_dsi", test_drm_missing_dsi },
+		{ "drm_invalid_mmsys_phandle", test_drm_invalid_mmsys_phandle },
+		{ "drm_invalid_apmixed_phandle", test_drm_invalid_apmixed_phandle },
+		{ "drm_bad_mmsys_reg", test_drm_bad_mmsys_reg },
+		{ "drm_conflict_ovl_clocks", test_drm_conflict_ovl_clocks },
+		{ "drm_conflict_phy_cells", test_drm_conflict_phy_cells },
+		{ "drm_bad_graph", test_drm_bad_graph },
+		{ "drm_foreign_panel", test_drm_foreign_panel },
+		{ "drm_early_fixup_wdt", test_drm_early_fixup_wdt },
+		{ "drm_survives_ufs_rollback", test_drm_survives_ufs_rollback },
 		{ "watchdog_compat", test_watchdog_compat },
 		{ "marker_normal", test_marker_normal },
 		{ "marker_missing_params", test_marker_missing_params },
