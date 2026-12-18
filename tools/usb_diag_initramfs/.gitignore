@@ -1,0 +1,6 @@
+# generated build outputs (sources and tool scripts are tracked)
+init
+init.sim
+initramfs.list
+__pycache__/
+*.pyc
