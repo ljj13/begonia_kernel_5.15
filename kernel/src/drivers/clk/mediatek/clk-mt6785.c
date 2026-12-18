@@ -1015,7 +1015,7 @@ static const char * const i2s5_m_ck_parents[] __initconst = {
 };
 
 
-static const struct mtk_mux top_muxes[] __initconst = {
+static const struct mtk_mux top_muxes[] = {
 	/* CLK_CFG_0 */
 	MUX_GATE_CLR_SET_UPD_FLAGS(TOP_MUX_AXI, "axi_sel", axi_parents,
 		CK_CFG_0, CK_CFG_0_SET, CK_CFG_0_CLR,

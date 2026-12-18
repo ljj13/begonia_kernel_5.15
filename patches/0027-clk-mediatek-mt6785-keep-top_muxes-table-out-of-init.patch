@@ -1,0 +1,35 @@
+From e018526765a11636413cd92170fba5b874ad5d72 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 13:51:57 +0800
+Subject: [PATCH] clk: mediatek: mt6785: keep top_muxes table out of init
+ memory
+
+mtk_clk_register_mux() keeps a pointer to the struct mtk_mux passed at
+registration (clk_mux->data).  top_muxes was marked __initconst, so the
+data was freed with the init sections, and the first runtime enable of a
+mux-gate clock (e.g. fufs_sel from the UFS clock ungating work after
+initmem free) dereferenced freed init memory and panicked.
+
+Drop __initconst from top_muxes.  Verified: on the begonia v13 image the
+crash was in mtk_clk_mux_enable_setclr called from
+ufshcd_ungate_work -> ufshcd_setup_clocks.
+---
+ drivers/clk/mediatek/clk-mt6785.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/clk/mediatek/clk-mt6785.c b/drivers/clk/mediatek/clk-mt6785.c
+index 867bbb3a8..af5b3784b 100644
+--- a/drivers/clk/mediatek/clk-mt6785.c
++++ b/drivers/clk/mediatek/clk-mt6785.c
+@@ -1015,7 +1015,7 @@ static const char * const i2s5_m_ck_parents[] __initconst = {
+ };
+ 
+ 
+-static const struct mtk_mux top_muxes[] __initconst = {
++static const struct mtk_mux top_muxes[] = {
+ 	/* CLK_CFG_0 */
+ 	MUX_GATE_CLR_SET_UPD_FLAGS(TOP_MUX_AXI, "axi_sel", axi_parents,
+ 		CK_CFG_0, CK_CFG_0_SET, CK_CFG_0_CLR,
+-- 
+2.43.0
+
