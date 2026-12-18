@@ -1,0 +1,224 @@
+From 8f0e7733a5bfb7e1edf6cd1299654abcb71b8cef Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 18:32:31 +0800
+Subject: [PATCH] ufs: mediatek: add MT6785 runtime-PM workaround; usb: mtu3
+ ippc remap
+
+- ufs-mediatek: do not enable UFSHCD_CAP_RPM_AUTOSUSPEND on MT6785 (compatible mediatek,mt6785-ufshci added by DT fixup); log suspend/resume/link transitions (S01/S02/R01/R02/U20/U21) to locate v14 30s runtime-resume freeze.
+- mtu3: on mt6785_quirk map ippc with devm_ioremap instead of exclusive request, since vendor DT mac region overlaps ippc and the PHY driver owns ippc first (p3d2 probe failed -EBUSY).
+- begonia_dt_compat: append mediatek,mt6785-ufshci to UFS host; host tests updated (46/46 PASS incl. live DTB).
+---
+ drivers/soc/mediatek/begonia_dt_compat.c |  6 +++
+ drivers/ufs/host/ufs-mediatek.c          | 54 ++++++++++++++++++------
+ drivers/usb/mtu3/mtu3_plat.c             | 31 ++++++++++++--
+ 3 files changed, 76 insertions(+), 15 deletions(-)
+
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index d76ef1851..7e5872d4b 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -931,6 +931,12 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
+ 		return err;
+ 	changed += err;
+ 
++	node = begonia_find_ufs_host(fdt);
++	err = begonia_append_compat(fdt, node, "mediatek,mt6785-ufshci");
++	if (err < 0)
++		return err;
++	changed += err;
++
+ 	node = begonia_find_ufs_host(fdt);
+ 	err = begonia_set_prop_if_changed(fdt, node, "clock-names",
+ 					  host_names, sizeof(host_names));
+diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
+index 87621779a..649239f38 100644
+--- a/drivers/ufs/host/ufs-mediatek.c
++++ b/drivers/ufs/host/ufs-mediatek.c
+@@ -896,8 +896,20 @@ static int ufs_mtk_init(struct ufs_hba *hba)
+ 
+ 	ufs_mtk_init_reset(hba);
+ 
+-	/* Enable runtime autosuspend */
+-	hba->caps |= UFSHCD_CAP_RPM_AUTOSUSPEND;
++	/*
++	 * Enable runtime autosuspend, except on MT6785 where the v14
++	 * real-device log showed the controller stops completing UIC
++	 * commands on the 4th runtime resume (~30 s into Android boot:
++	 * R01/R02 around ufs_mtk_resume -> ufs_mtk_link_set_hpm ->
++	 * dme-set 0xd0a8 timeout). Keep the link active until the
++	 * MT6785 runtime suspend/resume path is root-caused.
++	 */
++	if (of_device_is_compatible(dev->of_node, "mediatek,mt6785-ufshci")) {
++		begonia_dev_diag(2, dev,
++			"BEGONIA-UFS: MT6785 quirk: runtime autosuspend disabled (resume-hang workaround)\n");
++	} else {
++		hba->caps |= UFSHCD_CAP_RPM_AUTOSUSPEND;
++	}
+ 
+ 	/* Enable clock-gating */
+ 	hba->caps |= UFSHCD_CAP_CLK_GATING;
+@@ -1182,25 +1194,25 @@ static int ufs_mtk_link_set_hpm(struct ufs_hba *hba)
+ {
+ 	int err;
+ 
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U20 link_set_hpm enter\n");
++
+ 	err = ufshcd_hba_enable(hba);
+ 	if (err)
+-		return err;
++		goto out;
+ 
+ 	err = ufs_mtk_unipro_set_lpm(hba, false);
+ 	if (err)
+-		return err;
++		goto out;
+ 
+ 	err = ufshcd_uic_hibern8_exit(hba);
+-	if (!err)
+-		ufshcd_set_link_active(hba);
+-	else
+-		return err;
+-
+-	err = ufshcd_make_hba_operational(hba);
+ 	if (err)
+-		return err;
++		goto out;
++	ufshcd_set_link_active(hba);
+ 
+-	return 0;
++	err = ufshcd_make_hba_operational(hba);
++out:
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U20 link_set_hpm ret=%d\n", err);
++	return err;
+ }
+ 
+ static int ufs_mtk_link_set_lpm(struct ufs_hba *hba)
+@@ -1212,13 +1224,17 @@ static int ufs_mtk_link_set_lpm(struct ufs_hba *hba)
+ 		      (ufshcd_readl(hba, REG_UFS_XOUFS_CTRL) & ~0x100),
+ 		      REG_UFS_XOUFS_CTRL);
+ 
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U21 link_set_lpm enter\n");
++
+ 	err = ufs_mtk_unipro_set_lpm(hba, true);
+ 	if (err) {
+ 		/* Resume UniPro state for following error recovery */
+ 		ufs_mtk_unipro_set_lpm(hba, false);
++		begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U21 link_set_lpm ret=%d\n", err);
+ 		return err;
+ 	}
+ 
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U21 link_set_lpm ret=0\n");
+ 	return 0;
+ }
+ 
+@@ -1291,6 +1307,11 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+ 	int err;
+ 	struct arm_smccc_res res;
+ 
++	begonia_dev_diag(2, hba->dev,
++		"BEGONIA-UFS: S01 suspend enter status=%d state=%d cg_state=%d\n",
++		(int)status, (int)hba->ufshcd_state,
++		(int)hba->clk_gating.state);
++
+ 	if (status == PRE_CHANGE) {
+ 		if (ufshcd_is_auto_hibern8_supported(hba))
+ 			ufs_mtk_auto_hibern8_disable(hba);
+@@ -1319,6 +1340,7 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+ 
+ 	ufs_mtk_host_pwr_ctrl(HOST_PWR_HCI, false, res);
+ 
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: S02 suspend done\n");
+ 	return 0;
+ fail:
+ 	/*
+@@ -1327,6 +1349,7 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+ 	 * for completed host reset.
+ 	 */
+ 	ufshcd_set_link_off(hba);
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: S02 suspend fail -> -EAGAIN\n");
+ 	return -EAGAIN;
+ }
+ 
+@@ -1335,6 +1358,10 @@ static int ufs_mtk_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
+ 	int err;
+ 	struct arm_smccc_res res;
+ 
++	begonia_dev_diag(2, hba->dev,
++		"BEGONIA-UFS: R01 resume enter state=%d cg_state=%d\n",
++		(int)hba->ufshcd_state, (int)hba->clk_gating.state);
++
+ 	if (hba->ufshcd_state != UFSHCD_STATE_OPERATIONAL)
+ 		ufs_mtk_dev_vreg_set_lpm(hba, false);
+ 
+@@ -1350,8 +1377,11 @@ static int ufs_mtk_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
+ 			goto fail;
+ 	}
+ 
++	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: R02 resume done\n");
+ 	return 0;
+ fail:
++	begonia_dev_diag(2, hba->dev,
++		"BEGONIA-UFS: R02 resume fail err=%d -> link_recovery\n", err);
+ 	return ufshcd_link_recovery(hba);
+ }
+ 
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index 84f693248..140a5b60a 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -6,7 +6,9 @@
+  */
+ 
+ #include <linux/dma-mapping.h>
++#include <linux/io.h>
+ #include <linux/iopoll.h>
++#include <linux/ioport.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/of_address.h>
+@@ -228,6 +230,7 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
+ 	struct otg_switch_mtk *otg_sx = &ssusb->otg_switch;
+ 	struct clk_bulk_data *clks = ssusb->clks;
+ 	struct device *dev = &pdev->dev;
++	struct resource *res;
+ 	int i;
+ 	int ret;
+ 
+@@ -286,9 +289,31 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
+ 		}
+ 	}
+ 
+-	ssusb->ippc_base = devm_platform_ioremap_resource_byname(pdev, "ippc");
+-	if (IS_ERR(ssusb->ippc_base))
+-		return PTR_ERR(ssusb->ippc_base);
++	if (ssusb->mt6785_quirk) {
++		/*
++		 * The vendor MT6785 DT describes "mac" (0x11201000+0x3000)
++		 * and "ippc" (0x11203e00+0x100) as two reg ranges that
++		 * overlap each other, and the MT6785 USB PHY (probed first
++		 * through the phys phandle) already owns the shared ippc
++		 * window. devm_platform_ioremap_resource_byname() takes an
++		 * exclusive mem-region reservation and fails with -EBUSY
++		 * (observed on v14/p3d2), so map the window non-exclusively.
++		 */
++		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "ippc");
++		if (!res) {
++			dev_err(dev, "failed to get ippc resource\n");
++			return -ENODEV;
++		}
++		ssusb->ippc_base = devm_ioremap(dev, res->start, resource_size(res));
++		if (!ssusb->ippc_base) {
++			dev_err(dev, "failed to map ippc\n");
++			return -ENOMEM;
++		}
++	} else {
++		ssusb->ippc_base = devm_platform_ioremap_resource_byname(pdev, "ippc");
++		if (IS_ERR(ssusb->ippc_base))
++			return PTR_ERR(ssusb->ippc_base);
++	}
+ 
+ 	ssusb->wakeup_irq = platform_get_irq_byname_optional(pdev, "wakeup");
+ 	if (ssusb->wakeup_irq == -EPROBE_DEFER)
+-- 
+2.43.0
+

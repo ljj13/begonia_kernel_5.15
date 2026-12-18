@@ -6,7 +6,9 @@
  */
 
 #include <linux/dma-mapping.h>
+#include <linux/io.h>
 #include <linux/iopoll.h>
+#include <linux/ioport.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of_address.h>
@@ -228,6 +230,7 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
 	struct otg_switch_mtk *otg_sx = &ssusb->otg_switch;
 	struct clk_bulk_data *clks = ssusb->clks;
 	struct device *dev = &pdev->dev;
+	struct resource *res;
 	int i;
 	int ret;
 
@@ -286,9 +289,31 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
 		}
 	}
 
-	ssusb->ippc_base = devm_platform_ioremap_resource_byname(pdev, "ippc");
-	if (IS_ERR(ssusb->ippc_base))
-		return PTR_ERR(ssusb->ippc_base);
+	if (ssusb->mt6785_quirk) {
+		/*
+		 * The vendor MT6785 DT describes "mac" (0x11201000+0x3000)
+		 * and "ippc" (0x11203e00+0x100) as two reg ranges that
+		 * overlap each other, and the MT6785 USB PHY (probed first
+		 * through the phys phandle) already owns the shared ippc
+		 * window. devm_platform_ioremap_resource_byname() takes an
+		 * exclusive mem-region reservation and fails with -EBUSY
+		 * (observed on v14/p3d2), so map the window non-exclusively.
+		 */
+		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "ippc");
+		if (!res) {
+			dev_err(dev, "failed to get ippc resource\n");
+			return -ENODEV;
+		}
+		ssusb->ippc_base = devm_ioremap(dev, res->start, resource_size(res));
+		if (!ssusb->ippc_base) {
+			dev_err(dev, "failed to map ippc\n");
+			return -ENOMEM;
+		}
+	} else {
+		ssusb->ippc_base = devm_platform_ioremap_resource_byname(pdev, "ippc");
+		if (IS_ERR(ssusb->ippc_base))
+			return PTR_ERR(ssusb->ippc_base);
+	}
 
 	ssusb->wakeup_irq = platform_get_irq_byname_optional(pdev, "wakeup");
 	if (ssusb->wakeup_irq == -EPROBE_DEFER)

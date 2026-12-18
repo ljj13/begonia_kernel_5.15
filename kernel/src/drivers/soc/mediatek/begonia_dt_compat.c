@@ -932,6 +932,12 @@ static int __init begonia_ufs_normalize(void *fdt, int *changed_out)
 	changed += err;
 
 	node = begonia_find_ufs_host(fdt);
+	err = begonia_append_compat(fdt, node, "mediatek,mt6785-ufshci");
+	if (err < 0)
+		return err;
+	changed += err;
+
+	node = begonia_find_ufs_host(fdt);
 	err = begonia_set_prop_if_changed(fdt, node, "clock-names",
 					  host_names, sizeof(host_names));
 	if (err < 0)

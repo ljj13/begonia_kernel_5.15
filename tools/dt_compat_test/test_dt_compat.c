@@ -240,8 +240,8 @@ static void add_ufs_host_node(void *fdt, const struct cfg *c)
 	F(fdt_begin_node(fdt, "ufshci@11270000"));
 	if (c->ufs_already)
 		F(fdt_property(fdt, "compatible",
-			"mediatek,ufshci\0mediatek,mt8183-ufshci",
-			sizeof("mediatek,ufshci\0mediatek,mt8183-ufshci")));
+			"mediatek,ufshci\0mediatek,mt8183-ufshci\0mediatek,mt6785-ufshci",
+			sizeof("mediatek,ufshci\0mediatek,mt8183-ufshci\0mediatek,mt6785-ufshci")));
 	else
 		F(fdt_property_string(fdt, "compatible", "mediatek,ufshci"));
 	F(fdt_property(fdt, "reg", reg, sizeof(reg)));
@@ -614,6 +614,7 @@ static void check_ufs(void *fdt)
 	CHECK(phy >= 0);
 	CHECK(compat_has(fdt, host, "mediatek,ufshci"));
 	CHECK(compat_has(fdt, host, "mediatek,mt8183-ufshci"));
+	CHECK(compat_has(fdt, host, "mediatek,mt6785-ufshci"));
 	CHECK(compat_has(fdt, phy, "mediatek,ufs_mphy"));
 	CHECK(compat_has(fdt, phy, "mediatek,mt8183-ufsphy"));
 

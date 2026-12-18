@@ -896,8 +896,20 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 
 	ufs_mtk_init_reset(hba);
 
-	/* Enable runtime autosuspend */
-	hba->caps |= UFSHCD_CAP_RPM_AUTOSUSPEND;
+	/*
+	 * Enable runtime autosuspend, except on MT6785 where the v14
+	 * real-device log showed the controller stops completing UIC
+	 * commands on the 4th runtime resume (~30 s into Android boot:
+	 * R01/R02 around ufs_mtk_resume -> ufs_mtk_link_set_hpm ->
+	 * dme-set 0xd0a8 timeout). Keep the link active until the
+	 * MT6785 runtime suspend/resume path is root-caused.
+	 */
+	if (of_device_is_compatible(dev->of_node, "mediatek,mt6785-ufshci")) {
+		begonia_dev_diag(2, dev,
+			"BEGONIA-UFS: MT6785 quirk: runtime autosuspend disabled (resume-hang workaround)\n");
+	} else {
+		hba->caps |= UFSHCD_CAP_RPM_AUTOSUSPEND;
+	}
 
 	/* Enable clock-gating */
 	hba->caps |= UFSHCD_CAP_CLK_GATING;
@@ -1182,25 +1194,25 @@ static int ufs_mtk_link_set_hpm(struct ufs_hba *hba)
 {
 	int err;
 
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U20 link_set_hpm enter\n");
+
 	err = ufshcd_hba_enable(hba);
 	if (err)
-		return err;
+		goto out;
 
 	err = ufs_mtk_unipro_set_lpm(hba, false);
 	if (err)
-		return err;
+		goto out;
 
 	err = ufshcd_uic_hibern8_exit(hba);
-	if (!err)
-		ufshcd_set_link_active(hba);
-	else
-		return err;
+	if (err)
+		goto out;
+	ufshcd_set_link_active(hba);
 
 	err = ufshcd_make_hba_operational(hba);
-	if (err)
-		return err;
-
-	return 0;
+out:
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U20 link_set_hpm ret=%d\n", err);
+	return err;
 }
 
 static int ufs_mtk_link_set_lpm(struct ufs_hba *hba)
@@ -1212,13 +1224,17 @@ static int ufs_mtk_link_set_lpm(struct ufs_hba *hba)
 		      (ufshcd_readl(hba, REG_UFS_XOUFS_CTRL) & ~0x100),
 		      REG_UFS_XOUFS_CTRL);
 
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U21 link_set_lpm enter\n");
+
 	err = ufs_mtk_unipro_set_lpm(hba, true);
 	if (err) {
 		/* Resume UniPro state for following error recovery */
 		ufs_mtk_unipro_set_lpm(hba, false);
+		begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U21 link_set_lpm ret=%d\n", err);
 		return err;
 	}
 
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U21 link_set_lpm ret=0\n");
 	return 0;
 }
 
@@ -1291,6 +1307,11 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
 	int err;
 	struct arm_smccc_res res;
 
+	begonia_dev_diag(2, hba->dev,
+		"BEGONIA-UFS: S01 suspend enter status=%d state=%d cg_state=%d\n",
+		(int)status, (int)hba->ufshcd_state,
+		(int)hba->clk_gating.state);
+
 	if (status == PRE_CHANGE) {
 		if (ufshcd_is_auto_hibern8_supported(hba))
 			ufs_mtk_auto_hibern8_disable(hba);
@@ -1319,6 +1340,7 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
 
 	ufs_mtk_host_pwr_ctrl(HOST_PWR_HCI, false, res);
 
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: S02 suspend done\n");
 	return 0;
 fail:
 	/*
@@ -1327,6 +1349,7 @@ fail:
 	 * for completed host reset.
 	 */
 	ufshcd_set_link_off(hba);
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: S02 suspend fail -> -EAGAIN\n");
 	return -EAGAIN;
 }
 
@@ -1334,6 +1357,10 @@ static int ufs_mtk_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
 {
 	int err;
 	struct arm_smccc_res res;
+
+	begonia_dev_diag(2, hba->dev,
+		"BEGONIA-UFS: R01 resume enter state=%d cg_state=%d\n",
+		(int)hba->ufshcd_state, (int)hba->clk_gating.state);
 
 	if (hba->ufshcd_state != UFSHCD_STATE_OPERATIONAL)
 		ufs_mtk_dev_vreg_set_lpm(hba, false);
@@ -1350,8 +1377,11 @@ static int ufs_mtk_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
 			goto fail;
 	}
 
+	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: R02 resume done\n");
 	return 0;
 fail:
+	begonia_dev_diag(2, hba->dev,
+		"BEGONIA-UFS: R02 resume fail err=%d -> link_recovery\n", err);
 	return ufshcd_link_recovery(hba);
 }
 
