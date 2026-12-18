@@ -1367,6 +1367,120 @@ static int __init begonia_usb_normalize(void *fdt, int *changed_out)
 
 #endif /* CONFIG_BEGONIA_USB_DT_COMPAT */
 
+/*
+ * P3-E.0 (Route A temporary display): expose the framebuffer handed over by
+ * LK (raw /chosen/atag,videolfb tag: fb_base 0x7d9b0000, vram 0x2250000,
+ * islcmfound=1, CSOT NT36672A panel) as a root-level simple-framebuffer node
+ * for the 5.15 simpledrm driver.  The reservation mblock-15-framebuffer in
+ * /reserved-memory already covers the same range.  The structure fields are
+ * little-endian raw bytes; the numeric values are validated before use.
+ * stride/format are the best vendor-kernel-derived candidates (32-px line
+ * alignment, R@0/G@8/B@16/A@24) and remain unproven until hardware test.
+ */
+#ifdef CONFIG_BEGONIA_DISPLAY_COMPAT
+#define BEGONIA_FB_NODE_NAME	"framebuffer@7d9b0000"
+#define BEGONIA_FB_BASE		0x7d9b0000ULL
+#define BEGONIA_FB_SIZE		0x2250000U
+#define BEGONIA_FB_WIDTH	1080
+#define BEGONIA_FB_HEIGHT	2340
+#define BEGONIA_FB_STRIDE	4352
+#define BEGONIA_FB_FORMAT	"a8b8g8r8"
+
+static u32 __init begonia_read_le32(const u8 *p)
+{
+	return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) |
+	       ((u32)p[3] << 24);
+}
+
+static bool __init begonia_display_needs_normalize(const void *fdt)
+{
+	int chosen, len;
+	const u8 *atag;
+
+	if (fdt_path_offset(fdt, "/" BEGONIA_FB_NODE_NAME) >= 0)
+		return false;
+	chosen = fdt_path_offset(fdt, "/chosen");
+	if (chosen < 0)
+		return false;
+	atag = fdt_getprop(fdt, chosen, "atag,videolfb", &len);
+	return atag && len >= 20;
+}
+
+static int __init begonia_display_normalize(void *fdt, int *changed_out)
+{
+	int chosen, root, node, len, err;
+	const u8 *atag;
+	__be32 reg[4];
+	u32 w = cpu_to_be32(BEGONIA_FB_WIDTH);
+	u32 h = cpu_to_be32(BEGONIA_FB_HEIGHT);
+	u32 stride = cpu_to_be32(BEGONIA_FB_STRIDE);
+	u64 fb_base, vram;
+
+	*changed_out = 0;
+	chosen = fdt_path_offset(fdt, "/chosen");
+	if (chosen < 0)
+		return -ENOENT;
+	atag = fdt_getprop(fdt, chosen, "atag,videolfb", &len);
+	if (!atag || len < 20)
+		return -EINVAL;
+
+	fb_base = (u64)begonia_read_le32(atag) |
+		  ((u64)begonia_read_le32(atag + 4) << 32);
+	vram = begonia_read_le32(atag + 16);
+	if (begonia_read_le32(atag + 8) != 1 ||
+	    fb_base != BEGONIA_FB_BASE || vram != BEGONIA_FB_SIZE)
+		return -EINVAL;
+
+	root = fdt_path_offset(fdt, "/");
+	if (root < 0)
+		return root;
+	if (fdt_subnode_offset(fdt, root, BEGONIA_FB_NODE_NAME) >= 0)
+		return 0;
+
+	node = fdt_add_subnode(fdt, root, BEGONIA_FB_NODE_NAME);
+	if (node < 0)
+		return node;
+
+	reg[0] = 0;
+	reg[1] = cpu_to_be32((u32)fb_base);
+	reg[2] = 0;
+	reg[3] = cpu_to_be32((u32)vram);
+	err = fdt_setprop(fdt, node, "compatible", "simple-framebuffer",
+			  sizeof("simple-framebuffer"));
+	if (err)
+		return err;
+	err = fdt_setprop(fdt, node, "reg", reg, sizeof(reg));
+	if (err)
+		return err;
+	err = fdt_setprop(fdt, node, "width", &w, sizeof(w));
+	if (err)
+		return err;
+	err = fdt_setprop(fdt, node, "height", &h, sizeof(h));
+	if (err)
+		return err;
+	err = fdt_setprop(fdt, node, "stride", &stride, sizeof(stride));
+	if (err)
+		return err;
+	err = fdt_setprop_string(fdt, node, "format", BEGONIA_FB_FORMAT);
+	if (err)
+		return err;
+
+	*changed_out = 1;
+	return 0;
+}
+#else /* !CONFIG_BEGONIA_DISPLAY_COMPAT */
+static bool __init begonia_display_needs_normalize(const void *fdt)
+{
+	return false;
+}
+
+static int __init begonia_display_normalize(void *fdt, int *changed_out)
+{
+	*changed_out = 0;
+	return 0;
+}
+#endif /* CONFIG_BEGONIA_DISPLAY_COMPAT */
+
 void __init begonia_dt_compat_early_fixup(void)
 {
 	const void *fdt = initial_boot_params;
@@ -1382,6 +1496,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	int ufs_present, ufs_phy_present, ufs_changed = 0, ufs_err = 0;
 	int need_uart = 0, uart_changed = 0, uart_err = 0;
 	int need_usb = 0, usb_changed = 0, usb_err = 0;
+	int need_display = 0, display_changed = 0;
 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
 	void *snap = NULL;
 	const void *compat;
@@ -1432,12 +1547,13 @@ void __init begonia_dt_compat_early_fixup(void)
 	ufs_phy_present = begonia_find_ufs_phy(fdt) >= 0;
 	need_uart = begonia_uart_dma_needs_normalize(fdt);
 	need_usb = begonia_usb_needs_normalize(fdt);
+	need_display = begonia_display_needs_normalize(fdt);
 	begonia_early_marker("BEGONIA-BOOT: phase=fixup_scan pinctrl=%d pmic=%d reg=%d uart=%d ufs=%d usb=%d\n",
 			     need_pinctrl, need_pmic, need_reg, need_uart,
 			     ufs_present, need_usb);
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
-	    !need_uart && !need_usb) {
+	    !need_uart && !need_usb && !need_display) {
 		begonia_diag(2, "%s: DT already normalized, nothing to do\n",
 			BEGONIA_DT_TAG);
 		begonia_early_marker("BEGONIA-BOOT: phase=fixup_noop\n");
@@ -1567,6 +1683,15 @@ void __init begonia_dt_compat_early_fixup(void)
 	begonia_early_marker("BEGONIA-BOOT: phase=regulators_done renamed=%d\n",
 			     regs_cloned);
 
+	if (need_display) {
+		err = begonia_display_normalize(newfdt, &display_changed);
+		if (err) {
+			begonia_diag(1, "%s: display simple-framebuffer fixup failed (%d); skipped\n",
+				     BEGONIA_DT_TAG, err);
+			display_changed = 0;
+		}
+	}
+
 	/*
 	 * UART APDMA and UFS normalization are transactions of their own: on
 	 * failure the copy is restored to its state right before the step, so
@@ -1624,7 +1749,7 @@ void __init begonia_dt_compat_early_fixup(void)
 			     usb_changed, usb_err);
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
-	    !uart_changed && !usb_changed) {
+	    !uart_changed && !usb_changed && !display_changed) {
 		begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
 		memblock_free_ptr(newfdt, newsize);
@@ -1656,6 +1781,9 @@ void __init begonia_dt_compat_early_fixup(void)
 	if (need_usb)
 		begonia_diag(1, "%s: USB gadget DT normalized=%d\n",
 			     BEGONIA_DT_TAG, usb_changed);
+	if (display_changed)
+		begonia_diag(1, "%s: display simple-framebuffer DT node added\n",
+			     BEGONIA_DT_TAG);
 	return;
 
 err_free:

@@ -1,0 +1,73 @@
+From 2c966ca0f19ccf8471da035f3a0e28a275ccdaf7 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 14:25:22 +0800
+Subject: [PATCH] usb: mtu3: set MT6785 UDC name to musb-hdrc and require va09
+
+---
+ drivers/usb/mtu3/mtu3_plat.c | 38 ++++++++++++++++++++++++++++--------
+ 1 file changed, 30 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index 612ea3455..84f693248 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -237,19 +237,28 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
+ 		return PTR_ERR(ssusb->vusb33);
+ 	}
+ 
+-	ssusb->va09 = devm_regulator_get_optional(dev, "va09");
+-	if (IS_ERR(ssusb->va09)) {
+-		ret = PTR_ERR(ssusb->va09);
+-		if (ret != -ENODEV && ret != -ENOENT)
+-			return ret;
+-		ssusb->va09 = NULL;
+-	}
+-
+ 	ssusb->mt6785_quirk = of_device_is_compatible(node,
+ 						      "mediatek,mt6785-mtu3");
+ 	ssusb->force_vbus = ssusb->mt6785_quirk ||
+ 		of_property_read_bool(node, "mediatek,force_vbus_det");
+ 
++	if (ssusb->mt6785_quirk) {
++		/* vendor mtu3_hal.c requires the VA09 (USB 0.9V) supply */
++		ssusb->va09 = devm_regulator_get(dev, "va09");
++		if (IS_ERR(ssusb->va09)) {
++			dev_err(dev, "failed to get va09\n");
++			return PTR_ERR(ssusb->va09);
++		}
++	} else {
++		ssusb->va09 = devm_regulator_get_optional(dev, "va09");
++		if (IS_ERR(ssusb->va09)) {
++			ret = PTR_ERR(ssusb->va09);
++			if (ret != -ENODEV && ret != -ENOENT)
++				return ret;
++			ssusb->va09 = NULL;
++		}
++	}
++
+ 	clks[0].id = "sys_ck";
+ 	clks[1].id = "ref_ck";
+ 	clks[2].id = "mcu_ck";
+@@ -365,6 +374,19 @@ static int mtu3_probe(struct platform_device *pdev)
+ 	platform_set_drvdata(pdev, ssusb);
+ 	ssusb->dev = dev;
+ 
++	if (of_device_is_compatible(node, "mediatek,mt6785-mtu3")) {
++		/*
++		 * Vendor MT6785 mtu3_plat_v2.c names its platform device
++		 * "musb-hdrc"; Android init.usb.configfs.rc binds the gadget
++		 * to ${sys.usb.controller} which is "musb-hdrc".
++		 * usb_add_gadget() derives the UDC name from the parent
++		 * device kobject name, so keep the same name here.
++		 */
++		dev_set_name(dev, "musb-hdrc");
++		/* keep pdev->name in sync to avoid use-after-free */
++		pdev->name = dev->kobj.name;
++	}
++
+ 	ret = get_ssusb_rscs(pdev, ssusb);
+ 	if (ret)
+ 		return ret;
+-- 
+2.43.0
+

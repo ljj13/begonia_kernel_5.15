@@ -110,4 +110,14 @@ config BEGONIA_USB_DT_COMPAT
 	  dedicated port; only enable this together with CONFIG_USB_MTU3 in
 	  the USB preparation target.
 
+config BEGONIA_DISPLAY_COMPAT
+	bool "Begonia (MT6785) LK framebuffer DT compatibility (P3-E.0)"
+	depends on BEGONIA_DT_COMPAT
+	help
+	  P3-E.0 independent display candidate preparation.  Exposes the
+	  framebuffer handed over by LK through /chosen/atag,videolfb as a
+	  root-level "simple-framebuffer" node for the 5.15 simpledrm
+	  driver.  Temporary Route A output only; not enabled by the normal
+	  device, P3-C diagnostic or USB targets.
+
 endmenu

@@ -237,18 +237,27 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
 		return PTR_ERR(ssusb->vusb33);
 	}
 
-	ssusb->va09 = devm_regulator_get_optional(dev, "va09");
-	if (IS_ERR(ssusb->va09)) {
-		ret = PTR_ERR(ssusb->va09);
-		if (ret != -ENODEV && ret != -ENOENT)
-			return ret;
-		ssusb->va09 = NULL;
-	}
-
 	ssusb->mt6785_quirk = of_device_is_compatible(node,
 						      "mediatek,mt6785-mtu3");
 	ssusb->force_vbus = ssusb->mt6785_quirk ||
 		of_property_read_bool(node, "mediatek,force_vbus_det");
+
+	if (ssusb->mt6785_quirk) {
+		/* vendor mtu3_hal.c requires the VA09 (USB 0.9V) supply */
+		ssusb->va09 = devm_regulator_get(dev, "va09");
+		if (IS_ERR(ssusb->va09)) {
+			dev_err(dev, "failed to get va09\n");
+			return PTR_ERR(ssusb->va09);
+		}
+	} else {
+		ssusb->va09 = devm_regulator_get_optional(dev, "va09");
+		if (IS_ERR(ssusb->va09)) {
+			ret = PTR_ERR(ssusb->va09);
+			if (ret != -ENODEV && ret != -ENOENT)
+				return ret;
+			ssusb->va09 = NULL;
+		}
+	}
 
 	clks[0].id = "sys_ck";
 	clks[1].id = "ref_ck";
@@ -364,6 +373,19 @@ static int mtu3_probe(struct platform_device *pdev)
 
 	platform_set_drvdata(pdev, ssusb);
 	ssusb->dev = dev;
+
+	if (of_device_is_compatible(node, "mediatek,mt6785-mtu3")) {
+		/*
+		 * Vendor MT6785 mtu3_plat_v2.c names its platform device
+		 * "musb-hdrc"; Android init.usb.configfs.rc binds the gadget
+		 * to ${sys.usb.controller} which is "musb-hdrc".
+		 * usb_add_gadget() derives the UDC name from the parent
+		 * device kobject name, so keep the same name here.
+		 */
+		dev_set_name(dev, "musb-hdrc");
+		/* keep pdev->name in sync to avoid use-after-free */
+		pdev->name = dev->kobj.name;
+	}
 
 	ret = get_ssusb_rscs(pdev, ssusb);
 	if (ret)

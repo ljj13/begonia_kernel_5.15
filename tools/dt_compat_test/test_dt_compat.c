@@ -65,6 +65,7 @@ bool early_init_dt_verify(void *params)
 }
 
 extern void begonia_dt_compat_early_fixup(void);
+static void check_display_simplefb(void *fdt);
 
 static int failures;
 
@@ -84,6 +85,14 @@ static int failures;
 		exit(2); \
 	} \
 } while (0)
+
+static void put_le32(u8 *p, u32 v)
+{
+	p[0] = v & 0xff;
+	p[1] = (v >> 8) & 0xff;
+	p[2] = (v >> 16) & 0xff;
+	p[3] = (v >> 24) & 0xff;
+}
 
 #define BIG_CAP		(256 * 1024)
 #define RAILS_MAX	80
@@ -115,6 +124,7 @@ struct cfg {
 	bool usb_already;
 	bool usb_no_vusb;
 	bool usb_no_va09;
+	bool with_videolfb;
 	int rail_count;
 	bool big_rails;
 	int rail_payload;
@@ -442,6 +452,22 @@ static void *build_dt(const struct cfg *c)
 	F(fdt_property_u32(buf, "#address-cells", 2));
 	F(fdt_property_u32(buf, "#size-cells", 2));
 	F(fdt_property(buf, "interrupt-parent", &one, sizeof(one)));
+
+	if (c->with_videolfb) {
+		u8 atag[64];
+
+		memset(atag, 0, sizeof(atag));
+		put_le32(atag + 0, 0x7d9b0000);
+		put_le32(atag + 4, 0x00000000);
+		put_le32(atag + 8, 1);
+		put_le32(atag + 12, 6033);
+		put_le32(atag + 16, 0x2250000);
+		strcpy((char *)atag + 20,
+		       "csot_fhd_nt36672a_dsi_vdo_lcm_drv");
+		F(fdt_begin_node(buf, "chosen"));
+		F(fdt_property(buf, "atag,videolfb", atag, sizeof(atag)));
+		F(fdt_end_node(buf));
+	}
 
 	add_reg_node(buf, "gpio", 0x10005000, 0x14);
 	add_reg_node(buf, "iocfg_rm", 0x11c20000, 0x15);
@@ -1003,6 +1029,7 @@ static void test_live_dtb(void)
 	check_ufs((void *)initial_boot_params);
 	check_uart_dma((void *)initial_boot_params);
 	check_usb_gadget((void *)initial_boot_params);
+	check_display_simplefb((void *)initial_boot_params);
 	{
 		int rail = fdt_path_offset((void *)initial_boot_params,
 			"/pwrap@1000d000/mt6359-pmic/regulators/ldo_vemc");
@@ -1346,6 +1373,65 @@ static void test_uart_idempotent(void)
 	check_uart_dma(fdt);
 	sz = fdt_totalsize(fdt);
 	snap = malloc(sz);
+	memcpy(snap, fdt, sz);
+	reset_counters();
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == fdt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(memcmp(fdt, snap, sz) == 0);
+	free(snap);
+	free(fdt);
+}
+
+/* 32. display Route A: LK atag,videolfb -> root simple-framebuffer node */
+static void check_display_simplefb(void *fdt)
+{
+	int node = fdt_path_offset(fdt, "/framebuffer@7d9b0000");
+	const void *prop;
+	int len;
+	const u32 *w;
+
+	CHECK(node >= 0);
+	CHECK(compat_has(fdt, node, "simple-framebuffer"));
+	prop = fdt_getprop(fdt, node, "reg", &len);
+	CHECK(prop != NULL);
+	CHECK(len == 16);
+	w = prop;
+	CHECK(be32_to_cpu(w[0]) == 0 && be32_to_cpu(w[1]) == 0x7d9b0000 &&
+	      be32_to_cpu(w[2]) == 0 && be32_to_cpu(w[3]) == 0x2250000);
+	prop = fdt_getprop(fdt, node, "width", &len);
+	CHECK(prop != NULL && len == 4 && be32_to_cpu(*(const __be32 *)prop) == 1080);
+	prop = fdt_getprop(fdt, node, "height", &len);
+	CHECK(prop != NULL && len == 4 && be32_to_cpu(*(const __be32 *)prop) == 2340);
+	prop = fdt_getprop(fdt, node, "stride", &len);
+	CHECK(prop != NULL && len == 4 && be32_to_cpu(*(const __be32 *)prop) == 4352);
+	prop = fdt_getprop(fdt, node, "format", &len);
+	CHECK(prop != NULL);
+	CHECK(strcmp(prop, "a8b8g8r8") == 0 && len == 9);
+}
+
+static void test_display_simplefb(void)
+{
+	struct cfg c = {
+		.with_pmic = true, .with_regulators = true, .regs_upstream = true,
+		.pmic_already = true, .pinctrl_already = true,
+		.rail_count = 1, .with_videolfb = true,
+	};
+	void *dt = build_dt(&c);
+	void *fdt;
+	unsigned long sz;
+	void *snap;
+
+	CHECK(dt != NULL);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	check_display_simplefb(fdt);
+	sz = fdt_totalsize(fdt);
+	snap = malloc(sz);
+	CHECK(snap != NULL);
 	memcpy(snap, fdt, sz);
 	reset_counters();
 	begonia_dt_compat_early_fixup();
@@ -2087,6 +2173,7 @@ int main(void)
 		{ "usb_no_vusb_rail", test_usb_no_vusb_rail },
 		{ "usb_no_va09_rail", test_usb_no_va09_rail },
 		{ "usb_idempotent", test_usb_idempotent },
+		{ "display_simplefb", test_display_simplefb },
 		{ "marker_normal", test_marker_normal },
 		{ "marker_missing_params", test_marker_missing_params },
 		{ "marker_decimal", test_marker_decimal },

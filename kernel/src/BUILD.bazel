@@ -984,3 +984,52 @@ copy_to_dist_dir(
     flat = True,
 )
 # --- END begonia P3-D.0 USB gadget preparation build ------------------------
+
+# --- BEGIN begonia P3-E.0 display candidate build ---------------------------
+# P3-E.0 independent display candidate: same as diag target plus
+#   * arch/arm64/configs/begonia_gki_display.config
+#     (CONFIG_BEGONIA_DISPLAY_COMPAT, CONFIG_DRM_SIMPLEDRM, FB, VT, fbcon).
+# Temporary Route A output on the LK framebuffer (0x7d9b0000).  NOT used by
+# the P3-C UFS mainline diagnostic image or the USB target.
+kernel_build_config(
+    name = "kernel_aarch64_begonia_display_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_display",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_display_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_display.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_display_dist",
+    data = [
+        ":kernel_aarch64_begonia_display",
+    ],
+    flat = True,
+)
+# --- END begonia P3-E.0 display candidate build -----------------------------
