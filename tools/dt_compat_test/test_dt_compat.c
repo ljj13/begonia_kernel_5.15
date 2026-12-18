@@ -125,6 +125,7 @@ struct cfg {
 	bool usb_no_vusb;
 	bool usb_no_va09;
 	bool with_videolfb;
+	bool with_wdt;
 	int rail_count;
 	bool big_rails;
 	int rail_payload;
@@ -519,6 +520,14 @@ static void *build_dt(const struct cfg *c)
 		F(fdt_end_node(buf));
 	}
 	F(fdt_end_node(buf));
+	if (c->with_wdt) {
+		u32 wreg[4] = { 0, cpu_to_be32(0x10007000), 0, cpu_to_be32(0x1000) };
+
+		F(fdt_begin_node(buf, "toprgu@10007000"));
+		F(fdt_property_string(buf, "compatible", "mediatek,toprgu"));
+		F(fdt_property(buf, "reg", wreg, sizeof(wreg)));
+		F(fdt_end_node(buf));
+	}
 	add_extra_nodes(buf);
 	if ((c->with_ufs && !c->ufs_no_infracfg) || c->with_uart ||
 	    c->with_usb) {
@@ -724,6 +733,15 @@ static void check_usb_gadget(void *fdt)
 	CHECK(p != NULL && len == 4 && be32_to_cpu(*(const u32 *)p) == 1);
 	p = fdt_getprop(fdt, node, "clocks", &len);
 	CHECK(p != NULL && len == 16);
+}
+
+static void check_watchdog(void *fdt)
+{
+	int node = fdt_path_offset(fdt, "/toprgu@10007000");
+
+	CHECK(node >= 0);
+	CHECK(compat_has(fdt, node, "mediatek,toprgu"));
+	CHECK(compat_has(fdt, node, "mediatek,mt6589-wdt"));
 }
 
 static void check_prop_equal(void *a, void *b, const char *path,
@@ -1031,6 +1049,7 @@ static void test_live_dtb(void)
 	check_uart_dma((void *)initial_boot_params);
 	check_usb_gadget((void *)initial_boot_params);
 	check_display_simplefb((void *)initial_boot_params);
+	check_watchdog((void *)initial_boot_params);
 	{
 		int rail = fdt_path_offset((void *)initial_boot_params,
 			"/pwrap@1000d000/mt6359-pmic/regulators/ldo_vemc");
@@ -2140,6 +2159,49 @@ static void test_marker_live_dtb(void)
 }
 
 
+/*
+ * Vendor TOPRGU ("mediatek,toprgu") gains the generic "mediatek,mt6589-wdt"
+ * fallback so the 5.15 mtk_wdt driver binds and pings the bootloader-enabled
+ * watchdog.  A second fixup run must be a no-op.
+ */
+static void test_watchdog_compat(void)
+{
+	struct cfg c = { .with_wdt = true };
+	void *dt = build_dt(&c);
+	void *fdt, *snap;
+	size_t sz;
+	int node;
+	const void *p;
+	int len;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	CHECK(shim_alloc_count == 1);
+	CHECK(shim_free_count == 0);
+	check_watchdog(fdt);
+	node = fdt_path_offset(fdt, "/toprgu@10007000");
+	p = fdt_getprop(fdt, node, "compatible", &len);
+	CHECK(p != NULL);
+	/* vendor compatible first, fallback appended after it */
+	CHECK(len == (int)(sizeof("mediatek,toprgu") + sizeof("mediatek,mt6589-wdt")));
+	CHECK(strcmp((const char *)p, "mediatek,toprgu") == 0);
+	sz = fdt_totalsize(fdt);
+	snap = malloc(sz);
+	memcpy(snap, fdt, sz);
+	reset_counters();
+	initial_boot_params = fdt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == fdt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(memcmp(fdt, snap, sz) == 0);
+	free(snap);
+	free(fdt);
+}
+
+
 int main(void)
 {
 	struct test tests[] = {
@@ -2175,6 +2237,7 @@ int main(void)
 		{ "usb_no_va09_rail", test_usb_no_va09_rail },
 		{ "usb_idempotent", test_usb_idempotent },
 		{ "display_simplefb", test_display_simplefb },
+		{ "watchdog_compat", test_watchdog_compat },
 		{ "marker_normal", test_marker_normal },
 		{ "marker_missing_params", test_marker_missing_params },
 		{ "marker_decimal", test_marker_decimal },

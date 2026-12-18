@@ -1487,6 +1487,50 @@ static int __init begonia_display_normalize(void *fdt, int *changed_out)
 }
 #endif /* CONFIG_BEGONIA_DISPLAY_COMPAT */
 
+/*
+ * The vendor 4.14 DT names the TOPRGU node "mediatek,toprgu", which no
+ * 5.15 driver matches (drivers/watchdog/mtk_wdt.c knows mt2712/mt6589/
+ * mt8183/mt8192/mt8195).  The MT6785 TOPRGU uses the same generic
+ * register layout as mt6589 (WDT_MODE 0x00, WDT_LENGTH 0x04, WDT_RST
+ * 0x08, WDT_SWRST 0x14, WDT_SWSYSRST 0x18; vendor 4.14 mtk_wdt_v2.c
+ * agrees) and the in-tree mt6785.dtsi already uses "mediatek,mt6589-wdt"
+ * for this node.  Without a bound driver the bootloader-enabled watchdog
+ * is never pinged once Linux runs; CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED
+ * only takes over through watchdog_dev_register() when a driver binds.
+ */
+static int __init begonia_wdt_normalize(void *fdt, int *changed_out)
+{
+	int node, err;
+
+	node = fdt_node_offset_by_compatible(fdt, -1, "mediatek,toprgu");
+	if (node < 0)
+		node = fdt_path_offset(fdt, "/toprgu@10007000");
+	if (node < 0)
+		return 0;
+	err = begonia_append_compat(fdt, node, "mediatek,mt6589-wdt");
+	if (err < 0)
+		return err;
+	if (err)
+		*changed_out = 1;
+	return 0;
+}
+
+static bool __init begonia_wdt_needs_normalize(const void *fdt)
+{
+	int node, len;
+	const void *compat;
+
+	node = fdt_node_offset_by_compatible(fdt, -1, "mediatek,toprgu");
+	if (node < 0)
+		node = fdt_path_offset(fdt, "/toprgu@10007000");
+	if (node < 0)
+		return false;
+	compat = fdt_getprop(fdt, node, "compatible", &len);
+	if (!compat || len <= 0)
+		return false;
+	return !begonia_dt_compat_has(compat, len, "mediatek,mt6589-wdt");
+}
+
 void __init begonia_dt_compat_early_fixup(void)
 {
 	const void *fdt = initial_boot_params;
@@ -1503,7 +1547,9 @@ void __init begonia_dt_compat_early_fixup(void)
 	int need_uart = 0, uart_changed = 0, uart_err = 0;
 	int need_usb = 0, usb_changed = 0, usb_err = 0;
 	int need_display = 0, display_changed = 0;
+	int wdt_changed = 0, wdt_err = 0;
 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
+	bool need_wdt = false;
 	void *snap = NULL;
 	const void *compat;
 	int clen;
@@ -1554,12 +1600,13 @@ void __init begonia_dt_compat_early_fixup(void)
 	need_uart = begonia_uart_dma_needs_normalize(fdt);
 	need_usb = begonia_usb_needs_normalize(fdt);
 	need_display = begonia_display_needs_normalize(fdt);
+	need_wdt = begonia_wdt_needs_normalize(fdt);
 	begonia_early_marker("BEGONIA-BOOT: phase=fixup_scan pinctrl=%d pmic=%d reg=%d uart=%d ufs=%d usb=%d\n",
 			     need_pinctrl, need_pmic, need_reg, need_uart,
 			     ufs_present, need_usb);
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
-	    !need_uart && !need_usb && !need_display) {
+	    !need_uart && !need_usb && !need_display && !need_wdt) {
 		begonia_diag(2, "%s: DT already normalized, nothing to do\n",
 			BEGONIA_DT_TAG);
 		begonia_early_marker("BEGONIA-BOOT: phase=fixup_noop\n");
@@ -1750,12 +1797,21 @@ void __init begonia_dt_compat_early_fixup(void)
 		}
 	}
 
+	if (need_wdt) {
+		wdt_err = begonia_wdt_normalize(newfdt, &wdt_changed);
+		if (wdt_err) {
+			begonia_diag(1, "%s: watchdog compatible append failed (%d); TOPRGU node left unchanged\n",
+				     BEGONIA_DT_TAG, wdt_err);
+			wdt_changed = 0;
+		}
+	}
+
 	begonia_early_marker("BEGONIA-BOOT: phase=uart_ufs_done uart_changed=%d uart_err=%d ufs_changed=%d ufs_err=%d usb_changed=%d usb_err=%d\n",
 			     uart_changed, uart_err, ufs_changed, ufs_err,
 			     usb_changed, usb_err);
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
-	    !uart_changed && !usb_changed && !display_changed) {
+	    !uart_changed && !usb_changed && !display_changed && !wdt_changed) {
 		begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
 		memblock_free_ptr(newfdt, newsize);
@@ -1778,9 +1834,9 @@ void __init begonia_dt_compat_early_fixup(void)
 	begonia_early_marker("BEGONIA-BOOT: phase=commit_ok size=%u\n",
 			     (unsigned int)fdt_totalsize(newfdt));
 
-	begonia_diag(1, "%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator node normalized=%d; uart dma normalized=%d; fdt %u -> %u bytes\n",
+	begonia_diag(1, "%s: pinctrl reg/reg-names added (%d entries, %d bytes); pmic compat added=%d; regulator node normalized=%d; uart dma normalized=%d; wdt compat added=%d; fdt %u -> %u bytes\n",
 	       BEGONIA_DT_TAG, nent, nent * words * (int)sizeof(u32),
-	       pmic_added, regs_cloned, uart_changed, oldsize,
+	       pmic_added, regs_cloned, uart_changed, wdt_changed, oldsize,
 	       (unsigned int)fdt_totalsize(newfdt));
 	begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 	       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 1);
