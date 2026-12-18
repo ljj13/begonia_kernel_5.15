@@ -1,0 +1,205 @@
+From 266a4cd25981c92c2aa068cde6db86f060ff9632 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 20:33:35 +0800
+Subject: [PATCH] hw_random: mediatek: add MT67XX hardware RNG driver
+
+P3-F.1.3: prng_seeder hangs on hwrng.read_exact because the GKI 5.15 tree has no MT67XX hwrng provider. Driver derived from the vendor 4.14 mt67xx_rng.c interface: each read issues a MediaTek SIP SMC (FID 0xC200026A, magic 0x74726e67) and fills the buffer from the four returned 32-bit words. No MMIO, clock, reset or IRQ resources exist in vendor source/DT; the live DT already carries /hwrng { compatible = "mediatek,mt67xx-rng"; }. Rejects negative SMCCC status and all-zero responses. CONFIG_HW_RANDOM_MT67XX added to begonia_gki_defconfig. Note: firmware handler response and entropy quality are not verified on device.
+---
+ arch/arm64/configs/begonia_gki_defconfig |   7 ++
+ drivers/char/hw_random/Kconfig           |  19 ++++
+ drivers/char/hw_random/Makefile          |   1 +
+ drivers/char/hw_random/mt67xx-rng.c      | 125 +++++++++++++++++++++++
+ 4 files changed, 152 insertions(+)
+ create mode 100644 drivers/char/hw_random/mt67xx-rng.c
+
+diff --git a/arch/arm64/configs/begonia_gki_defconfig b/arch/arm64/configs/begonia_gki_defconfig
+index 9b9c93d67..f9eab4bfa 100644
+--- a/arch/arm64/configs/begonia_gki_defconfig
++++ b/arch/arm64/configs/begonia_gki_defconfig
+@@ -90,3 +90,10 @@ CONFIG_SCSI_UFS_MEDIATEK=y
+ # CONFIG_PINCTRL_MT8195 is not set
+ # CONFIG_PINCTRL_MT8365 is not set
+ # CONFIG_PINCTRL_MT8516 is not set
++
++# --- P3-F.1.3: hardware RNG for Android prng_seeder --------------------------
++# drivers/char/hw_random/Kconfig: HW_RANDOM_MT67XX reads four 32-bit words per
++# MediaTek SIP SMC (no MMIO, clock, or IRQ). arm64 selects HAVE_ARM_SMCCC;
++# gki_defconfig provides HW_RANDOM=y. The live DT already has
++# /hwrng { compatible = "mediatek,mt67xx-rng"; }; no DT compat change is needed.
++CONFIG_HW_RANDOM_MT67XX=y
+diff --git a/drivers/char/hw_random/Kconfig b/drivers/char/hw_random/Kconfig
+index 650c7d918..f8673f9af 100644
+--- a/drivers/char/hw_random/Kconfig
++++ b/drivers/char/hw_random/Kconfig
+@@ -439,6 +439,25 @@ config HW_RANDOM_MTK
+ 
+ 	  If unsure, say Y.
+ 
++config HW_RANDOM_MT67XX
++	tristate "MediaTek MT67xx TrustZone Random Number Generator support"
++	depends on HW_RANDOM
++	depends on ARCH_MEDIATEK || COMPILE_TEST
++	depends on HAVE_ARM_SMCCC || COMPILE_TEST
++	help
++	  This driver provides kernel-side support for the Random Number
++	  Generator hardware found on MediaTek MT67xx ARMv8 SoCs. On these
++	  SoCs the RNG is not accessible from the normal world; the driver
++	  obtains four 32-bit words per call through the vendor firmware's
++	  MediaTek SIP service.
++
++	  This is not the memory-mapped MT7623 RNG driver (HW_RANDOM_MTK).
++
++	  To compile this driver as a module, choose M here. The module
++	  will be called mt67xx-rng.
++
++	  If unsure, say N.
++
+ config HW_RANDOM_S390
+ 	tristate "S390 True Random Number Generator support"
+ 	depends on S390
+diff --git a/drivers/char/hw_random/Makefile b/drivers/char/hw_random/Makefile
+index a5a1c765a..eb8461b12 100644
+--- a/drivers/char/hw_random/Makefile
++++ b/drivers/char/hw_random/Makefile
+@@ -39,6 +39,7 @@ obj-$(CONFIG_HW_RANDOM_PIC32) += pic32-rng.o
+ obj-$(CONFIG_HW_RANDOM_MESON) += meson-rng.o
+ obj-$(CONFIG_HW_RANDOM_CAVIUM) += cavium-rng.o cavium-rng-vf.o
+ obj-$(CONFIG_HW_RANDOM_MTK)	+= mtk-rng.o
++obj-$(CONFIG_HW_RANDOM_MT67XX) += mt67xx-rng.o
+ obj-$(CONFIG_HW_RANDOM_S390) += s390-trng.o
+ obj-$(CONFIG_HW_RANDOM_KEYSTONE) += ks-sa-rng.o
+ obj-$(CONFIG_HW_RANDOM_OPTEE) += optee-rng.o
+diff --git a/drivers/char/hw_random/mt67xx-rng.c b/drivers/char/hw_random/mt67xx-rng.c
+new file mode 100644
+index 000000000..63d70378a
+--- /dev/null
++++ b/drivers/char/hw_random/mt67xx-rng.c
+@@ -0,0 +1,125 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * MediaTek MT67xx TrustZone-backed hardware RNG driver.
++ *
++ * Based on the MediaTek vendor driver drivers/char/hw_random/mt67xx-rng.c.
++ * On the MT6785 the RNG is not memory mapped to the normal world: firmware
++ * returns four 32-bit words through a MediaTek SIP SMC.
++ *
++ * The vendor driver consumes all four SMC return registers without checking
++ * them.  Here, an all-zero response (the failure indication described by
++ * MediaTek in the upstream mtk-sec-rng review) and an SMCCC error status are
++ * rejected instead of being fed to the hwrng core as entropy.
++ */
++
++#include <linux/arm-smccc.h>
++#include <linux/hw_random.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/soc/mediatek/mtk_sip_svc.h>
++#include <linux/string.h>
++#include <linux/types.h>
++
++#define MT67XX_RNG_MAGIC		0x74726e67
++#define MT67XX_RNG_SMC_FUNC		0x26a
++#define MT67XX_RNG_SMC_ID		MTK_SIP_SMC_CMD(MT67XX_RNG_SMC_FUNC)
++#define MT67XX_RNG_WORDS		4
++#define MT67XX_RNG_BLOCK_SIZE		(sizeof(u32) * MT67XX_RNG_WORDS)
++
++static int mt67xx_rng_read(struct hwrng *rng, void *buf, size_t max, bool wait)
++{
++	size_t copied = 0;
++
++	(void)rng;
++	(void)wait;
++
++	while (max - copied >= MT67XX_RNG_BLOCK_SIZE) {
++		struct arm_smccc_res res;
++		u32 words[MT67XX_RNG_WORDS];
++
++		/*
++		 * x0 is the SMC function ID and x1 carries the MT67xx TRNG
++		 * service selector "trng" (0x74726e67).  The vendor client
++		 * passes zero in x2-x7.  The firmware returns four words in
++		 * x0-x3 through the normal arm_smccc_smc() result structure.
++		 */
++		arm_smccc_smc(MT67XX_RNG_SMC_ID, MT67XX_RNG_MAGIC,
++			      0, 0, 0, 0, 0, 0, &res);
++
++		/*
++		 * A negative x0 is an SMCCC error (for example
++		 * SMCCC_RET_NOT_SUPPORTED when the firmware has no handler).
++		 * MT67XX_RNG_MAGIC is an SMC64 call on arm64.  The vendor's
++		 * u32 consumers also show that each success register supplies
++		 * one 32-bit word; a negative 64-bit x0 therefore cannot be a
++		 * zero-extended random word.
++		 *
++		 * MediaTek's upstream submission discussion states that an
++		 * all-zero return indicates a hardware failure.  A stuck-zero
++		 * RNG must not be credited as entropy, so do not consume or
++		 * return any word from this block.
++		 */
++		if ((long)res.a0 < 0 ||
++		    !(res.a0 | res.a1 | res.a2 | res.a3)) {
++			if (copied)
++				return (int)copied;
++			return -EIO;
++		}
++
++		words[0] = (u32)res.a0;
++		words[1] = (u32)res.a1;
++		words[2] = (u32)res.a2;
++		words[3] = (u32)res.a3;
++		memcpy((u8 *)buf + copied, words, sizeof(words));
++		copied += MT67XX_RNG_BLOCK_SIZE;
++	}
++
++	return (int)copied;
++}
++
++static int mt67xx_rng_probe(struct platform_device *pdev)
++{
++	struct hwrng *rng;
++	int ret;
++
++	/*
++	 * With COMPILE_TEST on a non-SMCCC architecture, arm_smccc_smc() is
++	 * an all-zero stub.  Do not register an hwrng backed by that stub.
++	 */
++	if (!IS_ENABLED(CONFIG_HAVE_ARM_SMCCC))
++		return -ENODEV;
++
++	rng = devm_kzalloc(&pdev->dev, sizeof(*rng), GFP_KERNEL);
++	if (!rng)
++		return -ENOMEM;
++
++	rng->name = KBUILD_MODNAME;
++	rng->read = mt67xx_rng_read;
++	/* Same self-declared quality as the vendor driver. */
++	rng->quality = 900;
++
++	ret = devm_hwrng_register(&pdev->dev, rng);
++	if (ret)
++		dev_err(&pdev->dev, "failed to register hwrng: %d\n", ret);
++	return ret;
++}
++
++static const struct of_device_id mt67xx_rng_of_match[] = {
++	{ .compatible = "mediatek,mt67xx-rng" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, mt67xx_rng_of_match);
++
++static struct platform_driver mt67xx_rng_driver = {
++	.probe = mt67xx_rng_probe,
++	.driver = {
++		.name = KBUILD_MODNAME,
++		.of_match_table = mt67xx_rng_of_match,
++	},
++};
++module_platform_driver(mt67xx_rng_driver);
++
++MODULE_DESCRIPTION("MediaTek MT67xx TrustZone Random Number Generator Driver");
++MODULE_AUTHOR("MediaTek Inc.");
++MODULE_LICENSE("GPL");
+-- 
+2.43.0
+
