@@ -1325,6 +1325,17 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		 NVT_LOG_PREFIX "SPI setup: mode=%d bits=%d max_speed_hz=%u\n",
 		 spi->mode, spi->bits_per_word, spi->max_speed_hz);
 
+	/*
+	 * Vendor sequence: engineering reset (0x5A to ENG_RST_ADDR) before
+	 * releasing TP_RESX high.  The vendor driver ignores a failed write;
+	 * keep that best-effort behaviour and still issue the hardware reset.
+	 */
+	mutex_lock(&ts->lock);
+	ret = nvt_eng_reset_locked(ts);
+	mutex_unlock(&ts->lock);
+	if (ret)
+		dev_warn(dev, NVT_LOG_PREFIX "eng reset write failed: %d\n", ret);
+
 	if (ts->reset_gpio >= 0) {
 		/* Vendor requests reset low, then releases it high before ID. */
 		gpio_set_value_cansleep(ts->reset_gpio, 1);
