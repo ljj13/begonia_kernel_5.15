@@ -44,7 +44,7 @@ GENERIC_PROVIDERS = {
 }
 DMA_NORM = "mediatek,mt6577-uart-dma"
 
-P0_PAT = re.compile(r"ufshci|ufs_mphy|serial|dma-controller|pinctrl|pwrap|mt6359|mt6358|rtc|pmic|infracfg|topckgen|apmixed|fixed-clock|clk26m|interrupt-controller|intpol-controller|gic|timer|hpet|watchdog|cpu|psci|cci|dram|spmi")
+P0_PAT = re.compile(r"ufshci|ufs_mphy|serial|dma-controller|pinctrl|pwrap|mt6359|mt6358|rtc|pmic|infracfg|topckgen|apmixed|fixed-clock|clk26m|interrupt-controller|intpol-controller|gic|timer|hpet|watchdog|cpu|psci|\bcci\b|dram|spmi")
 P1_PAT = re.compile(r"mmc|msdc|i2c|spi|thermal|charger|efuse|nvmem|regulator|pmu|xhci|typec")
 P2_PAT = re.compile(r"usb|mtu3|tphy|extcon|disp|dsi|dpi|mmsys|ddp|larb|audio|sound|i2s|cam|isp|camsv|seninf|venc|vdec|jpeg|mdla|apu|mali|gpu|drm|wifi|wlan|bluetooth|mipi|hdmi|sensor|nfc|vibrator|led")
 
@@ -513,19 +513,47 @@ def main():
                 for ph in u32s(n.props[pk])[:1]:
                     add(n, "regulator", pk, ph, by_ph.get(ph), [], "#supply-cells", 0)
         if "interrupts" in n.props:
-            ip = None
-            cur = n
-            while cur is not None and ip is None:
-                v = u32s(cur.props.get("interrupt-parent"))
+            # Resolve the interrupt parent per DT semantics: start from the
+            # node's own interrupt-parent (if any) or its parent; the first
+            # candidate that is itself an interrupt controller
+            # (#interrupt-cells) wins, otherwise follow the candidate's own
+            # interrupt-parent / parent.  This matters for PMIC sub-devices:
+            # mt-pmic has no interrupt-parent of its own and its parent
+            # mt6359-pmic IS an irqchip, so the PMIC irqchip is the provider
+            # (the mt6359-pmic node's own interrupt-parent only describes the
+            # PMIC's line to its upstream controller).
+            prov = None
+            cand = None
+            if "interrupt-parent" in n.props:
+                v = u32s(n.props.get("interrupt-parent"))
+                if v:
+                    cand = by_ph.get(v[0])
+            else:
+                cand = n.parent
+            guard = 0
+            while cand is not None and prov is None and guard < 24:
+                guard += 1
+                if "#interrupt-cells" in cand.props:
+                    prov = cand
+                    break
+                if "interrupt-parent" in cand.props:
+                    v = u32s(cand.props.get("interrupt-parent"))
+                    cand = by_ph.get(v[0]) if v else cand.parent
+                else:
+                    cand = cand.parent
+            if prov is None:
+                prov = n.parent or root
+            ip = 0
+            for pk in ("phandle", "linux,phandle"):
+                v = u32s(prov.props.get(pk))
                 if v:
                     ip = v[0]
-                cur = cur.parent
-            prov = by_ph.get(ip) if ip else (n.parent or root)
+                    break
             ncells = config_cells(prov, "#interrupt-cells", 3)
             vals = u32s(n.props["interrupts"])
             cnt = len(vals) // ncells if ncells else 0
             for k in range(cnt):
-                add(n, "interrupt", "interrupts", ip or 0, prov, vals[k * ncells:(k + 1) * ncells], "#interrupt-cells", ncells)
+                add(n, "interrupt", "interrupts", ip, prov, vals[k * ncells:(k + 1) * ncells], "#interrupt-cells", ncells)
         if "interrupts-extended" in n.props:
             vals = u32s(n.props["interrupts-extended"])
             i, visited = 0, 0

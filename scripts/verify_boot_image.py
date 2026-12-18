@@ -85,7 +85,10 @@ def main():
     chk("ramdisk_matches_stock_payload",
         r == s[Ls["ramdisk"][0]:Ls["ramdisk"][1]], ramdisk_bytes=len(r), ramdisk_sha=sha(r)[:32])
     chk("tail_is_zero_padding", set(tail) <= {0}, tail_bytes=len(tail))
-    chk("no_avb_footer", b"AVBf" not in d, note="AVB footer absent")
+    # An AVB footer, if present, lives in the last 64 bytes of the image
+    # (AvbFooter struct).  Do NOT search the whole file: compressed
+    # kernel data can contain the 4 bytes "AVBf" by chance.
+    chk("no_avb_footer", b"AVBf" not in d[-64:], note="AVB footer absent")
     chk("fits_partition_64MiB", len(d) <= 67108864, margin=67108864 - len(d))
     chk("stock_layout_same_shape", L["kernel"][0] == Ls["kernel"][0],
         stock_kernel_start=Ls["kernel"][0], stock_ramdisk_start=Ls["ramdisk"][0],
