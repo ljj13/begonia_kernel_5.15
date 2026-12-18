@@ -1,8 +1,14 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-最新更新：2026-12-18 晚 · 项目仓库 `ljj13/begonia_kernel_5.15` · 当前阶段 **P3-C.6 / P3-D.3 / P3-E.1**（v14/p3d2/p3e0 三次授权真机实验完成并全部恢复 stock；v15 主线与 p3d3 USB 离线构建/verify/delta 通过；CI 与 full-build 通过；v15/p3d3 未刷真机；P3-E.2 DRM 与 P3-F.0 用户态预研报告完成）
-**当前真实状态**：P3-A = PASS；P3-B = IN_PROGRESS（v14 真机：消除 top_muxes 时钟 panic；first-stage mount 成功（metadata EXT4 + system/system_ext/product/vendor/odm erofs dm-0..dm-4、SELinux policy 加载）；6.6388 s 进入 second-stage init（apex loop、vold/servicemanager/logd、EXT4/F2FS）；~29.9–30.5 s 卡在 UFS runtime resume 挂死。p3d2 真机：MT6785 USB PHY 驱动注册成功，但 MTU3 probe -16（ippc 与 PHY 资源重叠）。p3e0 真机：simpledrm/fbcon 内核侧注册成功，屏幕仍停小米 Logo。v15（patch 0030）：MT6785 禁 UFS RPM autosuspend + S/R/U20/U21 诊断、mtu3 ippc 非独占映射、UFS host 追加 compat `mediatek,mt6785-ufshci`；本地/CI/full-build 全部通过，未刷真机。用户态首要硬墙：vendor keymaster HAL 的 Microtrust TEEI v300 后端缺失（非 Trusty）、MT67XX hwrng 缺失、legacy ION/dmabuf heap 缺口；显示 Route A 无可见输出，Route B 需正式 MT6785 DRM/KMS 移植（见 §27.7）。额外真机写入需新授权）
-**章节索引**：§9–§11 P3-A 真机；§12–§13 P3-B.1/B.2；§14 P3-B.3；§15 P3-C.1；§16 P3-C.2；§17 P3-C.3；§18–§24 P3-C.4/P3-D.1（v12.1、v13、P3-D.1 USB2、supplier 审计 v2、18 问）；§25–§26 P3-C.5/P3-D.2/P3-E.0（v13 真机 UFS 全链、supplier 审计 v3、v14 时钟修复、USB2 P3-D.2、display Route A、18 问）；**§27–§28（本轮）P3-C.6/P3-D.3/P3-E.1**（v14/p3d2/p3e0 三次真机实验、v15 运行时 PM 修复、p3d3 USB、E.2 DRM 与 F.0 用户态预研、20 问）。
+> **当前状态（2026-12-18 21:45 更新）**：本轮 **P3-C.7 + P3-D.4 + P3-E.2 + P3-F.1** 已完成授权范围内的全部离线工作与三次真机实验（v15 / p3d3 / p3e0，各一次，逐次恢复原厂 4.14.356-Suzaku，adb 在线、boot_completed=1）。
+> - **v15 真机**：运行到内核 29.97 s（second-stage init 6.409 s，vold/servicemanager/logd/apex 已起）；RPM autosuspend 禁用后无任何 runtime suspend/resume 回调；~30 s 静默复位根因 = **TOPRGU 看门狗 compatible `mediatek,toprgu` 无 5.15 驱动匹配**（非 UFS resume 挂死）；patch 0032 追加 `mediatek,mt6589-wdt` 修复。
+> - **p3d3 真机**：MTU3 probe 成功、PHY power_on 成功、**musb-hdrc UDC 注册成功**（IPPC -16 已消除）；但该次启动 UFS link_startup 重试 20 次失败，未到 Gadget/枚举。
+> - **p3e0 真机**：simpledrm probe + fbcon 内核侧成功（135x146），屏幕仍停小米 Logo → 转 P3-E.2 原生 MT6785 DRM/KMS（patch 0035 离线构建通过）。
+> - **Hardware RNG**（patch 0033）、**legacy ION/dmabuf heaps 兼容**（patch 0036）、**UFS forensics**（patch 0034）均 IMPLEMENTED_NOT_TESTED。
+> - 离线候选全部构建/verify 通过：`begonia-p3c-v16-boot.img` 17,680,384 B sha256 `0da00e88…`；`begonia-p3d4-usb-boot.img` 17,735,680 B `f97eb96b…`；`begonia-p3e2-display-boot.img` 17,903,616 B `201acf0e…`；`begonia-p3f1-vendor-boot.img` 17,692,672 B `f4a37a16…`；`begonia-p3d4-usb-diagnostic-boot.img` 16,214,016 B `9dd5696a…`。
+> - 仓库：common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`（tree `4d938e223981a267e9440e00eff4f82e9ef194b5`），patches 0001–0036；project HEAD `0f2b08f7`（+ 本报告提交）。CI run `50304493552` success；full-build 结果与交付同步见 §29.9。
+> - 本轮起无额外真机写入；下一步需新授权（v16 / p3e2 / p3d4 / p3f1 候选）。最终 22 问见 §29.10；完整历史见 §1–§28。
+
 本报告结构沿用历史标题；各节按时间顺序追加，头部为当前真实状态。
 
 ---
@@ -1359,3 +1365,137 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 20. **设备是否恢复正常？** 是：v14/p3d2/p3e0 三次实验后依次回刷 stock（sha `4fe9e846…`），adb 上线 26.4/25.4/25.3 s、boot_completed 39.1/50.7/50.4 s，均恢复 4.14.356-Suzaku 正常；p3e0 恢复完成 17:04:50；三次授权实验已全部用完，之后无任何真机写入。
 
 - **收尾更新（2026-12-18 19:26，Asia/Singapore）**：docs 提交 `a20db4c` 已推送 GitHub main；CI run **`50285076818`**（push，head `a20db4c`）= **success**（4/4 jobs：source identity & patch reproduction、source provenance & sha256 manifest、dts build & kconfig checks、P3 gate 全部 completed）。full-build `50278872140`（v15 主线 diag）= success、`50278890424`（p3d3 USB）= success。交付 `D:\Project\REDMI\__gki_deliver` 已重新同步（1220 文件 / 1218 SHA256 行）：新增 v15/p3d3 镜像及 verify/delta JSON、configs `p3c6_v15.config`/`p3d3_usb.config`+MANIFEST、evidence `p3c6_v15`/`p3d3_usb`、logs `p3c6_v14`/`p3d2_usb`/`p3e0_display` 与 `p3c6_evidence`（三次实验脚本/日志/pre/post/adb_capture、`research_e2_drm.md`、`research_f0.md`）、重新生成的 GIT_LOG 与 SHA256SUMS 校验通过。本条追加前 `a20db4c` 的 docs/TASK_REPORT.md sha256 = `e130367df4969d7f247fdc4c2743da450b716e29aaf36312fd2abc753970be5a`；本条提交为收尾 docs 提交，其后 CI 由 GitHub 自动触发。
+
+---
+
+## 29. P3-C.7 / P3-D.4 / P3-E.2 / P3-F.1 —— 第 7 轮授权实验、WDT/IPPC 根因修复、原生 DRM/KMS 与用户态内存兼容（2026-12-18 晚）
+
+### 29.1 本轮摘要
+
+| 项 | 状态 | 摘要 |
+|---|---|---|
+| 授权真机实验（v15 / p3d3 / p3e0，各一次） | **已完成并逐次恢复 stock** | 三次实验均由用户手动进入 FASTBOOT 后回刷原厂 boot（sha `4fe9e846…` 校验），adb 上线、`boot_completed=1`、4.14.356-Suzaku 正常；全部 pstore 已归档（`logs/p3c7/`） |
+| v15 真机结论 | **VERIFIED** | 运行至内核 **29.97 s**（second-stage init 6.409 s、vold/servicemanager/logd/apex 已起）；无 S01/S02/R01/R02（RPM autosuspend 已禁用，未再发生 runtime suspend/resume）；~30 s 硬件看门狗复位（无 panic、无 Oops、日志直接中断）——**根因不是 UFS runtime resume 挂死，而是 TOPRGU 看门狗驱动从未匹配**（见 29.3） |
+| WDT 兼容修复 | **IMPLEMENTED_NOT_TESTED** | patch 0032（common `aac518b17`）：`begonia_dt_compat.c` 在早期 DT 规范化中给 vendor `toprgu@10007000`（compatible `mediatek,toprgu`，5.15 无驱动匹配）追加 `mediatek,mt6589-wdt` 后备 compatible（MT6785 TOPRGU 寄存器布局与 mt6589 泛型布局一致，vendor 4.14 `mtk_wdt_v2.c` 与 in-tree `mt6785.dtsi` 佐证）；host tests 47/47 PASS |
+| p3d3 真机结论 | **PARTIAL / FAIL** | IPPC 单一所有者修订生效（PHY 不再申请 0x11203e00，MTU3 mac 独占覆盖）；但该次启动 UFS link startup 重试 20 次全部超时失败（UIC 0x16 等），未到 UDC/Gadget 枚举；无 adb/PnP/fastboot 120 s 观察 |
+| IPPC 修订 | **IMPLEMENTED（已实测消除 -16；UFS 退化见 29.3）** | patch 0031（common `da5b0dc19`）：`phy-mtk-mt6785.c` 删除未使用的 ippc 映射/申请；`mtu3_plat.c` 保留非独占 ippc 别名并注释 MTU3 mac 独占请求已覆盖 IPPC 区间，IPPC 唯一所有者 = MTU3 |
+| p3e0 真机结论 | **PARTIAL** | simple-framebuffer DT 节点成功注入；simpledrm probe 成功（0.784 s，ABGR8888 转换 WARNING）；fbcon `Console: switching to colour frame buffer device 135x146` 0.833 s；`fb0: simpledrmdrmfb`；**屏幕仍停留在小米 Logo**（用户两次确认），无 Linux 画面输出 |
+| Hardware RNG | **IMPLEMENTED_NOT_TESTED** | patch 0033（common `266a4cd25`）：新 `mt67xx-rng.c`（SMC FID 0xC200026A、magic 0x74726e67、四字回填、拒负状态/全零），`CONFIG_HW_RANDOM_MT67XX`；v15 DT 已有 `/hwrng { compatible = "mediatek,mt67xx-rng"; }` |
+| UFS forensics | **IMPLEMENTED_NOT_TESTED** | patch 0034（common `1d894c317`）：MT6785 默认仍禁 runtime autosuspend（保留 v15 workaround）；`mt6785_rpm_diag=1` 才启用 autosuspend 并输出 F/R/S 成对阶段；`mt6785_refclk_bypass=1`（默认 false，仅实验）跳过未 ACK 的 refclk 握手；UIC 超时打印 host 快照 |
+| 原生 MT6785 DRM/KMS | **IMPLEMENTED_NOT_TESTED（离线构建成功）** | patch 0035（common `517a5152d`）：mtk-mutex/mtk-mmsys/mtk_drm_drv/mtk_dsi/OVL/RDMA MT6785 data；新独立 MT6785 MIPI-TX D-PHY、CSOT NT36672A panel、LM36273 backlight 驱动；simpledrm ABGR8888 软件转换 + `begonia_fbtest` 可视化诊断（彩色条/色块/阶段号，原生扫描内存 + fbdev shadow 双路径） |
+| DMA-BUF / ION | **IMPLEMENTED_NOT_TESTED** | patch 0036（common `17d08057f`）：`BEGONIA_ION_COMPAT` /dev/ion 兼容 misc 设备（system/system-uncached → 上游 DMA-BUF system/uncached heaps，自定义/secure/carveout ioctl 拒绝）；新独立 vendor 目标（`begonia_gki_vendor.config`：BEGONIA_ION_COMPAT、DMABUF_HEAPS、SYSTEM、CMA） |
+| 独立 USB 诊断 initramfs | **离线已交付（未刷真机）** | `begonia-p3d4-usb-diagnostic-boot.img` 16,214,016 B sha256 `9dd5696a…`，verify 51/51，QEMU 用户态模拟 4/4；静态 init 挂 proc/sys/dev/configfs，打印 UDC/PHY/MTU3 状态并做最小 USB 枚举测试，180 s 超时自动断电；不含未认证 shell |
+| 离线候选构建 | v16 主线重建中；p3d4 / p3e2 / p3f1 已完成 | 见 29.5 |
+
+### 29.2 本轮三次真机实验（授权各一次，均已恢复）
+
+| 实验 | 镜像（大小 / sha256 前缀） | 刷写→手动 FASTBOOT→恢复 | 采集 pstore | 结论 |
+|---|---|---|---|---|
+| A：v15（P3-C.7.1） | `begonia-p3c-v15-boot.img` 17,674,240 B `001f9fc5…` | 20:33:xx → 用户 20:36 报进 FASTBOOT → 回刷 stock 并恢复 | `console-ramoops-v15.bin` 89,753 B；`dmesg-ramoops-1-v15.bin` 3,049 B；`pmsg-ramoops-0-v15.bin` 19,074 B | 无 S/R 回调（RPM 已禁）；到 29.97 s 仍在运行；硬件 WDT 复位 |
+| B：p3d3（P3-D.4.2，经 IPPC 复核后执行） | `begonia-p3d3-usb-boot.img` 17,729,536 B `d0e44a9f…` | 21:00:04 → 用户 21:03 报 `卡米了，已进入fastboot` → 恢复 21:05:10（恢复 p3store 提取完成） | `console-ramoops-p3d3.bin` 46,714 B；`pmsg-ramoops-0-p3d3.bin` 19,074 B | MTU3 probe 成功、PHY power_on、UDC 注册成功（musb-hdrc）；UFS link 失败；无枚举/adb |
+| C：p3e0（P3-E.1 / Route A 后续） | `begonia-p3e0-display-boot.img` 17,842,176 B `7e0c0126…` | 21:18:27 → 用户 21:21 报进 FASTBOOT → 恢复 21:23:26 | `console-ramoops-p3e0.bin` 95,630 B sha `af642060…`；`pmsg-ramoops-0-p3e0.bin` 19,074 B sha `b365eebc…`；`dmesg-ramoops-1-p3e0.bin` 3,049 B | simpledrm + fbcon 内核侧成功；屏幕无 Linux 输出；UFS 链路同样在 ~30 s 日志中断 |
+
+全部三次：观察窗口 120–180 s 内 Windows 无目标 PnP/adb/fastboot（仅另一台设备可见），无自动重启进入 fastboot；均由用户手动进入 FASTBOOT；每次恢复后 `boot_completed=1`、vbs green、uptime 正常累积。
+
+### 29.3 根因链与纠正
+
+1. **~30 s 静默复位 = 硬件看门狗（TOPRGU）到期，而非 UFS runtime resume 挂死**。v14 曾观察到 "~29.9–30.5 s 卡住"，当时归因于第 4 次 runtime resume；v15 禁用 RPM autosuspend 后**不再出现任何 S/R 回调**（S01/S02/R01/R02/U20/U21 均无），但系统仍在 **29.966 s（最后内核行）→ ~30 s 重启**，无 panic/Oops。证据链：live DT `toprgu@10007000 { compatible = "mediatek,toprgu" }`；5.15 `drivers/watchdog/mtk_wdt.c` 只匹配 mt2712/mt6589/mt8183/mt8192/mt8195；`CONFIG_MEDIATEK_WATCHDOG=y` 但无驱动绑定 → 无 keeper 线程 → bootloader 启用的 WDT 到期复位。修复见 patch 0032（追加 `mediatek,mt6589-wdt`）。**待新授权真机验证**。
+2. **UFS 稳定性**：v15 已证明关闭 RPM autosuspend 后运行时挂死/超时（UIC timeout、DME 0xd0a8 等）不再复现，系统从 6.4 s 到 29.97 s 持续运行（second-stage 及 vold 等推进至 keymaster 硬墙，见 §29.6）。因此旧 "runtime resume 挂死" 现象很可能与 WDT 复位混淆；F1/F1b/F2 等机制仍属未定论，保留在 patch 0034 的诊断能力中，待 WDT 修复后的真机日志再判定。
+3. **p3d3 的 UFS 启动失败**：与 IPPC 修订同轮构建的 p3d3 在多次? 该次启动 link_startup 重试 20 次（每次 UIC 命令超时、dme attr 0xd0a8 设置失败、device reset 后仍失败），最终 probe_hba/link 失败；未见任何 USB UDC 枚举成功（但 UDC 已注册）。该失败是**概率性/时序性的**（同源码族 v15/p3e0 的 UFS 正常启动至 Android），需在后续真机验证中观察复现率。IPPC 复核确认 PHY 从未访问 ippc 寄存器，因此修订未直接改变 PHY 行为。
+4. **显示**：p3e0 simpledrm/fbcon 在 5.15 内核侧完全生效（fbcon 已绑定 fb0、打印 135x146 文本控制台），但 LK 的小米 Logo 始终停留 → 说明 LK 的实际扫描输出并不直接读取 `fb_base=0x7d9b0000` 这块内存（或 LK 之后显示控制器已停扫/被 LK 关闭）。由此路线转为 **P3-E.2 原生 MT6785 DRM/KMS**（29.6）。同时 simpledrm 的 AB24/ABGR8888 软件转换与 `begonia_fbtest` 将用于后续候选确认 framebuffer 内存映射/格式问题。
+5. **Android 用户态最早硬墙（v15 日志，VERIFIED）**：second-stage init 6.409 s 启动；`vendor.keymaster-4-0-beanpod`（keymaster HAL）在 14.397 s 与 19.395 s 两次因 signal 6 (SIGABRT) 崩溃；`/system/bin/vdc keymaster earlyBootEnded` 的 SVC_EXEC 被 init 等待 19+ s；vold 通过 servicemanager 等 `android.security.maintenance`（同源）；pmsg 持续报 `Could not initialize TrustyKeymaster (-65528)`。无 zygote/system_server/SurfaceFlinger 启动记录 → **keymaster HAL 崩溃是当前最早确认的用户态阻塞**。
+6. **Microtrust TEEI v300**：vendor keymaster HAL 后端非 Trusty，而是 Microtrust TEEI（原厂 `MICROTRUST_TEE_SUPPORT=y / VERSION=300`，无 Trusty 配置）；5.15 GKI 树无 TEEI 驱动源码 → `-65528` 来自 beanpod 调用 TEEI 后端失败的返回值（源码级闭源依赖）；可移植部分为外围接口（同上）。本轮未移植闭源 TEEI。
+7. **Hardware RNG**：`prng_seeder` 阻塞于 `hwrng.read_exact`；5.15 树无 MT67XX hwrng provider；vendor 4.14 `mt67xx_rng.c` 为纯 SMC 驱动（FID 0xC200026A）；patch 0033 完成兼容驱动，待真机验证熵源。
+8. **DMA-BUF/ION**：vendor 用户态依赖 /dev/ion（legacy ION）；5.15 GKI 默认 `DMABUF_HEAPS=y` 但 SYSTEM/CMA 未启用、无 /dev/ion、无 vendor 自定义 heap；patch 0036 提供兼容 shim + 独立 vendor 配置；未改 CMA 大小。
+
+### 29.4 本轮补丁与提交
+
+| 补丁 | common commit | 内容 |
+|---|---|---|
+| 0031 | `da5b0dc19` | USB IPPC 单一所有者（PHY 删 ippc；MTU3 独占 mac 覆盖 IPPC） |
+| 0032 | `aac518b17` | TOPRGU 看门狗 compatible 规范化（追加 `mediatek,mt6589-wdt`） |
+| 0033 | `266a4cd25` | MT67XX hardware RNG 驱动（SMC） |
+| 0034 | `1d894c317` | UFS MT6785 runtime-PM/refclk forensics + UIC timeout snapshot（默认仍禁 RPM autosuspend） |
+| 0035 | `517a5152d` | MT6785 原生 DRM/KMS（mmsys/mutex/drm_drv/dsi/ovl/rdma data、MIPI-TX D-PHY、CSOT panel、LM36273、simpledrm ABGR8888 修复、begonia_fbtest） |
+| 0036 | `17d08057f` | BEGONIA_ION_COMPAT /dev/ion 兼容 + begonia_gki_vendor 配置与独立 vendor 目标 |
+
+common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e9440e00eff4f82e9ef194b5`；project 同步提交 `0f2b08f`（patch 0001–0036、kernel/src 72 文件、EXP_TREE/fetch_base/CI 工作流/README 更新；diffstat 相对 base `72 files changed, +16889 / -71`）。host tests 47/47 PASS（含 live DTB）。
+
+### 29.5 本轮离线产物（全部未刷真机）
+
+| 产物 | 镜像大小 | sha256 | 校验 / 差异 | 构建 |
+|---|---|---|---|---|
+| `begonia-p3e2-display-boot.img` | 17,903,616 B | `201acf0ef24f1db8d8d04d818450d5947028d58f86b559170a689ac9ed8a23f0` | verify 15/15 PASS；delta p3e0→p3e2 PASS（kernel-only 16,002,110→16,063,428，ramdisk/dtb/cmdline 相同） | `dist_p3e2_display_20261218_211125`（76 文件）；配置含 DRM_SIMPLEDRM_BEGONIA_FBTEST、DRM_MEDIATEK、PHY_MTK_MIPI_DSI_MT6785、DRM_PANEL_CSOT_NT36672A、BACKLIGHT_LM36273、MEDIATEK_WATCHDOG、WATCHDOG_HANDLE_BOOT_ENABLED、HW_RANDOM_MT67XX 等 |
+| `begonia-p3f1-vendor-boot.img` | 17,692,672 B | `f4a37a1689b3cce05a4f85c17390a3a6341c541bfb164c88fb54dfa67c5061a3` | verify 15/15 PASS；首个 vendor 目标镜像（无 delta 基线） | `dist_p3f1_vendor_20261218_211615`（76 文件）；BEGONIA_ION_COMPAT=y、DMABUF_HEAPS/_SYSTEM/_CMA=y、CMA=y、DMA_CMA=y、BEGONIA_DT_COMPAT=y、MEDIATEK_WATCHDOG=y、HW_RANDOM_MT67XX=y；无 DRM/USB/display |
+| `begonia-p3d4-usb-boot.img` | 17,735,680 B | `f97eb96b5a8a70ba19668208038da01ed11cf9871314ad3d553a6cfc417a487d` | verify 15/15 PASS；delta p3d3→p3d4 PASS（15,890,087→15,894,961，ramdisk/dtb/cmdline 相同） | `dist_p3d4_usb_20261218_213158`（76 文件）；PHY_MTK_MT6785_USB=y、USB_MTU3=y、USB_MTU3_GADGET=y、XHCI_MTK=y、CONFIGFS_F_FS=y、BEGONIA_USB_DT_COMPAT=y、MEDIATEK_WATCHDOG=y、HW_RANDOM_MT67XX=y |
+| `begonia-p3d4-usb-diagnostic-boot.img` | 16,214,016 B | `9dd5696aa39d30fb79e41c5f1ecbf92aad1fe74dd4b33a9dc46cb83789767c4d` | verify 51/51 PASS；QEMU 用户态模拟 4/4 PASS | `D:\Project\REDMI\__wsl\p24\usb-diag\`（子代理交付）：kernel Image.gz p3d3 `a772fa84…` + 板级 dtb + 304,510 B 自制 initramfs（静态 ARM64 init 663,424 B，cpio 665,600 B）+ cmdline `printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff`；无 adbd、无未认证 shell |
+| `begonia-p3c-v16-boot.img` | 17,680,384 B | `0da00e880caf685dd8042facb0a0ea913e51a7077f6f53e85678d48607bb64a2` | verify 15/15 PASS；delta v15→v16 PASS（kernel-only 15,834,945→15,840,514，ramdisk/dtb/cmdline 相同） | 重建 `dist_p3c7_v16_diag_20261218_213812`（76 文件，21:38:45 `BUILD_OK`，21:41:16 打包）；配置含 MEDIATEK_WATCHDOG=y、WATCHDOG_HANDLE_BOOT_ENABLED=y、HW_RANDOM_MT67XX=y、MTK_UART_APDMA=y、SERIAL_8250_RUNTIME_UARTS=4、BEGONIA_DT_COMPAT=y |
+
+### 29.6 原生 MT6785 DRM/KMS 实装摘要（patch 0035，离线编译通过）
+
+依据上一轮 `research_e2_drm.md` 与 vendor 4.14 显示初始化代码，本轮实际落盘（全部在 common 树，已提交并同步 kernel/src）：
+
+- `drivers/soc/mediatek/mtk-mutex.c` + 新 `mt6785-mmsys.h`：MT6785 数据（MOD0=0x30、SOF=0x2c、DSO0 SOF/EOF 位图等）与 mtk-mmsys routing 表（display routing bitmap 依据 vendor `dispsys` 实现）。
+- `drivers/gpu/drm/mediatek/mtk_drm_drv.c`、`mtk_dsi.c`、`mtk_disp_ovl.c`、`mtk_disp_rdma.c`：MT6785 match data、DSI 寄存器布局差异、OVL0→RDMA0→DSI0 主通路组件绑定。
+- 新 `drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6785.c`（`PHY_MTK_MIPI_DSI_MT6785`）：MT6785 MIPI-TX D-PHY base 0x11e50000，PLL/lane/电压配置依据 vendor 4.14。
+- 新 `drivers/gpu/drm/panel/panel-csot-nt36672a.c`（`DRM_PANEL_CSOT_NT36672A`）：1080×2340、60 Hz、4-lane DSI、RGB888，22 项原厂 init 序列保序（0x29 在 0x11 前）。
+- 新 `drivers/video/backlight/lm36273_bl.c`（`BACKLIGHT_LM36273`）：LM36273 bias/背光；I2C_MT65XX 构建及设备依赖属后续。
+- `drivers/gpu/drm/tiny/simpledrm.c`：ABGR8888（AB24）目的格式的软件转换（该树 `drm_fb_blit_rect_dstclip` 无 ABGR8888 分支，之前只有 WARNING）；新 `begonia_fbtest.c/.h`（`CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST`）：小面积色块/彩色条/阶段标记/固定位置状态提示，通过 DRM framebuffer 框架写原生扫描内存并同步 fbdev shadow、dirty update、mmap 与 damage，禁止越界（只写 fbdev 自己的 framebuffer 范围）。
+- `begonia_gki_display.config` 追加上述开关；仅独立 display 目标启用，不进入 diag/USB/vendor 目标。
+- 已知未确认项保持保守：PLL 速率 1106 vs 1035.7 Mbps 差异、SMI/LARB/IOMMU、DISP/MM 时钟与 MTCMOS、LARB 编号等尚未在真机验证；当前 p3e2 为离线候选。
+
+### 29.7 独立 USB 诊断 initramfs（P3-D.4.3，离线交付）
+
+`D:\Project\REDMI\__wsl\p24\usb-diag\`（README.md、build-usbdiag.sh、verify_output.txt、verify_usbdiag.json、files/init、tests/sim_results.json 等）：
+
+- 复用 p3d3 内核（`Image.gz` sha `a772fa84…`，含 MT6785 USB PHY 驱动、MTU3 单一 IPPC 所有者、musb-hdrc UDC 命名、WATCHDOG 兼容等）与板级 dtb，替换 ramdisk 为自制 304,510 B initramfs；
+- 静态 ARM64 `/init` 挂载 proc/sys/dev/configfs，打印内核版本/DT、`/sys/class/udc`、PHY/MTU3/IPPC 资源、regulator 与时钟状态；创建 configfs gadget 与 FunctionFS 做最小枚举，输出状态日志；180 s 超时后 `poweroff`（`usbdiag.action=poweroff`），不挂 userdata、不写内部存储、无未认证 shell；
+- 离线验证：boot 镜像结构 51/51 PASS；QEMU 用户态模拟 4/4 PASS（init 静态依赖、脚本逻辑、超时/退出码）；**未刷真机**，枚举结果 UNVERIFIED。
+
+### 29.8 P3-F.1 用户态与 HAL 兼容（基于子代理交付与 v15/v14 日志）
+
+- 服务依赖：v14 已起 ueventd/logd/servicemanager/vold/apex；v15 进一步到 second-stage（6.409 s）与 `vdc keymaster earlyBootEnded` 等待；keymaster HAL（beanpod）SIGABRT 周期崩溃 2 次（14.397 s / 19.395 s）→ 最早阻塞；zygote/system_server/SurfaceFlinger 无启动记录；后续潜在阻塞：prng_seeder（hwrng）、legacy ION / dmabuf heaps（本轮 patch 0033/0036 提供内核侧）、vendor 私有接口。
+- Keymaster -65528 来源与 Microtrust TEEI v300 闭源依赖见 29.3；未读取/伪造密钥，未改安全机制。
+- 交付含 `research_dmabuf_ion.md`、`service_dependency_evidence.md` 等（结构证据保留在 `__wsl\p24\`）。
+
+### 29.9 收尾状态（GitHub / CI / 交付）
+
+- 项目提交：`0f2b08f7` "P3-C.7/P3-D.4/P3-E.2/P3-F.1: UFS forensics, MT6785 DRM/display bring-up, legacy ion shim and vendor target"，已推送 GitHub main（`402e104d..0f2b08f7`）。
+- CI（ci.yml）run **`50304493552`**（push `0f2b08f7`）= **success**（4/4 jobs）。
+- full-build 本轮尚未在最终 head 触发（v15/p3d3 时期 full-build `50278872140` / `50278890424` 为上一 head 的 success；本轮最终 head 的 full-build 结果见收尾更新）。
+- 交付 `D:\Project\REDMI\__gki_deliver` 的最终同步见收尾更新。
+- **v16 主线重建结果**：`dist_p3c7_v16_diag_20261218_213812`（76 文件，21:38:45 `BUILD_OK`），`begonia-p3c-v16-boot.img` 17,680,384 B sha256 `0da00e880caf685dd8042facb0a0ea913e51a7077f6f53e85678d48607bb64a2`，verify 15/15 PASS，delta v15→v16 kernel-only PASS（kernel_size 15,834,945→15,840,514）；kernel_commit `17d08057f4bbb8c30d456e48fe9e872833a34ffe`、tree `4d938e223981a267e9440e00eff4f82e9ef194b5`；diag 目标不含 USB/DRM/vendor 配置（保持目标独立）。
+- **full-build**：TODO_FULLBUILD
+- **交付**：TODO_DELIVERY
+
+### 29.10 最终 22 问（截至本轮）
+
+1. **v15 是否突破 30 秒 UFS 阻塞？** 否（VERIFIED）：v15 系统运行至内核 29.97 s，~30 s 由硬件看门狗复位；并非 UFS runtime resume。根因已定位为 TOPRGU WDT 无驱动匹配，patch 0032 修复待验证。
+2. **最长有证据的实际运行时间？** 内核日志最后时间戳 **29.966 s**（v15；之前 v14 为 29.9–30.5 s），主机观察窗口 180 s 无枚举/无 adb。
+3. **是否发生 UFS I/O error 或文件系统错误？** v15 日志未见 SCSI/EXT4/F2FS/EROFS 错误（PARTIAL：时间短，且 WDT 复位前无异常报告）；p3d3 出现 UFS link_startup 重试失败（UIC/timeout），p3e0 于 30.349 s 中断未见 I/O 错误。
+4. **RPM workaround 是否实际生效？** 是（VERIFIED）：v15 日志无 S01/S02/R01/R02/U20/U21，即 MT6785 未再 runtime suspend；但仍因 WDT 复位。
+5. **Zygote 是否启动？** 否（无启动记录）。
+6. **system_server 是否启动？** 否。
+7. **SurfaceFlinger 是否启动？** 否。
+8. **当前 Android 用户态最早阻塞？** vendor keymaster HAL beanpod 依赖 Microtrust TEEI v300 后端（-65528）而 SIGABRT；`vdc keymaster earlyBootEnded` 与 vold 等 `android.security.maintenance` 同源。
+9. **Keymaster -65528 真实来源？** beanpod HAL 调用 TEEI 通信后端失败的返回值（-65528 非标准 errno；vendor 源码层返回值，5.15 无对应 TEEI 驱动）。VERIFIED（日志+原厂配置/源码证据）。
+10. **Microtrust TEEI 可移植范围？** 闭源 TEEI v300 核心/固件协议不可得；HAL 接口外围与内核侧可做内容有限；本轮未移植闭源部分（PARTIAL/UNVERIFIED）。
+11. **Hardware RNG 是否完成源码适配？** 是，patch 0033 完成 MT67XX SMC hwrng 驱动、Kconfig/Makefile/defconfig，编译进 v16；未真机验证数据（IMPLEMENTED_NOT_TESTED）。
+12. **DMA-BUF heap 是否具备运行条件？** 内核侧：DMABUF_HEAPS/_SYSTEM/_CMA 在 vendor 目标启用 + BEGONIA_ION_COMPAT shim 已实现（p3f1 镜像 verify 通过）；未真机验证（IMPLEMENTED_NOT_TESTED）。
+13. **MTU3 -16 是否消失？** 是（VERIFIED）：patch 0031 后 p3d3 PHY 不再申请 IPPC，MTU3 probe 成功（`musb-hdrc` UDC 注册成功）。
+14. **USB PHY 是否上电？** 是（p3d3 日志 PHY power_on 成功返回；PARTIAL：枚举未发生）。
+15. **UDC 是否注册？** 是（p3d3，`musb-hdrc` / UDC 类出现）；但本轮无枚举成功证据（p3d3 UFS 失败提前终止，Gadget/枚举 NOT_REACHED）。
+16. **是否发生 USB 枚举？** 否（三次实验 Windows 均无目标 PnP/adb）。
+17. **是否具备独立 USB 诊断 ramdisk？** 是（VERIFIED 离线结构/QEMU 模拟；`begonia-p3d4-usb-diagnostic-boot.img`，未刷真机，真机枚举 UNVERIFIED）。
+18. **simpleDRM 无画面的直接原因是否定位？** 部分：内核侧 simpledrm+fbcon 已成功（VERIFIED）；屏幕无输出说明 LK 扫描输出不读 `fb_base` 内存或已停扫（推断 UNVERIFIED）；AB24 格式化转换 WARNING 已在 patch 0035 修复并加 fbtest 可视化诊断，待真机。
+19. **原生 DRM 完成了哪些实际代码？** patch 0035：MT6785 mmsys/mutex/OVL/RDMA/DSI/drm_drv data、独立 MIPI-TX D-PHY 驱动、CSOT NT36672A panel、LM36273 背光、simpledrm ABGR8888 修复与 begonia_fbtest；离线构建通过（IMPLEMENTED_NOT_TESTED）。
+20. **v16 和各独立目标是否构建成功？** 是（离线全部成功，VERIFIED 构建层面）：v16 主线 `begonia-p3c-v16-boot.img` 17,680,384 B sha256 `0da00e88…`（verify 15/15、delta PASS）；`begonia-p3d4-usb-boot.img` 17,735,680 B `f97eb96b…`（verify 15/15、delta PASS）；`begonia-p3e2-display-boot.img` 17,903,616 B `201acf0e…`（verify 15/15、delta PASS）；`begonia-p3f1-vendor-boot.img` 17,692,672 B `f4a37a16…`（verify 15/15）；`begonia-p3d4-usb-diagnostic-boot.img` 16,214,016 B `9dd5696a…`（verify 51/51、QEMU 4/4）。全部为离线候选，未刷真机。
+21. **GitHub 与 CI 是否全部同步？** 代码/补丁 0001–0036/文档已推送 `0f2b08f7`；CI `50304493552` success；文档收尾提交后另触发 CI；最终 HEAD/full-build 见收尾更新。
+22. **设备最终是否恢复正常？** 是（VERIFIED）：三次实验各恢复 stock 4.14.356-Suzaku，adb 在线、`boot_completed=1`；此后无任何真机写入。
+
+### 29.11 下一步（需新授权）
+
+1. 真机刷 **v16**（含 WDT compat 修复）：验证 30 s 重启循环消失、系统持续运行到用户态 keymaster 调度边界；采集 pstore 并观察运行时长。
+2. 真机刷 **begonia-p3e2-display-boot.img** 验证原生 DRM 与 fbtest 可视化（屏幕是否出现色条/阶段号）；若否，据 pstore 区分 DSI/PLL/OVL/RDMA 等阻塞。
+3. 真机刷 **begonia-p3d4-usb-diagnostic-boot.img**（不依赖 UFS/Android）验证 UDC、Gadget、枚举与 Windows PnP；并刷 **begonia-p3d4-usb-boot.img** 验证 UFS+USB 同启。
+4. 视需要尝试 **begonia-p3f1-vendor-boot.img**（/dev/ion + dmabuf heaps 与 vendor HAL 兼容）与综合候选；继续 P3-F.1 用户态兼容（TEEI 闭源边界、vendor keymaster 等）。
