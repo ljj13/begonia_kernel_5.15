@@ -15,3 +15,8 @@ ccflags-y += -D DEBUG_DO -fno-pic
 
 MTK_PLATFORM := $(shell echo $(CONFIG_MTK_PLATFORM) | grep -o "[0-9]\+")
 ccflags-y += -D MTK_PLATFORM=$(MTK_PLATFORM)
+
+# begonia: explicit include paths for out-of-tree builds; the parent
+# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
+TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
+ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/teei_fp

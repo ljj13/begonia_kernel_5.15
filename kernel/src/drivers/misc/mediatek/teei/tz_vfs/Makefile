@@ -12,3 +12,8 @@
 
 obj-$(CONFIG_BEGONIA_TEEI_VFS) += vfsFun.o fp_vendor.o
 ccflags-y += -D DEBUG_DO -fno-pic
+
+# begonia: explicit include paths for out-of-tree builds; the parent
+# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
+TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
+ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/tz_vfs -I$(TEEI_ROOT)/tz_dcih

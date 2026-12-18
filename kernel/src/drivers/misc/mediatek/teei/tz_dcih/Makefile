@@ -15,3 +15,8 @@ obj-$(CONFIG_BEGONIA_TEEI_VFS) += tz_dcih_test.o
 ccflags-y += -D DEBUG_DO -fno-pic
 # Vendor carried -Werror here; begonia keeps the diagnostic test driver
 # warnings-only so it cannot break the vendor target.
+
+# begonia: explicit include paths for out-of-tree builds; the parent
+# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
+TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
+ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/tz_dcih

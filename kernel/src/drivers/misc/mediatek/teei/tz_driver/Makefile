@@ -25,3 +25,8 @@ ccflags-$(CONFIG_MTK_ENG_BUILD) += -DENABLED_TEEI_BOOT_LOG
 
 ccflags-y += -Wno-error
 ccflags-y += -D UT_DMA_ZONE
+
+# begonia: explicit include paths for out-of-tree builds; the parent
+# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
+TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
+ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/tz_dcih

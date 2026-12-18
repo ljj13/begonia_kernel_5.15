@@ -1,0 +1,117 @@
+From 4117698f7a4fad70c51550fcd04c0549581e7459 Mon Sep 17 00:00:00 2001
+From: ljj13 <ljj13@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 03:24:39 +0800
+Subject: [PATCH] misc: mediatek: teei: add per-subdirectory include paths for
+ out-of-tree kbuild
+
+The parent Makefile's subdir-ccflags-y is not inherited by recursive
+subdirectory builds in this tree, and -I$(src) is relative in an
+out-of-tree Bazel build.  Add explicit -I$(srctree)/drivers/misc/mediatek/teei/...
+flags to each TEEI subdirectory Makefile, tailored per directory so that
+same-named headers (teei_fp.h, teei_id.h) still resolve to the vendor
+intended copy.  With this the begonia_gki_vendor target compiles the
+Microtrust TEEI driver.
+---
+ drivers/misc/mediatek/teei/tee/Makefile          | 5 +++++
+ drivers/misc/mediatek/teei/tee/soter/Makefile    | 5 +++++
+ drivers/misc/mediatek/teei/teei_fp/Makefile      | 5 +++++
+ drivers/misc/mediatek/teei/tz_dcih/Makefile      | 5 +++++
+ drivers/misc/mediatek/teei/tz_driver/Makefile    | 5 +++++
+ drivers/misc/mediatek/teei/tz_vfs/Makefile       | 5 +++++
+ drivers/misc/mediatek/teei/ut_keymaster/Makefile | 5 +++++
+ 7 files changed, 35 insertions(+)
+
+diff --git a/drivers/misc/mediatek/teei/tee/Makefile b/drivers/misc/mediatek/teei/tee/Makefile
+index ce198b1d2..a1ef7e194 100644
+--- a/drivers/misc/mediatek/teei/tee/Makefile
++++ b/drivers/misc/mediatek/teei/tee/Makefile
+@@ -21,3 +21,8 @@ tee-objs += capi_proxy.o
+ endif
+ 
+ obj-y += soter/
++
++# begonia: explicit include paths for out-of-tree builds; the parent
++# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
++TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
++ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/tee
+diff --git a/drivers/misc/mediatek/teei/tee/soter/Makefile b/drivers/misc/mediatek/teei/tee/soter/Makefile
+index ad591ad49..76bc3caf1 100644
+--- a/drivers/misc/mediatek/teei/tee/soter/Makefile
++++ b/drivers/misc/mediatek/teei/tee/soter/Makefile
+@@ -12,3 +12,8 @@
+ 
+ obj-y += soter.o
+ soter-objs += core.o call.o
++
++# begonia: explicit include paths for out-of-tree builds; the parent
++# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
++TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
++ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/tee -I$(TEEI_ROOT)/tee/soter
+diff --git a/drivers/misc/mediatek/teei/teei_fp/Makefile b/drivers/misc/mediatek/teei/teei_fp/Makefile
+index 7307a1457..c9e2617ab 100644
+--- a/drivers/misc/mediatek/teei/teei_fp/Makefile
++++ b/drivers/misc/mediatek/teei/teei_fp/Makefile
+@@ -15,3 +15,8 @@ ccflags-y += -D DEBUG_DO -fno-pic
+ 
+ MTK_PLATFORM := $(shell echo $(CONFIG_MTK_PLATFORM) | grep -o "[0-9]\+")
+ ccflags-y += -D MTK_PLATFORM=$(MTK_PLATFORM)
++
++# begonia: explicit include paths for out-of-tree builds; the parent
++# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
++TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
++ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/teei_fp
+diff --git a/drivers/misc/mediatek/teei/tz_dcih/Makefile b/drivers/misc/mediatek/teei/tz_dcih/Makefile
+index fca79e587..9206118a2 100644
+--- a/drivers/misc/mediatek/teei/tz_dcih/Makefile
++++ b/drivers/misc/mediatek/teei/tz_dcih/Makefile
+@@ -15,3 +15,8 @@ obj-$(CONFIG_BEGONIA_TEEI_VFS) += tz_dcih_test.o
+ ccflags-y += -D DEBUG_DO -fno-pic
+ # Vendor carried -Werror here; begonia keeps the diagnostic test driver
+ # warnings-only so it cannot break the vendor target.
++
++# begonia: explicit include paths for out-of-tree builds; the parent
++# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
++TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
++ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/tz_dcih
+diff --git a/drivers/misc/mediatek/teei/tz_driver/Makefile b/drivers/misc/mediatek/teei/tz_driver/Makefile
+index 94255b3f2..c159e9a23 100644
+--- a/drivers/misc/mediatek/teei/tz_driver/Makefile
++++ b/drivers/misc/mediatek/teei/tz_driver/Makefile
+@@ -25,3 +25,8 @@ ccflags-$(CONFIG_MTK_ENG_BUILD) += -DENABLED_TEEI_BOOT_LOG
+ 
+ ccflags-y += -Wno-error
+ ccflags-y += -D UT_DMA_ZONE
++
++# begonia: explicit include paths for out-of-tree builds; the parent
++# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
++TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
++ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/tz_dcih
+diff --git a/drivers/misc/mediatek/teei/tz_vfs/Makefile b/drivers/misc/mediatek/teei/tz_vfs/Makefile
+index ff6b08d45..07fac615f 100644
+--- a/drivers/misc/mediatek/teei/tz_vfs/Makefile
++++ b/drivers/misc/mediatek/teei/tz_vfs/Makefile
+@@ -12,3 +12,8 @@
+ 
+ obj-$(CONFIG_BEGONIA_TEEI_VFS) += vfsFun.o fp_vendor.o
+ ccflags-y += -D DEBUG_DO -fno-pic
++
++# begonia: explicit include paths for out-of-tree builds; the parent
++# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
++TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
++ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/tz_vfs -I$(TEEI_ROOT)/tz_dcih
+diff --git a/drivers/misc/mediatek/teei/ut_keymaster/Makefile b/drivers/misc/mediatek/teei/ut_keymaster/Makefile
+index 76c65411f..f0cbdf4f1 100644
+--- a/drivers/misc/mediatek/teei/ut_keymaster/Makefile
++++ b/drivers/misc/mediatek/teei/ut_keymaster/Makefile
+@@ -14,3 +14,8 @@ obj-$(CONFIG_BEGONIA_TEEI_KEYMASTER) += ut_keymaster.o
+ #EXTRA_CFLAGS += -D DEBUG_DO -fno-pic
+ ccflags-y += -D DEBUG_DO
+ ccflags-y += -Wno-error
++
++# begonia: explicit include paths for out-of-tree builds; the parent
++# Makefile's subdir-ccflags-y is not inherited by recursive subdir builds.
++TEEI_ROOT := $(srctree)/drivers/misc/mediatek/teei
++ccflags-y += -I$(TEEI_ROOT)/common/include -I$(TEEI_ROOT)/public -I$(TEEI_ROOT)/tz_driver/include -I$(TEEI_ROOT)/ut_keymaster
+-- 
+2.43.0
+
