@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/input/touchscreen/novatek,nvt-ts-spi.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Novatek NVT-ts SPI touchscreen controller
+
+maintainers:
+  - Begonia GKI port <nobody@example.invalid>
+
+description: |
+  Novatek NT36672A-family capacitive touchscreen controllers attached to a
+  SPI master.  Firmware is downloaded by the bootloader protocol into the
+  controller's volatile SRAM on every boot and resume; this driver does not
+  issue NOR flash erase/program commands or NV writes.
+
+properties:
+  compatible:
+    items:
+      - const: novatek,nvt-ts-spi
+      - const: novatek,nt36672a
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  reset-gpios:
+    description: Active-high hardware reset (RESET_N), held low to reset.
+    maxItems: 1
+
+  vddi-supply:
+    description: Optional I/O supply rail (not described in the vendor DT).
+
+  avdd-supply:
+    description: Optional analog supply rail (not described in the vendor DT).
+
+  spi-max-frequency:
+    default: 5000000
+    maximum: 10000000
+    description: Vendor firmware was validated at 5 MHz.
+
+  novatek,swrst-n8-addr:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Software reset / bootloader command register address
+      (0x03f0fe on the NT36672A vendor DT).
+
+  novatek,spi-rd-fast-addr:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Optional SPI read-fast control register (0x03f310).
+
+  novatek,fw-name:
+    $ref: /schemas/types.yaml#/definitions/string
+    description: Direct firmware filename override.  Otherwise the first
+      child with a novatek,fw-name property is selected, unless overridden
+      by the fw_cfg_index module parameter.
+
+  novatek,max-x:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    default: 1080
+    description: Initial touchscreen X resolution.
+
+  novatek,max-y:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    default: 2340
+    description: Initial touchscreen Y resolution.
+
+  novatek,max-fingers:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    minimum: 1
+    maximum: 10
+    default: 10
+    description: Number of multitouch protocol B slots.
+
+  novatek,config-array-size:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Informational vendor config count.
+
+patternProperties:
+  "^novatek,cfg_[0-9]+$":
+    type: object
+    description: Panel/firmware variant node.  The vendor DT carries
+      novatek,tp-vendor, novatek,display-maker, novatek,fw-name,
+      novatek,mp-name and novatek,clicknum-file-name.  Only fw-name and the
+      diagnostic IDs are interpreted here; MP testing is not supported.
+    properties:
+      novatek,tp-vendor:
+        $ref: /schemas/types.yaml#/definitions/uint32
+      novatek,display-maker:
+        $ref: /schemas/types.yaml#/definitions/uint32
+      novatek,fw-name:
+        $ref: /schemas/types.yaml#/definitions/string
+
+required:
+  - compatible
+  - reg
+  - novatek,swrst-n8-addr
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+    spi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        touch@0 {
+            compatible = "novatek,nvt-ts-spi";
+            reg = <0>;
+            spi-max-frequency = <5000000>;
+            interrupt-parent = <&pio>;
+            interrupts = <1 IRQ_TYPE_EDGE_RISING>;
+            reset-gpios = <&pio 2 GPIO_ACTIVE_HIGH>;
+            novatek,swrst-n8-addr = <0x03f0fe>;
+            novatek,spi-rd-fast-addr = <0x03f310>;
+            novatek,config-array-size = <2>;
+            novatek,cfg_0 {
+                novatek,tp-vendor = <0x53>;
+                novatek,display-maker = <0x42>;
+                novatek,fw-name = "novatek_nt36672a_g7_fw01.bin";
+            };
+            novatek,cfg_1 {
+                novatek,tp-vendor = <0x46>;
+                novatek,display-maker = <0x36>;
+                novatek,fw-name = "novatek_nt36672a_g7_fw02.bin";
+            };
+        };
+    };
+...

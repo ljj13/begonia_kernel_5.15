@@ -43,6 +43,7 @@
 
 #undef CREATE_TRACE_POINTS
 #include <trace/hooks/ufshcd.h>
+#include <linux/begonia_boot_state.h>
 #include <linux/begonia_dt_compat.h>
 
 #define UFSHCD_ENABLE_INTRS	(UTP_TRANSFER_REQ_COMPL |\
@@ -4992,6 +4993,17 @@ out:
 		ufshcd_print_evt_hist(hba);
 	}
 	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U10 link_startup ret=%d\n", ret);
+	if (ret) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LINK,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "link startup failed ret=%d", ret);
+		begonia_boot_state_msg("UFS link startup failed ret=%d", ret);
+	} else {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LINK,
+				       BEGONIA_BOOT_READY, 0,
+				       "link startup ok");
+		begonia_boot_state_msg("UFS link startup ok");
+	}
 	return ret;
 }
 
@@ -8539,6 +8551,30 @@ static int ufshcd_add_lus(struct ufs_hba *hba)
 	begonia_dev_diag(1, hba->dev, "BEGONIA-UFS: U13 scsi_scan_host done\n");
 
 out:
+	if (ret) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LUN,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "add_lus failed ret=%d", ret);
+		begonia_boot_state_msg("UFS add_lus failed ret=%d", ret);
+	} else {
+		struct scsi_device *sdev;
+		int lun_count = 0;
+
+		shost_for_each_device(sdev, hba->host)
+			lun_count++;
+		if (lun_count > 0) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LUN,
+					       BEGONIA_BOOT_READY, 0,
+					       "%d SCSI LUN(s) discovered",
+					       lun_count);
+			begonia_boot_state_msg("UFS scan found %d LUN(s)", lun_count);
+		} else {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LUN,
+					       BEGONIA_BOOT_FAILED, -ENODEV,
+					       "scsi scan produced no LUNs");
+			begonia_boot_state_msg("UFS scan produced no LUNs");
+		}
+	}
 	return ret;
 }
 

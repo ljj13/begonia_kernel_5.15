@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config TOUCHSCREEN_NOVATEK_NVT_TS
+	tristate "Novatek NT36672A NVT-ts SPI touchscreen"
+	depends on SPI_MASTER
+	depends on INPUT
+	depends on FW_LOADER
+	depends on OF || COMPILE_TEST
+	help
+	  Say Y here to enable support for Novatek NVT-ts SPI touchscreen
+	  controllers, including the NT36672A found on the Xiaomi Redmi
+	  Note 8 Pro (begonia).
+
+	  The driver identifies the chip over SPI, loads the panel-specific
+	  firmware into the controller's volatile SRAM (never NOR flash),
+	  and reports multitouch events through the input subsystem.
+
+	  To compile this driver as a module, choose M here. The module will
+	  be called nvt_ts_spi.

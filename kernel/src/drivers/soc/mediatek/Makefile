@@ -9,3 +9,5 @@ obj-$(CONFIG_MTK_MMSYS) += mtk-mmsys.o
 obj-$(CONFIG_MTK_MMSYS) += mtk-mutex.o
 obj-$(CONFIG_BEGONIA_BOOT_DIAG) += begonia_diag.o
 obj-$(CONFIG_BEGONIA_DT_COMPAT) += begonia_dt_compat.o
+obj-$(CONFIG_BEGONIA_DISPLAY_COMPAT) += begonia_display_dt.o
+obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o

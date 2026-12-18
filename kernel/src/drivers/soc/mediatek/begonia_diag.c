@@ -9,6 +9,7 @@
  * "quiet".
  */
 
+#include <linux/begonia_boot_state.h>
 #include <linux/begonia_dt_compat.h>
 #include <linux/init.h>
 #include <linux/irqdomain.h>
@@ -30,8 +31,10 @@ static int __init begonia_diag_node(const char *path)
 	return 1;
 }
 
-static int __init begonia_diag_stage(const char *stage)
+static int __init begonia_diag_stage(const char *stage, u32 stage_id)
 {
+	begonia_boot_state_stage(stage_id);
+	begonia_boot_state_msg("diag: stage %s reached", stage);
 	begonia_diag(1, "%s: initcall stage=%s reached\n",
 		     BEGONIA_DIAG_TAG, stage);
 	return 0;
@@ -44,6 +47,8 @@ static int __init begonia_diag_core(void)
 
 	/* Force verbose console: the LK cmdline carries "quiet" (loglevel 4). */
 	console_verbose();
+	begonia_boot_state_stage(BEGONIA_BOOT_STAGE_CORE);
+	begonia_boot_state_msg("diag: core_initcall entered");
 
 	begonia_early_marker("BEGONIA-BOOT: phase=diag_core\n");
 	begonia_diag(1, "%s: core_initcall entered (diag_level=%d)\n",
@@ -57,6 +62,7 @@ static int __init begonia_diag_core(void)
 	}
 	begonia_diag(2, "%s: machine=%s\n", BEGONIA_DIAG_TAG,
 	       machine ? machine : "<null>");
+	begonia_boot_state_msg("FDT machine=%s", machine ? machine : "<null>");
 
 	{
 		struct device_node *root = of_find_node_by_path("/");
@@ -96,7 +102,7 @@ core_initcall(begonia_diag_core);
 
 static int __init begonia_diag_postcore(void)
 {
-	return begonia_diag_stage("postcore");
+	return begonia_diag_stage("postcore", BEGONIA_BOOT_STAGE_POSTCORE);
 }
 postcore_initcall(begonia_diag_postcore);
 
@@ -106,6 +112,8 @@ static int __init begonia_diag_arch(void)
 	struct irq_domain *dom;
 	const char *path;
 
+	begonia_boot_state_stage(BEGONIA_BOOT_STAGE_ARCH);
+	begonia_boot_state_msg("diag: stage arch reached");
 	begonia_diag(1, "%s: initcall stage=arch reached\n",
 		     BEGONIA_DIAG_TAG);
 
@@ -113,6 +121,8 @@ static int __init begonia_diag_arch(void)
 	dom = np ? irq_find_host(np) : NULL;
 	begonia_diag(2, "%s: sysirq node=%px irq_domain=%px\n",
 	       BEGONIA_DIAG_TAG, np, dom);
+	begonia_boot_state_msg("arch: sysirq %s",
+			       np && dom ? "domain present" : "missing");
 	of_node_put(np);
 
 	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-pinctrl");
@@ -122,26 +132,36 @@ static int __init begonia_diag_arch(void)
 
 		begonia_diag(2, "%s: pinctrl node=%px reg=%px reg-names=%px\n",
 		       BEGONIA_DIAG_TAG, np, reg, reg_names);
+		begonia_boot_state_msg("arch: pinctrl reg=%s reg-names=%s",
+				       reg ? "yes" : "no",
+				       reg_names ? "yes" : "no");
 		of_node_put(np);
 	} else {
 		begonia_diag(1, "%s: pinctrl node not found\n",
 			     BEGONIA_DIAG_TAG);
+		begonia_boot_state_msg("arch: pinctrl node not found");
 	}
 
 	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6359");
 	path = np ? np->full_name : "<null>";
 	begonia_diag(2, "%s: pmic mfd node=%s\n", BEGONIA_DIAG_TAG, path);
+	begonia_boot_state_msg("arch: pmic mt6359 %s",
+			       np ? "present" : "missing");
 	of_node_put(np);
 
 	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/regulators");
 	begonia_diag(2, "%s: regulators container=%s\n", BEGONIA_DIAG_TAG,
 	       np ? "present" : "missing");
+	begonia_boot_state_msg("arch: regulators container %s",
+			       np ? "present" : "missing");
 	of_node_put(np);
 
 	np = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/regulators/buck_vs1");
 	begonia_diag(2, "%s: regulators/buck_vs1=%s\n",
 			     BEGONIA_DIAG_TAG,
 	       np ? "present" : "missing");
+	begonia_boot_state_msg("arch: regulators/buck_vs1 %s",
+			       np ? "present" : "missing");
 	of_node_put(np);
 	return 0;
 }
@@ -149,13 +169,13 @@ arch_initcall(begonia_diag_arch);
 
 static int __init begonia_diag_subsys(void)
 {
-	return begonia_diag_stage("subsys");
+	return begonia_diag_stage("subsys", BEGONIA_BOOT_STAGE_SUBSYS);
 }
 subsys_initcall(begonia_diag_subsys);
 
 static int __init begonia_diag_fs(void)
 {
-	return begonia_diag_stage("fs");
+	return begonia_diag_stage("fs", BEGONIA_BOOT_STAGE_FS);
 }
 fs_initcall(begonia_diag_fs);
 
@@ -165,14 +185,18 @@ static void __init begonia_diag_summary(const char *stage)
 	begonia_diag(1, "%s: summary stage=%s uart_defer=%u supplier_dormant=%u\n",
 		     BEGONIA_DIAG_TAG, stage, begonia_diag_uart_defer_count,
 		     begonia_diag_supplier_dormant_count);
+	begonia_boot_state_msg("diag: summary stage=%s uart_defer=%u supplier_dormant=%u",
+			       stage, begonia_diag_uart_defer_count,
+			       begonia_diag_supplier_dormant_count);
 #else
+	begonia_boot_state_msg("diag: summary stage=%s", stage);
 	(void)stage;
 #endif
 }
 
 static int __init begonia_diag_device(void)
 {
-	begonia_diag_stage("device");
+	begonia_diag_stage("device", BEGONIA_BOOT_STAGE_DEVICE);
 	begonia_diag_summary("device");
 	return 0;
 }
@@ -180,7 +204,7 @@ device_initcall(begonia_diag_device);
 
 static int __init begonia_diag_late(void)
 {
-	begonia_diag_stage("late");
+	begonia_diag_stage("late", BEGONIA_BOOT_STAGE_LATE);
 	begonia_diag_summary("late");
 	return 0;
 }

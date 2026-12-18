@@ -21,6 +21,25 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
 			 unsigned int width, unsigned int height);
 void begonia_fbtest_fini(struct drm_device *dev);
 
+#ifdef CONFIG_BEGONIA_BOOT_UI
+/*
+ * Called from begonia_fbtest_init() before the legacy self-test starts.
+ * Returns true when fbtest must leave the framebuffer alone: either the
+ * dashboard is active, or an existing userspace DRM master owns the device.
+ */
+bool begonia_boot_ui_init(struct drm_device *dev);
+void begonia_boot_ui_fini(struct drm_device *dev);
+#else
+static inline bool begonia_boot_ui_init(struct drm_device *dev)
+{
+	return false;
+}
+
+static inline void begonia_boot_ui_fini(struct drm_device *dev)
+{
+}
+#endif /* CONFIG_BEGONIA_BOOT_UI */
+
 #else
 
 static inline void begonia_fbtest_init(struct drm_device *dev,

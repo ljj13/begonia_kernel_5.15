@@ -4,7 +4,7 @@
 COMMON ?= ../../sources/gki/common
 LIBFDT := $(COMMON)/scripts/dtc/libfdt
 CC ?= gcc
-CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_DT_COMPAT -DCONFIG_BEGONIA_USB_DT_COMPAT -DCONFIG_BEGONIA_DISPLAY_COMPAT -Ishim -I$(COMMON)/include -I$(LIBFDT)
+CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_DT_COMPAT -DCONFIG_BEGONIA_USB_DT_COMPAT -DCONFIG_BEGONIA_DISPLAY_COMPAT -DCONFIG_DRM_SIMPLEDRM -Ishim -I$(COMMON)/include -I$(LIBFDT)
 SRCS := test_dt_compat.c \
 	$(COMMON)/drivers/soc/mediatek/begonia_dt_compat.c \
 	$(COMMON)/drivers/soc/mediatek/begonia_display_dt.c \

@@ -40,7 +40,9 @@
 
 #include <asm/barrier.h>
 #include <asm/cacheflush.h>
+#include <linux/begonia_boot_state.h>
 #include <linux/begonia_dt_compat.h>
+#include <linux/begonia_dt_display.h>
 #include <linux/errno.h>
 #include <linux/init.h>
 #include <linux/io.h>
@@ -53,6 +55,12 @@
 #include <linux/types.h>
 
 #define BEGONIA_DT_TAG		"BEGONIA-DT-COMPAT"
+
+#ifdef CONFIG_BEGONIA_TEEI
+/* drivers/misc/mediatek/teei/begonia_teei_dt.c: Microtrust TEEI DT nodes. */
+extern bool begonia_teei_dt_needs_normalize(const void *fdt);
+extern int begonia_teei_dt_normalize(void *fdt, int *changed_out);
+#endif
 /* Extra room for the pinctrl "reg"/"reg-names" properties, the added PMIC
  * compatible string and the regulator node rename. */
 #define BEGONIA_DT_EXTRA_SPACE	32768
@@ -1383,7 +1391,7 @@ static int __init begonia_usb_normalize(void *fdt, int *changed_out)
  * stride/format are the best vendor-kernel-derived candidates (32-px line
  * alignment, R@0/G@8/B@16/A@24) and remain unproven until hardware test.
  */
-#ifdef CONFIG_BEGONIA_DISPLAY_COMPAT
+#if defined(CONFIG_BEGONIA_DISPLAY_COMPAT) && defined(CONFIG_DRM_SIMPLEDRM)
 #define BEGONIA_FB_NODE_NAME	"framebuffer@7d9b0000"
 #define BEGONIA_FB_BASE		0x7d9b0000ULL
 #define BEGONIA_FB_SIZE		0x2250000U
@@ -1474,7 +1482,7 @@ static int __init begonia_display_normalize(void *fdt, int *changed_out)
 	*changed_out = 1;
 	return 0;
 }
-#else /* !CONFIG_BEGONIA_DISPLAY_COMPAT */
+#else /* !BEGONIA_DISPLAY_COMPAT or DRM_SIMPLEDRM not built */
 static bool __init begonia_display_needs_normalize(const void *fdt)
 {
 	return false;
@@ -1485,7 +1493,7 @@ static int __init begonia_display_normalize(void *fdt, int *changed_out)
 	*changed_out = 0;
 	return 0;
 }
-#endif /* CONFIG_BEGONIA_DISPLAY_COMPAT */
+#endif /* CONFIG_BEGONIA_DISPLAY_COMPAT && CONFIG_DRM_SIMPLEDRM */
 
 /*
  * The vendor 4.14 DT names the TOPRGU node "mediatek,toprgu", which no
@@ -1531,6 +1539,32 @@ static bool __init begonia_wdt_needs_normalize(const void *fdt)
 	return !begonia_dt_compat_has(compat, len, "mediatek,mt6589-wdt");
 }
 
+static void __init begonia_dt_boot_fail_pending(int err)
+{
+	static const enum begonia_boot_subsystem pending[] = {
+		BEGONIA_BOOT_SUBSYS_PINCTRL,
+		BEGONIA_BOOT_SUBSYS_PMIC,
+		BEGONIA_BOOT_SUBSYS_REGULATOR,
+		BEGONIA_BOOT_SUBSYS_WATCHDOG,
+		BEGONIA_BOOT_SUBSYS_UFS_PHY,
+		BEGONIA_BOOT_SUBSYS_UFS_LINK,
+		BEGONIA_BOOT_SUBSYS_UART,
+		BEGONIA_BOOT_SUBSYS_MTU3,
+		BEGONIA_BOOT_SUBSYS_DISPLAY,
+	};
+	struct begonia_boot_record rec;
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(pending); i++) {
+		if (begonia_boot_state_get(pending[i], &rec))
+			continue;
+		if (rec.recorded && rec.state == BEGONIA_BOOT_INITIALIZING)
+			begonia_boot_state_set(pending[i], BEGONIA_BOOT_FAILED, err,
+					       "DT fixup aborted (errno %d); FDT not committed",
+					       err);
+	}
+}
+
 void __init begonia_dt_compat_early_fixup(void)
 {
 	const void *fdt = initial_boot_params;
@@ -1547,8 +1581,14 @@ void __init begonia_dt_compat_early_fixup(void)
 	int need_uart = 0, uart_changed = 0, uart_err = 0;
 	int need_usb = 0, usb_changed = 0, usb_err = 0;
 	int need_display = 0, display_changed = 0;
+	int need_drm = 0, drm_err = 0;
+	bool drm_changed = false;
 	int wdt_changed = 0, wdt_err = 0;
+	int fixup_err = 0, display_err = 0;
+	int teei_changed = 0, teei_err = 0;
+	bool committed = false;
 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
+	bool need_teei = false;
 	bool need_wdt = false;
 	void *snap = NULL;
 	const void *compat;
@@ -1560,6 +1600,13 @@ void __init begonia_dt_compat_early_fixup(void)
 		return;
 	if (!begonia_dt_is_mt6785(fdt))
 		return;
+	begonia_boot_state_stage(BEGONIA_BOOT_STAGE_EARLY);
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+			       BEGONIA_BOOT_INITIALIZING, 0,
+			       "early FDT fixup entered (size=%u)",
+			       fdt_totalsize(fdt));
+	begonia_boot_state_msg("DT: early fixup entered (oldsize=%u)",
+			       fdt_totalsize(fdt));
 	begonia_early_marker("BEGONIA-BOOT: phase=fixup_enter oldsize=%u\n",
 			     fdt_totalsize(fdt));
 
@@ -1570,6 +1617,11 @@ void __init begonia_dt_compat_early_fixup(void)
 	if (ac != 2 || sc != 2) {
 		begonia_diag(1, "%s: unexpected root cells %d/%d, skipping\n",
 			BEGONIA_DT_TAG, ac, sc);
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+				       BEGONIA_BOOT_FAILED, -EINVAL,
+				       "unexpected root cells %d/%d", ac, sc);
+		begonia_boot_state_msg("DT: unexpected root cells %d/%d; skipped",
+				       ac, sc);
 		return;
 	}
 
@@ -1600,17 +1652,60 @@ void __init begonia_dt_compat_early_fixup(void)
 	need_uart = begonia_uart_dma_needs_normalize(fdt);
 	need_usb = begonia_usb_needs_normalize(fdt);
 	need_display = begonia_display_needs_normalize(fdt);
+	need_drm = begonia_display_dt_needs_normalize(fdt);
 	need_wdt = begonia_wdt_needs_normalize(fdt);
+#ifdef CONFIG_BEGONIA_TEEI
+	/* P3-F.3.1: utos IRQ + microtrust,shared_mem reserved pool. */
+	need_teei = begonia_teei_dt_needs_normalize(fdt);
+#endif
 	begonia_early_marker("BEGONIA-BOOT: phase=fixup_scan pinctrl=%d pmic=%d reg=%d uart=%d ufs=%d usb=%d\n",
 			     need_pinctrl, need_pmic, need_reg, need_uart,
 			     ufs_present, need_usb);
 
+	if (need_pinctrl)
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "building reg/reg-names from reg_bases");
+	if (need_pmic)
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PMIC,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "adding mediatek,mt6359 compatible");
+	if (need_reg)
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_REGULATOR,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "renaming regulator container to regulators");
+	if (ufs_present) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_PHY,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "UFS PHY DT normalization pending");
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LINK,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "waiting for UFS DT fixup");
+	}
+	if (need_uart)
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UART,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "UART APDMA DT normalization pending");
+	if (need_usb)
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "MTU3 gadget DT normalization pending");
+	if (need_display)
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "simple-framebuffer DT normalization pending");
+	if (need_wdt)
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_WATCHDOG,
+				       BEGONIA_BOOT_INITIALIZING, 0,
+				       "appending mt6589-wdt compatible");
+
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
-	    !need_uart && !need_usb && !need_display && !need_wdt) {
+	    !need_uart && !need_usb && !need_display && !need_wdt &&
+	    !need_drm && !need_teei) {
 		begonia_diag(2, "%s: DT already normalized, nothing to do\n",
 			BEGONIA_DT_TAG);
 		begonia_early_marker("BEGONIA-BOOT: phase=fixup_noop\n");
-		return;
+		goto fixup_done;
 	}
 
 	if (need_pinctrl) {
@@ -1618,6 +1713,16 @@ void __init begonia_dt_compat_early_fixup(void)
 		if (!reg_bases || len != 8 * (int)sizeof(u32)) {
 			begonia_diag(1, "%s: pinctrl reg_bases missing/unexpected (len=%d)\n",
 				BEGONIA_DT_TAG, len);
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+					       BEGONIA_BOOT_FAILED, -EINVAL,
+					       "reg_bases missing/unexpected (len=%d)",
+					       len);
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+					       BEGONIA_BOOT_FAILED, -EINVAL,
+					       "pinctrl reg_bases invalid");
+			begonia_boot_state_msg("DT: pinctrl reg_bases invalid (len=%d); aborted",
+					       len);
+			begonia_dt_boot_fail_pending(-EINVAL);
 			return;
 		}
 		reg_base_eint = fdt_getprop(fdt, pinctrl, "reg_base_eint",
@@ -1625,6 +1730,14 @@ void __init begonia_dt_compat_early_fixup(void)
 		if (!reg_base_eint || len != (int)sizeof(u32)) {
 			begonia_diag(1, "%s: pinctrl reg_base_eint missing/unexpected\n",
 				BEGONIA_DT_TAG);
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+					       BEGONIA_BOOT_FAILED, -EINVAL,
+					       "reg_base_eint missing/unexpected");
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+					       BEGONIA_BOOT_FAILED, -EINVAL,
+					       "pinctrl reg_base_eint invalid");
+			begonia_boot_state_msg("DT: pinctrl reg_base_eint invalid; aborted");
+			begonia_dt_boot_fail_pending(-EINVAL);
 			return;
 		}
 
@@ -1632,6 +1745,15 @@ void __init begonia_dt_compat_early_fixup(void)
 		if (nent * words > (int)ARRAY_SIZE(regbuf)) {
 			begonia_diag(1, "%s: pinctrl reg buffer too small\n",
 				BEGONIA_DT_TAG);
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+					       BEGONIA_BOOT_FAILED, -E2BIG,
+					       "reg buffer too small (%d entries)",
+					       nent);
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+					       BEGONIA_BOOT_FAILED, -E2BIG,
+					       "pinctrl reg buffer too small");
+			begonia_boot_state_msg("DT: pinctrl reg buffer too small; aborted");
+			begonia_dt_boot_fail_pending(-E2BIG);
 			return;
 		}
 
@@ -1643,8 +1765,19 @@ void __init begonia_dt_compat_early_fixup(void)
 				ph = be32_to_cpu(reg_base_eint[0]);
 
 			reg = begonia_reg_for_phandle(fdt, ph, words, &rlen);
-			if (!reg)
+			if (!reg) {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+						       BEGONIA_BOOT_FAILED, -ENOENT,
+						       "reg_bases phandle %u unresolved",
+						       ph);
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+						       BEGONIA_BOOT_FAILED, -ENOENT,
+						       "pinctrl reg_bases phandle unresolved");
+				begonia_boot_state_msg("DT: pinctrl reg_bases phandle %u unresolved; aborted",
+						       ph);
+				begonia_dt_boot_fail_pending(-ENOENT);
 				return;
+			}
 			memcpy(&regbuf[i * words], reg, words * sizeof(u32));
 		}
 
@@ -1655,6 +1788,14 @@ void __init begonia_dt_compat_early_fixup(void)
 			if (nlen + l > (int)sizeof(namebuf)) {
 				begonia_diag(1, "%s: pinctrl reg-names buffer too small\n",
 					BEGONIA_DT_TAG);
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+						       BEGONIA_BOOT_FAILED, -ENOSPC,
+						       "reg-names buffer too small");
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+						       BEGONIA_BOOT_FAILED, -ENOSPC,
+						       "pinctrl reg-names buffer too small");
+				begonia_boot_state_msg("DT: pinctrl reg-names buffer too small; aborted");
+				begonia_dt_boot_fail_pending(-ENOSPC);
 				return;
 			}
 			memcpy(namebuf + nlen, name, l);
@@ -1668,12 +1809,20 @@ void __init begonia_dt_compat_early_fixup(void)
 	if (!newfdt) {
 		begonia_diag(1, "%s: cannot allocate FDT copy (%d bytes)\n",
 		       BEGONIA_DT_TAG, newsize);
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+				       BEGONIA_BOOT_FAILED, -ENOMEM,
+				       "cannot allocate FDT copy (%d bytes)",
+				       newsize);
+		begonia_boot_state_msg("DT: cannot allocate FDT copy (%d bytes)",
+				       newsize);
+		begonia_dt_boot_fail_pending(-ENOMEM);
 		return;
 	}
 
 	err = fdt_open_into(fdt, newfdt, newsize);
 	if (err) {
 		begonia_diag(1, "%s: fdt_open_into failed (%d)\n", BEGONIA_DT_TAG, err);
+		fixup_err = err;
 		goto err_free;
 	}
 
@@ -1682,6 +1831,7 @@ void __init begonia_dt_compat_early_fixup(void)
 		if (pinctrl < 0) {
 			begonia_diag(1, "%s: pinctrl node lost after copy\n",
 			       BEGONIA_DT_TAG);
+			fixup_err = -ENOENT;
 			goto err_free;
 		}
 		err = fdt_setprop(newfdt, pinctrl, "reg", regbuf,
@@ -1689,12 +1839,14 @@ void __init begonia_dt_compat_early_fixup(void)
 		if (err) {
 			begonia_diag(1, "%s: fdt_setprop(reg) failed (%d)\n",
 			       BEGONIA_DT_TAG, err);
+			fixup_err = err;
 			goto err_free;
 		}
 		err = fdt_setprop(newfdt, pinctrl, "reg-names", namebuf, nlen);
 		if (err) {
 			begonia_diag(1, "%s: fdt_setprop(reg-names) failed (%d)\n",
 			       BEGONIA_DT_TAG, err);
+			fixup_err = err;
 			goto err_free;
 		}
 	}
@@ -1707,12 +1859,14 @@ void __init begonia_dt_compat_early_fixup(void)
 		if (pmic < 0) {
 			begonia_diag(1, "%s: PMIC node lost after copy\n",
 			       BEGONIA_DT_TAG);
+			fixup_err = -ENOENT;
 			goto err_free;
 		}
 		pmic_added = begonia_pmic_add_compat(newfdt, pmic);
 		if (pmic_added < 0) {
 			begonia_diag(1, "%s: adding PMIC compatible failed (%d)\n",
 			       BEGONIA_DT_TAG, pmic_added);
+			fixup_err = pmic_added;
 			goto err_free;
 		}
 	}
@@ -1723,12 +1877,14 @@ void __init begonia_dt_compat_early_fixup(void)
 		if (regulator < 0) {
 			begonia_diag(1, "%s: regulator node lost after copy\n",
 			       BEGONIA_DT_TAG);
+			fixup_err = -ENOENT;
 			goto err_free;
 		}
 		regs_cloned = begonia_convert_regulators(newfdt, pmic, regulator);
 		if (regs_cloned < 0) {
 			begonia_diag(1, "%s: regulator node conversion failed (%d)\n",
 			       BEGONIA_DT_TAG, regs_cloned);
+			fixup_err = regs_cloned;
 			goto err_free;
 		}
 	}
@@ -1741,8 +1897,27 @@ void __init begonia_dt_compat_early_fixup(void)
 		if (err) {
 			begonia_diag(1, "%s: display simple-framebuffer fixup failed (%d); skipped\n",
 				     BEGONIA_DT_TAG, err);
+			display_err = err;
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+					       BEGONIA_BOOT_FAILED, err,
+					       "simple-framebuffer DT fixup failed; skipped");
+			begonia_boot_state_msg("DT: display fixup failed (errno %d); skipped",
+					       err);
 			display_changed = 0;
 		}
+	}
+
+	/*
+	 * Native DRM DT normalization (P3-E.4.2) is independent of the LK
+	 * simple-framebuffer route.  Each component is normalized only from
+	 * evidence-backed vendor values; a failed/conflicting component is
+	 * parked and never tears down the simplefb or other fixups above.
+	 */
+	if (need_drm) {
+		drm_err = begonia_display_dt_normalize(newfdt, &drm_changed);
+		if (drm_err)
+			begonia_diag(1, "%s: display DRM DT normalization incomplete (%d); changed=%d\n",
+				     BEGONIA_DT_TAG, drm_err, drm_changed);
 	}
 
 	/*
@@ -1757,6 +1932,8 @@ void __init begonia_dt_compat_early_fixup(void)
 			       BEGONIA_DT_TAG, newsize);
 			ufs_err = -ENOMEM;
 			uart_err = -ENOMEM;
+			if (need_usb)
+				usb_err = -ENOMEM;
 		} else {
 			memcpy(snap, newfdt, newsize);
 			if (need_uart) {
@@ -1778,6 +1955,8 @@ void __init begonia_dt_compat_early_fixup(void)
 					memcpy(newfdt, snap, newsize);
 					ufs_changed = 0;
 					uart_changed = 0;
+					if (uart_err >= 0)
+						uart_err = ufs_err;
 				}
 			}
 			if (need_usb) {
@@ -1790,6 +1969,10 @@ void __init begonia_dt_compat_early_fixup(void)
 					usb_changed = 0;
 					ufs_changed = 0;
 					uart_changed = 0;
+					if (ufs_err >= 0)
+						ufs_err = usb_err;
+					if (uart_err >= 0)
+						uart_err = usb_err;
 				}
 			}
 			memblock_free_ptr(snap, newsize);
@@ -1806,16 +1989,28 @@ void __init begonia_dt_compat_early_fixup(void)
 		}
 	}
 
+#ifdef CONFIG_BEGONIA_TEEI
+	if (need_teei) {
+		teei_err = begonia_teei_dt_normalize(newfdt, &teei_changed);
+		if (teei_err) {
+			begonia_diag(1, "%s: TEEI: DT normalization failed (%d); TEEI nodes left unchanged\n",
+				     BEGONIA_DT_TAG, teei_err);
+			teei_changed = 0;
+		}
+	}
+#endif
+
 	begonia_early_marker("BEGONIA-BOOT: phase=uart_ufs_done uart_changed=%d uart_err=%d ufs_changed=%d ufs_err=%d usb_changed=%d usb_err=%d\n",
 			     uart_changed, uart_err, ufs_changed, ufs_err,
 			     usb_changed, usb_err);
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
-	    !uart_changed && !usb_changed && !display_changed && !wdt_changed) {
+	    !uart_changed && !usb_changed && !display_changed && !wdt_changed &&
+	    !drm_changed && !teei_changed) {
 		begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
 		memblock_free_ptr(newfdt, newsize);
-		return;
+		goto fixup_done;
 	}
 
 	begonia_early_marker("BEGONIA-BOOT: phase=commit oldsize=%u\n",
@@ -1823,14 +2018,17 @@ void __init begonia_dt_compat_early_fixup(void)
 	err = fdt_pack(newfdt);
 	if (err) {
 		begonia_diag(1, "%s: fdt_pack failed (%d)\n", BEGONIA_DT_TAG, err);
+		fixup_err = err;
 		goto err_free;
 	}
 
 	if (!early_init_dt_verify(newfdt)) {
 		begonia_diag(1, "%s: early_init_dt_verify failed on patched FDT\n",
 		       BEGONIA_DT_TAG);
+		fixup_err = -EINVAL;
 		goto err_free;
 	}
+	committed = true;
 	begonia_early_marker("BEGONIA-BOOT: phase=commit_ok size=%u\n",
 			     (unsigned int)fdt_totalsize(newfdt));
 
@@ -1846,9 +2044,206 @@ void __init begonia_dt_compat_early_fixup(void)
 	if (display_changed)
 		begonia_diag(1, "%s: display simple-framebuffer DT node added\n",
 			     BEGONIA_DT_TAG);
+	if (drm_changed)
+		begonia_diag(1, "%s: display DRM DT normalized (incomplete=%d)\n",
+			     BEGONIA_DT_TAG, drm_err);
+	if (teei_changed)
+		begonia_diag(1, "%s: TEEI utos / soter-shared-mem DT nodes normalized\n",
+			     BEGONIA_DT_TAG);
+
+fixup_done:
+	{
+		unsigned int newsize_done = committed ?
+			(unsigned int)fdt_totalsize(newfdt) : oldsize;
+
+		/*
+		 * A failed sub-fixup is rolled back and does not abort the whole
+		 * FDT transaction, but it must never be reported as a green DT
+		 * fixup.  Carry the first sub-fixup error into the summary.
+		 */
+		if (ufs_err < 0)
+			fixup_err = ufs_err;
+		else if (uart_err < 0)
+			fixup_err = uart_err;
+		else if (usb_err < 0)
+			fixup_err = usb_err;
+		else if (wdt_err)
+			fixup_err = wdt_err;
+		else if (display_err)
+			fixup_err = display_err;
+		else if (drm_err)
+			fixup_err = drm_err;
+		else if (teei_err)
+			fixup_err = teei_err;
+
+		if (fixup_err) {
+			begonia_boot_state_msg("DT: early fixup %s with errors (errno %d, oldsize=%u, size=%u)",
+					       committed ? "committed" : "made no commit",
+					       fixup_err, oldsize, newsize_done);
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+					       BEGONIA_BOOT_FAILED, fixup_err,
+					       "FDT fixup incomplete: old=%u new=%u",
+					       oldsize, newsize_done);
+		} else {
+			begonia_boot_state_msg("DT: early fixup %s (oldsize=%u, size=%u)",
+					       committed ? "committed" : "no changes needed",
+					       oldsize, newsize_done);
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+					       BEGONIA_BOOT_READY, 0,
+					       "FDT fixup %s: old=%u new=%u",
+					       committed ? "committed" : "already normalized",
+					       oldsize, newsize_done);
+		}
+		if (pinctrl < 0) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+					       BEGONIA_BOOT_FAILED, -ENOENT,
+					       "pinctrl node not found");
+			begonia_boot_state_msg("DT: pinctrl node not found");
+		} else if (need_pinctrl) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+					       BEGONIA_BOOT_READY, 0,
+					       "DT fixup applied: %d reg entries",
+					       nent);
+			begonia_boot_state_msg("DT: pinctrl reg/reg-names applied (%d entries)",
+					       nent);
+		} else {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
+					       BEGONIA_BOOT_READY, 0,
+					       "DT reg/reg-names already present");
+		}
+		if (pmic < 0) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PMIC,
+					       BEGONIA_BOOT_FAILED, -ENOENT,
+					       "mt6359 PMIC node not found");
+			begonia_boot_state_msg("DT: mt6359 PMIC node not found");
+		} else if (need_pmic) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PMIC,
+					       BEGONIA_BOOT_READY, 0,
+					       "DT fixup added mediatek,mt6359 (added=%d)",
+					       pmic_added);
+			begonia_boot_state_msg("DT: PMIC compatible added=%d",
+					       pmic_added);
+		} else {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PMIC,
+					       BEGONIA_BOOT_READY, 0,
+					       "DT compatible mediatek,mt6359 already present");
+		}
+		if (need_reg) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_REGULATOR,
+					       BEGONIA_BOOT_READY, 0,
+					       "DT fixup renamed regulator node to regulators (changed=%d)",
+					       regs_cloned);
+			begonia_boot_state_msg("DT: regulator container normalized (changed=%d)",
+					       regs_cloned);
+		} else if (regulator >= 0) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_REGULATOR,
+					       BEGONIA_BOOT_READY, 0,
+					       "DT regulators container already present");
+		} else {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_REGULATOR,
+					       BEGONIA_BOOT_FAILED, -ENOENT,
+					       "regulators container not found");
+			begonia_boot_state_msg("DT: regulators container not found");
+		}
+		if (need_uart) {
+			if (uart_err < 0) {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UART,
+						       BEGONIA_BOOT_FAILED, uart_err,
+						       "APDMA DT normalization failed or rolled back");
+				begonia_boot_state_msg("DT: UART APDMA normalization failed (errno %d)",
+						       uart_err);
+			} else {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UART,
+						       BEGONIA_BOOT_READY, 0,
+						       "APDMA DT %s: dma-requests=4, dma-33bits",
+						       uart_changed ? "normalized" : "already normalized");
+				begonia_boot_state_msg("DT: UART APDMA DT ready (changed=%d)",
+						       uart_changed);
+			}
+		}
+		if (ufs_present) {
+			if (ufs_err < 0) {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_PHY,
+						       BEGONIA_BOOT_FAILED, ufs_err,
+						       "UFS PHY DT normalization failed");
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LINK,
+						       BEGONIA_BOOT_FAILED, ufs_err,
+						       "UFS DT fixup failed; link not started");
+				begonia_boot_state_msg("DT: UFS normalization failed (errno %d); rolled back",
+						       ufs_err);
+			} else if (!ufs_phy_present) {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_PHY,
+						       BEGONIA_BOOT_FAILED, -ENOENT,
+						       "UFS PHY DT node not found");
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LINK,
+						       BEGONIA_BOOT_FAILED, -ENOENT,
+						       "no UFS PHY DT node; link cannot start");
+				begonia_boot_state_msg("DT: UFS PHY DT node not found");
+			} else {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_PHY,
+						       BEGONIA_BOOT_DEFERRED, 0,
+						       "DT %s; awaiting mphy_power_on evidence",
+						       ufs_changed ? "normalized" : "already ready");
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LINK,
+						       BEGONIA_BOOT_DEFERRED, 0,
+						       "DT ready; waiting for UFS probe/link evidence");
+				begonia_boot_state_msg("DT: UFS DT ready (changed=%d, phy_present=%d)",
+						       ufs_changed, ufs_phy_present);
+			}
+		}
+		if (need_usb) {
+			if (usb_err < 0) {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+						       BEGONIA_BOOT_FAILED, usb_err,
+						       "MTU3 gadget DT normalization failed or rolled back");
+				begonia_boot_state_msg("DT: USB/MTU3 normalization failed (errno %d)",
+						       usb_err);
+			} else {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+						       BEGONIA_BOOT_UNVERIFIED, 0,
+						       "DT %s; MTU3 driver state unobserved",
+						       usb_changed ? "normalized" : "already ready");
+				begonia_boot_state_msg("DT: MTU3 gadget DT ready (changed=%d); driver unverified",
+						       usb_changed);
+			}
+		}
+		if (need_wdt) {
+			if (wdt_err) {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_WATCHDOG,
+						       BEGONIA_BOOT_FAILED, wdt_err,
+						       "watchdog DT compatible append failed; TOPRGU unchanged");
+				begonia_boot_state_msg("DT: watchdog DT fixup failed (errno %d)",
+						       wdt_err);
+			} else {
+				begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_WATCHDOG,
+						       BEGONIA_BOOT_DEFERRED, 0,
+						       "DT mt6589-wdt %s; ping evidence pending",
+						       wdt_changed ? "compatible added" : "already present");
+				begonia_boot_state_msg("DT: watchdog DT ready (changed=%d); ping evidence pending",
+						       wdt_changed);
+			}
+		}
+		if (need_display && !display_err) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+					       BEGONIA_BOOT_DEFERRED, 0,
+					       "DT simple-framebuffer %s; waiting for simpledrm",
+					       display_changed ? "node added" : "ready");
+			begonia_boot_state_msg("DT: display simple-framebuffer ready (changed=%d)",
+					       display_changed);
+		}
+	}
 	return;
 
 err_free:
 	begonia_early_marker("BEGONIA-BOOT: phase=fixup_free_fail\n");
+	if (fixup_err >= 0)
+		fixup_err = -EIO;
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DT_FIXUP,
+			       BEGONIA_BOOT_FAILED, fixup_err,
+			       "early FDT fixup aborted (errno %d); FDT not committed",
+			       fixup_err);
+	begonia_boot_state_msg("DT: early fixup aborted (errno %d); FDT not committed",
+			       fixup_err);
+	begonia_dt_boot_fail_pending(fixup_err);
 	memblock_free_ptr(newfdt, newsize);
 }

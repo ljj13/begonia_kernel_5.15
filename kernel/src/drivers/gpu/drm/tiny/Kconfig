@@ -82,6 +82,20 @@ config DRM_SIMPLEDRM_BEGONIA_FBTEST
 	  begonia_fbtest.refresh_ms and begonia_fbtest.hold_ms kernel
 	  parameters. Say N for production kernels.
 
+config BEGONIA_BOOT_UI
+	bool "Begonia (MT6785) framebuffer boot diagnostic dashboard"
+	depends on DRM_SIMPLEDRM_BEGONIA_FBTEST
+	select BEGONIA_BOOT_STATE
+	help
+	  P3-E.4.1 live boot status dashboard drawn by begonia_fbtest on the
+	  already device-verified simpledrm route A framebuffer. It shows a
+	  per-subsystem evidence table, recent diagnostic messages, boot
+	  stage, last error, elapsed time, heartbeat and watchdog ping count
+	  from the unified begonia_boot_state records. No GPU, Android
+	  userspace, USB or UFS mount is required. The begonia.boot_ui=
+	  command line switch can disable it (0) or force enable it (1).
+	  Say N to build without any dashboard code.
+
 config TINYDRM_HX8357D
 	tristate "DRM support for HX8357D display panels"
 	depends on DRM && SPI

@@ -26,6 +26,7 @@
 #include "ufshcd-pltfrm.h"
 #include <ufs/ufs_quirks.h>
 #include <ufs/unipro.h>
+#include <linux/begonia_boot_state.h>
 #include <linux/begonia_dt_compat.h>
 #include "ufs-mediatek.h"
 
@@ -1124,6 +1125,17 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 	 */
 	err = ufs_mtk_mphy_power_on(hba, true);
 	begonia_dev_diag(1, dev, "BEGONIA-UFS: U08 mphy_power_on ret=%d\n", err);
+	if (err) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_PHY,
+				       BEGONIA_BOOT_FAILED, err,
+				       "mphy_power_on failed ret=%d", err);
+		begonia_boot_state_msg("UFS PHY mphy_power_on failed ret=%d", err);
+	} else {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_PHY,
+				       BEGONIA_BOOT_READY, 0,
+				       "mphy_power_on ok");
+		begonia_boot_state_msg("UFS PHY mphy_power_on ok");
+	}
 	err = ufs_mtk_setup_clocks(hba, true, POST_CHANGE);
 	begonia_dev_diag(1, dev, "BEGONIA-UFS: U08 setup_clocks(POST) ret=%d\n", err);
 	err = 0;
@@ -1911,8 +1923,14 @@ out:
 	if (err) {
 		dev_info(dev, "probe failed %d\n", err);
 		begonia_dev_diag(1, dev, "BEGONIA-UFS: U04 host probe failed ret=%d\n", err);
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UFS_LINK,
+				       err == -EPROBE_DEFER ?
+				       BEGONIA_BOOT_DEFERRED : BEGONIA_BOOT_FAILED,
+				       err, "host probe ret=%d", err);
+		begonia_boot_state_msg("UFS host probe failed ret=%d", err);
 	} else {
 		begonia_dev_diag(1, dev, "BEGONIA-UFS: U04 host probe ok\n");
+		begonia_boot_state_msg("UFS host probe ok");
 	}
 
 	of_node_put(reset_node);

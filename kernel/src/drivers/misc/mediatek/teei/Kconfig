@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Microtrust TEEI 300 kernel drivers, ported to the begonia 5.15 GKI tree.
+# The vendor code is GPL-2.0 (Copyright (c) 2015-2019, MICROTRUST Inc.).
+# Only the normal-world Linux side lives here; the Microtrust TEE OS, its
+# trusted applications and the firmware image stay in the vendor partitions.
+
+config BEGONIA_TEEI
+	bool "Microtrust TEEI 300 driver (begonia Keymaster TEE)"
+	depends on ARM64 && OF
+	select DMA_SHARED_BUFFER
+	select GENERIC_ALLOCATOR
+	help
+	  Build the Microtrust TEEI 300 kernel driver used by the begonia
+	  vendor userspace (libTEECommon.so, the beanpod Keymaster HAL and
+	  teei_daemon).  This is a port of the GPL-2.0 source found in the
+	  vendor 4.14 tree under drivers/misc/mediatek/teei/300.
+
+	  It registers:
+	    /dev/isee_tee0..9  TEEC ioctl front-end (tee_core + soter)
+	    /dev/teei_client   TEEI configuration/transfer channel
+	    /dev/teei_config   TEEI boot/unlock channel (INIT_TEEI, UNLOCK)
+	    /dev/tz_vfs        Secure World file-system proxy
+	    /dev/teei_fp       fingerprint helper (stock vendor default)
+	    /dev/ut_keymaster  Microtrust keymaster helper (stock default)
+
+	  The driver only talks to the Secure World that LK/preloader already
+	  loaded.  It does not contain, replace or reflash any TEE firmware.
+	  The vendor FDT must already provide "microtrust,utos" (two GIC SPIs)
+	  and a no-map reserved-memory node compatible "microtrust,shared_mem"
+	  before arm64_memblock_init() scans reserved memory.  The begonia DT
+	  compatibility hook can repair the nodes for later consumers, but it
+	  runs too late to make an absent soter pool visible to the early
+	  RESERVEDMEM_OF_DECLARE scan; begonia's live FDT has both nodes.
+
+	  Say Y only for the begonia vendor-target image.  If unsure, say N.
+
+# The helpers below are not independent options in this port: the vendor
+# core references symbols they define (teei_client_main -> keymaster_api_lock
+# from ut_keymaster.c; sysfs -> __wait_spi_wq from fp_func.c), and the stock
+# vendor kernel built all of them with their default-y Microtrust options.
+# They therefore follow CONFIG_BEGONIA_TEEI unconditionally.
+
+config BEGONIA_TEEI_VFS
+	bool
+	depends on BEGONIA_TEEI
+	default y
+
+config BEGONIA_TEEI_FP
+	bool
+	depends on BEGONIA_TEEI
+	default y
+
+config BEGONIA_TEEI_KEYMASTER
+	bool
+	depends on BEGONIA_TEEI
+	default y

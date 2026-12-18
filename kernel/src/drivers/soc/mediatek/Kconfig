@@ -76,6 +76,7 @@ config MTK_MMSYS
 config BEGONIA_BOOT_DIAG
 	bool "Begonia (MT6785) GKI bring-up boot diagnostics"
 	depends on ARCH_MEDIATEK
+	select BEGONIA_BOOT_STATE
 	help
 	  P3-A.2 diagnostic build for the Begonia GKI bring-up only.  Prints
 	  the device tree identity the kernel actually received and initcall
@@ -111,13 +112,33 @@ config BEGONIA_USB_DT_COMPAT
 	  the USB preparation target.
 
 config BEGONIA_DISPLAY_COMPAT
-	bool "Begonia (MT6785) LK framebuffer DT compatibility (P3-E.0)"
+	bool "Begonia (MT6785) display DT compatibility (simplefb + native DRM)"
 	depends on BEGONIA_DT_COMPAT
 	help
-	  P3-E.0 independent display candidate preparation.  Exposes the
-	  framebuffer handed over by LK through /chosen/atag,videolfb as a
-	  root-level "simple-framebuffer" node for the 5.15 simpledrm
-	  driver.  Temporary Route A output only; not enabled by the normal
-	  device, P3-C diagnostic or USB targets.
+	  Begonia display candidate preparation.  Exposes the framebuffer
+	  handed over by LK through /chosen/atag,videolfb as a root-level
+	  "simple-framebuffer" node for the 5.15 simpledrm driver (P3-E.0,
+	  Route A), and normalizes the vendor display nodes for the native
+	  5.15 MT6785 DRM components (P3-E.4.2): mmsys, MUTEX0, OVL0,
+	  RDMA0, DSI0, MIPI-TX PHY and the CSOT NT36672A panel graph.
+	  IOMMU/SMI and LM36273 backlight remain parked in this layer.
+	  The Route A simple-framebuffer node is only exposed when
+	  CONFIG_DRM_SIMPLEDRM is built; native DRM targets disable simpledrm
+	  and keep only the vendor display DT normalization.
+	  Not enabled by the normal device, P3-C diagnostic or USB targets.
+
+config BEGONIA_BOOT_STATE
+	bool "Begonia (MT6785) unified boot status framework (P3-C.9.3)"
+	depends on ARCH_MEDIATEK
+	help
+	  Fixed-capacity, lock-protected boot status table (32 subsystem
+	  slots), a 16-entry diagnostic message ring and a last-confirmed
+	  boot stage shared by the framebuffer dashboard, pstore/printk,
+	  diagnostic initramfs, USB diagnostic output and host parsers.
+	  Records are exposed read-only through /proc/begonia_boot_state
+	  and can be formatted or dumped to printk from kernel code.  The
+	  state table is updated only from observed kernel evidence; rows
+	  that no driver reported remain UNVERIFIED.  Enabled automatically
+	  by the boot diagnostic and framebuffer dashboard targets.
 
 endmenu

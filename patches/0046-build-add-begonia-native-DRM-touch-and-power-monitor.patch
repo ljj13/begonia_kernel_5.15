@@ -1,0 +1,198 @@
+From 0d75bdf0a7f207acd41e753c4bef8b179846e10c Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 19 Dec 2026 02:30:05 +0800
+Subject: [PATCH 46/47] build: add begonia native DRM, touch and power-monitor
+ targets
+
+---
+ BUILD.bazel                                   | 132 ++++++++++++++++++
+ .../configs/begonia_gki_native_drm.config     |  22 +++
+ arch/arm64/configs/begonia_gki_touch.config   |   7 +
+ 3 files changed, 161 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_native_drm.config
+ create mode 100644 arch/arm64/configs/begonia_gki_touch.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 89c9558e2..dd1b2f13b 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -1081,3 +1081,135 @@ copy_to_dist_dir(
+     flat = True,
+ )
+ # --- END begonia P3-F.1 vendor compatibility build ---------------------------
++
++# --- BEGIN begonia P3-E.4.2 native DRM candidate build ---------------------------------
++kernel_build_config(
++    name = "kernel_aarch64_begonia_native_drm_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_native_drm",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_native_drm_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_native_drm_dist",
++    data = [
++        ":kernel_aarch64_begonia_native_drm",
++    ],
++    flat = True,
++)
++# --- END begonia P3-E.4.2 native DRM candidate build -----------------------------------
++
++# --- BEGIN begonia P3-G.1.1 touch candidate build ---------------------------------
++kernel_build_config(
++    name = "kernel_aarch64_begonia_touch_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_touch",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_touch_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_touch.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_touch_dist",
++    data = [
++        ":kernel_aarch64_begonia_touch",
++    ],
++    flat = True,
++)
++# --- END begonia P3-G.1.1 touch candidate build -----------------------------------
++
++# --- BEGIN begonia P3-G.1.2 battery/thermal monitor candidate build ---------------------------------
++kernel_build_config(
++    name = "kernel_aarch64_begonia_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_power.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-G.1.2 battery/thermal monitor candidate build -----------------------------------
+diff --git a/arch/arm64/configs/begonia_gki_native_drm.config b/arch/arm64/configs/begonia_gki_native_drm.config
+new file mode 100644
+index 000000000..d7e2d0fda
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_native_drm.config
+@@ -0,0 +1,22 @@
++# Begonia GKI P3-E.4.2 native MT6785 DRM/KMS candidate fragment.
++# Offline-only candidate: separate from the Route A simpleDRM dashboard target
++# (begonia_gki_display.config).  Route A simple-framebuffer DT exposure is
++# compiled only when CONFIG_DRM_SIMPLEDRM is built, so simpledrm is excluded
++# here and native DRM/KMS is the only KMS driver in this kernel.
++CONFIG_BEGONIA_DISPLAY_COMPAT=y
++CONFIG_FB=y
++CONFIG_DRM_FBDEV_EMULATION=y
++CONFIG_VT=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_FONT_SUPPORT=y
++CONFIG_FONT_8x16=y
++
++# Native MT6785 DRM/KMS components (mmsys, mutex, OVL, RDMA, DSI, MIPI-TX
++# D-PHY, CSOT NT36672A panel, LM36273 backlight/bias).
++CONFIG_DRM_MEDIATEK=y
++CONFIG_PHY_MTK_MIPI_DSI_MT6785=y
++CONFIG_DRM_PANEL_CSOT_NT36672A=y
++CONFIG_BACKLIGHT_LM36273=y
++
++# Unified boot state table (read-only /proc/begonia_boot_state snapshot).
++CONFIG_BEGONIA_BOOT_STATE=y
+diff --git a/arch/arm64/configs/begonia_gki_touch.config b/arch/arm64/configs/begonia_gki_touch.config
+new file mode 100644
+index 000000000..48d754309
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_touch.config
+@@ -0,0 +1,7 @@
++# Begonia P3-G.1.1: Novatek NVT-ts SPI touchscreen (NT36672A)
++# MT6785 SPI5 controller + Novatek on-SPI touch driver.
++CONFIG_SPI=y
++CONFIG_SPI_MASTER=y
++CONFIG_SPI_MT65XX=y
++CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y
++CONFIG_FW_LOADER=y
+-- 
+2.43.0
+

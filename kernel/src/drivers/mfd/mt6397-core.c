@@ -119,6 +119,14 @@ static const struct mfd_cell mt6359_devs[] = {
 		.of_compatible = "mediatek,mt6359-regulator",
 	},
 	{
+		/* Bind the optional read-only Begonia power monitor to the vendor
+		 * DT child mt635x-auxadc (compatible mediatek,mt6359-auxadc).
+		 * No driver is bound unless CONFIG_BEGONIA_POWER_MON is enabled.
+		 */
+		.name = "mt6359-auxadc",
+		.of_compatible = "mediatek,mt6359-auxadc",
+	},
+	{
 		.name = "mt6359-rtc",
 		.num_resources = ARRAY_SIZE(mt6358_rtc_resources),
 		.resources = mt6358_rtc_resources,

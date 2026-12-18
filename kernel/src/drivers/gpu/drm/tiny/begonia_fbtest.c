@@ -31,6 +31,8 @@
 #include <drm/drm_fourcc.h>
 #include <drm/drm_print.h>
 
+#include <linux/begonia_boot_state.h>
+
 #include "begonia_fbtest.h"
 
 #define BEGONIA_FBTEST_DIRECT	BIT(0)
@@ -507,6 +509,9 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
 		drm_warn(dev, "begonia-fbtest: already active, ignoring second instance\n");
 		return;
 	}
+	/* The boot dashboard owns the framebuffer when available. */
+	if (begonia_boot_ui_init(dev))
+		return;
 	if (req_mode <= 0 || !(req_mode & BEGONIA_FBTEST_BOTH))
 		return;
 
@@ -589,6 +594,21 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
 	INIT_DELAYED_WORK(&t->work, begonia_fbtest_work);
 	WRITE_ONCE(t->active, true);
 
+	if (IS_ENABLED(CONFIG_BEGONIA_BOOT_STATE)) {
+		if (t->mode & BEGONIA_FBTEST_FBDEV) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+					       BEGONIA_BOOT_READY, 0,
+					       "fbtest fbdev %ux%u active",
+					       t->width, t->height);
+			begonia_boot_state_msg("fbtest: self-test active on fbdev %ux%u",
+					       t->width, t->height);
+		} else {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+					       BEGONIA_BOOT_UNVERIFIED, 0,
+					       "fbtest direct-only; fbdev unverified");
+		}
+	}
+
 	drm_info(dev, "begonia-fbtest: active mode=%u stage=1/%u stage_ms=%u tick_ms=%u hold_ms=%u format=%p4cc %ux%u pitch=%u\n",
 		 t->mode, t->nstages, t->stage_ms, t->tick_ms, t->hold_ms,
 		 &t->hw_format, t->width, t->height, t->pitch);
@@ -605,6 +625,8 @@ void begonia_fbtest_fini(struct drm_device *dev)
 {
 	struct begonia_fbtest *t = &fbtest;
 
+	/* The dashboard may be active while the self-test is not. */
+	begonia_boot_ui_fini(dev);
 	if (!t->active || t->dev != dev)
 		return;
 

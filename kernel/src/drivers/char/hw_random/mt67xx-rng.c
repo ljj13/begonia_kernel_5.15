@@ -27,6 +27,33 @@
 #define MT67XX_RNG_WORDS		4
 #define MT67XX_RNG_BLOCK_SIZE		(sizeof(u32) * MT67XX_RNG_WORDS)
 
+/*
+ * Distinguish an SMCCC error or a stuck-zero block from entropy.
+ *
+ * MT67XX_RNG_SMC_ID is an SMC64 call, so a conforming firmware reports an
+ * error as a small canonical negative s64 in x0.  Testing bit 63 alone would
+ * also reject a legitimate full 64-bit random word about half of the time
+ * (the vendor driver only consumes the low 32 bits of each register, which
+ * does not prove the upper halves are always zero).  Accept any non-error
+ * value instead; the chance of a random x0 matching an SMCCC error code is
+ * negligible.  A zero-extended 32-bit negative error is also caught.
+ */
+static bool mt67xx_rng_smc_failed(const struct arm_smccc_res *res)
+{
+	s64 status = (s64)res->a0;
+
+	if (!(res->a0 | res->a1 | res->a2 | res->a3))
+		return true;
+
+	if (status < 0 && status >= -4096)
+		return true;
+
+	if (!(res->a0 >> 32) && (s32)res->a0 < 0 && (s32)res->a0 >= -4096)
+		return true;
+
+	return false;
+}
+
 static int mt67xx_rng_read(struct hwrng *rng, void *buf, size_t max, bool wait)
 {
 	size_t copied = 0;
@@ -48,22 +75,20 @@ static int mt67xx_rng_read(struct hwrng *rng, void *buf, size_t max, bool wait)
 			      0, 0, 0, 0, 0, 0, &res);
 
 		/*
-		 * A negative x0 is an SMCCC error (for example
-		 * SMCCC_RET_NOT_SUPPORTED when the firmware has no handler).
-		 * MT67XX_RNG_MAGIC is an SMC64 call on arm64.  The vendor's
-		 * u32 consumers also show that each success register supplies
-		 * one 32-bit word; a negative 64-bit x0 therefore cannot be a
-		 * zero-extended random word.
-		 *
-		 * MediaTek's upstream submission discussion states that an
-		 * all-zero return indicates a hardware failure.  A stuck-zero
-		 * RNG must not be credited as entropy, so do not consume or
-		 * return any word from this block.
+		 * Reject an SMCCC error (for example SMCCC_RET_NOT_SUPPORTED when
+		 * the firmware has no handler) and an all-zero block: MediaTek's
+		 * upstream submission discussion states that an all-zero return
+		 * indicates a hardware failure.  Do not consume or return any word
+		 * from a rejected block.
 		 */
-		if ((long)res.a0 < 0 ||
-		    !(res.a0 | res.a1 | res.a2 | res.a3)) {
+		if (mt67xx_rng_smc_failed(&res)) {
 			if (copied)
 				return (int)copied;
+			if (res.a0)
+				pr_warn_once("mt67xx-rng: firmware rejected SMC %#x (status %#llx); no entropy returned\n",
+					     MT67XX_RNG_SMC_ID, (u64)res.a0);
+			else
+				pr_warn_once("mt67xx-rng: firmware returned an all-zero block; no entropy returned\n");
 			return -EIO;
 		}
 
@@ -74,6 +99,11 @@ static int mt67xx_rng_read(struct hwrng *rng, void *buf, size_t max, bool wait)
 		memcpy((u8 *)buf + copied, words, sizeof(words));
 		copied += MT67XX_RNG_BLOCK_SIZE;
 	}
+
+	/* One-line proof that the SMC path actually served entropy; never logs bytes. */
+	if (copied)
+		pr_info_once("mt67xx-rng: first SMC %#x read returned %zu bytes\n",
+			     MT67XX_RNG_SMC_ID, copied);
 
 	return (int)copied;
 }
@@ -99,10 +129,18 @@ static int mt67xx_rng_probe(struct platform_device *pdev)
 	/* Same self-declared quality as the vendor driver. */
 	rng->quality = 900;
 
+	dev_info(&pdev->dev, "matched compatible \"mediatek,mt67xx-rng\"\n");
+
 	ret = devm_hwrng_register(&pdev->dev, rng);
-	if (ret)
+	if (ret) {
 		dev_err(&pdev->dev, "failed to register hwrng: %d\n", ret);
-	return ret;
+		return ret;
+	}
+
+	dev_info(&pdev->dev,
+		 "registered hwrng \"%s\" quality=%u; device /dev/hw_random, state /sys/class/misc/hw_random/rng_current\n",
+		 rng->name, rng->quality);
+	return 0;
 }
 
 static const struct of_device_id mt67xx_rng_of_match[] = {
