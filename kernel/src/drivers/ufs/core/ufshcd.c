@@ -20,6 +20,7 @@
 #include <linux/delay.h>
 #include <linux/interrupt.h>
 #include <linux/module.h>
+#include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
 #include <linux/sched/clock.h>
 #include <scsi/scsi_cmnd.h>
@@ -2420,6 +2421,23 @@ ufshcd_wait_for_uic_cmd(struct ufs_hba *hba, struct uic_command *uic_cmd)
 		dev_err(hba->dev,
 			"uic cmd 0x%x with arg3 0x%x completion timeout\n",
 			uic_cmd->command, uic_cmd->argument3);
+		dev_err(hba->dev,
+			"BEGONIA-UFS: C20 timeout cmd=0x%x arg1=0x%x arg2=0x%x arg3=0x%x active=%d hcs=0x%x isr=0x%x ucmd=0x%x ua1=0x%x ua2=0x%x ua3=0x%x errors=0x%x saved_err=%d link=%d devpwr=%d state=%d cg=%d rpm=%d out=0x%llx\n",
+			uic_cmd->command, uic_cmd->argument1,
+			uic_cmd->argument2, uic_cmd->argument3,
+			uic_cmd->cmd_active,
+			ufshcd_readl(hba, REG_CONTROLLER_STATUS),
+			ufshcd_readl(hba, REG_INTERRUPT_STATUS),
+			ufshcd_readl(hba, REG_UIC_COMMAND),
+			ufshcd_readl(hba, REG_UIC_COMMAND_ARG_1),
+			ufshcd_readl(hba, REG_UIC_COMMAND_ARG_2),
+			ufshcd_readl(hba, REG_UIC_COMMAND_ARG_3),
+			hba->errors, hba->saved_err,
+			(int)hba->uic_link_state,
+			(int)hba->curr_dev_pwr_mode, (int)hba->ufshcd_state,
+			(int)hba->clk_gating.state,
+			(int)hba->dev->power.runtime_status,
+			(unsigned long long)hba->outstanding_reqs);
 
 		if (!uic_cmd->cmd_active) {
 			dev_err(hba->dev, "%s: UIC cmd has been completed, return the result\n",

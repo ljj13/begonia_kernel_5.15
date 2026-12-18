@@ -1,0 +1,39 @@
+menuconfig DMABUF_HEAPS_DEFERRED_FREE
+	bool "DMA-BUF heaps deferred-free library"
+	help
+	  Choose this option to enable the DMA-BUF heaps deferred-free library.
+
+menuconfig DMABUF_HEAPS_PAGE_POOL
+	bool "DMA-BUF heaps page-pool library"
+	help
+	  Choose this option to enable the DMA-BUF heaps page-pool library.
+
+config DMABUF_HEAPS_SYSTEM
+	tristate "DMA-BUF System Heap"
+	depends on DMABUF_HEAPS && DMABUF_HEAPS_DEFERRED_FREE && DMABUF_HEAPS_PAGE_POOL
+	help
+	  Choose this option to enable the system dmabuf heap. The system heap
+	  is backed by pages from the buddy allocator. If in doubt, say Y.
+
+config DMABUF_HEAPS_CMA
+	tristate "DMA-BUF CMA Heap"
+	depends on DMABUF_HEAPS && DMA_CMA
+	help
+	  Choose this option to enable dma-buf CMA heap. This heap is backed
+	  by the Contiguous Memory Allocator (CMA). If your system has these
+	  regions, you should say Y here.
+
+config BEGONIA_ION_COMPAT
+	tristate "Legacy Android ION ioctl front-end over DMA-BUF heaps"
+	depends on DMABUF_HEAPS && DMABUF_HEAPS_SYSTEM
+	default n
+	help
+	  Exposes a legacy /dev/ion misc device and translates the public
+	  ION_IOC_* ioctl ABI to the upstream DMA-BUF heap API.  Only heap id 0
+	  (the legacy system-heap family) is represented.  Cached requests use
+	  the upstream "system" heap and uncached requests use the upstream
+	  "system-uncached" heap.  MTK multimedia, secure, camera, carveout and
+	  MVA heaps and all ION_IOC_CUSTOM commands are deliberately absent.
+
+	  This is an ABI compatibility shim, not the legacy ION subsystem.
+	  Say N unless stock userspace clients must open /dev/ion.

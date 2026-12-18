@@ -1033,3 +1033,51 @@ copy_to_dist_dir(
     flat = True,
 )
 # --- END begonia P3-E.0 display candidate build -----------------------------
+
+# --- BEGIN begonia P3-F.1 vendor compatibility build -------------------------
+# P3-F.1 independent vendor/HAL compatibility candidate: same as diag target
+# plus arch/arm64/configs/begonia_gki_vendor.config (legacy /dev/ion shim
+# front-end backed by upstream DMA-BUF system/system-uncached heaps).
+# NOT used by the P3-C UFS mainline diagnostic image or the USB target.
+kernel_build_config(
+    name = "kernel_aarch64_begonia_vendor_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_vendor",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_vendor_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_vendor.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_vendor_dist",
+    data = [
+        ":kernel_aarch64_begonia_vendor",
+    ],
+    flat = True,
+)
+# --- END begonia P3-F.1 vendor compatibility build ---------------------------

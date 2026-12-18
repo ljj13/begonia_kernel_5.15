@@ -17,3 +17,4 @@ phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt8173.o
 phy-mtk-mipi-dsi-drv-y			+= phy-mtk-mipi-dsi-mt8183.o
 obj-$(CONFIG_PHY_MTK_MIPI_DSI)		+= phy-mtk-mipi-dsi-drv.o
 obj-$(CONFIG_PHY_MTK_MT6785_USB)		+= phy-mtk-mt6785.o
+obj-$(CONFIG_PHY_MTK_MIPI_DSI_MT6785)	+= phy-mtk-mipi-dsi-mt6785.o

@@ -1,0 +1,644 @@
+From 1d894c317a9d87698f7a7b540f282a4fbfe3ec31 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 18 Dec 2026 21:24:06 +0800
+Subject: [PATCH 34/36] ufs: mediatek: add MT6785 runtime-PM/refclk forensics
+ and UIC timeout snapshot
+
+- Runtime autosuspend stays disabled by default on MT6785 (v15 workaround); module param mt6785_rpm_diag=1 enables runtime autosuspend and prints paired F/R/S stage markers for refclk request/ack, PHY/clock transitions and suspend/resume.
+- mt6785_refclk_bypass=1 (default false) is an experiment-only diagnostic that skips the unacked HCI refclk handshake (F14); it is not enabled in any tested image.
+- ufshcd: dump a compact host state snapshot on UIC timeout into the kernel log for pstore capture.
+---
+ drivers/ufs/core/ufshcd.c       |  18 ++
+ drivers/ufs/host/ufs-mediatek.c | 307 ++++++++++++++++++++++++++++++--
+ drivers/ufs/host/ufs-mediatek.h |   7 +
+ 3 files changed, 316 insertions(+), 16 deletions(-)
+
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index 67007e276..d1a72770c 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -20,6 +20,7 @@
+ #include <linux/delay.h>
+ #include <linux/interrupt.h>
+ #include <linux/module.h>
++#include <linux/pm_runtime.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/sched/clock.h>
+ #include <scsi/scsi_cmnd.h>
+@@ -2420,6 +2421,23 @@ ufshcd_wait_for_uic_cmd(struct ufs_hba *hba, struct uic_command *uic_cmd)
+ 		dev_err(hba->dev,
+ 			"uic cmd 0x%x with arg3 0x%x completion timeout\n",
+ 			uic_cmd->command, uic_cmd->argument3);
++		dev_err(hba->dev,
++			"BEGONIA-UFS: C20 timeout cmd=0x%x arg1=0x%x arg2=0x%x arg3=0x%x active=%d hcs=0x%x isr=0x%x ucmd=0x%x ua1=0x%x ua2=0x%x ua3=0x%x errors=0x%x saved_err=%d link=%d devpwr=%d state=%d cg=%d rpm=%d out=0x%llx\n",
++			uic_cmd->command, uic_cmd->argument1,
++			uic_cmd->argument2, uic_cmd->argument3,
++			uic_cmd->cmd_active,
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS),
++			ufshcd_readl(hba, REG_INTERRUPT_STATUS),
++			ufshcd_readl(hba, REG_UIC_COMMAND),
++			ufshcd_readl(hba, REG_UIC_COMMAND_ARG_1),
++			ufshcd_readl(hba, REG_UIC_COMMAND_ARG_2),
++			ufshcd_readl(hba, REG_UIC_COMMAND_ARG_3),
++			hba->errors, hba->saved_err,
++			(int)hba->uic_link_state,
++			(int)hba->curr_dev_pwr_mode, (int)hba->ufshcd_state,
++			(int)hba->clk_gating.state,
++			(int)hba->dev->power.runtime_status,
++			(unsigned long long)hba->outstanding_reqs);
+ 
+ 		if (!uic_cmd->cmd_active) {
+ 			dev_err(hba->dev, "%s: UIC cmd has been completed, return the result\n",
+diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
+index 649239f38..89a7dd627 100644
+--- a/drivers/ufs/host/ufs-mediatek.c
++++ b/drivers/ufs/host/ufs-mediatek.c
+@@ -17,6 +17,7 @@
+ #include <linux/phy/phy.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_qos.h>
++#include <linux/pm_runtime.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/reset.h>
+ #include <linux/soc/mediatek/mtk_sip_svc.h>
+@@ -31,6 +32,32 @@
+ #define CREATE_TRACE_POINTS
+ #include "ufs-mediatek-trace.h"
+ 
++/*
++ * Candidate diagnostics for the MT6785 runtime-PM investigation.  The
++ * default (false) preserves the v15 workaround: no runtime autosuspend.
++ * Booting with ufs_mediatek.mt6785_rpm_diag=1 (or mt6785_rpm_diag=1)
++ * re-enables runtime autosuspend for the experiment and emits state
++ * snapshots before and after every relevant clock/PHY/UIC transition.
++ */
++static bool mt6785_rpm_diag;
++module_param_named(mt6785_rpm_diag, mt6785_rpm_diag, bool, 0444);
++MODULE_PARM_DESC(mt6785_rpm_diag,
++		 "MT6785 UFS runtime-PM forensic trace and autosuspend experiment");
++
++/*
++ * EXPERIMENTAL CANDIDATE (default off): the MT6785 REFCLK_REQ/ACK
++ * handshake at 0x144 never acknowledges in both vendor-observed and
++ * mainline runs.  Vendor 4.14 never touches this register on MT6785.
++ * With this option enabled, retain the external reference clock across
++ * suspend/resume and do not issue the ineffective REQUEST/RELEASE
++ * writes.  This is an integration candidate, not a demonstrated cure
++ * for the fourth-resume UIC timeout.
++ */
++static bool mt6785_refclk_bypass;
++module_param_named(mt6785_refclk_bypass, mt6785_refclk_bypass, bool, 0444);
++MODULE_PARM_DESC(mt6785_refclk_bypass,
++		 "MT6785 candidate: bypass REFCLK_REQ/ACK register handshake");
++
+ static const struct ufs_dev_quirk ufs_mtk_dev_fixups[] = {
+ 	{ .wmanufacturerid = UFS_ANY_VENDOR,
+ 	  .model = UFS_ANY_MODEL,
+@@ -283,15 +310,45 @@ static int ufs_mtk_setup_ref_clk(struct ufs_hba *hba, bool on)
+ {
+ 	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+ 	struct arm_smccc_res res;
+-	ktime_t timeout, time_checked;
+-	u32 value;
++	ktime_t timeout, time_checked, start = ktime_get();
++	u32 value, before;
++
++	if (host->ref_clk_enabled == on) {
++		if (host->rpm_diag)
++			begonia_dev_diag(1, hba->dev,
++				"BEGONIA-UFS: F11 refclk skip on=%d cached=%d req=%u fail=%u ref=0x%x\n",
++				on, host->ref_clk_enabled, host->ref_req_cnt,
++				host->ref_req_fail_cnt,
++				ufshcd_readl(hba, REG_UFS_REFCLK_CTRL));
++		return 0;
++	}
+ 
+-	if (host->ref_clk_enabled == on)
++	if (host->is_mt6785 && mt6785_refclk_bypass) {
++		if (host->rpm_diag)
++			begonia_dev_diag(1, hba->dev,
++				"BEGONIA-UFS: F14 refclk BYPASS on=%d cached=%d ref=0x%x hcs=0x%x\n",
++				on, host->ref_clk_enabled,
++				ufshcd_readl(hba, REG_UFS_REFCLK_CTRL),
++				ufshcd_readl(hba, REG_CONTROLLER_STATUS));
++		host->ref_clk_enabled = on;
++		if (on)
++			ufshcd_delay_us(host->ref_clk_ungating_wait_us, 10);
+ 		return 0;
++	}
++
++	before = ufshcd_readl(hba, REG_UFS_REFCLK_CTRL);
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: F10 refclk enter on=%d cached=%d req=%u fail=%u ref=0x%x xo=0x%x hcs=0x%x\n",
++			on, host->ref_clk_enabled, host->ref_req_cnt,
++			host->ref_req_fail_cnt, before,
++			ufshcd_readl(hba, REG_UFS_XOUFS_CTRL),
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS));
+ 
+ 	ufs_mtk_ref_clk_notify(on, PRE_CHANGE, res);
+ 
+ 	if (on) {
++		host->ref_req_cnt++;
+ 		ufshcd_writel(hba, REFCLK_REQUEST, REG_UFS_REFCLK_CTRL);
+ 	} else {
+ 		ufshcd_delay_us(host->ref_clk_gating_wait_us, 10);
+@@ -312,6 +369,14 @@ static int ufs_mtk_setup_ref_clk(struct ufs_hba *hba, bool on)
+ 	} while (ktime_before(time_checked, timeout));
+ 
+ 	dev_err(hba->dev, "missing ack of refclk req, reg: 0x%x\n", value);
++	host->ref_req_fail_cnt++;
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: F12 refclk timeout on=%d cached=%d req=%u fail=%u before=0x%x value=0x%x elapsed_us=%lld hcs=0x%x\n",
++			on, host->ref_clk_enabled, host->ref_req_cnt,
++			host->ref_req_fail_cnt, before, value,
++			(s64)ktime_to_us(ktime_sub(ktime_get(), start)),
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS));
+ 
+ 	ufs_mtk_ref_clk_notify(host->ref_clk_enabled, POST_CHANGE, res);
+ 
+@@ -319,6 +384,12 @@ static int ufs_mtk_setup_ref_clk(struct ufs_hba *hba, bool on)
+ 
+ out:
+ 	host->ref_clk_enabled = on;
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: F13 refclk ok on=%d cached=%d req=%u fail=%u before=0x%x value=0x%x elapsed_us=%lld\n",
++			on, host->ref_clk_enabled, host->ref_req_cnt,
++			host->ref_req_fail_cnt, before, value,
++			(s64)ktime_to_us(ktime_sub(ktime_get(), start)));
+ 	if (on)
+ 		ufshcd_delay_us(host->ref_clk_ungating_wait_us, 10);
+ 
+@@ -357,6 +428,45 @@ static void ufs_mtk_dbg_sel(struct ufs_hba *hba)
+ 	}
+ }
+ 
++/*
++ * One-line state snapshot for pairing "before" with "after".  Printk
++ * supplies the timestamp; ret is the operation result for the "after"
++ * side.  Never call this after HOST_PWR_HCI has been powered down.
++ */
++static void ufs_mtk_diag_pm(struct ufs_hba *hba, const char *tag,
++			    enum ufs_pm_op pm_op,
++			    enum ufs_notify_change_status status, int ret)
++{
++	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
++	struct dev_pm_info *dpm = &hba->dev->power;
++	u32 ref, xoufs, hcs, probe;
++
++	if (!host || !host->rpm_diag)
++		return;
++
++	ref = ufshcd_readl(hba, REG_UFS_REFCLK_CTRL);
++	xoufs = ufshcd_readl(hba, REG_UFS_XOUFS_CTRL);
++	hcs = ufshcd_readl(hba, REG_CONTROLLER_STATUS);
++	ufs_mtk_dbg_sel(hba);
++	probe = ufshcd_readl(hba, REG_UFS_PROBE);
++
++	begonia_dev_diag(1, hba->dev,
++		"BEGONIA-UFS: %s pm=%d st=%d ret=%d ufs=%d link=%d dev=%d rpm=%d rerr=%d ruse=%d rdis=%d cg=%d act=%d cgs=%d out=0x%llx task=0x%lx uic=%d async=%d ahit=0x%x caps=0x%x hcaps=0x%x mphy=%d rcache=%d req=%u fail=%u rawon=%u rawoff=%u ref=0x%x xo=0x%x hcs=0x%x probe=0x%x\n",
++		tag, (int)pm_op, (int)status, ret,
++		(int)hba->ufshcd_state, (int)hba->uic_link_state,
++		(int)hba->curr_dev_pwr_mode, (int)dpm->runtime_status,
++		dpm->runtime_error, atomic_read(&dpm->usage_count),
++		dpm->disable_depth, (int)hba->clk_gating.state,
++		hba->clk_gating.active_reqs, hba->clk_gating.is_suspended,
++		(unsigned long long)hba->outstanding_reqs,
++		hba->outstanding_tasks,
++		!!hba->active_uic_cmd, !!hba->uic_async_done,
++		hba->ahit, hba->caps, hba->capabilities, host->mphy_powered_on,
++		host->ref_clk_enabled, host->ref_req_cnt,
++		host->ref_req_fail_cnt, host->raw_on_cnt, host->raw_off_cnt,
++		ref, xoufs, hcs, probe);
++}
++
+ static void ufs_mtk_wait_idle_state(struct ufs_hba *hba,
+ 			    unsigned long retry_ms)
+ {
+@@ -428,10 +538,23 @@ static int ufs_mtk_mphy_power_on(struct ufs_hba *hba, bool on)
+ 	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+ 	struct phy *mphy = host->mphy;
+ 	struct arm_smccc_res res;
+-	int ret = 0;
+-
+-	if (!mphy || !(on ^ host->mphy_powered_on))
++	int ret = 0, phy_ret = 0;
++
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: M10 wrapper enter on=%d cache=%d mphy=%d va09=%d ref=0x%x hcs=0x%x\n",
++			on, host->mphy_powered_on, !!mphy,
++			ufs_mtk_is_va09_supported(hba),
++			ufshcd_readl(hba, REG_UFS_REFCLK_CTRL),
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS));
++
++	if (!mphy || !(on ^ host->mphy_powered_on)) {
++		if (host->rpm_diag)
++			begonia_dev_diag(1, hba->dev,
++				"BEGONIA-UFS: M11 wrapper skip on=%d cache=%d mphy=%d\n",
++				on, host->mphy_powered_on, !!mphy);
+ 		return 0;
++	}
+ 
+ 	if (on) {
+ 		if (ufs_mtk_is_va09_supported(hba)) {
+@@ -442,9 +565,9 @@ static int ufs_mtk_mphy_power_on(struct ufs_hba *hba, bool on)
+ 			usleep_range(200, 210);
+ 			ufs_mtk_va09_pwr_ctrl(res, 1);
+ 		}
+-		phy_power_on(mphy);
++		phy_ret = phy_power_on(mphy);
+ 	} else {
+-		phy_power_off(mphy);
++		phy_ret = phy_power_off(mphy);
+ 		if (ufs_mtk_is_va09_supported(hba)) {
+ 			ufs_mtk_va09_pwr_ctrl(res, 0);
+ 			ret = regulator_disable(host->reg_va09);
+@@ -460,6 +583,13 @@ static int ufs_mtk_mphy_power_on(struct ufs_hba *hba, bool on)
+ 		host->mphy_powered_on = on;
+ 	}
+ 
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: M12 wrapper done on=%d ret=%d phy_ret=%d cache=%d ref=0x%x hcs=0x%x\n",
++			on, ret, phy_ret, host->mphy_powered_on,
++			ufshcd_readl(hba, REG_UFS_REFCLK_CTRL),
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS));
++
+ 	return ret;
+ }
+ 
+@@ -653,18 +783,40 @@ static void ufs_mtk_scale_perf(struct ufs_hba *hba, bool scale_up)
+ static void ufs_mtk_pwr_ctrl(struct ufs_hba *hba, bool on)
+ {
+ 	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
++	int phy_ret = 0, ref_ret = 0;
++
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: P10 raw pwr enter on=%d cache_mphy=%d refcache=%d rawon=%u rawoff=%u ref=0x%x xo=0x%x hcs=0x%x\n",
++			on, host->mphy_powered_on, host->ref_clk_enabled,
++			host->raw_on_cnt, host->raw_off_cnt,
++			ufshcd_readl(hba, REG_UFS_REFCLK_CTRL),
++			ufshcd_readl(hba, REG_UFS_XOUFS_CTRL),
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS));
+ 
+ 	if (on) {
+-		phy_power_on(host->mphy);
+-		ufs_mtk_setup_ref_clk(hba, on);
++		host->raw_on_cnt++;
++		phy_ret = phy_power_on(host->mphy);
++		ref_ret = ufs_mtk_setup_ref_clk(hba, on);
+ 		if (!ufshcd_is_clkscaling_supported(hba))
+ 			ufs_mtk_scale_perf(hba, on);
+ 	} else {
++		host->raw_off_cnt++;
+ 		if (!ufshcd_is_clkscaling_supported(hba))
+ 			ufs_mtk_scale_perf(hba, on);
+-		ufs_mtk_setup_ref_clk(hba, on);
+-		phy_power_off(host->mphy);
++		ref_ret = ufs_mtk_setup_ref_clk(hba, on);
++		phy_ret = phy_power_off(host->mphy);
+ 	}
++
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: P11 raw pwr done on=%d phy_ret=%d ref_ret=%d cache_mphy=%d refcache=%d rawon=%u rawoff=%u ref=0x%x xo=0x%x hcs=0x%x\n",
++			on, phy_ret, ref_ret, host->mphy_powered_on,
++			host->ref_clk_enabled, host->raw_on_cnt,
++			host->raw_off_cnt,
++			ufshcd_readl(hba, REG_UFS_REFCLK_CTRL),
++			ufshcd_readl(hba, REG_UFS_XOUFS_CTRL),
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS));
+ }
+ 
+ /**
+@@ -690,6 +842,17 @@ static int ufs_mtk_setup_clocks(struct ufs_hba *hba, bool on,
+ 	if (!host)
+ 		return 0;
+ 
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: C01 clk setup enter on=%d phase=%d ufs=%d link=%d dev=%d rpm=%d cg=%d active=%d out=0x%llx ahit=0x%x\n",
++			on, (int)status, (int)hba->ufshcd_state,
++			(int)hba->uic_link_state,
++			(int)hba->curr_dev_pwr_mode,
++			(int)hba->dev->power.runtime_status,
++			(int)hba->clk_gating.state,
++			hba->clk_gating.active_reqs,
++			(unsigned long long)hba->outstanding_reqs, hba->ahit);
++
+ 	if (!on && status == PRE_CHANGE) {
+ 		if (ufshcd_is_link_off(hba)) {
+ 			clk_pwr_off = true;
+@@ -714,6 +877,17 @@ static int ufs_mtk_setup_clocks(struct ufs_hba *hba, bool on,
+ 		ufs_mtk_pwr_ctrl(hba, true);
+ 	}
+ 
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: C02 clk setup done on=%d phase=%d ret=%d raw_off=%d link=%d dev=%d rpm=%d cg=%d active=%d mphy=%d refcache=%d\n",
++			on, (int)status, ret, clk_pwr_off,
++			(int)hba->uic_link_state,
++			(int)hba->curr_dev_pwr_mode,
++			(int)hba->dev->power.runtime_status,
++			(int)hba->clk_gating.state,
++			hba->clk_gating.active_reqs, host->mphy_powered_on,
++			host->ref_clk_enabled);
++
+ 	return ret;
+ }
+ 
+@@ -880,6 +1054,9 @@ static int ufs_mtk_init(struct ufs_hba *hba)
+ 
+ 	host->hba = hba;
+ 	ufshcd_set_variant(hba, host);
++	host->is_mt6785 = of_device_is_compatible(dev->of_node,
++						  "mediatek,mt6785-ufshci");
++	host->rpm_diag = host->is_mt6785 && mt6785_rpm_diag;
+ 
+ 	id = of_match_device(ufs_mtk_of_match, dev);
+ 	if (!id) {
+@@ -904,10 +1081,13 @@ static int ufs_mtk_init(struct ufs_hba *hba)
+ 	 * dme-set 0xd0a8 timeout). Keep the link active until the
+ 	 * MT6785 runtime suspend/resume path is root-caused.
+ 	 */
+-	if (of_device_is_compatible(dev->of_node, "mediatek,mt6785-ufshci")) {
++	if (host->is_mt6785 && !host->rpm_diag) {
+ 		begonia_dev_diag(2, dev,
+ 			"BEGONIA-UFS: MT6785 quirk: runtime autosuspend disabled (resume-hang workaround)\n");
+ 	} else {
++		if (host->rpm_diag)
++			begonia_dev_diag(1, dev,
++				"BEGONIA-UFS: MT6785 forensic mode: runtime autosuspend ENABLED by mt6785_rpm_diag\n");
+ 		hba->caps |= UFSHCD_CAP_RPM_AUTOSUSPEND;
+ 	}
+ 
+@@ -1065,6 +1245,18 @@ static int ufs_mtk_unipro_set_lpm(struct ufs_hba *hba, bool lpm)
+ 	int ret;
+ 	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+ 
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: U27 unipro_set_lpm enter lpm=%d value=%d cached_lpm=%d link=%d dev=%d cg=%d active=%d uic=%d async=%d ref=0x%x xo=0x%x hcs=0x%x\n",
++			lpm, lpm ? 1 : 0, host->unipro_lpm,
++			(int)hba->uic_link_state, (int)hba->curr_dev_pwr_mode,
++			(int)hba->clk_gating.state,
++			hba->clk_gating.active_reqs,
++			!!hba->active_uic_cmd, !!hba->uic_async_done,
++			ufshcd_readl(hba, REG_UFS_REFCLK_CTRL),
++			ufshcd_readl(hba, REG_UFS_XOUFS_CTRL),
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS));
++
+ 	ret = ufshcd_dme_set(hba,
+ 			     UIC_ARG_MIB_SEL(VS_UNIPROPOWERDOWNCONTROL, 0),
+ 			     lpm ? 1 : 0);
+@@ -1077,6 +1269,18 @@ static int ufs_mtk_unipro_set_lpm(struct ufs_hba *hba, bool lpm)
+ 		host->unipro_lpm = lpm;
+ 	}
+ 
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: U27 unipro_set_lpm done lpm=%d value=%d ret=%d cached_lpm=%d link=%d dev=%d cg=%d active=%d uic=%d async=%d ref=0x%x xo=0x%x hcs=0x%x\n",
++			lpm, lpm ? 1 : 0, ret, host->unipro_lpm,
++			(int)hba->uic_link_state, (int)hba->curr_dev_pwr_mode,
++			(int)hba->clk_gating.state,
++			hba->clk_gating.active_reqs,
++			!!hba->active_uic_cmd, !!hba->uic_async_done,
++			ufshcd_readl(hba, REG_UFS_REFCLK_CTRL),
++			ufshcd_readl(hba, REG_UFS_XOUFS_CTRL),
++			ufshcd_readl(hba, REG_CONTROLLER_STATUS));
++
+ 	return ret;
+ }
+ 
+@@ -1195,29 +1399,48 @@ static int ufs_mtk_link_set_hpm(struct ufs_hba *hba)
+ 	int err;
+ 
+ 	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U20 link_set_hpm enter\n");
++	ufs_mtk_diag_pm(hba, "U22-hpm-enter", (enum ufs_pm_op)-1,
++			PRE_CHANGE, 0);
+ 
+ 	err = ufshcd_hba_enable(hba);
++	ufs_mtk_diag_pm(hba, "U22-hpm-hba_enable", (enum ufs_pm_op)-1,
++			POST_CHANGE, err);
+ 	if (err)
+ 		goto out;
+ 
++	ufs_mtk_diag_pm(hba, "U23-hpm-unipro_clear-enter",
++			(enum ufs_pm_op)-1, PRE_CHANGE, 0);
+ 	err = ufs_mtk_unipro_set_lpm(hba, false);
++	ufs_mtk_diag_pm(hba, "U23-hpm-unipro_clear-done",
++			(enum ufs_pm_op)-1, POST_CHANGE, err);
+ 	if (err)
+ 		goto out;
+ 
++	ufs_mtk_diag_pm(hba, "U24-hpm-h8exit-enter",
++			(enum ufs_pm_op)-1, PRE_CHANGE, 0);
+ 	err = ufshcd_uic_hibern8_exit(hba);
++	ufs_mtk_diag_pm(hba, "U24-hpm-h8exit-done", (enum ufs_pm_op)-1,
++			POST_CHANGE, err);
+ 	if (err)
+ 		goto out;
+ 	ufshcd_set_link_active(hba);
+ 
++	ufs_mtk_diag_pm(hba, "U25-hpm-make_oper-enter",
++			(enum ufs_pm_op)-1, PRE_CHANGE, 0);
+ 	err = ufshcd_make_hba_operational(hba);
++	ufs_mtk_diag_pm(hba, "U25-hpm-make_oper-done", (enum ufs_pm_op)-1,
++			POST_CHANGE, err);
+ out:
+ 	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U20 link_set_hpm ret=%d\n", err);
++	ufs_mtk_diag_pm(hba, "U26-hpm-exit", (enum ufs_pm_op)-1,
++			POST_CHANGE, err);
+ 	return err;
+ }
+ 
+ static int ufs_mtk_link_set_lpm(struct ufs_hba *hba)
+ {
+ 	int err;
++	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+ 
+ 	/* Disable reset confirm feature by UniPro */
+ 	ufshcd_writel(hba,
+@@ -1225,11 +1448,21 @@ static int ufs_mtk_link_set_lpm(struct ufs_hba *hba)
+ 		      REG_UFS_XOUFS_CTRL);
+ 
+ 	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U21 link_set_lpm enter\n");
++	ufs_mtk_diag_pm(hba, "U28-lpm-enter", (enum ufs_pm_op)-1,
++			PRE_CHANGE, 0);
+ 
+ 	err = ufs_mtk_unipro_set_lpm(hba, true);
++	ufs_mtk_diag_pm(hba, "U28-lpm-unipro_set-done", (enum ufs_pm_op)-1,
++			POST_CHANGE, err);
+ 	if (err) {
+ 		/* Resume UniPro state for following error recovery */
++		if (host->rpm_diag)
++			begonia_dev_diag(1, hba->dev,
++				"BEGONIA-UFS: U28 lpm rollback begin original_ret=%d\n",
++				err);
+ 		ufs_mtk_unipro_set_lpm(hba, false);
++		ufs_mtk_diag_pm(hba, "U28-lpm-rollback-done",
++				(enum ufs_pm_op)-1, POST_CHANGE, err);
+ 		begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: U21 link_set_lpm ret=%d\n", err);
+ 		return err;
+ 	}
+@@ -1290,6 +1523,8 @@ static void ufs_mtk_auto_hibern8_disable(struct ufs_hba *hba)
+ {
+ 	int ret;
+ 
++	ufs_mtk_diag_pm(hba, "S03-auto-h8-disable-enter",
++			(enum ufs_pm_op)-1, PRE_CHANGE, 0);
+ 	/* disable auto-hibern8 */
+ 	ufshcd_writel(hba, 0, REG_AUTO_HIBERNATE_IDLE_TIMER);
+ 
+@@ -1299,6 +1534,8 @@ static void ufs_mtk_auto_hibern8_disable(struct ufs_hba *hba)
+ 	ret = ufs_mtk_wait_link_state(hba, VS_LINK_UP, 100);
+ 	if (ret)
+ 		dev_warn(hba->dev, "exit h8 state fail, ret=%d\n", ret);
++	ufs_mtk_diag_pm(hba, "S03-auto-h8-disable-done",
++			(enum ufs_pm_op)-1, POST_CHANGE, ret);
+ }
+ 
+ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+@@ -1306,20 +1543,25 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+ {
+ 	int err;
+ 	struct arm_smccc_res res;
++	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+ 
+ 	begonia_dev_diag(2, hba->dev,
+ 		"BEGONIA-UFS: S01 suspend enter status=%d state=%d cg_state=%d\n",
+ 		(int)status, (int)hba->ufshcd_state,
+ 		(int)hba->clk_gating.state);
++	ufs_mtk_diag_pm(hba, "S04-suspend-enter", pm_op, status, 0);
+ 
+ 	if (status == PRE_CHANGE) {
+ 		if (ufshcd_is_auto_hibern8_supported(hba))
+ 			ufs_mtk_auto_hibern8_disable(hba);
++		ufs_mtk_diag_pm(hba, "S04-suspend-pre-done", pm_op, status, 0);
+ 		return 0;
+ 	}
+ 
+ 	if (ufshcd_is_link_hibern8(hba)) {
++		ufs_mtk_diag_pm(hba, "S05-lpm-before", pm_op, status, 0);
+ 		err = ufs_mtk_link_set_lpm(hba);
++		ufs_mtk_diag_pm(hba, "S05-lpm-after", pm_op, status, err);
+ 		if (err)
+ 			goto fail;
+ 	}
+@@ -1330,7 +1572,9 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+ 		 * ufshcd_suspend() re-enabling regulators while vreg is still
+ 		 * in low-power mode.
+ 		 */
++		ufs_mtk_diag_pm(hba, "S06-mphy-off-before", pm_op, status, 0);
+ 		err = ufs_mtk_mphy_power_on(hba, false);
++		ufs_mtk_diag_pm(hba, "S06-mphy-off-after", pm_op, status, err);
+ 		if (err)
+ 			goto fail;
+ 	}
+@@ -1338,7 +1582,15 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+ 	if (ufshcd_is_link_off(hba))
+ 		ufs_mtk_device_reset_ctrl(0, res);
+ 
++	ufs_mtk_diag_pm(hba, "S07-host-off-before", pm_op, status, 0);
+ 	ufs_mtk_host_pwr_ctrl(HOST_PWR_HCI, false, res);
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: S07 host_pwr_ctrl off smc=0x%lx,0x%lx,0x%lx,0x%lx cg=%d rpm=%d link=%d dev=%d\n",
++			res.a0, res.a1, res.a2, res.a3,
++			(int)hba->clk_gating.state,
++			(int)hba->dev->power.runtime_status,
++			(int)hba->uic_link_state, (int)hba->curr_dev_pwr_mode);
+ 
+ 	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: S02 suspend done\n");
+ 	return 0;
+@@ -1350,6 +1602,7 @@ static int ufs_mtk_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+ 	 */
+ 	ufshcd_set_link_off(hba);
+ 	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: S02 suspend fail -> -EAGAIN\n");
++	ufs_mtk_diag_pm(hba, "S08-suspend-fail", pm_op, status, err);
+ 	return -EAGAIN;
+ }
+ 
+@@ -1357,32 +1610,54 @@ static int ufs_mtk_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
+ {
+ 	int err;
+ 	struct arm_smccc_res res;
++	struct ufs_mtk_host *host = ufshcd_get_variant(hba);
+ 
+ 	begonia_dev_diag(2, hba->dev,
+ 		"BEGONIA-UFS: R01 resume enter state=%d cg_state=%d\n",
+ 		(int)hba->ufshcd_state, (int)hba->clk_gating.state);
++	ufs_mtk_diag_pm(hba, "R03-resume-enter", pm_op, PRE_CHANGE, 0);
+ 
+-	if (hba->ufshcd_state != UFSHCD_STATE_OPERATIONAL)
++	if (hba->ufshcd_state != UFSHCD_STATE_OPERATIONAL) {
+ 		ufs_mtk_dev_vreg_set_lpm(hba, false);
++		ufs_mtk_diag_pm(hba, "R03-vreg-restore", pm_op, PRE_CHANGE, 0);
++	}
+ 
+ 	ufs_mtk_host_pwr_ctrl(HOST_PWR_HCI, true, res);
+-
++	if (host->rpm_diag)
++		begonia_dev_diag(1, hba->dev,
++			"BEGONIA-UFS: R04 host_pwr_ctrl on smc=0x%lx,0x%lx,0x%lx,0x%lx cg=%d rpm=%d link=%d dev=%d\n",
++			res.a0, res.a1, res.a2, res.a3,
++			(int)hba->clk_gating.state,
++			(int)hba->dev->power.runtime_status,
++			(int)hba->uic_link_state, (int)hba->curr_dev_pwr_mode);
++	ufs_mtk_diag_pm(hba, "R04-host-on-done", pm_op, PRE_CHANGE, 0);
++
++	ufs_mtk_diag_pm(hba, "R05-mphy-on-before", pm_op, PRE_CHANGE, 0);
+ 	err = ufs_mtk_mphy_power_on(hba, true);
++	ufs_mtk_diag_pm(hba, "R05-mphy-on-after", pm_op, PRE_CHANGE, err);
+ 	if (err)
+ 		goto fail;
+ 
+ 	if (ufshcd_is_link_hibern8(hba)) {
++		ufs_mtk_diag_pm(hba, "R06-hpm-before", pm_op, PRE_CHANGE, 0);
+ 		err = ufs_mtk_link_set_hpm(hba);
++		ufs_mtk_diag_pm(hba, "R06-hpm-after", pm_op, POST_CHANGE, err);
+ 		if (err)
+ 			goto fail;
+ 	}
+ 
+ 	begonia_dev_diag(2, hba->dev, "BEGONIA-UFS: R02 resume done\n");
++	ufs_mtk_diag_pm(hba, "R07-resume-exit-ok", pm_op, POST_CHANGE, 0);
+ 	return 0;
+ fail:
+ 	begonia_dev_diag(2, hba->dev,
+ 		"BEGONIA-UFS: R02 resume fail err=%d -> link_recovery\n", err);
+-	return ufshcd_link_recovery(hba);
++	ufs_mtk_diag_pm(hba, "R07-resume-fail-before-recovery", pm_op,
++			POST_CHANGE, err);
++	err = ufshcd_link_recovery(hba);
++	ufs_mtk_diag_pm(hba, "R07-link-recovery-done", pm_op,
++			POST_CHANGE, err);
++	return err;
+ }
+ 
+ static void ufs_mtk_dbg_register_dump(struct ufs_hba *hba)
+diff --git a/drivers/ufs/host/ufs-mediatek.h b/drivers/ufs/host/ufs-mediatek.h
+index 2fc6d7b87..dd3b8e137 100644
+--- a/drivers/ufs/host/ufs-mediatek.h
++++ b/drivers/ufs/host/ufs-mediatek.h
+@@ -152,6 +152,13 @@ struct ufs_mtk_host {
+ 	bool pm_qos_init;
+ 	bool unipro_lpm;
+ 	bool ref_clk_enabled;
++	/* MT6785 runtime-PM forensics; counters are diagnostic only. */
++	bool is_mt6785;
++	bool rpm_diag;
++	unsigned int ref_req_cnt;
++	unsigned int ref_req_fail_cnt;
++	unsigned int raw_on_cnt;
++	unsigned int raw_off_cnt;
+ 	u16 ref_clk_ungating_wait_us;
+ 	u16 ref_clk_gating_wait_us;
+ 	u32 ip_ver;
+-- 
+2.43.0
+

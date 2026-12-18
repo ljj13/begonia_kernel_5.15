@@ -67,3 +67,14 @@ config PHY_MTK_MT6785_USB
 	  MT6785 uses the vendor MT_PHY_V2 register layout, which is
 	  different from the MTK T-PHY driver, so it is provided by a
 	  separate driver.  Only the init/power sequences are supported.
+
+config PHY_MTK_MIPI_DSI_MT6785
+	tristate "MediaTek MT6785 MIPI Tx D-PHY driver"
+	depends on ARCH_MEDIATEK || COMPILE_TEST
+	depends on COMMON_CLK
+	depends on OF
+	select GENERIC_PHY
+	help
+	  Standalone MIPI Tx D-PHY and PLL driver for the MediaTek MT6785
+	  (begonia) DSI0 block at 0x11e50000.  Uses vendor register values
+	  for PLL and high-speed lane bring-up.
