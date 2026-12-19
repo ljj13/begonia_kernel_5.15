@@ -1282,7 +1282,7 @@ kernel_build(
     build_config = ":kernel_aarch64_begonia_heartbeat_build_config",
     defconfig_fragments = [
         "arch/arm64/configs/begonia_gki_defconfig",
-        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_diag_noboot.config",
         "arch/arm64/configs/begonia_gki_heartbeat.config",
     ],
     collect_unstripped_modules = True,
@@ -1372,7 +1372,7 @@ kernel_build(
     build_config = ":kernel_aarch64_begonia_v19_minimal_build_config",
     defconfig_fragments = [
         "arch/arm64/configs/begonia_gki_defconfig",
-        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_diag_noboot.config",
         "arch/arm64/configs/begonia_gki_v19_minimal.config",
     ],
     collect_unstripped_modules = True,

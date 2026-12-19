@@ -1,0 +1,111 @@
+From 36f9e53f9343bcdbc0bdf1e09d472e213fae7211 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 19 Dec 2026 16:49:35 +0800
+Subject: [PATCH] build: begonia: use diag_noboot base for heartbeat and
+ v19_minimal targets
+
+Kleaf validates every defconfig fragment expectation against the merged .config. begonia_gki_diag.config sets BEGONIA_BOOT_DIAG/BOOT_STATE=y while the heartbeat and v19_minimal fragments explicitly disable them, so both targets failed config generation. Add begonia_gki_diag_noboot.config (diag fragment without those two switches) and use it for those two targets.
+---
+ BUILD.bazel                                   |  4 +--
+ .../configs/begonia_gki_diag_noboot.config    | 33 +++++++++++++++++++
+ .../configs/begonia_gki_heartbeat.config      |  6 ++--
+ .../configs/begonia_gki_v19_minimal.config    |  3 +-
+ 4 files changed, 41 insertions(+), 5 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_diag_noboot.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 06accea06..98ba15f8e 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -1282,7 +1282,7 @@ kernel_build(
+     build_config = ":kernel_aarch64_begonia_heartbeat_build_config",
+     defconfig_fragments = [
+         "arch/arm64/configs/begonia_gki_defconfig",
+-        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_diag_noboot.config",
+         "arch/arm64/configs/begonia_gki_heartbeat.config",
+     ],
+     collect_unstripped_modules = True,
+@@ -1372,7 +1372,7 @@ kernel_build(
+     build_config = ":kernel_aarch64_begonia_v19_minimal_build_config",
+     defconfig_fragments = [
+         "arch/arm64/configs/begonia_gki_defconfig",
+-        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_diag_noboot.config",
+         "arch/arm64/configs/begonia_gki_v19_minimal.config",
+     ],
+     collect_unstripped_modules = True,
+diff --git a/arch/arm64/configs/begonia_gki_diag_noboot.config b/arch/arm64/configs/begonia_gki_diag_noboot.config
+new file mode 100644
+index 000000000..046265760
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_diag_noboot.config
+@@ -0,0 +1,33 @@
++# Begonia GKI P3-C.11.4-A / P3-E.6.2 diag-derived base fragment WITHOUT the
++# unified Boot State framework.  Used by the v19_minimal and heartbeat
++# targets, which explicitly disable CONFIG_BEGONIA_BOOT_DIAG/BOOT_STATE;
++# Kleaf checks every fragment's expectations against the merged config, so
++# the plain begonia_gki_diag.config (which enables them) cannot be combined
++# with those fragments.  This file is begonia_gki_diag.config minus the two
++# Boot State switches (see P3-C.11 fragment-composition fix).
++
++# Audited v3 defaults restated so the build records this intent.
++CONFIG_DEBUG_KERNEL=y
++CONFIG_PRINTK_TIME=y
++CONFIG_PRINTK_CALLER=y
++CONFIG_PSTORE=y
++CONFIG_PSTORE_CONSOLE=y
++CONFIG_PSTORE_RAM=y
++CONFIG_SERIAL_8250=y
++CONFIG_SERIAL_8250_CONSOLE=y
++CONFIG_SERIAL_8250_MT6577=y
++CONFIG_SERIAL_EARLYCON=y
++CONFIG_PANIC_ON_OOPS=y
++
++# New in v4: runtime dynamic-debug control (no static call sites enabled).
++CONFIG_DYNAMIC_DEBUG=y
++
++# New in v6 (P3-B.2): legacy vendor DT normalization for 5.15 drivers.
++CONFIG_BEGONIA_DT_COMPAT=y
++
++# New in v11 (P3-C.2): UART APDMA supplier.  The vendor DT routes
++# serial@11002000/11003000 through dma-controller@11000880, so fw_devlink
++# kept both 8250_mtk ports in -EPROBE_DEFER (-517) while this driver was
++# not built.  The DT compat layer supplies "dma-requests" (4) and
++# "mediatek,dma-33bits" for the vendor DT bindings.
++CONFIG_MTK_UART_APDMA=y
+diff --git a/arch/arm64/configs/begonia_gki_heartbeat.config b/arch/arm64/configs/begonia_gki_heartbeat.config
+index ade5da9f4..5d7ead391 100644
+--- a/arch/arm64/configs/begonia_gki_heartbeat.config
++++ b/arch/arm64/configs/begonia_gki_heartbeat.config
+@@ -1,5 +1,6 @@
+ # Begonia GKI P3-E.6.2 low-dependency Heartbeat target fragment.
+-# Applied with begonia_gki_defconfig + begonia_gki_diag.config.  Keeps only
++# Applied with begonia_gki_defconfig + begonia_gki_diag_noboot.config
++# (begonia_gki_diag.config without the Boot State switches it disables).  Keeps only
+ # the verified LK framebuffer, simpledrm, fbcon and fbtest canvas code.
+ # No Boot State, no dashboard, no native MT6785 display stack.
+ CONFIG_BEGONIA_DISPLAY_COMPAT=y
+@@ -24,5 +25,6 @@ CONFIG_BEGONIA_HEARTBEAT=y
+ # CONFIG_DRM_PANEL_CSOT_NT36672A is not set
+ # CONFIG_BACKLIGHT_LM36273 is not set
+ # CONFIG_BEGONIA_DISPLAY_DT_NATIVE is not set
+-# BEGONIA_BOOT_DIAG selects BEGONIA_BOOT_STATE; disable it so the guard is effective.
++# BOOT_DIAG/BOOT_STATE are not in the diag_noboot base; the explicit
++# 'not set' lines below keep the final config auditable.
+ # CONFIG_BEGONIA_BOOT_DIAG is not set
+diff --git a/arch/arm64/configs/begonia_gki_v19_minimal.config b/arch/arm64/configs/begonia_gki_v19_minimal.config
+index c01a6ae30..6bc1bf5b9 100644
+--- a/arch/arm64/configs/begonia_gki_v19_minimal.config
++++ b/arch/arm64/configs/begonia_gki_v19_minimal.config
+@@ -1,5 +1,6 @@
+ # Begonia GKI P3-C.11.4-A v19 minimal recovery baseline fragment.
+-# Applied after defconfig + diag.  The P3-C.9 unified Boot State framework
++# Applied after defconfig + begonia_gki_diag_noboot.config (diag baseline
++# without the Boot State switches).  The P3-C.9 unified Boot State framework
+ # (table/ring/dashboard/printk dump and its early-time calls) is compiled
+ # out completely: callers use the static-inline stubs, exactly like the
+ # verified Boot-State-disabled host build.  Everything else stays on the
+-- 
+2.43.0
+

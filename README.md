@@ -23,7 +23,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | 显示 | ✅ p3e2 真机 simpledrm Route A（LK framebuffer + 彩条 + 阶段号）可见（VERIFIED）；**P3-E.6 安全化**：原生显示 DT 归一化/驱动由 `CONFIG_BEGONIA_DISPLAY_DT_NATIVE` 单独门控（仅 `native_drm`/`display` 目标启用），`dashboard_safe` 目标只保留 Route A；新增无 Boot State 依赖的 `BEGONIA_HEARTBEAT` 彩条+心跳屏 |
 | USB Device | p3d3 真机 PHY power_on / MTU3 probe / `musb-hdrc` UDC 注册成功但枚举未到达；p3d6 USB 诊断镜像真机 235 s 无任何枚举/COM 口/adb（负向结果）；P3-D.8 新增 combined 调试镜像（Route A + Boot State + USB gadget + 组合诊断 initramfs）与独立诊断镜像验证、attestation/provenance 强制门禁 |
 | 触摸 / 电源监测 / TEEI / ION / HWRNG | 🟡 代码、Kconfig、host 测试与离线构建完成；真机运行均 **UNVERIFIED**（本轮无真机授权，未写入设备） |
-| 最新内核代码 | common HEAD `aba4f3d8803127de145044da625b32909927df44`，tree `fe8edc0820008b811baccbd164e78368722cb1c0`，补丁 0001–0053 |
+| 最新内核代码 | common HEAD `36f9e53f9343bcdbc0bdf1e09d472e213fae7211`，tree `652914a73271995f109331eb329d30b0b8d81180`，补丁 0001–0054 |
 | CI | ✅ `.github/workflows/ci.yml` 4/4 jobs；`full-build.yml` 在 `ubuntu-latest` 托管 Runner 上真实完成 Kleaf Thin-LTO 全量构建（约 12–15 分钟） |
 
 > 本轮（P3-C.11 / P3-D.8 / P3-E.6）所有新候选镜像**仅离线交付**，未刷写任何设备；设备保持 stock 4.14.356-openela-rc1-Suzaku。
@@ -34,7 +34,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0053（基于固定上游 base commit 的连续补丁序列）
+patches/          内核移植补丁 0001–0054（基于固定上游 base commit 的连续补丁序列）
 kernel/src/       补丁涉及的 189 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
@@ -52,7 +52,7 @@ identities/       base/head commit、tree hash、provenance、SHA-256 清单等�
 ```bash
 # 拉取固定 base commit（浅克隆）并依次应用 patches/*.patch，最后校验 tree hash
 bash scripts/fetch_base.sh /tmp/begonia-5.15
-# 期望：EXPECTED_TREE = fe8edc0820008b811baccbd164e78368722cb1c0，TREE_IDENTICAL
+# 期望：EXPECTED_TREE = 652914a73271995f109331eb329d30b0b8d81180，TREE_IDENTICAL
 ```
 
 CI 的 `identity` 作业每次提交都会执行同一校验。
@@ -73,11 +73,11 @@ bash scripts/build_device.sh TARGET=//common:kernel_aarch64_begonia_diag_dist JO
 |----|----|----|
 | `kernel_aarch64_begonia_dist` | 仅 defconfig | 发布主线目标（workflow 默认 target） |
 | `kernel_aarch64_begonia_diag_dist` | + `begonia_gki_diag.config` | v19 主线候选（含 Boot State 框架、patch 0038 watchdog core、早期时间基准修复 0050） |
-| `kernel_aarch64_begonia_v19_minimal_dist` | + `begonia_gki_diag.config` + `begonia_gki_v19_minimal.config` | v19 最小恢复基线 A：在 diag 基础上完全编译掉 P3-C.9 统一 Boot State 框架（stub 路径） |
+| `kernel_aarch64_begonia_v19_minimal_dist` | + `begonia_gki_diag_noboot.config` + `begonia_gki_v19_minimal.config` | v19 最小恢复基线 A：在 diag 基础上完全编译掉 P3-C.9 统一 Boot State 框架（stub 路径） |
 | `kernel_aarch64_begonia_usb_diag_dist` | + `begonia_gki_usb.config` | USB Device（MT6785 PHY + MTU3 + UDC + Gadget/ConfigFS/FunctionFS）；USB 诊断镜像（P3-D.8.1 重建） |
 | `kernel_aarch64_begonia_combined_dist` | + `begonia_gki_usb.config` + `begonia_gki_dashboard_safe.config` + `begonia_gki_combined.config` | P3-D.8.2 综合调试：Route A + Boot State dashboard + USB gadget + UDC + 组合诊断 initramfs；无原生 DRM/TEEI/ION shim/touch/GPU |
 | `kernel_aarch64_begonia_dashboard_safe_dist` | + `begonia_gki_dashboard_safe.config` | P3-E.6.1 安全 Dashboard：simpledrm + fbcon + Boot State dashboard；原生 DRM/panel/PHY/backlight 未编译、DT 归一化未链接 |
-| `kernel_aarch64_begonia_heartbeat_dist` | + `begonia_gki_heartbeat.config` | P3-E.6.2 低依赖心屏：simpledrm + fbcon + fbtest + BEGONIA_HEARTBEAT；Boot State/Boot UI/diag 全部关闭 |
+| `kernel_aarch64_begonia_heartbeat_dist` | + `begonia_gki_diag_noboot.config` + `begonia_gki_heartbeat.config` | P3-E.6.2 低依赖心屏：simpledrm + fbcon + fbtest + BEGONIA_HEARTBEAT；Boot State/Boot UI/diag 全部关闭 |
 | `kernel_aarch64_begonia_display_dist` | + `begonia_gki_display.config` | 历史 Route A simpleDRM + 实时启动 Dashboard（`begonia_boot_ui`）；保留原生显示 DT 归一化（`BEGONIA_DISPLAY_DT_NATIVE=y`） |
 | `kernel_aarch64_begonia_native_drm_dist` | + `begonia_gki_native_drm.config` | 原生 MT6785 DRM/KMS（mmsys/mutex/OVL/RDMA/DSI/PHY/panel/LM36273），不含 simpledrm；未获真机验证 |
 | `kernel_aarch64_begonia_vendor_dist` | + `begonia_gki_vendor.config` | vendor 兼容（legacy `/dev/ion` shim、DMA-BUF heaps、Microtrust TEEI vendor 驱动） |
@@ -117,7 +117,7 @@ bash scripts/tee_host_check.sh
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
 | 移植 HEAD（common） | `aba4f3d8803127de145044da625b32909927df44` |
-| tree hash | `fe8edc0820008b811baccbd164e78368722cb1c0` |
+| tree hash | `652914a73271995f109331eb329d30b0b8d81180` |
 | 补丁 | `patches/0001`–`0053`（53 个补丁，189 个文件快照） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
