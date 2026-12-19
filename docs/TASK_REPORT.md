@@ -1,6 +1,6 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-20 04:57 +08:00）**：本轮 **P3-C.13（v20.1 离线实现、四目标重建与五候选打包）+ P3-G.4（只读 MT6359 电量计修复与重启/看门狗诊断）+ P3-E.8（Safe Dashboard 2.0 内核渲染与共享渲染）+ P3-D.10（control/android-control 独立 initramfs 与 USB D00–D14）+ P3-R.3（参考静态核查）** 在离线边界内完成：**未刷写任何设备、未采 USB 实流、未操作屏幕/按键**；设备保持 stock 4.14.356-openela-rc1-Suzaku；未修改充电参数、PMIC 保护位、校准或电量计配置。详见 §35（历史见 §1–§34）。
+> **当前状态（2026-12-20 05:05 +08:00）**：本轮 **P3-C.13（v20.1 离线实现、四目标重建与五候选打包）+ P3-G.4（只读 MT6359 电量计修复与重启/看门狗诊断）+ P3-E.8（Safe Dashboard 2.0 内核渲染与共享渲染）+ P3-D.10（control/android-control 独立 initramfs 与 USB D00–D14）+ P3-R.3（参考静态核查）** 在离线边界内完成：**未刷写任何设备、未采 USB 实流、未操作屏幕/按键**；设备保持 stock 4.14.356-openela-rc1-Suzaku；未修改充电参数、PMIC 保护位、校准或电量计配置。详见 §35（历史见 §1–§34）。
 > - **v20.1 五候选镜像（全新离线构建与打包，不继承以往任何授权）**：
 >   - `v20.1-control`（`artifacts/bootimg_p3c13_v201_control/begonia-p3c13-v201-control-boot.img`，16,320,512 B，sha256 `ecf4d8e7d33551b8c905abde4e8b1a682433220ca9e1f511baadf4d75fe615fe`）：clean common `8cd281dab`（tree `fb58a155…`，patches 0001–0056）独立静态 AArch64 initramfs（无 Android/USB/UFS 挂载依赖）+ Safe Dashboard 2.0 + heartbeat + WDT/reboot 诊断；`verify_diag_boot_image.py --profile control` **57/57 PASS**。
 >   - `v20.1-android-control`（`artifacts/bootimg_p3c13_v201_android-control/begonia-p3c13-v201-android-control-boot.img`，17,883,136 B，sha256 `9802f36d1ce93f6f14b97ab44ff9fce07a718d3aac2e916904c926f73d32399c`）：**与 control 完全相同的 kernel payload（16,043,063 B，sha256 `9efb02f0…`）、dtb 与 cmdline，仅 ramdisk 为现役 Android ramdisk**；`verify_boot_image.py` **15/15 PASS**；`compare_control_variants.py` **PASS（OTHER_PAYLOADS_EQUAL=True CMDLINE_EQUAL=True FIELD_DIFFS={}）**；kernel payload byte identity **True**。
@@ -2441,7 +2441,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 19. **哪些目标通过 clean build？——** 本地 4 个 v20.1 目标全部通过（common `8cd281dab` clean tree `fb58a155…`，project `3d41012` clean）：`//common:kernel_aarch64_begonia_v201_control_dist` → `dist_p3e8_v201_control_20261220_0348`（Elapsed 31.143 s，缓存复用）、`_v201_power_dist` → `dist_p3e8_v201_power_20261220_0348`（239.270 s）、`_v201_usb_dist` → `dist_p3e8_v201_usb_20261220_0348`（20.177 s，缓存复用）、`_v201_combined_dist` → `dist_p3e8_v201_combined_20261220_0348`（244.690 s）；均 FINALIZE_OK/BUILD_OK/rc=0；另本地 clean 打包 5 个候选镜像并全部 PASS 对应 verify（见 §35.8/§35.10）。
 20. **哪些目标通过 GitHub full-build？——** 托管重放（从固定 base 补丁重建，本机缓存无关）：`v201_control` run **50531832570** conclusion **success**（head `3d410121…`）；`v201_power` run **50533371590** success（common_head ba8c0241…、tree fb58a155…、78 文件 / 648,923,284 B、Image `c43750eb…`、verify_rc=0、769 s、PROVENANCE_OK）；`v201_usb` run 50534959380；`v201_combined` run 50536805489。完整 provenance（common_head/tree/patch_count/series_sha256/Image sha）与日志链接/结论见 §35.13 最终表与交付 `GIT_LOG.txt`、`full_build_logs/`（若需附件）。
 21. **下一轮最少需要几次真机实验？—— 建议 4 次（严格串行，全部另需明确写入授权；本轮未获授权）。** ① `v20.1-control`：验证独立 initramfs + Dashboard 2.0 实屏渲染/局部刷新 + heartbeat/WDT 状态与喂狗计数 + v201 milestones/timeout 到点 poweroff + pstore/EVENTS；② `v20.1-android-control`：同 kernel/同 cmdline 仅换现役 Android ramdisk，与 ① 对照隔离 ramdisk/init 变量；③ `v20.1-power`：只读 battery probe/BAT00–BAT10/`last_probe`/读数与 stock 对照 + Dashboard POWER；④ `v20.1-combined`：Dashboard 2.0 + 只读 power + USB gadget 全链（PHY→MTU3→UDC→ConfigFS→CDC ACM→gadget bind→host 枚举→HELLO/protocol）与 D00–D14 屏幕推进一起观察。若 USB 主机枚举需进一步隔离，可在 ④ 之后追加第 5 次 `v20.1-usb`（该目标离线已就绪）；每次都必须有 stock 恢复路径（`D:\Project\REDMI\__boot_stock.img`，sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`）。
-22. **GitHub 与交付目录是否同步？——** 本轮 GitHub `main` 最终指向 project `7876862` 后的文档提交 df7fae5（tree `7b6d2916bf0be9baba83e1f9902c99342ff9c8ef`）；交付目录 `D:\Project\REDMI\__gki_deliver` 由 `sync_deliver_p3c13.sh` 同步本轮的 docs/parts（含 7 PNG）、5 个 bootimg 目录（镜像/verify/report/manifest/delta/SHA256SUMS）、4 个 dist 关键文件与 configs/patches/kernel/src 205+ 文件、scripts/tools（含 control initramfs 源码与 dash2/battery 测试）、evidence 日志、`GIT_LOG.txt`；同步记录：@@DELIVERY@@；`GIT_LOG.txt` 记录全部 commit/CI/full-build 结果。
+22. **GitHub 与交付目录是否同步？——** 本轮 GitHub `main` 最终指向 project `7876862` 后的文档提交 df7fae5（tree `7b6d2916bf0be9baba83e1f9902c99342ff9c8ef`）；交付目录 `D:\Project\REDMI\__gki_deliver` 由 `sync_deliver_p3c13.sh` 同步本轮的 docs/parts（含 7 PNG）、5 个 bootimg 目录（镜像/verify/report/manifest/delta/SHA256SUMS）、4 个 dist 关键文件与 configs/patches/kernel/src 205+ 文件、scripts/tools（含 control initramfs 源码与 dash2/battery 测试）、evidence 日志、`GIT_LOG.txt`；同步记录：files=3868、sha_lines=3866（`sha256sum -c` 3866/3866 PASS，CHECK_RC=0）；`GIT_LOG.txt` 记录全部 commit/CI/full-build 结果。
 
 ### 35.12 未完成项、边界与后续建议
 
@@ -2461,7 +2461,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | `92cdae8906948dbaa1720b348b4f5a5f72808363` | 新增 control-vs-android-control 单变量比较器 `scripts/compare_control_variants.py` |
 | `78768622bc6db803a997ead414ca232615927e77` | control profile 验证器排除 `run/usbdiag`（15 成员 cpio），五候选全部 PASS |
 | **D0 `df7fae5b0b6eb724ef06a15c8c2087c574967016`** | 文档更新：本 §35 + 报告头部 + README/parts（tree `7b6d2916bf0be9baba83e1f9902c99342ff9c8ef`） |
-| D1 `@@DOCS_D1@@` | 回填文档提交/CI/交付记录（必要时） |
+| D1 `1f7bd399be86176c82fe476c8dc6ed7b7bcff77d` | 回填文档提交/CI/交付记录（必要时） |
 
 **common（sources/gki/common）**：HEAD `8cd281dabe8fd992b728a5995aa7dfc1efab108d`（`soc: mediatek: begonia: v20.1 Dashboard 2.0, reboot forensics and power fixes`），tree `fb58a155924698fb95b6548e88660534121053ea`，patches 0001–0056，series sha256 `02d5b9211f41828e5bbd408c71287ea351da92a5577bb4a67af4aa04b77018f8`；固定 base `afaaa030…` 由 CI 校验。
 
@@ -2473,10 +2473,10 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | ci.yml | 50532393058 | 92cdae8 | success（4/4 jobs） |
 | ci.yml | 50533327080 | 7876862 | success（4/4 jobs） |
 | ci.yml | 50534973304 | df7fae5 | success（4/4 jobs，2m44s） |
-| ci.yml | @@CI_D1_RUN@@ | @@DOCS_D1_SHORT@@ | @@CI_D1@@ |
+| ci.yml | 50538504359 | 1f7bd39 | success（4/4 jobs） |
 | full-build.yml | 50531832570 | 3d41012 | success（common_head e550b95d…、tree fb58a155…、78 文件 / 648,505,282 B、Image `9aad27a7…`、verify_rc=0、751 s、PROVENANCE_OK） target `//common:kernel_aarch64_begonia_v201_control_dist` |
 | full-build.yml | 50533371590 | 7876862 | success（common_head ba8c0241…、tree fb58a155…、78 文件 / 648,923,284 B、Image `c43750eb…`、verify_rc=0、769 s、PROVENANCE_OK） target `//common:kernel_aarch64_begonia_v201_power_dist` |
 | full-build.yml | 50534959380 | 7876862 | success（common_head 2293a1a1…、tree fb58a155…、78 文件 / 651,184,015 B、Image `d712808c…`、verify_rc=0、890 s、PROVENANCE_OK） target `//common:kernel_aarch64_begonia_v201_usb_dist` |
 | full-build.yml | 50536805489 | 7876862 | success（common_head 31096be8…、tree fb58a155…、78 文件 / 651,595,578 B、Image `013a186b…`、verify_rc=0、772 s、PROVENANCE_OK） target `//common:kernel_aarch64_begonia_v201_combined_dist` |
 
-**交付记录（`D:\Project\REDMI\__gki_deliver`）**：@@DELIVERY@@
+**交付记录（`D:\Project\REDMI\__gki_deliver`）**：files=3868、sha_lines=3866（`sha256sum -c` 3866/3866 PASS，CHECK_RC=0）
