@@ -862,4 +862,30 @@ config BEGONIA_POWER_MON
 
 	  Say M or Y here to include this driver.  If unsure, say N.
 
+config BEGONIA_BATTERY
+	tristate "Read-only MT6359 fuel-gauge battery for Xiaomi Begonia"
+	depends on POWER_SUPPLY && REGMAP && OF
+	help
+	  Register a standard read-only power_supply battery device for the
+	  Xiaomi Begonia (Redmi Note 8 Pro, MT6785 + MT6359).  Values come
+	  from passive register reads only: AUXADC battery voltage, FGADC
+	  current and coulomb counter, and an OCV table taken from the
+	  battery profile published in the bootloader device tree.  No PMIC
+	  register is written and no charging is controlled.  Intended so
+	  that Android userspace finds a battery device on this GKI 5.15
+	  tree where the vendor MTK gauge stack is absent.
+
+	  Say M or Y here to include this driver.  If unsure, say N.
+
+config BEGONIA_REBOOT_DIAG
+	bool "Begonia reboot/power-off reason logger"
+	depends on BEGONIA_BOOT_DIAG
+	help
+	  Register a reboot notifier that logs the requested restart/halt/
+	  power-off reason and monotonic uptime through the boot-state ring
+	  (and printk) before the reboot happens.  Observational only: it
+	  never vetoes or delays a reboot.  This distinguishes an orderly
+	  userspace power-off from a TOPRGU watchdog reset in ramoops.
+
+
 endif # POWER_SUPPLY

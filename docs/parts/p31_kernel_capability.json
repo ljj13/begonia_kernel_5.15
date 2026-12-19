@@ -1,0 +1,455 @@
+{
+  "schema": "begonia-kernel-capability/1",
+  "generated_at_utc": "2026-12-19T14:20:44Z",
+  "baseline": {
+    "kernel": "5.15.216-android14-11 (GKI-derived), begonia bring-up",
+    "v19_config": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c11_v19_20261219_165420/.config",
+    "v19_config_sha256": "a7d7bb04e6f8f499e31d7880c0648da40642232ba34d11edae80c5d29decfce3",
+    "v20_power_config": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c12_power_v20_20261219_2211/.config",
+    "v20_power_config_sha256": "ce0ba526570acc4ff6cf3485c69230632ab2baa223b6d85f2065155623dcb315",
+    "note": "status/kernel_options are parsed from the actual built .config files; device-node availability is predicted from config and is UNVERIFIED on hardware this round."
+  },
+  "capabilities": [
+    {
+      "id": "android_binder",
+      "name": "Android Binder IPC",
+      "status": "enabled",
+      "uapi_abi": "Stable Linux Binder UAPI (BINDER_WRITE_READ, BINDER_VERSION); ABI shared with Android 14 userspace.",
+      "kernel_options": {
+        "ANDROID_BINDER_IPC": "y",
+        "ANDROID_BINDERFS": "y",
+        "ANDROID_BINDER_DEVICES": "\"binder,hwbinder,vndbinder\""
+      },
+      "device_nodes_expected": [
+        "/dev/binder",
+        "/dev/hwbinder",
+        "/dev/vndbinder",
+        "/dev/binderfs (binderfs instance mount point)"
+      ],
+      "required_for_vendor_userspace": true,
+      "notes": "GKI binder enabled in v19 baseline; node paths are expected at runtime from binderfs/devtmpfs; not device-verified in this round.",
+      "source_evidence": [
+        "v19 .config lines 6162-6164",
+        "drivers/android/binder.c"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "millet_mihw",
+      "name": "Xiaomi Millet / MIHW scheduler (vendor)",
+      "status": "absent",
+      "uapi_abi": "None in mainline/GKI; Xiaomi vendor-specific kernel module/feature.",
+      "kernel_options": {
+        "CONFIG_MIHW": "<symbol absent>",
+        "drivers/mihw": "directory absent in tree",
+        "millet": "no source/symbol in tree"
+      },
+      "device_nodes_expected": [],
+      "required_for_vendor_userspace": false,
+      "notes": "Not part of GKI 5.15; not needed for stock Android VINTF. If vendor userspace requires it, it must be ported as a vendor hook/module or omitted. No evidence vendor userspace needs it.",
+      "source_evidence": [
+        "tree probe: drivers/mihw missing; grep mihw in drivers/include"
+      ],
+      "verification_level": "source"
+    },
+    {
+      "id": "android_vendor_hooks",
+      "name": "Android Vendor Hooks (KABI hook list)",
+      "status": "enabled",
+      "uapi_abi": "Tracefs vendor hooks (DECLARE_HOOK / android_vh_*); used by vendor modules built against GKI KMI.",
+      "kernel_options": {
+        "CONFIG_ANDROID_VENDOR_HOOKS": "y",
+        "CONFIG_ANDROID_KABI_RESERVE": "y",
+        "CONFIG_ANDROID_VENDOR_OEM_DATA": "y"
+      },
+      "device_nodes_expected": [],
+      "required_for_vendor_userspace": "Reference for system workspace: hook ABI only; not a syscall UAPI",
+      "notes": "CONFIG_ANDROID_VENDOR_HOOKS=y; include/trace/hooks/binder.h declares 26 hooks (24 android_vh_binder_*); other hook headers exist (audio_usboffload.h, avc.h, block.h ...).",
+      "source_evidence": [
+        "include/trace/hooks/binder.h",
+        "v19 .config 6167"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "scheduler",
+      "name": "Scheduler / CPU topology / frequency",
+      "status": "enabled",
+      "uapi_abi": "No vendor UAPI; interfaces /proc/sys/kernel/sched_*, cgroup cpu controller, sysfs cpufreq.",
+      "kernel_options": {
+        "SCHED_DEBUG": "y",
+        "SCHED_INFO": "y",
+        "SCHEDSTATS": "y",
+        "SCHED_MC": "y",
+        "SCHED_HRTICK": "y",
+        "UCLAMP_TASK": "y",
+        "UCLAMP_TASK_GROUP": "y",
+        "PSI": "y",
+        "PREEMPT": "y",
+        "CPU_FREQ": "y",
+        "CPU_FREQ_GOV_SCHEDUTIL": "y"
+      },
+      "device_nodes_expected": [],
+      "required_for_vendor_userspace": "Reference: no special kernel symbol required by vendor userspace beyond standard top-app cpuset/uclamp",
+      "notes": "CFS-family 5.15 GKI configuration (not EEVDF, which is 6.6+). SCHED_CLASS_EXT not present in 5.15; vendor may use available vendor hooks for scheduling. CPU freq driver mediatek-cpufreq-hw is built as module in v20-power dist.",
+      "source_evidence": [
+        "v19 .config",
+        "v20 power dist modules"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "cgroups",
+      "name": "Control groups v2 / memory / freezer / cpu / io",
+      "status": "partial",
+      "uapi_abi": "cgroup v2 filesystem UAPI; /sys/fs/cgroup",
+      "kernel_options": {
+        "CGROUPS": "y",
+        "CGROUP_SCHED": "y",
+        "CGROUP_FREEZER": "y",
+        "CGROUP_CPUACCT": "y",
+        "CGROUP_BPF": "y",
+        "CGROUP_WRITEBACK": "y",
+        "CGROUP_NET_PRIO": "y",
+        "MEMCG": "y",
+        "BLK_CGROUP": "y",
+        "CGROUP_PIDS": "n",
+        "CGROUP_DEVICE": "n",
+        "CGROUP_PERF": "n",
+        "CGROUP_RDMA": "n",
+        "CGROUP_HUGETLB": "<absent>"
+      },
+      "device_nodes_expected": [
+        "/sys/fs/cgroup (runtime mount)"
+      ],
+      "required_for_vendor_userspace": true,
+      "notes": "Enabled: CGROUPS, CGROUP_SCHED, FREEZER, CPUACCT, BPF, WRITEBACK, NET_PRIO, MEMCG, BLK_CGROUP. Missing: CGROUP_PIDS not set, CGROUP_DEVICE not set, CGROUP_PERF not set, CGROUP_RDMA not set, CGROUP_HUGETLB/CGROUP_RDMA absent. Vendor Android cgroup v2 map (cpu/cpuset/memory/frozen/io) mostly available; device-controller and pids-controller not available from kernel (Android's libprocessgroup may fall back).",
+      "source_evidence": [
+        "v19 .config lines 178-193",
+        "v19 .config BLK_CGROUP=y"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "erofs",
+      "name": "EROFS read-only filesystem",
+      "status": "enabled",
+      "uapi_abi": "EROFS on-disk format, mounted via mount(2); kernel module built-in",
+      "kernel_options": {
+        "EROFS_FS": "y",
+        "EROFS_FS_XATTR": "y",
+        "EROFS_FS_POSIX_ACL": "y",
+        "EROFS_FS_SECURITY": "y",
+        "EROFS_FS_ZIP": "y",
+        "EROFS_FS_PCPU_KTHREAD": "y",
+        "EROFS_FS_PCPU_KTHREAD_HIPRI": "y"
+      },
+      "device_nodes_expected": [
+        "/dev/block/* super partitions (runtime from DT/partition table)"
+      ],
+      "required_for_vendor_userspace": true,
+      "notes": "Built-in; required by modern Android system/product/vendor partitions (if not using ext4).",
+      "source_evidence": [
+        "v19 .config"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "f2fs",
+      "name": "F2FS flash filesystem + compression + fscrypt",
+      "status": "enabled",
+      "uapi_abi": "F2FS on-disk format; mount(2); kernel crypto tied to FS_ENCRYPTION",
+      "kernel_options": {
+        "F2FS_FS": "y",
+        "F2FS_FS_XATTR": "y",
+        "F2FS_FS_POSIX_ACL": "y",
+        "F2FS_FS_SECURITY": "y",
+        "F2FS_FS_COMPRESSION": "y",
+        "F2FS_FS_LZO": "y",
+        "F2FS_FS_LZ4": "y",
+        "F2FS_FS_LZ4HC": "y",
+        "F2FS_FS_ZSTD": "y",
+        "F2FS_FS_ENCRYPTION": "<absent>",
+        "FS_ENCRYPTION": "y",
+        "FS_VERITY": "y"
+      },
+      "device_nodes_expected": [
+        "/data /metadata /cache partitions (runtime)"
+      ],
+      "required_for_vendor_userspace": true,
+      "notes": "F2FS core + compression + fscrypt framework enabled; FS_ENCRYPTION=y and FS_VERITY=y; hardware-wrapped key support not configured. /data userspace decryption requires vendor keymint + fscrypt policies (not kernel-only).",
+      "source_evidence": [
+        "v19 .config"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "dma_buf_heaps",
+      "name": "DMA-BUF heaps (dma_heap) framework",
+      "status": "partial",
+      "uapi_abi": "/dev/dma_heap/<heap-name> ioctls DMA_HEAP_IOCTL_ALLOC; dma-buf ioctl DMA_BUF_IOCTL_SYNC/SYNC_FILE",
+      "kernel_options": {
+        "DMA_SHARED_BUFFER": "y",
+        "DMABUF_HEAPS": "y",
+        "DMABUF_HEAPS_DEFERRED_FREE": "y",
+        "DMABUF_HEAPS_PAGE_POOL": "y",
+        "DMABUF_HEAPS_SYSTEM": "n",
+        "DMABUF_HEAPS_CMA": "n",
+        "DMABUF_SYSFS_STATS": "y",
+        "UDMABUF": "n"
+      },
+      "device_nodes_expected": [
+        "/dev/dma_heap/system (NOT available: CONFIG_DMABUF_HEAPS_SYSTEM not set)",
+        "/dev/dma_heap/system-uncached, /dev/dma_heap/mtk_cma (not built)"
+      ],
+      "required_for_vendor_userspace": true,
+      "notes": "IMPORTANT GAP: CONFIG_DMABUF_HEAPS=y builds only the framework helpers; CONFIG_DMABUF_HEAPS_SYSTEM is not set and CONFIG_DMABUF_HEAPS_CMA is not set, so no user-visible heap device is created in v19. Android 14 graphics/allocator expects /dev/dma_heap/system (and often a CMA/secure heap). UDMABUF off. Must enable system/CMA heaps (and vendor heap) for real Android graphics bring-up; not verified on device.",
+      "source_evidence": [
+        "v19 .config lines 5183-5188",
+        "drivers/dma-buf/heaps/Makefile/Kconfig"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "ion_compat",
+      "name": "Legacy ION compat shim (project-provided)",
+      "status": "absent",
+      "uapi_abi": "Legacy /dev/ion ioctls, emulated by drivers/dma-buf/heaps/begonia_ion_compat.c (patch; not in v19 config)",
+      "kernel_options": {
+        "ION": "<absent>",
+        "BEGONIA_ION_COMPAT": "<absent>"
+      },
+      "device_nodes_expected": [
+        "/dev/ion (only if CONFIG_BEGONIA_ION_COMPAT=y; not enabled in v19 baseline; test tool tools/ion_compat_test exists)"
+      ],
+      "required_for_vendor_userspace": false,
+      "notes": "Upstream 5.15 has no ION; DMA-BUF heaps is the replacement. Project shim exists for legacy vendor blobs but is off in the base/combined configs; enables only if needed. Host/qemu tested in earlier round (14 checks ion self-test), no device verification.",
+      "source_evidence": [
+        "v19 .config",
+        "drivers/dma-buf/heaps/Makefile BEGONIA_ION_COMPAT entry"
+      ],
+      "verification_level": "source"
+    },
+    {
+      "id": "gpu_uapi",
+      "name": "GPU driver UAPI (Mali-G76)",
+      "status": "absent",
+      "uapi_abi": "No GPU device UAPI exposed by the 5.15 GKI baseline.",
+      "kernel_options": {
+        "CONFIG_DRM_PANFROST": "n",
+        "CONFIG_DRM": "y",
+        "CONFIG_MALI_KUTF": "<absent>",
+        "CONFIG_DRM_MALI_DISPLAY": "n"
+      },
+      "device_nodes_expected": [
+        "/dev/mali0 (absent)",
+        "/dev/kgsl-3d0 (absent)",
+        "/dev/dri/card* (only simpledrm if the target config includes it)"
+      ],
+      "required_for_vendor_userspace": "Yes for GPU acceleration/HWC; not required for CPU fallback in early bring-up",
+      "notes": "Mainline tree contains drivers/gpu/drm/panfrost source but CONFIG_DRM_PANFROST is not set; Mali vendor kbase not in this tree. Two routes: A) vendor kbase GKI module + Android Mali userspace; B) Panfrost + Mesa (G74/G76 support status needs checking). Cannot mix ABI; GPU power/IOMMU + clock/regulator DT bindings must be ported. No /dev/mali0 or /dev/kgsl-3d0 in current builds.",
+      "source_evidence": [
+        "v19 .config 4045 DRM_PANFROST not set",
+        "tree drivers/gpu/drm/panfrost"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "thermal",
+      "name": "Thermal framework + MediaTek thermal",
+      "status": "enabled",
+      "uapi_abi": "Thermal netlink/genetlink, sysfs thermal_zone*/cooling_device* (runtime), /dev/thermal? no",
+      "kernel_options": {
+        "THERMAL": "y",
+        "THERMAL_OF": "y",
+        "MTK_THERMAL": "y",
+        "CPU_THERMAL": "y",
+        "THERMAL_GOV_STEP_WISE": "y",
+        "THERMAL_GOV_USER_SPACE": "y",
+        "THERMAL_GOV_POWER_ALLOCATOR": "y",
+        "THERMAL_NETLINK": "y",
+        "THERMAL_STATISTICS": "y",
+        "THERMAL_WRITABLE_TRIPS": "y"
+      },
+      "device_nodes_expected": [
+        "/sys/class/thermal/thermal_zone* (runtime)",
+        "/dev/thermal? not present in 5.15"
+      ],
+      "required_for_vendor_userspace": true,
+      "notes": "Framework + MTK thermal + step_wise/user_space/power_allocator enabled in v19. DT has thermal-sensor1/2/3 = mediatek,mtboard-thermistor1/2/3 (board thermistors on AUXADC) and a therm-main node. Whether MTK thermal controller probe/zone registration succeeds on begonia is UNVERIFIED (no device log in this round); if no zone binds, userspace thermal HAL cannot read zones.",
+      "source_evidence": [
+        "v19 .config",
+        "live DT lines 4260-4285"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "power_supply",
+      "name": "Power supply class + MT6359 gauge battery driver",
+      "status": "partial",
+      "uapi_abi": "sysfs /sys/class/power_supply/battery/{present,status,capacity,voltage_now,current_now,current_avg,temp,charge_counter,health}; power_supply uevent",
+      "kernel_options": {
+        "v19_baseline": {
+          "POWER_SUPPLY": "y",
+          "BEGONIA_POWER_MON": "n",
+          "BEGONIA_BATTERY": "<absent>",
+          "BEGONIA_REBOOT_DIAG": "<absent>"
+        },
+        "v20_power": {
+          "POWER_SUPPLY": "y",
+          "BEGONIA_POWER_MON": "y",
+          "BEGONIA_BATTERY": "y",
+          "BEGONIA_REBOOT_DIAG": "y",
+          "MFD_MT6397": "y",
+          "BEGONIA_BOOT_DIAG": "y"
+        }
+      },
+      "device_nodes_expected": [
+        "/sys/class/power_supply/battery (v20-power/v20-combined only; runtime probe unverified on device)",
+        "/sys/class/power_supply/usb, /sys/class/power_supply/ac, /sys/class/power_supply/main_chg (NOT implemented yet)"
+      ],
+      "required_for_vendor_userspace": "Yes for Android health HAL/battery status; partial only",
+      "notes": "New v20 read-only driver begonia_battery.c (CONFIG_BEGONIA_BATTERY): standard power_supply battery; reads MT6359 AUXADC channels via IIO (voltage/current/temp, capacity via OCV table from DT), PRESENT from AUXADC/DT, HEALTH=GOOD, STATUS DISCHARGING/NOT_CHARGING based on USB power_supply online (none yet -> NOT_CHARGING), no writes to charger/PMIC protection. Built-in confirmed in v20-power dist (symbols begonia_bat_probe/get_property/capacity, modules.builtin). v20-power also has BEGONIA_POWER_MON=y (boot-time power monitor) and BEGONIA_REBOOT_DIAG=y. No MT6360/SMB1351/Type-C/USB PD charger power_supply driver yet: live DT has mt6360_pmu_chg (mediatek,mt6360_pmu_chg), secondary qcom,smb1351-charger@1d, usb_type_c@4e (mediatek,usb_type_c), mt6359 gauge (mediatek,mt6359_gauge). Device runtime UNVERIFIED (no flash authorization in this round).",
+      "source_evidence": [
+        "v20 power .config",
+        "v20 power System.map begonia_bat_probe @ffffffc008b97bbc, begonia_reboot_notify",
+        "live DT lines 3969,4098,6128,7288-7348"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "reboot_diag",
+      "name": "Unified reboot/shutdown diagnostics notifier",
+      "status": "enabled_in_v20_power_and_combined_only",
+      "uapi_abi": "Kernel log + boot_state/pstore (BEGONIA-REBOOT prefix); no userspace ABI",
+      "kernel_options": {
+        "BEGONIA_REBOOT_DIAG": "y",
+        "BEGONIA_BOOT_DIAG": "y"
+      },
+      "device_nodes_expected": [],
+      "required_for_vendor_userspace": "Reference for system workspace",
+      "notes": "begonia_reboot_diag.c registers a reboot notifier printing event (restart/halt/power_off/unknown), cmd, uptime_ms through begonia_boot_state_msg; built in v20-power dist (begonia_reboot_notify). v20-combined enables it via combined_v20 config. It cannot capture PMIC/watchdog hard resets; those appear only as next-boot bootreason/pstore console.",
+      "source_evidence": [
+        "v20 power .config BEGONIA_REBOOT_DIAG=y",
+        "System.map begonia_reboot_notify"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "vintf_kernel_config",
+      "name": "Android VINTF kernel config subset",
+      "status": "partial",
+      "uapi_abi": "Reference only: android-base/android-recommended kernel config requirements; not a runtime ABI itself",
+      "kernel_options": {
+        "binder": {
+          "CONFIG_ANDROID_BINDER_IPC": "y",
+          "CONFIG_ANDROID_BINDERFS": "y"
+        },
+        "ashmem": {
+          "CONFIG_ASHMEM": "y"
+        },
+        "sync_file": {
+          "CONFIG_SYNC_FILE": "y"
+        },
+        "sw_sync": {
+          "CONFIG_SW_SYNC": "n"
+        },
+        "dmabuf_heaps_system": {
+          "CONFIG_DMABUF_HEAPS_SYSTEM": "n"
+        },
+        "dmabuf_heaps_cma": {
+          "CONFIG_DMABUF_HEAPS_CMA": "n"
+        },
+        "cgroup_device": {
+          "CONFIG_CGROUP_DEVICE": "n"
+        },
+        "cgroup_pids": {
+          "CONFIG_CGROUP_PIDS": "n"
+        },
+        "pid_ns": {
+          "CONFIG_PID_NS": "n"
+        },
+        "user_ns": {
+          "CONFIG_USER_NS": "n"
+        },
+        "selinux": {
+          "CONFIG_SECURITY_SELINUX": "y"
+        },
+        "overlay_fs": {
+          "CONFIG_OVERLAY_FS": "y"
+        },
+        "dm_verity": {
+          "CONFIG_DM_VERITY": "y"
+        },
+        "keys": {
+          "CONFIG_KEYS": "y"
+        },
+        "modules": {
+          "CONFIG_MODULES": "y",
+          "CONFIG_MODVERSIONS": "y"
+        },
+        "zram": {
+          "CONFIG_ZRAM": "m"
+        },
+        "netfilter": {
+          "CONFIG_NETFILTER": "y"
+        },
+        "nf_tables": {
+          "CONFIG_NF_TABLES": "n"
+        }
+      },
+      "device_nodes_expected": [],
+      "required_for_vendor_userspace": "Yes: Google VINTF compatibility matrix requirements for Android 14 vendor image",
+      "notes": "Cannot run Android's VINTF checker here (no Android build). Observed potential gaps for an Android 14 vendor image: DMABUF_HEAPS_SYSTEM/CMA off (graphics allocator), SW_SYNC off, NF_TABLES off (netd/iptables-nft may fail; iptables-legacy available), CGROUP_DEVICE/PIDS off, PID_NS/USER_NS/IPC_NS mostly off (containers/zygote namespace use limited). SELINUX, ASHMEM, BINDER, EROFS, F2FS, DM_VERITY, KEYS, OVERLAY_FS, MODULES, ZRAM present. These are gaps for system workspace; not blocking basic fastboot/init bring-up.",
+      "source_evidence": [
+        "v19 .config"
+      ],
+      "verification_level": "config"
+    },
+    {
+      "id": "vendor_device_nodes",
+      "name": "Expected vendor device nodes (summary)",
+      "status": "partial",
+      "uapi_abi": "devtmpfs/binderfs paths seen by Android userspace",
+      "kernel_options": {
+        "binder_enabled": true,
+        "ashmem_enabled": true,
+        "dma_heap_nodes": false,
+        "ion_node": false,
+        "gpu_nodes": false,
+        "gadget_ttygs": "target-dependent (usb_diag/combined profiles include mtk-uart-apdma/mtu3 gadget; v19 base does not)"
+      },
+      "device_nodes_expected": [
+        "/dev/binder,/dev/hwbinder,/dev/vndbinder (binderfs): PRESENT via kernel",
+        "/dev/ashmem: PRESENT (deprecated but enabled)",
+        "/dev/dma_heap/system: MISSING (CONFIG_DMABUF_HEAPS_SYSTEM not set)",
+        "/dev/ion: MISSING unless CONFIG_BEGONIA_ION_COMPAT=y",
+        "/dev/mali0,/dev/kgsl-3d0: MISSING (no GPU driver enabled)",
+        "/dev/ttyGS0: only in USB diag profiles, untested on device",
+        "/dev/block/by-name/*: DT/partitions runtime"
+      ],
+      "required_for_vendor_userspace": "Yes for Android/vendor HAL enumeration",
+      "notes": "This list is a kernel-config-derived prediction, not a device /dev listing. Device runtime was not exercised in this round (no flash authorization). Use with system workspace for init.*.rc/vendor ueventd checks.",
+      "source_evidence": [
+        "v19 .config",
+        "BUILD.bazel profiles"
+      ],
+      "verification_level": "config"
+    }
+  ],
+  "gaps_for_android_system_team": [
+    "Enable CONFIG_DMABUF_HEAPS_SYSTEM and CONFIG_DMABUF_HEAPS_CMA (and a vendor CMA/secure heap if needed) before graphics/HWC bring-up; currently framework only, no /dev/dma_heap nodes.",
+    "No GPU driver enabled: choose vendor kbase (route A) or Panfrost (route B); /dev/mali0 or /dev/dri/renderD128 absent in baseline.",
+    "Power/charger partial: only MT6359 gauge battery + reboot notifier in v20-power/v20-combined; no MT6360 charger/Type-C/USB PD/SMB1351 power_supply or thermal zone binding yet.",
+    "VINTF-related: SW_SYNC off, NF_TABLES off, CGROUP_DEVICE/CGROUP_PIDS off, PID_NS/USER_NS off; confirm against Android 14 vendor VINTF matrix before flashing.",
+    "Millet/MIHW absent (not GKI); vendor userspace must not hard-depend on it."
+  ],
+  "handoff": {
+    "deliverable_for": "system workspace (ROM/Android userspace team)",
+    "read_only": true,
+    "changes_in_other_workspace": "none",
+    "touched_paths": [
+      "/home/Fog/projects/begonia-gki-5.15/docs/parts/p31_kernel_capability.json"
+    ]
+  }
+}

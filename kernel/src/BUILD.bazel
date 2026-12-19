@@ -1391,3 +1391,95 @@ copy_to_dist_dir(
     flat = True,
 )
 # --- END begonia v19_minimal build -------------------------------------------
+
+# --- BEGIN begonia P3-G.3 / P3-C.12 v20 power candidate build ---------------
+kernel_build_config(
+    name = "kernel_aarch64_begonia_power_v20_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_power_v20",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_power_v20_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_power.config",
+        "arch/arm64/configs/begonia_gki_power_v20.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_power_v20_dist",
+    data = [
+        ":kernel_aarch64_begonia_power_v20",
+    ],
+    flat = True,
+)
+# --- END begonia P3-G.3 / P3-C.12 v20 power candidate build -----------------
+
+# --- BEGIN begonia P3-D.9 v20 combined diagnostic build ----------------------
+kernel_build_config(
+    name = "kernel_aarch64_begonia_combined_v20_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_combined_v20",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_combined_v20_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_usb.config",
+        "arch/arm64/configs/begonia_gki_dashboard_safe.config",
+        "arch/arm64/configs/begonia_gki_combined.config",
+        "arch/arm64/configs/begonia_gki_combined_v20.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_combined_v20_dist",
+    data = [
+        ":kernel_aarch64_begonia_combined_v20",
+    ],
+    flat = True,
+)
+# --- END begonia P3-D.9 v20 combined diagnostic build ------------------------

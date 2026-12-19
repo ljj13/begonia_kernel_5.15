@@ -39,7 +39,7 @@ PROFILES = {
                         "scripts/usbdiag_attest.py", "patches"),
     },
     "combined": {
-        "target": "//common:kernel_aarch64_begonia_combined_dist",
+        "target": "//common:kernel_aarch64_begonia_combined_v20_dist",
         "dirty_paths": ("tools/combined_diag_initramfs", "tools/usb_diag_collector",
                         "scripts/build_combined_diag.sh", "scripts/build_usbdiag.sh",
                         "scripts/check_usbdiag_provenance.py", "scripts/usbdiag_attest.py",

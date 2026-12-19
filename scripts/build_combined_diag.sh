@@ -11,8 +11,8 @@ export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=0
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(dirname -- "$SCRIPT_DIR")
 SRC="$ROOT/tools/combined_diag_initramfs"
-TARGET="//common:kernel_aarch64_begonia_combined_dist"
-FINAL_NAME="begonia-p3-debug-combined-boot.img"
+TARGET="//common:kernel_aarch64_begonia_combined_v20_dist"
+FINAL_NAME="begonia-p3c12-v20-combined-boot.img"
 APPEND_CMDLINE="ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120"
 
 DIST=""
@@ -72,7 +72,7 @@ if [[ "$ALLOW_INVALID" -eq 1 ]]; then
     STAGE="$RUN_DIR/build_${STAMP}"
 else
     RUN_DIR="$OUT_DIR"
-    STAGE="$OUT_DIR/p3d8_combined_build_${STAMP}"
+    STAGE="$OUT_DIR/p3c12_v20_combined_build_${STAMP}"
 fi
 mkdir -p "$STAGE"
 echo "STAGE=$STAGE"

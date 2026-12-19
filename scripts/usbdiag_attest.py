@@ -27,7 +27,7 @@ REQUIRED_PATCHES = ("0031", "0032", "0033", "0034")
 PROFILES = {
     "usbdiag": {
         "target": DEFAULT_TARGET,
-        "image_name": "begonia-p3d8-usb-diagnostic-boot.img",
+        "image_name": "begonia-p3c12-v20-usb-diagnostic-boot.img",
         "dirty_paths": ("tools/usb_diag_initramfs", "tools/usb_diag_collector",
                         "scripts/build_usbdiag.sh", "scripts/check_usbdiag_provenance.py",
                         "scripts/usbdiag_attest.py", "patches"),
@@ -35,8 +35,8 @@ PROFILES = {
                     "tools/usb_diag_initramfs/tools/mk_initramfs.py"),
     },
     "combined": {
-        "target": "//common:kernel_aarch64_begonia_combined_dist",
-        "image_name": "begonia-p3-debug-combined-boot.img",
+        "target": "//common:kernel_aarch64_begonia_combined_v20_dist",
+        "image_name": "begonia-p3c12-v20-combined-boot.img",
         "dirty_paths": ("tools/combined_diag_initramfs", "tools/usb_diag_collector",
                         "scripts/build_combined_diag.sh", "scripts/build_usbdiag.sh",
                         "scripts/check_usbdiag_provenance.py", "scripts/usbdiag_attest.py",

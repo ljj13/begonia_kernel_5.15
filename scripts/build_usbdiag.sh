@@ -12,7 +12,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(dirname -- "$SCRIPT_DIR")
 SRC="$ROOT/tools/usb_diag_initramfs"
 TARGET="//common:kernel_aarch64_begonia_usb_diag_dist"
-FINAL_NAME="begonia-p3d8-usb-diagnostic-boot.img"
+FINAL_NAME="begonia-p3c12-v20-usb-diagnostic-boot.img"
 APPEND_CMDLINE="ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120"
 
 DIST=""
@@ -72,7 +72,7 @@ if [[ "$ALLOW_INVALID" -eq 1 ]]; then
     STAGE="$RUN_DIR/build_${STAMP}"
 else
     RUN_DIR="$OUT_DIR"
-    STAGE="$OUT_DIR/p3d8_usbdiag_build_${STAMP}"
+    STAGE="$OUT_DIR/p3c12_v20_usbdiag_build_${STAMP}"
 fi
 mkdir -p "$STAGE"
 echo "STAGE=$STAGE"

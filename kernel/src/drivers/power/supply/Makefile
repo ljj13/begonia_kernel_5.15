@@ -105,3 +105,5 @@ obj-$(CONFIG_BATTERY_ACER_A500)	+= acer_a500_battery.o
 obj-$(CONFIG_BATTERY_SURFACE)	+= surface_battery.o
 obj-$(CONFIG_CHARGER_SURFACE)	+= surface_charger.o
 obj-$(CONFIG_BEGONIA_POWER_MON)	+= begonia_power_mon.o
+obj-$(CONFIG_BEGONIA_BATTERY)	+= begonia_battery.o
+obj-$(CONFIG_BEGONIA_REBOOT_DIAG)	+= begonia_reboot_diag.o
