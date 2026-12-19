@@ -812,3 +812,13 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ### 23.7 GitHub/CI/交付
 - project `e24879d` 已推送 origin/main；`ci.yml` run `50066705837` **success（4/4 jobs）**；`full-build.yml` run `50066878072` **success**（target `//common:kernel_aarch64_begonia_usb_diag_dist`，lto thin，jobs 4；preflight + full kernel build 15m3s 全部步骤成功）：patch_count=21、common_tree `3ec861d65de56d3eed988024c8b391eb4b4757dc`、common_dirty_files=0、`BUILD_OK`/`FINALIZE_OK`/`PROVENANCE_OK`、dist_file_count=78、Image sha `fa4a3b675082df60517765a6eb61e78b0a8c58a5a495d7188afe992fac383472`；证据 artifact `begonia-full-build-50066878072.zip`、日志 artifact ID 17124706374。
 - 本 §23.7 与 TASK_REPORT §17.9/Q15 回填为文档提交；推送后再次触发 `ci.yml` 并等待成功；交付同步 `D:\Project\REDMI\__gki_deliver`（`sync_deliver_v13.sh`）。
+
+---
+
+## 更新 2026-12-19 23:50（P3-C.12 / P3-G.3 / P3-R.2）
+- 本轮无新真机实验；未刷写、未采 USB 实流、未改充电/PMIC/校准参数。
+- P3-G.3（部分）：补丁 0055（common `bfcea027`，tree `34d9b2b44cd7be01a3cfb0e4c9952b6de4510433`，patches 0001–0055，721 行）新增只读 MT6359 电量计 `begonia_battery.c`（433 行）与 reboot notifier `begonia_reboot_diag.c`（68 行）；仅 `v20-power`/`v20-combined` 启用（BEGONIA_BATTERY=y、BEGONIA_REBOOT_DIAG=y）；无真机读数、容量为未校准估计、TEMP 返回 -ENODATA；无主机单元测试。
+- v20 六候选（全新离线构建、不继承旧授权、全部 UNVERIFIED on hardware）：v20-minimal `d48effb2…`、v20-main `28fc7824…`、v20-dashboard `d9b82c2c…`、v20-power `203cd4d0…`（verify 均 15/15 PASS，delta 均 PASS）、v20-usb-diagnostic `b4f08757…`、v20-combined `ba591d59…`（verify_diag 60/60、provenance 12/12、sim 4/4、protocol 7/7 与 9/9；initramfs 与 v19 相同，未加入 Dashboard 2.0/USB D00–D14 新 UI）。
+- P3-R.2（部分）：参考身份固定并核实（GitLab 6.16 `203a993f`/tree `51da6e09…`、7.1 `811c3c80`/`cc22bb9c…`、battery-downstream `fad73078`/`486a512b…`；kalpakprod `c9106500`/`35e833a1…`；WuXing90 `0d2ec0ae`；vendor `2626dbc1`/`7a869211…`）；矩阵 31 子系统 × 11 列更新，重点：LM36273 vs LM36274 判为 TI 同族寄存器映射但芯片型号未真机确认；主线 7.1 已含 begonia CSOT/Tianma NT36672A 面板+novatek-nvt-ts 触摸但未在 begonia 实测；GPU 两条路线 ABI 不可混用（路线 B Panfrost 仅 rosemary 渲染实证，5.15 当前仅 mt8183 匹配且未启用，本轮不启用 GPU）；电池 MT6359 gauge 只在 battery-downstream，kalpakprod 明示 rosemary 电量百分比不可信，支持只读标准 power_supply 的克制路线。
+- 能力 JSON 与矩阵 CSV/JSON 已更新；project 代码提交 `290760c` 已推送、ci.yml run 50503439650 success（4/4）；文档（§34+头部）与交付同步记录见最终答复/GIT_LOG。
+- 未完成：Dashboard 2.0 全部新 UI、USB D00–D14 阶段/配置态/错误码可视化、MT6360 MFD/Type-C/VBUS 只读、OCV/NTC/thermal zone、充电曲线、真机验证、ARM64 QEMU 真内核启动、v20 目标 GitHub full-build。详见 TASK_REPORT §34.10。
