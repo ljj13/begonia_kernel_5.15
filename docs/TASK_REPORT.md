@@ -7,8 +7,8 @@
 > - **USB Diagnostic / Debug Combined 重建（P3-D.8，0052/0053）**：`begonia-p3d8-usb-diagnostic-boot.img`（16,244,736 B，sha256 `05d013c117bc56d5e3f0c2cfb304e8587ca5ed31df3bf7b395436a8edf549e86`）与 `begonia-p3-debug-combined-boot.img`（16,424,960 B，sha256 `520f4ee1b6dfeb8bf8bfc523192e59d3cf22ce1ac65761305f9559103b6bdf57`，重建字节同前轮）均在 v19 修复内核（common `36f9e53f9` 干净树、54 补丁）上构建；verify_diag 60/60、provenance 12/12、attestation FINAL_CANDIDATE/synthetic=False；Windows collector 新增被动 USB 到达/移除/枚举失败/COM 归属/分类与 `watch`（18 unittest OK、24 self-test 断言）。真机枚举/采集 **UNVERIFIED**。
 > - **v19 与 v19-minimal（P3-C.11.4/5）**：`begonia-p3c-v19-boot.img`（17,692,672 B，sha256 `bf1c313d1038b96291ce9fc1d611bf88c79958ea60e28b4e25f6a1f8fed4d0d2`，基线 v18 delta PASS）；`begonia-p3c-v19-minimal-boot.img`（17,680,384 B，sha256 `b93919c6285b4f1f69c7187b2c922acb63f046f837bd93b0100cd5219ec1d59c`，从 v16 配方 diag_noboot+0050 的全新基线）——均 verify 15/15、verify_dists 检查 50/51 项 PASS。
 > - **主机回归（P3-R.1）**：dt_compat 65/65；boot_state 2,029 checks/0 fail；early timekeeping 106/0；disabled stub 17/0；dashboard_safe native OFF/ON PASS；combined init 663,504 B AArch64 静态无 PT_INTERP、sim 4/4、protocol 9/9；usbdiag sim 4/4、protocol 7/7；ion 28 PASS（x86_64+qemu-aarch64）；tee host 27/27 objects（4 warnings、ld -r OK、143 undefined）；verify_diag_boot_image 自测+归档回归 PASS；verify_dists 六 dist `all_ok True`。**未跑 ARM64 QEMU 真实内核启动**。
-> - **源码 / CI**：common `36f9e53f9`（tree `652914a7…`，patches 0001–0054）；project `main` 本轮提交 `c3a60a8`（0050–0053+工具/测试/collector）、`6bf463e`（0054+配置修正）、`058727b`（README）与 docs 提交 `本轮报告提交（初稿，见 §33.13）`；GitHub Actions `ci.yml` `058727b` 推送触发 ci.yml **success**（run 50468016685，4/4 jobs）；本轮报告提交触发的 ci.yml 结果与交付数字由回填提交记录于 §33.13；核心目标托管 full-build：combined 50467828042 success、dashboard_safe 50469985610 success、heartbeat 50471444540 success、v19_minimal 50472835659 success、usb_diag 50474609607 success、mainline diag 50474702738 success（详见 §33.9）。
-> - **交付同步**：`D:\Project\REDMI\__gki_deliver` 已同步最终文档、六个新候选镜像、attestation/provenance/严格校验证据与日志；交付文件数 （回填提交中记录）、SHA256SUMS 行数 （回填提交中记录）、校验 0 FAILED。
+> - **源码 / CI**：common `36f9e53f9`（tree `652914a7…`，patches 0001–0054）；project `main` 本轮提交 `c3a60a8`（0050–0053+工具/测试/collector）、`6bf463e`（0054+配置修正）、`058727b`（README）与 docs 提交 ``43522c3``；GitHub Actions `ci.yml` 对 `058727b` 与报告提交 `43522c3` 的运行均 **success**（`058727b`→50468016685，`43522c3`→50477873225，均 4/4 jobs）；回填提交触发的 ci.yml 结果见最终答复与交付 `GIT_LOG.txt`；核心目标托管 full-build：combined 50467828042 success、dashboard_safe 50469985610 success、heartbeat 50471444540 success、v19_minimal 50472835659 success、usb_diag 50474609607 success、mainline diag 50474702738 success（详见 §33.9）。
+> - **交付同步**：`D:\Project\REDMI\__gki_deliver` 已同步最终文档、六个新候选镜像、attestation/provenance/严格校验证据与日志；交付文件数 3083、SHA256SUMS 行数 3081、校验 0 FAILED。
 > - **未验证 / 边界**：本轮无任何真机实验（未刷写、未采 USB 实流、未观察屏幕）；v19/v19-minimal 启动、0050 修复效果、Dashboard/Heartbeat 显示、USB 诊断枚举与 collector 实采、combined 双通道真实行为均 **UNVERIFIED**；v17 独立根因未确证；旧 5 个实验目标（native_drm/display/vendor/touch/power）未在本轮 tree 上重跑托管 full-build；GPU 仍 BLOCKED，TEEI/Keymaster/Android HAL 边界不变（§33.11）。修改后的新镜像不继承任何旧授权；下一轮设备测试建议顺序与判据见 §33.12。
 ---
 
@@ -1852,6 +1852,8 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
 
 ---
 
+---
+
 ## 33. P3-C.11 / P3-D.8 / P3-E.6 / P3-F.4 —— v19 早期启动修复、安全 Dashboard、Heartbeat、USB/Combined 诊断重建与主机回归（2026-12-19 15:30–18:45）
 
 > 本轮权限边界：无新的真机实验授权。本节所有"VERIFIED"均为离线/主机验证；设备端行为一律标注 UNVERIFIED。
@@ -1988,10 +1990,10 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
 | P1 | project | `c3a60a8` / `1ac9697` | P3-C.11/P3-D.8/P3-E.6/P3-F.4: boot-state timekeeping, safe dashboard, heartbeat, combined diagnostics and generalized verifier（64 文件 +14,673 行；补丁 0050–0053、kernel/src、configs、tools、scripts、工作流） |
 | P2 | project | `6bf463e` / `83d2fe5` | P3-C.11/P3-E.6: fix heartbeat and v19_minimal fragment composition (diag_noboot base)（13 文件；0054 与新片段、BUILD.bazel、README） |
 | P3 | project | `058727b` / `9db8070` | docs: refresh README identity table for patch 0054（当前 main；kernel/src 190 个跟踪文件与补丁 0001–0054 对应） |
-| P4 | project | 本轮报告提交（初稿；其完整哈希与 tree 在紧随的回填提交中记入 33.13 收尾记录） / （见 33.13） | docs: P3-C.11/P3-D.8/P3-E.6/P3-F.4 report（本轮文档收尾） |
+| P4 | project | `43522c3aab72ecac2604ca04459ba0b3ca795cd2`（报告初稿 D0） / `abbaa832b52a82e8e965f3e8274c14b7f3789499` | docs: P3-C.11/P3-D.8/P3-E.6/P3-F.4 report（本轮文档收尾） |
 
 - 元数据（`.github/workflows/{ci,full-build}.yml`、`scripts/{ci_full_provenance.sh,fetch_base.sh}`）已按 tree `652914a7…`、54 补丁、common HEAD `36f9e53f9` 更新；README 已完整重写。
-- 推送与 CI：本轮 project 提交均经 `git bundle create` → Windows 镜像仓库 `D:\Project\REDMI\repo` `git fetch` + `merge --ff-only` → `git push origin main` 推送至 https://github.com/ljj13/begonia_kernel_5.15 ；`main` 已由 `881dae0` 前进至 `c3a60a8`→`6bf463e`→`058727b`→本报告提交。推送触发 `.github/workflows/ci.yml`：`c3a60a8` → run **50463910566 success**（2026-12-19T08:12:42Z–08:14:51Z）；`6bf463e` → run **50467636881 success**（08:53:41Z–08:56:33Z）；`058727b` → run **50468016685 success**（08:58:11Z–09:00:39Z）；本报告提交的 ci.yml 运行与交付同步数字由回填提交补记于 33.13。
+- 推送与 CI：本轮 project 提交均经 `git bundle create` → Windows 镜像仓库 `D:\Project\REDMI\repo` `git fetch` + `merge --ff-only` → `git push origin main` 推送至 https://github.com/ljj13/begonia_kernel_5.15 ；`main` 已由 `881dae0` 前进至 `c3a60a8`→`6bf463e`→`058727b`→`43522c3`（报告初稿 D0）→本回填提交。推送触发 `.github/workflows/ci.yml`：`c3a60a8` → run **50463910566 success**；`6bf463e` → run **50467636881 success**；`058727b` → run **50468016685 success**；报告初稿 `43522c3` → run **50477873225 success**（4/4 jobs，2026-12-19T10:45:32Z 起）。回填提交的 ci.yml 运行结果见 33.13 收尾记录与最终答复。
 - **GitHub full-build（托管 `ubuntu-latest` runner 远程 checkout + 补丁重放 + Kleaf 重建，`target=<dist> lto=thin jobs=4`；工作流 `full-build.yml` 的 `EXPECTED_TREE=652914a7…`、`EXPECTED_PATCH_COUNT=54`）**：
 
 | 目标（dist） | run ID | head | 远程 common_head | 结果 | 构建耗时 | verify | dist 文件/字节 | Image sha256 |
@@ -2053,12 +2055,12 @@ v18 构建于 common 75f51ade0（v18f 镜像 bca85d1d…，dist v18f 日志 buil
 
 **Q14：各目标 CI 是否通过？**
 - 托管 runner 的 GitHub Actions `full-build.yml`（实际远程 checkout + Kleaf 重建）：六目标结果：combined_dist **50467828042 success**（head `6bf463e`），dashboard_safe_dist **50469985610 success**、heartbeat_dist **50471444540 success**、v19_minimal_dist **50472835659 success**、usb_diag_dist **50474609607 success**、diag_dist **50474702738 success**（后五者 head `058727b`）；均 `verify_rc=0`、`FINALIZE_OK`、`BUILD_OK`、`PROVENANCE_OK`，`common_tree=652914a73271995f109331eb329d30b0b8d81180` 与本机一致。
-- 推送触发的 `ci.yml`（源码身份/补丁可复现/DTS/kconfig/sha256 清单/P3 gate）：`c3a60a8` → **50463910566 success**；`6bf463e` → **50467636881 success**；`058727b` → **50468016685 success**（均 ci.yml，4/4 jobs）；本轮报告提交 → 初稿推送后触发 ci.yml，结果由回填提交记录于 33.13。
+- 推送触发的 `ci.yml`（源码身份/补丁可复现/DTS/kconfig/sha256 清单/P3 gate）：`c3a60a8` → **50463910566 success**；`6bf463e` → **50467636881 success**；`058727b` → **50468016685 success**；报告初稿 `43522c3` → **50477873225 success**（均 ci.yml 4/4 jobs）；回填提交 → 见 33.13 收尾记录与最终答复。
 - 本轮未在新 tree 上重新触发旧实验目标 `native_drm/display/vendor/touch/power` 的托管 full-build（它们上一轮的结果见 §32）；本轮交付链路的 6 个核心目标已在本地与 GitHub 两端验证（以 33.9 表格及本节 为准）。本地构建均由本机 WSL 内 Kleaf 完成（非托管 runner），已核对 dist 哈希与符号表。
 - 任何未完成/未运行项在 33.11 明确列为未验证，不在本节声称通过。
 
 **Q15：GitHub 是否完全同步？**
-已推送 GitHub：`main` = 本报告提交（初稿），随后有回填提交。`__gki_deliver` 交付目录的最终同步数字与复核结果由回填提交记录于 33.13；交付目录 `GIT_LOG.txt` 记录最终 `main`。
+已推送 GitHub：`main` 已含报告初稿 `43522c3` 及本回填提交（推送后 `origin/main` 与本地一致）。`__gki_deliver` 交付目录已同步（见 33.13 收尾记录），SHA256SUMS 全量复验 0 FAILED；GitHub `main` 最终提交以交付 `GIT_LOG.txt` 与最终答复为准。
 
 **Q16：下一轮推荐设备测试顺序与判据？**
 见 33.12（建议先基线 A/B 再显示、USB 诊断、combined；每步单次授权、失败立即回 stock 并留证）。
@@ -2089,6 +2091,12 @@ v18 构建于 common 75f51ade0（v18f 镜像 bca85d1d…，dist v18f 日志 buil
 
 ### 33.13 本轮收尾记录（docs 提交 / CI / 交付同步 / 证据副本）
 
-（初稿提交：收尾记录——包括报告提交与回填提交的哈希/tree、对应 ci.yml 运行、交付同步文件数与 SHA256SUMS 复核结果——由紧随其后的回填提交写入本节。）
+**报告提交（D0，初稿）**：`43522c3aab72ecac2604ca04459ba0b3ca795cd2`（tree `abbaa832b52a82e8e965f3e8274c14b7f3789499`），`docs/TASK_REPORT.md` 2094 行 / 462,417 B，§33 自第 1855 行起（1 file，+253/−13）；已推送 GitHub `main`（`058727b..43522c3`），其 `ci.yml` run **50477873225 = success**（4/4 jobs，2026-12-19T10:45:32Z 起）。
 
-（交付同步计数与复核结果由回填提交写入 33.13。）
+**回填提交（D1）**：message `docs: fill P3-C.11 report commit, full-build, CI and delivery record`，只更新报告中的 docs 提交、CI、full-build 结果与交付同步数字及本节；推送后其 `ci.yml` 结果由最终答复与交付 `GIT_LOG.txt` 记录。
+
+**交付同步**：`sync_deliver_p3c11.sh` 以报告初稿（D0）同步后 `files=3083`、`sha_lines=3081`，`sha256sum -c` 复验 **total=3081 failed=0（CHECK_RC=0）**；六个候选镜像 sha256 与报告一致（v19 `bf1c313d…`、v19-minimal `b93919c6…`、dashboard_safe `9aa82de6…`、heartbeat `d4778836…`、usbdiag `05d013c1…`、combined `520f4ee1…`）；当次交付的 `docs/TASK_REPORT.md` sha256 `b9b02909383ab4ca76e4da019663daa66b9aef2e2a58a88525ba0b2c15e533f4`（D0 版）。
+
+- **交付同步**（`__gki_deliver`）：文件总数 **3083**，`SHA256SUMS.txt` 有效行 **3081**，`sha256sum -c` 复验 **total=3081，failed=0（CHECK_RC=0）**；六候选镜像与报告 sha256 全部一致。
+- **证据副本**：`evidence/<候选>/`（verify/delta JSON、manifest、report、`bootimg_SHA256SUMS.txt`、`dist_MANIFEST.txt`、`dist_sha256.txt`、构建日志）、`evidence/p3d8_usbdiag`/`evidence/p3d8_combined`、`evidence/p29_work`、`logs/p29_evidence`、`logs/p29_work`、`logs/p3c11_*` 已进入交付目录。
+- **仓库状态**：WSL project 与 Windows 镜像仓库 `D:\Project\REDMI\repo` 在推送后均与 `origin/main` 一致、工作区干净（Windows 仓库仅保留既有未跟踪 `.ci-artifacts/`，不提交）；`GIT_LOG.txt` 记录最终 `main`。
