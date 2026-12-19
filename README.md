@@ -23,7 +23,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | 显示 | ✅ p3e2 真机 simpledrm Route A（LK framebuffer + 彩条 + 阶段号）可见（VERIFIED）；**P3-E.6 安全化**：原生显示 DT 归一化/驱动由 `CONFIG_BEGONIA_DISPLAY_DT_NATIVE` 单独门控（仅 `native_drm`/`display` 目标启用），`dashboard_safe` 目标只保留 Route A；新增无 Boot State 依赖的 `BEGONIA_HEARTBEAT` 彩条+心跳屏 |
 | USB Device | p3d3 真机 PHY power_on / MTU3 probe / `musb-hdrc` UDC 注册成功但枚举未到达；p3d6 USB 诊断镜像真机 235 s 无任何枚举/COM 口/adb（负向结果）；P3-D.8 新增 combined 调试镜像（Route A + Boot State + USB gadget + 组合诊断 initramfs）与独立诊断镜像验证、attestation/provenance 强制门禁 |
 | 触摸 / 电源监测 / TEEI / ION / HWRNG | 🟡 代码、Kconfig、host 测试与离线构建完成；真机运行均 **UNVERIFIED**（本轮无真机授权，未写入设备） |
-| 最新内核代码 | common HEAD `53f25421dacf6ee549a662b4890dee85d9bd1936`，tree `0f2bd4d4a5edaddd5e58f45101948e2b03ef939f`，补丁 0001–0056 |
+| 最新内核代码 | common HEAD `8cd281dabe8fd992b728a5995aa7dfc1efab108d`，tree `fb58a155924698fb95b6548e88660534121053ea`，补丁 0001–0056 |
 | CI | ✅ `.github/workflows/ci.yml` 4/4 jobs；`full-build.yml` 在 `ubuntu-latest` 托管 Runner 上真实完成 Kleaf Thin-LTO 全量构建（约 12–15 分钟） |
 
 > 本轮（P3-C.13 / P3-G.4 / P3-E.8 / P3-D.10 / P3-R.3）为**离线开发与构建**：v20.1 新内核目标与五镜像（control / android-control / power / usb / combined）为本轮构建、校验、打包，**未刷写任何设备**；设备保持 stock 4.14.356-openela-rc1-Suzaku。
@@ -53,7 +53,7 @@ identities/       base/head commit、tree hash、provenance、SHA-256 清单等�
 ```bash
 # 拉取固定 base commit（浅克隆）并依次应用 patches/*.patch，最后校验 tree hash
 bash scripts/fetch_base.sh /tmp/begonia-5.15
-# 期望：EXPECTED_TREE = 0f2bd4d4a5edaddd5e58f45101948e2b03ef939f，TREE_IDENTICAL
+# 期望：EXPECTED_TREE = fb58a155924698fb95b6548e88660534121053ea，TREE_IDENTICAL
 ```
 
 CI 的 `identity` 作业每次提交都会执行同一校验。
@@ -144,8 +144,8 @@ bash scripts/tee_host_check.sh
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `53f25421dacf6ee549a662b4890dee85d9bd1936` |
-| tree hash | `0f2bd4d4a5edaddd5e58f45101948e2b03ef939f` |
+| 移植 HEAD（common） | `8cd281dabe8fd992b728a5995aa7dfc1efab108d` |
+| tree hash | `fb58a155924698fb95b6548e88660534121053ea` |
 | 补丁 | `patches/0001`–`0056`（56 个补丁，205 个文件快照） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 

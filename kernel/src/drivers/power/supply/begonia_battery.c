@@ -11,7 +11,8 @@
  *    -EPROBE_DEFER forever; when no ancestor owns the regmap it logs BAT03/BAT04
  *    and returns -ENODEV (not deferred) after a bounded number of retries.
  *  - every probe stage emits BAT00..BAT10 with return codes; the latest stage
- *    is exported through /sys/kernel/begonia_power/last_probe and boot_state.
+ *    and the first failure are exported through /sys/kernel/begonia_power/last_probe
+ *    and boot_state.
  *  - presence is derived from successful ADC read + valid voltage, never from
  *    a failed register read; HEALTH is UNKNOWN until a temperature source exists.
  *  - inputs are never written; no charger/PMIC safety register is modified.
@@ -68,6 +69,7 @@ struct begonia_battery {
 
 static struct begonia_battery *g_bat;
 static char g_probe_stage[192] = "BAT00 driver registered";
+static char g_first_failure[192] = "(none yet)";
 static int g_defer_retries;
 
 const char *begonia_battery_probe_stage(void)
@@ -89,6 +91,8 @@ static void bat_stage(const char *id, int rc, const char *fmt, ...)
 		snprintf(g_probe_stage, sizeof(g_probe_stage), "%s rc=%d %s", id, rc, detail);
 	else
 		snprintf(g_probe_stage, sizeof(g_probe_stage), "%s ok %s", id, detail);
+	if (rc && !strcmp(g_first_failure, "(none yet)"))
+		snprintf(g_first_failure, sizeof(g_first_failure), "%s rc=%d %s", id, rc, detail);
 	if (g_bat)
 		strscpy(g_bat->last_probe, g_probe_stage, sizeof(g_bat->last_probe));
 	if (rc)
@@ -99,7 +103,8 @@ static void bat_stage(const char *id, int rc, const char *fmt, ...)
 
 static ssize_t last_probe_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
 {
-	return sysfs_emit(buf, "%s\n", g_probe_stage);
+	return sysfs_emit(buf, "last=%s\nfirst_failure=%s\n", g_probe_stage,
+			  g_first_failure);
 }
 
 static struct kobj_attribute begonia_bat_probe_attr =
@@ -367,7 +372,8 @@ static int begonia_battery_probe(struct platform_device *pdev)
 	int ret, mv;
 	u32 permille = 0, car = 0;
 
-	bat_stage("BAT01", 0, "probe entered device=%s", dev_name(dev));
+	bat_stage("BAT01", 0, "gauge device found device=%s", dev_name(dev));
+	bat_stage("BAT02", 0, "probe entered");
 	b = devm_kzalloc(dev, sizeof(*b), GFP_KERNEL);
 	if (!b)
 		return -ENOMEM;
@@ -430,7 +436,11 @@ static int begonia_battery_probe(struct platform_device *pdev)
 				b->base_car = car;
 				b->anchored = true;
 				bat_stage("BAT08", 0, "anchored permille=%u car=%u", permille, car);
+			} else {
+				bat_stage("BAT08", ret, "CAR read failed at anchor");
 			}
+		} else {
+			bat_stage("BAT08", ret, "OCV anchor failed mv=%d", mv);
 		}
 	} else {
 		bat_stage("BAT06", ret, "initial voltage read failed");

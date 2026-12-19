@@ -1,4 +1,4 @@
-From 53f25421dacf6ee549a662b4890dee85d9bd1936 Mon Sep 17 00:00:00 2001
+From 8cd281dabe8fd992b728a5995aa7dfc1efab108d Mon Sep 17 00:00:00 2001
 From: ljj13 <ljj13@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 02:30:31 +0800
 Subject: [PATCH] soc: mediatek: begonia: v20.1 Dashboard 2.0, reboot forensics
@@ -29,7 +29,7 @@ P3-C.13/P3-E.8/P3-G.4/P3-D.10 v20.1 work:
  drivers/gpu/drm/tiny/begonia_fbtest.h         |  16 +
  drivers/gpu/drm/tiny/dash2_font.h             |  99 +++
  drivers/gpu/drm/tiny/dash2_render.c           | 336 ++++++++
- drivers/power/supply/begonia_battery.c        | 678 +++++++++-------
+ drivers/power/supply/begonia_battery.c        | 688 +++++++++-------
  drivers/power/supply/begonia_battery_calc.h   | 173 ++++
  drivers/power/supply/begonia_reboot_diag.c    | 129 ++-
  drivers/soc/mediatek/begonia_boot_state.c     |  51 +-
@@ -37,7 +37,7 @@ P3-C.13/P3-E.8/P3-G.4/P3-D.10 v20.1 work:
  include/linux/begonia_boot_state.h            |  50 ++
  include/linux/begonia_dash2.h                 | 105 +++
  kernel/reboot.c                               |  11 +
- 21 files changed, 2402 insertions(+), 342 deletions(-)
+ 21 files changed, 2412 insertions(+), 342 deletions(-)
  create mode 100644 arch/arm64/configs/begonia_gki_dash2.config
  create mode 100644 arch/arm64/configs/begonia_gki_v201_power.config
  create mode 100644 arch/arm64/configs/begonia_gki_v201_usb.config
@@ -1725,10 +1725,10 @@ index 000000000..50ac9c1c8
 +	return BEGONIA_DASH2_H;
 +}
 diff --git a/drivers/power/supply/begonia_battery.c b/drivers/power/supply/begonia_battery.c
-index dd2f1c519..663bc51f1 100644
+index dd2f1c519..4ca2894b0 100644
 --- a/drivers/power/supply/begonia_battery.c
 +++ b/drivers/power/supply/begonia_battery.c
-@@ -1,38 +1,26 @@
+@@ -1,38 +1,27 @@
  // SPDX-License-Identifier: GPL-2.0-only
  /*
 - * begonia_battery.c - read-only MT6359 fuel-gauge / battery power_supply for
@@ -1766,7 +1766,8 @@ index dd2f1c519..663bc51f1 100644
 + *    -EPROBE_DEFER forever; when no ancestor owns the regmap it logs BAT03/BAT04
 + *    and returns -ENODEV (not deferred) after a bounded number of retries.
 + *  - every probe stage emits BAT00..BAT10 with return codes; the latest stage
-+ *    is exported through /sys/kernel/begonia_power/last_probe and boot_state.
++ *    and the first failure are exported through /sys/kernel/begonia_power/last_probe
++ *    and boot_state.
 + *  - presence is derived from successful ADC read + valid voltage, never from
 + *    a failed register read; HEALTH is UNKNOWN until a temperature source exists.
 + *  - inputs are never written; no charger/PMIC safety register is modified.
@@ -1782,7 +1783,7 @@ index dd2f1c519..663bc51f1 100644
  #include <linux/module.h>
  #include <linux/mutex.h>
  #include <linux/of.h>
-@@ -41,393 +29,479 @@
+@@ -41,393 +30,488 @@
  #include <linux/power_supply.h>
  #include <linux/regmap.h>
  #include <linux/slab.h>
@@ -1849,6 +1850,7 @@ index dd2f1c519..663bc51f1 100644
 -static int begonia_bat_read_voltage_mv(struct begonia_battery *bat, int *mv)
 +static struct begonia_battery *g_bat;
 +static char g_probe_stage[192] = "BAT00 driver registered";
++static char g_first_failure[192] = "(none yet)";
 +static int g_defer_retries;
 +
 +const char *begonia_battery_probe_stage(void)
@@ -1877,6 +1879,8 @@ index dd2f1c519..663bc51f1 100644
 +		snprintf(g_probe_stage, sizeof(g_probe_stage), "%s rc=%d %s", id, rc, detail);
 +	else
 +		snprintf(g_probe_stage, sizeof(g_probe_stage), "%s ok %s", id, detail);
++	if (rc && !strcmp(g_first_failure, "(none yet)"))
++		snprintf(g_first_failure, sizeof(g_first_failure), "%s rc=%d %s", id, rc, detail);
 +	if (g_bat)
 +		strscpy(g_bat->last_probe, g_probe_stage, sizeof(g_bat->last_probe));
 +	if (rc)
@@ -1893,7 +1897,8 @@ index dd2f1c519..663bc51f1 100644
 -	return 0;
 +static ssize_t last_probe_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
 +{
-+	return sysfs_emit(buf, "%s\n", g_probe_stage);
++	return sysfs_emit(buf, "last=%s\nfirst_failure=%s\n", g_probe_stage,
++			  g_first_failure);
  }
  
 -static int begonia_bat_read_car(struct begonia_battery *bat, u32 *car)
@@ -2078,16 +2083,16 @@ index dd2f1c519..663bc51f1 100644
 -		 (long long)bat->charge_full_uah, car, bat->r_fg_value);
 -	return 0;
 -}
-+	for (p = dev; p && depth < 8; p = p->parent, depth++) {
-+		struct regmap *m = dev_get_regmap(p, NULL);
- 
+-
 -static int begonia_bat_capacity(struct begonia_battery *bat, int *percent)
 -{
 -	u32 car;
 -	s32 dcar;
 -	s64 duah;
 -	int ret;
--
++	for (p = dev; p && depth < 8; p = p->parent, depth++) {
++		struct regmap *m = dev_get_regmap(p, NULL);
+ 
 -	mutex_lock(&bat->lock);
 -	ret = begonia_bat_anchor(bat);
 -	if (!ret) {
@@ -2305,7 +2310,8 @@ index dd2f1c519..663bc51f1 100644
 +	int ret, mv;
 +	u32 permille = 0, car = 0;
 +
-+	bat_stage("BAT01", 0, "probe entered device=%s", dev_name(dev));
++	bat_stage("BAT01", 0, "gauge device found device=%s", dev_name(dev));
++	bat_stage("BAT02", 0, "probe entered");
 +	b = devm_kzalloc(dev, sizeof(*b), GFP_KERNEL);
 +	if (!b)
 +		return -ENOMEM;
@@ -2398,7 +2404,11 @@ index dd2f1c519..663bc51f1 100644
 +				b->base_car = car;
 +				b->anchored = true;
 +				bat_stage("BAT08", 0, "anchored permille=%u car=%u", permille, car);
++			} else {
++				bat_stage("BAT08", ret, "CAR read failed at anchor");
  			}
++		} else {
++			bat_stage("BAT08", ret, "OCV anchor failed mv=%d", mv);
  		}
 -		kfree(tbl);
 +	} else {
