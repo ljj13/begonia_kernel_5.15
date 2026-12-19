@@ -157,6 +157,25 @@ fi
 cp "$PACK_IMAGE" "$STAGE/$FINAL_NAME"
 grep -E 'PACK_STATUS|PACK_IMAGE|PACK_GEOMETRY|APPENDED|CMDLINE|SHA256' "$STAGE/pack.log" | tail -20 || true
 
+# ---- 5b. independent diagnostic image verification --------------------------
+# Ordinary Android boot candidates keep the strict stock-ramdisk rule
+# (verify_boot_image.py: ramdisk_matches_stock_payload).  Diagnostic images
+# use the separate explicit profile in verify_diag_boot_image.py: the ramdisk
+# is not skipped -- its exact expected SHA256/bytes/cpio members/init ELF and
+# the diagnostic cmdline contract are verified straight from the packed
+# image.  Fail closed before provenance/publish.
+echo "[5b/8] independent diagnostic image verification (ramdisk-aware profile)"
+python3 "$ROOT/scripts/verify_diag_boot_image.py" \
+    --image "$STAGE/$FINAL_NAME" --stock "$STOCK" \
+    --kernel-gz "$DIST/Image.gz" --kernel-image "$DIST/Image" --dtb "$DTB" \
+    --initramfs "$STAGE/initramfs.cpio.gz" --expected-ramdisk-sha256 "$RD_SHA" \
+    --init "$STAGE/init" --append-cmdline "$APPEND_CMDLINE" \
+    --sim-results "$STAGE/sim_tests.json" --protocol-results "$STAGE/protocol_tests.json" \
+    --profile usbdiag --json "$STAGE/diag_image_verify.json" \
+    > "$STAGE/diag_image_verify.log" 2>&1 \
+    || { cat "$STAGE/diag_image_verify.log" >&2; die "independent diagnostic image verification failed"; }
+grep -E '^(image_sha256|ramdisk_sha256|verdict)=' "$STAGE/diag_image_verify.log"
+
 # ---- 6. provenance attestation (built from current repo + dist) -------------
 echo "[6/8] provenance attestation"
 ATTEST_ARGS=(--dist "$DIST" --common "$COMMON" --repo "$ROOT" --out "$STAGE/attestation.json" --image "$STAGE/$FINAL_NAME" --ramdisk "$STAGE/initramfs.cpio.gz" --target "$TARGET")
@@ -191,16 +210,19 @@ if [[ "$CHECK_RC" -eq 0 ]]; then
     cp "$STAGE/$FINAL_NAME" "$RUN_DIR/$FINAL_NAME"
     cp "$STAGE/provenance_report.json" "$RUN_DIR/usbdiag_provenance_report.json"
     cp "$STAGE/attestation.json" "$RUN_DIR/usbdiag_attestation.json"
+    cp "$STAGE/diag_image_verify.json" "$RUN_DIR/usbdiag_image_verify.json"
     cp "$STAGE/sim_tests.json" "$RUN_DIR/usbdiag_sim_tests.json"
     cp "$STAGE/protocol_tests.json" "$RUN_DIR/usbdiag_protocol_tests.json"
     {
         echo "verdict=USB_DIAG_PROVENANCE_PASS"
         echo "label=FINAL_CANDIDATE"
         echo "artifact=$RUN_DIR/$FINAL_NAME"
-        sha256sum "$RUN_DIR/$FINAL_NAME" "$STAGE/initramfs.cpio.gz" "$STAGE/attestation.json" "$STAGE/provenance_report.json" "$STAGE/init" | sed "s#$STAGE/#build/#"
+        sha256sum "$RUN_DIR/$FINAL_NAME" "$STAGE/initramfs.cpio.gz" "$STAGE/attestation.json" "$STAGE/provenance_report.json" "$STAGE/diag_image_verify.json" "$STAGE/init" | sed "s#$STAGE/#build/#"
         echo "dist=$DIST"
         echo "target=$TARGET"
         echo "report=$RUN_DIR/usbdiag_provenance_report.json"
+        echo "diag_image_verify=$RUN_DIR/usbdiag_image_verify.json"
+        echo "diag_image_verify_verdict=$(sed -n 's/^verdict=//p' "$STAGE/diag_image_verify.log" | tail -1)"
         echo "note=offline provenance PASS is not a device-test pass; see docs/TASK_REPORT.md"
     } > "$RUN_DIR/usbdiag_build_manifest.txt"
     echo "BUILD_USBDIAG_OK image=$RUN_DIR/$FINAL_NAME report=$RUN_DIR/usbdiag_provenance_report.json"

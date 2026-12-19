@@ -1,0 +1,823 @@
+{
+  "schema": "begonia-diagnostic-image-verify/1",
+  "tool": "scripts/verify_diag_boot_image.py (independent of packer)",
+  "profile": "usbdiag",
+  "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+  "validation_profile": {
+    "ordinary_boot_image_rule": "ramdisk_matches_stock_payload (unchanged, scripts/verify_boot_image.py)",
+    "diagnostic_image_rule": "exact expected diagnostic ramdisk sha256/bytes/cpio/init-ELF/behaviour contract",
+    "ramdisk_validation_skipped": false
+  },
+  "passed": 60,
+  "failed": 0,
+  "checks_total": 60,
+  "expected_ramdisk_sha256": "50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569",
+  "image": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/p3d6_usbdiag_build_20261218_200400/begonia-p3d6-usb-diagnostic-boot.img",
+    "bytes": 16242688,
+    "sha256": "309d789a658a106ac43849fb2874149efa9965a4d6ed52044977d656a44fee97",
+    "sha1_boot_id": "cb235ac155d8f5fcab22ebfdf983fb0ce7a184f1"
+  },
+  "boot_header": {
+    "magic": "ANDROID!",
+    "header_version": 2,
+    "header_size": 1660,
+    "page_size": 2048,
+    "os_version_raw": "0x2000019b",
+    "os_version": "16.0.0",
+    "os_patch_level": "2025-11",
+    "name": "",
+    "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120",
+    "cmdline_bytes": 356,
+    "cmdline_declared_append": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120",
+    "extra_cmdline": "",
+    "kernel_size": 15907411,
+    "kernel_addr": "0x40080000",
+    "ramdisk_size": 314630,
+    "ramdisk_addr": "0x47c80000",
+    "second_size": 0,
+    "second_addr": "0x0",
+    "tags_addr": "0x4bc80000",
+    "header_id": "cb235ac155d8f5fcab22ebfdf983fb0ce7a184f1000000000000000000000000",
+    "recovery_dtbo_size": 0,
+    "recovery_dtbo_offset": 0,
+    "dtb_size": 14486,
+    "dtb_addr": "0x4bc80000",
+    "avb_footer": false
+  },
+  "layout": {
+    "header": {
+      "start": 0,
+      "end": 2048,
+      "bytes": 2048
+    },
+    "kernel": {
+      "start": 2048,
+      "end": 15909459,
+      "bytes": 15907411
+    },
+    "ramdisk": {
+      "start": 15910912,
+      "end": 16225542,
+      "bytes": 314630
+    },
+    "second": {
+      "start": 16226304,
+      "end": 16226304,
+      "bytes": 0
+    },
+    "recovery": {
+      "start": 16226304,
+      "end": 16226304,
+      "bytes": 0
+    },
+    "dtb": {
+      "start": 16226304,
+      "end": 16240790,
+      "bytes": 14486
+    },
+    "declared_end": {
+      "start": 16242688,
+      "end": 16242688,
+      "bytes": 0
+    }
+  },
+  "stock_layout": {
+    "header": {
+      "start": 0,
+      "end": 2048,
+      "bytes": 2048
+    },
+    "kernel": {
+      "start": 2048,
+      "end": 19473631,
+      "bytes": 19471583
+    },
+    "ramdisk": {
+      "start": 19474432,
+      "end": 21293694,
+      "bytes": 1819262
+    },
+    "second": {
+      "start": 21295104,
+      "end": 21295104,
+      "bytes": 0
+    },
+    "recovery": {
+      "start": 21295104,
+      "end": 21295104,
+      "bytes": 0
+    },
+    "dtb": {
+      "start": 21295104,
+      "end": 21460318,
+      "bytes": 165214
+    },
+    "declared_end": {
+      "start": 21460992,
+      "end": 21460992,
+      "bytes": 0
+    }
+  },
+  "sources": {
+    "stock": {
+      "path": "/mnt/d/Project/REDMI/__boot_stock.img",
+      "bytes": 67108864,
+      "sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84"
+    },
+    "kernel_gz": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c9_usbf_20261219_035815/Image.gz",
+      "bytes": 15892925,
+      "sha256": "15eb296a96abc73564c1bc3ce7011d4a27c9f1ab04a330f1597211eac554191c"
+    },
+    "board_dtb": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c9_usbf_20261219_035815/mt6785-begonia.dtb",
+      "bytes": 14486,
+      "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+    },
+    "expected_initramfs": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/p3d6_usbdiag_build_20261218_200400/initramfs.cpio.gz",
+      "bytes": 314630,
+      "sha256": "50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569"
+    },
+    "expected_init_binary": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/p3d6_usbdiag_build_20261218_200400/init",
+      "bytes": 663504,
+      "sha256": "429571f784beb1f43e60e054ba76fceaafcb706cdba2afd3c1df33eb358aa7a0"
+    }
+  },
+  "kernel": {
+    "gzip_bytes": 15892925,
+    "gzip_sha256": "15eb296a96abc73564c1bc3ce7011d4a27c9f1ab04a330f1597211eac554191c",
+    "decompressed_bytes": 40786432,
+    "decompressed_sha256": "92f31b1d1eefe1af744224c571ccfded86e45e32d053dabcd92accc36510ba20",
+    "arm64_magic_hex": "41524d64",
+    "arm64_text_offset": 0,
+    "arm64_image_size": 41484288,
+    "arm64_flags": 10,
+    "raw_artifact": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c9_usbf_20261219_035815/Image",
+    "raw_artifact_sha256": "92f31b1d1eefe1af744224c571ccfded86e45e32d053dabcd92accc36510ba20"
+  },
+  "dtb": {
+    "bytes": 14486,
+    "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+    "magic": "0xd00dfeed",
+    "totalsize": 14486,
+    "version": 17,
+    "last_comp_version": 16
+  },
+  "ramdisk": {
+    "gzip_bytes": 314630,
+    "gzip_sha256": "50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569",
+    "cpio_bytes": 665600,
+    "cpio_sha256": "9630f9c62593011b7f3a5835e8a14391c21ff254ee1d0e7a7cca7385245e599b",
+    "gzip_mtime": 0,
+    "entries": [
+      {
+        "path": "/dev",
+        "type": "directory",
+        "mode": "040755",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": null,
+        "sha256": null
+      },
+      {
+        "path": "/proc",
+        "type": "directory",
+        "mode": "040755",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": null,
+        "sha256": null
+      },
+      {
+        "path": "/sys",
+        "type": "directory",
+        "mode": "040755",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": null,
+        "sha256": null
+      },
+      {
+        "path": "/run",
+        "type": "directory",
+        "mode": "040755",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": null,
+        "sha256": null
+      },
+      {
+        "path": "/run/usbdiag",
+        "type": "directory",
+        "mode": "040755",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": null,
+        "sha256": null
+      },
+      {
+        "path": "/tmp",
+        "type": "directory",
+        "mode": "040755",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": null,
+        "sha256": null
+      },
+      {
+        "path": "/init",
+        "type": "regular",
+        "mode": "0100755",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 663504,
+        "rdev": null,
+        "sha256": "429571f784beb1f43e60e054ba76fceaafcb706cdba2afd3c1df33eb358aa7a0"
+      },
+      {
+        "path": "/dev/console",
+        "type": "char_device",
+        "mode": "020600",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "5:1",
+        "sha256": null
+      },
+      {
+        "path": "/dev/null",
+        "type": "char_device",
+        "mode": "020666",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "1:3",
+        "sha256": null
+      },
+      {
+        "path": "/dev/zero",
+        "type": "char_device",
+        "mode": "020666",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "1:5",
+        "sha256": null
+      },
+      {
+        "path": "/dev/full",
+        "type": "char_device",
+        "mode": "020666",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "1:7",
+        "sha256": null
+      },
+      {
+        "path": "/dev/random",
+        "type": "char_device",
+        "mode": "020666",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "1:8",
+        "sha256": null
+      },
+      {
+        "path": "/dev/urandom",
+        "type": "char_device",
+        "mode": "020666",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "1:9",
+        "sha256": null
+      },
+      {
+        "path": "/dev/kmsg",
+        "type": "char_device",
+        "mode": "020600",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "1:11",
+        "sha256": null
+      },
+      {
+        "path": "/dev/ttyS0",
+        "type": "char_device",
+        "mode": "020600",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "4:64",
+        "sha256": null
+      },
+      {
+        "path": "/dev/ttyS1",
+        "type": "char_device",
+        "mode": "020600",
+        "uid": 0,
+        "gid": 0,
+        "bytes": 0,
+        "rdev": "4:65",
+        "sha256": null
+      }
+    ]
+  },
+  "init_elf": {
+    "class": "ELF64",
+    "data": "little-endian",
+    "osabi": 0,
+    "e_type": 2,
+    "e_machine": 183,
+    "e_entry": 4204736,
+    "e_phnum": 6,
+    "e_phoff": 64,
+    "program_headers": [
+      {
+        "type": 1,
+        "flags": 5,
+        "offset": 0,
+        "vaddr": 4194304,
+        "paddr": 4194304,
+        "filesz": 631043,
+        "memsz": 631043,
+        "align": 65536
+      },
+      {
+        "type": 1,
+        "flags": 6,
+        "offset": 639128,
+        "vaddr": 4898968,
+        "paddr": 4898968,
+        "filesz": 22812,
+        "memsz": 1649928,
+        "align": 65536
+      },
+      {
+        "type": 4,
+        "flags": 4,
+        "offset": 400,
+        "vaddr": 4194704,
+        "paddr": 4194704,
+        "filesz": 32,
+        "memsz": 32,
+        "align": 4
+      },
+      {
+        "type": 7,
+        "flags": 4,
+        "offset": 639128,
+        "vaddr": 4898968,
+        "paddr": 4898968,
+        "filesz": 24,
+        "memsz": 88,
+        "align": 8
+      },
+      {
+        "type": 1685382481,
+        "flags": 6,
+        "offset": 0,
+        "vaddr": 0,
+        "paddr": 0,
+        "filesz": 0,
+        "memsz": 0,
+        "align": 16
+      },
+      {
+        "type": 1685382482,
+        "flags": 4,
+        "offset": 639128,
+        "vaddr": 4898968,
+        "paddr": 4898968,
+        "filesz": 16232,
+        "memsz": 16232,
+        "align": 1
+      }
+    ],
+    "program_header_types": [
+      1,
+      1,
+      4,
+      7,
+      1685382481,
+      1685382482
+    ],
+    "entry_in_executable_load": true,
+    "gnu_stack_non_executable": true,
+    "ldd": "not a dynamic executable"
+  },
+  "simulation": {
+    "suite": "p3d6-usbdiag-qemu-user",
+    "passed": 4,
+    "failed": 0,
+    "tests": [
+      {
+        "name": "ready_eacm",
+        "exit": 0,
+        "elapsed_s": 2.02,
+        "kmsg_lines": 61,
+        "reports": 2
+      },
+      {
+        "name": "no_udc_error_record",
+        "exit": 0,
+        "elapsed_s": 1.02,
+        "recorded_errors": 1
+      },
+      {
+        "name": "late_udc_hot_bind",
+        "exit": 0,
+        "elapsed_s": 4.029,
+        "late_bind": true
+      },
+      {
+        "name": "cmdline_validation_and_udc_fallback",
+        "exit": 0,
+        "elapsed_s": 1.03,
+        "warnings": 6
+      }
+    ]
+  },
+  "protocol": {
+    "suite": "p3d6-usbdiag-protocol-v2-qemu-user",
+    "passed": 7,
+    "failed": 0,
+    "tests": [
+      {
+        "name": "protocol_commands",
+        "ok": true,
+        "detail": {
+          "frames": 194,
+          "ring_replayed": 52,
+          "heartbeats": 2,
+          "klog_filtered": 4
+        }
+      },
+      {
+        "name": "disconnect_reconnect",
+        "ok": true,
+        "detail": {
+          "sessions": 2,
+          "session2_replay": 59,
+          "session1_log_seq": 52,
+          "session2_log_seq": 59
+        }
+      },
+      {
+        "name": "host_inactivity",
+        "ok": true,
+        "detail": {
+          "ended_after_s": 1.05
+        }
+      },
+      {
+        "name": "udc_bind_failure",
+        "ok": true,
+        "detail": {
+          "bind_failed": true,
+          "errors": 1
+        }
+      },
+      {
+        "name": "gadget_config_failure",
+        "ok": true,
+        "detail": {
+          "config_ok": 0,
+          "errors": 1
+        }
+      },
+      {
+        "name": "ring_overflow",
+        "ok": true,
+        "detail": {
+          "log_seq": 355,
+          "dropped": 99,
+          "replayed": 256,
+          "retained_burst_first_index": 46
+        }
+      },
+      {
+        "name": "watchdog_revision_compat",
+        "ok": true,
+        "detail": {
+          "0037": "0037-keepalive",
+          "0038": "0038-core-diag"
+        }
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "magic_ANDROID",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "header_version_2",
+      "result": "PASS",
+      "detail": 2
+    },
+    {
+      "name": "page_size_2048",
+      "result": "PASS",
+      "detail": 2048
+    },
+    {
+      "name": "header_size_1660",
+      "result": "PASS",
+      "detail": 1660
+    },
+    {
+      "name": "header_zero_padding",
+      "result": "PASS",
+      "detail": "bytes[1660:2048] all zero"
+    },
+    {
+      "name": "second_payload_absent",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "recovery_dtbo_absent",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "extra_cmdline_empty",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "name_matches_stock",
+      "result": "PASS",
+      "detail": "''"
+    },
+    {
+      "name": "geometry_matches_stock_6_of_6",
+      "result": "PASS",
+      "detail": "page_size=0x800 header_version=0x2 kernel_addr=0x40080000 ramdisk_addr=0x47c80000 tags_addr=0x4bc80000 dtb_addr=0x4bc80000"
+    },
+    {
+      "name": "os_version_matches_stock",
+      "result": "PASS",
+      "detail": "0x2000019b"
+    },
+    {
+      "name": "file_length_equals_declared_end",
+      "result": "PASS",
+      "detail": "bytes=16242688 declared_end=16242688"
+    },
+    {
+      "name": "all_inter_payload_padding_zero",
+      "result": "PASS",
+      "detail": "kernel/ramdisk/dtb tail padding"
+    },
+    {
+      "name": "fits_partition_64MiB",
+      "result": "PASS",
+      "detail": "bytes=16242688 margin=50866176"
+    },
+    {
+      "name": "no_avb_footer",
+      "result": "PASS",
+      "detail": "AVBf absent from final 64 bytes"
+    },
+    {
+      "name": "kernel_segment_is_gz_plus_dtb",
+      "result": "PASS",
+      "detail": "gzip=15892925 dtb=14486 sum=15907411 segment=15907411"
+    },
+    {
+      "name": "dtb_segment_matches_board_dtb",
+      "result": "PASS",
+      "detail": "bytes=14486 sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+    },
+    {
+      "name": "ramdisk_segment_matches_expected_initramfs",
+      "result": "PASS",
+      "detail": "bytes=314630 sha256=50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569"
+    },
+    {
+      "name": "ramdisk_sha256_matches_expected_built_file",
+      "result": "PASS",
+      "detail": "embedded=50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569 built_file=50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569"
+    },
+    {
+      "name": "ramdisk_sha256_matches_declared_expected_sha256",
+      "result": "PASS",
+      "detail": "embedded=50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569 declared=50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569"
+    },
+    {
+      "name": "ramdisk_segment_is_not_stock_ramdisk",
+      "result": "PASS",
+      "detail": "diagnostic profile requires a non-stock ramdisk"
+    },
+    {
+      "name": "header_id_matches_v2_sha1",
+      "result": "PASS",
+      "detail": "cb235ac155d8f5fcab22ebfdf983fb0ce7a184f1"
+    },
+    {
+      "name": "kernel_gzip_crc_ok",
+      "result": "PASS",
+      "detail": "decompressed=40786432"
+    },
+    {
+      "name": "decompressed_kernel_is_ARM64_Image",
+      "result": "PASS",
+      "detail": "magic@56=41524d64"
+    },
+    {
+      "name": "decompressed_kernel_equals_raw_artifact",
+      "result": "PASS",
+      "detail": "raw_bytes=40786432 raw_sha256=92f31b1d1eefe1af744224c571ccfded86e45e32d053dabcd92accc36510ba20"
+    },
+    {
+      "name": "kernel_payload_decompresses_to_ARM64_Image",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "dtb_is_FDT",
+      "result": "PASS",
+      "detail": "0xd00dfeed"
+    },
+    {
+      "name": "dtb_totalsize_matches_segment",
+      "result": "PASS",
+      "detail": 14486
+    },
+    {
+      "name": "ramdisk_gzip_crc_ok",
+      "result": "PASS",
+      "detail": "cpio_bytes=665600"
+    },
+    {
+      "name": "ramdisk_gzip_mtime_zero",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "cpio_newc_magic",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "cpio_trailer_and_zero_block_padding",
+      "result": "PASS",
+      "detail": "archive=665600 bytes; trailer ends at 665540"
+    },
+    {
+      "name": "cpio_names_unique",
+      "result": "PASS",
+      "detail": "records=17"
+    },
+    {
+      "name": "cpio_names_relative_and_safe",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "cpio_exact_expected_member_set",
+      "result": "PASS",
+      "detail": "members=16 expected=16"
+    },
+    {
+      "name": "cpio_all_owned_by_root_mtime_zero_checksum_zero",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "cpio_directories_are_0755",
+      "result": "PASS",
+      "detail": "directories=6"
+    },
+    {
+      "name": "cpio_init_is_regular_0755_exact_binary",
+      "result": "PASS",
+      "detail": "bytes=663504 sha256=429571f784beb1f43e60e054ba76fceaafcb706cdba2afd3c1df33eb358aa7a0"
+    },
+    {
+      "name": "cpio_static_char_nodes_exact_types_modes_rdev",
+      "result": "PASS",
+      "detail": "dev/console=5:1/0600 dev/null=1:3/0666 dev/zero=1:5/0666 dev/full=1:7/0666 dev/random=1:8/0666 dev/urandom=1:9/0666 dev/kmsg=1:11/0600 dev/ttyS0=4:64/0600 dev/ttyS1=4:65/0600"
+    },
+    {
+      "name": "ramdisk_contains_no_shared_libraries_or_modules",
+      "result": "PASS",
+      "detail": "only init + directories + character devices"
+    },
+    {
+      "name": "init_elf64_little_endian_AArch64",
+      "result": "PASS",
+      "detail": "EM_AARCH64=183"
+    },
+    {
+      "name": "init_elf_ET_EXEC_non_PIE",
+      "result": "PASS",
+      "detail": "e_type=2 entry=0x4028c0"
+    },
+    {
+      "name": "init_elf_no_PT_INTERP",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "init_elf_no_PT_DYNAMIC",
+      "result": "PASS",
+      "detail": "PT_LOAD count=2"
+    },
+    {
+      "name": "init_elf_no_PT_LOAD_without_executable_code",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "init_elf_entry_inside_executable_PT_LOAD",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "init_elf_GNU_STACK_non_executable",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "init_in_cpio_identical_to_expected_binary",
+      "result": "PASS",
+      "detail": "embedded init == expected built production ELF"
+    },
+    {
+      "name": "init_binary_is_production_build",
+      "result": "PASS",
+      "detail": "production marker present; simulation marker absent"
+    },
+    {
+      "name": "init_binary_contains_profile_identity",
+      "result": "PASS",
+      "detail": "version=p3d6-usbdiag-2.0 serial=BEGONIA-P3D6-0001 proto=BEGONIA-DIAG readonly_marker=readonly=1"
+    },
+    {
+      "name": "init_binary_contains_runtime_option_names",
+      "result": "PASS",
+      "detail": "runtime option/ready/poweroff identity strings present"
+    },
+    {
+      "name": "ldd_not_a_dynamic_executable",
+      "result": "PASS",
+      "detail": "'not a dynamic executable'"
+    },
+    {
+      "name": "cmdline_matches_stock_plus_declared_append",
+      "result": "PASS",
+      "detail": "len=356"
+    },
+    {
+      "name": "cmdline_fits_BOOT_ARGS_SIZE_minus_1",
+      "result": "PASS",
+      "detail": "bytes=356 limit=511"
+    },
+    {
+      "name": "cmdline_enables_unratelimited_devkmsg",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "cmdline_has_required_diagnostic_boot_contract",
+      "result": "PASS",
+      "detail": "missing=none"
+    },
+    {
+      "name": "cmdline_has_no_forbidden_debug_shell_tokens",
+      "result": "PASS",
+      "detail": "forbidden=none"
+    },
+    {
+      "name": "cmdline_usbdiag_action_is_auto_poweroff_only",
+      "result": "PASS",
+      "detail": "actions=['usbdiag.action=poweroff']"
+    },
+    {
+      "name": "qemu_user_sim_suite_all_passed",
+      "result": "PASS",
+      "detail": "passed=4 failed=0 tests=4"
+    },
+    {
+      "name": "qemu_protocol_suite_all_passed",
+      "result": "PASS",
+      "detail": "passed=7 failed=0 tests=7"
+    }
+  ]
+}

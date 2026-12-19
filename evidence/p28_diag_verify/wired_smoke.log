@@ -1,0 +1,67 @@
+STAGE=/home/Fog/projects/begonia-gki-5.15/artifacts/p28_smoke_out/p3d6_usbdiag_offline_INVALID_dist_p3c9_usbf_20261219_035815/build_20261219_063606
+[1/8] compile static init + simulation build
+429571f784beb1f43e60e054ba76fceaafcb706cdba2afd3c1df33eb358aa7a0  /home/Fog/projects/begonia-gki-5.15/artifacts/p28_smoke_out/p3d6_usbdiag_offline_INVALID_dist_p3c9_usbf_20261219_035815/build_20261219_063606/init
+73c51e9969ef80bde27870124205b3389de3d6d6caeb9a79d3f2331a24b66dd9  /home/Fog/projects/begonia-gki-5.15/artifacts/p28_smoke_out/p3d6_usbdiag_offline_INVALID_dist_p3c9_usbf_20261219_035815/build_20261219_063606/init.sim
+[2/8] static ELF checks
+STATIC_CHECKS_OK init_sha256=429571f784beb1f43e60e054ba76fceaafcb706cdba2afd3c1df33eb358aa7a0
+[3/8] QEMU user-mode tests
+PASS late_udc_hot_bind                      exit=0 elapsed=4.03s
+PASS cmdline_validation_and_udc_fallback    exit=0 elapsed=1.03s
+{"suite": "p3d6-usbdiag-qemu-user", "passed": 4, "failed": 0, "tests": [{"name": "ready_eacm", "exit": 0, "elapsed_s": 2.023, "kmsg_lines": 61, "reports": 2}, {"name": "no_udc_error_record", "exit": 0, "elapsed_s": 1.027, "recorded_errors": 1}, {"name": "late_udc_hot_bind", "exit": 0, "elapsed_s": 4.027, "late_bind": true}, {"name": "cmdline_validation_and_udc_fallback", "exit": 0, "elapsed_s": 1.028, "warnings": 6}]}
+PASS test_protocol_commands           {"frames": 194, "ring_replayed": 52, "heartbeats": 2, "klog_filtered": 4}
+PASS test_disconnect_reconnect        {"sessions": 2, "session2_replay": 59, "session1_log_seq": 52, "session2_log_seq": 59}
+PASS test_host_inactivity             {"ended_after_s": 1.05}
+PASS test_udc_bind_failure            {"bind_failed": true, "errors": 1}
+PASS test_gadget_config_failure       {"config_ok": 0, "errors": 1}
+PASS test_ring_overflow               {"log_seq": 355, "dropped": 99, "replayed": 256, "retained_burst_first_index": 46}
+PASS test_watchdog_revision_compat    {"0037": "0037-keepalive", "0038": "0038-core-diag"}
+[4/8] deterministic initramfs build
+INITRAMFS_OK entries=16 cpio_bytes=665600 gzip_bytes=314630
+CPIO_SHA256=9630f9c62593011b7f3a5835e8a14391c21ff254ee1d0e7a7cca7385245e599b
+GZIP_SHA256=50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569
+OUT=/home/Fog/projects/begonia-gki-5.15/artifacts/p28_smoke_out/p3d6_usbdiag_offline_INVALID_dist_p3c9_usbf_20261219_035815/build_20261219_063606/initramfs.cpio.gz
+[5/8] offline boot image pack (project pack_boot_offline.py)
+PACK_IMAGE=/home/Fog/projects/begonia-gki-5.15/artifacts/p28_smoke_out/p3d6_usbdiag_offline_INVALID_dist_p3c9_usbf_20261219_035815/build_20261219_063606/pack_out/pack_20261219_063640/boot_EXPERIMENTAL_OFFLINE_ONLY.img
+PACK_GEOMETRY_MATCH=6/6
+PACK_CMDLINE=bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120
+PACK_CMDLINE_APPENDED=ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120
+PACK_STATUS=OK
+[5b/8] independent diagnostic image verification (ramdisk-aware profile)
+image_sha256=309d789a658a106ac43849fb2874149efa9965a4d6ed52044977d656a44fee97 image_bytes=16242688
+ramdisk_sha256=50f89afd064430e75a35c15e176c48d86914d3e69f0fc3caa151243d67472569 ramdisk_bytes=314630
+verdict=DIAGNOSTIC_IMAGE_VERIFY_PASS passed=60/60 failed=0
+[6/8] provenance attestation
+ATTESTATION_WRITTEN=/home/Fog/projects/begonia-gki-5.15/artifacts/p28_smoke_out/p3d6_usbdiag_offline_INVALID_dist_p3c9_usbf_20261219_035815/build_20261219_063606/attestation.json
+ATTESTATION_SHA256=8b60b384c7f4f6b1d46c93d6d2fdb2526f3233c85d8213beb06fe20456a1be49
+WATCHDOG_REVISION_EXPECTED=0038-core-diag PATCH_COUNT=49
+COMMON_TREE=0472f369fcf2168bff2e6cb4c50aa5b1af1fbe24 PROJECT_HEAD=129f83cacf1555e42df3666beb7058db71fe5bd2
+[7/8] twelve-item provenance gate
+[GUARD PASS] attestation_schema
+[GUARD PASS] attestation_not_synthetic
+[GUARD PASS] label_final_candidate
+[GUARD PASS] target_exact
+[GUARD PASS] build_log_evidence
+[GUARD PASS] required_watchdog_patch
+[GUARD PASS] project_source_provenance
+[GUARD PASS] diag_ufs_hwrng_target_configs
+[GUARD PASS] boot_header_magic
+[GUARD PASS] boot_header_version_2
+[GUARD PASS] boot_page_2048
+[GUARD PASS] boot_fits_64MiB
+[GUARD PASS] boot_no_avb_footer
+[PASS] common_tree                      
+[PASS] patch_count                      
+[PASS] image_sha256                     
+[PASS] image_gz_sha256                  
+[PASS] config_sha256                    
+[PASS] ramdisk_sha256                   
+[PASS] dtb_sha256                       
+[PASS] boot_img_sha256                  
+[PASS] udc_config_present               
+[PASS] watchdog_config_present          
+[PASS] key_driver_symbols_present       
+[PASS] embedded_kernel_byte_identical   
+USB_DIAG_PROVENANCE_PASS required=12/12 guards_failed=[]
+REPORT=/home/Fog/projects/begonia-gki-5.15/artifacts/p28_smoke_out/p3d6_usbdiag_offline_INVALID_dist_p3c9_usbf_20261219_035815/build_20261219_063606/provenance_report.json
+[8/8] publish gate
+BUILD_USBDIAG_ERROR: internal error: synthetic smoke candidate must never be published

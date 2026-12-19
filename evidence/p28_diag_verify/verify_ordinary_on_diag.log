@@ -1,0 +1,19 @@
+[PASS] magic_ANDROID
+[PASS] header_version_2
+[PASS] page_size_2048
+[PASS] kernel_is_gzip
+[PASS] kernel_prefix_matches_image_gz
+[PASS] kernel_trailing_is_board_dtb
+[PASS] dtb_segment_declared
+[PASS] dtb_segment_matches_board_dtb
+[PASS] dtb_addr_matches_stock
+[PASS] dtb_offset_page_aligned
+[FAIL] ramdisk_matches_stock_payload ev={'check': 'ramdisk_matches_stock_payload', 'result': 'FAIL', 'ramdisk_bytes': 314630, 'ramdisk_sha': '50f89afd064430e75a35c15e176c48d8'}
+[PASS] tail_is_zero_padding
+[PASS] no_avb_footer
+[PASS] fits_partition_64MiB
+[PASS] stock_layout_same_shape
+layout={'kernel': {'start': 2048, 'end': 15909459, 'bytes': 15907411}, 'ramdisk': {'start': 15910912, 'end': 16225542, 'bytes': 314630}, 'second': {'start': 16226304, 'end': 16226304, 'bytes': 0}, 'dtb': {'start': 16226304, 'end': 16240790, 'bytes': 14486}, 'tail': {'start': 16240790, 'end': 16242688, 'bytes': 1898}}
+stock_layout={'kernel': {'start': 2048, 'end': 19473631, 'bytes': 19471583}, 'ramdisk': {'start': 19474432, 'end': 21293694, 'bytes': 1819262}, 'second': {'start': 21295104, 'end': 21295104, 'bytes': 0}, 'dtb': {'start': 21295104, 'end': 21460318, 'bytes': 165214}, 'tail': {'start': 21460318, 'end': 67108864, 'bytes': 45648546}}
+BOOT_IMAGE_STRUCTURE_FAIL passed=14/15
+json=/mnt/d/Project/REDMI/__wsl/p28/evidence/verify_ordinary_on_diag.json
