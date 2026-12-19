@@ -28,7 +28,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 > 本轮（P3-C.13 / P3-G.4 / P3-E.8 / P3-D.10 / P3-R.3）为**离线开发与构建**：v20.1 新内核目标与五镜像（control / android-control / power / usb / combined）为本轮构建、校验、打包，**未刷写任何设备**；设备保持 stock 4.14.356-openela-rc1-Suzaku。
 > 上一轮（P3-C.11 / P3-D.8 / P3-E.6）所有候选镜像同样仅离线交付。
-> 所有真机写入必须另行获得明确授权。详细证据、命令、日志摘录、16 问验收与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
+> 所有真机写入必须另行获得明确授权。详细证据、命令、日志摘录、22 问验收与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
 
 ---
 
@@ -87,9 +87,9 @@ bash scripts/build_device.sh TARGET=//common:kernel_aarch64_begonia_diag_dist JO
 | `kernel_aarch64_begonia_power_v20_dist` | + `begonia_gki_diag.config` + `begonia_gki_power.config` + `begonia_gki_power_v20.config` | P3-C.12 v20-power：只读 MT6359 电量计 `begonia_battery` + 重启原因诊断 `begonia_reboot_diag` + AUXADC 监测 + Boot State/diag |
 | `kernel_aarch64_begonia_combined_v20_dist` | + `begonia_gki_diag.config` + `begonia_gki_usb.config` + `begonia_gki_dashboard_safe.config` + `begonia_gki_combined.config` + `begonia_gki_combined_v20.config` | P3-C.12 v20-combined：安全显示 Route A + USB gadget/诊断 initramfs + Boot State + MT6359 电量计 + 重启原因诊断（无原生 DRM/TEEI/ION/touch/GPU） |
 | `kernel_aarch64_begonia_v201_control_dist` | + `begonia_gki_dash2.config` | P3-E.8 v20.1-control：Safe Dashboard 2.0（simpledrm）+ Heartbeat + watchdog 诊断 + reboot 诊断 + pstore；配套独立静态 AArch64 initramfs（不带 USB/Android/healthd） |
-| `kernel_aarch64_begonia_v201_power_dist` | + `begonia_gki_diag.config` + `begonia_gki_power.config` + `begonia_gki_v201_power.config` | P3-G.4 v20.1-power：MT6359 电量计修复（BAT00–BAT10 + regmap owner 链）+ 重启原因取证 + 电源监测 |
+| `kernel_aarch64_begonia_v201_power_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v201_power.config` | P3-G.4 v20.1-power：MT6359 电量计修复（BAT00–BAT10 + regmap owner 链）+ 重启原因取证 + 电源监测 |
 | `kernel_aarch64_begonia_v201_usb_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v201_usb.config` | P3-D.10 v20.1-usb：Dashboard 2.0 + USB Device（PHY/MTU3/UDC/ConfigFS/ACM）+ D00–D14 上屏 |
-| `kernel_aarch64_begonia_v201_combined_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v201_usb.config` + `begonia_gki_power.config` + `begonia_gki_v201_power.config` | v20.1-combined：安全显示 Dashboard 2.0 + USB 诊断 + 真实电量计/重启取证 |
+| `kernel_aarch64_begonia_v201_combined_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v201_power.config` + `begonia_gki_v201_usb.config` | P3-C.13 v20.1-combined：安全显示 Dashboard 2.0 + USB 诊断 + 只读电量计/重启取证 |
 
 ### Host 测试
 

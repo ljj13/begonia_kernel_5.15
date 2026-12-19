@@ -822,3 +822,16 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - P3-R.2（部分）：参考身份固定并核实（GitLab 6.16 `203a993f`/tree `51da6e09…`、7.1 `811c3c80`/`cc22bb9c…`、battery-downstream `fad73078`/`486a512b…`；kalpakprod `c9106500`/`35e833a1…`；WuXing90 `0d2ec0ae`；vendor `2626dbc1`/`7a869211…`）；矩阵 31 子系统 × 11 列更新，重点：LM36273 vs LM36274 判为 TI 同族寄存器映射但芯片型号未真机确认；主线 7.1 已含 begonia CSOT/Tianma NT36672A 面板+novatek-nvt-ts 触摸但未在 begonia 实测；GPU 两条路线 ABI 不可混用（路线 B Panfrost 仅 rosemary 渲染实证，5.15 当前仅 mt8183 匹配且未启用，本轮不启用 GPU）；电池 MT6359 gauge 只在 battery-downstream，kalpakprod 明示 rosemary 电量百分比不可信，支持只读标准 power_supply 的克制路线。
 - 能力 JSON 与矩阵 CSV/JSON 已更新；project 代码提交 `290760c` 已推送、ci.yml run 50503439650 success（4/4）；文档（§34+头部）与交付同步记录见最终答复/GIT_LOG。
 - 未完成：Dashboard 2.0 全部新 UI、USB D00–D14 阶段/配置态/错误码可视化、MT6360 MFD/Type-C/VBUS 只读、OCV/NTC/thermal zone、充电曲线、真机验证、ARM64 QEMU 真内核启动、v20 目标 GitHub full-build。详见 TASK_REPORT §34.10。
+
+---
+
+## 更新 2026-12-20 04:10（P3-C.13 / P3-G.4 / P3-E.8 / P3-D.10 / P3-R.3 · v20.1）
+- 本轮无新真机实验：未刷写、未采 USB 实流、未改充电/PMIC/校准参数；全部镜像为离线候选（UNVERIFIED on hardware）。
+- common `8cd281dab`（tree `fb58a155924698fb95b6548e88660534121053ea`，patches 0001–0056，0056 21 文件 +2412/-342）：Dashboard 2.0（begonia_dash2.c 737 行 + dash2_render.c 336 行 + 字体 + fbtest 接入 + /proc/begonia_dash2_usb D00–D14 上报）、只读 MT6359 battery 修复（regmap 祖先链、BAT00–BAT10、有界 defer 5、last_probe/first_failure、begonia_battery_calc.h）、reboot/panic/WDT 诊断（notifier 128 + kernel/reboot.c + process.c + mtk_wdt.c 埋点 + boot_state WDT 心跳）、4 个 v20.1 Bazel 目标与配置片段。
+- project 代码提交：`cd1439b`（主实现）→ `3d41012`（BAT02/元数据）→ `92cdae8`（control 比较器）→ `7876862`（control verifier 15 成员）已推送 GitHub main。
+- 本地 clean 构建 4 目标（stamp 20261220_0348，Thin-LTO jobs=6）：control 31.1s（缓存）、power 239.3s、usb 20.2s（缓存）、combined 244.7s，均 BUILD_OK/FINALIZE_OK；5 个离线候选全部 verify PASS：v20.1-control `ecf4d8e7…`（16,320,512 B，verify_diag 57/57）、v20.1-android-control `9802f36d…`（17,883,136 B，verify 15/15，compare_control PASS、kernel payload identity True `9efb02f0…`）、v20.1-power `dfe670ad…`（16,326,656 B，57/57）、v20.1-usb `0bd22cb7…`（16,437,248 B，60/60）、v20.1-combined `1788aaa0…`（16,445,440 B，60/60）。
+- 独立 control initramfs（tools/v201_control_initramfs，15 成员 cpio，sim 32/32）；usbdiag/combined timeout 600 s + D00–D14/阻塞项/事件写入（usb sim 4/4 protocol 7/7；combined 4/4 + 9/9）；verify_diag_boot_image.py 新增 control profile。
+- host 回归：dt_compat 65/65、safe_display PASS、boot_state 2029/0、early timekeeping 106/0、stub 17/0、battery 59/0、dash2 13/0、collector 24/0、USB events 18 OK(1 skip)、ion 14/0、tee 27/27 objects。7 张 1080×2340 参考渲染 PNG 入库 docs/parts/p3c13_v201_previews/。
+- R3 静态核查：RTC mt6358-rtc vs DT mt6359-rtc（未适配）；i2c-mt65xx 无 MT6785；panfrost 仅 mt8183、GPU 无编译进展；novatek touch/LM36273/CSOT/MT6360/NTC/thermal/IOMMU 均未启用。
+- GitHub full-build（v201 4 目标）与 CI、文档提交 D0/D1 回填与交付同步见 TASK_REPORT §35.13 与最终答复。
+- 未完成：全部真机验证（需新授权，建议 4 次最小实验：control、android-control、power、combined）；MT6360 只读/VBUS/Type-C、NTC/温度表/thermal、RTC/I2C/SPI/触摸/背光/GPU/native DRM/Android 完整启动等。详见 TASK_REPORT §35.12。

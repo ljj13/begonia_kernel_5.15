@@ -1,0 +1,133 @@
+{
+ "schema": "begonia-v201-artifacts/1",
+ "generated_utc": "2026-12-20T20:15:00Z",
+ "common_head": "8cd281dabe8fd992b728a5995aa7dfc1efab108d",
+ "common_tree": "fb58a155924698fb95b6548e88660534121053ea",
+ "patches": "0001-0056",
+ "project_code_commits": [
+  "cd1439bb0d516b7ec6470d66d6ea0ef7b178f729",
+  "3d410121370df5beb3d342c116d4203b9b414bfb",
+  "92cdae8906948dbaa1720b348b4f5a5f72808363",
+  "78768622bc6db803a997ead414ca232615927e77"
+ ],
+ "candidates": {
+  "v20.1-control": {
+   "image": "begonia-p3c13-v201-control-boot.img",
+   "bytes": 16320512,
+   "sha256": "ecf4d8e7d33551b8c905abde4e8b1a682433220ca9e1f511baadf4d75fe615fe",
+   "verify_tool": "scripts/verify_diag_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c13_v201_control/verify_diag_p3c13_control.json",
+   "verify_passed": 57,
+   "verify_failed": 0,
+   "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+   "cmdline_append": "COMMON_APPEND"
+  },
+  "v20.1-android-control": {
+   "image": "begonia-p3c13-v201-android-control-boot.img",
+   "bytes": 17883136,
+   "sha256": "9802f36d1ce93f6f14b97ab44ff9fce07a718d3aac2e916904c926f73d32399c",
+   "verify_tool": "scripts/verify_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c13_v201_android-control/verify_p3c13_android_control.json",
+   "verify_passed": 15,
+   "verify_failed": 0,
+   "verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+   "cmdline_append": "COMMON_APPEND",
+   "compare_control_json": "artifacts/bootimg_p3c13_v201_android-control/compare_control_vs_android.json",
+   "compare_verdict": "PASS"
+  },
+  "v20.1-power": {
+   "image": "begonia-p3c13-v201-power-boot.img",
+   "bytes": 16326656,
+   "sha256": "dfe670adad94a6c773f1cef0437178eb225fd5fbc612b58729fb8e8bff6c906a",
+   "verify_tool": "scripts/verify_diag_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c13_v201_power/verify_diag_p3c13_power.json",
+   "verify_passed": 57,
+   "verify_failed": 0,
+   "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+   "cmdline_append": "COMMON_APPEND"
+  },
+  "v20.1-usb": {
+   "image": "begonia-p3c13-v201-usb-boot.img",
+   "bytes": 16437248,
+   "sha256": "0bd22cb7bc11cc46c6539c059629b137a8d7a895f5a0e1f04a8cb5f7731de8bd",
+   "verify_tool": "scripts/verify_diag_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c13_v201_usb/verify_diag_p3c13_usb.json",
+   "verify_passed": 60,
+   "verify_failed": 0,
+   "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+   "cmdline_append": "DIAG_APPEND"
+  },
+  "v20.1-combined": {
+   "image": "begonia-p3c13-v201-combined-boot.img",
+   "bytes": 16445440,
+   "sha256": "1788aaa05750546657c0387b647e81a0cbadd49ab06bb2e899b8f846e8ff6cc0",
+   "verify_tool": "scripts/verify_diag_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c13_v201_combined/verify_diag_p3c13_combined.json",
+   "verify_passed": 60,
+   "verify_failed": 0,
+   "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+   "cmdline_append": "DIAG_APPEND"
+  }
+ },
+ "dists": {
+  "dist_p3e8_v201_combined_20261220_0348": {
+   "dir": "artifacts/dist_p3e8_v201_combined_20261220_0348",
+   "Image_sha256": "3dc8e3df9316ef1b3e1159bcee78b08a33acdfd0e98e98194d22bc0f51689033",
+   "Image_bytes": 41269760,
+   "Image_gz_sha256": "97be92ab2803803ca11d6f180092223d138a94c81fb3ba6c3c03319ecf77733f",
+   "Image_gz_bytes": 16092312,
+   "config_sha256": "4b5c61237ae2d91c1a2b8ff6c9f3778f90a1fdf58985aae2de300d155e56e607",
+   "System_map_sha256": "93cf98c63e73cad835f0929f0bce67a9ee739b7d0e9bcd42b88fc80457e149f6",
+   "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+  },
+  "dist_p3e8_v201_control_20261220_0348": {
+   "dir": "artifacts/dist_p3e8_v201_control_20261220_0348",
+   "Image_sha256": "f440eb6ecac5f6d7ddfa1c780c4f7f6d63b92bade72ac14eafd043003511d5bb",
+   "Image_bytes": 41122304,
+   "Image_gz_sha256": "c3cb785491dbbbec7c68ef936e1ed3df98f80c1939c7dca68686369111d695ed",
+   "Image_gz_bytes": 16028577,
+   "config_sha256": "95823c54c67fa311d25ee7074695abb793bba0d61416f334eba63fe05285bc30",
+   "System_map_sha256": "be40980171ab35a01779c482bb8a6cfd0cb2739a84d0d12ff6cd552af6aa085e",
+   "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+  },
+  "dist_p3e8_v201_power_20261220_0348": {
+   "dir": "artifacts/dist_p3e8_v201_power_20261220_0348",
+   "Image_sha256": "85decd185f03b355b3abe942b0ce2576e3cc778350704072e80ca14c8c2247fe",
+   "Image_bytes": 41126400,
+   "Image_gz_sha256": "647f03986238df07a334aab3ca99db47f44bfea02f88c5709bcd1ebddf43c530",
+   "Image_gz_bytes": 16033976,
+   "config_sha256": "482d8746849176be6150b973c8815c0a7b3070d315940eaced264cc54610f3d2",
+   "System_map_sha256": "9cf2c7f01f60db0a6ba1d9f23ae567bcbc6f5f49910f203155f74f56eb42ec19",
+   "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+  },
+  "dist_p3e8_v201_usb_20261220_0348": {
+   "dir": "artifacts/dist_p3e8_v201_usb_20261220_0348",
+   "Image_sha256": "9007ae1b37e99525b08684ebca0b5d8dab5d0cbcb7ae75f2483c896cd8ec8b72",
+   "Image_bytes": 41204224,
+   "Image_gz_sha256": "6bbc54d5ef97e600e0a51e83215fad3411712ff80f98abe9a47cc1499bc0eb05",
+   "Image_gz_bytes": 16086786,
+   "config_sha256": "6d7cbd85384485bef0a01ddbe1cda8b8ecbc14dc4711d4d8495fb67188c85caf",
+   "System_map_sha256": "a8ecae9c411b4ea3885e572e662ab4302e3969a8bbaa337300a78b4f2cdd717e",
+   "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+  }
+ },
+ "host_evidence": {
+  "battery_test": "59 PASS / 0 FAIL",
+  "dash2_test": "13 PASS / 0 FAIL",
+  "dt_compat_run": "65 PASS / 0 FAIL",
+  "dt_compat_safe_display": "PASS",
+  "boot_state": "2029 PASS / 0 FAIL",
+  "early_timekeeping": "106 PASS / 0 FAIL",
+  "boot_state_stubs": "17 PASS / 0 FAIL",
+  "collector_selftest": "24 PASS / 0 FAIL",
+  "usb_events_tests": "18 OK, 1 skip",
+  "ion_compat": "14 PASS / 0 FAIL",
+  "tee_host_check": "27/27 objects, 4 warnings, rc=0",
+  "control_sim": "32 PASS / 0 FAIL",
+  "usb_sim": "4/4",
+  "usb_protocol": "7/7",
+  "combined_sim": "4/4",
+  "combined_protocol": "9/9"
+ },
+ "real_device_status": "UNVERIFIED (offline candidates only; no new real-device write authorization this round)"
+}
