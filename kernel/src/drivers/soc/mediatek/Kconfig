@@ -127,6 +127,23 @@ config BEGONIA_DISPLAY_COMPAT
 	  and keep only the vendor display DT normalization.
 	  Not enabled by the normal device, P3-C diagnostic or USB targets.
 
+config BEGONIA_DISPLAY_DT_NATIVE
+	bool "Begonia (MT6785) native DRM display DT normalization (P3-E.4.2)"
+	depends on BEGONIA_DISPLAY_COMPAT
+	depends on BEGONIA_BOOT_STATE
+	depends on DRM_MEDIATEK=y
+	help
+	  Gate for the native MT6785 DRM/KMS device-tree normalizer.  When
+	  enabled, the early fixup may add mainline binding compatibles to the
+	  vendor mmsys, MUTEX, OVL, RDMA, DSI and MIPI-TX nodes and synthesize
+	  the CSOT NT36672A panel graph.  Those nodes are probe inputs for the
+	  native DRM/DSI/PHY/panel/backlight drivers, so this gate is only
+	  valid for native DRM targets that actually build those drivers.
+	  It is intentionally unavailable when DRM_MEDIATEK is not built.
+	  Safe Dashboard and Heartbeat targets keep it disabled: they expose
+	  only the LK simple-framebuffer and must never synthesize native
+	  display nodes or trigger native probe/reset/PLL/D-PHY/backlight code.
+
 config BEGONIA_BOOT_STATE
 	bool "Begonia (MT6785) unified boot status framework (P3-C.9.3)"
 	depends on ARCH_MEDIATEK

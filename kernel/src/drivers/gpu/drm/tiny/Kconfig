@@ -96,6 +96,21 @@ config BEGONIA_BOOT_UI
 	  command line switch can disable it (0) or force enable it (1).
 	  Say N to build without any dashboard code.
 
+config BEGONIA_HEARTBEAT
+	bool "Begonia (MT6785) low-dependency framebuffer heartbeat"
+	depends on DRM_SIMPLEDRM_BEGONIA_FBTEST && DRM_SIMPLEDRM=y
+	depends on FONT_8x16
+	help
+	  P3-E.6.2 minimal diagnostic consumer of the already verified
+	  simpledrm route A framebuffer.  After simpledrm registers fbdev it
+	  paints BEGONIA 5.15, the kernel release, a local boot-stage tag,
+	  monotonic uptime and a heartbeat counter, then updates the counter
+	  and uptime once per second from delayed work in process context.
+	  It uses the shared ABGR8888 canvas writer and fbdev damage path but
+	  does not select or call the Boot State framework, boot dashboard,
+	  native DRM, panel, DSI PHY or backlight drivers.  Say N for
+	  production kernels.
+
 config TINYDRM_HX8357D
 	tristate "DRM support for HX8357D display panels"
 	depends on DRM && SPI

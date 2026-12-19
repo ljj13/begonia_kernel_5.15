@@ -10,8 +10,15 @@
  * This is a fixed-capacity, lock-protected table of per-subsystem boot
  * records plus a ring of the last BEGONIA_BOOT_MSG_MAX diagnostic messages.
  * There is no dynamic allocation and every update is bounded.  All functions
- * are safe from early boot and from atomic/interrupt context; timestamps are
- * CLOCK_MONOTONIC milliseconds.  The update and read helpers never print to
+ * are safe from early boot and from atomic/interrupt context.  Timestamps are
+ * CLOCK_MONOTONIC milliseconds only after timekeeping is initialized: the
+ * framework never calls ktime_get() before timekeeping_init() has completed
+ * (the clocksource pointer in the timekeeper is still NULL before that point).
+ * Events recorded earlier are stored normally - state, detail, ring order and
+ * counters are complete - but their timestamp field is BEGONIA_BOOT_TS_UNKNOWN.
+ * timekeeping_init() calls begonia_boot_state_time_ready() once CLOCK_MONOTONIC
+ * is readable; from then on timestamps are real monotonic milliseconds.
+ * The update and read helpers never print to
  * the kernel log.  Only the one-time late_initcall summary and an explicit
  * begonia_boot_state_dump_printk() call emit log lines, and both copy their
  * data out before printing, so there is no printk -> dashboard recursion.
@@ -28,6 +35,8 @@
  *
  * One "subsystem" line is emitted for every enum value below in enum order,
  * including records never set (state NOT_STARTED, timestamp 0, empty detail).
+ * A recorded row or message whose event happened before timekeeping was ready
+ * carries the sentinel timestamp BEGONIA_BOOT_TS_UNKNOWN (18446744073709551615).
  * Fields are separated by one space; detail/text is the remainder of the line
  * and may be empty.  Control characters and non-ASCII bytes are replaced by
  * spaces when a record or message is stored, so a record is always one line.
@@ -42,6 +51,13 @@
 #define BEGONIA_BOOT_DETAIL_LEN		96
 #define BEGONIA_BOOT_MSG_LEN		128
 #define BEGONIA_BOOT_STAGE_NAME_LEN	24
+
+/*
+ * Timestamp stored for events recorded before timekeeping is initialized and
+ * for never-set records.  ktime_to_ms(ktime_get()) cannot reach it on a
+ * 64-bit kernel, so it is unambiguous in the text format.
+ */
+#define BEGONIA_BOOT_TS_UNKNOWN		(~(u64)0)
 
 enum begonia_boot_state_value {
 	BEGONIA_BOOT_NOT_STARTED = 0,
@@ -124,6 +140,16 @@ unsigned int begonia_boot_state_subsys_count(void);
 const char *begonia_boot_state_subsys_name(enum begonia_boot_subsystem subsystem);
 const char *begonia_boot_state_state_name(enum begonia_boot_state_value state);
 const char *begonia_boot_state_stage_name(u32 stage_id);
+
+/*
+ * Lifecycle gate for timestamping.  timekeeping_init() calls
+ * begonia_boot_state_time_ready() after CLOCK_MONOTONIC can be read through
+ * ktime_get(); until then begonia_boot_state_{set,stage,msg,wdt_ping}()
+ * record BEGONIA_BOOT_TS_UNKNOWN without touching any clocksource.  The
+ * flag is published with release semantics and read with acquire semantics.
+ */
+void begonia_boot_state_time_ready(void);
+bool begonia_boot_state_time_is_ready(void);
 
 /*
  * Record the latest state of a subsystem.  A non-zero @err with READY is
@@ -211,6 +237,15 @@ static inline void begonia_boot_state_set(
 
 static inline void begonia_boot_state_stage(u32 stage_id)
 {
+}
+
+static inline void begonia_boot_state_time_ready(void)
+{
+}
+
+static inline bool begonia_boot_state_time_is_ready(void)
+{
+	return false;
 }
 
 static inline void begonia_boot_state_msg(const char *fmt, ...)

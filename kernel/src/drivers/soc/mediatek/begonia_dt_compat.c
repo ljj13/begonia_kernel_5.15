@@ -1581,8 +1581,10 @@ void __init begonia_dt_compat_early_fixup(void)
 	int need_uart = 0, uart_changed = 0, uart_err = 0;
 	int need_usb = 0, usb_changed = 0, usb_err = 0;
 	int need_display = 0, display_changed = 0;
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	int need_drm = 0, drm_err = 0;
 	bool drm_changed = false;
+#endif
 	int wdt_changed = 0, wdt_err = 0;
 	int fixup_err = 0, display_err = 0;
 	int teei_changed = 0, teei_err = 0;
@@ -1652,7 +1654,9 @@ void __init begonia_dt_compat_early_fixup(void)
 	need_uart = begonia_uart_dma_needs_normalize(fdt);
 	need_usb = begonia_usb_needs_normalize(fdt);
 	need_display = begonia_display_needs_normalize(fdt);
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	need_drm = begonia_display_dt_needs_normalize(fdt);
+#endif
 	need_wdt = begonia_wdt_needs_normalize(fdt);
 #ifdef CONFIG_BEGONIA_TEEI
 	/* P3-F.3.1: utos IRQ + microtrust,shared_mem reserved pool. */
@@ -1701,7 +1705,10 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
 	    !need_uart && !need_usb && !need_display && !need_wdt &&
-	    !need_drm && !need_teei) {
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+	    !need_drm &&
+#endif
+	    !need_teei) {
 		begonia_diag(2, "%s: DT already normalized, nothing to do\n",
 			BEGONIA_DT_TAG);
 		begonia_early_marker("BEGONIA-BOOT: phase=fixup_noop\n");
@@ -1913,12 +1920,14 @@ void __init begonia_dt_compat_early_fixup(void)
 	 * evidence-backed vendor values; a failed/conflicting component is
 	 * parked and never tears down the simplefb or other fixups above.
 	 */
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	if (need_drm) {
 		drm_err = begonia_display_dt_normalize(newfdt, &drm_changed);
 		if (drm_err)
 			begonia_diag(1, "%s: display DRM DT normalization incomplete (%d); changed=%d\n",
 				     BEGONIA_DT_TAG, drm_err, drm_changed);
 	}
+#endif
 
 	/*
 	 * UART APDMA and UFS normalization are transactions of their own: on
@@ -2006,7 +2015,10 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
 	    !uart_changed && !usb_changed && !display_changed && !wdt_changed &&
-	    !drm_changed && !teei_changed) {
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+	    !drm_changed &&
+#endif
+	    !teei_changed) {
 		begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
 		memblock_free_ptr(newfdt, newsize);
@@ -2044,9 +2056,11 @@ void __init begonia_dt_compat_early_fixup(void)
 	if (display_changed)
 		begonia_diag(1, "%s: display simple-framebuffer DT node added\n",
 			     BEGONIA_DT_TAG);
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	if (drm_changed)
 		begonia_diag(1, "%s: display DRM DT normalized (incomplete=%d)\n",
 			     BEGONIA_DT_TAG, drm_err);
+#endif
 	if (teei_changed)
 		begonia_diag(1, "%s: TEEI utos / soter-shared-mem DT nodes normalized\n",
 			     BEGONIA_DT_TAG);
@@ -2071,8 +2085,10 @@ fixup_done:
 			fixup_err = wdt_err;
 		else if (display_err)
 			fixup_err = display_err;
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 		else if (drm_err)
 			fixup_err = drm_err;
+#endif
 		else if (teei_err)
 			fixup_err = teei_err;
 

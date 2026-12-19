@@ -1213,3 +1213,181 @@ copy_to_dist_dir(
     flat = True,
 )
 # --- END begonia P3-G.1.2 battery/thermal monitor candidate build -----------------------------------
+
+# --- BEGIN begonia dashboard_safe build -----------------------------------------
+kernel_build_config(
+    name = "kernel_aarch64_begonia_dashboard_safe_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_dashboard_safe",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_dashboard_safe_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_dashboard_safe.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_dashboard_safe_dist",
+    data = [
+        ":kernel_aarch64_begonia_dashboard_safe",
+    ],
+    flat = True,
+)
+# --- END begonia dashboard_safe build -------------------------------------------
+
+# --- BEGIN begonia heartbeat build -----------------------------------------
+kernel_build_config(
+    name = "kernel_aarch64_begonia_heartbeat_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_heartbeat",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_heartbeat_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_heartbeat.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_heartbeat_dist",
+    data = [
+        ":kernel_aarch64_begonia_heartbeat",
+    ],
+    flat = True,
+)
+# --- END begonia heartbeat build -------------------------------------------
+
+# --- BEGIN begonia combined build -----------------------------------------
+kernel_build_config(
+    name = "kernel_aarch64_begonia_combined_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_combined",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_combined_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_usb.config",
+        "arch/arm64/configs/begonia_gki_dashboard_safe.config",
+        "arch/arm64/configs/begonia_gki_combined.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_combined_dist",
+    data = [
+        ":kernel_aarch64_begonia_combined",
+    ],
+    flat = True,
+)
+# --- END begonia combined build -------------------------------------------
+
+# --- BEGIN begonia v19_minimal build -----------------------------------------
+kernel_build_config(
+    name = "kernel_aarch64_begonia_v19_minimal_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_v19_minimal",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_v19_minimal_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_v19_minimal.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_v19_minimal_dist",
+    data = [
+        ":kernel_aarch64_begonia_v19_minimal",
+    ],
+    flat = True,
+)
+# --- END begonia v19_minimal build -------------------------------------------

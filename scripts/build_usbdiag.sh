@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# P3-D.6.1 — forced, reproducible rebuild of the begonia USB diagnostic image.
+# P3-D.8.1 — forced, reproducible rebuild of the begonia USB diagnostic image
+# (rebuilt with the P3-C.11 early-timekeeping recovery kernel; new P3-D.8 image name).
 #
 # Fails closed: a dist with missing configs/symbols, an old watchdog revision,
 # a dirty source tree, missing Bazel target evidence, or a bad packed image can
-# never be published under artifacts/begonia-p3d6-usb-diagnostic-boot.img.
+# never be published under artifacts/begonia-p3d8-usb-diagnostic-boot.img.
 set -euo pipefail
 export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=0
 
@@ -11,7 +12,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(dirname -- "$SCRIPT_DIR")
 SRC="$ROOT/tools/usb_diag_initramfs"
 TARGET="//common:kernel_aarch64_begonia_usb_diag_dist"
-FINAL_NAME="begonia-p3d6-usb-diagnostic-boot.img"
+FINAL_NAME="begonia-p3d8-usb-diagnostic-boot.img"
 APPEND_CMDLINE="ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120"
 
 DIST=""
@@ -67,11 +68,11 @@ OUT_DIR=$(cd "$OUT_DIR" && pwd)
 STAMP=$(date -u +%Y%m%d_%H%M%S)
 DIST_NAME=$(basename "$DIST")
 if [[ "$ALLOW_INVALID" -eq 1 ]]; then
-    RUN_DIR="$OUT_DIR/p3d6_usbdiag_offline_INVALID_${DIST_NAME}"
+    RUN_DIR="$OUT_DIR/p3d8_usbdiag_offline_INVALID_${DIST_NAME}"
     STAGE="$RUN_DIR/build_${STAMP}"
 else
     RUN_DIR="$OUT_DIR"
-    STAGE="$OUT_DIR/p3d6_usbdiag_build_${STAMP}"
+    STAGE="$OUT_DIR/p3d8_usbdiag_build_${STAMP}"
 fi
 mkdir -p "$STAGE"
 echo "STAGE=$STAGE"

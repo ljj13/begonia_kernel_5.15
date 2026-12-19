@@ -1,0 +1,375 @@
+From 7b6fff09622d0dba8738c56be93fc8396f7b98be Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 19 Dec 2026 15:59:23 +0800
+Subject: [PATCH 53/54] usb: mt6785: record PHY/MTU3/UDC boot-state transitions
+ for the combined debug image (P3-D.8.2)
+
+---
+ drivers/phy/mediatek/phy-mtk-mt6785.c | 52 ++++++++++++++++++++++++---
+ drivers/usb/mtu3/mtu3_core.c          | 49 ++++++++++++++++++++++---
+ drivers/usb/mtu3/mtu3_gadget.c        | 25 ++++++++++++-
+ drivers/usb/mtu3/mtu3_plat.c          | 32 +++++++++++++++--
+ 4 files changed, 147 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/phy/mediatek/phy-mtk-mt6785.c b/drivers/phy/mediatek/phy-mtk-mt6785.c
+index 59df086dd..99dc1903e 100644
+--- a/drivers/phy/mediatek/phy-mtk-mt6785.c
++++ b/drivers/phy/mediatek/phy-mtk-mt6785.c
+@@ -13,6 +13,7 @@
+  */
+ 
+ #include <linux/clk.h>
++#include <linux/begonia_boot_state.h>
+ #include <linux/delay.h>
+ #include <linux/io.h>
+ #include <linux/module.h>
+@@ -336,6 +337,12 @@ static int mt6785_usb_phy_init(struct phy *gphy)
+ 	struct mt6785_usb_phy *phy = phy_get_drvdata(gphy);
+ 	int ret = phy_init_soc(phy);
+ 
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++			       ret ? BEGONIA_BOOT_FAILED : BEGONIA_BOOT_READY,
++			       ret, "phy init %s (%d)",
++			       ret ? "failed" : "ok", ret);
++	begonia_boot_state_msg("USB PHY init %s (%d)",
++			       ret ? "failed" : "ok", ret);
+ 	dev_info(phy->dev, "init %s\n", ret ? "failed" : "done");
+ 	return ret;
+ }
+@@ -354,6 +361,12 @@ static int mt6785_usb_phy_power_on(struct phy *gphy)
+ 	struct mt6785_usb_phy *phy = phy_get_drvdata(gphy);
+ 	int ret = phy_recover(phy);
+ 
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++			       ret ? BEGONIA_BOOT_FAILED : BEGONIA_BOOT_READY,
++			       ret, "power_on %s (%d)",
++			       ret ? "failed" : "ok", ret);
++	begonia_boot_state_msg("USB PHY power_on %s (%d)",
++			       ret ? "failed" : "ok", ret);
+ 	dev_info(phy->dev, "power_on %s\n", ret ? "failed" : "done");
+ 	return ret;
+ }
+@@ -382,16 +395,29 @@ static int mt6785_usb_phy_probe(struct platform_device *pdev)
+ 	struct phy_provider *provider;
+ 	int ret;
+ 
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++			       BEGONIA_BOOT_INITIALIZING, 0,
++			       "MT6785 USB PHY probe");
+ 	phy = devm_kzalloc(dev, sizeof(*phy), GFP_KERNEL);
+-	if (!phy)
++	if (!phy) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++				       BEGONIA_BOOT_FAILED, -ENOMEM,
++				       "probe: alloc phy failed (%d)", -ENOMEM);
++		begonia_boot_state_msg("USB PHY probe failed: alloc (%d)", -ENOMEM);
+ 		return -ENOMEM;
++	}
+ 	phy->dev = dev;
+ 	mutex_init(&phy->lock);
+ 
+ 	phy->phy_base = devm_platform_ioremap_resource_byname(pdev, "sif_base");
+ 	if (IS_ERR(phy->phy_base)) {
++		ret = PTR_ERR(phy->phy_base);
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "probe: map sif_base failed (%d)", ret);
++		begonia_boot_state_msg("USB PHY probe failed: map sif_base (%d)", ret);
+ 		dev_err(dev, "failed to map sif_base\n");
+-		return PTR_ERR(phy->phy_base);
++		return ret;
+ 	}
+ 	/*
+ 	 * P3-D.4.1: the vendor DT lists a second "ippc" reg range for the
+@@ -405,6 +431,10 @@ static int mt6785_usb_phy_probe(struct platform_device *pdev)
+ 	phy->clk = devm_clk_get_optional(dev, "ref_clk");
+ 	if (IS_ERR(phy->clk)) {
+ 		ret = PTR_ERR(phy->clk);
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "probe: get ref_clk failed (%d)", ret);
++		begonia_boot_state_msg("USB PHY probe failed: ref_clk (%d)", ret);
+ 		dev_err(dev, "failed to get ref_clk: %d\n", ret);
+ 		return ret;
+ 	}
+@@ -422,17 +452,31 @@ static int mt6785_usb_phy_probe(struct platform_device *pdev)
+ 
+ 	phy->phy = devm_phy_create(dev, NULL, &mt6785_usb_phy_ops);
+ 	if (IS_ERR(phy->phy)) {
++		ret = PTR_ERR(phy->phy);
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "probe: phy_create failed (%d)", ret);
++		begonia_boot_state_msg("USB PHY probe failed: phy_create (%d)", ret);
+ 		dev_err(dev, "failed to create phy\n");
+-		return PTR_ERR(phy->phy);
++		return ret;
+ 	}
+ 	phy_set_drvdata(phy->phy, phy);
+ 
+ 	provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
+ 	if (IS_ERR(provider)) {
++		ret = PTR_ERR(provider);
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "probe: register provider failed (%d)", ret);
++		begonia_boot_state_msg("USB PHY probe failed: provider (%d)", ret);
+ 		dev_err(dev, "failed to register phy provider\n");
+-		return PTR_ERR(provider);
++		return ret;
+ 	}
+ 	platform_set_drvdata(pdev, phy);
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
++			       BEGONIA_BOOT_READY, 0,
++			       "MT6785 USB PHY probe ok (port0, v2 layout)");
++	begonia_boot_state_msg("USB PHY probe ok, provider registered");
+ 	dev_info(dev, "MT6785 USB PHY (port0, v2 layout) registered\n");
+ 	return 0;
+ }
+diff --git a/drivers/usb/mtu3/mtu3_core.c b/drivers/usb/mtu3/mtu3_core.c
+index a2d2dd0fa..107784529 100644
+--- a/drivers/usb/mtu3/mtu3_core.c
++++ b/drivers/usb/mtu3/mtu3_core.c
+@@ -9,6 +9,7 @@
+  */
+ 
+ #include <linux/dma-mapping.h>
++#include <linux/begonia_boot_state.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/of_address.h>
+@@ -936,26 +937,51 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
+ 	struct mtu3 *mtu = NULL;
+ 	int ret = -ENOMEM;
+ 
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++			       BEGONIA_BOOT_INITIALIZING, 0,
++			       "MTU3 gadget init start");
+ 	mtu = devm_kzalloc(dev, sizeof(struct mtu3), GFP_KERNEL);
+-	if (mtu == NULL)
++	if (mtu == NULL) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++				       BEGONIA_BOOT_FAILED, -ENOMEM,
++				       "MTU3 gadget init: alloc mtu failed (%d)", -ENOMEM);
++		begonia_boot_state_msg("MTU3 gadget init failed: alloc (%d)", -ENOMEM);
+ 		return -ENOMEM;
++	}
+ 
+ 	mtu->irq = platform_get_irq_byname_optional(pdev, "device");
+ 	if (mtu->irq < 0) {
+-		if (mtu->irq == -EPROBE_DEFER)
++		if (mtu->irq == -EPROBE_DEFER) {
++			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++					       BEGONIA_BOOT_DEFERRED, mtu->irq,
++					       "MTU3 gadget init: irq probe deferred (%d)",
++					       mtu->irq);
+ 			return mtu->irq;
++		}
+ 
+ 		/* for backward compatibility */
+ 		mtu->irq = platform_get_irq(pdev, 0);
+-		if (mtu->irq < 0)
++		if (mtu->irq < 0) {
++			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++					       BEGONIA_BOOT_FAILED, mtu->irq,
++					       "MTU3 gadget init: get irq failed (%d)",
++					       mtu->irq);
++			begonia_boot_state_msg("MTU3 gadget init failed: irq (%d)",
++					       mtu->irq);
+ 			return mtu->irq;
++		}
+ 	}
+ 	dev_info(dev, "irq %d\n", mtu->irq);
+ 
+ 	mtu->mac_base = devm_platform_ioremap_resource_byname(pdev, "mac");
+ 	if (IS_ERR(mtu->mac_base)) {
++		ret = PTR_ERR(mtu->mac_base);
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "MTU3 gadget init: map mac failed (%d)", ret);
++		begonia_boot_state_msg("MTU3 gadget init failed: map mac (%d)", ret);
+ 		dev_err(dev, "error mapping memory for dev mac\n");
+-		return PTR_ERR(mtu->mac_base);
++		return ret;
+ 	}
+ 
+ 	spin_lock_init(&mtu->lock);
+@@ -971,6 +997,10 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
+ 
+ 	ret = mtu3_hw_init(mtu);
+ 	if (ret) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "MTU3 hw init failed (%d)", ret);
++		begonia_boot_state_msg("MTU3 gadget init failed: hw init (%d)", ret);
+ 		dev_err(dev, "mtu3 hw init failed:%d\n", ret);
+ 		return ret;
+ 	}
+@@ -998,6 +1028,10 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
+ 
+ 	ssusb_dev_debugfs_init(ssusb);
+ 
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++			       BEGONIA_BOOT_READY, 0,
++			       "MTU3 gadget init ok");
++	begonia_boot_state_msg("MTU3 gadget init ok");
+ 	dev_dbg(dev, " %s() done...\n", __func__);
+ 
+ 	return 0;
+@@ -1009,6 +1043,10 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
+ irq_err:
+ 	mtu3_hw_exit(mtu);
+ 	ssusb->u3d = NULL;
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++			       BEGONIA_BOOT_FAILED, ret,
++			       "MTU3 gadget init failed (%d)", ret);
++	begonia_boot_state_msg("MTU3 gadget init failed (%d)", ret);
+ 	dev_err(dev, " %s() fail...\n", __func__);
+ 
+ 	return ret;
+@@ -1018,6 +1056,9 @@ void ssusb_gadget_exit(struct ssusb_mtk *ssusb)
+ {
+ 	struct mtu3 *mtu = ssusb->u3d;
+ 
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++			       BEGONIA_BOOT_NOT_STARTED, 0,
++			       "MTU3 gadget exit");
+ 	mtu3_gadget_cleanup(mtu);
+ 	device_init_wakeup(ssusb->dev, false);
+ 	mtu3_hw_exit(mtu);
+diff --git a/drivers/usb/mtu3/mtu3_gadget.c b/drivers/usb/mtu3/mtu3_gadget.c
+index baeed65ad..9b686c08d 100644
+--- a/drivers/usb/mtu3/mtu3_gadget.c
++++ b/drivers/usb/mtu3/mtu3_gadget.c
+@@ -9,6 +9,7 @@
+ 
+ #include "mtu3.h"
+ #include "mtu3_trace.h"
++#include <linux/begonia_boot_state.h>
+ 
+ void mtu3_req_complete(struct mtu3_ep *mep,
+ 		     struct usb_request *req, int status)
+@@ -676,6 +677,8 @@ static void mtu3_gadget_init_eps(struct mtu3 *mtu)
+ 
+ int mtu3_gadget_setup(struct mtu3 *mtu)
+ {
++	int ret;
++
+ 	mtu->g.ops = &mtu3_gadget_ops;
+ 	mtu->g.max_speed = mtu->max_speed;
+ 	mtu->g.speed = USB_SPEED_UNKNOWN;
+@@ -686,12 +689,32 @@ int mtu3_gadget_setup(struct mtu3 *mtu)
+ 
+ 	mtu3_gadget_init_eps(mtu);
+ 
+-	return usb_add_gadget_udc(mtu->dev, &mtu->g);
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UDC,
++			       BEGONIA_BOOT_INITIALIZING, 0,
++			       "usb_add_gadget_udc(%s) pending", mtu->g.name);
++	ret = usb_add_gadget_udc(mtu->dev, &mtu->g);
++	if (ret) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UDC,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "usb_add_gadget_udc(%s) failed (%d)",
++				       mtu->g.name, ret);
++		begonia_boot_state_msg("UDC register failed: %s (%d)",
++				       mtu->g.name, ret);
++	} else {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UDC,
++				       BEGONIA_BOOT_READY, 0,
++				       "UDC registered as %s", mtu->g.name);
++		begonia_boot_state_msg("UDC registered as %s", mtu->g.name);
++	}
++	return ret;
+ }
+ 
+ void mtu3_gadget_cleanup(struct mtu3 *mtu)
+ {
+ 	usb_del_gadget_udc(&mtu->g);
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_UDC,
++			       BEGONIA_BOOT_NOT_STARTED, 0,
++			       "UDC %s unregistered", mtu->g.name);
+ }
+ 
+ void mtu3_gadget_resume(struct mtu3 *mtu)
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index ea3e00232..1d83709f8 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include <linux/dma-mapping.h>
++#include <linux/begonia_boot_state.h>
+ #include <linux/io.h>
+ #include <linux/iopoll.h>
+ #include <linux/ioport.h>
+@@ -393,13 +394,25 @@ static int mtu3_probe(struct platform_device *pdev)
+ 	struct ssusb_mtk *ssusb;
+ 	int ret = -ENOMEM;
+ 
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++			       BEGONIA_BOOT_INITIALIZING, 0,
++			       "MTU3 probe start (%s)", dev_name(dev));
+ 	/* all elements are set to ZERO as default value */
+ 	ssusb = devm_kzalloc(dev, sizeof(*ssusb), GFP_KERNEL);
+-	if (!ssusb)
++	if (!ssusb) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++				       BEGONIA_BOOT_FAILED, -ENOMEM,
++				       "MTU3 probe: alloc ssusb failed (%d)", -ENOMEM);
++		begonia_boot_state_msg("MTU3 probe failed: alloc (%d)", -ENOMEM);
+ 		return -ENOMEM;
++	}
+ 
+ 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
+ 	if (ret) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++				       BEGONIA_BOOT_FAILED, -ENOTSUPP,
++				       "MTU3 probe: no DMA mask (%d)", ret);
++		begonia_boot_state_msg("MTU3 probe failed: DMA mask (%d)", ret);
+ 		dev_err(dev, "No suitable DMA config available\n");
+ 		return -ENOTSUPP;
+ 	}
+@@ -421,8 +434,13 @@ static int mtu3_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	ret = get_ssusb_rscs(pdev, ssusb);
+-	if (ret)
++	if (ret) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "MTU3 probe: get resources failed (%d)", ret);
++		begonia_boot_state_msg("MTU3 probe failed: resources (%d)", ret);
+ 		return ret;
++	}
+ 
+ 	ssusb_debugfs_create_root(ssusb);
+ 
+@@ -503,6 +521,10 @@ static int mtu3_probe(struct platform_device *pdev)
+ 	pm_runtime_put_autosuspend(dev);
+ 	pm_runtime_forbid(dev);
+ 
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++			       BEGONIA_BOOT_READY, 0,
++			       "MTU3 probe ok dr_mode=%d", ssusb->dr_mode);
++	begonia_boot_state_msg("MTU3 probe ok dr_mode=%d", ssusb->dr_mode);
+ 	return 0;
+ 
+ host_exit:
+@@ -516,6 +538,12 @@ static int mtu3_probe(struct platform_device *pdev)
+ 	pm_runtime_disable(dev);
+ 	ssusb_debugfs_remove_root(ssusb);
+ 
++	if (ret) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
++				       BEGONIA_BOOT_FAILED, ret,
++				       "MTU3 probe failed (%d)", ret);
++		begonia_boot_state_msg("MTU3 probe failed (%d)", ret);
++	}
+ 	return ret;
+ }
+ 
+-- 
+2.43.0
+

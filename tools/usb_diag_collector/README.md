@@ -46,6 +46,12 @@ python tools\usb_diag_collector\usb_diag_collector.py collect --out captures\pas
 # Stop after two heartbeats or after a specific number of sessions/frames
 python tools\usb_diag_collector\usb_diag_collector.py collect --out captures\hb2 --heartbeats 2
 python tools\usb_diag_collector\usb_diag_collector.py collect --out captures\multi --max-sessions 3 --duration 240
+
+# Passive host-only USB watch: never opens any COM port and never sends data
+python tools\usb_diag_collector\usb_diag_collector.py watch --out captures\usb_watch --duration 60
+
+# Collect with the USB/PNP monitor turned off (legacy evidence only)
+python tools\usb_diag_collector\usb_diag_collector.py collect --out captures\no_events --no-usb-events
 ```
 
 `collect` defaults: `--baud 115200`, `--commands STATUS,HELLO,REPORT`,
@@ -57,6 +63,18 @@ code 2 instead of looping forever. On an unexpected serial/USB disconnect the
 tool closes the port, rediscovers by VID/PID (the COM number may change), and
 opens a new session directory; the overall `--duration` is still honoured.
 Press Ctrl+C to finalize the current session and write the manifest.
+
+`collect` runs a passive USB monitor alongside protocol collection by default.
+`--usb-poll-interval SECONDS` selects its WMI/CIM snapshot cadence (default
+`1.0`, range `0.1..60`); `--no-usb-events` disables the monitor and writes only
+the legacy files. `watch --out DIR [--duration SECONDS] [--usb-poll-interval SECONDS]`
+runs only the passive monitor (`--duration 0`, the default, runs until Ctrl+C).
+It never opens a serial port, including when a target-looking device is present.
+Its output directory must be new. A `watch` run exits with code `2` and
+`exit_reason=usb_monitor_unavailable` if its backend exits. In `collect`, a
+monitor failure is non-fatal and recorded: with no successful snapshot the
+summary has `status=failed` and classification `monitor_unavailable` (never
+`no_usb_event_seen`); a real protocol session can still complete.
 
 ## Outputs (all under `--out`, which must be a new directory)
 
@@ -78,6 +96,66 @@ At the capture root:
 - `manifest.json` — tool/version/mode, wall-clock start/end, target filter,
   exit reason/code, session summaries, totals by frame type, rejection list and
   SHA-256/byte size for every evidence file.
+- `usb_events.jsonl` — passive host USB transitions (unless `--no-usb-events`).
+- `pnp_snapshots.jsonl` — periodic full USB PnP and COM snapshots (unless disabled).
+- `usb_event_summary.json` — monitor health, current state and target/other
+  observations, including `device_session` and `classification`.
+
+### Passive USB arrival/removal and enumeration-failure evidence
+
+The monitor is a background Python thread reading one persistent, hidden
+stock-PowerShell WMI/CIM process; it uses only the standard library. It polls
+`Win32_PnPEntity` USB instances, `Win32_SerialPort` and
+`HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`. Stock `Register-WmiEvent` is intentionally
+not used because it can block for seconds and starve detection; transitions
+are inferred by comparing snapshots. The interval is the requested cadence,
+not a hard real-time guarantee, and a sub-interval plug/unplug can be missed.
+This is passive observation only: the monitor has no serial/TX code path.
+
+- `usb_events.jsonl` retains the newest 10,000 records and
+  `pnp_snapshots.jsonl` the newest 600; older records are discarded and the
+  counts are reported in `usb_event_summary.json` (`event_records_dropped`,
+  `snapshot_records_dropped`). Each record has a sequence number.
+- USB records include `event_type` (`baseline_present`, `arrival`, `removal`,
+  `enum_failure`), UTC ISO time and Unix ms (`host_time`, `host_unix_ms`),
+  raw/hex `vid_raw`, `pid_raw`, `vid_hex`, `pid_hex`, `instance_id`, `present`,
+  `status`, `device_class`, `friendly_name`, `problem_code`,
+  `config_manager_error_code`, `error_code` and its name/description, and
+  `is_target`/`target_identity_tier`. Arrival/removal history comes from
+  transitions after the initial baseline. Enumeration failures are also
+  reported when the error signature changes while present.
+- `enum_failure` is emitted for a present USB node with a nonzero problem or
+  ConfigManager error (codes 22 deliberately-disabled and 45 phantom are not
+  failures), status `Error`/`Unknown`, an `Unknown USB Device` / `未知 USB 设备`
+  name, or a zero VID/PID (`USB\VID_0000...`). It carries
+  `enumeration_failure_reasons`, `error_code_detail`, and the raw codes above.
+- `com_arrival`/`com_removal` records combine both COM sources. They include
+  `com_port`, `pnp_device_id`, `sources`, `owner` (`target`/`other`),
+  `parent_source`, raw/hex IDs and `is_target`. A COM is target-owned only when
+  its USB parent PnP path has target VID/PID and is not an unrelated serial.
+  An unmapped or other-device COM is never claimable by protocol code.
+- The monitor summary has `status` (`ok`/`degraded`/`failed`), `snapshots_ok`,
+  `error_count`/`warnings` and `event_counts`. `passive_only=true` and
+  `serial_port_opened=false` describe the monitor. `device_session` and
+  `hello_received`/`frames_received`/`rx_bytes`/`tx_bytes` describe only real,
+  HELLO-validated sessions, never a candidate port or raw arrival.
+- `collector.log` records `USB_EVENTS_MONITOR`, `USB_PNP_SNAPSHOT`,
+  `USB_EVENT_FAILURE`, `SESSION_STATE`, `CLASSIFICATION` and monitor errors.
+  `manifest.json` keeps its existing keys and adds `usb_events` (summary),
+  `device_session`, `no_usb_event_observed`, `classification`, and `session_state`.
+
+The root `classification` distinguishes (in priority order): `verified_session`;
+`usb_monitor_disabled`; `monitor_unavailable`; `usb_arrived_but_enum_failed`;
+`com_present_no_protocol`; `enumerated_no_com`; `non_target_usb_only`;
+`no_usb_event_seen`. A target-classified failed PnP node wins as a failure; a
+failed node with zero VID/PID (VID/PID lost during failed enumeration) also maps
+to `usb_arrived_but_enum_failed` when no healthy target/COM was seen. Unrelated
+enumeration failures and unrelated arrivals never mask a healthy target or its
+COM. `no_usb_event_seen` with `device_session=false` and a healthy `ok` monitor
+means no matching host activity was observed; it does not diagnose firmware or
+hardware. `non_target_usb_only` means only unrelated USB activity was seen.
+`usb_monitor_disabled` and `monitor_unavailable` are explicitly *not* negative
+device evidence.
 
 Host times are the Windows UTC wall clock (`host_time`, `host_unix_ms`); device
 times (`uptime_ms`) are the gadget monotonic clock. Keep `raw.bin` and
@@ -112,9 +190,18 @@ read-only command whitelist enforcement. Exit code 0 means every assertion passe
 
 ## Limits / verification status
 
-Offline parser, replay and evidence tests run on this host; live USB/COM
+Offline parser, replay and evidence tests run on this host; the passive monitor
+is additionally exercised against live Windows WMI/CIM on the host (no target
+hardware is required for `watch`). Live USB/COM
 capture requires the freshly built P3-D.6.1 image flashed to the begonia and a
 Windows CDC ACM port enumerated as `18d1:d6d6`. That hardware run is not
 performed by this workstream. Actual Windows enumeration may show a composite
 parent/interface PNP ID; discovery accepts any `VID_18D1&PID_D6D6` PnP entry
 that carries a `(COMx)` name, and the HELLO gate remains mandatory.
+
+Run the synthetic regression suite on Windows from the repository root:
+`python -m unittest discover -s tools\usb_diag_collector\tests -p "test_usb_events.py" -v`.
+It covers target/unrelated filtering, error-code mapping, classifications,
+bounded logs, monitor health, and zero protocol writes for non-target traffic.
+Unavailable WMI produces a recorded `failed` monitor (`monitor_unavailable`),
+not a silent negative result.

@@ -13,6 +13,7 @@
  */
 
 #include <linux/clk.h>
+#include <linux/begonia_boot_state.h>
 #include <linux/delay.h>
 #include <linux/io.h>
 #include <linux/module.h>
@@ -336,6 +337,12 @@ static int mt6785_usb_phy_init(struct phy *gphy)
 	struct mt6785_usb_phy *phy = phy_get_drvdata(gphy);
 	int ret = phy_init_soc(phy);
 
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+			       ret ? BEGONIA_BOOT_FAILED : BEGONIA_BOOT_READY,
+			       ret, "phy init %s (%d)",
+			       ret ? "failed" : "ok", ret);
+	begonia_boot_state_msg("USB PHY init %s (%d)",
+			       ret ? "failed" : "ok", ret);
 	dev_info(phy->dev, "init %s\n", ret ? "failed" : "done");
 	return ret;
 }
@@ -354,6 +361,12 @@ static int mt6785_usb_phy_power_on(struct phy *gphy)
 	struct mt6785_usb_phy *phy = phy_get_drvdata(gphy);
 	int ret = phy_recover(phy);
 
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+			       ret ? BEGONIA_BOOT_FAILED : BEGONIA_BOOT_READY,
+			       ret, "power_on %s (%d)",
+			       ret ? "failed" : "ok", ret);
+	begonia_boot_state_msg("USB PHY power_on %s (%d)",
+			       ret ? "failed" : "ok", ret);
 	dev_info(phy->dev, "power_on %s\n", ret ? "failed" : "done");
 	return ret;
 }
@@ -382,16 +395,29 @@ static int mt6785_usb_phy_probe(struct platform_device *pdev)
 	struct phy_provider *provider;
 	int ret;
 
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+			       BEGONIA_BOOT_INITIALIZING, 0,
+			       "MT6785 USB PHY probe");
 	phy = devm_kzalloc(dev, sizeof(*phy), GFP_KERNEL);
-	if (!phy)
+	if (!phy) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+				       BEGONIA_BOOT_FAILED, -ENOMEM,
+				       "probe: alloc phy failed (%d)", -ENOMEM);
+		begonia_boot_state_msg("USB PHY probe failed: alloc (%d)", -ENOMEM);
 		return -ENOMEM;
+	}
 	phy->dev = dev;
 	mutex_init(&phy->lock);
 
 	phy->phy_base = devm_platform_ioremap_resource_byname(pdev, "sif_base");
 	if (IS_ERR(phy->phy_base)) {
+		ret = PTR_ERR(phy->phy_base);
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "probe: map sif_base failed (%d)", ret);
+		begonia_boot_state_msg("USB PHY probe failed: map sif_base (%d)", ret);
 		dev_err(dev, "failed to map sif_base\n");
-		return PTR_ERR(phy->phy_base);
+		return ret;
 	}
 	/*
 	 * P3-D.4.1: the vendor DT lists a second "ippc" reg range for the
@@ -405,6 +431,10 @@ static int mt6785_usb_phy_probe(struct platform_device *pdev)
 	phy->clk = devm_clk_get_optional(dev, "ref_clk");
 	if (IS_ERR(phy->clk)) {
 		ret = PTR_ERR(phy->clk);
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "probe: get ref_clk failed (%d)", ret);
+		begonia_boot_state_msg("USB PHY probe failed: ref_clk (%d)", ret);
 		dev_err(dev, "failed to get ref_clk: %d\n", ret);
 		return ret;
 	}
@@ -422,17 +452,31 @@ static int mt6785_usb_phy_probe(struct platform_device *pdev)
 
 	phy->phy = devm_phy_create(dev, NULL, &mt6785_usb_phy_ops);
 	if (IS_ERR(phy->phy)) {
+		ret = PTR_ERR(phy->phy);
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "probe: phy_create failed (%d)", ret);
+		begonia_boot_state_msg("USB PHY probe failed: phy_create (%d)", ret);
 		dev_err(dev, "failed to create phy\n");
-		return PTR_ERR(phy->phy);
+		return ret;
 	}
 	phy_set_drvdata(phy->phy, phy);
 
 	provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
 	if (IS_ERR(provider)) {
+		ret = PTR_ERR(provider);
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "probe: register provider failed (%d)", ret);
+		begonia_boot_state_msg("USB PHY probe failed: provider (%d)", ret);
 		dev_err(dev, "failed to register phy provider\n");
-		return PTR_ERR(provider);
+		return ret;
 	}
 	platform_set_drvdata(pdev, phy);
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_USB_PHY,
+			       BEGONIA_BOOT_READY, 0,
+			       "MT6785 USB PHY probe ok (port0, v2 layout)");
+	begonia_boot_state_msg("USB PHY probe ok, provider registered");
 	dev_info(dev, "MT6785 USB PHY (port0, v2 layout) registered\n");
 	return 0;
 }

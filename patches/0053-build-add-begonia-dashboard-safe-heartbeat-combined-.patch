@@ -1,0 +1,257 @@
+From aba4f3d8803127de145044da625b32909927df44 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 19 Dec 2026 15:59:23 +0800
+Subject: [PATCH 54/54] build: add begonia dashboard-safe, heartbeat,
+ combined-debug and v19-minimal targets (P3-D.8.2/P3-E.6/P3-C.11.4)
+
+---
+ BUILD.bazel                                   | 178 ++++++++++++++++++
+ .../arm64/configs/begonia_gki_combined.config |  26 +++
+ .../configs/begonia_gki_v19_minimal.config    |  16 ++
+ 3 files changed, 220 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_combined.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v19_minimal.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index dd1b2f13b..06accea06 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -1213,3 +1213,181 @@ copy_to_dist_dir(
+     flat = True,
+ )
+ # --- END begonia P3-G.1.2 battery/thermal monitor candidate build -----------------------------------
++
++# --- BEGIN begonia dashboard_safe build -----------------------------------------
++kernel_build_config(
++    name = "kernel_aarch64_begonia_dashboard_safe_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_dashboard_safe",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_dashboard_safe_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dashboard_safe.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_dashboard_safe_dist",
++    data = [
++        ":kernel_aarch64_begonia_dashboard_safe",
++    ],
++    flat = True,
++)
++# --- END begonia dashboard_safe build -------------------------------------------
++
++# --- BEGIN begonia heartbeat build -----------------------------------------
++kernel_build_config(
++    name = "kernel_aarch64_begonia_heartbeat_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_heartbeat",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_heartbeat_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_heartbeat.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_heartbeat_dist",
++    data = [
++        ":kernel_aarch64_begonia_heartbeat",
++    ],
++    flat = True,
++)
++# --- END begonia heartbeat build -------------------------------------------
++
++# --- BEGIN begonia combined build -----------------------------------------
++kernel_build_config(
++    name = "kernel_aarch64_begonia_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_usb.config",
++        "arch/arm64/configs/begonia_gki_dashboard_safe.config",
++        "arch/arm64/configs/begonia_gki_combined.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_combined",
++    ],
++    flat = True,
++)
++# --- END begonia combined build -------------------------------------------
++
++# --- BEGIN begonia v19_minimal build -----------------------------------------
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v19_minimal_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v19_minimal",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v19_minimal_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_v19_minimal.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v19_minimal_dist",
++    data = [
++        ":kernel_aarch64_begonia_v19_minimal",
++    ],
++    flat = True,
++)
++# --- END begonia v19_minimal build -------------------------------------------
+diff --git a/arch/arm64/configs/begonia_gki_combined.config b/arch/arm64/configs/begonia_gki_combined.config
+new file mode 100644
+index 000000000..22689a559
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_combined.config
+@@ -0,0 +1,26 @@
++# Begonia GKI P3-D.8.2 combined debug image fragment.
++# Applied with defconfig + diag + usb + dashboard_safe.  One kernel image
++# that exposes the verified Route A LK framebuffer, the Boot State dashboard
++# and the MT6785 USB gadget (PHY + MTU3 + UDC + ConfigFS + ACM) for the
++# independent combined diagnostic initramfs.  Native display, TEEI, ION shim,
++# touch, GPU and every Android userspace dependency stay excluded.
++CONFIG_BEGONIA_BOOT_DIAG=y
++CONFIG_BEGONIA_BOOT_STATE=y
++CONFIG_BEGONIA_BOOT_UI=y
++CONFIG_BEGONIA_DT_COMPAT=y
++CONFIG_BEGONIA_DISPLAY_COMPAT=y
++CONFIG_DRM_SIMPLEDRM=y
++CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_BEGONIA_USB_DT_COMPAT=y
++CONFIG_PHY_MTK_MT6785_USB=y
++CONFIG_USB_MTU3=y
++CONFIG_USB_MTU3_GADGET=y
++# CONFIG_DRM_MEDIATEK is not set
++# CONFIG_PHY_MTK_MIPI_DSI_MT6785 is not set
++# CONFIG_DRM_PANEL_CSOT_NT36672A is not set
++# CONFIG_BACKLIGHT_LM36273 is not set
++# CONFIG_BEGONIA_DISPLAY_DT_NATIVE is not set
++# CONFIG_BEGONIA_TEEI is not set
++# CONFIG_BEGONIA_ION_COMPAT is not set
++# CONFIG_BEGONIA_HEARTBEAT is not set
+diff --git a/arch/arm64/configs/begonia_gki_v19_minimal.config b/arch/arm64/configs/begonia_gki_v19_minimal.config
+new file mode 100644
+index 000000000..c01a6ae30
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v19_minimal.config
+@@ -0,0 +1,16 @@
++# Begonia GKI P3-C.11.4-A v19 minimal recovery baseline fragment.
++# Applied after defconfig + diag.  The P3-C.9 unified Boot State framework
++# (table/ring/dashboard/printk dump and its early-time calls) is compiled
++# out completely: callers use the static-inline stubs, exactly like the
++# verified Boot-State-disabled host build.  Everything else stays on the
++# diag baseline: pinctrl/PMIC/regulator/UART/UFS/clk_ignore_unused/
++# cpuidle.off=1/pstore/stock-ramdisk, no native DRM/panel, no TEEI, no ION
++# shim, no Touch, no Battery/Thermal, no USB gadget, no USB diagnostic.
++# CONFIG_BEGONIA_BOOT_DIAG is not set
++# CONFIG_BEGONIA_BOOT_STATE is not set
++# CONFIG_BEGONIA_BOOT_UI is not set
++# CONFIG_BEGONIA_DISPLAY_COMPAT is not set
++# CONFIG_DRM_SIMPLEDRM is not set
++# CONFIG_DRM_MEDIATEK is not set
++# CONFIG_BEGONIA_TEEI is not set
++# CONFIG_BEGONIA_ION_COMPAT is not set
+-- 
+2.43.0
+

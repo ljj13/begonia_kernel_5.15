@@ -68,6 +68,26 @@ PROFILES: Dict[str, Dict[str, Any]] = {
         "min_sim_tests": 4,
         "min_protocol_tests": 7,
     },
+    # P3-D.8.2 combined debug image (tools/combined_diag_initramfs).  Same
+    # wire identity as the USB diagnostic profile, plus the combined profile
+    # markers emitted in HELLO/PROFILE lines and the SCREEN frame contract.
+    "combined": {
+        "version_marker": b"p3d6-usbdiag-2.0",
+        "serial_marker": b"BEGONIA-P3D6-0001",
+        "proto_marker": b"BEGONIA-DIAG",
+        "readonly_marker": b"readonly=1",
+        "extra_markers": (b"p3d9-combined", b"BEGONIA-COMBINED-0001",
+                          b"SCREEN type=screen", b"dashboard_ready="),
+        "required_cmdline_tokens": (
+            "ignore_loglevel", "loglevel=8", "clk_ignore_unused", "cpuidle.off=1",
+            "begonia.diag_level=2", "printk.devkmsg=on", "rdinit=/init",
+            "usbdiag.timeout=180", "usbdiag.interval=5", "usbdiag.fulllog=60",
+            "usbdiag.action=poweroff", "usbdiag.host_timeout=120",
+        ),
+        "forbidden_cmdline_tokens": ("init=/bin/sh", "androidboot.force_normal_boot"),
+        "min_sim_tests": 4,
+        "min_protocol_tests": 9,
+    },
 }
 
 
@@ -536,14 +556,16 @@ def main() -> int:
                 b"production-pid1" in init_file and
                 b"qemu-user-simulation" not in init_file,
                 "production marker present; simulation marker absent")
+        extra_ok = all(m in init_file for m in prof.get("extra_markers", ()))
         R.check("init_binary_contains_profile_identity",
                 prof["version_marker"] in init_file and
                 prof["serial_marker"] in init_file and
                 prof["proto_marker"] in init_file and
-                prof["readonly_marker"] in init_file,
-                "version=%s serial=%s proto=%s readonly_marker=%s" % (
+                prof["readonly_marker"] in init_file and extra_ok,
+                "version=%s serial=%s proto=%s readonly_marker=%s extra_profile_markers=%s" % (
                     prof["version_marker"].decode(), prof["serial_marker"].decode(),
-                    prof["proto_marker"].decode(), prof["readonly_marker"].decode()))
+                    prof["proto_marker"].decode(), prof["readonly_marker"].decode(),
+                    [m.decode() for m in prof.get("extra_markers", ())]))
         R.check("init_binary_contains_runtime_option_names",
                 all(m in init_file for m in (
                     b"usbdiag.", b"host_timeout", b"fulllog", b"poweroff",

@@ -31,6 +31,32 @@ import sys
 
 SCHEMA = "begonia-usbdiag-attestation/1"
 DEFAULT_TARGET = "//common:kernel_aarch64_begonia_usb_diag_dist"
+PROFILES = {
+    "usbdiag": {
+        "target": DEFAULT_TARGET,
+        "dirty_paths": ("tools/usb_diag_initramfs", "tools/usb_diag_collector",
+                        "scripts/build_usbdiag.sh", "scripts/check_usbdiag_provenance.py",
+                        "scripts/usbdiag_attest.py", "patches"),
+    },
+    "combined": {
+        "target": "//common:kernel_aarch64_begonia_combined_dist",
+        "dirty_paths": ("tools/combined_diag_initramfs", "tools/usb_diag_collector",
+                        "scripts/build_combined_diag.sh", "scripts/build_usbdiag.sh",
+                        "scripts/check_usbdiag_provenance.py", "scripts/usbdiag_attest.py",
+                        "scripts/verify_diag_boot_image.py", "patches"),
+    },
+}
+# P3-D.8.2 combined debug image: safe framebuffer route A + Boot State UI +
+# USB gadget, and none of the native display / TEEI / ION-shim stacks.
+COMBINED_REQUIRED_CONFIGS = [
+    "BEGONIA_BOOT_STATE", "BEGONIA_BOOT_UI", "DRM_SIMPLEDRM",
+    "DRM_SIMPLEDRM_BEGONIA_FBTEST", "FRAMEBUFFER_CONSOLE", "FB", "VT",
+]
+COMBINED_FORBIDDEN_CONFIGS = [
+    "DRM_MEDIATEK", "PHY_MTK_MIPI_DSI_MT6785", "DRM_PANEL_CSOT_NT36672A",
+    "BACKLIGHT_LM36273", "BEGONIA_DISPLAY_DT_NATIVE", "BEGONIA_TEEI",
+    "BEGONIA_ION_COMPAT",
+]
 REQUIRED_IDS = [
     "common_tree", "patch_count", "image_sha256", "image_gz_sha256",
     "config_sha256", "ramdisk_sha256", "dtb_sha256", "boot_img_sha256",
@@ -149,9 +175,12 @@ def main():
     ap.add_argument("--common", default=os.environ.get("BEGONIA_COMMON", "/home/Fog/projects/begonia-gki-5.15/sources/gki/common"))
     ap.add_argument("--report", default=None, help="JSON report output path")
     ap.add_argument("--expected-attestation-sha256", default=None)
+    ap.add_argument("--profile", default="usbdiag", choices=sorted(PROFILES),
+                    help="diagnostic profile: usbdiag (P3-D.6) or combined (P3-D.8.2)")
     ap.add_argument("--synthetic-test", action="store_true",
                     help="hermetic unit test mode; never valid as a production PASS")
     a = ap.parse_args()
+    prof = PROFILES[a.profile]
     checks, guards = {}, []
     for cid in REQUIRED_IDS:
         checks[cid] = {"id": cid, "result": "FAIL", "detail": "not evaluated"}
@@ -181,8 +210,10 @@ def main():
               "synthetic attestation is valid for unit tests only")
         guard("label_final_candidate", a.synthetic_test or att.get("label") == "FINAL_CANDIDATE",
               "label=%r (INVALID_FOR_DEVICE_TEST / candidate cannot pass)" % att.get("label"))
-        guard("target_exact", att.get("target") == DEFAULT_TARGET,
-              "expected %s got %r" % (DEFAULT_TARGET, att.get("target")))
+        guard("target_exact", att.get("target") == prof["target"],
+              "expected %s got %r" % (prof["target"], att.get("target")))
+        guard("profile_matches", att.get("profile", "usbdiag") == a.profile,
+              "expected profile %r got %r" % (a.profile, att.get("profile", "usbdiag")))
         # Build-log evidence: exact target line, last marker BUILD_OK, unchanged bytes.
         bl = att.get("build_log") or {}
         if a.synthetic_test:
@@ -196,10 +227,10 @@ def main():
             if ok:
                 txt = blp.read_text(encoding="utf-8", errors="replace")
                 marks = [x.strip() for x in txt.splitlines() if x.strip() in ("BUILD_OK", "BUILD_FAILED")]
-                marker_ok = ("TARGET=" + DEFAULT_TARGET) in [x.strip() for x in txt.splitlines()] \
+                marker_ok = ("TARGET=" + prof["target"]) in [x.strip() for x in txt.splitlines()] \
                     and bool(marks) and marks[-1] == "BUILD_OK"
             guard("build_log_evidence", ok and marker_ok,
-                  "log must exist with attested sha256, exact TARGET=%s, last marker BUILD_OK" % DEFAULT_TARGET,
+                  "log must exist with attested sha256, exact TARGET=%s, last marker BUILD_OK" % prof["target"],
                   build_log=str(blp))
     except Exception as exc:
         guard("attestation_readable", False, "%s: %s" % (type(exc).__name__, exc))
@@ -234,9 +265,7 @@ def main():
         if att.get("project"):
             ph = git(repo, "rev-parse", "HEAD")
             pd = [x for x in git(repo, "status", "--porcelain", "--untracked-files=all",
-                                 "--", "tools/usb_diag_initramfs", "tools/usb_diag_collector",
-                                 "scripts/build_usbdiag.sh", "scripts/check_usbdiag_provenance.py",
-                                 "scripts/usbdiag_attest.py", "patches").splitlines() if x]
+                                 "--", *prof["dirty_paths"]).splitlines() if x]
             guard("project_source_provenance",
                   a.synthetic_test or (ph == att["project"]["head"] and not pd),
                   "project HEAD must equal attested commit and diag sources/patches must be clean",
@@ -268,9 +297,17 @@ def main():
             actual=got, expected=art[".config"]["sha256"])
         cfg = config_map(p.read_text(encoding="utf-8", errors="replace"))
         if cfg:
-            miss = [k for k in OTHER_REQUIRED_CONFIGS if cfg.get(k) != "y"]
-            guard("diag_ufs_hwrng_target_configs", not miss, "required =y configs: %s" % OTHER_REQUIRED_CONFIGS,
+            req_cfgs = list(OTHER_REQUIRED_CONFIGS)
+            if a.profile == "combined":
+                req_cfgs += COMBINED_REQUIRED_CONFIGS
+            miss = [k for k in req_cfgs if cfg.get(k) != "y"]
+            guard("diag_ufs_hwrng_target_configs", not miss, "required =y configs: %s" % req_cfgs,
                   missing_or_not_y=miss)
+            if a.profile == "combined":
+                bad = [k for k in COMBINED_FORBIDDEN_CONFIGS if cfg.get(k) == "y"]
+                guard("combined_no_native_display_tee_ion", not bad,
+                      "combined debug image must not enable native DRM/DSI/panel/backlight/TEEI/ION shim",
+                      forbidden_present=bad)
     except Exception as exc:
         chk("config_sha256", False, "error: %s" % exc)
     boot, dtb_bytes = None, None
@@ -399,9 +436,11 @@ def main():
     failed_req = [c["id"] for c in ordered if c["result"] != "PASS"]
     failed_guards = [g["name"] for g in guards if g["result"] != "PASS"]
     passed = (not failed_req and not failed_guards)
-    verdict = "USB_DIAG_PROVENANCE_PASS" if passed else "USB_DIAG_PROVENANCE_FAIL"
+    vbase = "COMBINED_DIAG_PROVENANCE" if a.profile == "combined" else "USB_DIAG_PROVENANCE"
+    verdict = (vbase + "_PASS") if passed else (vbase + "_FAIL")
     report = {
         "schema": "begonia-usbdiag-provenance-report/1",
+        "profile": a.profile,
         "generated_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "verdict": verdict, "passed": passed,
         "synthetic_test_mode": bool(a.synthetic_test),

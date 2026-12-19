@@ -995,6 +995,9 @@ static void test_roundtrip_proc_and_parser(void)
 int main(void)
 {
 	printf("begonia_boot_state host tests\n");
+	/* Unit tests below exercise post-timekeeping_init() behaviour; the
+	 * pre-timekeeping window is covered by test_early_time.c. */
+	begonia_boot_state_time_ready();
 	test_metadata_and_initial_snapshot();
 	test_late_initcall();
 	test_state_transitions_and_errors();

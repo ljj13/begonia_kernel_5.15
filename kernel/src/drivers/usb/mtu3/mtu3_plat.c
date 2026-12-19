@@ -6,6 +6,7 @@
  */
 
 #include <linux/dma-mapping.h>
+#include <linux/begonia_boot_state.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/ioport.h>
@@ -393,13 +394,25 @@ static int mtu3_probe(struct platform_device *pdev)
 	struct ssusb_mtk *ssusb;
 	int ret = -ENOMEM;
 
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+			       BEGONIA_BOOT_INITIALIZING, 0,
+			       "MTU3 probe start (%s)", dev_name(dev));
 	/* all elements are set to ZERO as default value */
 	ssusb = devm_kzalloc(dev, sizeof(*ssusb), GFP_KERNEL);
-	if (!ssusb)
+	if (!ssusb) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+				       BEGONIA_BOOT_FAILED, -ENOMEM,
+				       "MTU3 probe: alloc ssusb failed (%d)", -ENOMEM);
+		begonia_boot_state_msg("MTU3 probe failed: alloc (%d)", -ENOMEM);
 		return -ENOMEM;
+	}
 
 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
 	if (ret) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+				       BEGONIA_BOOT_FAILED, -ENOTSUPP,
+				       "MTU3 probe: no DMA mask (%d)", ret);
+		begonia_boot_state_msg("MTU3 probe failed: DMA mask (%d)", ret);
 		dev_err(dev, "No suitable DMA config available\n");
 		return -ENOTSUPP;
 	}
@@ -421,8 +434,13 @@ static int mtu3_probe(struct platform_device *pdev)
 	}
 
 	ret = get_ssusb_rscs(pdev, ssusb);
-	if (ret)
+	if (ret) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "MTU3 probe: get resources failed (%d)", ret);
+		begonia_boot_state_msg("MTU3 probe failed: resources (%d)", ret);
 		return ret;
+	}
 
 	ssusb_debugfs_create_root(ssusb);
 
@@ -503,6 +521,10 @@ static int mtu3_probe(struct platform_device *pdev)
 	pm_runtime_put_autosuspend(dev);
 	pm_runtime_forbid(dev);
 
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+			       BEGONIA_BOOT_READY, 0,
+			       "MTU3 probe ok dr_mode=%d", ssusb->dr_mode);
+	begonia_boot_state_msg("MTU3 probe ok dr_mode=%d", ssusb->dr_mode);
 	return 0;
 
 host_exit:
@@ -516,6 +538,12 @@ comm_init_err:
 	pm_runtime_disable(dev);
 	ssusb_debugfs_remove_root(ssusb);
 
+	if (ret) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "MTU3 probe failed (%d)", ret);
+		begonia_boot_state_msg("MTU3 probe failed (%d)", ret);
+	}
 	return ret;
 }
 

@@ -68,3 +68,16 @@ tools/dt_compat_test/test_dt_compat
 
 # host test build output
 tools/ion_compat_test/build/
+
+# host test binaries (agents/tests)
+tools/boot_state_test/early_time_test
+tools/boot_state_test/stub_test
+tools/boot_state_test/test_boot_state
+tools/dt_compat_test/test_dashboard_native
+tools/dt_compat_test/test_dashboard_safe
+tools/combined_diag_initramfs/init
+tools/combined_diag_initramfs/init.sim
+tools/combined_diag_initramfs/*.cpio.gz
+tools/usb_diag_initramfs/init
+tools/usb_diag_initramfs/init.sim
+tools/usb_diag_initramfs/*.cpio.gz

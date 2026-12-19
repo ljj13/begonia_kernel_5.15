@@ -31,9 +31,12 @@
 #include <drm/drm_fourcc.h>
 #include <drm/drm_print.h>
 
+#ifdef CONFIG_BEGONIA_BOOT_UI
 #include <linux/begonia_boot_state.h>
+#endif
 
 #include "begonia_fbtest.h"
+#include "begonia_heartbeat.h"
 
 #define BEGONIA_FBTEST_DIRECT	BIT(0)
 #define BEGONIA_FBTEST_FBDEV	BIT(1)
@@ -93,15 +96,6 @@ struct begonia_fbtest {
 
 static struct begonia_fbtest fbtest;
 
-struct fbtest_canvas {
-	unsigned int width;
-	unsigned int height;
-	unsigned int pitch;
-	u32 format;
-	void __iomem *hw;	/* direct native-format scanout memory */
-	u8 *shadow;		/* fbdev shadow, XRGB8888/ARGB8888 */
-};
-
 static bool begonia_fbtest_hw_format_supported(u32 format)
 {
 	switch (format) {
@@ -121,7 +115,7 @@ static bool begonia_fbtest_hw_format_supported(u32 format)
  * byte order of the native DRM format in memory; the shadow branch emits the
  * XRGB8888 layout expected from fbdev emulation.
  */
-static void canvas_fill_rect(struct fbtest_canvas *c, unsigned int x,
+void begonia_fb_canvas_fill_rect(struct begonia_fb_canvas *c, unsigned int x,
 			     unsigned int y, unsigned int w, unsigned int h,
 			     u8 r, u8 g, u8 b)
 {
@@ -210,11 +204,11 @@ static void canvas_fill_rect(struct fbtest_canvas *c, unsigned int x,
 	}
 }
 
-static void canvas_fill_rgb(struct fbtest_canvas *c, unsigned int x,
+static void canvas_fill_rgb(struct begonia_fb_canvas *c, unsigned int x,
 			    unsigned int y, unsigned int w, unsigned int h,
 			    u32 rgb)
 {
-	canvas_fill_rect(c, x, y, w, h, (rgb >> 16) & 0xff,
+	begonia_fb_canvas_fill_rect(c, x, y, w, h, (rgb >> 16) & 0xff,
 			 (rgb >> 8) & 0xff, rgb & 0xff);
 }
 
@@ -246,7 +240,7 @@ static u32 begonia_fbtest_stage_color(unsigned int stage)
 #define SEG_G	BIT(6)
 
 /* Large seven-segment digit: unmistakable even through a phone camera. */
-static void draw_digit(struct fbtest_canvas *c, unsigned int stage, u32 color,
+static void draw_digit(struct begonia_fb_canvas *c, unsigned int stage, u32 color,
 		       unsigned int panel_y, unsigned int panel_h)
 {
 	static const u8 segments[10] = {
@@ -310,7 +304,7 @@ static void draw_digit(struct fbtest_canvas *c, unsigned int stage, u32 color,
  *   - bottom row of last_stage progress pips: white=done, stage colour=now,
  *     dark grey=pending
  */
-static void begonia_fbtest_draw(struct fbtest_canvas *c, unsigned int stage,
+static void begonia_fbtest_draw(struct begonia_fb_canvas *c, unsigned int stage,
 				unsigned int nstages)
 {
 	static const u32 bars[8] = {
@@ -400,7 +394,7 @@ static void begonia_fbtest_paint(struct begonia_fbtest *t)
 	struct drm_device *dev = t->dev;
 
 	if (t->mode & BEGONIA_FBTEST_DIRECT) {
-		struct fbtest_canvas c = {
+		struct begonia_fb_canvas c = {
 			.width = t->width,
 			.height = t->height,
 			.pitch = t->pitch,
@@ -414,7 +408,7 @@ static void begonia_fbtest_paint(struct begonia_fbtest *t)
 	if (t->mode & BEGONIA_FBTEST_FBDEV) {
 		struct drm_fb_helper *helper = dev->fb_helper;
 		struct fb_info *info;
-		struct fbtest_canvas c;
+		struct begonia_fb_canvas c;
 		struct fb_copyarea area = {
 			.dx = 0, .dy = 0,
 			.width = 0, .height = 0,
@@ -512,6 +506,15 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
 	/* The boot dashboard owns the framebuffer when available. */
 	if (begonia_boot_ui_init(dev))
 		return;
+	/*
+	 * P3-E.6.2: the low-dependency heartbeat is the next claimant.  Like
+	 * the dashboard it only runs from this point, i.e. after simpledrm has
+	 * registered both its DRM device and generic fbdev.  It has no
+	 * boot_state dependency; the legacy self-test remains the fallback.
+	 */
+	if (begonia_heartbeat_init(dev, screen_base, pitch, format, width,
+				   height))
+		return;
 	if (req_mode <= 0 || !(req_mode & BEGONIA_FBTEST_BOTH))
 		return;
 
@@ -594,20 +597,20 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
 	INIT_DELAYED_WORK(&t->work, begonia_fbtest_work);
 	WRITE_ONCE(t->active, true);
 
-	if (IS_ENABLED(CONFIG_BEGONIA_BOOT_STATE)) {
-		if (t->mode & BEGONIA_FBTEST_FBDEV) {
-			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
-					       BEGONIA_BOOT_READY, 0,
-					       "fbtest fbdev %ux%u active",
-					       t->width, t->height);
-			begonia_boot_state_msg("fbtest: self-test active on fbdev %ux%u",
-					       t->width, t->height);
-		} else {
-			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
-					       BEGONIA_BOOT_UNVERIFIED, 0,
-					       "fbtest direct-only; fbdev unverified");
-		}
+#ifdef CONFIG_BEGONIA_BOOT_UI
+	if (t->mode & BEGONIA_FBTEST_FBDEV) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+				       BEGONIA_BOOT_READY, 0,
+				       "fbtest fbdev %ux%u active",
+				       t->width, t->height);
+		begonia_boot_state_msg("fbtest: self-test active on fbdev %ux%u",
+				       t->width, t->height);
+	} else {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+				       BEGONIA_BOOT_UNVERIFIED, 0,
+				       "fbtest direct-only; fbdev unverified");
 	}
+#endif
 
 	drm_info(dev, "begonia-fbtest: active mode=%u stage=1/%u stage_ms=%u tick_ms=%u hold_ms=%u format=%p4cc %ux%u pitch=%u\n",
 		 t->mode, t->nstages, t->stage_ms, t->tick_ms, t->hold_ms,
@@ -625,8 +628,9 @@ void begonia_fbtest_fini(struct drm_device *dev)
 {
 	struct begonia_fbtest *t = &fbtest;
 
-	/* The dashboard may be active while the self-test is not. */
+	/* A dashboard or heartbeat may be active while the self-test is not. */
 	begonia_boot_ui_fini(dev);
+	begonia_heartbeat_fini(dev);
 	if (!t->active || t->dev != dev)
 		return;
 

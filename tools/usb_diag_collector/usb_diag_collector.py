@@ -20,19 +20,28 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 TOOL = "begonia-usbdiag-collector"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MANIFEST_SCHEMA = "begonia-usbdiag-collector-manifest/1"
 SESSION_SCHEMA = "begonia-usbdiag-collector-session/1"
+USB_EVENTS_SCHEMA = "begonia-usbdiag-usb-events/1"
+PNP_SNAPSHOT_SCHEMA = "begonia-usbdiag-pnp-snapshot/1"
+USB_EVENT_SUMMARY_SCHEMA = "begonia-usbdiag-usb-event-summary/1"
 TARGET_VID = "0x18d1"
 TARGET_PID = "0xd6d6"
 TARGET_SERIAL_PREFIX = "BEGONIA-P3D6-"
 TARGET_TRANSPORT = "cdc-acm"
 PROTO_VERSION = "2"
+UNRELATED_USB_SERIALS = ("3FYBB24914202624",)
+DEFAULT_USB_POLL_INTERVAL = 1.0
+MAX_USB_EVENT_RECORDS = 10000
+MAX_PNP_SNAPSHOT_RECORDS = 600
 WHITELIST = ("PING", "STATUS", "HELLO", "VERSION", "LOGS", "REPORT", "HELP")
 DEFAULT_COMMANDS = "STATUS,HELLO,REPORT"
 CSV_COLUMNS = [
@@ -52,6 +61,34 @@ def utc_now() -> str:
 
 def unix_ms() -> int:
     return time.time_ns() // 1_000_000
+
+
+def host_timestamp_fields() -> dict:
+    """One host clock sample in ISO local/UTC forms and Unix epoch units."""
+    ms = unix_ms()
+    utc = dt.datetime.now(dt.timezone.utc)
+    local = utc.astimezone()
+    utc_text = utc.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return {"timestamp_local": local.isoformat(timespec="milliseconds"),
+            "timestamp_utc": utc_text, "host_time": utc_text,
+            "epoch_ms": ms, "epoch_s": round(ms / 1000.0, 3),
+            "host_unix_ms": ms}
+
+
+ERROR_CODE_INFO = {
+    1: ("CM_PROB_NOT_CONFIGURED", "device is not configured"),
+    10: ("CM_PROB_FAILED_START", "device cannot start"),
+    18: ("CM_PROB_REINSTALL", "drivers must be reinstalled"),
+    22: ("CM_PROB_DISABLED", "device is disabled"),
+    24: ("CM_PROB_DEVICE_NOT_THERE", "device is not present"),
+    28: ("CM_PROB_FAILED_INSTALL", "drivers are not installed"),
+    31: ("CM_PROB_FAILED_ADD", "device cannot be installed"),
+    37: ("CM_PROB_FAILED_DRIVER_ENTRY", "driver entry failed"),
+    39: ("CM_PROB_DRIVER_FAILED_LOAD", "driver failed to load"),
+    43: ("CM_PROB_FAILED_POST_START", "Windows stopped the device after it reported a problem"),
+    45: ("CM_PROB_PHANTOM", "device is not connected (phantom entry)"),
+    52: ("CM_PROB_UNSIGNED_DRIVER", "driver signature could not be verified"),
+}
 
 
 def sha256_file(path: Path) -> str:
@@ -316,6 +353,1007 @@ def discover_windows_ports(include_all: bool = False) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------------------
+# P3-D.8.1 passive USB PnP / COM observation.  This layer is deliberately
+# read-only: it invokes PowerShell/WMI, writes local diagnostics, and never
+# opens a serial port or sends protocol bytes.  Serial I/O stays exclusively in
+# collect_live()/Win32Serial behind the existing verified-HELLO identity gate.
+# ---------------------------------------------------------------------------
+def _to_int(value):
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return int(text, 0)
+    except ValueError:
+        try:
+            return int(text)
+        except ValueError:
+            return None
+
+
+def _to_bool(value, default=True):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "1", "yes"):
+            return True
+        if text in ("false", "0", "no"):
+            return False
+    return default
+
+
+def _pick(raw, *names):
+    for name in names:
+        if name in raw and raw[name] is not None:
+            return raw[name]
+    return None
+
+
+def error_code_info(code) -> dict:
+    """Map a Windows CM_PROB / ConfigManagerErrorCode to a stable label."""
+    number = _to_int(code)
+    if number is None:
+        return {"error_code": None, "error_code_name": None, "error_code_description": None}
+    name, description = ERROR_CODE_INFO.get(number, ("CM_PROB_%d" % number, "Windows device problem code %d" % number))
+    return {"error_code": number, "error_code_name": name, "error_code_description": description}
+
+
+def parse_usb_ids(instance_id: str) -> dict:
+    """Extract raw VID/PID from a PnP instance id without rewriting the id."""
+    text = str(instance_id or "")
+    vid_m = re.search(r"(?:^|[\\&])VID_([0-9A-Fa-f]{4})(?=[\\&]|$)", text, re.I)
+    pid_m = re.search(r"(?:^|[\\&])PID_([0-9A-Fa-f]{4})(?=[\\&]|$)", text, re.I)
+    vid = vid_m.group(1) if vid_m else None
+    pid = pid_m.group(1) if pid_m else None
+    return {"vid_raw": vid, "pid_raw": pid,
+            "vid_hex": ("0x" + vid) if vid else None,
+            "pid_hex": ("0x" + pid) if pid else None}
+
+
+def is_target_instance(instance_id: str) -> bool:
+    """USB parent identity hint only.  Never sufficient to authorize writes."""
+    text = str(instance_id or "").upper()
+    if any(serial in text for serial in UNRELATED_USB_SERIALS):
+        return False
+    ids = parse_usb_ids(text)
+    # Both numeric IDs are required for this passive hint.  A serial-shaped
+    # string alone (or a borrowed vendor/product ID) is not evidence of the
+    # begonia gadget.  The protocol gate still requires the full HELLO identity.
+    return ((ids["vid_hex"] or "").lower() == TARGET_VID and
+            (ids["pid_hex"] or "").lower() == TARGET_PID)
+
+
+def normalize_pnp_device(raw: dict) -> dict:
+    """Normalize Get-PnpDevice *and* Win32_PnPEntity property spellings."""
+    raw = raw if isinstance(raw, dict) else {}
+    instance_id = str(_pick(raw, "instance_id", "InstanceId", "PNPDeviceID", "DeviceID") or "").strip()
+    ids = parse_usb_ids(instance_id)
+    present = _to_bool(_pick(raw, "present", "Present"), True)
+    problem = _to_int(_pick(raw, "problem_code", "Problem"))
+    config = _to_int(_pick(raw, "config_manager_error_code", "ConfigManagerErrorCode"))
+    nonzero = [code for code in (problem, config) if code not in (None, 0)]
+    error_code = nonzero[0] if nonzero else (problem if problem is not None else config)
+    name = _pick(raw, "friendly_name", "FriendlyName", "Name", "name")
+    status = _pick(raw, "status", "Status")
+    device_class = _pick(raw, "device_class", "PNPClass", "Class")
+    service = _pick(raw, "service", "Service")
+    description = _pick(raw, "description", "Description")
+    info = error_code_info(error_code)
+    result = {
+        "instance_id": instance_id,
+        "vid_raw": ids["vid_raw"], "pid_raw": ids["pid_raw"],
+        "vid_hex": ids["vid_hex"], "pid_hex": ids["pid_hex"],
+        "vendor_id": ids["vid_hex"], "product_id": ids["pid_hex"],
+        "present": present, "status": str(status) if status is not None else None,
+        "device_class": str(device_class) if device_class is not None else None,
+        "friendly_name": str(name) if name is not None else None,
+        "description": str(description) if description is not None else None,
+        "service": str(service) if service is not None else None,
+        "problem_code": problem, "config_manager_error_code": config,
+        "error_code": error_code,
+        "target_serial_prefix_match": TARGET_SERIAL_PREFIX.upper() in instance_id.upper(),
+        "unrelated_serial_match": any(serial in instance_id.upper() for serial in UNRELATED_USB_SERIALS),
+    }
+    result.update(info)
+    result["is_target"] = is_target_instance(instance_id)
+    result["target_match"] = result["is_target"]
+    result["target_identity_tier"] = "pnp_hint_only" if result["is_target"] else ("unrelated_excluded" if result["unrelated_serial_match"] else "not_target")
+    return result
+
+
+def enumeration_failure(record: dict) -> tuple:
+    """Return (is_enumeration_failure, reasons) for a normalized PnP record.
+
+    Code 45 (phantom / not connected) and Present=False are removal noise, not
+    an enumeration failure.  Code 22 deliberately installed-disabled devices
+    are recorded but are not treated as failed enumeration either.
+    """
+    if not record.get("present", True):
+        return False, []
+    code = _to_int(record.get("error_code"))
+    if code in (22, 45):
+        # Disabled by policy / phantom "not connected" entries are not an
+        # arrival that failed enumeration, even if their status string is odd.
+        return False, []
+    status = str(record.get("status") or "").strip().lower()
+    name = str(record.get("friendly_name") or "").lower()
+    reasons = []
+    if code not in (None, 0):
+        reasons.append("device_problem_code_%d" % code)
+    if status in ("error", "unknown"):
+        reasons.append("status_%s" % status)
+    if "unknown usb device" in name or "未知 usb 设备" in name or "未知usb设备" in name:
+        reasons.append("unknown_usb_device_name")
+    if record.get("vid_raw") == "0000" or record.get("pid_raw") == "0000":
+        reasons.append("zero_vid_or_pid")
+    return bool(reasons), reasons
+
+
+def _normalize_serial_port(raw: dict) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    device = str(_pick(raw, "device", "DeviceID", "device_id") or "").strip().upper()
+    return {"device": device, "device_id": device,
+            "name": _pick(raw, "name", "Name"),
+            "pnp_device_id": _pick(raw, "pnp_device_id", "PNPDeviceID"),
+            "status": _pick(raw, "status", "Status"),
+            "config_manager_error_code": _to_int(_pick(raw, "config_manager_error_code", "ConfigManagerErrorCode"))}
+
+
+def _normalize_serialcomm(raw) -> dict:
+    if isinstance(raw, str):
+        raw = {"device": raw}
+    raw = raw if isinstance(raw, dict) else {}
+    value = str(_pick(raw, "device", "value", "data") or "").strip()
+    match = re.search(r"COM\d+", value, re.I)
+    return {"device": match.group(0).upper() if match else value.upper(),
+            "registry_value_name": _pick(raw, "registry_value_name", "name", "RegistryValueName")}
+
+
+def build_com_state(serial_ports, serialcomm, usb_devices) -> tuple:
+    """Combine Win32_SerialPort, SERIALCOMM and USB parents into COM state.
+
+    Returns (com_list, normalized_serial_ports, normalized_serialcomm).  A COM
+    port is target-owned only when its parent PnP path carries target identity;
+    same-name COMs from unrelated devices are explicitly left as other.
+    """
+    ports = [_normalize_serial_port(item) for item in (serial_ports or []) if isinstance(item, dict)]
+    registry = [_normalize_serialcomm(item) for item in (serialcomm or [])]
+    ports = [item for item in ports if item["device"]]
+    registry = [item for item in registry if item["device"]]
+    usb_list = list(usb_devices or [])
+    usb_by_id = {str(item.get("instance_id", "")).upper(): item for item in usb_list}
+    by_port = {}
+    for item in ports:
+        by_port[item["device"]] = {"device": item["device"], "name": item["name"],
+                                   "pnp_device_id": item["pnp_device_id"], "status": item["status"],
+                                   "config_manager_error_code": item["config_manager_error_code"],
+                                   "registry_value_name": None, "sources": ["Win32_SerialPort"]}
+    for item in registry:
+        entry = by_port.setdefault(item["device"], {"device": item["device"], "name": None,
+                                                     "pnp_device_id": None, "status": None,
+                                                     "config_manager_error_code": None,
+                                                     "registry_value_name": None, "sources": []})
+        entry["registry_value_name"] = item["registry_value_name"]
+        if "SERIALCOMM" not in entry["sources"]:
+            entry["sources"].append("SERIALCOMM")
+    com_list = []
+    for device in sorted(by_port):
+        entry = by_port[device]
+        parent = usb_by_id.get(str(entry["pnp_device_id"] or "").upper())
+        parent_source = "win32_serialport_pnp"
+        if parent is None and entry["pnp_device_id"]:
+            probe = normalize_pnp_device({"InstanceId": entry["pnp_device_id"]})
+            if probe["is_target"]:
+                parent = probe
+            else:
+                parent_source = "win32_serialport_parent_not_target"
+        if parent is not None:
+            pnp_id = str(entry["pnp_device_id"] or parent.get("instance_id") or "")
+            ids = parse_usb_ids(pnp_id)
+            target = bool(parent.get("is_target"))
+            entry.update({"pnp_device_id": pnp_id, "vid_raw": ids["vid_raw"], "pid_raw": ids["pid_raw"],
+                          "vid_hex": ids["vid_hex"], "pid_hex": ids["pid_hex"]})
+        else:
+            target = False
+            if not entry["pnp_device_id"]:
+                parent_source = "unmapped"
+            probe = normalize_pnp_device({"InstanceId": entry["pnp_device_id"] or ""})
+            entry.update({key: probe[key] for key in ("vid_raw", "pid_raw", "vid_hex", "pid_hex")})
+        entry.update({"is_target": target, "target_match": target, "owner": "target" if target else "other",
+                      "parent_source": parent_source})
+        com_list.append(entry)
+    return com_list, ports, registry
+
+
+class BoundedJsonl:
+    """Append-only JSONL retaining the newest `limit` records."""
+
+    def __init__(self, path: Path, limit: int):
+        self.path = Path(path)
+        self.limit = max(1, int(limit))
+        self._items = []
+        self.seq = 0
+        self.records = 0
+        self.dropped = 0
+        self._write()
+
+    def append(self, item: dict) -> None:
+        self.seq += 1
+        wrapped = {"seq": self.seq}
+        wrapped.update(item)
+        self._items.append(wrapped)
+        if len(self._items) > self.limit:
+            self._items = self._items[-self.limit:]
+            self.dropped += 1
+        self.records += 1
+        if self.records == 1 or len(self._items) < self.limit and self.dropped == 0:
+            # Common case: append-only, O(1).
+            with self.path.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(json.dumps(wrapped, ensure_ascii=False, separators=(",", ":")) + "\n")
+        else:
+            # Rewrite as soon as the bound is reached so the on-disk log is
+            # bounded even if the process exits without a graceful close.
+            self._write()
+
+    def _write(self) -> None:
+        self.path.write_text("".join(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n" for item in self._items),
+                             encoding="utf-8", newline="\n")
+
+    def close(self) -> None:
+        self._write()
+
+
+# The backend is one persistent, hidden PowerShell process.  Event records and
+# periodic snapshots share stdout as JSON lines.  It only *reads* WMI/CIM and
+# the SERIALCOMM registry value; there is no serial/device I/O in this script.
+WINDOWS_USB_WMI_SCRIPT = r'''
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$stdout = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), $utf8)
+$stdout.AutoFlush = $true
+function Emit-Object {
+    param($Payload)
+    try { $stdout.WriteLine(($Payload | ConvertTo-Json -Depth 8 -Compress)) }
+    catch { try { $stdout.WriteLine((@{kind='monitor_warning'; code='serialize_failed'; message=[string]$_.Exception.Message} | ConvertTo-Json -Compress)) } catch {} }
+}
+function Emit-Warning {
+    param([string]$Code, [string]$Message)
+    Emit-Object ([ordered]@{kind='monitor_warning'; code=$Code; message=$Message})
+}
+function Get-CimSafe {
+    param([string]$Class, [string]$Filter, [string[]]$Properties)
+    try {
+        $cimArgs = @{ ClassName=$Class; ErrorAction='Stop' }
+        if($Properties -and $Properties.Count -gt 0){ $cimArgs['Property']=$Properties }
+        if($Filter){ $cimArgs['Filter']=$Filter }
+        return @(Get-CimInstance @cimArgs)
+    } catch {
+        Emit-Warning ('cim_'+$Class.ToLower()+'_failed') ([string]$_.Exception.Message)
+        return @()
+    }
+}
+function Convert-WmiTarget {
+    param($T)
+    $cfg = $null
+    if($null -ne $T.ConfigManagerErrorCode){ $cfg=[int]$T.ConfigManagerErrorCode }
+    $name = $null
+    if($null -ne $T.Name){ $name=[string]$T.Name }
+    $cls = $null
+    if($null -ne $T.PNPClass){ $cls=[string]$T.PNPClass }
+    $status = $null
+    if($null -ne $T.Status){ $status=[string]$T.Status }
+    $present = $null
+    if($null -ne $T.Present){ $present=[bool]$T.Present }
+    return [ordered]@{ instance_id=[string]$T.PNPDeviceID; friendly_name=$name; device_class=$cls; status=$status; config_manager_error_code=$cfg; present=$present }
+}
+$exitCode = 0
+try {
+    # Deliberately poll Win32_PnPEntity instead of calling Register-WmiEvent.
+    # Register-WmiEvent can block for seconds on stock Windows PowerShell and
+    # would starve periodic snapshots.  This process only reads CIM/WMI and
+    # SERIALCOMM; it never opens a serial port.
+    Emit-Object ([ordered]@{kind='monitor_ready'; backend='windows-wmi-powershell'; backend_pid=$PID;
+        wmi_events_registered=@(); wmi_events_requested=@(); observed_local=(Get-Date).ToString('o')})
+    $intervalMs = __POLL_INTERVAL_MS__
+    $lastSnapshot = [DateTime]::MinValue
+    while($true){
+        $now = [DateTime]::Now
+        if(($now - $lastSnapshot).TotalMilliseconds -ge $intervalMs){
+            $usb = New-Object System.Collections.ArrayList
+            $rows = Get-CimSafe -Class 'Win32_PnPEntity' -Filter "PNPDeviceID LIKE 'USB\\%'" -Properties @('PNPDeviceID','Name','Status','ConfigManagerErrorCode','Present','PNPClass','Service')
+            foreach($r in $rows){
+                $id = [string]$r.PNPDeviceID
+                if($id.StartsWith('USB\')){
+                    [void]$usb.Add([ordered]@{ instance_id=$id; friendly_name=$r.Name; device_class=$r.PNPClass; service=$r.Service;
+                        status=[string]$r.Status; config_manager_error_code=$(if($null -ne $r.ConfigManagerErrorCode){[int]$r.ConfigManagerErrorCode}else{$null});
+                        present=$(if($null -ne $r.Present){[bool]$r.Present}else{$true}); source='cim_snapshot' })
+                }
+            }
+            $serialPorts = @()
+            foreach($p in @(Get-CimSafe -Class 'Win32_SerialPort' -Filter '' -Properties @('DeviceID','Name','PNPDeviceID','Status','ConfigManagerErrorCode'))){
+                $serialPorts += [ordered]@{ device_id=[string]$p.DeviceID; device=[string]$p.DeviceID; name=[string]$p.Name; pnp_device_id=[string]$p.PNPDeviceID;
+                    status=[string]$p.Status; config_manager_error_code=$(if($null -ne $p.ConfigManagerErrorCode){[int]$p.ConfigManagerErrorCode}else{$null}) }
+            }
+            $serialcomm = @()
+            try {
+                $regPath = 'HKLM:\HARDWARE\DEVICEMAP\SERIALCOMM'
+                if(Test-Path -LiteralPath $regPath){
+                    $reg = Get-ItemProperty -LiteralPath $regPath -ErrorAction Stop
+                    foreach($prop in $reg.PSObject.Properties){
+                        if($prop.Name -notlike 'PS*'){ $serialcomm += [ordered]@{ registry_value_name=[string]$prop.Name; device=[string]$prop.Value } }
+                    }
+                }
+            } catch { Emit-Warning 'serialcomm_read_failed' ([string]$_.Exception.Message) }
+            Emit-Object ([ordered]@{kind='snapshot'; observed_local=$now.ToString('o'); source='windows-wmi-powershell';
+                wmi_events_registered=@(); usb_devices=@($usb); win32_serial_ports=@($serialPorts); serialcomm=@($serialcomm)})
+            $lastSnapshot = [DateTime]::Now
+        }
+        Start-Sleep -Milliseconds 100
+    }
+} catch {
+    $exitCode = 1
+    Emit-Object ([ordered]@{kind='monitor_error'; code='powershell_backend_failed'; message=[string]$_.Exception.Message})
+} finally {
+    try { $stdout.Flush() } catch {}
+}
+if($exitCode -ne 0){ exit $exitCode }
+'''
+
+
+class WindowsPowerShellUsbSource:
+    """Stdlib subprocess wrapper around WINDOWS_USB_WMI_SCRIPT."""
+
+    def __init__(self, poll_interval: float = DEFAULT_USB_POLL_INTERVAL):
+        self.poll_interval = max(0.1, min(60.0, float(poll_interval)))
+        self.proc = None
+        self.returncode = None
+
+    def stream(self):
+        script = WINDOWS_USB_WMI_SCRIPT.replace("__POLL_INTERVAL_MS__", str(int(self.poll_interval * 1000)))
+        encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+        exe = shutil.which("powershell.exe") or shutil.which("powershell") or "powershell.exe"
+        cmd = [exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+        # Keep the JSON stdout stream clean.  PowerShell's redirected stderr is
+        # a CLIXML diagnostic channel; all backend warnings/errors we need are
+        # emitted explicitly as JSON objects on stdout by WINDOWS_USB_WMI_SCRIPT.
+        kwargs = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            self.proc = subprocess.Popen(cmd, **kwargs)
+        except Exception as exc:
+            self.returncode = -1
+            yield {"kind": "monitor_error", "code": "powershell_spawn_failed", "message": str(exc)}
+            return
+        try:
+            while True:
+                line = self.proc.stdout.readline()
+                if not line:
+                    break
+                text = line.decode("utf-8", errors="replace").strip()
+                if not text:
+                    continue
+                try:
+                    obj = json.loads(text)
+                except Exception:
+                    yield {"kind": "monitor_warning", "code": "non_json_backend_output", "message": text[:1200]}
+                    continue
+                if isinstance(obj, dict):
+                    obj.setdefault("kind", "monitor_warning")
+                    yield obj
+                else:
+                    yield {"kind": "monitor_warning", "code": "unexpected_backend_json", "message": str(obj)[:1200]}
+        finally:
+            self.returncode = self.proc.poll()
+            self.close()
+
+    def terminate(self) -> None:
+        proc = self.proc
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+
+    def close(self) -> None:
+        proc = self.proc
+        if proc is None:
+            return
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=2)
+                except Exception:
+                    pass
+        self.returncode = proc.poll()
+        try:
+            if proc.stdout is not None:
+                proc.stdout.close()
+        except Exception:
+            pass
+
+
+class UsbEventMonitor:
+    """Threaded passive USB PnP/COM monitor with bounded JSONL output."""
+
+    def __init__(self, out_dir, poll_interval=DEFAULT_USB_POLL_INTERVAL, log=None,
+                 source_factory=WindowsPowerShellUsbSource, max_event_records=MAX_USB_EVENT_RECORDS,
+                 max_snapshot_records=MAX_PNP_SNAPSHOT_RECORDS):
+        self.out_dir = Path(out_dir)
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        self.poll_interval = max(0.1, min(60.0, float(poll_interval)))
+        self._log_cb = log
+        self._source_factory = source_factory
+        self.max_event_records = max_event_records
+        self.max_snapshot_records = max_snapshot_records
+        self._thread = None
+        self._source = None
+        self._stop = threading.Event()
+        self._first_snapshot = threading.Event()
+        self._started = False
+        self._stopped = False
+        self._summary_lock = threading.RLock()
+        self._event_counts = {}
+        self._errors = []
+        self._warnings = []
+        self._error_count = 0
+        self._warning_count = 0
+        self._backend = None
+        self._wmi_events_registered = []
+        self._wmi_events_requested = []
+        self._wmi_events_received = 0
+        self._ready = False
+        self._snapshot_attempts = 0
+        self._successful_snapshots = 0
+        self._snapshots_dropped = 0
+        self._last_snapshot_utc = None
+        self._first_snapshot_utc = None
+        self._started_utc = None
+        self._ended_utc = None
+        self._present = {}
+        self._baseline_done = False
+        self._com_present = {}
+        self._com_baseline_done = False
+        self._target_instances = set()
+        self._target_healthy_seen = False
+        self._target_enum_failed = False
+        self._baseline_non_target_count = 0
+        self._non_target_arrivals = 0
+        self._non_target_removals = 0
+        self._non_target_instances = set()
+        self._enum_failure_observations = 0
+        self._target_com_ports = set()
+        self._other_com_ports = set()
+        self._events = BoundedJsonl(self.out_dir / "usb_events.jsonl", max_event_records)
+        self._snapshots = BoundedJsonl(self.out_dir / "pnp_snapshots.jsonl", max_snapshot_records)
+
+    def _safe_log(self, message: str) -> None:
+        if self._log_cb is not None:
+            try:
+                self._log_cb(message)
+            except Exception:
+                pass
+
+    def start(self) -> None:
+        if self._started:
+            return
+        self._started = True
+        self._started_utc = utc_now()
+        self._thread = threading.Thread(target=self._run, name="usb-pnp-event-monitor", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        terminal_error = False
+        source = None
+        try:
+            source = self._source_factory(poll_interval=self.poll_interval)
+            self._source = source
+            if self._stop.is_set():
+                return
+            for message in source.stream():
+                if self._stop.is_set():
+                    break
+                if not isinstance(message, dict):
+                    self._record_warning("usb_monitor_non_object_message", str(message)[:500])
+                    continue
+                try:
+                    self._handle_message(message)
+                except Exception as exc:
+                    self._record_error("usb_monitor_message_handler_failed", "%s: %s" % (type(exc).__name__, exc))
+                if source.returncode == -1 and message.get("code") == "powershell_spawn_failed":
+                    terminal_error = True
+            if not self._stop.is_set() and not terminal_error:
+                rc = getattr(source, "returncode", None)
+                if rc is None and getattr(source, "proc", None) is not None:
+                    rc = source.proc.poll()
+                self._record_error("usb_monitor_backend_exited", "PowerShell WMI backend ended unexpectedly (returncode=%s)" % rc)
+        except Exception as exc:
+            self._record_error("usb_monitor_thread_failed", "%s: %s" % (type(exc).__name__, exc))
+        finally:
+            if source is not None:
+                try:
+                    source.close()
+                except Exception:
+                    pass
+
+    def _record_warning(self, code: str, message: str) -> None:
+        with self._summary_lock:
+            self._warning_count += 1
+            if len(self._warnings) < 100:
+                entry = {"host_time": utc_now(), "code": code, "message": str(message)[:1200]}
+                self._warnings.append(entry)
+        self._safe_log("USB_MONITOR_WARNING code=%s message=%s" % (code, str(message)[:500]))
+
+    def _record_error(self, code: str, message: str) -> None:
+        with self._summary_lock:
+            self._error_count += 1
+            if len(self._errors) < 100:
+                entry = {"host_time": utc_now(), "code": code, "message": str(message)[:1200]}
+                self._errors.append(entry)
+        self._safe_log("USB_MONITOR_ERROR code=%s message=%s" % (code, str(message)[:500]))
+
+    def _handle_message(self, message: dict) -> None:
+        kind = message.get("kind")
+        if kind == "monitor_ready":
+            with self._summary_lock:
+                self._ready = True
+                self._backend = message.get("backend")
+                self._wmi_events_registered = list(message.get("wmi_events_registered") or [])
+                self._wmi_events_requested = list(message.get("wmi_events_requested") or [])
+            self._safe_log("USB_MONITOR_BACKEND_READY backend=%s pid=%s wmi_subscriptions=%d/%d" % (
+                self._backend, message.get("backend_pid"), len(self._wmi_events_registered), len(self._wmi_events_requested)))
+        elif kind == "wmi_subscriptions":
+            with self._summary_lock:
+                self._wmi_events_registered = list(message.get("registered") or [])
+                requested = list(message.get("requested") or [])
+                if requested:
+                    self._wmi_events_requested = requested
+            self._safe_log("USB_MONITOR_WMI_SUBSCRIPTIONS registered=%d/%d last_attempt=%s ok=%s" % (
+                len(self._wmi_events_registered), len(self._wmi_events_requested),
+                message.get("last_attempt"), str(bool(message.get("ok"))).lower()))
+        elif kind == "snapshot":
+            self.ingest_snapshot(message)
+        elif kind == "wmi_event":
+            self.ingest_wmi_event(message)
+        elif kind == "monitor_warning":
+            self._record_warning(str(message.get("code") or "backend_warning"), str(message.get("message") or ""))
+        elif kind == "monitor_error":
+            self._record_error(str(message.get("code") or "backend_error"), str(message.get("message") or ""))
+        else:
+            self._record_warning("usb_monitor_unknown_message", "kind=%s" % kind)
+
+    def _next_event(self, event_type: str, record: dict, source: str, baseline=None, extra=None) -> dict:
+        event = {"schema": USB_EVENTS_SCHEMA, "event_type": event_type, "snapshot": self._snapshot_attempts}
+        event.update(host_timestamp_fields())
+        event.update(record)
+        event["source"] = source
+        if baseline is not None:
+            event["baseline"] = bool(baseline)
+        if extra:
+            event.update(extra)
+        return event
+
+    def _write_event(self, event: dict) -> None:
+        self._events.append(event)
+        event_type = event["event_type"]
+        self._event_counts[event_type] = self._event_counts.get(event_type, 0) + 1
+
+    def emit_present(self, record: dict, event_type: str, source: str, baseline=None) -> None:
+        event = self._next_event(event_type, record, source, baseline=baseline)
+        self._write_event(event)
+        flag = "EVENT_BASELINE" if event_type == "baseline_present" else "EVENT_ARRIVAL"
+        self._safe_log("USB_%s type=%s id=%s vid=%s pid=%s target=%s" % (
+            flag, event_type, record.get("instance_id"), record.get("vid_hex"), record.get("pid_hex"), record.get("is_target")))
+        if record.get("is_target"):
+            self._target_instances.add(record.get("instance_id"))
+            if event_type in ("arrival", "baseline_present") and not enumeration_failure(record)[0]:
+                self._target_healthy_seen = True
+        elif event_type == "arrival":
+            self._non_target_arrivals += 1
+            if record.get("instance_id"):
+                self._non_target_instances.add(record.get("instance_id"))
+
+    def emit_enum_failure(self, record: dict, source: str, reasons=None) -> None:
+        failure, detected = enumeration_failure(record)
+        if not failure:
+            return
+        self._enum_failure_observations += 1
+        if record.get("is_target"):
+            self._target_instances.add(record.get("instance_id"))
+            self._target_enum_failed = True
+        event = self._next_event("enum_failure", record, source, extra={
+            "enumeration_failure_reasons": list(reasons or detected),
+            "error_code_detail": {"code": record.get("error_code"), "name": record.get("error_code_name"),
+                                  "description": record.get("error_code_description")}})
+        self._write_event(event)
+        self._safe_log("USB_EVENT_FAILURE type=enum_failure id=%s code=%s name=%s status=%s target=%s" % (
+            record.get("instance_id"), record.get("error_code"), record.get("error_code_name"), record.get("status"), record.get("is_target")))
+
+    def emit_removal(self, record: dict, source: str, extra=None) -> None:
+        event = self._next_event("removal", record, source, extra=extra)
+        self._write_event(event)
+        self._safe_log("USB_EVENT_REMOVAL id=%s vid=%s pid=%s target=%s" % (
+            record.get("instance_id"), record.get("vid_hex"), record.get("pid_hex"), record.get("is_target")))
+        if not record.get("is_target"):
+            self._non_target_removals += 1
+            if record.get("instance_id"):
+                self._non_target_instances.add(record.get("instance_id"))
+
+    @staticmethod
+    def _as_absent(record: dict) -> dict:
+        result = dict(record)
+        result.update({"present": False, "status": "Absent", "problem_code": None, "config_manager_error_code": None,
+                       "problem_description": None, "error_code": None, "error_code_name": None,
+                       "error_code_description": None})
+        return result
+
+    @staticmethod
+    def _maybe_changed_failure(monitor, old: dict, new: dict, source: str) -> None:
+        new_failure, new_reasons = enumeration_failure(new)
+        if not new_failure:
+            return
+        old_failure, old_reasons = enumeration_failure(old)
+        old_sig = (old.get("error_code"), old.get("status"), sorted(old_reasons))
+        new_sig = (new.get("error_code"), new.get("status"), sorted(new_reasons))
+        if not old_failure or old_sig != new_sig:
+            monitor.emit_enum_failure(new, source, new_reasons)
+
+    def _sync_usb_snapshot(self, current: dict, observed: dict) -> None:
+        for instance_id in list(self._present):
+            if instance_id not in current:
+                cached = self._present.pop(instance_id)
+                self.emit_removal(self._as_absent(cached), "snapshot", extra={"transition": "present_to_absent"})
+        for instance_id, record in current.items():
+            old = self._present.get(instance_id)
+            self._present[instance_id] = record
+            if old is None:
+                if not self._baseline_done:
+                    self.emit_present(record, "baseline_present", "snapshot", baseline=True)
+                    failure, reasons = enumeration_failure(record)
+                    if failure:
+                        self.emit_enum_failure(record, "snapshot", reasons)
+                else:
+                    self.emit_present(record, "arrival", "snapshot")
+                    failure, reasons = enumeration_failure(record)
+                    if failure:
+                        self.emit_enum_failure(record, "snapshot", reasons)
+            else:
+                self._maybe_changed_failure(self, old, record, "snapshot")
+        if not self._baseline_done:
+            self._baseline_non_target_count = sum(1 for record in current.values() if not record.get("is_target"))
+            self._baseline_done = True
+
+    def _emit_com(self, event_type: str, info: dict, source: str, baseline=None) -> None:
+        event = {"schema": USB_EVENTS_SCHEMA, "event_type": event_type}
+        event.update(host_timestamp_fields())
+        event.update(info)
+        event.update({"source": source, "com_port": info.get("device"), "instance_id": info.get("pnp_device_id"),
+                      "baseline": bool(baseline), "snapshot": self._snapshot_attempts})
+        self._write_event(event)
+        self._safe_log("USB_EVENT_COM type=%s port=%s target=%s owner=%s" % (
+            event_type, info.get("device"), info.get("is_target"), info.get("owner")))
+        if info.get("is_target"):
+            self._target_com_ports.add(info.get("device"))
+        else:
+            self._other_com_ports.add(info.get("device"))
+
+    def _sync_com_snapshot(self, com_list: list) -> None:
+        current = {item["device"]: dict(item) for item in com_list}
+        first = not self._com_baseline_done
+        for device, info in current.items():
+            if device not in self._com_present:
+                self._emit_com("com_arrival", info, "snapshot", baseline=first)
+            elif info.get("is_target"):
+                self._target_com_ports.add(device)
+            elif device not in self._target_com_ports:
+                self._other_com_ports.add(device)
+        for device in list(self._com_present):
+            if device not in current:
+                old = self._com_present[device]
+                self._emit_com("com_removal", old, "snapshot", baseline=False)
+        self._com_present = current
+        self._com_baseline_done = True
+
+    def ingest_snapshot(self, message: dict) -> None:
+        self._snapshot_attempts += 1
+        raw_usb = message.get("usb_devices", message.get("usb", []))
+        if isinstance(raw_usb, dict):
+            raw_usb = [raw_usb]
+        current = {}
+        for raw in raw_usb or []:
+            if not isinstance(raw, dict):
+                continue
+            record = normalize_pnp_device(raw)
+            if not record["instance_id"].upper().startswith("USB\\"):
+                continue
+            if record["present"]:
+                current[record["instance_id"]] = record
+        com_list, normalized_serial, normalized_registry = build_com_state(
+            message.get("win32_serial_ports") or message.get("serial_ports") or [],
+            message.get("serialcomm") or [], list(current.values()))
+        with self._summary_lock:
+            snapshot = {"schema": PNP_SNAPSHOT_SCHEMA, "snapshot": self._snapshot_attempts}
+            snapshot.update(host_timestamp_fields())
+            snapshot.update({"source": message.get("source") or "windows-wmi-powershell",
+                             "backend_time_local": message.get("observed_local"),
+                             "wmi_events_registered": list(message.get("wmi_events_registered") or self._wmi_events_registered),
+                             "usb_devices": list(current.values()), "com_ports": com_list,
+                             "win32_serial_ports": normalized_serial, "serialcomm": normalized_registry})
+            self._snapshots.append(snapshot)
+            self._sync_usb_snapshot(current, message)
+            self._sync_com_snapshot(com_list)
+            self._successful_snapshots += 1
+            stamp = utc_now()
+            if self._first_snapshot_utc is None:
+                self._first_snapshot_utc = stamp
+            self._last_snapshot_utc = stamp
+            self._first_snapshot.set()
+            counts = {"usb_present": len(current), "target_usb_present": sum(1 for r in current.values() if r.get("is_target")),
+                      "enum_failed_present": sum(1 for r in current.values() if enumeration_failure(r)[0]),
+                      "com_ports": len(com_list)}
+        self._safe_log("USB_PNP_SNAPSHOT n=%d %s" % (self._snapshot_attempts, json.dumps(counts, sort_keys=True)))
+
+    def ingest_wmi_event(self, message: dict) -> None:
+        kind = str(message.get("wmi_event_type") or "").lower()
+        raw = message.get("device")
+        if raw is None:
+            raw = message
+        record = normalize_pnp_device(raw)
+        if not record["instance_id"].upper().startswith("USB\\"):
+            return
+        self._wmi_events_received += 1
+        observed = {"observed_local": message.get("observed_local"), "wmi_event_time_local": message.get("event_time_local")}
+        if kind == "deletion":
+            with self._summary_lock:
+                cached = self._present.pop(record["instance_id"], None)
+                if cached is not None:
+                    removal = dict(cached)
+                    for key, value in record.items():
+                        if value not in (None, ""):
+                            removal[key] = value
+                    removal["present"] = False
+                    extra = dict(observed)
+                    extra["prior_state"] = "present"
+                else:
+                    removal = record
+                    removal["present"] = False
+                    extra = dict(observed)
+                    extra["prior_state"] = "unseen"
+                self.emit_removal(removal, "wmi_event", extra=extra)
+            return
+        with self._summary_lock:
+            if not record["present"]:
+                cached = self._present.pop(record["instance_id"], None)
+                removal = record
+                if cached is not None:
+                    removal = dict(cached)
+                    for key, value in record.items():
+                        if value not in (None, ""):
+                            removal[key] = value
+                    removal["present"] = False
+                extra = dict(observed)
+                extra["prior_state"] = "present" if cached is not None else "unseen"
+                self.emit_removal(removal, "wmi_event", extra=extra)
+                return
+            old = self._present.get(record["instance_id"])
+            self._present[record["instance_id"]] = record
+            if old is None:
+                extra = dict(observed)
+                if not self._baseline_done:
+                    extra["before_first_snapshot"] = True
+                event = self._next_event("arrival", record, "wmi_event", extra=extra)
+                self._write_event(event)
+                self._safe_log("USB_EVENT_ARRIVAL type=arrival id=%s vid=%s pid=%s target=%s source=wmi_event" % (
+                    record.get("instance_id"), record.get("vid_hex"), record.get("pid_hex"), record.get("is_target")))
+                if record.get("is_target"):
+                    self._target_instances.add(record.get("instance_id"))
+                else:
+                    self._non_target_arrivals += 1
+                    self._non_target_instances.add(record.get("instance_id"))
+                failure, reasons = enumeration_failure(record)
+                if failure:
+                    self.emit_enum_failure(record, "wmi_event", reasons)
+                else:
+                    if record.get("is_target"):
+                        self._target_healthy_seen = True
+            else:
+                self._maybe_changed_failure(self, old, record, "wmi_event")
+
+    def wait_for_first_snapshot(self, timeout: float) -> bool:
+        return self._first_snapshot.wait(max(0.0, float(timeout)))
+
+    def stop(self, timeout: float = 5.0) -> dict:
+        with self._summary_lock:
+            if self._stopped:
+                return self.build_summary()
+            self._stop.set()
+            source = getattr(self, "_source", None)
+            if source is not None:
+                try:
+                    source.terminate()
+                except Exception:
+                    pass
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=timeout)
+        if thread is not None and thread.is_alive():
+            self._record_error("usb_monitor_thread_did_not_stop", "monitor thread still alive after %.1fs" % timeout)
+        self._events.close()
+        self._snapshots.close()
+        with self._summary_lock:
+            self._ended_utc = utc_now()
+            self._stopped = True
+            summary = self.build_summary()
+        # Standalone users of UsbEventMonitor.stop() get the summary artifact
+        # too.  RunContext.finish() later enriches the same JSON with the
+        # session classification and manifest-facing fields.
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        (self.out_dir / "usb_event_summary.json").write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return summary
+
+    def build_summary(self) -> dict:
+        current = sorted(self._present.values(), key=lambda item: item.get("instance_id") or "")
+        com_ports = [self._com_present[key] for key in sorted(self._com_present)]
+        with self._summary_lock:
+            if not self._started and not self._stopped:
+                status = "not_started"
+            elif self._successful_snapshots == 0:
+                status = "failed"
+            elif self._error_count or self._warning_count:
+                status = "degraded"
+            else:
+                status = "ok"
+            count = lambda key: int(self._event_counts.get(key, 0) or 0)
+            summary = {
+                "schema": USB_EVENT_SUMMARY_SCHEMA,
+                "tool": TOOL, "tool_version": VERSION,
+                "enabled": True, "status": status,
+                "passive_only": True, "serial_port_opened": False,
+                "started_utc": self._started_utc, "ended_utc": self._ended_utc,
+                "backend": self._backend or "windows-wmi-powershell",
+                "poll_interval_s": self.poll_interval,
+                "wmi_events_requested": list(self._wmi_events_requested),
+                "wmi_events_registered": list(self._wmi_events_registered),
+                "wmi_events_received": self._wmi_events_received,
+                "event_log": "usb_events.jsonl", "event_log_limit": self._events.limit,
+                "event_records_written": self._events.records, "event_records_dropped": self._events.dropped,
+                "snapshot_log": "pnp_snapshots.jsonl", "snapshot_log_limit": self._snapshots.limit,
+                "snapshot_records_written": self._snapshots.records, "snapshot_records_dropped": self._snapshots.dropped,
+                "snapshot_attempts": self._snapshot_attempts, "snapshots_ok": self._successful_snapshots,
+                "first_snapshot_utc": self._first_snapshot_utc, "last_snapshot_utc": self._last_snapshot_utc,
+                "event_counts": {key: count(key) for key in ("arrival", "removal", "enum_failure", "baseline_present", "com_arrival", "com_removal")},
+                "errors": list(self._errors), "warnings": list(self._warnings),
+                "error_count": self._error_count, "warning_count": self._warning_count,
+                "target": {
+                    "identity_filter": {"vendor_id": TARGET_VID, "product_id": TARGET_PID,
+                                        "serial_prefix": TARGET_SERIAL_PREFIX, "transport": TARGET_TRANSPORT},
+                    "unrelated_serial_prefixes_excluded": list(UNRELATED_USB_SERIALS),
+                    "instances_observed": sorted(str(item) for item in self._target_instances if item),
+                    "healthy_usb_seen": self._target_healthy_seen,
+                    "enum_failed_observed": self._target_enum_failed,
+                    "com_ports_observed": sorted(self._target_com_ports),
+                    "current_usb": [item for item in current if item.get("is_target")],
+                    "current_com": [item for item in com_ports if item.get("is_target")],
+                },
+                "non_target": {
+                    "baseline_present_count": self._baseline_non_target_count,
+                    "arrivals_observed": self._non_target_arrivals,
+                    "removals_observed": self._non_target_removals,
+                    "instances_observed": sorted(str(item) for item in self._non_target_instances if item),
+                    "com_ports_observed": sorted(self._other_com_ports),
+                    "protocol_requests_sent": 0,
+                },
+                "enum_failure_observations": self._enum_failure_observations,
+                "current": {
+                    "usb_devices": current,
+                    "target_usb_devices": [item for item in current if item.get("is_target")],
+                    "enum_failed_usb_devices": [item for item in current if enumeration_failure(item)[0]],
+                    "com_ports": com_ports,
+                },
+            }
+            return summary
+
+
+def disabled_usb_summary(reason: str) -> dict:
+    return {"schema": USB_EVENT_SUMMARY_SCHEMA, "tool": TOOL, "tool_version": VERSION, "enabled": False,
+            "status": "disabled", "reason": reason, "passive_only": True, "serial_port_opened": False,
+            "snapshot_attempts": 0, "snapshots_ok": 0, "errors": [], "warnings": [],
+            "error_count": 0, "warning_count": 0, "event_counts": {},
+            "current": {"usb_devices": [], "target_usb_devices": [], "enum_failed_usb_devices": [], "com_ports": []}}
+
+
+def build_session_state(sessions) -> dict:
+    """Describe only real, previously HELLO-validated protocol sessions."""
+    items = []
+    for session in sessions or []:
+        if not isinstance(session, dict):
+            continue
+        frames_received = int(session.get("frames_received", session.get("line_count", 0)) or 0)
+        hello_received = bool(session.get("hello_received"))
+        items.append({"session_dir": session.get("session_dir"), "identity": session.get("identity"),
+                      "hello_received": hello_received,
+                      "frames_received": frames_received,
+                      "rx_bytes": int(session.get("rx_bytes", 0) or 0),
+                      "frames_sent": int(session.get("frames_sent", 0) or 0),
+                      "tx_bytes": int(session.get("tx_bytes", 0) or 0),
+                      "start_utc": session.get("start_utc"), "end_utc": session.get("end_utc")})
+    # A real session has both an accepted HELLO and at least that frame
+    # received; a bare flag or a candidate port can never satisfy this.
+    verified = [item for item in items if item["hello_received"] and item["frames_received"] > 0]
+    return {"verified_session": bool(verified), "verified_sessions": len(verified),
+            "hello_received": bool(verified),
+            "frames_received": sum(item["frames_received"] for item in verified),
+            "rx_bytes": sum(item["rx_bytes"] for item in verified),
+            "frames_sent": sum(item["frames_sent"] for item in verified),
+            "tx_bytes": sum(item["tx_bytes"] for item in verified),
+            "session_count": len(verified), "sessions": items}
+
+
+def classify_usb_state(usb_summary: dict, sessions=None) -> str:
+    """Classify a negative/positive USB diagnostic run from observed evidence."""
+    session_state = build_session_state(sessions)
+    if session_state["verified_session"]:
+        return "verified_session"
+    summary = usb_summary if isinstance(usb_summary, dict) else {}
+    if summary.get("enabled") is False:
+        return "usb_monitor_disabled"
+    if int(summary.get("snapshots_ok") or 0) <= 0:
+        return "monitor_unavailable"
+    target = summary.get("target") or {}
+    current = summary.get("current") or {}
+    counts = summary.get("event_counts") or {}
+    current_usb = current.get("usb_devices")
+    current_failed = current.get("enum_failed_usb_devices")
+    current_com = current.get("com_ports")
+    if current_usb is None:
+        current_usb = list(target.get("current_usb") or [])
+    if current_failed is None:
+        current_failed = [item for item in summary.get("usb_devices", []) if isinstance(item, dict) and enumeration_failure(item)[0]]
+    if current_com is None:
+        current_com = list(target.get("current_com") or [])
+    observed_target = bool(target.get("instances_observed") or target.get("healthy_usb_seen") or target.get("enum_failed_observed") or
+                           target.get("com_ports_observed") or target.get("current_usb") or target.get("current_com"))
+    any_enum = int(summary.get("enum_failure_observations") or 0) > 0 or int(counts.get("enum_failure") or 0) > 0
+    target_enum = bool(target.get("enum_failed_observed"))
+    target_current_failed = any(item.get("is_target") for item in (current_failed or []) if isinstance(item, dict))
+    target_healthy = bool(target.get("healthy_usb_seen"))
+    target_com_ever = bool(target.get("com_ports_observed"))
+    target_com_current = any(item.get("is_target") for item in (current_com or []) if isinstance(item, dict))
+    non_target = summary.get("non_target") or {}
+    non_activity = bool(non_target.get("arrivals_observed") or non_target.get("removals_observed") or
+                        int(counts.get("arrival") or 0) > 0 or int(counts.get("removal") or 0) > 0)
+    # A failed target is the strongest negative: a controller that never
+    # enumerated cannot produce even an Unknown USB Device entry.
+    if target_current_failed or target_enum:
+        return "usb_arrived_but_enum_failed"
+    if target_com_current or target_com_ever:
+        return "com_present_no_protocol"
+    if target_healthy or observed_target:
+        return "enumerated_no_com"
+    # With no healthy target or target COM evidence, a failed PnP node can be
+    # the target after VID/PID loss (for example VID_0000/PID_0002).  Keep it
+    # visible as an enumeration failure rather than reporting no USB activity.
+    # Once a healthy target/COM is present, unrelated failures must not mask it.
+    if any_enum:
+        return "usb_arrived_but_enum_failed"
+    if non_activity:
+        return "non_target_usb_only"
+    return "no_usb_event_seen"
+
+
 class SessionWriter:
     """Per-connection evidence writer. Data is not persisted until HELLO validates."""
     def __init__(self, run_root: Path, session_no: int, port: str, baud: int):
@@ -335,6 +1373,9 @@ class SessionWriter:
         self._pending_raw = bytearray()
         self._pending_events: list[dict] = []
         self._line_no = 0
+        self._rx_bytes = 0
+        self._tx_bytes = 0
+        self._frames_sent = 0
         self.counts = collections.Counter()
         self.end_event: dict | None = None
         self.hello_fields: dict = {}
@@ -368,6 +1409,8 @@ class SessionWriter:
 
     def record_tx(self, command: str) -> None:
         data = (command + "\n").encode("ascii")
+        self._tx_bytes += len(data)
+        self._frames_sent += 1
         host = self._host_fields()
         self._raw_chunk("tx", data, host)
         if self.accepted:
@@ -381,6 +1424,7 @@ class SessionWriter:
     def feed(self, data: bytes) -> None:
         if not data:
             return
+        self._rx_bytes += len(data)
         host = self._host_fields()
         self._raw_chunk("rx", data, host)
         self._buf.extend(data)
@@ -483,6 +1527,8 @@ class SessionWriter:
             "started_utc": self.started_utc, "ended_utc": ended_utc,
             "started_unix_ms": self.started_ms, "ended_unix_ms": ended_ms,
             "duration_s": round(ended_ms / 1000.0 - self.started_ms / 1000.0, 3),
+            "hello_received": True, "frames_received": self._line_no,
+            "rx_bytes": self._rx_bytes, "tx_bytes": self._tx_bytes, "frames_sent": self._frames_sent,
             "close_reason": close_reason, "line_count": self._line_no,
             "event_counts": dict(sorted(self.counts.items())), "files": files,
             "end_frame": self.end_event,
@@ -512,14 +1558,36 @@ class RunContext:
         self.rejected: list[dict] = []
         self.sessions: list[dict] = []
         self.session_counter = 0
+        self.usb_monitor = None
+        self._log_lock = threading.Lock()
         self.log_fh = open(self.out_dir / "collector.log", "a", encoding="utf-8", newline="\n")
 
     def log(self, message: str, also_stdout: bool = True) -> None:
         line = "[%s] %s" % (utc_now(), message)
-        self.log_fh.write(line + "\n")
-        self.log_fh.flush()
-        if also_stdout:
-            print(line, flush=True)
+        with self._log_lock:
+            if not self.log_fh.closed:
+                self.log_fh.write(line + "\n")
+                self.log_fh.flush()
+            if also_stdout:
+                print(line, flush=True)
+
+    def start_usb_monitor(self, poll_interval: float = DEFAULT_USB_POLL_INTERVAL):
+        """Start passive PnP/COM observation.  Never opens a COM port."""
+        if self.usb_monitor is not None:
+            return self.usb_monitor
+        monitor = UsbEventMonitor(self.out_dir, poll_interval=poll_interval, log=lambda m: self.log(m))
+        self.usb_monitor = monitor
+        self.log("USB_EVENTS_MONITOR enabled=1 passive=1 serial_port_opened=0 backend=windows-wmi-powershell poll_interval_s=%.3f outputs=usb_events.jsonl,pnp_snapshots.jsonl,usb_event_summary.json" % monitor.poll_interval)
+        monitor.start()
+        return monitor
+
+    def wait_usb_monitor_ready(self, timeout: float) -> bool:
+        if self.usb_monitor is None:
+            return False
+        ready = self.usb_monitor.wait_for_first_snapshot(timeout)
+        if not ready:
+            self.log("USB_MONITOR_NO_INITIAL_SNAPSHOT wait_s=%.2f; continuing and preserving errors for usb_event_summary.json" % timeout)
+        return ready
 
     def new_session(self, port: str, baud: int) -> SessionWriter:
         self.session_counter += 1
@@ -547,6 +1615,31 @@ class RunContext:
         totals = collections.Counter()
         for s in self.sessions:
             totals.update(s["event_counts"])
+        if self.usb_monitor is not None:
+            usb_summary = self.usb_monitor.stop()
+        else:
+            if self.mode == "replay":
+                reason = "replay_offline"
+            elif getattr(self.args, "no_usb_events", False):
+                reason = "disabled_by_no_usb_events"
+            else:
+                reason = "not_started"
+            usb_summary = disabled_usb_summary(reason)
+        session_state = build_session_state(self.sessions)
+        classification = classify_usb_state(usb_summary, self.sessions)
+        usb_summary["classification"] = classification
+        usb_summary["device_session"] = session_state["verified_session"]
+        usb_summary["session_state"] = session_state
+        if self.usb_monitor is not None:
+            (self.out_dir / "usb_event_summary.json").write_text(
+                json.dumps(usb_summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        self.log("SESSION_STATE device_session=%s verified_sessions=%d hello_received=%s frames_received=%d rx_bytes=%d tx_bytes=%d" % (
+            str(session_state["verified_session"]).lower(), session_state["verified_sessions"],
+            str(session_state["hello_received"]).lower(), session_state["frames_received"],
+            session_state["rx_bytes"], session_state["tx_bytes"]))
+        self.log("CLASSIFICATION %s device_session=%s usb_monitor_status=%s usb_monitor_enabled=%s snapshots_ok=%s" % (
+            classification, str(session_state["verified_session"]).lower(), usb_summary.get("status"),
+            str(bool(usb_summary.get("enabled"))).lower(), usb_summary.get("snapshots_ok")))
         files = {}
         for p in sorted(self.out_dir.rglob("*")):
             if p.is_file() and p.name != "manifest.json":
@@ -563,6 +1656,11 @@ class RunContext:
             "sessions": self.sessions, "rejected_attempts": self.rejected,
             "totals": {"sessions": len(self.sessions), "events": dict(sorted(totals.items())),
                        "accepted_lines": sum(s["line_count"] for s in self.sessions)},
+            "classification": classification,
+            "device_session": session_state["verified_session"],
+            "no_usb_event_observed": classification == "no_usb_event_seen",
+            "session_state": session_state,
+            "usb_events": usb_summary,
             "files": files,
             "note": "host timestamps are UTC from the Windows host clock; device uptime_ms is the gadget monotonic clock",
         }
@@ -592,6 +1690,13 @@ def collect_live(args: argparse.Namespace) -> int:
     ctx.log("%s %s target VID=%s PID=%s serial_prefix=%s explicit_port=%s" %
             (TOOL, VERSION, TARGET_VID, TARGET_PID, TARGET_SERIAL_PREFIX, explicit or "auto-discovery"))
     run_deadline = time.monotonic() + args.duration if args.duration > 0 else None
+    if not getattr(args, "no_usb_events", False):
+        ctx.start_usb_monitor(getattr(args, "usb_poll_interval", DEFAULT_USB_POLL_INTERVAL))
+        wait_budget = 4.0 if run_deadline is None else min(4.0, max(0.0, run_deadline - time.monotonic()))
+        if wait_budget > 0:
+            ctx.wait_usb_monitor_ready(wait_budget)
+    else:
+        ctx.log("USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)")
     exit_reason, exit_code = "unknown", 1
     try:
         while True:
@@ -769,6 +1874,37 @@ def collect_live(args: argparse.Namespace) -> int:
     return ctx.finish(exit_reason, exit_code)
 
 
+def watch_usb_events(args: argparse.Namespace) -> int:
+    """Passive-only entry point: watch PnP/COM state, never open a serial port."""
+    if os.name != "nt":
+        print("watch is Windows-only in this build", file=sys.stderr)
+        return 2
+    out = Path(args.out).resolve()
+    ctx = RunContext(out, "watch-usb-events", args)
+    ctx.log("%s %s mode=watch passive_only=1 serial_port_opened=0 protocol_requests=0" % (TOOL, VERSION))
+    run_deadline = time.monotonic() + args.duration if args.duration > 0 else None
+    monitor = ctx.start_usb_monitor(args.usb_poll_interval)
+    wait_budget = 4.0 if run_deadline is None else min(4.0, max(0.0, run_deadline - time.monotonic()))
+    ready = ctx.wait_usb_monitor_ready(wait_budget) if wait_budget > 0 else False
+    ctx.log("WATCH_STARTED duration_s=%s poll_interval_s=%.3f initial_snapshot=%s" % (
+        args.duration if args.duration > 0 else "until_interrupt", monitor.poll_interval, str(ready).lower()))
+    exit_reason, exit_code = "unknown", 0
+    try:
+        while True:
+            if run_deadline is not None and time.monotonic() >= run_deadline:
+                exit_reason, exit_code = "duration_reached", 0
+                break
+            thread = monitor._thread
+            if thread is not None and not thread.is_alive():
+                exit_reason, exit_code = "usb_monitor_unavailable", 2
+                break
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        exit_reason, exit_code = "operator_interrupt", 0
+    ctx.log("USB_WATCH_EXIT reason=%s code=%d (passive monitor only; no serial port opened)" % (exit_reason, exit_code))
+    return ctx.finish(exit_reason, exit_code)
+
+
 def replay(args: argparse.Namespace) -> tuple[int, Path]:
     out = Path(args.out).resolve()
     ctx = RunContext(out, "replay", args)
@@ -924,6 +2060,12 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--heartbeats", type=int, default=0, help="stop after N HEARTBEAT frames in one session")
     c.add_argument("--stop-on-end", dest="stop_on_end", action="store_true", default=True, help="finish cleanly when the gadget sends its END frame (default)")
     c.add_argument("--continue-after-end", dest="stop_on_end", action="store_false")
+    c.add_argument("--no-usb-events", action="store_true", help="disable the passive USB PnP/COM event monitor (no usb_events.jsonl, pnp_snapshots.jsonl or usb_event_summary.json)")
+    c.add_argument("--usb-poll-interval", type=float, default=DEFAULT_USB_POLL_INTERVAL, metavar="SECONDS", help="passive WMI snapshot interval in seconds, 0.1..60 (default %(default)s)")
+    w = sub.add_parser("watch", help="passively watch USB PnP/COM events only; never opens a serial port")
+    w.add_argument("--out", required=True, help="new output directory for passive event logs and summary")
+    w.add_argument("--duration", type=float, default=0.0, help="seconds to watch; 0 = until Ctrl-C (default)")
+    w.add_argument("--usb-poll-interval", type=float, default=DEFAULT_USB_POLL_INTERVAL, metavar="SECONDS", help="passive WMI snapshot interval in seconds, 0.1..60 (default %(default)s)")
     r = sub.add_parser("replay", help="run the same parser/identity/evidence pipeline on transcript files")
     r.add_argument("--input", action="append", required=True, help="raw transcript file; repeat to simulate reconnect sessions")
     r.add_argument("--out", required=True)
@@ -946,6 +2088,8 @@ def main() -> int:
             return rc
         if args.cmd == "list":
             return list_ports(args)
+        if args.cmd == "watch":
+            return watch_usb_events(args)
         if args.cmd == "self-test":
             return self_test()
     except ValueError as exc:

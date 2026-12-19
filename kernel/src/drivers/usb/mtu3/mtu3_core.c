@@ -9,6 +9,7 @@
  */
 
 #include <linux/dma-mapping.h>
+#include <linux/begonia_boot_state.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of_address.h>
@@ -936,26 +937,51 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
 	struct mtu3 *mtu = NULL;
 	int ret = -ENOMEM;
 
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+			       BEGONIA_BOOT_INITIALIZING, 0,
+			       "MTU3 gadget init start");
 	mtu = devm_kzalloc(dev, sizeof(struct mtu3), GFP_KERNEL);
-	if (mtu == NULL)
+	if (mtu == NULL) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+				       BEGONIA_BOOT_FAILED, -ENOMEM,
+				       "MTU3 gadget init: alloc mtu failed (%d)", -ENOMEM);
+		begonia_boot_state_msg("MTU3 gadget init failed: alloc (%d)", -ENOMEM);
 		return -ENOMEM;
+	}
 
 	mtu->irq = platform_get_irq_byname_optional(pdev, "device");
 	if (mtu->irq < 0) {
-		if (mtu->irq == -EPROBE_DEFER)
+		if (mtu->irq == -EPROBE_DEFER) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+					       BEGONIA_BOOT_DEFERRED, mtu->irq,
+					       "MTU3 gadget init: irq probe deferred (%d)",
+					       mtu->irq);
 			return mtu->irq;
+		}
 
 		/* for backward compatibility */
 		mtu->irq = platform_get_irq(pdev, 0);
-		if (mtu->irq < 0)
+		if (mtu->irq < 0) {
+			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+					       BEGONIA_BOOT_FAILED, mtu->irq,
+					       "MTU3 gadget init: get irq failed (%d)",
+					       mtu->irq);
+			begonia_boot_state_msg("MTU3 gadget init failed: irq (%d)",
+					       mtu->irq);
 			return mtu->irq;
+		}
 	}
 	dev_info(dev, "irq %d\n", mtu->irq);
 
 	mtu->mac_base = devm_platform_ioremap_resource_byname(pdev, "mac");
 	if (IS_ERR(mtu->mac_base)) {
+		ret = PTR_ERR(mtu->mac_base);
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "MTU3 gadget init: map mac failed (%d)", ret);
+		begonia_boot_state_msg("MTU3 gadget init failed: map mac (%d)", ret);
 		dev_err(dev, "error mapping memory for dev mac\n");
-		return PTR_ERR(mtu->mac_base);
+		return ret;
 	}
 
 	spin_lock_init(&mtu->lock);
@@ -971,6 +997,10 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
 
 	ret = mtu3_hw_init(mtu);
 	if (ret) {
+		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+				       BEGONIA_BOOT_FAILED, ret,
+				       "MTU3 hw init failed (%d)", ret);
+		begonia_boot_state_msg("MTU3 gadget init failed: hw init (%d)", ret);
 		dev_err(dev, "mtu3 hw init failed:%d\n", ret);
 		return ret;
 	}
@@ -998,6 +1028,10 @@ int ssusb_gadget_init(struct ssusb_mtk *ssusb)
 
 	ssusb_dev_debugfs_init(ssusb);
 
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+			       BEGONIA_BOOT_READY, 0,
+			       "MTU3 gadget init ok");
+	begonia_boot_state_msg("MTU3 gadget init ok");
 	dev_dbg(dev, " %s() done...\n", __func__);
 
 	return 0;
@@ -1009,6 +1043,10 @@ dma_mask_err:
 irq_err:
 	mtu3_hw_exit(mtu);
 	ssusb->u3d = NULL;
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+			       BEGONIA_BOOT_FAILED, ret,
+			       "MTU3 gadget init failed (%d)", ret);
+	begonia_boot_state_msg("MTU3 gadget init failed (%d)", ret);
 	dev_err(dev, " %s() fail...\n", __func__);
 
 	return ret;
@@ -1018,6 +1056,9 @@ void ssusb_gadget_exit(struct ssusb_mtk *ssusb)
 {
 	struct mtu3 *mtu = ssusb->u3d;
 
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_MTU3,
+			       BEGONIA_BOOT_NOT_STARTED, 0,
+			       "MTU3 gadget exit");
 	mtu3_gadget_cleanup(mtu);
 	device_init_wakeup(ssusb->dev, false);
 	mtu3_hw_exit(mtu);

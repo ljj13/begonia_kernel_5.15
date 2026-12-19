@@ -24,6 +24,27 @@ import sys
 SCHEMA = "begonia-usbdiag-attestation/1"
 DEFAULT_TARGET = "//common:kernel_aarch64_begonia_usb_diag_dist"
 REQUIRED_PATCHES = ("0031", "0032", "0033", "0034")
+PROFILES = {
+    "usbdiag": {
+        "target": DEFAULT_TARGET,
+        "image_name": "begonia-p3d8-usb-diagnostic-boot.img",
+        "dirty_paths": ("tools/usb_diag_initramfs", "tools/usb_diag_collector",
+                        "scripts/build_usbdiag.sh", "scripts/check_usbdiag_provenance.py",
+                        "scripts/usbdiag_attest.py", "patches"),
+        "tracked": ("tools/usb_diag_initramfs/init.c", "tools/usb_diag_initramfs/Makefile",
+                    "tools/usb_diag_initramfs/tools/mk_initramfs.py"),
+    },
+    "combined": {
+        "target": "//common:kernel_aarch64_begonia_combined_dist",
+        "image_name": "begonia-p3-debug-combined-boot.img",
+        "dirty_paths": ("tools/combined_diag_initramfs", "tools/usb_diag_collector",
+                        "scripts/build_combined_diag.sh", "scripts/build_usbdiag.sh",
+                        "scripts/check_usbdiag_provenance.py", "scripts/usbdiag_attest.py",
+                        "scripts/verify_diag_boot_image.py", "patches"),
+        "tracked": ("tools/combined_diag_initramfs/init.c", "tools/combined_diag_initramfs/Makefile",
+                    "tools/combined_diag_initramfs/tools/mk_initramfs.py"),
+    },
+}
 
 
 class AttestError(RuntimeError):
@@ -135,18 +156,23 @@ def main():
     ap.add_argument("--common", default=os.environ.get("BEGONIA_COMMON", "/home/Fog/projects/begonia-gki-5.15/sources/gki/common"))
     ap.add_argument("--repo", default=str(root))
     ap.add_argument("--build-log", default=None)
-    ap.add_argument("--target", default=DEFAULT_TARGET)
+    ap.add_argument("--profile", default="usbdiag", choices=sorted(PROFILES),
+                    help="diagnostic profile: usbdiag (P3-D.6) or combined (P3-D.8.2)")
+    ap.add_argument("--target", default=None)
     ap.add_argument("--label", default="FINAL_CANDIDATE")
     ap.add_argument("--synthetic-test", action="store_true",
                     help="unit-test fixtures only: skip log and clean-source requirements")
     a = ap.parse_args()
+    prof = PROFILES[a.profile]
+    if a.target is None:
+        a.target = prof["target"]
     try:
         dist = Path(a.dist).resolve()
         repo = Path(a.repo).resolve()
         if not dist.is_dir():
             raise AttestError("dist directory not found: %s" % dist)
-        if a.target != DEFAULT_TARGET and not a.synthetic_test:
-            raise AttestError("attestation target must be %s" % DEFAULT_TARGET)
+        if a.target != prof["target"] and not a.synthetic_test:
+            raise AttestError("attestation target must be %s" % prof["target"])
         art = {}
         for name in ("Image", "Image.gz", ".config", "System.map", "vmlinux"):
             art[name] = file_fact(dist / name)
@@ -178,7 +204,7 @@ def main():
             image, rd = Path(a.image).resolve(), Path(a.ramdisk).resolve()
         art["ramdisk"] = file_fact(rd)
         art["boot_image"] = file_fact(image)
-        art["boot_image"]["name"] = "begonia-p3d6-usb-diagnostic-boot.img"
+        art["boot_image"]["name"] = prof["image_name"]
         log = validate_build_log(a.build_log, a.target, a.synthetic_test)
 
         if not Path(a.common).is_dir():
@@ -192,16 +218,13 @@ def main():
         project_head = git(repo, "rev-parse", "HEAD")
         project_branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
         dirty_paths = [x for x in git(repo, "status", "--porcelain", "--untracked-files=all",
-                                      "--", "tools/usb_diag_initramfs", "tools/usb_diag_collector",
-                                      "scripts/build_usbdiag.sh", "scripts/check_usbdiag_provenance.py",
-                                      "scripts/usbdiag_attest.py", "patches").splitlines() if x]
+                                      "--", *prof["dirty_paths"]).splitlines() if x]
         if dirty_paths and not a.synthetic_test:
             raise AttestError("USB diagnostic sources/patches are not committed:\n" +
                               "\n".join(dirty_paths[:20]))
         if not a.synthetic_test:
             # Both halves of the initramfs must be tracked at the attested HEAD.
-            for rel in ("tools/usb_diag_initramfs/init.c", "tools/usb_diag_initramfs/Makefile",
-                        "tools/usb_diag_initramfs/tools/mk_initramfs.py"):
+            for rel in prof["tracked"]:
                 subprocess.run(["git", "-C", str(repo), "cat-file", "-e", "HEAD:" + rel],
                                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         patches = patch_inventory(repo)
@@ -209,6 +232,7 @@ def main():
             "schema": SCHEMA,
             "created_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "label": a.label,
+            "profile": a.profile,
             "synthetic_test_only": bool(a.synthetic_test),
             "target": a.target,
             "dist": {"path": str(dist), "name": dist.name},

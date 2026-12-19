@@ -6,6 +6,10 @@
 #define SHIM_PRINTK_LINE_LEN	512
 
 extern unsigned long long shim_monotonic_ns;
+extern unsigned long long shim_ktime_get_calls;
+extern unsigned long long shim_ktime_get_calls;
+extern unsigned long long shim_ktime_get_calls;
+extern unsigned long long shim_ktime_get_calls;
 extern unsigned int nr_cpu_ids;
 extern unsigned int shim_online_cpus;
 extern unsigned long shim_totalram_pages;

@@ -8,6 +8,14 @@
 #include "shim_runtime.h"
 
 unsigned long long shim_monotonic_ns = 1000000000ULL;
+/* Counts every ktime_get() call made through the shim (early-time tests). */
+unsigned long long shim_ktime_get_calls;
+/* Counts every ktime_get() call made through the shim (early-time tests). */
+unsigned long long shim_ktime_get_calls;
+/* Counts every ktime_get() call made through the shim (early-time tests). */
+unsigned long long shim_ktime_get_calls;
+/* Counts every ktime_get() call made through the shim (early-time tests). */
+unsigned long long shim_ktime_get_calls;
 unsigned int nr_cpu_ids = 8;
 unsigned int shim_online_cpus = 8;
 unsigned long shim_totalram_pages = 1000000UL;

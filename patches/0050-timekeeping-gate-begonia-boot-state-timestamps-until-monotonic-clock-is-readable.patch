@@ -1,0 +1,188 @@
+From 7f9141cca30f8f79b20d06d33af2015c9316474e Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 19 Dec 2026 15:44:45 +0800
+Subject: [PATCH] timekeeping: gate begonia boot-state timestamps until
+ monotonic clock is readable
+
+begonia_dt_compat_early_fixup() runs from setup_arch() before timekeeping_init() has installed a clocksource, and it updates begonia boot state (stage/set/msg). begonia_boot_now_ms() called ktime_get() unconditionally; ktime_to_ms()->ktime_get() dereferenced tk_core.timekeeper.tkr_mono.clock == NULL, crashing the kernel before console/pstore init. This explains the v18 device experiment leaving no 5.15 pstore records.
+
+Add begonia_boot_state_time_ready()/begonia_boot_state_time_is_ready() with acquire/release semantics and call the former at the end of timekeeping_init() once CLOCK_MONOTONIC is readable. Before the gate opens all events are still recorded (state, detail, ring order, counters) but timestamps are BEGONIA_BOOT_TS_UNKNOWN (~0ULL) and ktime_get() is never called. mark_unverified() now takes its timestamp outside the spinlock. Stubs are provided when CONFIG_BEGONIA_BOOT_STATE is disabled.
+
+Host tests: new early_time_test (106 checks: zero ktime calls before ready, UNKNOWN sentinels, real 2500/3600 ms after ready) and stub_test (17 checks); existing 2029 checks pass; all pass under ASan/UBSan.
+---
+ drivers/soc/mediatek/begonia_boot_state.c | 29 ++++++++++++++++-
+ include/linux/begonia_boot_state.h        | 39 +++++++++++++++++++++--
+ kernel/time/timekeeping.c                 |  9 ++++++
+ 3 files changed, 74 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/soc/mediatek/begonia_boot_state.c b/drivers/soc/mediatek/begonia_boot_state.c
+index 7324bf315..2169afe84 100644
+--- a/drivers/soc/mediatek/begonia_boot_state.c
++++ b/drivers/soc/mediatek/begonia_boot_state.c
+@@ -10,6 +10,7 @@
+  * include/linux/begonia_boot_state.h.
+  */
+ #include <linux/begonia_boot_state.h>
++#include <linux/compiler.h>
+ #include <linux/cpumask.h>
+ #include <linux/errno.h>
+ #include <linux/export.h>
+@@ -70,8 +71,33 @@ struct begonia_boot_state_data {
+ static DEFINE_SPINLOCK(begonia_boot_state_lock);
+ static struct begonia_boot_state_data begonia_boot_state;
+ 
++/*
++ * Set exactly once by timekeeping_init() after CLOCK_MONOTONIC is readable.
++ * setup_arch() runs begonia_dt_compat_early_fixup() - and therefore the first
++ * boot_state updates - before timekeeping_init(); at that point
++ * tk_core.timekeeper.tkr_mono.clock is still NULL and ktime_get() would
++ * dereference it in tk_clock_read().  Early events are therefore timestamped
++ * BEGONIA_BOOT_TS_UNKNOWN and the clocksource is not touched at all until the
++ * gate below has been opened by the timekeeping core.
++ */
++static bool begonia_boot_time_ready;
++
++void begonia_boot_state_time_ready(void)
++{
++	smp_store_release(&begonia_boot_time_ready, true);
++}
++EXPORT_SYMBOL_GPL(begonia_boot_state_time_ready);
++
++bool begonia_boot_state_time_is_ready(void)
++{
++	return smp_load_acquire(&begonia_boot_time_ready);
++}
++EXPORT_SYMBOL_GPL(begonia_boot_state_time_is_ready);
++
+ static u64 begonia_boot_now_ms(void)
+ {
++	if (!begonia_boot_state_time_is_ready())
++		return BEGONIA_BOOT_TS_UNKNOWN;
+ 	return (u64)ktime_to_ms(ktime_get());
+ }
+ 
+@@ -602,6 +628,7 @@ static void __init begonia_boot_mark_unverified(void)
+ 	unsigned long flags;
+ 	unsigned int i;
+ 	bool changed = false;
++	u64 ts = begonia_boot_now_ms();
+ 
+ 	spin_lock_irqsave(&begonia_boot_state_lock, flags);
+ 	for (i = 0; i < BEGONIA_BOOT_SUBSYS_COUNT; i++) {
+@@ -612,7 +639,7 @@ static void __init begonia_boot_mark_unverified(void)
+ 		rec->state = BEGONIA_BOOT_UNVERIFIED;
+ 		rec->stage_id = begonia_boot_state.stage_id;
+ 		rec->err = 0;
+-		rec->timestamp_ms = begonia_boot_now_ms();
++		rec->timestamp_ms = ts;
+ 		rec->recorded = true;
+ 		scnprintf(rec->detail, sizeof(rec->detail), "%s",
+ 			  begonia_boot_unverified_detail(i));
+diff --git a/include/linux/begonia_boot_state.h b/include/linux/begonia_boot_state.h
+index 29094e190..00f355348 100644
+--- a/include/linux/begonia_boot_state.h
++++ b/include/linux/begonia_boot_state.h
+@@ -10,8 +10,15 @@
+  * This is a fixed-capacity, lock-protected table of per-subsystem boot
+  * records plus a ring of the last BEGONIA_BOOT_MSG_MAX diagnostic messages.
+  * There is no dynamic allocation and every update is bounded.  All functions
+- * are safe from early boot and from atomic/interrupt context; timestamps are
+- * CLOCK_MONOTONIC milliseconds.  The update and read helpers never print to
++ * are safe from early boot and from atomic/interrupt context.  Timestamps are
++ * CLOCK_MONOTONIC milliseconds only after timekeeping is initialized: the
++ * framework never calls ktime_get() before timekeeping_init() has completed
++ * (the clocksource pointer in the timekeeper is still NULL before that point).
++ * Events recorded earlier are stored normally - state, detail, ring order and
++ * counters are complete - but their timestamp field is BEGONIA_BOOT_TS_UNKNOWN.
++ * timekeeping_init() calls begonia_boot_state_time_ready() once CLOCK_MONOTONIC
++ * is readable; from then on timestamps are real monotonic milliseconds.
++ * The update and read helpers never print to
+  * the kernel log.  Only the one-time late_initcall summary and an explicit
+  * begonia_boot_state_dump_printk() call emit log lines, and both copy their
+  * data out before printing, so there is no printk -> dashboard recursion.
+@@ -28,6 +35,8 @@
+  *
+  * One "subsystem" line is emitted for every enum value below in enum order,
+  * including records never set (state NOT_STARTED, timestamp 0, empty detail).
++ * A recorded row or message whose event happened before timekeeping was ready
++ * carries the sentinel timestamp BEGONIA_BOOT_TS_UNKNOWN (18446744073709551615).
+  * Fields are separated by one space; detail/text is the remainder of the line
+  * and may be empty.  Control characters and non-ASCII bytes are replaced by
+  * spaces when a record or message is stored, so a record is always one line.
+@@ -43,6 +52,13 @@
+ #define BEGONIA_BOOT_MSG_LEN		128
+ #define BEGONIA_BOOT_STAGE_NAME_LEN	24
+ 
++/*
++ * Timestamp stored for events recorded before timekeeping is initialized and
++ * for never-set records.  ktime_to_ms(ktime_get()) cannot reach it on a
++ * 64-bit kernel, so it is unambiguous in the text format.
++ */
++#define BEGONIA_BOOT_TS_UNKNOWN		(~(u64)0)
++
+ enum begonia_boot_state_value {
+ 	BEGONIA_BOOT_NOT_STARTED = 0,
+ 	BEGONIA_BOOT_INITIALIZING,
+@@ -125,6 +141,16 @@ const char *begonia_boot_state_subsys_name(enum begonia_boot_subsystem subsystem
+ const char *begonia_boot_state_state_name(enum begonia_boot_state_value state);
+ const char *begonia_boot_state_stage_name(u32 stage_id);
+ 
++/*
++ * Lifecycle gate for timestamping.  timekeeping_init() calls
++ * begonia_boot_state_time_ready() after CLOCK_MONOTONIC can be read through
++ * ktime_get(); until then begonia_boot_state_{set,stage,msg,wdt_ping}()
++ * record BEGONIA_BOOT_TS_UNKNOWN without touching any clocksource.  The
++ * flag is published with release semantics and read with acquire semantics.
++ */
++void begonia_boot_state_time_ready(void);
++bool begonia_boot_state_time_is_ready(void);
++
+ /*
+  * Record the latest state of a subsystem.  A non-zero @err with READY is
+  * downgraded to FAILED so a green row always means an error-free result.
+@@ -213,6 +239,15 @@ static inline void begonia_boot_state_stage(u32 stage_id)
+ {
+ }
+ 
++static inline void begonia_boot_state_time_ready(void)
++{
++}
++
++static inline bool begonia_boot_state_time_is_ready(void)
++{
++	return false;
++}
++
+ static inline void begonia_boot_state_msg(const char *fmt, ...)
+ {
+ }
+diff --git a/kernel/time/timekeeping.c b/kernel/time/timekeeping.c
+index 29daf0f9a..61eac07d3 100644
+--- a/kernel/time/timekeeping.c
++++ b/kernel/time/timekeeping.c
+@@ -4,6 +4,7 @@
+  *  timer.c, moved in commit 8524070b7982.
+  */
+ #include <linux/timekeeper_internal.h>
++#include <linux/begonia_boot_state.h>
+ #include <linux/module.h>
+ #include <linux/interrupt.h>
+ #include <linux/percpu.h>
+@@ -1667,6 +1668,14 @@ void __init timekeeping_init(void)
+ 
+ 	write_seqcount_end(&tk_core.seq);
+ 	raw_spin_unlock_irqrestore(&timekeeper_lock, flags);
++
++	/*
++	 * CLOCK_MONOTONIC is now readable through ktime_get(): open the
++	 * begonia boot-state timestamp gate (no-op when the framework is
++	 * not built).  Before this point the timekeeper clocksource is
++	 * NULL and ktime_get() must not be called from early fixup code.
++	 */
++	begonia_boot_state_time_ready();
+ }
+ 
+ /* time in seconds when suspend began for persistent clock */
+-- 
+2.43.0
+

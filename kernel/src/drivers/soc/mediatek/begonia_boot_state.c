@@ -10,6 +10,7 @@
  * include/linux/begonia_boot_state.h.
  */
 #include <linux/begonia_boot_state.h>
+#include <linux/compiler.h>
 #include <linux/cpumask.h>
 #include <linux/errno.h>
 #include <linux/export.h>
@@ -70,8 +71,33 @@ struct begonia_boot_state_data {
 static DEFINE_SPINLOCK(begonia_boot_state_lock);
 static struct begonia_boot_state_data begonia_boot_state;
 
+/*
+ * Set exactly once by timekeeping_init() after CLOCK_MONOTONIC is readable.
+ * setup_arch() runs begonia_dt_compat_early_fixup() - and therefore the first
+ * boot_state updates - before timekeeping_init(); at that point
+ * tk_core.timekeeper.tkr_mono.clock is still NULL and ktime_get() would
+ * dereference it in tk_clock_read().  Early events are therefore timestamped
+ * BEGONIA_BOOT_TS_UNKNOWN and the clocksource is not touched at all until the
+ * gate below has been opened by the timekeeping core.
+ */
+static bool begonia_boot_time_ready;
+
+void begonia_boot_state_time_ready(void)
+{
+	smp_store_release(&begonia_boot_time_ready, true);
+}
+EXPORT_SYMBOL_GPL(begonia_boot_state_time_ready);
+
+bool begonia_boot_state_time_is_ready(void)
+{
+	return smp_load_acquire(&begonia_boot_time_ready);
+}
+EXPORT_SYMBOL_GPL(begonia_boot_state_time_is_ready);
+
 static u64 begonia_boot_now_ms(void)
 {
+	if (!begonia_boot_state_time_is_ready())
+		return BEGONIA_BOOT_TS_UNKNOWN;
 	return (u64)ktime_to_ms(ktime_get());
 }
 
@@ -602,6 +628,7 @@ static void __init begonia_boot_mark_unverified(void)
 	unsigned long flags;
 	unsigned int i;
 	bool changed = false;
+	u64 ts = begonia_boot_now_ms();
 
 	spin_lock_irqsave(&begonia_boot_state_lock, flags);
 	for (i = 0; i < BEGONIA_BOOT_SUBSYS_COUNT; i++) {
@@ -612,7 +639,7 @@ static void __init begonia_boot_mark_unverified(void)
 		rec->state = BEGONIA_BOOT_UNVERIFIED;
 		rec->stage_id = begonia_boot_state.stage_id;
 		rec->err = 0;
-		rec->timestamp_ms = begonia_boot_now_ms();
+		rec->timestamp_ms = ts;
 		rec->recorded = true;
 		scnprintf(rec->detail, sizeof(rec->detail), "%s",
 			  begonia_boot_unverified_detail(i));

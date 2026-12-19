@@ -1,0 +1,999 @@
+From d779527491682425f8e1554ef279756675baa4f9 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 19 Dec 2026 15:59:23 +0800
+Subject: [PATCH 52/54] drm: mediatek: gate native display DT and add safe
+ dashboard/heartbeat targets (P3-E.6)
+
+---
+ .../configs/begonia_gki_dashboard_safe.config |  29 ++
+ arch/arm64/configs/begonia_gki_display.config |   2 +
+ .../configs/begonia_gki_heartbeat.config      |  28 ++
+ .../configs/begonia_gki_native_drm.config     |   2 +
+ drivers/gpu/drm/tiny/Kconfig                  |  15 +
+ drivers/gpu/drm/tiny/Makefile                 |   1 +
+ drivers/gpu/drm/tiny/begonia_fbtest.c         |  64 +--
+ drivers/gpu/drm/tiny/begonia_fbtest.h         |  20 +
+ drivers/gpu/drm/tiny/begonia_heartbeat.c      | 467 ++++++++++++++++++
+ drivers/gpu/drm/tiny/begonia_heartbeat.h      |  34 ++
+ drivers/soc/mediatek/Kconfig                  |  17 +
+ drivers/soc/mediatek/Makefile                 |   2 +-
+ drivers/soc/mediatek/begonia_dt_compat.c      |  20 +-
+ include/linux/begonia_dt_display.h            |   2 +-
+ 14 files changed, 669 insertions(+), 34 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_dashboard_safe.config
+ create mode 100644 arch/arm64/configs/begonia_gki_heartbeat.config
+ create mode 100644 drivers/gpu/drm/tiny/begonia_heartbeat.c
+ create mode 100644 drivers/gpu/drm/tiny/begonia_heartbeat.h
+
+diff --git a/arch/arm64/configs/begonia_gki_dashboard_safe.config b/arch/arm64/configs/begonia_gki_dashboard_safe.config
+new file mode 100644
+index 000000000..aafb6fe41
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_dashboard_safe.config
+@@ -0,0 +1,29 @@
++# Begonia GKI P3-E.6.1 Safe Dashboard target fragment.
++# Applied with begonia_gki_defconfig + begonia_gki_diag.config.  Only the
++# already verified LK framebuffer, simpledrm, fbcon and the Boot State based
++# dashboard are present.  Native MT6785 DRM/DSI/PHY/panel/backlight drivers
++# and native display DT normalisation are explicitly excluded.
++CONFIG_BEGONIA_DISPLAY_COMPAT=y
++
++# Route A: LK atag,videolfb -> simple-framebuffer -> simpledrm + fbcon.
++CONFIG_DRM_SIMPLEDRM=y
++CONFIG_FB=y
++CONFIG_DRM_FBDEV_EMULATION=y
++CONFIG_VT=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_FONT_SUPPORT=y
++CONFIG_FONT_8x16=y
++CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y
++
++# Unified Boot State + dashboard (existing P3-E.4.1 diagnostic).
++CONFIG_BEGONIA_BOOT_STATE=y
++CONFIG_BEGONIA_BOOT_UI=y
++
++# P3-E.6.1 isolation: no native display driver may bind or run, and the
++# early DT fixup must not synthesize mmsys/MUTEX/OVL/RDMA/DSI/MIPI-TX/panel
++# nodes.  BEGONIA_DISPLAY_DT_NATIVE also depends on DRM_MEDIATEK=y.
++# CONFIG_DRM_MEDIATEK is not set
++# CONFIG_PHY_MTK_MIPI_DSI_MT6785 is not set
++# CONFIG_DRM_PANEL_CSOT_NT36672A is not set
++# CONFIG_BACKLIGHT_LM36273 is not set
++# CONFIG_BEGONIA_DISPLAY_DT_NATIVE is not set
+diff --git a/arch/arm64/configs/begonia_gki_display.config b/arch/arm64/configs/begonia_gki_display.config
+index 5cafd4a0d..129267cbc 100644
+--- a/arch/arm64/configs/begonia_gki_display.config
++++ b/arch/arm64/configs/begonia_gki_display.config
+@@ -6,6 +6,8 @@
+ # /chosen/atag,videolfb (fb_base 0x7d9b0000, vram 0x2250000) with simpledrm.
+ # The LK reservation mblock-15-framebuffer already covers that range.
+ CONFIG_BEGONIA_DISPLAY_COMPAT=y
++# P3-E.6.1: explicitly opt in to native DRM DT normalization.
++CONFIG_BEGONIA_DISPLAY_DT_NATIVE=y
+ CONFIG_DRM_SIMPLEDRM=y
+ CONFIG_FB=y
+ CONFIG_DRM_FBDEV_EMULATION=y
+diff --git a/arch/arm64/configs/begonia_gki_heartbeat.config b/arch/arm64/configs/begonia_gki_heartbeat.config
+new file mode 100644
+index 000000000..ade5da9f4
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_heartbeat.config
+@@ -0,0 +1,28 @@
++# Begonia GKI P3-E.6.2 low-dependency Heartbeat target fragment.
++# Applied with begonia_gki_defconfig + begonia_gki_diag.config.  Keeps only
++# the verified LK framebuffer, simpledrm, fbcon and fbtest canvas code.
++# No Boot State, no dashboard, no native MT6785 display stack.
++CONFIG_BEGONIA_DISPLAY_COMPAT=y
++
++# Route A: LK atag,videolfb -> simple-framebuffer -> simpledrm + fbcon.
++CONFIG_DRM_SIMPLEDRM=y
++CONFIG_FB=y
++CONFIG_DRM_FBDEV_EMULATION=y
++CONFIG_VT=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_FONT_SUPPORT=y
++CONFIG_FONT_8x16=y
++CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y
++CONFIG_BEGONIA_HEARTBEAT=y
++
++# P3-E.6.2: Heartbeat must not depend on the Boot State framework or the
++# full dashboard, nor on any native MT6785 display driver / DT normalizer.
++# CONFIG_BEGONIA_BOOT_UI is not set
++# CONFIG_BEGONIA_BOOT_STATE is not set
++# CONFIG_DRM_MEDIATEK is not set
++# CONFIG_PHY_MTK_MIPI_DSI_MT6785 is not set
++# CONFIG_DRM_PANEL_CSOT_NT36672A is not set
++# CONFIG_BACKLIGHT_LM36273 is not set
++# CONFIG_BEGONIA_DISPLAY_DT_NATIVE is not set
++# BEGONIA_BOOT_DIAG selects BEGONIA_BOOT_STATE; disable it so the guard is effective.
++# CONFIG_BEGONIA_BOOT_DIAG is not set
+diff --git a/arch/arm64/configs/begonia_gki_native_drm.config b/arch/arm64/configs/begonia_gki_native_drm.config
+index d7e2d0fda..d5ace63a1 100644
+--- a/arch/arm64/configs/begonia_gki_native_drm.config
++++ b/arch/arm64/configs/begonia_gki_native_drm.config
+@@ -4,6 +4,8 @@
+ # compiled only when CONFIG_DRM_SIMPLEDRM is built, so simpledrm is excluded
+ # here and native DRM/KMS is the only KMS driver in this kernel.
+ CONFIG_BEGONIA_DISPLAY_COMPAT=y
++# P3-E.6.1: explicitly opt in to native DRM DT normalization.
++CONFIG_BEGONIA_DISPLAY_DT_NATIVE=y
+ CONFIG_FB=y
+ CONFIG_DRM_FBDEV_EMULATION=y
+ CONFIG_VT=y
+diff --git a/drivers/gpu/drm/tiny/Kconfig b/drivers/gpu/drm/tiny/Kconfig
+index 8434c0717..6a74baa57 100644
+--- a/drivers/gpu/drm/tiny/Kconfig
++++ b/drivers/gpu/drm/tiny/Kconfig
+@@ -96,6 +96,21 @@ config BEGONIA_BOOT_UI
+ 	  command line switch can disable it (0) or force enable it (1).
+ 	  Say N to build without any dashboard code.
+ 
++config BEGONIA_HEARTBEAT
++	bool "Begonia (MT6785) low-dependency framebuffer heartbeat"
++	depends on DRM_SIMPLEDRM_BEGONIA_FBTEST && DRM_SIMPLEDRM=y
++	depends on FONT_8x16
++	help
++	  P3-E.6.2 minimal diagnostic consumer of the already verified
++	  simpledrm route A framebuffer.  After simpledrm registers fbdev it
++	  paints BEGONIA 5.15, the kernel release, a local boot-stage tag,
++	  monotonic uptime and a heartbeat counter, then updates the counter
++	  and uptime once per second from delayed work in process context.
++	  It uses the shared ABGR8888 canvas writer and fbdev damage path but
++	  does not select or call the Boot State framework, boot dashboard,
++	  native DRM, panel, DSI PHY or backlight drivers.  Say N for
++	  production kernels.
++
+ config TINYDRM_HX8357D
+ 	tristate "DRM support for HX8357D display panels"
+ 	depends on DRM && SPI
+diff --git a/drivers/gpu/drm/tiny/Makefile b/drivers/gpu/drm/tiny/Makefile
+index 8e426449d..065e3f2c6 100644
+--- a/drivers/gpu/drm/tiny/Makefile
++++ b/drivers/gpu/drm/tiny/Makefile
+@@ -7,6 +7,7 @@ obj-$(CONFIG_DRM_GM12U320)		+= gm12u320.o
+ obj-$(CONFIG_DRM_SIMPLEDRM)		+= simpledrm.o
+ obj-$(CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST)	+= begonia_fbtest.o
+ obj-$(CONFIG_BEGONIA_BOOT_UI)			+= begonia_boot_ui.o
++obj-$(CONFIG_BEGONIA_HEARTBEAT)		+= begonia_heartbeat.o
+ obj-$(CONFIG_TINYDRM_HX8357D)		+= hx8357d.o
+ obj-$(CONFIG_TINYDRM_ILI9225)		+= ili9225.o
+ obj-$(CONFIG_TINYDRM_ILI9341)		+= ili9341.o
+diff --git a/drivers/gpu/drm/tiny/begonia_fbtest.c b/drivers/gpu/drm/tiny/begonia_fbtest.c
+index 18f82aa57..327f70bfd 100644
+--- a/drivers/gpu/drm/tiny/begonia_fbtest.c
++++ b/drivers/gpu/drm/tiny/begonia_fbtest.c
+@@ -31,9 +31,12 @@
+ #include <drm/drm_fourcc.h>
+ #include <drm/drm_print.h>
+ 
++#ifdef CONFIG_BEGONIA_BOOT_UI
+ #include <linux/begonia_boot_state.h>
++#endif
+ 
+ #include "begonia_fbtest.h"
++#include "begonia_heartbeat.h"
+ 
+ #define BEGONIA_FBTEST_DIRECT	BIT(0)
+ #define BEGONIA_FBTEST_FBDEV	BIT(1)
+@@ -93,15 +96,6 @@ struct begonia_fbtest {
+ 
+ static struct begonia_fbtest fbtest;
+ 
+-struct fbtest_canvas {
+-	unsigned int width;
+-	unsigned int height;
+-	unsigned int pitch;
+-	u32 format;
+-	void __iomem *hw;	/* direct native-format scanout memory */
+-	u8 *shadow;		/* fbdev shadow, XRGB8888/ARGB8888 */
+-};
+-
+ static bool begonia_fbtest_hw_format_supported(u32 format)
+ {
+ 	switch (format) {
+@@ -121,7 +115,7 @@ static bool begonia_fbtest_hw_format_supported(u32 format)
+  * byte order of the native DRM format in memory; the shadow branch emits the
+  * XRGB8888 layout expected from fbdev emulation.
+  */
+-static void canvas_fill_rect(struct fbtest_canvas *c, unsigned int x,
++void begonia_fb_canvas_fill_rect(struct begonia_fb_canvas *c, unsigned int x,
+ 			     unsigned int y, unsigned int w, unsigned int h,
+ 			     u8 r, u8 g, u8 b)
+ {
+@@ -210,11 +204,11 @@ static void canvas_fill_rect(struct fbtest_canvas *c, unsigned int x,
+ 	}
+ }
+ 
+-static void canvas_fill_rgb(struct fbtest_canvas *c, unsigned int x,
++static void canvas_fill_rgb(struct begonia_fb_canvas *c, unsigned int x,
+ 			    unsigned int y, unsigned int w, unsigned int h,
+ 			    u32 rgb)
+ {
+-	canvas_fill_rect(c, x, y, w, h, (rgb >> 16) & 0xff,
++	begonia_fb_canvas_fill_rect(c, x, y, w, h, (rgb >> 16) & 0xff,
+ 			 (rgb >> 8) & 0xff, rgb & 0xff);
+ }
+ 
+@@ -246,7 +240,7 @@ static u32 begonia_fbtest_stage_color(unsigned int stage)
+ #define SEG_G	BIT(6)
+ 
+ /* Large seven-segment digit: unmistakable even through a phone camera. */
+-static void draw_digit(struct fbtest_canvas *c, unsigned int stage, u32 color,
++static void draw_digit(struct begonia_fb_canvas *c, unsigned int stage, u32 color,
+ 		       unsigned int panel_y, unsigned int panel_h)
+ {
+ 	static const u8 segments[10] = {
+@@ -310,7 +304,7 @@ static void draw_digit(struct fbtest_canvas *c, unsigned int stage, u32 color,
+  *   - bottom row of last_stage progress pips: white=done, stage colour=now,
+  *     dark grey=pending
+  */
+-static void begonia_fbtest_draw(struct fbtest_canvas *c, unsigned int stage,
++static void begonia_fbtest_draw(struct begonia_fb_canvas *c, unsigned int stage,
+ 				unsigned int nstages)
+ {
+ 	static const u32 bars[8] = {
+@@ -400,7 +394,7 @@ static void begonia_fbtest_paint(struct begonia_fbtest *t)
+ 	struct drm_device *dev = t->dev;
+ 
+ 	if (t->mode & BEGONIA_FBTEST_DIRECT) {
+-		struct fbtest_canvas c = {
++		struct begonia_fb_canvas c = {
+ 			.width = t->width,
+ 			.height = t->height,
+ 			.pitch = t->pitch,
+@@ -414,7 +408,7 @@ static void begonia_fbtest_paint(struct begonia_fbtest *t)
+ 	if (t->mode & BEGONIA_FBTEST_FBDEV) {
+ 		struct drm_fb_helper *helper = dev->fb_helper;
+ 		struct fb_info *info;
+-		struct fbtest_canvas c;
++		struct begonia_fb_canvas c;
+ 		struct fb_copyarea area = {
+ 			.dx = 0, .dy = 0,
+ 			.width = 0, .height = 0,
+@@ -512,6 +506,15 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
+ 	/* The boot dashboard owns the framebuffer when available. */
+ 	if (begonia_boot_ui_init(dev))
+ 		return;
++	/*
++	 * P3-E.6.2: the low-dependency heartbeat is the next claimant.  Like
++	 * the dashboard it only runs from this point, i.e. after simpledrm has
++	 * registered both its DRM device and generic fbdev.  It has no
++	 * boot_state dependency; the legacy self-test remains the fallback.
++	 */
++	if (begonia_heartbeat_init(dev, screen_base, pitch, format, width,
++				   height))
++		return;
+ 	if (req_mode <= 0 || !(req_mode & BEGONIA_FBTEST_BOTH))
+ 		return;
+ 
+@@ -594,20 +597,20 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
+ 	INIT_DELAYED_WORK(&t->work, begonia_fbtest_work);
+ 	WRITE_ONCE(t->active, true);
+ 
+-	if (IS_ENABLED(CONFIG_BEGONIA_BOOT_STATE)) {
+-		if (t->mode & BEGONIA_FBTEST_FBDEV) {
+-			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+-					       BEGONIA_BOOT_READY, 0,
+-					       "fbtest fbdev %ux%u active",
+-					       t->width, t->height);
+-			begonia_boot_state_msg("fbtest: self-test active on fbdev %ux%u",
+-					       t->width, t->height);
+-		} else {
+-			begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
+-					       BEGONIA_BOOT_UNVERIFIED, 0,
+-					       "fbtest direct-only; fbdev unverified");
+-		}
++#ifdef CONFIG_BEGONIA_BOOT_UI
++	if (t->mode & BEGONIA_FBTEST_FBDEV) {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
++				       BEGONIA_BOOT_READY, 0,
++				       "fbtest fbdev %ux%u active",
++				       t->width, t->height);
++		begonia_boot_state_msg("fbtest: self-test active on fbdev %ux%u",
++				       t->width, t->height);
++	} else {
++		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_DISPLAY,
++				       BEGONIA_BOOT_UNVERIFIED, 0,
++				       "fbtest direct-only; fbdev unverified");
+ 	}
++#endif
+ 
+ 	drm_info(dev, "begonia-fbtest: active mode=%u stage=1/%u stage_ms=%u tick_ms=%u hold_ms=%u format=%p4cc %ux%u pitch=%u\n",
+ 		 t->mode, t->nstages, t->stage_ms, t->tick_ms, t->hold_ms,
+@@ -625,8 +628,9 @@ void begonia_fbtest_fini(struct drm_device *dev)
+ {
+ 	struct begonia_fbtest *t = &fbtest;
+ 
+-	/* The dashboard may be active while the self-test is not. */
++	/* A dashboard or heartbeat may be active while the self-test is not. */
+ 	begonia_boot_ui_fini(dev);
++	begonia_heartbeat_fini(dev);
+ 	if (!t->active || t->dev != dev)
+ 		return;
+ 
+diff --git a/drivers/gpu/drm/tiny/begonia_fbtest.h b/drivers/gpu/drm/tiny/begonia_fbtest.h
+index 98818d815..ed8d4587f 100644
+--- a/drivers/gpu/drm/tiny/begonia_fbtest.h
++++ b/drivers/gpu/drm/tiny/begonia_fbtest.h
+@@ -16,6 +16,26 @@ struct drm_device;
+ 
+ #ifdef CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST
+ 
++/*
++ * Paint surface shared by the P3-E.2 self-test and the optional P3-E.6.2
++ * heartbeat.  It is either the native LK scanout memory (hw, in its fourcc)
++ * or simpledrm's fbdev shadow buffer.  The ABGR8888 conversion is the one
++ * already verified on device by the self-test.
++ */
++struct begonia_fb_canvas {
++	unsigned int width;
++	unsigned int height;
++	unsigned int pitch;
++	u32 format;
++	void __iomem *hw;	/* direct native-format scanout memory */
++	u8 *shadow;		/* fbdev shadow, XRGB8888/ARGB8888 */
++};
++
++void begonia_fb_canvas_fill_rect(struct begonia_fb_canvas *c,
++				 unsigned int x, unsigned int y,
++				 unsigned int w, unsigned int h,
++				 u8 r, u8 g, u8 b);
++
+ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
+ 			 unsigned int pitch, u32 format,
+ 			 unsigned int width, unsigned int height);
+diff --git a/drivers/gpu/drm/tiny/begonia_heartbeat.c b/drivers/gpu/drm/tiny/begonia_heartbeat.c
+new file mode 100644
+index 000000000..e8a8464af
+--- /dev/null
++++ b/drivers/gpu/drm/tiny/begonia_heartbeat.c
+@@ -0,0 +1,467 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * begonia_heartbeat.c - P3-E.6.2 low-dependency heartbeat display.
++ *
++ * Uses only the P3-E.2 device-verified simpledrm route A framebuffer, the
++ * shared native-format/ABGR8888 canvas writer and simpledrm's generic fbdev
++ * shadow/damage worker.  It deliberately has no Boot State, boot-UI, native
++ * DRM, panel, PHY or backlight dependency.  Its only inputs after init are
++ * the kernel release string, a local heartbeat counter and the monotonic
++ * clock; it is started from simpledrm probe after fbdev registration and
++ * updates once per second from a delayed work item in process context.
++ */
++#include <linux/align.h>
++#include <linux/compiler.h>
++#include <linux/fb.h>
++#include <linux/font.h>
++#include <linux/io.h>
++#include <linux/jiffies.h>
++#include <linux/kernel.h>
++#include <linux/ktime.h>
++#include <linux/minmax.h>
++#include <linux/module.h>
++#include <linux/string.h>
++#include <linux/timekeeping.h>
++#include <linux/types.h>
++#include <linux/utsname.h>
++#include <linux/workqueue.h>
++#include <linux/preempt.h>
++
++#include <drm/drm_device.h>
++#include <drm/drm_fb_helper.h>
++#include <drm/drm_fourcc.h>
++#include <drm/drm_print.h>
++
++#include "begonia_fbtest.h"
++#include "begonia_heartbeat.h"
++
++#define BEGONIA_HB_TICK_MS	1000
++#define BEGONIA_HB_MIN_DIM	320
++#define BEGONIA_HB_MAX_DIM	16384
++
++/* Colours are 0xRRGGBB. */
++#define BEGONIA_HB_BG		0x0b1220
++#define BEGONIA_HB_PANEL	0x142338
++#define BEGONIA_HB_BORDER	0x3b82f6
++#define BEGONIA_HB_TITLE	0x7dd3fc
++#define BEGONIA_HB_KERNEL	0xe2e8f0
++#define BEGONIA_HB_STAGE	0xfbbf24
++#define BEGONIA_HB_UPTIME	0x86efac
++#define BEGONIA_HB_COUNTER	0xfef08a
++
++struct begonia_heartbeat {
++	struct delayed_work work;
++	struct drm_device *dev;
++	struct fb_info *info;
++	void __iomem *screen_base;
++	unsigned int scan_pitch;
++	u32 scan_format;
++	unsigned int width;
++	unsigned int height;
++	unsigned int pitch;
++	u32 shadow_format;
++	unsigned long long counter;
++	bool direct;
++	bool active;
++};
++
++static struct begonia_heartbeat heartbeat;
++
++struct begonia_hb_layout {
++	unsigned int x, y, w, h;
++	unsigned int pad, inner_w;
++	unsigned int title_rel, title_h, title_gap, ts;
++	unsigned int body_rel, line_h, line_gap, line_adv, bs;
++};
++
++static unsigned int begonia_hb_title_scale(unsigned int width)
++{
++	if (width >= 1000)
++		return 5;
++	if (width >= 720)
++		return 4;
++	if (width >= 480)
++		return 3;
++	return 2;
++}
++
++static unsigned int begonia_hb_body_scale(unsigned int width)
++{
++	if (width >= 1000)
++		return 4;
++	if (width >= 720)
++		return 3;
++	if (width >= 480)
++		return 2;
++	return 1;
++}
++
++static void begonia_hb_layout_calc(struct begonia_hb_layout *g,
++				   unsigned int width, unsigned int height)
++{
++	memset(g, 0, sizeof(*g));
++	g->x = max_t(unsigned int, width / 24, 12);
++	g->w = width - 2 * g->x;
++	g->pad = max_t(unsigned int, width / 36, 10);
++	g->inner_w = g->w - 2 * g->pad;
++	g->ts = begonia_hb_title_scale(width);
++	g->bs = begonia_hb_body_scale(width);
++	g->title_rel = g->pad;
++	g->title_h = 16 * g->ts;
++	g->title_gap = g->ts * 6;
++	g->body_rel = g->title_rel + g->title_h + g->title_gap;
++	g->line_h = 16 * g->bs;
++	g->line_gap = g->bs * 6;
++	g->line_adv = g->line_h + g->line_gap;
++	g->h = g->body_rel + 3 * g->line_adv + g->line_h + g->pad;
++	g->y = max_t(unsigned int, height / 8, g->x);
++	if (g->h + g->y > height - g->x)
++		g->y = (height > g->h + g->x) ? height - g->x - g->h : g->x;
++}
++
++static void begonia_hb_fill(struct begonia_fb_canvas *c, unsigned int x,
++			    unsigned int y, unsigned int w, unsigned int h,
++			    u32 rgb)
++{
++	begonia_fb_canvas_fill_rect(c, x, y, w, h,
++				    (rgb >> 16) & 0xff, (rgb >> 8) & 0xff,
++				    rgb & 0xff);
++}
++
++static unsigned int begonia_hb_fit(const struct begonia_hb_layout *g,
++				   const char *text, unsigned int desired)
++{
++	size_t len = strlen(text);
++
++	while (desired > 1 && len * 8u * desired > g->inner_w)
++		desired--;
++	return desired;
++}
++
++/* Draw one ASCII line with the kernel's built-in VGA 8x16 glyph table. */
++static void begonia_hb_text(struct begonia_fb_canvas *c,
++			    const struct begonia_hb_layout *g,
++			    unsigned int x, unsigned int y, const char *text,
++			    unsigned int scale, u32 rgb)
++{
++	unsigned int i, row, col;
++	u8 r = (rgb >> 16) & 0xff;
++	u8 gr = (rgb >> 8) & 0xff;
++	u8 b = rgb & 0xff;
++
++	if (!font_vga_8x16.data || !scale)
++		return;
++	for (i = 0; text[i]; i++) {
++		unsigned char ch = text[i];
++		const u8 *glyph;
++
++		if (ch < 0x20 || ch >= 0x7f)
++			ch = '?';
++		glyph = (const u8 *)font_vga_8x16.data + (unsigned int)ch * 16;
++		for (row = 0; row < 16; row++) {
++			u8 bits = glyph[row];
++
++			if (!bits)
++				continue;
++			for (col = 0; col < 8; col++) {
++				if (!(bits & (0x80u >> col)))
++					continue;
++				begonia_fb_canvas_fill_rect(c,
++					x + (i * 8 + col) * scale,
++					y + row * scale, scale, scale, r, gr, b);
++			}
++		}
++	}
++}
++
++/*
++ * Paint exactly these five lines: the product title, kernel release, local
++ * boot-stage tag, uptime and heartbeat counter.  "full" is true only for the
++ * initial paint (whole framebuffer background); every later tick repaints
++ * only the compact panel and damages only that rectangle.
++ */
++static void begonia_hb_draw(struct begonia_fb_canvas *c, time64_t uptime,
++			    unsigned long long counter, bool full)
++{
++	static const char *const stage = "heartbeat-ready";
++	struct begonia_hb_layout g;
++	char kernel_line[160];
++	char stage_line[64];
++	char uptime_line[64];
++	char counter_line[64];
++	unsigned int ty, ks, ss, us, cs, border;
++
++	begonia_hb_layout_calc(&g, c->width, c->height);
++	if (full)
++		begonia_hb_fill(c, 0, 0, c->width, c->height,
++				BEGONIA_HB_BG);
++
++	/* Compact high-contrast panel; remains visible over fbcon traffic. */
++	begonia_hb_fill(c, g.x, g.y, g.w, g.h, BEGONIA_HB_PANEL);
++	border = max_t(unsigned int, c->width / 360, 2);
++	begonia_hb_fill(c, g.x, g.y, g.w, border, BEGONIA_HB_BORDER);
++	begonia_hb_fill(c, g.x, g.y + g.h - border, g.w, border,
++			BEGONIA_HB_BORDER);
++	begonia_hb_fill(c, g.x, g.y, border, g.h, BEGONIA_HB_BORDER);
++	begonia_hb_fill(c, g.x + g.w - border, g.y, border, g.h,
++			BEGONIA_HB_BORDER);
++
++	begonia_hb_text(c, &g, g.x + g.pad, g.y + g.title_rel,
++			"BEGONIA 5.15", g.ts, BEGONIA_HB_TITLE);
++
++	snprintf(kernel_line, sizeof(kernel_line), "Kernel: %s",
++		 utsname()->release);
++	snprintf(stage_line, sizeof(stage_line), "Boot stage: %s", stage);
++	snprintf(uptime_line, sizeof(uptime_line), "Uptime: %lld s",
++		 (long long)uptime);
++	snprintf(counter_line, sizeof(counter_line), "Heartbeat: %llu",
++		 counter);
++
++	ks = begonia_hb_fit(&g, kernel_line, g.bs);
++	ss = begonia_hb_fit(&g, stage_line, g.bs);
++	us = begonia_hb_fit(&g, uptime_line, g.bs);
++	cs = begonia_hb_fit(&g, counter_line, g.bs);
++
++	ty = g.y + g.body_rel;
++	begonia_hb_text(c, &g, g.x + g.pad, ty, kernel_line, ks,
++			BEGONIA_HB_KERNEL);
++	ty += g.line_adv;
++	begonia_hb_text(c, &g, g.x + g.pad, ty, stage_line, ss,
++			BEGONIA_HB_STAGE);
++	ty += g.line_adv;
++	begonia_hb_text(c, &g, g.x + g.pad, ty, uptime_line, us,
++			BEGONIA_HB_UPTIME);
++	ty += g.line_adv;
++	begonia_hb_text(c, &g, g.x + g.pad, ty, counter_line, cs,
++			BEGONIA_HB_COUNTER);
++}
++
++static void begonia_hb_damage(struct fb_info *info, unsigned int x,
++			      unsigned int y, unsigned int w, unsigned int h)
++{
++	struct fb_copyarea area;
++
++	if (!info || x >= info->var.xres || y >= info->var.yres)
++		return;
++	if (w > info->var.xres - x)
++		w = info->var.xres - x;
++	if (h > info->var.yres - y)
++		h = info->var.yres - y;
++	if (!w || !h)
++		return;
++
++	memset(&area, 0, sizeof(area));
++	area.sx = x;
++	area.sy = y;
++	area.dx = x;
++	area.dy = y;
++	area.width = w;
++	area.height = h;
++	/* Publish all shadow stores before queueing the fbdev damage worker. */
++	wmb();
++	drm_fb_helper_sys_copyarea(info, &area);
++}
++
++static void begonia_hb_paint(struct begonia_heartbeat *t, struct fb_info *info,
++			     bool full)
++{
++	time64_t uptime = ktime_get_seconds();
++	struct begonia_hb_layout g;
++	struct begonia_fb_canvas c;
++
++	if (t->direct) {
++		memset(&c, 0, sizeof(c));
++		c.width = t->width;
++		c.height = t->height;
++		c.pitch = t->scan_pitch;
++		c.format = t->scan_format;
++		c.hw = t->screen_base;
++		begonia_hb_draw(&c, uptime, t->counter, full);
++	}
++
++	memset(&c, 0, sizeof(c));
++	c.width = t->width;
++	c.height = t->height;
++	c.pitch = t->pitch;
++	c.format = t->shadow_format;
++	c.shadow = (u8 *)info->screen_buffer;
++	begonia_hb_draw(&c, uptime, t->counter, full);
++
++	begonia_hb_layout_calc(&g, t->width, t->height);
++	if (full)
++		begonia_hb_damage(info, 0, 0, t->width, t->height);
++	else
++		begonia_hb_damage(info, g.x, g.y, g.w, g.h);
++}
++
++static void begonia_heartbeat_work(struct work_struct *work)
++{
++	struct begonia_heartbeat *t = container_of(work,
++						   struct begonia_heartbeat,
++						   work.work);
++	struct drm_device *dev = READ_ONCE(t->dev);
++	struct drm_fb_helper *helper;
++	struct fb_info *info;
++
++	if (!READ_ONCE(t->active) || !dev)
++		return;
++	helper = READ_ONCE(dev->fb_helper);
++	if (!helper || READ_ONCE(helper->dev) != dev)
++		return;
++	info = READ_ONCE(helper->fbdev);
++	if (info != t->info || !info || !info->screen_buffer ||
++	    info->state != FBINFO_STATE_RUNNING)
++		return;
++
++	t->counter++;
++	begonia_hb_paint(t, info, false);
++	if (!READ_ONCE(t->active) || READ_ONCE(t->dev) != dev)
++		return;
++	queue_delayed_work(system_wq, &t->work,
++			   msecs_to_jiffies(BEGONIA_HB_TICK_MS));
++}
++
++static bool begonia_hb_scan_format_ok(u32 format)
++{
++	switch (format) {
++	case DRM_FORMAT_ABGR8888:
++	case DRM_FORMAT_XRGB8888:
++	case DRM_FORMAT_ARGB8888:
++	case DRM_FORMAT_RGB565:
++	case DRM_FORMAT_RGB888:
++		return true;
++	default:
++		return false;
++	}
++}
++
++bool begonia_heartbeat_init(struct drm_device *dev, void __iomem *screen_base,
++			    unsigned int scan_pitch, u32 scan_format,
++			    unsigned int scan_width, unsigned int scan_height)
++{
++	struct begonia_heartbeat *t = &heartbeat;
++	struct drm_fb_helper *helper;
++	struct fb_info *info;
++	struct begonia_hb_layout g;
++	size_t fb_size;
++	unsigned int scan_bpp;
++	u32 shadow_format;
++
++	if (!dev)
++		return false;
++	if (READ_ONCE(t->active)) {
++		drm_info(dev, "begonia-heartbeat: already active\n");
++		return true;
++	}
++
++
++	/*
++	 * Only run in a real task context with the scheduler's system_wq
++	 * already available.  Timekeeping is only read below (probe context
++	 * after fbdev registration) and in the delayed worker, never from
++	 * setup_arch or an early DT fixup.
++	 */
++	if (!system_wq || !in_task()) {
++		drm_warn(dev, "begonia-heartbeat: scheduler/workqueue not ready; disabled\n");
++		return false;
++	}
++
++	/* simpledrm calls this only after drm_fbdev_generic_setup(); verify it. */
++	helper = READ_ONCE(dev->fb_helper);
++	if (!helper || !helper->fb || READ_ONCE(helper->dev) != dev) {
++		drm_warn(dev, "begonia-heartbeat: generic fb helper unavailable; disabled\n");
++		return false;
++	}
++	info = READ_ONCE(helper->fbdev);
++	if (!info || !info->screen_buffer ||
++	    info->state != FBINFO_STATE_RUNNING) {
++		drm_warn(dev, "begonia-heartbeat: registered fbdev shadow unavailable; disabled\n");
++		return false;
++	}
++	shadow_format = helper->fb->format->format;
++	if (shadow_format != DRM_FORMAT_XRGB8888 &&
++	    shadow_format != DRM_FORMAT_ARGB8888) {
++		drm_warn(dev, "begonia-heartbeat: unsupported fbdev format %p4cc; disabled\n",
++			 &shadow_format);
++		return false;
++	}
++	if (info->var.xres < BEGONIA_HB_MIN_DIM ||
++	    info->var.yres < BEGONIA_HB_MIN_DIM ||
++	    info->var.xres > BEGONIA_HB_MAX_DIM ||
++	    info->var.yres > BEGONIA_HB_MAX_DIM ||
++	    info->var.xoffset || info->var.yoffset ||
++	    info->var.bits_per_pixel != 32) {
++		drm_warn(dev, "begonia-heartbeat: unsupported fbdev layout %ux%u bpp=%u; disabled\n",
++			 info->var.xres, info->var.yres,
++			 info->var.bits_per_pixel);
++		return false;
++	}
++	fb_size = (size_t)info->fix.line_length * info->var.yres;
++	if (!info->fix.line_length ||
++	    info->fix.line_length < info->var.xres * 4 ||
++	    info->fix.line_length % 4 ||
++	    !IS_ALIGNED((unsigned long)info->screen_buffer, 4) ||
++	    (info->fix.smem_len && fb_size > info->fix.smem_len) ||
++	    (info->screen_size && fb_size > info->screen_size)) {
++		drm_warn(dev, "begonia-heartbeat: unsafe fbdev buffer layout; disabled\n");
++		return false;
++	}
++	begonia_hb_layout_calc(&g, info->var.xres, info->var.yres);
++	if (g.y + g.h > info->var.yres || g.x + g.w > info->var.xres) {
++		drm_warn(dev, "begonia-heartbeat: fb %ux%u cannot fit panel; disabled\n",
++			 info->var.xres, info->var.yres);
++		return false;
++	}
++
++	t->dev = dev;
++	t->info = info;
++	t->screen_base = screen_base;
++	t->scan_pitch = scan_pitch;
++	t->scan_format = scan_format;
++	t->width = info->var.xres;
++	t->height = info->var.yres;
++	t->pitch = info->fix.line_length;
++	t->shadow_format = shadow_format;
++	t->counter = 0;
++	t->direct = false;
++
++	/* Optional direct native scanout path, same verified ABGR8888 route. */
++	if (screen_base && scan_pitch && scan_width == t->width &&
++	    scan_height == t->height && begonia_hb_scan_format_ok(scan_format)) {
++		scan_bpp = (scan_format == DRM_FORMAT_RGB565) ? 2 :
++			   (scan_format == DRM_FORMAT_RGB888) ? 3 : 4;
++		if (scan_pitch >= t->width * scan_bpp)
++			t->direct = true;
++	}
++
++	INIT_DELAYED_WORK(&t->work, begonia_heartbeat_work);
++	WRITE_ONCE(t->active, true);
++
++	drm_info(dev, "begonia-heartbeat: active on simpledrm fbdev %ux%u pitch=%u format=%p4cc direct=%s (1 Hz)\n",
++		 t->width, t->height, t->pitch, &t->shadow_format,
++		 t->direct ? "yes" : "no");
++
++	/* Paint last: avoid fbcon log traffic overwriting the first frame. */
++	begonia_hb_paint(t, info, true);
++	queue_delayed_work(system_wq, &t->work,
++			   msecs_to_jiffies(BEGONIA_HB_TICK_MS));
++	return true;
++}
++
++void begonia_heartbeat_fini(struct drm_device *dev)
++{
++	struct begonia_heartbeat *t = &heartbeat;
++
++	if (!READ_ONCE(t->active) && READ_ONCE(t->dev) != dev)
++		return;
++	WRITE_ONCE(t->active, false);
++	cancel_delayed_work_sync(&t->work);
++	if (READ_ONCE(t->dev) == dev) {
++		WRITE_ONCE(t->dev, NULL);
++		t->info = NULL;
++		t->direct = false;
++	}
++}
++
++MODULE_DESCRIPTION("Begonia low-dependency simpledrm heartbeat display");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/gpu/drm/tiny/begonia_heartbeat.h b/drivers/gpu/drm/tiny/begonia_heartbeat.h
+new file mode 100644
+index 000000000..d2496d43b
+--- /dev/null
++++ b/drivers/gpu/drm/tiny/begonia_heartbeat.h
+@@ -0,0 +1,34 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * P3-E.6.2 low-dependency heartbeat display for the Begonia LK framebuffer.
++ * Called by begonia_fbtest_init() only after simpledrm registered fbdev.
++ */
++#ifndef _DRM_TINY_BEGONIA_HEARTBEAT_H_
++#define _DRM_TINY_BEGONIA_HEARTBEAT_H_
++
++#include <linux/compiler_types.h>
++#include <linux/types.h>
++
++struct drm_device;
++
++#ifdef CONFIG_BEGONIA_HEARTBEAT
++bool begonia_heartbeat_init(struct drm_device *dev, void __iomem *screen_base,
++			    unsigned int pitch, u32 format,
++			    unsigned int width, unsigned int height);
++void begonia_heartbeat_fini(struct drm_device *dev);
++#else
++static inline bool begonia_heartbeat_init(struct drm_device *dev,
++					  void __iomem *screen_base,
++					  unsigned int pitch, u32 format,
++					  unsigned int width,
++					  unsigned int height)
++{
++	return false;
++}
++
++static inline void begonia_heartbeat_fini(struct drm_device *dev)
++{
++}
++#endif /* CONFIG_BEGONIA_HEARTBEAT */
++
++#endif /* _DRM_TINY_BEGONIA_HEARTBEAT_H_ */
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index d7dcf425b..27879c3f9 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -127,6 +127,23 @@ config BEGONIA_DISPLAY_COMPAT
+ 	  and keep only the vendor display DT normalization.
+ 	  Not enabled by the normal device, P3-C diagnostic or USB targets.
+ 
++config BEGONIA_DISPLAY_DT_NATIVE
++	bool "Begonia (MT6785) native DRM display DT normalization (P3-E.4.2)"
++	depends on BEGONIA_DISPLAY_COMPAT
++	depends on BEGONIA_BOOT_STATE
++	depends on DRM_MEDIATEK=y
++	help
++	  Gate for the native MT6785 DRM/KMS device-tree normalizer.  When
++	  enabled, the early fixup may add mainline binding compatibles to the
++	  vendor mmsys, MUTEX, OVL, RDMA, DSI and MIPI-TX nodes and synthesize
++	  the CSOT NT36672A panel graph.  Those nodes are probe inputs for the
++	  native DRM/DSI/PHY/panel/backlight drivers, so this gate is only
++	  valid for native DRM targets that actually build those drivers.
++	  It is intentionally unavailable when DRM_MEDIATEK is not built.
++	  Safe Dashboard and Heartbeat targets keep it disabled: they expose
++	  only the LK simple-framebuffer and must never synthesize native
++	  display nodes or trigger native probe/reset/PLL/D-PHY/backlight code.
++
+ config BEGONIA_BOOT_STATE
+ 	bool "Begonia (MT6785) unified boot status framework (P3-C.9.3)"
+ 	depends on ARCH_MEDIATEK
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index 68307b6e4..a861ba590 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -9,5 +9,5 @@ obj-$(CONFIG_MTK_MMSYS) += mtk-mmsys.o
+ obj-$(CONFIG_MTK_MMSYS) += mtk-mutex.o
+ obj-$(CONFIG_BEGONIA_BOOT_DIAG) += begonia_diag.o
+ obj-$(CONFIG_BEGONIA_DT_COMPAT) += begonia_dt_compat.o
+-obj-$(CONFIG_BEGONIA_DISPLAY_COMPAT) += begonia_display_dt.o
++obj-$(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) += begonia_display_dt.o
+ obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index 76afd9ace..a20fa4956 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -1581,8 +1581,10 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	int need_uart = 0, uart_changed = 0, uart_err = 0;
+ 	int need_usb = 0, usb_changed = 0, usb_err = 0;
+ 	int need_display = 0, display_changed = 0;
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	int need_drm = 0, drm_err = 0;
+ 	bool drm_changed = false;
++#endif
+ 	int wdt_changed = 0, wdt_err = 0;
+ 	int fixup_err = 0, display_err = 0;
+ 	int teei_changed = 0, teei_err = 0;
+@@ -1652,7 +1654,9 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	need_uart = begonia_uart_dma_needs_normalize(fdt);
+ 	need_usb = begonia_usb_needs_normalize(fdt);
+ 	need_display = begonia_display_needs_normalize(fdt);
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	need_drm = begonia_display_dt_needs_normalize(fdt);
++#endif
+ 	need_wdt = begonia_wdt_needs_normalize(fdt);
+ #ifdef CONFIG_BEGONIA_TEEI
+ 	/* P3-F.3.1: utos IRQ + microtrust,shared_mem reserved pool. */
+@@ -1701,7 +1705,10 @@ void __init begonia_dt_compat_early_fixup(void)
+ 
+ 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
+ 	    !need_uart && !need_usb && !need_display && !need_wdt &&
+-	    !need_drm && !need_teei) {
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
++	    !need_drm &&
++#endif
++	    !need_teei) {
+ 		begonia_diag(2, "%s: DT already normalized, nothing to do\n",
+ 			BEGONIA_DT_TAG);
+ 		begonia_early_marker("BEGONIA-BOOT: phase=fixup_noop\n");
+@@ -1913,12 +1920,14 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	 * evidence-backed vendor values; a failed/conflicting component is
+ 	 * parked and never tears down the simplefb or other fixups above.
+ 	 */
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	if (need_drm) {
+ 		drm_err = begonia_display_dt_normalize(newfdt, &drm_changed);
+ 		if (drm_err)
+ 			begonia_diag(1, "%s: display DRM DT normalization incomplete (%d); changed=%d\n",
+ 				     BEGONIA_DT_TAG, drm_err, drm_changed);
+ 	}
++#endif
+ 
+ 	/*
+ 	 * UART APDMA and UFS normalization are transactions of their own: on
+@@ -2006,7 +2015,10 @@ void __init begonia_dt_compat_early_fixup(void)
+ 
+ 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
+ 	    !uart_changed && !usb_changed && !display_changed && !wdt_changed &&
+-	    !drm_changed && !teei_changed) {
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
++	    !drm_changed &&
++#endif
++	    !teei_changed) {
+ 		begonia_diag(1, "BEGONIA-UFS: U00 DT fixup done host=%d phy=%d ufs_changed=%d ufs_err=%d committed=%d\n",
+ 		       ufs_present, ufs_phy_present, ufs_changed, ufs_err, 0);
+ 		memblock_free_ptr(newfdt, newsize);
+@@ -2044,9 +2056,11 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	if (display_changed)
+ 		begonia_diag(1, "%s: display simple-framebuffer DT node added\n",
+ 			     BEGONIA_DT_TAG);
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	if (drm_changed)
+ 		begonia_diag(1, "%s: display DRM DT normalized (incomplete=%d)\n",
+ 			     BEGONIA_DT_TAG, drm_err);
++#endif
+ 	if (teei_changed)
+ 		begonia_diag(1, "%s: TEEI utos / soter-shared-mem DT nodes normalized\n",
+ 			     BEGONIA_DT_TAG);
+@@ -2071,8 +2085,10 @@ void __init begonia_dt_compat_early_fixup(void)
+ 			fixup_err = wdt_err;
+ 		else if (display_err)
+ 			fixup_err = display_err;
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 		else if (drm_err)
+ 			fixup_err = drm_err;
++#endif
+ 		else if (teei_err)
+ 			fixup_err = teei_err;
+ 
+diff --git a/include/linux/begonia_dt_display.h b/include/linux/begonia_dt_display.h
+index fd4b6821b..a120cec6c 100644
+--- a/include/linux/begonia_dt_display.h
++++ b/include/linux/begonia_dt_display.h
+@@ -4,7 +4,7 @@
+ 
+ #include <linux/types.h>
+ 
+-#ifdef CONFIG_BEGONIA_DISPLAY_COMPAT
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ /*
+  * Begonia (MT6785) native DRM device-tree compatibility layer.
+  *
+-- 
+2.43.0
+

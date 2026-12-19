@@ -4,15 +4,26 @@
 COMMON ?= ../../sources/gki/common
 LIBFDT := $(COMMON)/scripts/dtc/libfdt
 CC ?= gcc
-CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_DT_COMPAT -DCONFIG_BEGONIA_USB_DT_COMPAT -DCONFIG_BEGONIA_DISPLAY_COMPAT -DCONFIG_DRM_SIMPLEDRM -Ishim -I$(COMMON)/include -I$(LIBFDT)
-SRCS := test_dt_compat.c \
-	$(COMMON)/drivers/soc/mediatek/begonia_dt_compat.c \
-	$(COMMON)/drivers/soc/mediatek/begonia_display_dt.c \
-	$(LIBFDT)/fdt.c $(LIBFDT)/fdt_ro.c $(LIBFDT)/fdt_rw.c $(LIBFDT)/fdt_sw.c \
+CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_DT_COMPAT -DCONFIG_BEGONIA_USB_DT_COMPAT -DCONFIG_BEGONIA_DISPLAY_COMPAT -DCONFIG_DRM_SIMPLEDRM -DCONFIG_BEGONIA_DISPLAY_DT_NATIVE -Ishim -I$(COMMON)/include -I$(LIBFDT)
+
+# P3-E.6.1 gate tests: same source compiled with and without the native DT
+# normalizer opt-in.  The safe build deliberately does not link
+# begonia_display_dt.c, so an accidental reference fails at link time.
+SAFE_CFLAGS := -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_DT_COMPAT -DCONFIG_BEGONIA_USB_DT_COMPAT -DCONFIG_BEGONIA_DISPLAY_COMPAT -DCONFIG_DRM_SIMPLEDRM -Ishim -I$(COMMON)/include -I$(LIBFDT)
+NATIVE_CFLAGS := $(SAFE_CFLAGS) -DCONFIG_BEGONIA_DISPLAY_DT_NATIVE
+FDT_SRCS := $(LIBFDT)/fdt.c $(LIBFDT)/fdt_ro.c $(LIBFDT)/fdt_rw.c $(LIBFDT)/fdt_sw.c \
 	$(LIBFDT)/fdt_wip.c $(LIBFDT)/fdt_strerror.c $(LIBFDT)/fdt_addresses.c \
 	$(LIBFDT)/fdt_empty_tree.c
+BC_SRCS := $(COMMON)/drivers/soc/mediatek/begonia_dt_compat.c
+SRCS := test_dt_compat.c $(BC_SRCS) \
+	$(COMMON)/drivers/soc/mediatek/begonia_display_dt.c $(FDT_SRCS)
+SAFE_SRCS := test_dashboard_safe.c $(BC_SRCS) $(FDT_SRCS)
+NATIVE_SRCS := test_dashboard_safe.c $(BC_SRCS) \
+	$(COMMON)/drivers/soc/mediatek/begonia_display_dt.c $(FDT_SRCS)
 
-.PHONY: all run clean
+SHIM_HDRS := shim/linux/*.h shim/asm/*.h
+
+.PHONY: all run run_safe_display clean
 all: test_dt_compat
 
 test_dt_compat: $(SRCS) shim/linux/*.h shim/asm/*.h
@@ -21,5 +32,15 @@ test_dt_compat: $(SRCS) shim/linux/*.h shim/asm/*.h
 run: test_dt_compat
 	./test_dt_compat
 
+test_dashboard_safe: $(SAFE_SRCS) $(SHIM_HDRS)
+	$(CC) $(SAFE_CFLAGS) -o $@ $(SAFE_SRCS)
+
+test_dashboard_native: $(NATIVE_SRCS) $(SHIM_HDRS)
+	$(CC) $(NATIVE_CFLAGS) -o $@ $(NATIVE_SRCS)
+
+run_safe_display: test_dashboard_safe test_dashboard_native
+	./test_dashboard_safe
+	./test_dashboard_native
+
 clean:
-	rm -f test_dt_compat
+	rm -f test_dt_compat test_dashboard_safe test_dashboard_native

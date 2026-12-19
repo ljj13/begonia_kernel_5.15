@@ -10,36 +10,39 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-19，P3-C.9 收口）
+## 当前状态（截至 2026-12-19，P3-C.11 轮：v18 早期时间基准修复 + P3-D.8 USB/综合调试 + P3-E.6 安全显示与 Heartbeat）
 
 | 项 | 状态 |
 |----|------|
-| 真机启动（授权实验，v16 / 原厂 Suzaku 启动镜像） | ⚠️ 内核日志到 **31.72 s**：first-stage mount、second-stage `init`、`servicemanager` / `hwservicemanager` / `vold` / `vdc` 已启动；随后被 TOPRGU 看门狗硬件复位 |
-| 最长真机内核日志证据 | **31.722750 s**（v16，pstore console 88,306 B）；v17（内核喂狗）真机观察 ~68 s 无自动复位，但恢复后 pstore 为空（NOT_CAPTURED，未证明突破 31 s） |
-| Android 用户态 | ❌ 受阻于 vendor Keymaster：`android.hardware.keymaster@4.0::IKeymasterDevice/default` 未注册（vendor beanpod HAL + Microtrust TEE），`vold` 等待 `android.security.maintenance`，Zygote / system_server / SurfaceFlinger 未启动 |
-| UFS 2.1 | ✅ 真机 link_startup / probe_hba / scsi_add_host / 3 LUN 成功（v13–v16 日志）；偶发 refclk ack 告警，无 I/O 错误 |
-| 显示 | ✅ p3e2 真机 simpledrm Route A 彩条 + 阶段号可见（VERIFIED）；实时 Dashboard 与原生 MT6785 DRM/KMS DT 归一化仅离线构建 |
-| USB Device | ✅ p3d3 真机 PHY power_on / MTU3 probe / `musb-hdrc` UDC 注册成功；Gadget 枚举未真机到达；本轮已用最新源码重建 USB 诊断 initramfs 与内核（离线） |
-| 触摸 / 电源监测 / TEEI / ION / HWRNG | 🟡 代码、Kconfig、host 测试与离线构建完成；真机运行均 **UNVERIFIED**（本轮禁止新镜像上机） |
-| 看门狗 | ✅ 根因已证：bootloader 使能的 TOPRGU 31 s 强制复位；patch 0032 接入 `mtk_wdt`，0038 改用 watchdog core 对齐喂狗并输出 TOPRGU 诊断 |
-| 最新内核代码 | common HEAD `75f51ade0d418306b7394b684b8fc34806aacc00`，tree `0472f369fcf2168bff2e6cb4c50aa5b1af1fbe24`，补丁 0001–0049 |
-| CI | ✅ `.github/workflows/ci.yml` 4/4 jobs success；`full-build.yml` 在 `ubuntu-latest` 托管 Runner 上真实完成 Kleaf Thin-LTO 全量构建（约 12–15 分钟） |
+| 真机启动（已授权轮的最长内核日志） | ⚠️ v16 日志到 **31.72 s**：first-stage mount、second-stage `init`、`servicemanager` / `hwservicemanager` / `vold` / `vdc` 已启动；随后被 TOPRGU 看门狗硬件复位 |
+| v18 真机实验（P3-C.10，已恢复 stock） | ⚠️ 240 s 观察窗无 adb/fastboot；恢复后无 5.15 pstore 残留 → 启动状态 NOT_CAPTURED |
+| 本轮根因定位与修复（离线） | ✅ `begonia_boot_now_ms()` 在 `setup_arch()` 阶段调用 `ktime_get()`（timekeeping_init 之前 `tkr_mono.clock == NULL`）会早期崩溃 → patch 0050 在单调时钟可用前返回 0/禁用 boot-state 时间戳；`kernel/time/timekeeping.c` 同步更新 |
+| 看门狗 | ✅ 根因已证：bootloader 使能的 TOPRGU 31 s 强制复位；patch 0032 接入 `mtk_wdt`；patch 0038 用 watchdog core 对齐喂狗（`max_hw_heartbeat_ms=16000`）并输出 TOPRGU 诊断；**运行时是否真正接管仍 UNVERIFIED**（本轮仅离线构建，未获新授权写入） |
+| Android 用户态 | ❌ 上一已知最远 v16 止于 vendor Keymaster（`android.hardware.keymaster@4.0::IKeymasterDevice/default` 未注册，`vold` 等待 `android.security.maintenance`）；Zygote / system_server / SurfaceFlinger 未启动。TEEI vendor 驱动仅离线编译，真机注册未验证 |
+| UFS 2.1 | ✅ v13–v16 真机 link_startup / probe_hba / scsi_add_host / 3 LUN 成功（日志窗口内无 I/O 错误）；长时间稳定性未验证 |
+| 显示 | ✅ p3e2 真机 simpledrm Route A（LK framebuffer + 彩条 + 阶段号）可见（VERIFIED）；**P3-E.6 安全化**：原生显示 DT 归一化/驱动由 `CONFIG_BEGONIA_DISPLAY_DT_NATIVE` 单独门控（仅 `native_drm`/`display` 目标启用），`dashboard_safe` 目标只保留 Route A；新增无 Boot State 依赖的 `BEGONIA_HEARTBEAT` 彩条+心跳屏 |
+| USB Device | p3d3 真机 PHY power_on / MTU3 probe / `musb-hdrc` UDC 注册成功但枚举未到达；p3d6 USB 诊断镜像真机 235 s 无任何枚举/COM 口/adb（负向结果）；P3-D.8 新增 combined 调试镜像（Route A + Boot State + USB gadget + 组合诊断 initramfs）与独立诊断镜像验证、attestation/provenance 强制门禁 |
+| 触摸 / 电源监测 / TEEI / ION / HWRNG | 🟡 代码、Kconfig、host 测试与离线构建完成；真机运行均 **UNVERIFIED**（本轮无真机授权，未写入设备） |
+| 最新内核代码 | common HEAD `aba4f3d8803127de145044da625b32909927df44`，tree `fe8edc0820008b811baccbd164e78368722cb1c0`，补丁 0001–0053 |
+| CI | ✅ `.github/workflows/ci.yml` 4/4 jobs；`full-build.yml` 在 `ubuntu-latest` 托管 Runner 上真实完成 Kleaf Thin-LTO 全量构建（约 12–15 分钟） |
 
-> 真机实验仅在用户显式授权的实验轮进行，每次实验后恢复已验证的原厂 Suzaku boot。本轮（P3-C.9）所有新候选镜像**仅离线交付**，未刷写设备。
-> 详细证据、命令、日志摘录与遗留问题全部集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态，§30/§31 为本轮与上一轮）。
+> 本轮（P3-C.11 / P3-D.8 / P3-E.6）所有新候选镜像**仅离线交付**，未刷写任何设备；设备保持 stock 4.14.356-openela-rc1-Suzaku。
+> 所有真机写入必须另行获得明确授权。详细证据、命令、日志摘录、16 问验收与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
 
 ---
 
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0049（基于固定上游 base commit 的连续补丁序列）
-kernel/src/       补丁涉及的 181 个文件在 HEAD 的完整快照（便于直接阅读/比对）
-scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3）
-tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、
-                  usb_diag_initramfs、usb_diag_collector、example_module）
-configs/          各候选配置片段的快照
+patches/          内核移植补丁 0001–0053（基于固定上游 base commit 的连续补丁序列）
+kernel/src/       补丁涉及的 189 个文件在 HEAD 的完整快照（便于直接阅读/比对）
+scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
+                  build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
+tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、usb_diag_initramfs、
+                  combined_diag_initramfs、usb_diag_collector、tee_host_check、example_module）
+configs/          各候选配置片段/最终 .config 的快照
 docs/             TASK_REPORT.md（唯一主报告）+ PROGRESS.md 等历史/阶段文档
+evidence/         离线验证证据（如 p28_diag_verify、本轮 host 测试与镜像验证/符号审计 JSON）
 identities/       base/head commit、tree hash、provenance、SHA-256 清单等身份证据
 .github/workflows/ CI：身份复现、DTS/Kconfig 检查、源码溯源、静态门禁、完整 Kleaf 构建
 ```
@@ -49,7 +52,7 @@ identities/       base/head commit、tree hash、provenance、SHA-256 清单等�
 ```bash
 # 拉取固定 base commit（浅克隆）并依次应用 patches/*.patch，最后校验 tree hash
 bash scripts/fetch_base.sh /tmp/begonia-5.15
-# 期望：EXPECTED_TREE = 0472f369fcf2168bff2e6cb4c50aa5b1af1fbe24，TREE_IDENTICAL
+# 期望：EXPECTED_TREE = fe8edc0820008b811baccbd164e78368722cb1c0，TREE_IDENTICAL
 ```
 
 CI 的 `identity` 作业每次提交都会执行同一校验。
@@ -69,10 +72,14 @@ bash scripts/build_device.sh TARGET=//common:kernel_aarch64_begonia_diag_dist JO
 | Bazel target（`//common:` 前缀） | 配置片段（叠加在 `begonia_gki_defconfig` 上） | 用途 |
 |----|----|----|
 | `kernel_aarch64_begonia_dist` | 仅 defconfig | 发布主线目标（workflow 默认 target） |
-| `kernel_aarch64_begonia_diag_dist` | + `begonia_gki_diag.config` | 带早期诊断/统一启动状态的 v18 主线候选（本轮主线 full-build 目标） |
-| `kernel_aarch64_begonia_usb_diag_dist` | + `begonia_gki_usb.config` | USB Device（MT6785 PHY + MTU3 + UDC + Gadget/ConfigFS/FunctionFS）；普通与诊断镜像共用 |
-| `kernel_aarch64_begonia_display_dist` | + `begonia_gki_display.config` | Route A simpleDRM + 实时启动 Dashboard（`begonia_boot_ui`） |
-| `kernel_aarch64_begonia_native_drm_dist` | + `begonia_gki_native_drm.config` | 原生 MT6785 DRM/KMS（mmsys/mutex/OVL/RDMA/DSI/PHY/panel/LM36273），不含 simpledrm |
+| `kernel_aarch64_begonia_diag_dist` | + `begonia_gki_diag.config` | v19 主线候选（含 Boot State 框架、patch 0038 watchdog core、早期时间基准修复 0050） |
+| `kernel_aarch64_begonia_v19_minimal_dist` | + `begonia_gki_diag.config` + `begonia_gki_v19_minimal.config` | v19 最小恢复基线 A：在 diag 基础上完全编译掉 P3-C.9 统一 Boot State 框架（stub 路径） |
+| `kernel_aarch64_begonia_usb_diag_dist` | + `begonia_gki_usb.config` | USB Device（MT6785 PHY + MTU3 + UDC + Gadget/ConfigFS/FunctionFS）；USB 诊断镜像（P3-D.8.1 重建） |
+| `kernel_aarch64_begonia_combined_dist` | + `begonia_gki_usb.config` + `begonia_gki_dashboard_safe.config` + `begonia_gki_combined.config` | P3-D.8.2 综合调试：Route A + Boot State dashboard + USB gadget + UDC + 组合诊断 initramfs；无原生 DRM/TEEI/ION shim/touch/GPU |
+| `kernel_aarch64_begonia_dashboard_safe_dist` | + `begonia_gki_dashboard_safe.config` | P3-E.6.1 安全 Dashboard：simpledrm + fbcon + Boot State dashboard；原生 DRM/panel/PHY/backlight 未编译、DT 归一化未链接 |
+| `kernel_aarch64_begonia_heartbeat_dist` | + `begonia_gki_heartbeat.config` | P3-E.6.2 低依赖心屏：simpledrm + fbcon + fbtest + BEGONIA_HEARTBEAT；Boot State/Boot UI/diag 全部关闭 |
+| `kernel_aarch64_begonia_display_dist` | + `begonia_gki_display.config` | 历史 Route A simpleDRM + 实时启动 Dashboard（`begonia_boot_ui`）；保留原生显示 DT 归一化（`BEGONIA_DISPLAY_DT_NATIVE=y`） |
+| `kernel_aarch64_begonia_native_drm_dist` | + `begonia_gki_native_drm.config` | 原生 MT6785 DRM/KMS（mmsys/mutex/OVL/RDMA/DSI/PHY/panel/LM36273），不含 simpledrm；未获真机验证 |
 | `kernel_aarch64_begonia_vendor_dist` | + `begonia_gki_vendor.config` | vendor 兼容（legacy `/dev/ion` shim、DMA-BUF heaps、Microtrust TEEI vendor 驱动） |
 | `kernel_aarch64_begonia_touch_dist` | + `begonia_gki_touch.config` | Novatek NVT-ts SPI 触摸驱动（MT6785 SPI5） |
 | `kernel_aarch64_begonia_power_dist` | + `begonia_gki_power.config` | MT6359 AUXADC 只读电源/温度监测 |
@@ -80,14 +87,17 @@ bash scripts/build_device.sh TARGET=//common:kernel_aarch64_begonia_diag_dist JO
 ### Host 测试
 
 ```bash
-# DT 兼容层（48→65 项，含 UFS/regulator/USB/display/early marker 归一化）
+# DT 兼容层（65 项：UFS/regulator/USB/display/early marker 归一化 + dashboard-safe 门控）
 make -C tools/dt_compat_test LIVE_DTB=logs/p3c3_fdt_live_now.bin run
-# 统一启动状态框架
+make -C tools/dt_compat_test LIVE_DTB=logs/p3c3_fdt_live_now.bin run_safe_display
+# 统一启动状态框架（含早期时间基准、boot-state 禁用 stub 编译）
 make -C tools/boot_state_test test
 # ION/dmabuf heaps 兼容层（x86_64 与 qemu-aarch64）
 make -C tools/ion_compat_test self-test
 # USB 诊断 initramfs（QEMU 用户态模拟 + 协议测试）
 make -C tools/usb_diag_initramfs sim protocol
+# 综合调试 initramfs（Route A/Boot State/USB + SCREEN 帧）
+make -C tools/combined_diag_initramfs clean all init.sim sim protocol
 # 配套 Windows 采集工具自测
 python tools/usb_diag_collector/collector.py self-test
 # TEEI 移植对象 host 编译检查
@@ -106,9 +116,9 @@ bash scripts/tee_host_check.sh
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `75f51ade0d418306b7394b684b8fc34806aacc00` |
-| tree hash | `0472f369fcf2168bff2e6cb4c50aa5b1af1fbe24` |
-| 补丁 | `patches/0001`–`0049`（49 个补丁，181 个文件快照） |
+| 移植 HEAD（common） | `aba4f3d8803127de145044da625b32909927df44` |
+| tree hash | `fe8edc0820008b811baccbd164e78368722cb1c0` |
+| 补丁 | `patches/0001`–`0053`（53 个补丁，189 个文件快照） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 边界与声明

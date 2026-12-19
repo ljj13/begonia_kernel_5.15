@@ -4,7 +4,7 @@
 
 #include <linux/types.h>
 
-#ifdef CONFIG_BEGONIA_DISPLAY_COMPAT
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 /*
  * Begonia (MT6785) native DRM device-tree compatibility layer.
  *

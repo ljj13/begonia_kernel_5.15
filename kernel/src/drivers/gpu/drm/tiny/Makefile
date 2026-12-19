@@ -7,6 +7,7 @@ obj-$(CONFIG_DRM_GM12U320)		+= gm12u320.o
 obj-$(CONFIG_DRM_SIMPLEDRM)		+= simpledrm.o
 obj-$(CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST)	+= begonia_fbtest.o
 obj-$(CONFIG_BEGONIA_BOOT_UI)			+= begonia_boot_ui.o
+obj-$(CONFIG_BEGONIA_HEARTBEAT)		+= begonia_heartbeat.o
 obj-$(CONFIG_TINYDRM_HX8357D)		+= hx8357d.o
 obj-$(CONFIG_TINYDRM_ILI9225)		+= ili9225.o
 obj-$(CONFIG_TINYDRM_ILI9341)		+= ili9341.o
