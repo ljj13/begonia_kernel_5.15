@@ -481,7 +481,10 @@ def main() -> int:
             all(not n.startswith("/") and not n.startswith("../") and
                 "/../" not in ("/" + n) for n in names))
     by_name = {e["name"]: e for e in real_entries}
-    expected_names = EXPECTED_DIRS | set(EXPECTED_CHAR) | {"init"}
+    expected_dirs = EXPECTED_DIRS
+    if args.profile == "control":
+        expected_dirs = EXPECTED_DIRS - {"run/usbdiag"}
+    expected_names = expected_dirs | set(EXPECTED_CHAR) | {"init"}
     R.check("cpio_exact_expected_member_set",
             set(by_name) == expected_names and
             len(by_name) == len(real_entries),
