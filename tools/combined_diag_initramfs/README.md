@@ -53,7 +53,7 @@ No existing HELLO or STATUS field was removed or reordered.
 
 1. Installs signal/fatal handlers, opens `/dev/kmsg`/console logging and mirrors
    logs to `/run/usbdiag/usbdiag.log` when possible. `usbdiag.` cmdline options:
-   `timeout` seconds (default 180, 0 disables), `interval` periodic report
+   `timeout` seconds (default 600, 0 disables), `interval` periodic report
    seconds (default 5), `fulllog` seconds (default 60), `host_timeout`
    inactivity seconds (default 120), `action=poweroff|reboot|stay`, `udc=<name>`.
    Heartbeat cadence is fixed `HEARTBEAT_MS=1000`.

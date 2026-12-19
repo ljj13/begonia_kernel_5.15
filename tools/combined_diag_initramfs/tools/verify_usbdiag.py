@@ -517,7 +517,7 @@ def main() -> int:
             "printk.devkmsg=on" in candidate_cmd)
     R.check("cmdline_sets_rdinit_and_usbdiag_options",
             "rdinit=/init" in candidate_cmd and
-            "usbdiag.timeout=180" in candidate_cmd and
+            "usbdiag.timeout=600" in candidate_cmd and
             "usbdiag.action=poweroff" in candidate_cmd)
 
     # ---------------- optional behavioural evidence ----------------

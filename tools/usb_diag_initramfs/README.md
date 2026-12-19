@@ -33,7 +33,7 @@ not inputs to the build.
 1. Installs signal/fatal handlers, opens `/dev/kmsg`/console logging and mirrors
    logs to `/run/usbdiag/usbdiag.log` when a writable tmpfs/log node is available.
    It parses `/proc/cmdline` options prefixed `usbdiag.`:
-   `timeout` seconds (default 180, 0 disables), `interval` periodic report
+   `timeout` seconds (default 600, 0 disables), `interval` periodic report
    seconds (default 5), `fulllog` seconds (default 60), `host_timeout`
    inactivity seconds (default 120), `action=poweroff|reboot|stay` (default
    poweroff) and `udc=<name>` (default auto). Heartbeat cadence is the fixed

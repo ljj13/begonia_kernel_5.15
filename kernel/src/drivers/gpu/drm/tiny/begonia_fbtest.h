@@ -41,6 +41,22 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
 			 unsigned int width, unsigned int height);
 void begonia_fbtest_fini(struct drm_device *dev);
 
+
+#ifdef CONFIG_BEGONIA_DASH2
+bool begonia_dash2_init(struct drm_device *dev, void __iomem *screen_base,
+			unsigned int scan_pitch, u32 scan_format,
+			unsigned int scan_width, unsigned int scan_height);
+void begonia_dash2_fini(struct drm_device *dev);
+#else
+static inline bool begonia_dash2_init(struct drm_device *dev, void __iomem *screen_base,
+				      unsigned int scan_pitch, u32 scan_format,
+				      unsigned int scan_width, unsigned int scan_height)
+{
+	return false;
+}
+static inline void begonia_dash2_fini(struct drm_device *dev) { }
+#endif
+
 #ifdef CONFIG_BEGONIA_BOOT_UI
 /*
  * Called from begonia_fbtest_init() before the legacy self-test starts.

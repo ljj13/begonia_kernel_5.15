@@ -455,7 +455,7 @@ def test_cmdline_and_fallback(qemu, init, work):
         "detail=option=action value=bogus; allowed=poweroff|reboot|stay",
         "code=CMDLINE_UNKNOWN_OPTION stage=CMDLINE errno=22(EINVAL) "
         "detail=unknown option=usbdiag.unknown ignored",
-        "detail=option=timeout value=bad; default_timeout_s=180",
+        "detail=option=timeout value=bad; default_timeout_s=600",
         "detail=requested=missing-udc; falling back to first sorted UDC="
         "musb-hdrc",
         "CONFIG timeout_s=1 (0=disabled) interval_s=1 fulllog_s=60 "

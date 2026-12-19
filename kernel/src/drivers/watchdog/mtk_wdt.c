@@ -320,6 +320,8 @@ static irqreturn_t mtk_wdt_isr(int irq, void *arg)
 {
 	struct watchdog_device *wdd = arg;
 
+	begonia_boot_state_msg("wdt: bark irq (pretimeout) timeout=%u pretimeout=%u",
+			       wdd->timeout, wdd->pretimeout);
 	watchdog_notify_pretimeout(wdd);
 
 	return IRQ_HANDLED;
@@ -421,6 +423,9 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 	dev_info(dev, "Watchdog enabled (timeout=%d sec, nowayout=%d)\n",
 		 mtk_wdt->wdt_dev.timeout, nowayout);
 	begonia_wdt_diag_dump(dev, mtk_wdt, "registered");
+	begonia_boot_state_wdt_update(test_bit(WDOG_HW_RUNNING, &mtk_wdt->wdt_dev.status),
+				      mtk_wdt->wdt_dev.timeout ? mtk_wdt->wdt_dev.timeout * 1000u : 0,
+				      mtk_wdt->wdt_dev.max_hw_heartbeat_ms, 0, "registered");
 
 	wdt_data = of_device_get_match_data(dev);
 	if (wdt_data) {

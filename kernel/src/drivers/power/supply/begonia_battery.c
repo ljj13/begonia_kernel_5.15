@@ -1,38 +1,26 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * begonia_battery.c - read-only MT6359 fuel-gauge / battery power_supply for
- * Xiaomi Redmi Note 8 Pro (begonia, MT6785).
+ * begonia_battery.c - P3-G.4 read-only MT6359 FGADC battery monitor.
  *
- * The vendor 4.14 kernel exposed the battery through MediaTek's proprietary
- * battery/gauge stack (compatible "mediatek,mt6359_gauge" + "mediatek,bat_gm30").
- * On this GKI 5.15 tree that stack is absent, so Android userspace sees no
- * battery device at all (healthd: "No battery devices found"), and the vendor
- * charger daemon powers the SoC off about 30 s after kernel boot.
- *
- * This driver registers a standard POWER_SUPPLY_TYPE_BATTERY device backed only
- * by passive register reads:
- *   - battery voltage : MT6359 AUXADC ADC0 (BATADC, 15-bit, ready = bit15)
- *   - current         : MT6359 FGADC_CUR_CON0 (0xd8a, signed 16-bit * 610 uA)
- *   - coulomb counter : MT6359 FGADC_CAR_CON0/CON1 (0xd16/0xd18, 32-bit)
- *   - capacity        : OCV table built from the begonia battery profile that
- *                       the bootloader already publishes in the live DT
- *                       (battery0_profile_t1: q[0.1 mAh], v[0.1 mV], ...)
- *                       anchored once at probe; afterwards the coulomb counter
- *                       difference is added.
- *
- * No PMIC register is written. In particular the vendor gauge read handshake
- * (FGADC_CON1) is not used, no charger setting, no calibration and no PMIC
- * protection bit is touched. If a value cannot be proven valid the property
- * returns -ENODATA instead of inventing a number (TEMP needs the vendor NTC
- * table and is left unavailable in this first stage).
+ * v20.1 fixes from the v20 review:
+ *  - regmap owner is the PMIC's parent (mtk-pmic-wrap), not the mt6397 MFD
+ *    child device.  mt6397-core.c itself uses dev_get_regmap(pdev->dev.parent,
+ *    NULL); regmap_init/register happens in pwrap_probe() and mt6359 gauge is a
+ *    root-level platform_device created from DT.  The driver walks the parent
+ *    chain so a future MFD registration or parent change cannot dead-lock in
+ *    -EPROBE_DEFER forever; when no ancestor owns the regmap it logs BAT03/BAT04
+ *    and returns -ENODEV (not deferred) after a bounded number of retries.
+ *  - every probe stage emits BAT00..BAT10 with return codes; the latest stage
+ *    is exported through /sys/kernel/begonia_power/last_probe and boot_state.
+ *  - presence is derived from successful ADC read + valid voltage, never from
+ *    a failed register read; HEALTH is UNKNOWN until a temperature source exists.
+ *  - inputs are never written; no charger/PMIC safety register is modified.
  */
-
-#include <linux/bitops.h>
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/errno.h>
 #include <linux/kernel.h>
-#include <linux/math64.h>
+#include <linux/ktime.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
@@ -41,393 +29,479 @@
 #include <linux/power_supply.h>
 #include <linux/regmap.h>
 #include <linux/slab.h>
-#include <linux/types.h>
+#include <linux/string.h>
+#include <linux/sysfs.h>
+#include <linux/workqueue.h>
+#include <linux/version.h>
+#include <linux/begonia_boot_state.h>
 
-#define BEGONIA_BAT_ADC0		0x1088
-#define BEGONIA_BAT_ADC_RDY		BIT(15)
-#define BEGONIA_BAT_ADC_MASK		0x7fff
-#define BEGONIA_BAT_ADC_FS_MV		1800
-#define BEGONIA_BAT_ADC_RES		15
+#include "begonia_battery_calc.h"
 
-#define BEGONIA_BAT_FG_CAR_CON0		0xd16
-#define BEGONIA_BAT_FG_CAR_CON1		0xd18
-#define BEGONIA_BAT_FG_CUR_CON0		0xd8a
-#define BEGONIA_BAT_CUR_LSB_UA		610
-
-#define BEGONIA_BAT_MAX_PROFILE_ROWS	128
-#define BEGONIA_BAT_DEFAULT_R_FG	5
-#define BEGONIA_BAT_NOMINAL_R_FG	50
+#define BEGONIA_FG_REG_ADC0		0x1088
+#define BEGONIA_FG_REG_CAR_CON0		0x0d16
+#define BEGONIA_FG_REG_CAR_CON1		0x0d18
+#define BEGONIA_FG_REG_CUR_CON0		0x0d8a
+#define BEGONIA_FG_ADC0_RDY		BIT(15)
+#define BEGONIA_FG_ADC0_MASK		0x7fff
+#define BEGONIA_FG_CAR_MASK		0xffff
+#define BEGONIA_FG_CUR_MASK		0xffff
+#define BEGONIA_FG_MAX_DEFER_RETRIES	3
+#define BEGONIA_BAT_DEFAULT_R_FG	50
 
 struct begonia_battery {
 	struct device *dev;
 	struct regmap *regmap;
 	struct power_supply *psy;
-	struct mutex lock;
-
+	struct delayed_work probe_retry;
+	struct begonia_bat_profile profile;
 	u32 r_fg_value;
-	u32 profile_rows;
-	u32 profile_q[BEGONIA_BAT_MAX_PROFILE_ROWS];	/* 0.1 mAh discharged */
-	u32 profile_v[BEGONIA_BAT_MAX_PROFILE_ROWS];	/* mV */
 	s64 charge_full_uah;
-
 	bool anchored;
-	u32 base_permille;	/* 0..1000 */
+	u32 base_permille;
 	u32 base_car;
+	int last_mv;
+	int last_ua;
+	int last_err;
+	bool present;
+	char last_probe[192];
 };
 
-static int begonia_bat_read_voltage_mv(struct begonia_battery *bat, int *mv)
+static struct begonia_battery *g_bat;
+static char g_probe_stage[192] = "BAT00 driver registered";
+static int g_defer_retries;
+
+const char *begonia_battery_probe_stage(void)
 {
-	unsigned int val;
+	return g_probe_stage;
+}
+EXPORT_SYMBOL_GPL(begonia_battery_probe_stage);
+
+static void bat_stage(const char *id, int rc, const char *fmt, ...)
+{
+	va_list ap;
+	char detail[96];
+	int n;
+
+	va_start(ap, fmt);
+	n = vscnprintf(detail, sizeof(detail), fmt, ap);
+	va_end(ap);
+	if (rc)
+		snprintf(g_probe_stage, sizeof(g_probe_stage), "%s rc=%d %s", id, rc, detail);
+	else
+		snprintf(g_probe_stage, sizeof(g_probe_stage), "%s ok %s", id, detail);
+	if (g_bat)
+		strscpy(g_bat->last_probe, g_probe_stage, sizeof(g_bat->last_probe));
+	if (rc)
+		pr_warn("BEGONIA-BAT %s\n", g_probe_stage);
+	else
+		pr_info("BEGONIA-BAT %s\n", g_probe_stage);
+}
+
+static ssize_t last_probe_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%s\n", g_probe_stage);
+}
+
+static struct kobj_attribute begonia_bat_probe_attr =
+	__ATTR(last_probe, 0444, last_probe_show, NULL);
+
+static struct kobject *g_power_kobj;
+
+static int begonia_battery_read_adc(struct begonia_battery *b, int *mv)
+{
+	unsigned int raw;
+	int ret, tries;
+
+	for (tries = 0; tries < 10; tries++) {
+		ret = regmap_read(b->regmap, BEGONIA_FG_REG_ADC0, &raw);
+		if (ret)
+			return ret;
+		if (raw & BEGONIA_FG_ADC0_RDY) {
+			ret = begonia_bat_adc_raw_to_mv(raw & BEGONIA_FG_ADC0_MASK, mv);
+			return ret;
+		}
+		usleep_range(1000, 2000);
+	}
+	return -ETIMEDOUT;
+}
+
+static int begonia_battery_read_current(struct begonia_battery *b, int *ua)
+{
+	unsigned int raw;
 	int ret;
 
-	ret = regmap_read(bat->regmap, BEGONIA_BAT_ADC0, &val);
+	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CUR_CON0, &raw);
 	if (ret)
 		return ret;
-	if (!(val & BEGONIA_BAT_ADC_RDY))
-		return -ENODATA;
-
-	/* vendor mt635x_auxadc: ((raw * 7 * 1800) / 2) >> 15, BATADC ratio 7/2 */
-	*mv = (int)(((u64)(val & BEGONIA_BAT_ADC_MASK) * 7ULL *
-		     BEGONIA_BAT_ADC_FS_MV) / 2ULL >> BEGONIA_BAT_ADC_RES);
-	if (*mv < 2000 || *mv > 5000)
-		return -ENODATA;
+	ret = begonia_bat_cur_raw_to_ua(raw & BEGONIA_FG_CUR_MASK, ua);
+	if (ret)
+		return ret;
 	return 0;
 }
 
-static int begonia_bat_read_car(struct begonia_battery *bat, u32 *car)
+static int begonia_battery_read_car(struct begonia_battery *b, u32 *car)
 {
 	unsigned int lo, hi;
 	int ret;
 
-	ret = regmap_read(bat->regmap, BEGONIA_BAT_FG_CAR_CON0, &lo);
+	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON0, &lo);
 	if (ret)
 		return ret;
-	ret = regmap_read(bat->regmap, BEGONIA_BAT_FG_CAR_CON1, &hi);
+	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON1, &hi);
 	if (ret)
 		return ret;
-	*car = (u32)(((hi & 0xffff) << 16) | (lo & 0xffff));
+	return begonia_bat_car_combine(lo, hi, car);
+}
+
+static int begonia_battery_load_profile(struct begonia_battery *b)
+{
+	struct device_node *np;
+	const __be32 *prop;
+	int len, rows, i, out = 0;
+	u32 r_fg = BEGONIA_BAT_DEFAULT_R_FG;
+
+	b->profile.rows = 0;
+	np = of_find_compatible_node(NULL, NULL, "mediatek,bat_gm30");
+	if (!np) {
+		pr_warn("BEGONIA-BAT BAT05 battery node mediatek,bat_gm30 absent\n");
+		return -ENODEV;
+	}
+	if (!of_property_read_u32(np, "R_FG_VALUE", &r_fg) && r_fg >= 1 && r_fg <= 50)
+		b->r_fg_value = r_fg;
+	prop = of_get_property(np, "battery0_profile_t1", &len);
+	if (!prop || len < 3 * 2 * (int)sizeof(u32) || len % (3 * (int)sizeof(u32))) {
+		of_node_put(np);
+		pr_warn("BEGONIA-BAT BAT05 profile battery0_profile_t1 missing/invalid len=%d\n", len);
+		return -ENODATA;
+	}
+	rows = min_t(int, len / (3 * (int)sizeof(u32)), BEGONIA_BAT_MAX_PROFILE_ROWS);
+	for (i = 0; i < rows; i++) {
+		u32 q = be32_to_cpu(prop[i * 3]);
+		u32 v = be32_to_cpu(prop[i * 3 + 1]);
+		int mv;
+
+		/* Vendor table stores voltage in 0.1 mV; convert to mV. */
+		if (v < 10000 || v > 60000)
+			continue;
+		mv = (int)(v / 10);
+		if (out > 0 && (mv >= (int)b->profile.v[out - 1] || q <= b->profile.q[out - 1]))
+			continue;
+		b->profile.q[out] = q;
+		b->profile.v[out] = mv;
+		out++;
+	}
+	of_node_put(np);
+	b->profile.rows = out;
+	if (out < 2) {
+		pr_warn("BEGONIA-BAT BAT05 profile rows=%d insufficient\n", out);
+		return -ENODATA;
+	}
+	b->charge_full_uah = (s64)b->profile.q[out - 1] * 100;
+	pr_info("BEGONIA-BAT BAT05 profile rows=%d charge_full_uah=%lld r_fg=%u\n",
+		out, b->charge_full_uah, b->r_fg_value);
 	return 0;
 }
 
-static int begonia_bat_read_current_ua(struct begonia_battery *bat, int *ua)
+/*
+ * Walk from the gauge device upwards and return the first ancestor that owns
+ * a regmap.  The mt6359 gauge is a root DT platform device; the PMIC/MFD node
+ * (mt6359-pmic) is a child of the pwrap device, and pwrap_probe() registers
+ * the regmap on the pwrap device.  Therefore neither the gauge device nor a
+ * hypothetical MFD sibling owns it; the shared ancestor pwrap does.
+ */
+static struct device *begonia_find_regmap_owner(struct device *dev, struct regmap **map)
 {
-	unsigned int val;
-	int ret;
+	struct device *p;
+	int depth = 0;
 
-	ret = regmap_read(bat->regmap, BEGONIA_BAT_FG_CUR_CON0, &val);
-	if (ret)
-		return ret;
-	*ua = (int)((s16)(val & 0xffff)) * BEGONIA_BAT_CUR_LSB_UA;
-	return 0;
-}
+	for (p = dev; p && depth < 8; p = p->parent, depth++) {
+		struct regmap *m = dev_get_regmap(p, NULL);
 
-/* Convert coulomb-counter delta to uAh: LSB 0.085 uAh * (50 / R_FG). */
-static s64 begonia_bat_car_to_uah(struct begonia_battery *bat, s32 car)
-{
-	return div_s64((s64)car * 85 * BEGONIA_BAT_NOMINAL_R_FG,
-		       1000 * (s64)bat->r_fg_value);
-}
-
-/* Return OCV-derived capacity in permille (0..1000), interpolated. */
-static int begonia_bat_ocv_permille(struct begonia_battery *bat, int mv,
-				    u32 *permille)
-{
-	u32 qmax, q = 0;
-	int i;
-
-	if (!bat->profile_rows)
-		return -ENODATA;
-	qmax = bat->profile_q[bat->profile_rows - 1];
-	if (!qmax)
-		return -ENODATA;
-
-	/* profile is ordered full (q=0, high V) to empty (q=qmax, low V) */
-	if (mv >= (int)bat->profile_v[0]) {
-		q = 0;
-	} else if (mv <= (int)bat->profile_v[bat->profile_rows - 1]) {
-		q = qmax;
-	} else {
-		for (i = 0; i + 1 < bat->profile_rows; i++) {
-			u32 v0 = bat->profile_v[i];
-			u32 v1 = bat->profile_v[i + 1];
-			u32 q0 = bat->profile_q[i];
-			u32 q1 = bat->profile_q[i + 1];
-
-			if (mv <= (int)v0 && mv >= (int)v1 && v0 > v1) {
-				u64 span = v0 - v1;
-				u64 qs = q1 - q0;
-
-				q = q0 + (u32)div_u64((u64)(v0 - mv) * qs, span);
-				break;
-			}
+		if (m) {
+			*map = m;
+			return p;
 		}
 	}
-	*permille = (u32)div_u64((u64)(qmax - q) * 1000ULL, qmax);
-	return 0;
+	return NULL;
 }
 
-static int begonia_bat_anchor(struct begonia_battery *bat)
+static int begonia_battery_get_property(struct power_supply *psy,
+					enum power_supply_property psp,
+					union power_supply_propval *val)
 {
-	u32 permille, car;
-	int mv, ret;
+	struct begonia_battery *b = power_supply_get_drvdata(psy);
+	int ret, mv, ua;
+	u32 car, permille;
+	s64 duah = 0;
 
-	if (bat->anchored)
-		return 0;
-	ret = begonia_bat_read_voltage_mv(bat, &mv);
-	if (ret)
-		return ret;
-	ret = begonia_bat_ocv_permille(bat, mv, &permille);
-	if (ret)
-		return ret;
-	ret = begonia_bat_read_car(bat, &car);
-	if (ret)
-		return ret;
-	bat->base_permille = permille;
-	bat->base_car = car;
-	bat->anchored = true;
-	dev_info(bat->dev,
-		 "anchored: ocv=%d mV capacity=%u.%u%% full=%lld uAh car=0x%08x r_fg=%u\n",
-		 mv, permille / 10, permille % 10,
-		 (long long)bat->charge_full_uah, car, bat->r_fg_value);
-	return 0;
-}
-
-static int begonia_bat_capacity(struct begonia_battery *bat, int *percent)
-{
-	u32 car;
-	s32 dcar;
-	s64 duah;
-	int ret;
-
-	mutex_lock(&bat->lock);
-	ret = begonia_bat_anchor(bat);
-	if (!ret) {
-		ret = begonia_bat_read_car(bat, &car);
-		if (!ret) {
-			s64 val;
-
-			dcar = (s32)(car - bat->base_car);
-			duah = begonia_bat_car_to_uah(bat, dcar);
-			val = (s64)bat->base_permille * bat->charge_full_uah / 1000 +
-			      duah;
-			if (val < 0)
-				val = 0;
-			if (val > bat->charge_full_uah)
-				val = bat->charge_full_uah;
-			*percent = (int)div_u64((u64)val * 100ULL,
-					       (u64)bat->charge_full_uah);
-		}
-	}
-	mutex_unlock(&bat->lock);
-	return ret;
-}
-
-static int begonia_bat_get_property(struct power_supply *psy,
-				    enum power_supply_property psp,
-				    union power_supply_propval *val)
-{
-	struct begonia_battery *bat = power_supply_get_drvdata(psy);
-	int mv, ua, ret;
-
+	if (!b || !b->regmap)
+		return -ENODEV;
 	switch (psp) {
 	case POWER_SUPPLY_PROP_PRESENT:
-		val->intval = 0;
-		if (!begonia_bat_read_voltage_mv(bat, &mv))
-			val->intval = 1;
+		ret = begonia_battery_read_adc(b, &mv);
+		if (ret)
+			return ret;
+		val->intval = 1;
 		return 0;
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
-		ret = begonia_bat_read_voltage_mv(bat, &mv);
+		ret = begonia_battery_read_adc(b, &mv);
 		if (ret)
 			return ret;
 		val->intval = mv * 1000;
 		return 0;
 	case POWER_SUPPLY_PROP_CURRENT_NOW:
-		return begonia_bat_read_current_ua(bat, &val->intval);
-	case POWER_SUPPLY_PROP_CURRENT_AVG:
-		/* vendor averaged accumulator needs the read handshake; not exposed yet */
-		return -ENODATA;
-	case POWER_SUPPLY_PROP_CAPACITY:
-		return begonia_bat_capacity(bat, &val->intval);
-	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
-		ret = begonia_bat_capacity(bat, &mv);
+		ret = begonia_battery_read_current(b, &ua);
 		if (ret)
 			return ret;
-		val->intval = (int)div_s64((s64)mv * bat->charge_full_uah, 100);
+		val->intval = ua;
+		return 0;
+	case POWER_SUPPLY_PROP_CURRENT_AVG:
+		ret = begonia_battery_read_current(b, &ua);
+		if (ret)
+			return ret;
+		val->intval = ua;
 		return 0;
 	case POWER_SUPPLY_PROP_TEMP:
-	case POWER_SUPPLY_PROP_TEMP_AMBIENT:
-		/* NTC conversion table not confirmed for this board; never guess */
 		return -ENODATA;
-	case POWER_SUPPLY_PROP_STATUS:
-		if (begonia_bat_read_current_ua(bat, &ua))
+	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
+		if (b->profile.rows < 2)
 			return -ENODATA;
-		if (ua > 20000)
-			val->intval = POWER_SUPPLY_STATUS_CHARGING;
-		else if (ua < -20000)
-			val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
-		else
-			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
-		return 0;
-	case POWER_SUPPLY_PROP_HEALTH:
-		if (!begonia_bat_read_voltage_mv(bat, &mv)) {
-			if (mv < 3000)
-				val->intval = POWER_SUPPLY_HEALTH_DEAD;
-			else
-				val->intval = POWER_SUPPLY_HEALTH_GOOD;
-		} else {
-			val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
+		ret = begonia_battery_read_car(b, &car);
+		if (ret)
+			return ret;
+		if (!b->anchored)
+			return -ENODATA;
+		ret = begonia_bat_car_to_uah((s32)(car - b->base_car), b->r_fg_value, &duah);
+		if (ret)
+			return ret;
+		{
+			s64 uah;
+
+			ret = begonia_bat_estimate_uah(b->base_permille, duah,
+						      b->charge_full_uah, &uah);
+			if (ret)
+				return ret;
+			val->intval = (int)uah;
 		}
+		return 0;
+	case POWER_SUPPLY_PROP_CAPACITY:
+		if (b->profile.rows < 2)
+			return -ENODATA;
+		ret = begonia_battery_read_adc(b, &mv);
+		if (ret)
+			return ret;
+		ret = begonia_battery_read_car(b, &car);
+		if (ret)
+			return ret;
+		if (!b->anchored) {
+			ret = begonia_bat_ocv_permille(&b->profile, mv, &permille);
+			if (ret)
+				return ret;
+		} else {
+			ret = begonia_bat_car_to_uah((s32)(car - b->base_car), b->r_fg_value, &duah);
+			if (ret)
+				return ret;
+			ret = begonia_bat_estimate_permille(b->base_permille, duah,
+							    b->charge_full_uah, &permille);
+			if (ret)
+				return ret;
+		}
+		ret = begonia_bat_permille_to_percent(permille, &val->intval);
+		if (ret)
+			return ret;
+		return 0;
+	case POWER_SUPPLY_PROP_STATUS:
+		ret = begonia_battery_read_current(b, &ua);
+		if (ret)
+			return ret;
+		val->intval = begonia_bat_status_from_ua(ua);
 		return 0;
 	case POWER_SUPPLY_PROP_TECHNOLOGY:
 		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;
 		return 0;
+	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
+		if (b->profile.rows < 2 || b->charge_full_uah <= 0)
+			return -ENODATA;
+		if (b->charge_full_uah > INT_MAX)
+			return -ERANGE;
+		val->intval = (int)b->charge_full_uah;
+		return 0;
+	case POWER_SUPPLY_PROP_HEALTH:
+		/* No reliable temperature/health measurement exists yet. */
+		val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
+		return 0;
 	default:
-		return -EINVAL;
+		return -ENODATA;
 	}
 }
 
-static enum power_supply_property begonia_bat_props[] = {
-	POWER_SUPPLY_PROP_STATUS,
+static enum power_supply_property begonia_battery_props[] = {
 	POWER_SUPPLY_PROP_PRESENT,
 	POWER_SUPPLY_PROP_TECHNOLOGY,
+	POWER_SUPPLY_PROP_STATUS,
 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
 	POWER_SUPPLY_PROP_CURRENT_NOW,
 	POWER_SUPPLY_PROP_CURRENT_AVG,
 	POWER_SUPPLY_PROP_TEMP,
-	POWER_SUPPLY_PROP_CAPACITY,
 	POWER_SUPPLY_PROP_CHARGE_COUNTER,
+	POWER_SUPPLY_PROP_CAPACITY,
+	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
 	POWER_SUPPLY_PROP_HEALTH,
 };
 
-static const struct power_supply_desc begonia_bat_desc = {
+static const struct power_supply_desc begonia_battery_desc = {
 	.name = "battery",
 	.type = POWER_SUPPLY_TYPE_BATTERY,
-	.properties = begonia_bat_props,
-	.num_properties = ARRAY_SIZE(begonia_bat_props),
-	.get_property = begonia_bat_get_property,
+	.properties = begonia_battery_props,
+	.num_properties = ARRAY_SIZE(begonia_battery_props),
+	.get_property = begonia_battery_get_property,
 };
 
-static int begonia_bat_load_profile(struct begonia_battery *bat)
+static int begonia_battery_probe(struct platform_device *pdev)
 {
-	struct device_node *np;
-	int len, i, rows, ret;
+	struct device *dev = &pdev->dev;
+	struct device *owner;
+	struct regmap *map = NULL;
+	struct power_supply_config cfg = {};
+	struct begonia_battery *b;
+	int ret, mv;
+	u32 permille = 0, car = 0;
 
-	np = of_find_compatible_node(NULL, NULL, "mediatek,bat_gm30");
-	if (!np)
+	bat_stage("BAT01", 0, "probe entered device=%s", dev_name(dev));
+	b = devm_kzalloc(dev, sizeof(*b), GFP_KERNEL);
+	if (!b)
+		return -ENOMEM;
+	b->dev = dev;
+	b->r_fg_value = BEGONIA_BAT_DEFAULT_R_FG;
+	b->last_err = 0;
+
+	/* BAT03: locate the PMIC/wrap device that owns the regmap. */
+	owner = begonia_find_regmap_owner(dev->parent ? dev->parent : dev, &map);
+	if (!owner || !map) {
+		/* Also try the DT PMIC node's parent chain explicitly. */
+		struct device_node *pmic = of_find_compatible_node(NULL, NULL, "mediatek,mt6359-pmic");
+		struct device *pdev_pmic = NULL;
+
+		if (pmic) {
+			struct platform_device *pp = of_find_device_by_node(pmic);
+
+			if (pp) {
+				struct device *owner2;
+
+				pdev_pmic = &pp->dev;
+				owner2 = begonia_find_regmap_owner(pdev_pmic, &map);
+				if (!owner2)
+					owner = NULL;
+				else
+					owner = owner2;
+				put_device(pdev_pmic);
+			}
+			of_node_put(pmic);
+		}
+	}
+	if (!owner || !map) {
+		g_defer_retries++;
+		if (g_defer_retries <= BEGONIA_FG_MAX_DEFER_RETRIES) {
+			bat_stage("BAT03", -EPROBE_DEFER, "regmap owner not ready try=%d", g_defer_retries);
+			return -EPROBE_DEFER;
+		}
+		bat_stage("BAT03", -ENODEV, "no regmap owner in parent chain; giving up");
 		return -ENODEV;
-	ret = of_property_read_u32(np, "R_FG_VALUE", &bat->r_fg_value);
-	if (ret || !bat->r_fg_value || bat->r_fg_value > BEGONIA_BAT_NOMINAL_R_FG)
-		bat->r_fg_value = BEGONIA_BAT_DEFAULT_R_FG;
+	}
+	b->regmap = map;
+	bat_stage("BAT03", 0, "pmic owner=%s", dev_name(owner));
+	bat_stage("BAT04", 0, "regmap acquired");
+	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PMIC, BEGONIA_BOOT_READY, 0, "gauge regmap owner %s", dev_name(owner));
 
-	len = of_property_count_u32_elems(np, "battery0_profile_t1");
-	if (len >= 6) {
-		u32 *tbl;
-		u32 count = len;
+	ret = begonia_battery_load_profile(b);
+	if (!ret)
+		bat_stage("BAT05", 0, "profile loaded");
+	else
+		bat_stage("BAT05", ret, "profile unavailable");
 
-		rows = min_t(u32, count / 3, BEGONIA_BAT_MAX_PROFILE_ROWS);
-		tbl = kcalloc(count, sizeof(u32), GFP_KERNEL);
-		if (tbl &&
-		    !of_property_read_u32_array(np, "battery0_profile_t1",
-						tbl, count)) {
-			u32 prev_v = U32_MAX;
-
-			bat->profile_rows = 0;
-			for (i = 0; i < rows; i++) {
-				u32 q = tbl[i * 3];
-				u32 v = tbl[i * 3 + 1] / 10;
-				u32 r = tbl[i * 3 + 2];
-
-				/* keep only monotonic, physically sane rows */
-				if (v < 2500 || v > 5000 || v > prev_v)
-					continue;
-				(void)r;
-				bat->profile_q[bat->profile_rows] = q;
-				bat->profile_v[bat->profile_rows] = v;
-				bat->profile_rows++;
-				prev_v = v;
+	ret = begonia_battery_read_adc(b, &mv);
+	if (!ret) {
+		bat_stage("BAT06", 0, "voltage_mv=%d", mv);
+		ret = begonia_bat_ocv_permille(&b->profile, mv, &permille);
+		if (!ret) {
+			ret = begonia_battery_read_car(b, &car);
+			if (!ret) {
+				b->base_permille = permille;
+				b->base_car = car;
+				b->anchored = true;
+				bat_stage("BAT08", 0, "anchored permille=%u car=%u", permille, car);
 			}
 		}
-		kfree(tbl);
+	} else {
+		bat_stage("BAT06", ret, "initial voltage read failed");
 	}
-	of_node_put(np);
-	if (bat->profile_rows < 2) {
-		dev_warn(bat->dev,
-			 "battery0_profile_t1 missing/short: capacity unavailable\n");
-		return -ENODATA;
+	{
+		int ua = 0;
+		int cret = begonia_battery_read_current(b, &ua);
+
+		if (!cret) {
+			b->last_ua = ua;
+			bat_stage("BAT07", 0, "current_ua=%d", ua);
+		} else {
+			bat_stage("BAT07", cret, "current read failed");
+		}
 	}
-	bat->charge_full_uah = (s64)bat->profile_q[bat->profile_rows - 1] * 100;
-	if (bat->charge_full_uah <= 0) {
-		bat->profile_rows = 0;
-		return -ENODATA;
+	cfg.drv_data = b;
+	cfg.of_node = dev->of_node;
+	b->psy = devm_power_supply_register(dev, &begonia_battery_desc, &cfg);
+	if (IS_ERR(b->psy)) {
+		ret = PTR_ERR(b->psy);
+		bat_stage("BAT09", ret, "power_supply registration failed");
+		return ret;
 	}
-	dev_info(bat->dev, "battery profile rows=%u full=%lld uAh r_fg=%u\n",
-		 bat->profile_rows, (long long)bat->charge_full_uah,
-		 bat->r_fg_value);
+	bat_stage("BAT09", 0, "power_supply registered name=battery");
+	g_bat = b;
+	platform_set_drvdata(pdev, b);
+	bat_stage("BAT10", 0, "first property query ready");
 	return 0;
 }
 
-static int begonia_bat_probe(struct platform_device *pdev)
+static int begonia_battery_remove(struct platform_device *pdev)
 {
-	struct begonia_battery *bat;
-	struct power_supply_config cfg = { };
-	struct device_node *pmic_np;
-	struct platform_device *pmic_pdev;
-
-	bat = devm_kzalloc(&pdev->dev, sizeof(*bat), GFP_KERNEL);
-	if (!bat)
-		return -ENOMEM;
-	bat->dev = &pdev->dev;
-	mutex_init(&bat->lock);
-	bat->r_fg_value = BEGONIA_BAT_DEFAULT_R_FG;
-
-	pmic_np = of_find_compatible_node(NULL, NULL, "mediatek,mt6359-pmic");
-	if (!pmic_np)
-		pmic_np = of_find_compatible_node(NULL, NULL,
-						  "mediatek,mt6359");
-	if (!pmic_np)
-		return -ENODEV;
-	pmic_pdev = of_find_device_by_node(pmic_np);
-	of_node_put(pmic_np);
-	if (!pmic_pdev)
-		return -EPROBE_DEFER;
-	bat->regmap = dev_get_regmap(&pmic_pdev->dev, NULL);
-	put_device(&pmic_pdev->dev);
-	if (!bat->regmap) {
-		dev_dbg(&pdev->dev, "MT6359 regmap not ready, deferring\n");
-		return -EPROBE_DEFER;
-	}
-
-	begonia_bat_load_profile(bat);
-
-	cfg.drv_data = bat;
-	cfg.of_node = pdev->dev.of_node;
-	bat->psy = devm_power_supply_register(&pdev->dev, &begonia_bat_desc,
-					      &cfg);
-	if (IS_ERR(bat->psy))
-		return dev_err_probe(&pdev->dev, PTR_ERR(bat->psy),
-				     "failed to register battery power_supply\n");
-
-	platform_set_drvdata(pdev, bat);
-	dev_info(&pdev->dev,
-		 "MT6359 read-only fuel gauge registered (power_supply battery)\n");
+	if (g_bat && g_bat->dev == &pdev->dev)
+		g_bat = NULL;
 	return 0;
 }
 
-static const struct of_device_id begonia_bat_of_match[] = {
+static const struct of_device_id begonia_battery_of_match[] = {
 	{ .compatible = "mediatek,mt6359_gauge" },
 	{ .compatible = "mediatek,mt6359-gauge" },
 	{ }
 };
-MODULE_DEVICE_TABLE(of, begonia_bat_of_match);
+MODULE_DEVICE_TABLE(of, begonia_battery_of_match);
 
-static struct platform_driver begonia_bat_driver = {
+static struct platform_driver begonia_battery_driver = {
 	.driver = {
-		.name = "begonia-battery",
-		.of_match_table = begonia_bat_of_match,
+		.name = "begonia-mt6359-gauge",
+		.of_match_table = begonia_battery_of_match,
 	},
-	.probe = begonia_bat_probe,
+	.probe = begonia_battery_probe,
+	.remove = begonia_battery_remove,
 };
-module_platform_driver(begonia_bat_driver);
 
-MODULE_DESCRIPTION("Read-only MT6359 battery gauge for Xiaomi Begonia");
+static int __init begonia_battery_init(void)
+{
+	int ret;
+
+	pr_info("BEGONIA-BAT BAT00 driver registered\n");
+	g_power_kobj = kobject_create_and_add("begonia_power", kernel_kobj);
+	if (g_power_kobj) {
+		int src = sysfs_create_file(g_power_kobj, &begonia_bat_probe_attr.attr);
+
+		if (src)
+			pr_warn("BEGONIA-BAT BAT01 sysfs_create_file rc=%d\n", src);
+	}
+	ret = platform_driver_register(&begonia_battery_driver);
+	if (ret)
+		pr_err("BEGONIA-BAT BAT00 platform_driver_register rc=%d\n", ret);
+	return ret;
+}
+device_initcall(begonia_battery_init);
+
+MODULE_DESCRIPTION("Begonia MT6359 read-only battery gauge monitor");
 MODULE_LICENSE("GPL");

@@ -57,6 +57,10 @@ static const char * const begonia_boot_state_names[] = {
 	[BEGONIA_BOOT_UNVERIFIED] = "UNVERIFIED",
 };
 
+static struct begonia_boot_wdt_status begonia_wdt_status = {
+	.last_ping_ms = ~(u64)0,
+};
+
 struct begonia_boot_state_data {
 	u32 event_seq;
 	u32 msg_seq;
@@ -94,12 +98,13 @@ bool begonia_boot_state_time_is_ready(void)
 }
 EXPORT_SYMBOL_GPL(begonia_boot_state_time_is_ready);
 
-static u64 begonia_boot_now_ms(void)
+u64 begonia_boot_now_ms(void)
 {
 	if (!begonia_boot_state_time_is_ready())
 		return BEGONIA_BOOT_TS_UNKNOWN;
 	return (u64)ktime_to_ms(ktime_get());
 }
+EXPORT_SYMBOL_GPL(begonia_boot_now_ms);
 
 /* Keep every stored string single-line and printable ASCII. */
 static void begonia_boot_sanitize(char *s)
@@ -370,6 +375,11 @@ void begonia_boot_state_wdt_ping(void)
 	u64 ts = begonia_boot_now_ms();
 
 	spin_lock_irqsave(&begonia_boot_state_lock, flags);
+	begonia_wdt_status.last_ping_ms = ts;
+	begonia_wdt_status.last_result = 0;
+	begonia_wdt_status.active = true;
+	strscpy(begonia_wdt_status.worker, "hrtimer+worker pinging",
+		sizeof(begonia_wdt_status.worker));
 	begonia_boot_state.wdt_ping_count++;
 	if (begonia_boot_state.wdt_ping_count == 0)
 		begonia_boot_state.wdt_ping_count = 1;
@@ -389,6 +399,45 @@ void begonia_boot_state_wdt_ping(void)
 	spin_unlock_irqrestore(&begonia_boot_state_lock, flags);
 }
 EXPORT_SYMBOL_GPL(begonia_boot_state_wdt_ping);
+
+void begonia_boot_state_wdt_update(bool hw_running, u32 timeout_ms,
+				   u32 max_hw_heartbeat_ms, int last_result,
+				   const char *worker)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&begonia_boot_state_lock, flags);
+	begonia_wdt_status.hw_running = hw_running;
+	begonia_wdt_status.timeout_ms = timeout_ms;
+	begonia_wdt_status.max_hw_heartbeat_ms = max_hw_heartbeat_ms;
+	begonia_wdt_status.last_result = last_result;
+	begonia_wdt_status.active = timeout_ms != 0;
+	if (worker)
+		strscpy(begonia_wdt_status.worker, worker, sizeof(begonia_wdt_status.worker));
+	begonia_boot_state.event_seq++;
+	spin_unlock_irqrestore(&begonia_boot_state_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_boot_state_wdt_update);
+
+void begonia_boot_state_get_wdt(struct begonia_boot_wdt_status *out)
+{
+	unsigned long flags;
+
+	if (!out)
+		return;
+	spin_lock_irqsave(&begonia_boot_state_lock, flags);
+	*out = begonia_wdt_status;
+	out->ping_count = begonia_boot_state.wdt_ping_count;
+	spin_unlock_irqrestore(&begonia_boot_state_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_boot_state_get_wdt);
+
+u64 begonia_boot_state_last_wdt_ping_ms(void)
+{
+	return READ_ONCE(begonia_wdt_status.last_ping_ms);
+}
+EXPORT_SYMBOL_GPL(begonia_boot_state_last_wdt_ping_ms);
+
 
 static int begonia_boot_format_record(char *buf, size_t size,
 				      const struct begonia_boot_record *rec)

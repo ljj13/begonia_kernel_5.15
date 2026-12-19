@@ -10,7 +10,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-19，P3-C.12 轮：v20 电池/重启诊断 + MT6359 只读电量计 + 六候选重建（离线，无真机写入））
+## 当前状态（截至 2026-12-20，P3-C.13 轮：v20.1 Dashboard 2.0 / 真实电量计修复 / 重启诊断 / 四个新内核目标（离线构建，无真机写入））
 
 | 项 | 状态 |
 |----|------|
@@ -23,10 +23,10 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | 显示 | ✅ p3e2 真机 simpledrm Route A（LK framebuffer + 彩条 + 阶段号）可见（VERIFIED）；**P3-E.6 安全化**：原生显示 DT 归一化/驱动由 `CONFIG_BEGONIA_DISPLAY_DT_NATIVE` 单独门控（仅 `native_drm`/`display` 目标启用），`dashboard_safe` 目标只保留 Route A；新增无 Boot State 依赖的 `BEGONIA_HEARTBEAT` 彩条+心跳屏 |
 | USB Device | p3d3 真机 PHY power_on / MTU3 probe / `musb-hdrc` UDC 注册成功但枚举未到达；p3d6 USB 诊断镜像真机 235 s 无任何枚举/COM 口/adb（负向结果）；P3-D.8 新增 combined 调试镜像（Route A + Boot State + USB gadget + 组合诊断 initramfs）与独立诊断镜像验证、attestation/provenance 强制门禁 |
 | 触摸 / 电源监测 / TEEI / ION / HWRNG | 🟡 代码、Kconfig、host 测试与离线构建完成；真机运行均 **UNVERIFIED**（本轮无真机授权，未写入设备） |
-| 最新内核代码 | common HEAD `bfcea027fd98f048a550dac5ca63b27cde8aab62`，tree `34d9b2b44cd7be01a3cfb0e4c9952b6de4510433`，补丁 0001–0055 |
+| 最新内核代码 | common HEAD `53f25421dacf6ee549a662b4890dee85d9bd1936`，tree `0f2bd4d4a5edaddd5e58f45101948e2b03ef939f`，补丁 0001–0056 |
 | CI | ✅ `.github/workflows/ci.yml` 4/4 jobs；`full-build.yml` 在 `ubuntu-latest` 托管 Runner 上真实完成 Kleaf Thin-LTO 全量构建（约 12–15 分钟） |
 
-> 本轮（P3-C.12 / P3-G.3 / P3-D.9 / P3-R.2）为**离线开发与构建**：六候选 v20 镜像均为本轮重新构建、校验、打包，**未刷写任何设备**；设备保持 stock 4.14.356-openela-rc1-Suzaku。
+> 本轮（P3-C.13 / P3-G.4 / P3-E.8 / P3-D.10 / P3-R.3）为**离线开发与构建**：v20.1 新内核目标与五镜像（control / android-control / power / usb / combined）为本轮构建、校验、打包，**未刷写任何设备**；设备保持 stock 4.14.356-openela-rc1-Suzaku。
 > 上一轮（P3-C.11 / P3-D.8 / P3-E.6）所有候选镜像同样仅离线交付。
 > 所有真机写入必须另行获得明确授权。详细证据、命令、日志摘录、16 问验收与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
 
@@ -35,12 +35,12 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0055（基于固定上游 base commit 的连续补丁序列）
-kernel/src/       补丁涉及的 193 个文件在 HEAD 的完整快照（便于直接阅读/比对）
+patches/          内核移植补丁 0001–0056（基于固定上游 base commit 的连续补丁序列）
+kernel/src/       补丁涉及的 205 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
 tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、usb_diag_initramfs、
-                  combined_diag_initramfs、usb_diag_collector、tee_host_check、example_module）
+                  combined_diag_initramfs、usb_diag_collector、battery_test、dash2_test、v201_control_initramfs、example_module）
 configs/          各候选配置片段/最终 .config 的快照
 docs/             TASK_REPORT.md（唯一主报告）+ PROGRESS.md 等历史/阶段文档
 evidence/         离线验证证据（如 p28_diag_verify、本轮 host 测试与镜像验证/符号审计 JSON）
@@ -53,7 +53,7 @@ identities/       base/head commit、tree hash、provenance、SHA-256 清单等�
 ```bash
 # 拉取固定 base commit（浅克隆）并依次应用 patches/*.patch，最后校验 tree hash
 bash scripts/fetch_base.sh /tmp/begonia-5.15
-# 期望：EXPECTED_TREE = 34d9b2b44cd7be01a3cfb0e4c9952b6de4510433，TREE_IDENTICAL
+# 期望：EXPECTED_TREE = 0f2bd4d4a5edaddd5e58f45101948e2b03ef939f，TREE_IDENTICAL
 ```
 
 CI 的 `identity` 作业每次提交都会执行同一校验。
@@ -86,6 +86,10 @@ bash scripts/build_device.sh TARGET=//common:kernel_aarch64_begonia_diag_dist JO
 | `kernel_aarch64_begonia_power_dist` | + `begonia_gki_power.config` | MT6359 AUXADC 只读电源/温度监测 |
 | `kernel_aarch64_begonia_power_v20_dist` | + `begonia_gki_diag.config` + `begonia_gki_power.config` + `begonia_gki_power_v20.config` | P3-C.12 v20-power：只读 MT6359 电量计 `begonia_battery` + 重启原因诊断 `begonia_reboot_diag` + AUXADC 监测 + Boot State/diag |
 | `kernel_aarch64_begonia_combined_v20_dist` | + `begonia_gki_diag.config` + `begonia_gki_usb.config` + `begonia_gki_dashboard_safe.config` + `begonia_gki_combined.config` + `begonia_gki_combined_v20.config` | P3-C.12 v20-combined：安全显示 Route A + USB gadget/诊断 initramfs + Boot State + MT6359 电量计 + 重启原因诊断（无原生 DRM/TEEI/ION/touch/GPU） |
+| `kernel_aarch64_begonia_v201_control_dist` | + `begonia_gki_dash2.config` | P3-E.8 v20.1-control：Safe Dashboard 2.0（simpledrm）+ Heartbeat + watchdog 诊断 + reboot 诊断 + pstore；配套独立静态 AArch64 initramfs（不带 USB/Android/healthd） |
+| `kernel_aarch64_begonia_v201_power_dist` | + `begonia_gki_diag.config` + `begonia_gki_power.config` + `begonia_gki_v201_power.config` | P3-G.4 v20.1-power：MT6359 电量计修复（BAT00–BAT10 + regmap owner 链）+ 重启原因取证 + 电源监测 |
+| `kernel_aarch64_begonia_v201_usb_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v201_usb.config` | P3-D.10 v20.1-usb：Dashboard 2.0 + USB Device（PHY/MTU3/UDC/ConfigFS/ACM）+ D00–D14 上屏 |
+| `kernel_aarch64_begonia_v201_combined_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v201_usb.config` + `begonia_gki_power.config` + `begonia_gki_v201_power.config` | v20.1-combined：安全显示 Dashboard 2.0 + USB 诊断 + 真实电量计/重启取证 |
 
 ### Host 测试
 
@@ -93,6 +97,10 @@ bash scripts/build_device.sh TARGET=//common:kernel_aarch64_begonia_diag_dist JO
 # DT 兼容层（65 项：UFS/regulator/USB/display/early marker 归一化 + dashboard-safe 门控）
 make -C tools/dt_compat_test LIVE_DTB=logs/p3c3_fdt_live_now.bin run
 make -C tools/dt_compat_test LIVE_DTB=logs/p3c3_fdt_live_now.bin run_safe_display
+# v20.1 电量计纯计算 59 项 / Dashboard 2.0 渲染 13 项 / control initramfs 模拟 32 项
+make -C tools/battery_test && tools/battery_test/battery_test
+make -C tools/dash2_test && tools/dash2_test/dash2_test
+make -C tools/v201_control_initramfs test
 # 统一启动状态框架（含早期时间基准、boot-state 禁用 stub 编译）
 make -C tools/boot_state_test test
 # ION/dmabuf heaps 兼容层（x86_64 与 qemu-aarch64）
@@ -123,14 +131,22 @@ bash scripts/tee_host_check.sh
 - **v20-usb-diagnostic** = `usb_diag_dist`（+ USB gadget/ConfigFS 与 USB 诊断 initramfs）
 - **v20-combined** = `combined_v20_dist`（安全显示 + USB gadget/组合诊断 initramfs + 电量计 + 重启诊断）
 
+### v20.1 五个候选（P3-C.13 本轮离线构建）
+
+- **v20.1-control** = `v201_control_dist` + `tools/v201_control_initramfs`（独立静态 initramfs：Safe Dashboard 2.0 + Heartbeat + watchdog/reboot diag + pstore；默认 600 s 受控观察期限，到期 clean poweroff）
+- **v20.1-android-control** = 同 `v201_control_dist` 内核 + 原厂 Android ramdisk（仅改 ramdisk；kernel payload 与 control 逐字节相同）
+- **v20.1-power** = `v201_power_dist` + control initramfs（真实 MT6359 电量计 + 电源/重启诊断）
+- **v20.1-usb** = `v201_usb_dist` + `tools/usb_diag_initramfs`（Dashboard 2.0 USB 诊断 D00–D14 上屏，协议兼容 collector）
+- **v20.1-combined** = `v201_combined_dist` + `tools/combined_diag_initramfs`（Dashboard 2.0 + USB + 电量计/重启取证）
+
 ## 身份
 
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `bfcea027fd98f048a550dac5ca63b27cde8aab62` |
-| tree hash | `34d9b2b44cd7be01a3cfb0e4c9952b6de4510433` |
-| 补丁 | `patches/0001`–`0055`（55 个补丁，193 个文件快照） |
+| 移植 HEAD（common） | `53f25421dacf6ee549a662b4890dee85d9bd1936` |
+| tree hash | `0f2bd4d4a5edaddd5e58f45101948e2b03ef939f` |
+| 补丁 | `patches/0001`–`0056`（56 个补丁，205 个文件快照） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 边界与声明

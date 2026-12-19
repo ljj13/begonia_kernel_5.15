@@ -37,6 +37,9 @@
 
 #include "begonia_fbtest.h"
 #include "begonia_heartbeat.h"
+#ifdef CONFIG_BEGONIA_DASH2
+#include "begonia_dash2.h"
+#endif
 
 #define BEGONIA_FBTEST_DIRECT	BIT(0)
 #define BEGONIA_FBTEST_FBDEV	BIT(1)
@@ -503,6 +506,14 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
 		drm_warn(dev, "begonia-fbtest: already active, ignoring second instance\n");
 		return;
 	}
+#ifdef CONFIG_BEGONIA_DASH2
+	/*
+	 * P3-E.8 Dashboard 2.0 owns the framebuffer when enabled.  It is built
+	 * exclusively with simpledrm and never touches native DRM/DSI.
+	 */
+	if (begonia_dash2_init(dev, screen_base, pitch, format, width, height))
+		return;
+#endif
 	/* The boot dashboard owns the framebuffer when available. */
 	if (begonia_boot_ui_init(dev))
 		return;
@@ -630,6 +641,9 @@ void begonia_fbtest_fini(struct drm_device *dev)
 
 	/* A dashboard or heartbeat may be active while the self-test is not. */
 	begonia_boot_ui_fini(dev);
+#ifdef CONFIG_BEGONIA_DASH2
+	begonia_dash2_fini(dev);
+#endif
 	begonia_heartbeat_fini(dev);
 	if (!t->active || t->dev != dev)
 		return;

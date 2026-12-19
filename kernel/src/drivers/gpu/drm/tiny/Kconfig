@@ -214,3 +214,13 @@ config TINYDRM_ST7735R
 	  * Okaya RH128128T 1.44" 128x128 TFT
 
 	  If M is selected the module will be called st7735r.
+
+config BEGONIA_DASH2
+	bool "Begonia (MT6785) Dashboard 2.0 on simpledrm"
+	depends on DRM_SIMPLEDRM_BEGONIA_FBTEST && DRM_SIMPLEDRM=y && BEGONIA_BOOT_STATE && POWER_SUPPLY
+	depends on FONT_8x16
+	help
+	  P3-E.8 full diagnostic dashboard rendered into the verified
+	  simpledrm fbdev shadow buffer.  Shows WATCHDOG, POWER, STORAGE, USB
+	  (D00..D14), ANDROID and EVENTS sections at 1080x2340 with 1 Hz
+	  header-band partial refresh.  No native DRM/panel/DSI dependency.

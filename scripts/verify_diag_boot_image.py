@@ -61,7 +61,7 @@ PROFILES: Dict[str, Dict[str, Any]] = {
         "required_cmdline_tokens": (
             "ignore_loglevel", "loglevel=8", "clk_ignore_unused", "cpuidle.off=1",
             "begonia.diag_level=2", "printk.devkmsg=on", "rdinit=/init",
-            "usbdiag.timeout=180", "usbdiag.interval=5", "usbdiag.fulllog=60",
+            "usbdiag.timeout=600", "usbdiag.interval=5", "usbdiag.fulllog=60",
             "usbdiag.action=poweroff", "usbdiag.host_timeout=120",
         ),
         "forbidden_cmdline_tokens": ("init=/bin/sh", "androidboot.force_normal_boot"),
@@ -81,12 +81,29 @@ PROFILES: Dict[str, Dict[str, Any]] = {
         "required_cmdline_tokens": (
             "ignore_loglevel", "loglevel=8", "clk_ignore_unused", "cpuidle.off=1",
             "begonia.diag_level=2", "printk.devkmsg=on", "rdinit=/init",
-            "usbdiag.timeout=180", "usbdiag.interval=5", "usbdiag.fulllog=60",
+            "usbdiag.timeout=600", "usbdiag.interval=5", "usbdiag.fulllog=60",
             "usbdiag.action=poweroff", "usbdiag.host_timeout=120",
         ),
         "forbidden_cmdline_tokens": ("init=/bin/sh", "androidboot.force_normal_boot"),
         "min_sim_tests": 4,
         "min_protocol_tests": 9,
+    },
+    # P3-E.8 v20.1 control initramfs (tools/v201_control_initramfs).
+    "control": {
+        "version_marker": b"p3e8-v201-control-1.0",
+        "identity_markers": (b"BEGONIA-V201", b"begonia_dash2_usb",
+                             b"begonia_boot_state", b"v201.timeout",
+                             b"v201.milestones", b"MILESTONE"),
+        "required_cmdline_tokens": (
+            "ignore_loglevel", "loglevel=8", "clk_ignore_unused", "cpuidle.off=1",
+            "begonia.diag_level=2", "printk.devkmsg=on", "rdinit=/init",
+            "v201.timeout=600",
+        ),
+        "forbidden_cmdline_tokens": ("init=/bin/sh", "androidboot.force_normal_boot"),
+        "min_sim_tests": 32,
+        "require_usbdiag_action": False,
+        "runtime_markers": (b"v201.timeout", b"v201.milestones",
+                            b"BEGONIA-V201", b"deadline", b"MILESTONE"),
     },
 }
 
@@ -556,20 +573,28 @@ def main() -> int:
                 b"production-pid1" in init_file and
                 b"qemu-user-simulation" not in init_file,
                 "production marker present; simulation marker absent")
-        extra_ok = all(m in init_file for m in prof.get("extra_markers", ()))
-        R.check("init_binary_contains_profile_identity",
-                prof["version_marker"] in init_file and
-                prof["serial_marker"] in init_file and
-                prof["proto_marker"] in init_file and
-                prof["readonly_marker"] in init_file and extra_ok,
-                "version=%s serial=%s proto=%s readonly_marker=%s extra_profile_markers=%s" % (
-                    prof["version_marker"].decode(), prof["serial_marker"].decode(),
-                    prof["proto_marker"].decode(), prof["readonly_marker"].decode(),
-                    [m.decode() for m in prof.get("extra_markers", ())]))
+        if "identity_markers" in prof:
+            ident_ok = (prof["version_marker"] in init_file and
+                        all(m in init_file for m in prof["identity_markers"]))
+            detail = "version=%s identity_markers=%s" % (
+                prof["version_marker"].decode(),
+                [m.decode() for m in prof.get("identity_markers", ())])
+        else:
+            extra_ok = all(m in init_file for m in prof.get("extra_markers", ()))
+            ident_ok = (prof["version_marker"] in init_file and
+                        prof["serial_marker"] in init_file and
+                        prof["proto_marker"] in init_file and
+                        prof["readonly_marker"] in init_file and extra_ok)
+            detail = "version=%s serial=%s proto=%s readonly_marker=%s extra_profile_markers=%s" % (
+                prof["version_marker"].decode(), prof["serial_marker"].decode(),
+                prof["proto_marker"].decode(), prof["readonly_marker"].decode(),
+                [m.decode() for m in prof.get("extra_markers", ())])
+        R.check("init_binary_contains_profile_identity", ident_ok, detail)
+        rt_markers = prof.get("runtime_markers",
+                              (b"usbdiag.", b"host_timeout", b"fulllog", b"poweroff",
+                               b"DIAG_READY", b"BEGONIA-P3D6-"))
         R.check("init_binary_contains_runtime_option_names",
-                all(m in init_file for m in (
-                    b"usbdiag.", b"host_timeout", b"fulllog", b"poweroff",
-                    b"DIAG_READY", b"BEGONIA-P3D6-")),
+                all(m in init_file for m in rt_markers),
                 "runtime option/ready/poweroff identity strings present")
     except (ValueError, struct.error) as exc:
         R.check("init_elf64_little_endian_AArch64", False, repr(exc))
@@ -608,10 +633,11 @@ def main() -> int:
     forbidden = [t for t in prof["forbidden_cmdline_tokens"] if t in toks]
     R.check("cmdline_has_no_forbidden_debug_shell_tokens",
             not forbidden, "forbidden=%s" % (forbidden if forbidden else "none"))
-    action_tokens = [t for t in toks if t.startswith("usbdiag.action=")]
-    R.check("cmdline_usbdiag_action_is_auto_poweroff_only",
-            bool(action_tokens) and all(t == "usbdiag.action=poweroff" for t in action_tokens),
-            "actions=%s" % (action_tokens if action_tokens else "none"))
+    if prof.get("require_usbdiag_action", True):
+        action_tokens = [t for t in toks if t.startswith("usbdiag.action=")]
+        R.check("cmdline_usbdiag_action_is_auto_poweroff_only",
+                bool(action_tokens) and all(t == "usbdiag.action=poweroff" for t in action_tokens),
+                "actions=%s" % (action_tokens if action_tokens else "none"))
 
     # ---------------- optional behavioural evidence from host tests ----------------
     sim_info: Dict[str, Any] = {}

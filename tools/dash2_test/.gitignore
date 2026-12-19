@@ -1,0 +1,4 @@
+*.raw
+dash2_test
+__pycache__/
+*.pyc

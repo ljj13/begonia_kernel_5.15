@@ -48,7 +48,7 @@
 #define DIAG_SERIAL "BEGONIA-P3D6-0001"
 #define DIAG_VID "0x18d1"
 #define DIAG_PID "0xd6d6"
-#define DEFAULT_TIMEOUT_S 180u
+#define DEFAULT_TIMEOUT_S 600u
 #define DEFAULT_INTERVAL_S 5u
 #define DEFAULT_FULLLOG_S 60u
 #define DEFAULT_HOST_TIMEOUT_S 120u
@@ -162,6 +162,8 @@ static uint64_t g_last_host_rx_ms;
 static unsigned g_host_cmds;
 static unsigned g_bad_cmds;
 static unsigned g_acm_sessions;
+static bool g_dash_hello_sent;
+static bool g_dash_report_sent;
 static unsigned g_acm_reopens;
 static char g_cmd_buf[CMD_LINE_MAX];
 static size_t g_cmd_len;
@@ -423,6 +425,8 @@ static void acm_send_hello(const char *reason)
 
         if (wr < 0)
             acm_note_failure((int)-wr);
+        else
+            g_dash_hello_sent = true;
     }
 }
 
@@ -2769,6 +2773,8 @@ static void emit_full_diagnostics(const char *reason, bool with_klog)
     size_t len = 0;
 
     build_report(reason, with_klog, g_report, sizeof(g_report), &len);
+    if (len > 0)
+        g_dash_report_sent = true;
     log_line("DIAGNOSTICS_REPORT reason=%s bytes=%zu klog=%d channels="
              "ttyS0,ttyGS0,%s",
              reason, len, with_klog ? 1 : 0,
@@ -2778,6 +2784,154 @@ static void emit_full_diagnostics(const char *reason, bool with_klog)
         acm_send_report(reason, len);
         if (with_klog)
             acm_send_filtered_klog(reason);
+    }
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Dashboard 2.0 (/proc/begonia_dash2_usb) live diagnostic lines       */
+/* ------------------------------------------------------------------ */
+static bool g_dash_ev_udc, g_dash_ev_gadget, g_dash_ev_cfg, g_dash_ev_bound;
+static bool g_dash_ev_config, g_dash_ev_host, g_dash_ev_acm, g_dash_ev_hello;
+static bool g_dash_ev_cmd, g_dash_ev_timeout;
+static char g_dash_b_prev[80];
+
+static void dash_write(const char *fmt, ...)
+{
+    char line[240], path[PATH_MAX];
+    va_list ap;
+    int n, fd;
+    ssize_t w;
+
+    va_start(ap, fmt);
+    n = vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    if (n <= 0 || (size_t)n >= sizeof(line) - 1)
+        return;
+    snprintf(path, sizeof(path), "%s/proc/begonia_dash2_usb", g_root);
+    fd = open(path, O_WRONLY | O_APPEND);
+    if (fd < 0)
+        return;
+    line[n++] = '\n';
+    w = write(fd, line, (size_t)n);
+    (void)w;
+    close(fd);
+}
+
+static void dash_stage(int idx, const char *st, const char *fmt, ...)
+{
+    static char prev_st[15][8];
+    static char prev_txt[15][64];
+    char txt[64];
+    va_list ap;
+    int n;
+
+    va_start(ap, fmt);
+    n = vsnprintf(txt, sizeof(txt), fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        txt[0] = '\0';
+    if (!strcmp(prev_st[idx], st) && !strcmp(prev_txt[idx], txt))
+        return;
+    copy_str(prev_st[idx], sizeof(prev_st[idx]), st);
+    copy_str(prev_txt[idx], sizeof(prev_txt[idx]), txt);
+    dash_write("D%02d %s %s", idx, st, txt);
+}
+
+static void dash_sync(void)
+{
+    const char *udc_state = g_last_state[0] ? g_last_state : "none";
+    bool configured = g_bound && strcmp(g_last_state, "configured") == 0;
+    const char *blocking;
+
+    dash_stage(0, g_udc_count > 0 ? "PASS" : "WAIT", "udc_count=%d", g_udc_count);
+    dash_stage(1, g_udc_count > 0 ? "PASS" : "WAIT", "mtu3/udc count=%d", g_udc_count);
+    dash_stage(2, g_udc_count > 0 ? "PASS" : "WAIT", "UDC count=%d", g_udc_count);
+    dash_stage(3, g_configfs_ready ? "PASS" : "FAIL", "configfs=%s",
+               g_configfs_ready ? "mounted" : "missing");
+    dash_stage(4, g_gadget_created ? "PASS" : "FAIL", "gadget=%s",
+               g_gadget_created ? "created" : "absent");
+    dash_stage(5, g_acm_fd >= 0 ? "PASS" : "WAIT", "acm_fd=%d", g_acm_fd);
+    dash_stage(6, g_gadget_config_ok ? "PASS" : (g_gadget_created ? "FAIL" : "WAIT"),
+               "config_ok=%d", g_gadget_config_ok ? 1 : 0);
+    dash_stage(7, g_bound ? "PASS" : "WAIT", "bound=%d udc=%s", g_bound ? 1 : 0,
+               g_bound_udc[0] ? g_bound_udc : "none");
+    dash_stage(8, g_host_seen ? "PASS" : "WAIT", "host_seen=%d", g_host_seen ? 1 : 0);
+    dash_stage(9, configured ? "PASS" : "WAIT", "state=%s", udc_state);
+    dash_stage(10, g_acm_fd >= 0 ? "PASS" : "WAIT", "acm=%s",
+               g_acm_fd >= 0 ? "open" : "closed");
+    dash_stage(11, g_acm_sessions > 0 ? "PASS" : "WAIT", "sessions=%u", g_acm_sessions);
+    dash_stage(12, g_dash_hello_sent ? "PASS" : "WAIT", "hello=%s",
+               g_dash_hello_sent ? "sent" : "pending");
+    dash_stage(13, g_host_cmds > 0 ? "PASS" : "WAIT", "cmds=%u", g_host_cmds);
+    dash_stage(14, g_dash_report_sent ? "PASS" : "WAIT", "report=%s",
+               g_dash_report_sent ? "built" : "pending");
+
+    if (!g_udc_count)
+        blocking = "waiting for UDC (usb diag init)";
+    else if (!g_gadget_config_ok)
+        blocking = "configfs gadget setup";
+    else if (!g_bound)
+        blocking = "waiting for UDC bind";
+    else if (!g_host_seen)
+        blocking = "waiting for USB host (CDC ACM)";
+    else if (g_acm_fd < 0)
+        blocking = "waiting for CDC ACM open";
+    else
+        blocking = "none";
+    if (strcmp(g_dash_b_prev, blocking)) {
+        snprintf(g_dash_b_prev, sizeof(g_dash_b_prev), "%s", blocking);
+        dash_write("B %s", blocking);
+    }
+
+    if (g_udc_count > 0 && !g_dash_ev_udc) {
+        g_dash_ev_udc = true;
+        dash_write("M udc");
+        dash_write("E init: UDC appeared");
+    }
+    if (g_gadget_created && !g_dash_ev_gadget) {
+        g_dash_ev_gadget = true;
+        dash_write("M gadget");
+        dash_write("E init: gadget created");
+    }
+    if (g_gadget_config_ok && !g_dash_ev_cfg) {
+        g_dash_ev_cfg = true;
+        dash_write("M config");
+        dash_write("E init: gadget configured");
+    }
+    if (g_bound && !g_dash_ev_bound) {
+        g_dash_ev_bound = true;
+        dash_write("M bound");
+        dash_write("E init: gadget bound udc=%s", g_bound_udc);
+    }
+    if (configured && !g_dash_ev_config) {
+        g_dash_ev_config = true;
+        dash_write("M configured");
+    }
+    if (g_host_seen && !g_dash_ev_host) {
+        g_dash_ev_host = true;
+        dash_write("M host");
+        dash_write("E init: host connected");
+    }
+    if (g_acm_fd >= 0 && !g_dash_ev_acm) {
+        g_dash_ev_acm = true;
+        dash_write("M acm-open");
+        dash_write("E init: CDC ACM opened");
+    }
+    if (g_dash_hello_sent && !g_dash_ev_hello) {
+        g_dash_ev_hello = true;
+        dash_write("M hello");
+        dash_write("E init: HELLO sent");
+    }
+    if (g_host_cmds > 0 && !g_dash_ev_cmd) {
+        g_dash_ev_cmd = true;
+        dash_write("M cmd");
+        dash_write("E init: protocol command received");
+    }
+    if (g_timed_out && !g_dash_ev_timeout) {
+        g_dash_ev_timeout = true;
+        dash_write("M timeout");
+        dash_write("E init: boot timeout");
     }
 }
 
@@ -2922,6 +3076,9 @@ int main(int argc, char **argv)
     if (g_timeout_s > 0)
         deadline_ms = g_start_ms + (uint64_t)g_timeout_s * 1000u;
     update_emergency_snapshot("boot_complete");
+    dash_write("BM boot: %s", DIAG_VERSION);
+    dash_write("M t=0s");
+    dash_sync();
 
     for (;;) {
         uint64_t now, wake;
@@ -2961,6 +3118,7 @@ int main(int argc, char **argv)
             next_acm_retry_ms = now + 1000u;
         }
         acm_poll_input();
+        dash_sync();
         now = mono_ms();
         if (g_acm_fd >= 0 && now >= next_hb_ms) {
             send_heartbeat_frame();
@@ -3030,6 +3188,7 @@ int main(int argc, char **argv)
             /* Trigger timeout only once; keep configured values in reports. */
             g_timed_out = true;
             update_emergency_snapshot("after_timeout");
+            dash_sync();
             if (g_action == ACT_STAY) {
                 log_line("TIMEOUT_POLICY action=stay; periodic status continues");
             } else {

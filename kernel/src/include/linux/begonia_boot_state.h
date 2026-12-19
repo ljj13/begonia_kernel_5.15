@@ -134,6 +134,18 @@ struct begonia_boot_meta {
 	int last_errno;
 };
 
+/* Watchdog status snapshot (declared unconditionally: the !CONFIG stub uses it). */
+struct begonia_boot_wdt_status {
+	bool hw_running;
+	bool active;
+	u32 timeout_ms;
+	u32 max_hw_heartbeat_ms;
+	u32 ping_count;
+	u64 last_ping_ms;
+	int last_result;
+	char worker[24];
+};
+
 #ifdef CONFIG_BEGONIA_BOOT_STATE
 
 unsigned int begonia_boot_state_subsys_count(void);
@@ -190,6 +202,14 @@ u32 begonia_boot_state_event_seq(void);
  * call increments the ping counter without waking the dashboard redraw path.
  */
 void begonia_boot_state_wdt_ping(void);
+
+
+void begonia_boot_state_wdt_update(bool hw_running, u32 timeout_ms,
+				   u32 max_hw_heartbeat_ms, int last_result,
+				   const char *worker);
+void begonia_boot_state_get_wdt(struct begonia_boot_wdt_status *out);
+u64 begonia_boot_state_last_wdt_ping_ms(void);
+u64 begonia_boot_now_ms(void);
 
 /* Print a full snapshot via pr_info()/pr_warn() without holding the lock. */
 void begonia_boot_state_dump_printk(void);
@@ -248,6 +268,11 @@ static inline bool begonia_boot_state_time_is_ready(void)
 	return false;
 }
 
+static inline u64 begonia_boot_now_ms(void)
+{
+	return BEGONIA_BOOT_TS_UNKNOWN;
+}
+
 static inline void begonia_boot_state_msg(const char *fmt, ...)
 {
 }
@@ -286,6 +311,31 @@ static inline void begonia_boot_state_get_meta(struct begonia_boot_meta *out)
 static inline u32 begonia_boot_state_event_seq(void)
 {
 	return 0;
+}
+
+static inline void begonia_boot_state_wdt_update(bool hw_running, u32 timeout_ms,
+						  u32 max_hw_heartbeat_ms, int last_result,
+						  const char *worker)
+{
+}
+
+static inline void begonia_boot_state_get_wdt(struct begonia_boot_wdt_status *out)
+{
+	if (out) {
+		out->hw_running = false;
+		out->active = false;
+		out->timeout_ms = 0;
+		out->max_hw_heartbeat_ms = 0;
+		out->ping_count = 0;
+		out->last_ping_ms = BEGONIA_BOOT_TS_UNKNOWN;
+		out->last_result = 0;
+		out->worker[0] = 0;
+	}
+}
+
+static inline u64 begonia_boot_state_last_wdt_ping_ms(void)
+{
+	return BEGONIA_BOOT_TS_UNKNOWN;
 }
 
 static inline void begonia_boot_state_wdt_ping(void)

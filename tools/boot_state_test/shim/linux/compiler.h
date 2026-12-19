@@ -10,5 +10,9 @@
 	__atomic_store_n((p), (v), __ATOMIC_RELEASE)
 #define smp_load_acquire(p) \
 	__atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define READ_ONCE(x) \
+	__atomic_load_n(&(x), __ATOMIC_RELAXED)
+#define WRITE_ONCE(x, v) \
+	__atomic_store_n(&(x), (v), __ATOMIC_RELAXED)
 
 #endif

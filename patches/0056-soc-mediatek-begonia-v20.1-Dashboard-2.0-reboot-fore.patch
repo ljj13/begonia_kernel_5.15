@@ -1,0 +1,3245 @@
+From 53f25421dacf6ee549a662b4890dee85d9bd1936 Mon Sep 17 00:00:00 2001
+From: ljj13 <ljj13@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 02:30:31 +0800
+Subject: [PATCH] soc: mediatek: begonia: v20.1 Dashboard 2.0, reboot forensics
+ and power fixes
+
+P3-C.13/P3-E.8/P3-G.4/P3-D.10 v20.1 work:
+- begonia_battery: fix regmap owner lookup (walk parent chain / PMIC wrap),
+  bounded deferral, BAT01..BAT10 stage diagnostics, pure host-testable
+  begonia_battery_calc.h, presence from valid ADC only, HEALTH UNKNOWN,
+  CHARGE_FULL_DESIGN added, CURRENT_AVG stays real current reading.
+- reboot forensics: kernel reboot.c/arm64 machine_* entry hooks, notifier and
+  panic hooks, watchdog bark/register status into boot_state (spinlock-safe).
+- Dashboard 2.0 (CONFIG_BEGONIA_DASH2) rendered on simpledrm: header plus
+  WATCHDOG/POWER/STORAGE/USB(D00-D14)/ANDROID/EVENTS sections, partial header
+  refresh, boot_state-backed watchdog/power/USB state.
+- build: v201_{control,power,usb,combined} Bazel targets + config fragments.
+---
+ BUILD.bazel                                   | 180 +++++
+ arch/arm64/configs/begonia_gki_dash2.config   |  24 +
+ .../configs/begonia_gki_v201_power.config     |   4 +
+ .../arm64/configs/begonia_gki_v201_usb.config |   9 +
+ arch/arm64/kernel/process.c                   |   7 +
+ drivers/gpu/drm/tiny/Kconfig                  |  10 +
+ drivers/gpu/drm/tiny/Makefile                 |   1 +
+ drivers/gpu/drm/tiny/begonia_dash2.c          | 737 ++++++++++++++++++
+ drivers/gpu/drm/tiny/begonia_dash2.h          | 105 +++
+ drivers/gpu/drm/tiny/begonia_fbtest.c         |  14 +
+ drivers/gpu/drm/tiny/begonia_fbtest.h         |  16 +
+ drivers/gpu/drm/tiny/dash2_font.h             |  99 +++
+ drivers/gpu/drm/tiny/dash2_render.c           | 336 ++++++++
+ drivers/power/supply/begonia_battery.c        | 678 +++++++++-------
+ drivers/power/supply/begonia_battery_calc.h   | 173 ++++
+ drivers/power/supply/begonia_reboot_diag.c    | 129 ++-
+ drivers/soc/mediatek/begonia_boot_state.c     |  51 +-
+ drivers/watchdog/mtk_wdt.c                    |   5 +
+ include/linux/begonia_boot_state.h            |  50 ++
+ include/linux/begonia_dash2.h                 | 105 +++
+ kernel/reboot.c                               |  11 +
+ 21 files changed, 2402 insertions(+), 342 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_dash2.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v201_power.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v201_usb.config
+ create mode 100644 drivers/gpu/drm/tiny/begonia_dash2.c
+ create mode 100644 drivers/gpu/drm/tiny/begonia_dash2.h
+ create mode 100644 drivers/gpu/drm/tiny/dash2_font.h
+ create mode 100644 drivers/gpu/drm/tiny/dash2_render.c
+ create mode 100644 drivers/power/supply/begonia_battery_calc.h
+ create mode 100644 include/linux/begonia_dash2.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 93c33a4f0..da06c9b6a 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -1483,3 +1483,183 @@ copy_to_dist_dir(
+     flat = True,
+ )
+ # --- END begonia P3-D.9 v20 combined diagnostic build ------------------------
++# --- BEGIN begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_control (defconfig + diag + dash2) ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v201_control_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v201_control",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v201_control_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v201_control_dist",
++    data = [
++        ":kernel_aarch64_begonia_v201_control",
++    ],
++    flat = True,
++)
++# --- END begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_control ---
++
++# --- BEGIN begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_power (defconfig + diag + dash2 + v201_power) ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v201_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v201_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v201_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v201_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v201_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_power ---
++
++# --- BEGIN begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_usb (defconfig + diag + dash2 + v201_usb) ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v201_usb_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v201_usb",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v201_usb_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v201_usb_dist",
++    data = [
++        ":kernel_aarch64_begonia_v201_usb",
++    ],
++    flat = True,
++)
++# --- END begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_usb ---
++
++# --- BEGIN begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_combined (defconfig + diag + dash2 + v201_power + v201_usb) ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v201_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v201_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v201_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v201_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v201_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_combined ---
++
+diff --git a/arch/arm64/configs/begonia_gki_dash2.config b/arch/arm64/configs/begonia_gki_dash2.config
+new file mode 100644
+index 000000000..24b9406c8
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_dash2.config
+@@ -0,0 +1,24 @@
++# Begonia GKI P3-E.8 v20.1 Safe Dashboard 2.0 fragment.
++# Applied after begonia_gki_defconfig + begonia_gki_diag.config.
++# simpledrm Route A only; native display and native DT normalization excluded.
++CONFIG_BEGONIA_DISPLAY_COMPAT=y
++CONFIG_DRM_SIMPLEDRM=y
++CONFIG_FB=y
++CONFIG_DRM_FBDEV_EMULATION=y
++CONFIG_VT=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_FONT_SUPPORT=y
++CONFIG_FONT_8x16=y
++CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y
++CONFIG_BEGONIA_BOOT_STATE=y
++CONFIG_BEGONIA_DASH2=y
++CONFIG_BEGONIA_REBOOT_DIAG=y
++CONFIG_BEGONIA_HEARTBEAT=y
++# CONFIG_BEGONIA_BOOT_UI is not set
++# CONFIG_DRM_MEDIATEK is not set
++# CONFIG_PHY_MTK_MIPI_DSI_MT6785 is not set
++# CONFIG_DRM_PANEL_CSOT_NT36672A is not set
++# CONFIG_BACKLIGHT_LM36273 is not set
++# CONFIG_BEGONIA_DISPLAY_DT_NATIVE is not set
++# CONFIG_BEGONIA_TEEI is not set
++# CONFIG_BEGONIA_ION_COMPAT is not set
+diff --git a/arch/arm64/configs/begonia_gki_v201_power.config b/arch/arm64/configs/begonia_gki_v201_power.config
+new file mode 100644
+index 000000000..6b141f0e6
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v201_power.config
+@@ -0,0 +1,4 @@
++# Begonia GKI P3-G.4 v20.1 power fragment (read-only gauge, no register writes).
++CONFIG_BEGONIA_POWER_MON=y
++CONFIG_BEGONIA_BATTERY=y
++CONFIG_BEGONIA_REBOOT_DIAG=y
+diff --git a/arch/arm64/configs/begonia_gki_v201_usb.config b/arch/arm64/configs/begonia_gki_v201_usb.config
+new file mode 100644
+index 000000000..b11c27c35
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v201_usb.config
+@@ -0,0 +1,9 @@
++# Begonia GKI P3-D.10 v20.1 USB Diagnostic fragment (gadget-only).
++CONFIG_BEGONIA_USB_DT_COMPAT=y
++CONFIG_PHY_MTK_MT6785_USB=y
++CONFIG_USB_MTU3=y
++CONFIG_USB_MTU3_GADGET=y
++CONFIG_USB_GADGET=y
++CONFIG_USB_CONFIGFS=y
++CONFIG_USB_F_FS=y
++CONFIG_USB_CONFIGFS_F_FS=y
+diff --git a/arch/arm64/kernel/process.c b/arch/arm64/kernel/process.c
+index b7328678d..b628e0305 100644
+--- a/arch/arm64/kernel/process.c
++++ b/arch/arm64/kernel/process.c
+@@ -24,6 +24,7 @@
+ #include <linux/user.h>
+ #include <linux/delay.h>
+ #include <linux/reboot.h>
++#include <linux/begonia_boot_state.h>
+ #include <linux/interrupt.h>
+ #include <linux/init.h>
+ #include <linux/cpu.h>
+@@ -98,6 +99,8 @@ void machine_shutdown(void)
+  */
+ void machine_halt(void)
+ {
++	begonia_boot_state_msg("reboot: machine_halt comm=%s pid=%d",
++			       current->comm, current->pid);
+ 	local_irq_disable();
+ 	smp_send_stop();
+ 	while (1);
+@@ -111,6 +114,8 @@ void machine_halt(void)
+  */
+ void machine_power_off(void)
+ {
++	begonia_boot_state_msg("reboot: machine_power_off comm=%s pid=%d",
++			       current->comm, current->pid);
+ 	local_irq_disable();
+ 	smp_send_stop();
+ 	if (pm_power_off)
+@@ -128,6 +133,8 @@ void machine_power_off(void)
+  */
+ void machine_restart(char *cmd)
+ {
++	begonia_boot_state_msg("reboot: machine_restart cmd=%s comm=%s pid=%d",
++			       cmd ? cmd : "(null)", current->comm, current->pid);
+ 	/* Disable interrupts first */
+ 	local_irq_disable();
+ 	smp_send_stop();
+diff --git a/drivers/gpu/drm/tiny/Kconfig b/drivers/gpu/drm/tiny/Kconfig
+index 6a74baa57..565667814 100644
+--- a/drivers/gpu/drm/tiny/Kconfig
++++ b/drivers/gpu/drm/tiny/Kconfig
+@@ -214,3 +214,13 @@ config TINYDRM_ST7735R
+ 	  * Okaya RH128128T 1.44" 128x128 TFT
+ 
+ 	  If M is selected the module will be called st7735r.
++
++config BEGONIA_DASH2
++	bool "Begonia (MT6785) Dashboard 2.0 on simpledrm"
++	depends on DRM_SIMPLEDRM_BEGONIA_FBTEST && DRM_SIMPLEDRM=y && BEGONIA_BOOT_STATE && POWER_SUPPLY
++	depends on FONT_8x16
++	help
++	  P3-E.8 full diagnostic dashboard rendered into the verified
++	  simpledrm fbdev shadow buffer.  Shows WATCHDOG, POWER, STORAGE, USB
++	  (D00..D14), ANDROID and EVENTS sections at 1080x2340 with 1 Hz
++	  header-band partial refresh.  No native DRM/panel/DSI dependency.
+diff --git a/drivers/gpu/drm/tiny/Makefile b/drivers/gpu/drm/tiny/Makefile
+index 065e3f2c6..f6c614c3e 100644
+--- a/drivers/gpu/drm/tiny/Makefile
++++ b/drivers/gpu/drm/tiny/Makefile
+@@ -16,3 +16,4 @@ obj-$(CONFIG_TINYDRM_MI0283QT)		+= mi0283qt.o
+ obj-$(CONFIG_TINYDRM_REPAPER)		+= repaper.o
+ obj-$(CONFIG_TINYDRM_ST7586)		+= st7586.o
+ obj-$(CONFIG_TINYDRM_ST7735R)		+= st7735r.o
++obj-$(CONFIG_BEGONIA_DASH2)			+= begonia_dash2.o dash2_render.o
+diff --git a/drivers/gpu/drm/tiny/begonia_dash2.c b/drivers/gpu/drm/tiny/begonia_dash2.c
+new file mode 100644
+index 000000000..3e7bb9835
+--- /dev/null
++++ b/drivers/gpu/drm/tiny/begonia_dash2.c
+@@ -0,0 +1,737 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * begonia_dash2.c - P3-E.8 Dashboard 2.0 simpledrm glue.
++ *
++ * Renders the shared pure renderer (dash2_render.c) into simpledrm's generic
++ * fbdev XRGB8888 shadow buffer at 1 Hz: the header band (uptime, heartbeat)
++ * is redrawn every second, and a full repaint is done only when a state finger-
++ * print (any non-time field) changes.  Uses no native DRM, panel or DSI path.
++ */
++#include <linux/ctype.h>
++#include <linux/errno.h>
++#include <linux/fb.h>
++#include <linux/jiffies.h>
++#include <linux/kernel.h>
++#include <linux/ktime.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/power_supply.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++#include <linux/utsname.h>
++#include <generated/utsrelease.h>
++#include <linux/workqueue.h>
++#include <drm/drm_device.h>
++#include <drm/drm_fb_helper.h>
++#include <drm/drm_fourcc.h>
++#include <drm/drm_print.h>
++#include <linux/math.h>
++#include <linux/begonia_boot_state.h>
++#include "begonia_fbtest.h"
++#include "begonia_dash2.h"
++
++#define DASH2_TICK_MS		1000
++
++#ifdef CONFIG_BEGONIA_BATTERY
++extern const char *begonia_battery_probe_stage(void);
++#else
++static inline const char *begonia_battery_probe_stage(void)
++{
++	return "BAT disabled (CONFIG_BEGONIA_BATTERY=n)";
++}
++#endif
++
++struct dash2_usb_slot {
++	enum begonia_d2_st st;
++	char value[48];
++};
++
++struct dash2_ctx {
++	struct delayed_work work;
++	struct drm_device *dev;
++	struct fb_info *info;
++	u32 *shadow;
++	unsigned int width, height, pitch;
++	u32 format;
++	bool active;
++	u64 heartbeat;
++	u32 last_hash;
++	bool have_hash;
++	struct begonia_d2_state st;
++	/* written from proc context under lock */
++	struct dash2_usb_slot usb[15];
++	char boot_mode[80];
++	char milestones[200];
++	char blocking[80];
++	/* work-context snapshots */
++	struct dash2_usb_slot snap[15];
++	spinlock_t lock;
++};
++
++static struct dash2_ctx dctx;
++
++static void dash2_trim(char *p)
++{
++	size_t n;
++	char *s = p;
++
++	while (*s == ' ' || *s == '\t')
++		s++;
++	if (s != p)
++		memmove(p, s, strlen(s) + 1);
++	n = strlen(p);
++	while (n && (p[n - 1] == ' ' || p[n - 1] == '\t' || p[n - 1] == '\r' ||
++		     p[n - 1] == '\n'))
++		p[--n] = 0;
++}
++
++static void dash2_append(char *dst, size_t cap, const char *what)
++{
++	size_t l = strlen(dst);
++	char sep[2] = " ";
++
++	if (l && dst[l - 1] == ':')
++		sep[0] = 0;
++	if (l + strlen(what) + 2 >= cap)
++		return;
++	if (l)
++		strlcat(dst, sep[0] ? sep : "", cap);
++	strlcat(dst, what, cap);
++}
++
++/* One line command: Dnn STATE text | BM text | M text | E text | B text */
++static void dash2_proc_line(char *line)
++{
++	unsigned int idx;
++	char state[24];
++	char *p = line, *sp;
++	enum begonia_d2_st st;
++
++	dash2_trim(p);
++	if (!p[0])
++		return;
++	if (p[0] == 'D' && isdigit(p[1]) && isdigit(p[2]) && p[3] == ' ') {
++		idx = (unsigned int)(p[1] - '0') * 10 + (unsigned int)(p[2] - '0');
++		if (idx >= 15)
++			return;
++		sp = p + 4;
++		while (*sp == ' ')
++			sp++;
++		{
++			char *e = sp;
++
++			while (*e && *e != ' ')
++				e++;
++			if ((size_t)(e - sp) >= sizeof(state))
++				return;
++			memcpy(state, sp, e - sp);
++			state[e - sp] = 0;
++			while (*e == ' ')
++				e++;
++			if (!strcmp(state, "PASS"))
++				st = BEGONIA_D2_PASS;
++			else if (!strcmp(state, "FAIL"))
++				st = BEGONIA_D2_FAIL;
++			else if (!strcmp(state, "WAIT") || !strcmp(state, "WAITING"))
++				st = BEGONIA_D2_WAIT;
++			else if (!strcmp(state, "NOT_ENABLED"))
++				st = BEGONIA_D2_NOT_ENABLED;
++			else
++				st = BEGONIA_D2_UNKNOWN;
++			spin_lock(&dctx.lock);
++			dctx.usb[idx].st = st;
++			strscpy(dctx.usb[idx].value, *e ? e : state,
++				sizeof(dctx.usb[idx].value));
++			spin_unlock(&dctx.lock);
++		}
++		return;
++	}
++	if (!strncmp(p, "BM ", 3)) {
++		spin_lock(&dctx.lock);
++		strscpy(dctx.boot_mode, p + 3, sizeof(dctx.boot_mode));
++		spin_unlock(&dctx.lock);
++		return;
++	}
++	if (!strncmp(p, "M ", 2)) {
++		spin_lock(&dctx.lock);
++		dash2_append(dctx.milestones, sizeof(dctx.milestones), p + 2);
++		spin_unlock(&dctx.lock);
++		return;
++	}
++	if (!strncmp(p, "B ", 2)) {
++		spin_lock(&dctx.lock);
++		strscpy(dctx.blocking, p + 2, sizeof(dctx.blocking));
++		spin_unlock(&dctx.lock);
++		return;
++	}
++	if (!strncmp(p, "E ", 2))
++		begonia_boot_state_msg("init: %s", p + 2);
++}
++
++static int begonia_dash2_proc_show(struct seq_file *m, void *v)
++{
++	seq_puts(m, "usb D00..D14 stage states; BM/M/E/B boot mode, milestones, events, blocking\n");
++	return 0;
++}
++
++static int begonia_dash2_proc_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, begonia_dash2_proc_show, NULL);
++}
++
++static ssize_t begonia_dash2_proc_write(struct file *file, const char __user *ubuf,
++					size_t count, loff_t *ppos)
++{
++	char buf[256];
++	char *p, *nl;
++
++	if (count == 0 || count >= sizeof(buf))
++		return -EINVAL;
++	if (copy_from_user(buf, ubuf, count))
++		return -EFAULT;
++	buf[count] = 0;
++	p = buf;
++	while (p && *p) {
++		nl = strchrnul(p, '\n');
++		if (*nl)
++			*nl++ = 0;
++		dash2_proc_line(p);
++		p = nl;
++	}
++	return count;
++}
++
++static const struct proc_ops begonia_dash2_proc_ops = {
++	.proc_open = begonia_dash2_proc_open,
++	.proc_read = seq_read,
++	.proc_write = begonia_dash2_proc_write,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
++static struct proc_dir_entry *dash2_proc;
++
++static const char *state_str(enum begonia_d2_st st)
++{
++	switch (st) {
++	case BEGONIA_D2_PASS: return "PASS";
++	case BEGONIA_D2_FAIL: return "FAIL";
++	case BEGONIA_D2_WAIT: return "WAIT";
++	case BEGONIA_D2_NOT_ENABLED: return "NOT_ENABLED";
++	default: return "UNKNOWN";
++	}
++}
++
++#ifdef CONFIG_BEGONIA_DASH2_UFS
++static enum begonia_d2_st sub_state(enum begonia_boot_subsystem sub,
++				       enum begonia_d2_st fallback)
++{
++	struct begonia_boot_record r;
++
++	if (begonia_boot_state_get(sub, &r) || !r.recorded)
++		return fallback;
++	switch (r.state) {
++	case BEGONIA_BOOT_READY: return BEGONIA_D2_PASS;
++	case BEGONIA_BOOT_FAILED: return BEGONIA_D2_FAIL;
++	case BEGONIA_BOOT_DEFERRED: return BEGONIA_D2_WAIT;
++	case BEGONIA_BOOT_INITIALIZING: return BEGONIA_D2_WAIT;
++	case BEGONIA_BOOT_UNVERIFIED: return BEGONIA_D2_PASS;
++	default: return BEGONIA_D2_UNKNOWN;
++	}
++}
++#endif
++
++static u32 fnv_str(u32 h, const char *s)
++{
++	if (!s)
++		s = "";
++	while (*s) {
++		h ^= (u8)*s++;
++		h *= 16777619u;
++	}
++	h ^= 0xff;
++	h *= 16777619u;
++	return h;
++}
++
++static u32 fnv_u32(u32 h, u32 v)
++{
++	int i;
++
++	for (i = 0; i < 4; i++) {
++		h ^= (v >> (i * 8)) & 0xff;
++		h *= 16777619u;
++	}
++	return h;
++}
++
++/* Fingerprint every field except uptime and heartbeat (which are time). */
++static u32 dash2_fingerprint(const struct begonia_d2_state *s)
++{
++	u32 h = 2166136261u;
++	int i;
++
++	h = fnv_str(h, s->image_name); h = fnv_str(h, s->build_id);
++	h = fnv_str(h, s->boot_mode); h = fnv_str(h, s->milestones);
++	h = fnv_str(h, s->hw_timeout); h = fnv_str(h, s->ping_count);
++	h = fnv_str(h, s->last_ping); h = fnv_str(h, s->last_result);
++	h = fnv_str(h, s->worker);
++	h = fnv_str(h, s->batt_present); h = fnv_str(h, s->batt_voltage);
++	h = fnv_str(h, s->batt_current); h = fnv_str(h, s->batt_capacity);
++	h = fnv_str(h, s->batt_temp); h = fnv_str(h, s->charger);
++	h = fnv_str(h, s->usb_online); h = fnv_str(h, s->batt_probe);
++	h = fnv_str(h, s->ufs_phy); h = fnv_str(h, s->ufs_hce);
++	h = fnv_str(h, s->ufs_link); h = fnv_str(h, s->ufs_lun);
++	h = fnv_str(h, s->ufs_gpt); h = fnv_str(h, s->ufs_block);
++	h = fnv_str(h, s->ufs_err);
++	h = fnv_str(h, s->usb_phy); h = fnv_str(h, s->usb_mtu3);
++	h = fnv_str(h, s->usb_udc); h = fnv_str(h, s->usb_gadget);
++	h = fnv_str(h, s->usb_configured); h = fnv_str(h, s->usb_host);
++	for (i = 0; i < BEGONIA_DASH2_STAGES; i++)
++		h = fnv_str(h, s->stage[i]);
++	for (i = 0; i < 8; i++)
++		h = fnv_str(h, s->android[i]);
++	for (i = 0; i < BEGONIA_DASH2_EVENTS; i++)
++		h = fnv_str(h, s->event[i]);
++	h = fnv_str(h, s->blocking); h = fnv_str(h, s->last_errno);
++	h = fnv_str(h, s->reboot_src); h = fnv_str(h, s->power_err);
++	h = fnv_u32(h, (u32)s->hw_running_state);
++	h = fnv_u32(h, (u32)s->active_state);
++	h = fnv_u32(h, (u32)s->wdt_state);
++	h = fnv_u32(h, (u32)s->batt_state);
++	h = fnv_u32(h, (u32)s->ufs_state);
++	h = fnv_u32(h, (u32)s->usb_state);
++	h = fnv_u32(h, (u32)s->android_state);
++	for (i = 0; i < BEGONIA_DASH2_STAGES; i++)
++		h = fnv_u32(h, (u32)s->stage_state[i]);
++	for (i = 0; i < 8; i++)
++		h = fnv_u32(h, (u32)s->android_state_item[i]);
++	for (i = 0; i < BEGONIA_DASH2_EVENTS; i++)
++		h = fnv_u32(h, (u32)s->event_state[i]);
++	h = fnv_u32(h, (u32)s->reboot_state);
++	h = fnv_u32(h, (u32)s->power_err_state);
++	h = fnv_u32(h, (u32)s->usb_online_state);
++	return h;
++}
++
++static void dash2_refresh(struct dash2_ctx *c)
++{
++	struct begonia_d2_state *s = &c->st;
++	struct begonia_boot_meta meta;
++	struct begonia_boot_wdt_status w;
++	int i;
++	u64 now_ms;
++	static char buf_up[40], buf_hb[40], buf_ping[40];
++	static char buf_wt[40], buf_lp[40];
++	static char buf_mode[96], buf_mile[220], buf_blk[96];
++	static char buf_rb[96], buf_errno[40], buf_pwrerr[40];
++	static char evbuf[8][96];
++
++	begonia_boot_state_get_meta(&meta);
++	begonia_boot_state_get_wdt(&w);
++	begonia_dash2_render_defaults(s);
++	s->image_name = "begonia v20.1";
++	snprintf(buf_up, sizeof(buf_up), "build: %s", UTS_RELEASE);
++	s->build_id = buf_up;
++	now_ms = begonia_boot_now_ms();
++	if (now_ms == BEGONIA_BOOT_TS_UNKNOWN) {
++		snprintf(buf_up, sizeof(buf_up), "uptime: -- (time not ready)");
++		s->uptime = buf_up;
++	} else {
++		snprintf(buf_up, sizeof(buf_up), "uptime: %llu s", now_ms / 1000);
++		s->uptime = buf_up;
++	}
++	snprintf(buf_hb, sizeof(buf_hb), "heartbeat: %llu", c->heartbeat);
++	s->heartbeat = buf_hb;
++
++	spin_lock(&c->lock);
++	snprintf(buf_mode, sizeof(buf_mode), "%s",
++		 c->boot_mode[0] ? c->boot_mode : "boot: UNKNOWN");
++	snprintf(buf_mile, sizeof(buf_mile), "milestones: %s",
++		 c->milestones[0] ? c->milestones : "--");
++	snprintf(buf_blk, sizeof(buf_blk), "%s", c->blocking);
++	memcpy(c->snap, c->usb, sizeof(c->snap));
++	spin_unlock(&c->lock);
++	s->boot_mode = buf_mode;
++	s->milestones = buf_mile;
++	s->blocking = buf_blk[0] && strcmp(buf_blk, "none") ? buf_blk : "";
++
++	/* WATCHDOG */
++	s->hw_running_state = w.hw_running ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
++	s->active_state = w.active ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
++	s->wdt_state = w.timeout_ms ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
++	snprintf(buf_wt, sizeof(buf_wt), "%u ms / max %u ms", w.timeout_ms,
++		 w.max_hw_heartbeat_ms);
++	s->hw_timeout = buf_wt;
++	snprintf(buf_ping, sizeof(buf_ping), "%u", w.ping_count);
++	s->ping_count = buf_ping;
++	if (w.last_ping_ms == BEGONIA_BOOT_TS_UNKNOWN) {
++		snprintf(buf_lp, sizeof(buf_lp), "no ping yet");
++	} else if (now_ms == BEGONIA_BOOT_TS_UNKNOWN) {
++		snprintf(buf_lp, sizeof(buf_lp), "at %llu s", w.last_ping_ms / 1000);
++	} else {
++		snprintf(buf_lp, sizeof(buf_lp), "%llu s (age %llu s)",
++			 w.last_ping_ms / 1000, (now_ms - w.last_ping_ms) / 1000);
++	}
++	s->last_ping = buf_lp;
++	if (w.last_result)
++		snprintf(buf_ping, sizeof(buf_ping), "error rc=%d", w.last_result);
++	else if (w.ping_count)
++		snprintf(buf_ping, sizeof(buf_ping), "ok");
++	else
++		snprintf(buf_ping, sizeof(buf_ping), "--");
++	s->last_result = buf_ping;
++	if (!w.timeout_ms) {
++		s->worker = "not registered";
++		s->wdt_state = BEGONIA_D2_UNKNOWN;
++	} else if (!w.ping_count) {
++		s->worker = "hrtimer armed, no ping yet";
++	} else {
++		s->worker = w.worker[0] ? w.worker : "hrtimer+worker pinging";
++	}
++	if (w.last_ping_ms != BEGONIA_BOOT_TS_UNKNOWN &&
++	    now_ms != BEGONIA_BOOT_TS_UNKNOWN &&
++	    now_ms - w.last_ping_ms > 4 * 16000ULL) {
++		s->wdt_state = BEGONIA_D2_WAIT;
++		s->last_result = "STALLED > 64 s";
++		s->worker = "hrtimer/worker stuck";
++	}
++
++	/* POWER */
++	s->batt_probe = begonia_battery_probe_stage();
++#ifdef CONFIG_BEGONIA_BATTERY
++	{
++	struct power_supply *psy;
++	union power_supply_propval v;
++	int ret;
++	static char buf_v[36], buf_cur[48], buf_cap[32], buf_temp[40], buf_pres[32];
++
++	psy = power_supply_get_by_name("battery");
++	if (!psy) {
++		s->batt_state = BEGONIA_D2_WAIT;
++		s->batt_present = "no battery power_supply yet";
++		s->batt_voltage = "N/A";
++		s->batt_current = "N/A";
++		s->batt_capacity = "N/A";
++		s->batt_temp = "N/A";
++	} else {
++		int have_any = 0, have_err = 0;
++
++		ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_PRESENT, &v);
++		if (!ret) {
++			snprintf(buf_pres, sizeof(buf_pres), "%s", v.intval ? "yes" : "no");
++			have_any = 1;
++		} else {
++			snprintf(buf_pres, sizeof(buf_pres), "unknown (err %d)", ret);
++			have_err = 1;
++		}
++		s->batt_present = buf_pres;
++		ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_VOLTAGE_NOW, &v);
++		if (!ret) {
++			snprintf(buf_v, sizeof(buf_v), "%d mV", v.intval / 1000);
++			have_any = 1;
++		} else {
++			snprintf(buf_v, sizeof(buf_v), "read error (%d)", ret);
++			have_err = 1;
++		}
++		s->batt_voltage = buf_v;
++		ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_NOW, &v);
++		if (!ret) {
++			snprintf(buf_cur, sizeof(buf_cur), "%d uA (%s)", v.intval,
++				 v.intval > 0 ? "charging" : (v.intval < 0 ? "discharging" : "idle"));
++		} else {
++			snprintf(buf_cur, sizeof(buf_cur), "unavailable (%d)", ret);
++			have_err = 1;
++		}
++		s->batt_current = buf_cur;
++		ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_CAPACITY, &v);
++		if (!ret) {
++			snprintf(buf_cap, sizeof(buf_cap), "%d %%", v.intval);
++			have_any = 1;
++		} else {
++			snprintf(buf_cap, sizeof(buf_cap), "unavailable (%d)", ret);
++			have_err = 1;
++		}
++		s->batt_capacity = buf_cap;
++		ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_TEMP, &v);
++		if (!ret) {
++			int av = v.intval % 10;
++
++			if (av < 0)
++				av = -av;
++			snprintf(buf_temp, sizeof(buf_temp), "%d.%d C", v.intval / 10, av);
++		} else {
++			snprintf(buf_temp, sizeof(buf_temp), "N/A (no source, -ENODATA)");
++		}
++		s->batt_temp = buf_temp;
++		power_supply_put(psy);
++		s->batt_state = have_any ? BEGONIA_D2_PASS :
++				(have_err ? BEGONIA_D2_FAIL : BEGONIA_D2_WAIT);
++	}
++	}
++#else
++	s->batt_state = BEGONIA_D2_NOT_ENABLED;
++	s->batt_present = "NOT_ENABLED";
++	s->batt_voltage = "N/A";
++	s->batt_current = "N/A";
++	s->batt_capacity = "N/A";
++	s->batt_temp = "N/A";
++#endif
++	s->charger = "UNKNOWN (no charger driver)";
++	s->usb_online = "NOT_ENABLED";
++	s->usb_online_state = BEGONIA_D2_NOT_ENABLED;
++
++	/* STORAGE */
++#ifdef CONFIG_BEGONIA_DASH2_UFS
++	s->ufs_state = sub_state(BEGONIA_BOOT_SUBSYS_UFS_LINK, BEGONIA_D2_WAIT);
++	s->ufs_phy = state_str(sub_state(BEGONIA_BOOT_SUBSYS_UFS_PHY, BEGONIA_D2_WAIT));
++	s->ufs_link = state_str(sub_state(BEGONIA_BOOT_SUBSYS_UFS_LINK, BEGONIA_D2_WAIT));
++	s->ufs_lun = state_str(sub_state(BEGONIA_BOOT_SUBSYS_UFS_LUN, BEGONIA_D2_WAIT));
++#else
++	s->ufs_state = BEGONIA_D2_NOT_ENABLED;
++#endif
++	/* USB */
++	{
++		int any = 0, fail = 0, allpass = 1;
++
++		for (i = 0; i < 15; i++) {
++			enum begonia_d2_st st = c->snap[i].st;
++
++			s->stage_state[i] = st;
++			s->stage[i] = c->snap[i].value[0] ? c->snap[i].value : state_str(st);
++			if (st != BEGONIA_D2_NOT_ENABLED) {
++				any = 1;
++				if (st == BEGONIA_D2_FAIL)
++					fail = 1;
++				if (st != BEGONIA_D2_PASS)
++					allpass = 0;
++			}
++		}
++		if (!any) {
++			s->usb_state = BEGONIA_D2_NOT_ENABLED;
++		} else if (fail) {
++			s->usb_state = BEGONIA_D2_FAIL;
++		} else {
++			s->usb_state = allpass ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT;
++		}
++		s->usb_phy = s->stage[0];
++		s->usb_mtu3 = s->stage[1];
++		s->usb_udc = s->stage[2];
++		s->usb_gadget = s->stage[7];
++		s->usb_configured = s->stage[6];
++		s->usb_host = s->stage[9];
++	}
++	/* ANDROID: independent initramfs does not start Android. */
++	for (i = 0; i < 8; i++) {
++		s->android_state_item[i] = BEGONIA_D2_NOT_ENABLED;
++		s->android[i] = "NOT_ENABLED";
++	}
++	/* EVENTS */
++	{
++		unsigned int n = begonia_boot_state_message_count();
++		unsigned int need = 8;
++		unsigned int start = n > need ? n - need : 0;
++		unsigned int j;
++		struct begonia_boot_message msg;
++
++		for (j = 0; j < 8; j++) {
++			s->event_state[j] = BEGONIA_D2_NOT_ENABLED;
++			s->event[j] = "--";
++		}
++		for (i = 0; i < 8 && start + (unsigned int)i < n; i++) {
++			if (!begonia_boot_state_get_message(start + i, &msg)) {
++				s->event_state[i] = BEGONIA_D2_PASS;
++				snprintf(evbuf[i], sizeof(evbuf[i]), "%llums %s",
++					 msg.timestamp_ms == BEGONIA_BOOT_TS_UNKNOWN ? 0ULL :
++					 msg.timestamp_ms, msg.text);
++				s->event[i] = evbuf[i];
++			}
++		}
++	}
++	snprintf(buf_errno, sizeof(buf_errno), "last_errno: %d", meta.last_errno);
++	s->last_errno = buf_errno;
++	s->power_err_state = meta.last_errno ? BEGONIA_D2_FAIL : BEGONIA_D2_PASS;
++	snprintf(buf_pwrerr, sizeof(buf_pwrerr), "%s",
++		 meta.last_errno ? "last boot_state error" : "power err: none");
++	s->power_err = buf_pwrerr;
++
++	s->reboot_state = BEGONIA_D2_UNKNOWN;
++	snprintf(buf_rb, sizeof(buf_rb), "reboot source: UNKNOWN (no event)");
++	s->reboot_src = buf_rb;
++	{
++		unsigned int n = begonia_boot_state_message_count();
++		struct begonia_boot_message msg;
++		int k;
++
++		for (k = (int)n - 1; k >= 0; k--) {
++			if (begonia_boot_state_get_message((unsigned int)k, &msg))
++				continue;
++			if (strstr(msg.text, "reboot") || strstr(msg.text, "SYS_POWER_OFF") ||
++			    strstr(msg.text, "SYS_RESTART") || strstr(msg.text, "SYS_HALT")) {
++				snprintf(buf_rb, sizeof(buf_rb), "%s", msg.text);
++				s->reboot_state = BEGONIA_D2_PASS;
++				break;
++			}
++		}
++	}
++}
++
++static void dash2_damage(struct dash2_ctx *c, unsigned int y0, unsigned int y1)
++{
++	struct fb_copyarea area;
++
++	if (!c->info || !c->active)
++		return;
++	if (y1 > c->height)
++		y1 = c->height;
++	if (y0 >= y1)
++		return;
++	memset(&area, 0, sizeof(area));
++	area.sx = 0; area.sy = y0; area.dx = 0; area.dy = y0;
++	area.width = c->width; area.height = y1 - y0;
++	wmb();
++	drm_fb_helper_sys_copyarea(c->info, &area);
++}
++
++static void dash2_paint(struct dash2_ctx *c, bool full)
++{
++	unsigned int y1 = 12 + BEGONIA_DASH2_HEADER_H;
++
++	if (!c->active || !c->shadow)
++		return;
++	if (full) {
++		begonia_dash2_paint_screen(c->shadow, c->width, c->height, &c->st);
++		dash2_damage(c, 0, c->height);
++	} else {
++		begonia_dash2_paint_region(c->shadow, c->width, c->height, &c->st, 12, y1);
++		dash2_damage(c, 12, y1);
++	}
++}
++
++static void dash2_work(struct work_struct *work)
++{
++	struct dash2_ctx *c = container_of(work, struct dash2_ctx, work.work);
++	struct drm_device *dev = READ_ONCE(c->dev);
++	struct drm_fb_helper *helper;
++	struct fb_info *info;
++	u32 h;
++
++	if (!READ_ONCE(c->active) || !dev)
++		return;
++	helper = READ_ONCE(dev->fb_helper);
++	if (!helper || READ_ONCE(helper->fbdev) != c->info)
++		return;
++	info = c->info;
++	if (!info || info->state != FBINFO_STATE_RUNNING)
++		return;
++	c->heartbeat++;
++	dash2_refresh(c);
++	h = dash2_fingerprint(&c->st);
++	if (!c->have_hash || h != c->last_hash) {
++		c->last_hash = h;
++		c->have_hash = true;
++		dash2_paint(c, true);
++	} else {
++		dash2_paint(c, false);
++	}
++	if (!READ_ONCE(c->active) || READ_ONCE(c->dev) != dev)
++		return;
++	queue_delayed_work(system_wq, &c->work, msecs_to_jiffies(DASH2_TICK_MS));
++}
++
++bool begonia_dash2_init(struct drm_device *dev, void __iomem *screen_base,
++			unsigned int scan_pitch, u32 scan_format,
++			unsigned int width, unsigned int height)
++{
++	struct drm_fb_helper *helper;
++	struct fb_info *info;
++	size_t fb_size;
++
++	(void)screen_base; (void)scan_pitch; (void)scan_format;
++	if (!dev)
++		return false;
++	if (READ_ONCE(dctx.active)) {
++		drm_info(dev, "begonia-dash2: already active\n");
++		return true;
++	}
++	if (!system_wq || !in_task()) {
++		drm_warn(dev, "begonia-dash2: workqueue not ready; disabled\n");
++		return false;
++	}
++	helper = READ_ONCE(dev->fb_helper);
++	if (!helper || !helper->fb || READ_ONCE(helper->dev) != dev) {
++		drm_warn(dev, "begonia-dash2: generic fb helper unavailable\n");
++		return false;
++	}
++	info = READ_ONCE(helper->fbdev);
++	if (!info || !info->screen_buffer || info->state != FBINFO_STATE_RUNNING) {
++		drm_warn(dev, "begonia-dash2: fbdev shadow unavailable\n");
++		return false;
++	}
++	if (helper->fb->format->format != DRM_FORMAT_XRGB8888 &&
++	    helper->fb->format->format != DRM_FORMAT_ARGB8888) {
++		drm_warn(dev, "begonia-dash2: unsupported shadow format\n");
++		return false;
++	}
++	if (info->var.xres != BEGONIA_DASH2_W || info->var.yres != BEGONIA_DASH2_H ||
++	    info->var.bits_per_pixel != 32 || info->fix.line_length != BEGONIA_DASH2_W * 4) {
++		drm_warn(dev, "begonia-dash2: expected %dx%d 32bpp, got %ux%u bpp=%u pitch=%u; disabled\n",
++			 BEGONIA_DASH2_W, BEGONIA_DASH2_H, info->var.xres, info->var.yres,
++			 info->var.bits_per_pixel, info->fix.line_length);
++		return false;
++	}
++	fb_size = (size_t)info->fix.line_length * info->var.yres;
++	if ((info->fix.smem_len && fb_size > info->fix.smem_len) ||
++	    (info->screen_size && fb_size > info->screen_size)) {
++		drm_warn(dev, "begonia-dash2: unsafe fbdev buffer size\n");
++		return false;
++	}
++	memset(&dctx, 0, sizeof(dctx));
++	spin_lock_init(&dctx.lock);
++	dctx.dev = dev;
++	dctx.info = info;
++	dctx.shadow = (u32 *)info->screen_buffer;
++	dctx.width = info->var.xres;
++	dctx.height = info->var.yres;
++	dctx.pitch = info->fix.line_length;
++	dctx.format = helper->fb->format->format;
++	dctx.heartbeat = 0;
++	INIT_DELAYED_WORK(&dctx.work, dash2_work);
++	dash2_refresh(&dctx);
++	dctx.last_hash = dash2_fingerprint(&dctx.st);
++	dctx.have_hash = true;
++	WRITE_ONCE(dctx.active, true);
++	begonia_dash2_paint_screen(dctx.shadow, dctx.width, dctx.height, &dctx.st);
++	dash2_damage(&dctx, 0, dctx.height);
++	drm_info(dev, "begonia-dash2: active %ux%u pitch=%u format=%p4cc (1 Hz header refresh, full repaint on change)\n",
++		 dctx.width, dctx.height, dctx.pitch, &dctx.format);
++	queue_delayed_work(system_wq, &dctx.work, msecs_to_jiffies(DASH2_TICK_MS));
++	return true;
++}
++
++void begonia_dash2_fini(struct drm_device *dev)
++{
++	if (READ_ONCE(dctx.dev) != dev)
++		return;
++	WRITE_ONCE(dctx.active, false);
++	cancel_delayed_work_sync(&dctx.work);
++	WRITE_ONCE(dctx.dev, NULL);
++	dctx.shadow = NULL;
++	dctx.info = NULL;
++}
++
++static int __init begonia_dash2_proc_init(void)
++{
++	dash2_proc = proc_create("begonia_dash2_usb", 0666, NULL, &begonia_dash2_proc_ops);
++	if (!dash2_proc)
++		pr_warn("begonia-dash2: proc entry creation failed\n");
++	return 0;
++}
++late_initcall(begonia_dash2_proc_init);
++
++MODULE_DESCRIPTION("Begonia P3-E.8 Dashboard 2.0 (simpledrm)");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/gpu/drm/tiny/begonia_dash2.h b/drivers/gpu/drm/tiny/begonia_dash2.h
+new file mode 100644
+index 000000000..32c47bc9d
+--- /dev/null
++++ b/drivers/gpu/drm/tiny/begonia_dash2.h
+@@ -0,0 +1,105 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * begonia_dash2.h - P3-E.8 Dashboard 2.0 state and pure renderer interface.
++ * Shared verbatim by the kernel glue (begonia_dash2.c), the host render test
++ * and the PNG preview generator.
++ */
++#ifndef _BEGONIA_DASH2_H
++#define _BEGONIA_DASH2_H
++
++#include <linux/types.h>
++
++#define BEGONIA_DASH2_W		1080
++#define BEGONIA_DASH2_H		2340
++#define BEGONIA_DASH2_EVENTS	8
++#define BEGONIA_DASH2_STAGES	15
++#define BEGONIA_DASH2_HEADER_H	165
++
++enum begonia_d2_st {
++	BEGONIA_D2_PASS = 0,
++	BEGONIA_D2_FAIL,
++	BEGONIA_D2_WAIT,
++	BEGONIA_D2_NOT_ENABLED,
++	BEGONIA_D2_UNKNOWN,
++};
++
++enum begonia_d2_section {
++	BEGONIA_D2_SEC_WDT = 0,
++	BEGONIA_D2_SEC_POWER,
++	BEGONIA_D2_SEC_STORAGE,
++	BEGONIA_D2_SEC_USB,
++	BEGONIA_D2_SEC_ANDROID,
++	BEGONIA_D2_SEC_EVENTS,
++	BEGONIA_D2_SEC_COUNT,
++};
++
++struct begonia_d2_item {
++	const char *value;
++	enum begonia_d2_st state;
++};
++
++struct begonia_d2_state {
++	/* header */
++	const char *image_name;
++	const char *build_id;
++	const char *uptime;
++	const char *heartbeat;
++	const char *boot_mode;
++	const char *milestones;
++	const char *hw_timeout;
++	const char *ping_count;
++	const char *last_ping;
++	const char *last_result;
++	const char *worker;
++	const char *batt_present;
++	const char *batt_voltage;
++	const char *batt_current;
++	const char *batt_capacity;
++	const char *batt_temp;
++	const char *charger;
++	const char *usb_online;
++	const char *batt_probe;
++	const char *ufs_phy;
++	const char *ufs_hce;
++	const char *ufs_link;
++	const char *ufs_lun;
++	const char *ufs_gpt;
++	const char *ufs_block;
++	const char *ufs_err;
++	const char *usb_phy;
++	const char *usb_mtu3;
++	const char *usb_udc;
++	const char *usb_gadget;
++	const char *usb_configured;
++	const char *usb_host;
++	const char *stage[15];	/* D00..D14 value strings */
++	const char *android[8];	/* init1, init2, servicemanager, vold, keymaster, zygote, system_server, surfaceflinger */
++	const char *event[8];
++	const char *blocking;
++	const char *last_errno;
++	const char *reboot_src;
++	const char *power_err;
++	enum begonia_d2_st hw_running_state;
++	enum begonia_d2_st active_state;
++	enum begonia_d2_st wdt_state;
++	enum begonia_d2_st batt_state;
++	enum begonia_d2_st ufs_state;
++	enum begonia_d2_st usb_state;
++	enum begonia_d2_st android_state;
++	enum begonia_d2_st stage_state[15];
++	enum begonia_d2_st android_state_item[8];
++	enum begonia_d2_st event_state[8];
++	enum begonia_d2_st reboot_state;
++	enum begonia_d2_st power_err_state;
++	enum begonia_d2_st usb_online_state;
++};
++
++void begonia_dash2_render_defaults(struct begonia_d2_state *s);
++void begonia_dash2_paint_screen(u32 *fb, unsigned int width, unsigned int height,
++				const struct begonia_d2_state *s);
++void begonia_dash2_paint_region(u32 *fb, unsigned int width, unsigned int height,
++				const struct begonia_d2_state *s,
++				unsigned int y0, unsigned int y1);
++unsigned int begonia_dash2_layout_height(void);
++
++#endif /* _BEGONIA_DASH2_H */
+diff --git a/drivers/gpu/drm/tiny/begonia_fbtest.c b/drivers/gpu/drm/tiny/begonia_fbtest.c
+index 327f70bfd..74107bd39 100644
+--- a/drivers/gpu/drm/tiny/begonia_fbtest.c
++++ b/drivers/gpu/drm/tiny/begonia_fbtest.c
+@@ -37,6 +37,9 @@
+ 
+ #include "begonia_fbtest.h"
+ #include "begonia_heartbeat.h"
++#ifdef CONFIG_BEGONIA_DASH2
++#include "begonia_dash2.h"
++#endif
+ 
+ #define BEGONIA_FBTEST_DIRECT	BIT(0)
+ #define BEGONIA_FBTEST_FBDEV	BIT(1)
+@@ -503,6 +506,14 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
+ 		drm_warn(dev, "begonia-fbtest: already active, ignoring second instance\n");
+ 		return;
+ 	}
++#ifdef CONFIG_BEGONIA_DASH2
++	/*
++	 * P3-E.8 Dashboard 2.0 owns the framebuffer when enabled.  It is built
++	 * exclusively with simpledrm and never touches native DRM/DSI.
++	 */
++	if (begonia_dash2_init(dev, screen_base, pitch, format, width, height))
++		return;
++#endif
+ 	/* The boot dashboard owns the framebuffer when available. */
+ 	if (begonia_boot_ui_init(dev))
+ 		return;
+@@ -630,6 +641,9 @@ void begonia_fbtest_fini(struct drm_device *dev)
+ 
+ 	/* A dashboard or heartbeat may be active while the self-test is not. */
+ 	begonia_boot_ui_fini(dev);
++#ifdef CONFIG_BEGONIA_DASH2
++	begonia_dash2_fini(dev);
++#endif
+ 	begonia_heartbeat_fini(dev);
+ 	if (!t->active || t->dev != dev)
+ 		return;
+diff --git a/drivers/gpu/drm/tiny/begonia_fbtest.h b/drivers/gpu/drm/tiny/begonia_fbtest.h
+index ed8d4587f..8431db288 100644
+--- a/drivers/gpu/drm/tiny/begonia_fbtest.h
++++ b/drivers/gpu/drm/tiny/begonia_fbtest.h
+@@ -41,6 +41,22 @@ void begonia_fbtest_init(struct drm_device *dev, void __iomem *screen_base,
+ 			 unsigned int width, unsigned int height);
+ void begonia_fbtest_fini(struct drm_device *dev);
+ 
++
++#ifdef CONFIG_BEGONIA_DASH2
++bool begonia_dash2_init(struct drm_device *dev, void __iomem *screen_base,
++			unsigned int scan_pitch, u32 scan_format,
++			unsigned int scan_width, unsigned int scan_height);
++void begonia_dash2_fini(struct drm_device *dev);
++#else
++static inline bool begonia_dash2_init(struct drm_device *dev, void __iomem *screen_base,
++				      unsigned int scan_pitch, u32 scan_format,
++				      unsigned int scan_width, unsigned int scan_height)
++{
++	return false;
++}
++static inline void begonia_dash2_fini(struct drm_device *dev) { }
++#endif
++
+ #ifdef CONFIG_BEGONIA_BOOT_UI
+ /*
+  * Called from begonia_fbtest_init() before the legacy self-test starts.
+diff --git a/drivers/gpu/drm/tiny/dash2_font.h b/drivers/gpu/drm/tiny/dash2_font.h
+new file mode 100644
+index 000000000..d4d30aae4
+--- /dev/null
++++ b/drivers/gpu/drm/tiny/dash2_font.h
+@@ -0,0 +1,99 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* Generated from kernel lib/fonts/font_8x16.c (VGA 8x16, glyphs 0x20..0x7e). */
++static const unsigned char dash2_font[95][16] = {
++{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x18,0x3c,0x3c,0x3c,0x18,0x18,0x18,0x00,0x18,0x18,0x00,0x00,0x00,0x00},
++{0x00,0x66,0x66,0x66,0x24,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x6c,0x6c,0xfe,0x6c,0x6c,0x6c,0xfe,0x6c,0x6c,0x00,0x00,0x00,0x00},
++{0x18,0x18,0x7c,0xc6,0xc2,0xc0,0x7c,0x06,0x06,0x86,0xc6,0x7c,0x18,0x18,0x00,0x00},
++{0x00,0x00,0x00,0x00,0xc2,0xc6,0x0c,0x18,0x30,0x60,0xc6,0x86,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x38,0x6c,0x6c,0x38,0x76,0xdc,0xcc,0xcc,0xcc,0x76,0x00,0x00,0x00,0x00},
++{0x00,0x30,0x30,0x30,0x60,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x0c,0x18,0x30,0x30,0x30,0x30,0x30,0x30,0x18,0x0c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x30,0x18,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x18,0x30,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x66,0x3c,0xff,0x3c,0x66,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x7e,0x18,0x18,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x18,0x30,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xfe,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x02,0x06,0x0c,0x18,0x30,0x60,0xc0,0x80,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x38,0x6c,0xc6,0xc6,0xd6,0xd6,0xc6,0xc6,0x6c,0x38,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x18,0x38,0x78,0x18,0x18,0x18,0x18,0x18,0x18,0x7e,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7c,0xc6,0x06,0x0c,0x18,0x30,0x60,0xc0,0xc6,0xfe,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7c,0xc6,0x06,0x06,0x3c,0x06,0x06,0x06,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x0c,0x1c,0x3c,0x6c,0xcc,0xfe,0x0c,0x0c,0x0c,0x1e,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xfe,0xc0,0xc0,0xc0,0xfc,0x06,0x06,0x06,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x38,0x60,0xc0,0xc0,0xfc,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xfe,0xc6,0x06,0x06,0x0c,0x18,0x30,0x30,0x30,0x30,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7c,0xc6,0xc6,0xc6,0x7c,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7c,0xc6,0xc6,0xc6,0x7e,0x06,0x06,0x06,0x0c,0x78,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00,0x18,0x18,0x30,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x06,0x0c,0x18,0x30,0x60,0x30,0x18,0x0c,0x06,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x7e,0x00,0x00,0x7e,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x60,0x30,0x18,0x0c,0x06,0x0c,0x18,0x30,0x60,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7c,0xc6,0xc6,0x0c,0x18,0x18,0x18,0x00,0x18,0x18,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x7c,0xc6,0xc6,0xde,0xde,0xde,0xdc,0xc0,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x10,0x38,0x6c,0xc6,0xc6,0xfe,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xfc,0x66,0x66,0x66,0x7c,0x66,0x66,0x66,0x66,0xfc,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x3c,0x66,0xc2,0xc0,0xc0,0xc0,0xc0,0xc2,0x66,0x3c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xf8,0x6c,0x66,0x66,0x66,0x66,0x66,0x66,0x6c,0xf8,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xfe,0x66,0x62,0x68,0x78,0x68,0x60,0x62,0x66,0xfe,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xfe,0x66,0x62,0x68,0x78,0x68,0x60,0x60,0x60,0xf0,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x3c,0x66,0xc2,0xc0,0xc0,0xde,0xc6,0xc6,0x66,0x3a,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xfe,0xc6,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x3c,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x3c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x1e,0x0c,0x0c,0x0c,0x0c,0x0c,0xcc,0xcc,0xcc,0x78,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xe6,0x66,0x66,0x6c,0x78,0x78,0x6c,0x66,0x66,0xe6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xf0,0x60,0x60,0x60,0x60,0x60,0x60,0x62,0x66,0xfe,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xc6,0xee,0xfe,0xfe,0xd6,0xc6,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xc6,0xe6,0xf6,0xfe,0xde,0xce,0xc6,0xc6,0xc6,0xc6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7c,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xfc,0x66,0x66,0x66,0x7c,0x60,0x60,0x60,0x60,0xf0,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7c,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xd6,0xde,0x7c,0x0c,0x0e,0x00,0x00},
++{0x00,0x00,0xfc,0x66,0x66,0x66,0x7c,0x6c,0x66,0x66,0x66,0xe6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7c,0xc6,0xc6,0x60,0x38,0x0c,0x06,0xc6,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x7e,0x7e,0x5a,0x18,0x18,0x18,0x18,0x18,0x18,0x3c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0x6c,0x38,0x10,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xd6,0xd6,0xd6,0xfe,0xee,0x6c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xc6,0xc6,0x6c,0x7c,0x38,0x38,0x7c,0x6c,0xc6,0xc6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x66,0x66,0x66,0x66,0x3c,0x18,0x18,0x18,0x18,0x3c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xfe,0xc6,0x86,0x0c,0x18,0x30,0x60,0xc2,0xc6,0xfe,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x3c,0x30,0x30,0x30,0x30,0x30,0x30,0x30,0x30,0x3c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x80,0xc0,0xe0,0x70,0x38,0x1c,0x0e,0x06,0x02,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x3c,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x0c,0x3c,0x00,0x00,0x00,0x00},
++{0x10,0x38,0x6c,0xc6,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xff,0x00,0x00},
++{0x00,0x30,0x18,0x0c,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x78,0x0c,0x7c,0xcc,0xcc,0xcc,0x76,0x00,0x00,0x00,0x00},
++{0x00,0x00,0xe0,0x60,0x60,0x78,0x6c,0x66,0x66,0x66,0x66,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x7c,0xc6,0xc0,0xc0,0xc0,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x1c,0x0c,0x0c,0x3c,0x6c,0xcc,0xcc,0xcc,0xcc,0x76,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x7c,0xc6,0xfe,0xc0,0xc0,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x1c,0x36,0x32,0x30,0x78,0x30,0x30,0x30,0x30,0x78,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x76,0xcc,0xcc,0xcc,0xcc,0xcc,0x7c,0x0c,0xcc,0x78,0x00},
++{0x00,0x00,0xe0,0x60,0x60,0x6c,0x76,0x66,0x66,0x66,0x66,0xe6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x18,0x18,0x00,0x38,0x18,0x18,0x18,0x18,0x18,0x3c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x06,0x06,0x00,0x0e,0x06,0x06,0x06,0x06,0x06,0x06,0x66,0x66,0x3c,0x00},
++{0x00,0x00,0xe0,0x60,0x60,0x66,0x6c,0x78,0x78,0x6c,0x66,0xe6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x38,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x3c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xec,0xfe,0xd6,0xd6,0xd6,0xd6,0xc6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xdc,0x66,0x66,0x66,0x66,0x66,0x66,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x7c,0xc6,0xc6,0xc6,0xc6,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xdc,0x66,0x66,0x66,0x66,0x66,0x7c,0x60,0x60,0xf0,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x76,0xcc,0xcc,0xcc,0xcc,0xcc,0x7c,0x0c,0x0c,0x1e,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xdc,0x76,0x66,0x60,0x60,0x60,0xf0,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0x7c,0xc6,0x60,0x38,0x0c,0xc6,0x7c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x10,0x30,0x30,0xfc,0x30,0x30,0x30,0x30,0x36,0x1c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xcc,0xcc,0xcc,0xcc,0xcc,0xcc,0x76,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xc6,0x6c,0x38,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xc6,0xc6,0xd6,0xd6,0xd6,0xfe,0x6c,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xc6,0x6c,0x38,0x38,0x38,0x6c,0xc6,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xc6,0xc6,0xc6,0xc6,0xc6,0xc6,0x7e,0x06,0x0c,0xf8,0x00},
++{0x00,0x00,0x00,0x00,0x00,0xfe,0xcc,0x18,0x30,0x60,0xc6,0xfe,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x0e,0x18,0x18,0x18,0x70,0x18,0x18,0x18,0x18,0x0e,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x00,0x00,0x00,0x00},
++{0x00,0x00,0x70,0x18,0x18,0x18,0x0e,0x18,0x18,0x18,0x18,0x70,0x00,0x00,0x00,0x00},
++{0x00,0x76,0xdc,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
++};
+diff --git a/drivers/gpu/drm/tiny/dash2_render.c b/drivers/gpu/drm/tiny/dash2_render.c
+new file mode 100644
+index 000000000..50ac9c1c8
+--- /dev/null
++++ b/drivers/gpu/drm/tiny/dash2_render.c
+@@ -0,0 +1,336 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * dash2_render.c - pure Dashboard 2.0 renderer (P3-E.8).
++ * Draws a 1080x2340 XRGB8888 screen from a begonia_d2_state.  The same code
++ * is compiled into the kernel glue and into the host render test / PNG
++ * preview tool, so previews are produced by the production drawing logic.
++ * Partial refresh: the caller passes the vertical band [y0,y1); pixels outside
++ * that band are never touched, so a 1 s heartbeat/uptime update can redraw
++ * only the header band.
++ */
++#include <linux/kernel.h>
++#include <linux/string.h>
++#include "begonia_dash2.h"
++#include "dash2_font.h"
++
++#define D2_BG		0x0b1220u
++#define D2_PANEL	0x142338u
++#define D2_BORDER	0x1e3a5fu
++#define D2_TITLEBAR	0x1d4ed8u
++#define D2_TEXT		0xe2e8f0u
++#define D2_MUTED	0x94a3b8u
++
++#define D2_X		16
++#define D2_W		1048
++#define D2_TITLE_H	32
++#define D2_ROW_H		24
++#define D2_PAD		6
++#define HEADER_HEIGHT	BEGONIA_DASH2_HEADER_H
++
++static unsigned int g_y0, g_y1;
++
++static u32 state_color(enum begonia_d2_st st)
++{
++	switch (st) {
++	case BEGONIA_D2_PASS: return 0x22c55eu;
++	case BEGONIA_D2_FAIL: return 0xef4444u;
++	case BEGONIA_D2_WAIT: return 0xfbbf24u;
++	case BEGONIA_D2_NOT_ENABLED: return 0x6b7280u;
++	default: return 0x3b82f6u;
++	}
++}
++
++static const char *state_name(enum begonia_d2_st st)
++{
++	switch (st) {
++	case BEGONIA_D2_PASS: return "PASS";
++	case BEGONIA_D2_FAIL: return "FAIL";
++	case BEGONIA_D2_WAIT: return "WAITING";
++	case BEGONIA_D2_NOT_ENABLED: return "NOT_ENABLED";
++	default: return "UNKNOWN";
++	}
++}
++
++static void fill_rect(u32 *fb, unsigned int w, unsigned int h, int x, int y, int rw, int rh, u32 rgb)
++{
++	int i, j;
++
++	if (x < 0) { rw += x; x = 0; }
++	if (y < 0) { rh += y; y = 0; }
++	if (x + rw > (int)w) rw = (int)w - x;
++	if (y + rh > (int)h) rh = (int)h - y;
++	if (rw <= 0 || rh <= 0)
++		return;
++	for (j = y; j < y + rh; j++) {
++		if (j < (int)g_y0 || j >= (int)g_y1)
++			continue;
++		for (i = x; i < x + rw; i++)
++			fb[(unsigned int)j * w + (unsigned int)i] = rgb;
++	}
++}
++
++static void draw_char(u32 *fb, unsigned int w, unsigned int h, int x, int y,
++		      unsigned char ch, int scale, u32 rgb)
++{
++	const u8 *glyph;
++	int row, col;
++
++	if (ch < 32 || ch > 126)
++		ch = '?';
++	if (y + 16 * scale <= (int)g_y0 || y >= (int)g_y1)
++		return;
++	glyph = dash2_font[ch - 32];
++	for (row = 0; row < 16; row++) {
++		u8 bits = glyph[row];
++
++		if (!bits)
++			continue;
++		for (col = 0; col < 8; col++) {
++			if (!(bits & (0x80u >> col)))
++				continue;
++			fill_rect(fb, w, h, x + col * scale, y + row * scale, scale, scale, rgb);
++		}
++	}
++}
++
++static void draw_text(u32 *fb, unsigned int w, unsigned int h, int x, int y,
++		      const char *s, int scale, u32 rgb, int max_chars)
++{
++	int i;
++
++	if (!s)
++		s = "(null)";
++	for (i = 0; s[i] && i < max_chars; i++)
++		draw_char(fb, w, h, x + i * 8 * scale, y, (unsigned char)s[i], scale, rgb);
++}
++
++struct d2_line {
++	const char *label;
++	const char *value;
++	enum begonia_d2_st st;
++	int show_state;
++};
++
++static void emit_line(u32 *fb, unsigned int w, unsigned int h, const struct d2_line *l,
++		      int *y, int max_chars)
++{
++	int yy = *y;
++	u32 vcol = state_color(l->st);
++	int stw, vx, avail;
++	enum begonia_d2_st vstate = l->st;
++	const char *vtext = l->value ? l->value : "-";
++
++	if (yy + D2_ROW_H <= (int)g_y0 || yy >= (int)g_y1) {
++		*y += D2_ROW_H;
++		return;
++	}
++	fill_rect(fb, w, h, D2_X + D2_PAD, yy, D2_W - 2 * D2_PAD, 20, D2_PANEL);
++	fill_rect(fb, w, h, D2_X + D2_PAD, yy + 3, 4, 14, vcol);
++	draw_text(fb, w, h, D2_X + D2_PAD + 10, yy + 2, l->label, 1, D2_MUTED, 30);
++	stw = (int)strlen(state_name(l->st)) * 8;
++	if (l->show_state) {
++		vx = D2_X + D2_W - D2_PAD - stw - 8;
++		draw_text(fb, w, h, vx, yy + 2, state_name(l->st), 1, vcol, 16);
++	}
++	vx = D2_X + D2_PAD + 10 + 27 * 8 + 8;
++	avail = (D2_X + D2_W - D2_PAD - (l->show_state ? stw + 12 : 0) - 8 - vx) / 8;
++	if (avail > max_chars)
++		avail = max_chars;
++	if (avail < 1)
++		avail = 1;
++	/* Unknown/no-source power rows stay blue/grey, never red. */
++	draw_text(fb, w, h, vx, yy + 2, vtext, 1,
++		  vstate == BEGONIA_D2_NOT_ENABLED ? 0x9ca3afu : D2_TEXT, avail);
++	*y += D2_ROW_H;
++}
++
++static void section_title(u32 *fb, unsigned int w, unsigned int h, int *y, const char *title)
++{
++	int yy = *y;
++
++	if (yy + D2_TITLE_H + 4 > (int)g_y0 && yy < (int)g_y1) {
++		fill_rect(fb, w, h, D2_X, yy, D2_W, D2_TITLE_H, D2_TITLEBAR);
++		draw_text(fb, w, h, D2_X + 8, yy + 8, title, 1, 0xffffffffu, 64);
++	}
++	*y += D2_TITLE_H + 4;
++}
++
++void begonia_dash2_render_defaults(struct begonia_d2_state *s)
++{
++	int i;
++
++	memset(s, 0, sizeof(*s));
++	s->image_name = "begonia v20.1 off-line candidate";
++	s->build_id = "build: unknown";
++	s->uptime = "uptime: --";
++	s->heartbeat = "heartbeat: --";
++	s->boot_mode = "boot: unknown";
++	s->milestones = "milestones: --";
++	s->hw_running_state = BEGONIA_D2_UNKNOWN;
++	s->active_state = BEGONIA_D2_UNKNOWN;
++	s->wdt_state = BEGONIA_D2_UNKNOWN;
++	s->batt_state = BEGONIA_D2_UNKNOWN;
++	s->ufs_state = BEGONIA_D2_NOT_ENABLED;
++	s->usb_state = BEGONIA_D2_NOT_ENABLED;
++	s->android_state = BEGONIA_D2_NOT_ENABLED;
++	s->reboot_state = BEGONIA_D2_UNKNOWN;
++	s->power_err_state = BEGONIA_D2_UNKNOWN;
++	s->usb_online_state = BEGONIA_D2_NOT_ENABLED;
++	s->hw_timeout = "--";
++	s->ping_count = "0";
++	s->last_ping = "--";
++	s->last_result = "--";
++	s->worker = "--";
++	s->batt_present = "--";
++	s->batt_voltage = "--";
++	s->batt_current = "--";
++	s->batt_capacity = "--";
++	s->batt_temp = "N/A (no source)";
++	s->charger = "UNKNOWN";
++	s->usb_online = "NOT_ENABLED";
++	s->batt_probe = "BAT00";
++	s->ufs_phy = "NOT_ENABLED"; s->ufs_hce = "NOT_ENABLED"; s->ufs_link = "NOT_ENABLED";
++	s->ufs_lun = "NOT_ENABLED"; s->ufs_gpt = "NOT_ENABLED"; s->ufs_block = "NOT_ENABLED"; s->ufs_err = "none";
++	s->usb_phy = "NOT_ENABLED"; s->usb_mtu3 = "NOT_ENABLED"; s->usb_udc = "NOT_ENABLED";
++	s->usb_gadget = "NOT_ENABLED"; s->usb_configured = "NOT_ENABLED"; s->usb_host = "NOT_ENABLED";
++	s->blocking = "";
++	s->last_errno = "last_errno: 0";
++	s->reboot_src = "reboot source: UNKNOWN";
++	s->power_err = "power err: none";
++	for (i = 0; i < BEGONIA_DASH2_STAGES; i++) {
++		s->stage_state[i] = BEGONIA_D2_NOT_ENABLED;
++		s->stage[i] = "NOT_ENABLED";
++	}
++	for (i = 0; i < 8; i++) {
++		s->android_state_item[i] = BEGONIA_D2_NOT_ENABLED;
++		s->android[i] = "NOT_ENABLED";
++	}
++	for (i = 0; i < BEGONIA_DASH2_EVENTS; i++) {
++		s->event_state[i] = BEGONIA_D2_NOT_ENABLED;
++		s->event[i] = "--";
++	}
++}
++
++static const char *const android_names[8] = {
++	"First-stage init", "Second-stage init", "servicemanager", "vold",
++	"Keymaster", "Zygote", "system_server", "SurfaceFlinger",
++};
++
++static const char *const stage_names[15] = {
++	"D00 PHY", "D01 MTU3", "D02 UDC discover", "D03 ConfigFS mount",
++	"D04 Gadget create", "D05 CDC ACM", "D06 Gadget config", "D07 Gadget bind",
++	"D08 Host detect", "D09 Enumeration", "D10 CDC interface", "D11 Host PnP",
++	"D12 HELLO TX", "D13 Protocol cmd", "D14 Report",
++};
++
++static int paint_full(u32 *fb, unsigned int w, unsigned int h,
++		      const struct begonia_d2_state *s)
++{
++	int y = 12, i;
++	char label[24];
++
++	/* Header: only rows intersecting the band are written by fill_rect/draw_text. */
++	fill_rect(fb, w, h, D2_X, y, D2_W, BEGONIA_DASH2_HEADER_H - 10, 0x0f1e33);
++	fill_rect(fb, w, h, D2_X, y, D2_W, 4, 0x7dd3fc);
++	draw_text(fb, w, h, D2_X + 12, y + 10, "BEGONIA Linux 5.15", 2, 0x7dd3fcu, 32);
++	draw_text(fb, w, h, D2_X + 12, y + 52, s->image_name, 1, D2_TEXT, 64);
++	draw_text(fb, w, h, D2_X + 12, y + 70, s->build_id, 1, D2_TEXT, 64);
++	draw_text(fb, w, h, D2_X + 12, y + 88, s->uptime, 1, 0x86efacu, 36);
++	draw_text(fb, w, h, D2_X + 360, y + 88, s->heartbeat, 1, 0xfef08au, 36);
++	draw_text(fb, w, h, D2_X + 12, y + 108, s->boot_mode, 1, D2_TEXT, 64);
++	draw_text(fb, w, h, D2_X + 12, y + 126, s->milestones ? s->milestones : "milestones: --", 1, 0x93c5fdu, 128);
++	y += HEADER_HEIGHT;
++
++#define SEC(title) section_title(fb, w, h, &y, title)
++#define LINE(lbl, val, stv, show) do { struct d2_line _l; _l.label = (lbl); _l.value = (val); \
++		_l.st = (stv); _l.show_state = (show); emit_line(fb, w, h, &_l, &y, 80); } while (0)
++
++	SEC("01 WATCHDOG");
++	LINE("HW running", s->hw_running_state == BEGONIA_D2_PASS ? "yes (WDOG_HW_RUNNING)" : (s->hw_running_state == BEGONIA_D2_FAIL ? "no" : "unknown"), s->hw_running_state, 1);
++	LINE("Active", s->active_state == BEGONIA_D2_PASS ? "yes" : (s->active_state == BEGONIA_D2_FAIL ? "no" : "unknown"), s->active_state, 1);
++	LINE("Timeout (max HW)", s->hw_timeout, s->wdt_state, 0);
++	LINE("Ping count", s->ping_count, s->wdt_state, 0);
++	LINE("Last ping", s->last_ping, s->active_state, 0);
++	LINE("Last result", s->last_result, s->wdt_state, 0);
++	LINE("Worker status", s->worker, s->wdt_state, 0);
++
++	SEC("02 POWER");
++	LINE("Battery detected", s->batt_present, s->batt_state, 1);
++	LINE("Battery voltage", s->batt_voltage, s->batt_state, 0);
++	LINE("Current", s->batt_current, s->batt_state, 0);
++	LINE("Capacity", s->batt_capacity, s->batt_state, 0);
++	LINE("Temperature", s->batt_temp, s->batt_state, 0);
++	LINE("Charger status", s->charger, s->batt_state, 0);
++	LINE("USB online", s->usb_online, s->usb_online_state, 1);
++	LINE("Battery probe stage", s->batt_probe, s->batt_state, 0);
++
++	SEC("03 STORAGE");
++	LINE("PHY", s->ufs_phy, s->ufs_state, 0);
++	LINE("HCE", s->ufs_hce, s->ufs_state, 0);
++	LINE("UFS Link", s->ufs_link, s->ufs_state, 0);
++	LINE("LUN", s->ufs_lun, s->ufs_state, 0);
++	LINE("GPT", s->ufs_gpt, s->ufs_state, 0);
++	LINE("Block device", s->ufs_block, s->ufs_state, 0);
++	LINE("Last error", s->ufs_err, s->ufs_state, 0);
++
++	SEC("04 USB");
++	LINE("PHY", s->usb_phy, s->usb_state, 0);
++	LINE("MTU3", s->usb_mtu3, s->usb_state, 0);
++	LINE("UDC", s->usb_udc, s->usb_state, 0);
++	LINE("Gadget", s->usb_gadget, s->usb_state, 0);
++	LINE("Configured", s->usb_configured, s->usb_state, 0);
++	LINE("Host connected", s->usb_host, s->usb_state, 0);
++	for (i = 0; i < BEGONIA_DASH2_STAGES; i++) {
++		strscpy(label, stage_names[i], sizeof(label));
++		LINE(label, s->stage[i], s->stage_state[i], 1);
++	}
++
++	SEC("05 ANDROID");
++	for (i = 0; i < 8; i++)
++		LINE(android_names[i], s->android[i], s->android_state_item[i], 1);
++
++	SEC("06 EVENTS");
++	for (i = 0; i < BEGONIA_DASH2_EVENTS; i++) {
++		scnprintf(label, sizeof(label), "Event %d", i + 1);
++		LINE(label, s->event[i], s->event_state[i], 0);
++	}
++	LINE("Blocking item", s->blocking && s->blocking[0] ? s->blocking : "none",
++	     s->blocking && s->blocking[0] ? BEGONIA_D2_WAIT : BEGONIA_D2_NOT_ENABLED, 0);
++	LINE("Last error code", s->last_errno, s->power_err_state, 0);
++	LINE("Reboot source", s->reboot_src, s->reboot_state, 1);
++	LINE("Power error", s->power_err, s->power_err_state, 0);
++
++	if (y + 8 < (int)g_y1 && y + 8 >= (int)g_y0)
++		fill_rect(fb, w, h, D2_X, y + 4, D2_W, 2, D2_BORDER);
++	return y;
++}
++
++void begonia_dash2_paint_screen(u32 *fb, unsigned int width, unsigned int height,
++				const struct begonia_d2_state *s)
++{
++	begonia_dash2_paint_region(fb, width, height, s, 0, height);
++}
++
++void begonia_dash2_paint_region(u32 *fb, unsigned int width, unsigned int height,
++				const struct begonia_d2_state *s,
++				unsigned int y0, unsigned int y1)
++{
++	if (!fb || !s || !width || !height)
++		return;
++	if (y1 > height)
++		y1 = height;
++	if (y0 >= y1)
++		return;
++	g_y0 = y0;
++	g_y1 = y1;
++	/* Background erase of exactly the damaged band. */
++	fill_rect(fb, width, height, 0, (int)y0, (int)width, (int)(y1 - y0), D2_BG);
++	paint_full(fb, width, height, s);
++	g_y0 = 0;
++	g_y1 = 0;
++}
++
++unsigned int begonia_dash2_layout_height(void)
++{
++	return BEGONIA_DASH2_H;
++}
+diff --git a/drivers/power/supply/begonia_battery.c b/drivers/power/supply/begonia_battery.c
+index dd2f1c519..663bc51f1 100644
+--- a/drivers/power/supply/begonia_battery.c
++++ b/drivers/power/supply/begonia_battery.c
+@@ -1,38 +1,26 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /*
+- * begonia_battery.c - read-only MT6359 fuel-gauge / battery power_supply for
+- * Xiaomi Redmi Note 8 Pro (begonia, MT6785).
++ * begonia_battery.c - P3-G.4 read-only MT6359 FGADC battery monitor.
+  *
+- * The vendor 4.14 kernel exposed the battery through MediaTek's proprietary
+- * battery/gauge stack (compatible "mediatek,mt6359_gauge" + "mediatek,bat_gm30").
+- * On this GKI 5.15 tree that stack is absent, so Android userspace sees no
+- * battery device at all (healthd: "No battery devices found"), and the vendor
+- * charger daemon powers the SoC off about 30 s after kernel boot.
+- *
+- * This driver registers a standard POWER_SUPPLY_TYPE_BATTERY device backed only
+- * by passive register reads:
+- *   - battery voltage : MT6359 AUXADC ADC0 (BATADC, 15-bit, ready = bit15)
+- *   - current         : MT6359 FGADC_CUR_CON0 (0xd8a, signed 16-bit * 610 uA)
+- *   - coulomb counter : MT6359 FGADC_CAR_CON0/CON1 (0xd16/0xd18, 32-bit)
+- *   - capacity        : OCV table built from the begonia battery profile that
+- *                       the bootloader already publishes in the live DT
+- *                       (battery0_profile_t1: q[0.1 mAh], v[0.1 mV], ...)
+- *                       anchored once at probe; afterwards the coulomb counter
+- *                       difference is added.
+- *
+- * No PMIC register is written. In particular the vendor gauge read handshake
+- * (FGADC_CON1) is not used, no charger setting, no calibration and no PMIC
+- * protection bit is touched. If a value cannot be proven valid the property
+- * returns -ENODATA instead of inventing a number (TEMP needs the vendor NTC
+- * table and is left unavailable in this first stage).
++ * v20.1 fixes from the v20 review:
++ *  - regmap owner is the PMIC's parent (mtk-pmic-wrap), not the mt6397 MFD
++ *    child device.  mt6397-core.c itself uses dev_get_regmap(pdev->dev.parent,
++ *    NULL); regmap_init/register happens in pwrap_probe() and mt6359 gauge is a
++ *    root-level platform_device created from DT.  The driver walks the parent
++ *    chain so a future MFD registration or parent change cannot dead-lock in
++ *    -EPROBE_DEFER forever; when no ancestor owns the regmap it logs BAT03/BAT04
++ *    and returns -ENODEV (not deferred) after a bounded number of retries.
++ *  - every probe stage emits BAT00..BAT10 with return codes; the latest stage
++ *    is exported through /sys/kernel/begonia_power/last_probe and boot_state.
++ *  - presence is derived from successful ADC read + valid voltage, never from
++ *    a failed register read; HEALTH is UNKNOWN until a temperature source exists.
++ *  - inputs are never written; no charger/PMIC safety register is modified.
+  */
+-
+-#include <linux/bitops.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
+ #include <linux/errno.h>
+ #include <linux/kernel.h>
+-#include <linux/math64.h>
++#include <linux/ktime.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/of.h>
+@@ -41,393 +29,479 @@
+ #include <linux/power_supply.h>
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
+-#include <linux/types.h>
+-
+-#define BEGONIA_BAT_ADC0		0x1088
+-#define BEGONIA_BAT_ADC_RDY		BIT(15)
+-#define BEGONIA_BAT_ADC_MASK		0x7fff
+-#define BEGONIA_BAT_ADC_FS_MV		1800
+-#define BEGONIA_BAT_ADC_RES		15
+-
+-#define BEGONIA_BAT_FG_CAR_CON0		0xd16
+-#define BEGONIA_BAT_FG_CAR_CON1		0xd18
+-#define BEGONIA_BAT_FG_CUR_CON0		0xd8a
+-#define BEGONIA_BAT_CUR_LSB_UA		610
+-
+-#define BEGONIA_BAT_MAX_PROFILE_ROWS	128
+-#define BEGONIA_BAT_DEFAULT_R_FG	5
+-#define BEGONIA_BAT_NOMINAL_R_FG	50
++#include <linux/string.h>
++#include <linux/sysfs.h>
++#include <linux/workqueue.h>
++#include <linux/version.h>
++#include <linux/begonia_boot_state.h>
++
++#include "begonia_battery_calc.h"
++
++#define BEGONIA_FG_REG_ADC0		0x1088
++#define BEGONIA_FG_REG_CAR_CON0		0x0d16
++#define BEGONIA_FG_REG_CAR_CON1		0x0d18
++#define BEGONIA_FG_REG_CUR_CON0		0x0d8a
++#define BEGONIA_FG_ADC0_RDY		BIT(15)
++#define BEGONIA_FG_ADC0_MASK		0x7fff
++#define BEGONIA_FG_CAR_MASK		0xffff
++#define BEGONIA_FG_CUR_MASK		0xffff
++#define BEGONIA_FG_MAX_DEFER_RETRIES	3
++#define BEGONIA_BAT_DEFAULT_R_FG	50
+ 
+ struct begonia_battery {
+ 	struct device *dev;
+ 	struct regmap *regmap;
+ 	struct power_supply *psy;
+-	struct mutex lock;
+-
++	struct delayed_work probe_retry;
++	struct begonia_bat_profile profile;
+ 	u32 r_fg_value;
+-	u32 profile_rows;
+-	u32 profile_q[BEGONIA_BAT_MAX_PROFILE_ROWS];	/* 0.1 mAh discharged */
+-	u32 profile_v[BEGONIA_BAT_MAX_PROFILE_ROWS];	/* mV */
+ 	s64 charge_full_uah;
+-
+ 	bool anchored;
+-	u32 base_permille;	/* 0..1000 */
++	u32 base_permille;
+ 	u32 base_car;
++	int last_mv;
++	int last_ua;
++	int last_err;
++	bool present;
++	char last_probe[192];
+ };
+ 
+-static int begonia_bat_read_voltage_mv(struct begonia_battery *bat, int *mv)
++static struct begonia_battery *g_bat;
++static char g_probe_stage[192] = "BAT00 driver registered";
++static int g_defer_retries;
++
++const char *begonia_battery_probe_stage(void)
+ {
+-	unsigned int val;
+-	int ret;
++	return g_probe_stage;
++}
++EXPORT_SYMBOL_GPL(begonia_battery_probe_stage);
+ 
+-	ret = regmap_read(bat->regmap, BEGONIA_BAT_ADC0, &val);
+-	if (ret)
+-		return ret;
+-	if (!(val & BEGONIA_BAT_ADC_RDY))
+-		return -ENODATA;
++static void bat_stage(const char *id, int rc, const char *fmt, ...)
++{
++	va_list ap;
++	char detail[96];
++	int n;
++
++	va_start(ap, fmt);
++	n = vscnprintf(detail, sizeof(detail), fmt, ap);
++	va_end(ap);
++	if (rc)
++		snprintf(g_probe_stage, sizeof(g_probe_stage), "%s rc=%d %s", id, rc, detail);
++	else
++		snprintf(g_probe_stage, sizeof(g_probe_stage), "%s ok %s", id, detail);
++	if (g_bat)
++		strscpy(g_bat->last_probe, g_probe_stage, sizeof(g_bat->last_probe));
++	if (rc)
++		pr_warn("BEGONIA-BAT %s\n", g_probe_stage);
++	else
++		pr_info("BEGONIA-BAT %s\n", g_probe_stage);
++}
+ 
+-	/* vendor mt635x_auxadc: ((raw * 7 * 1800) / 2) >> 15, BATADC ratio 7/2 */
+-	*mv = (int)(((u64)(val & BEGONIA_BAT_ADC_MASK) * 7ULL *
+-		     BEGONIA_BAT_ADC_FS_MV) / 2ULL >> BEGONIA_BAT_ADC_RES);
+-	if (*mv < 2000 || *mv > 5000)
+-		return -ENODATA;
+-	return 0;
++static ssize_t last_probe_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%s\n", g_probe_stage);
+ }
+ 
+-static int begonia_bat_read_car(struct begonia_battery *bat, u32 *car)
++static struct kobj_attribute begonia_bat_probe_attr =
++	__ATTR(last_probe, 0444, last_probe_show, NULL);
++
++static struct kobject *g_power_kobj;
++
++static int begonia_battery_read_adc(struct begonia_battery *b, int *mv)
+ {
+-	unsigned int lo, hi;
++	unsigned int raw;
++	int ret, tries;
++
++	for (tries = 0; tries < 10; tries++) {
++		ret = regmap_read(b->regmap, BEGONIA_FG_REG_ADC0, &raw);
++		if (ret)
++			return ret;
++		if (raw & BEGONIA_FG_ADC0_RDY) {
++			ret = begonia_bat_adc_raw_to_mv(raw & BEGONIA_FG_ADC0_MASK, mv);
++			return ret;
++		}
++		usleep_range(1000, 2000);
++	}
++	return -ETIMEDOUT;
++}
++
++static int begonia_battery_read_current(struct begonia_battery *b, int *ua)
++{
++	unsigned int raw;
+ 	int ret;
+ 
+-	ret = regmap_read(bat->regmap, BEGONIA_BAT_FG_CAR_CON0, &lo);
++	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CUR_CON0, &raw);
+ 	if (ret)
+ 		return ret;
+-	ret = regmap_read(bat->regmap, BEGONIA_BAT_FG_CAR_CON1, &hi);
++	ret = begonia_bat_cur_raw_to_ua(raw & BEGONIA_FG_CUR_MASK, ua);
+ 	if (ret)
+ 		return ret;
+-	*car = (u32)(((hi & 0xffff) << 16) | (lo & 0xffff));
+ 	return 0;
+ }
+ 
+-static int begonia_bat_read_current_ua(struct begonia_battery *bat, int *ua)
++static int begonia_battery_read_car(struct begonia_battery *b, u32 *car)
+ {
+-	unsigned int val;
++	unsigned int lo, hi;
+ 	int ret;
+ 
+-	ret = regmap_read(bat->regmap, BEGONIA_BAT_FG_CUR_CON0, &val);
++	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON0, &lo);
+ 	if (ret)
+ 		return ret;
+-	*ua = (int)((s16)(val & 0xffff)) * BEGONIA_BAT_CUR_LSB_UA;
+-	return 0;
+-}
+-
+-/* Convert coulomb-counter delta to uAh: LSB 0.085 uAh * (50 / R_FG). */
+-static s64 begonia_bat_car_to_uah(struct begonia_battery *bat, s32 car)
+-{
+-	return div_s64((s64)car * 85 * BEGONIA_BAT_NOMINAL_R_FG,
+-		       1000 * (s64)bat->r_fg_value);
++	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON1, &hi);
++	if (ret)
++		return ret;
++	return begonia_bat_car_combine(lo, hi, car);
+ }
+ 
+-/* Return OCV-derived capacity in permille (0..1000), interpolated. */
+-static int begonia_bat_ocv_permille(struct begonia_battery *bat, int mv,
+-				    u32 *permille)
++static int begonia_battery_load_profile(struct begonia_battery *b)
+ {
+-	u32 qmax, q = 0;
+-	int i;
++	struct device_node *np;
++	const __be32 *prop;
++	int len, rows, i, out = 0;
++	u32 r_fg = BEGONIA_BAT_DEFAULT_R_FG;
+ 
+-	if (!bat->profile_rows)
++	b->profile.rows = 0;
++	np = of_find_compatible_node(NULL, NULL, "mediatek,bat_gm30");
++	if (!np) {
++		pr_warn("BEGONIA-BAT BAT05 battery node mediatek,bat_gm30 absent\n");
++		return -ENODEV;
++	}
++	if (!of_property_read_u32(np, "R_FG_VALUE", &r_fg) && r_fg >= 1 && r_fg <= 50)
++		b->r_fg_value = r_fg;
++	prop = of_get_property(np, "battery0_profile_t1", &len);
++	if (!prop || len < 3 * 2 * (int)sizeof(u32) || len % (3 * (int)sizeof(u32))) {
++		of_node_put(np);
++		pr_warn("BEGONIA-BAT BAT05 profile battery0_profile_t1 missing/invalid len=%d\n", len);
+ 		return -ENODATA;
+-	qmax = bat->profile_q[bat->profile_rows - 1];
+-	if (!qmax)
++	}
++	rows = min_t(int, len / (3 * (int)sizeof(u32)), BEGONIA_BAT_MAX_PROFILE_ROWS);
++	for (i = 0; i < rows; i++) {
++		u32 q = be32_to_cpu(prop[i * 3]);
++		u32 v = be32_to_cpu(prop[i * 3 + 1]);
++		int mv;
++
++		/* Vendor table stores voltage in 0.1 mV; convert to mV. */
++		if (v < 10000 || v > 60000)
++			continue;
++		mv = (int)(v / 10);
++		if (out > 0 && (mv >= (int)b->profile.v[out - 1] || q <= b->profile.q[out - 1]))
++			continue;
++		b->profile.q[out] = q;
++		b->profile.v[out] = mv;
++		out++;
++	}
++	of_node_put(np);
++	b->profile.rows = out;
++	if (out < 2) {
++		pr_warn("BEGONIA-BAT BAT05 profile rows=%d insufficient\n", out);
+ 		return -ENODATA;
+-
+-	/* profile is ordered full (q=0, high V) to empty (q=qmax, low V) */
+-	if (mv >= (int)bat->profile_v[0]) {
+-		q = 0;
+-	} else if (mv <= (int)bat->profile_v[bat->profile_rows - 1]) {
+-		q = qmax;
+-	} else {
+-		for (i = 0; i + 1 < bat->profile_rows; i++) {
+-			u32 v0 = bat->profile_v[i];
+-			u32 v1 = bat->profile_v[i + 1];
+-			u32 q0 = bat->profile_q[i];
+-			u32 q1 = bat->profile_q[i + 1];
+-
+-			if (mv <= (int)v0 && mv >= (int)v1 && v0 > v1) {
+-				u64 span = v0 - v1;
+-				u64 qs = q1 - q0;
+-
+-				q = q0 + (u32)div_u64((u64)(v0 - mv) * qs, span);
+-				break;
+-			}
+-		}
+ 	}
+-	*permille = (u32)div_u64((u64)(qmax - q) * 1000ULL, qmax);
++	b->charge_full_uah = (s64)b->profile.q[out - 1] * 100;
++	pr_info("BEGONIA-BAT BAT05 profile rows=%d charge_full_uah=%lld r_fg=%u\n",
++		out, b->charge_full_uah, b->r_fg_value);
+ 	return 0;
+ }
+ 
+-static int begonia_bat_anchor(struct begonia_battery *bat)
++/*
++ * Walk from the gauge device upwards and return the first ancestor that owns
++ * a regmap.  The mt6359 gauge is a root DT platform device; the PMIC/MFD node
++ * (mt6359-pmic) is a child of the pwrap device, and pwrap_probe() registers
++ * the regmap on the pwrap device.  Therefore neither the gauge device nor a
++ * hypothetical MFD sibling owns it; the shared ancestor pwrap does.
++ */
++static struct device *begonia_find_regmap_owner(struct device *dev, struct regmap **map)
+ {
+-	u32 permille, car;
+-	int mv, ret;
++	struct device *p;
++	int depth = 0;
+ 
+-	if (bat->anchored)
+-		return 0;
+-	ret = begonia_bat_read_voltage_mv(bat, &mv);
+-	if (ret)
+-		return ret;
+-	ret = begonia_bat_ocv_permille(bat, mv, &permille);
+-	if (ret)
+-		return ret;
+-	ret = begonia_bat_read_car(bat, &car);
+-	if (ret)
+-		return ret;
+-	bat->base_permille = permille;
+-	bat->base_car = car;
+-	bat->anchored = true;
+-	dev_info(bat->dev,
+-		 "anchored: ocv=%d mV capacity=%u.%u%% full=%lld uAh car=0x%08x r_fg=%u\n",
+-		 mv, permille / 10, permille % 10,
+-		 (long long)bat->charge_full_uah, car, bat->r_fg_value);
+-	return 0;
+-}
++	for (p = dev; p && depth < 8; p = p->parent, depth++) {
++		struct regmap *m = dev_get_regmap(p, NULL);
+ 
+-static int begonia_bat_capacity(struct begonia_battery *bat, int *percent)
+-{
+-	u32 car;
+-	s32 dcar;
+-	s64 duah;
+-	int ret;
+-
+-	mutex_lock(&bat->lock);
+-	ret = begonia_bat_anchor(bat);
+-	if (!ret) {
+-		ret = begonia_bat_read_car(bat, &car);
+-		if (!ret) {
+-			s64 val;
+-
+-			dcar = (s32)(car - bat->base_car);
+-			duah = begonia_bat_car_to_uah(bat, dcar);
+-			val = (s64)bat->base_permille * bat->charge_full_uah / 1000 +
+-			      duah;
+-			if (val < 0)
+-				val = 0;
+-			if (val > bat->charge_full_uah)
+-				val = bat->charge_full_uah;
+-			*percent = (int)div_u64((u64)val * 100ULL,
+-					       (u64)bat->charge_full_uah);
++		if (m) {
++			*map = m;
++			return p;
+ 		}
+ 	}
+-	mutex_unlock(&bat->lock);
+-	return ret;
++	return NULL;
+ }
+ 
+-static int begonia_bat_get_property(struct power_supply *psy,
+-				    enum power_supply_property psp,
+-				    union power_supply_propval *val)
++static int begonia_battery_get_property(struct power_supply *psy,
++					enum power_supply_property psp,
++					union power_supply_propval *val)
+ {
+-	struct begonia_battery *bat = power_supply_get_drvdata(psy);
+-	int mv, ua, ret;
++	struct begonia_battery *b = power_supply_get_drvdata(psy);
++	int ret, mv, ua;
++	u32 car, permille;
++	s64 duah = 0;
+ 
++	if (!b || !b->regmap)
++		return -ENODEV;
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_PRESENT:
+-		val->intval = 0;
+-		if (!begonia_bat_read_voltage_mv(bat, &mv))
+-			val->intval = 1;
++		ret = begonia_battery_read_adc(b, &mv);
++		if (ret)
++			return ret;
++		val->intval = 1;
+ 		return 0;
+ 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
+-		ret = begonia_bat_read_voltage_mv(bat, &mv);
++		ret = begonia_battery_read_adc(b, &mv);
+ 		if (ret)
+ 			return ret;
+ 		val->intval = mv * 1000;
+ 		return 0;
+ 	case POWER_SUPPLY_PROP_CURRENT_NOW:
+-		return begonia_bat_read_current_ua(bat, &val->intval);
++		ret = begonia_battery_read_current(b, &ua);
++		if (ret)
++			return ret;
++		val->intval = ua;
++		return 0;
+ 	case POWER_SUPPLY_PROP_CURRENT_AVG:
+-		/* vendor averaged accumulator needs the read handshake; not exposed yet */
+-		return -ENODATA;
+-	case POWER_SUPPLY_PROP_CAPACITY:
+-		return begonia_bat_capacity(bat, &val->intval);
+-	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
+-		ret = begonia_bat_capacity(bat, &mv);
++		ret = begonia_battery_read_current(b, &ua);
+ 		if (ret)
+ 			return ret;
+-		val->intval = (int)div_s64((s64)mv * bat->charge_full_uah, 100);
++		val->intval = ua;
+ 		return 0;
+ 	case POWER_SUPPLY_PROP_TEMP:
+-	case POWER_SUPPLY_PROP_TEMP_AMBIENT:
+-		/* NTC conversion table not confirmed for this board; never guess */
+ 		return -ENODATA;
+-	case POWER_SUPPLY_PROP_STATUS:
+-		if (begonia_bat_read_current_ua(bat, &ua))
++	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
++		if (b->profile.rows < 2)
++			return -ENODATA;
++		ret = begonia_battery_read_car(b, &car);
++		if (ret)
++			return ret;
++		if (!b->anchored)
+ 			return -ENODATA;
+-		if (ua > 20000)
+-			val->intval = POWER_SUPPLY_STATUS_CHARGING;
+-		else if (ua < -20000)
+-			val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
+-		else
+-			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
++		ret = begonia_bat_car_to_uah((s32)(car - b->base_car), b->r_fg_value, &duah);
++		if (ret)
++			return ret;
++		{
++			s64 uah;
++
++			ret = begonia_bat_estimate_uah(b->base_permille, duah,
++						      b->charge_full_uah, &uah);
++			if (ret)
++				return ret;
++			val->intval = (int)uah;
++		}
+ 		return 0;
+-	case POWER_SUPPLY_PROP_HEALTH:
+-		if (!begonia_bat_read_voltage_mv(bat, &mv)) {
+-			if (mv < 3000)
+-				val->intval = POWER_SUPPLY_HEALTH_DEAD;
+-			else
+-				val->intval = POWER_SUPPLY_HEALTH_GOOD;
++	case POWER_SUPPLY_PROP_CAPACITY:
++		if (b->profile.rows < 2)
++			return -ENODATA;
++		ret = begonia_battery_read_adc(b, &mv);
++		if (ret)
++			return ret;
++		ret = begonia_battery_read_car(b, &car);
++		if (ret)
++			return ret;
++		if (!b->anchored) {
++			ret = begonia_bat_ocv_permille(&b->profile, mv, &permille);
++			if (ret)
++				return ret;
+ 		} else {
+-			val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
++			ret = begonia_bat_car_to_uah((s32)(car - b->base_car), b->r_fg_value, &duah);
++			if (ret)
++				return ret;
++			ret = begonia_bat_estimate_permille(b->base_permille, duah,
++							    b->charge_full_uah, &permille);
++			if (ret)
++				return ret;
+ 		}
++		ret = begonia_bat_permille_to_percent(permille, &val->intval);
++		if (ret)
++			return ret;
++		return 0;
++	case POWER_SUPPLY_PROP_STATUS:
++		ret = begonia_battery_read_current(b, &ua);
++		if (ret)
++			return ret;
++		val->intval = begonia_bat_status_from_ua(ua);
+ 		return 0;
+ 	case POWER_SUPPLY_PROP_TECHNOLOGY:
+ 		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;
+ 		return 0;
++	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
++		if (b->profile.rows < 2 || b->charge_full_uah <= 0)
++			return -ENODATA;
++		if (b->charge_full_uah > INT_MAX)
++			return -ERANGE;
++		val->intval = (int)b->charge_full_uah;
++		return 0;
++	case POWER_SUPPLY_PROP_HEALTH:
++		/* No reliable temperature/health measurement exists yet. */
++		val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
++		return 0;
+ 	default:
+-		return -EINVAL;
++		return -ENODATA;
+ 	}
+ }
+ 
+-static enum power_supply_property begonia_bat_props[] = {
+-	POWER_SUPPLY_PROP_STATUS,
++static enum power_supply_property begonia_battery_props[] = {
+ 	POWER_SUPPLY_PROP_PRESENT,
+ 	POWER_SUPPLY_PROP_TECHNOLOGY,
++	POWER_SUPPLY_PROP_STATUS,
+ 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
+ 	POWER_SUPPLY_PROP_CURRENT_NOW,
+ 	POWER_SUPPLY_PROP_CURRENT_AVG,
+ 	POWER_SUPPLY_PROP_TEMP,
+-	POWER_SUPPLY_PROP_CAPACITY,
+ 	POWER_SUPPLY_PROP_CHARGE_COUNTER,
++	POWER_SUPPLY_PROP_CAPACITY,
++	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
+ 	POWER_SUPPLY_PROP_HEALTH,
+ };
+ 
+-static const struct power_supply_desc begonia_bat_desc = {
++static const struct power_supply_desc begonia_battery_desc = {
+ 	.name = "battery",
+ 	.type = POWER_SUPPLY_TYPE_BATTERY,
+-	.properties = begonia_bat_props,
+-	.num_properties = ARRAY_SIZE(begonia_bat_props),
+-	.get_property = begonia_bat_get_property,
++	.properties = begonia_battery_props,
++	.num_properties = ARRAY_SIZE(begonia_battery_props),
++	.get_property = begonia_battery_get_property,
+ };
+ 
+-static int begonia_bat_load_profile(struct begonia_battery *bat)
++static int begonia_battery_probe(struct platform_device *pdev)
+ {
+-	struct device_node *np;
+-	int len, i, rows, ret;
+-
+-	np = of_find_compatible_node(NULL, NULL, "mediatek,bat_gm30");
+-	if (!np)
++	struct device *dev = &pdev->dev;
++	struct device *owner;
++	struct regmap *map = NULL;
++	struct power_supply_config cfg = {};
++	struct begonia_battery *b;
++	int ret, mv;
++	u32 permille = 0, car = 0;
++
++	bat_stage("BAT01", 0, "probe entered device=%s", dev_name(dev));
++	b = devm_kzalloc(dev, sizeof(*b), GFP_KERNEL);
++	if (!b)
++		return -ENOMEM;
++	b->dev = dev;
++	b->r_fg_value = BEGONIA_BAT_DEFAULT_R_FG;
++	b->last_err = 0;
++
++	/* BAT03: locate the PMIC/wrap device that owns the regmap. */
++	owner = begonia_find_regmap_owner(dev->parent ? dev->parent : dev, &map);
++	if (!owner || !map) {
++		/* Also try the DT PMIC node's parent chain explicitly. */
++		struct device_node *pmic = of_find_compatible_node(NULL, NULL, "mediatek,mt6359-pmic");
++		struct device *pdev_pmic = NULL;
++
++		if (pmic) {
++			struct platform_device *pp = of_find_device_by_node(pmic);
++
++			if (pp) {
++				struct device *owner2;
++
++				pdev_pmic = &pp->dev;
++				owner2 = begonia_find_regmap_owner(pdev_pmic, &map);
++				if (!owner2)
++					owner = NULL;
++				else
++					owner = owner2;
++				put_device(pdev_pmic);
++			}
++			of_node_put(pmic);
++		}
++	}
++	if (!owner || !map) {
++		g_defer_retries++;
++		if (g_defer_retries <= BEGONIA_FG_MAX_DEFER_RETRIES) {
++			bat_stage("BAT03", -EPROBE_DEFER, "regmap owner not ready try=%d", g_defer_retries);
++			return -EPROBE_DEFER;
++		}
++		bat_stage("BAT03", -ENODEV, "no regmap owner in parent chain; giving up");
+ 		return -ENODEV;
+-	ret = of_property_read_u32(np, "R_FG_VALUE", &bat->r_fg_value);
+-	if (ret || !bat->r_fg_value || bat->r_fg_value > BEGONIA_BAT_NOMINAL_R_FG)
+-		bat->r_fg_value = BEGONIA_BAT_DEFAULT_R_FG;
+-
+-	len = of_property_count_u32_elems(np, "battery0_profile_t1");
+-	if (len >= 6) {
+-		u32 *tbl;
+-		u32 count = len;
+-
+-		rows = min_t(u32, count / 3, BEGONIA_BAT_MAX_PROFILE_ROWS);
+-		tbl = kcalloc(count, sizeof(u32), GFP_KERNEL);
+-		if (tbl &&
+-		    !of_property_read_u32_array(np, "battery0_profile_t1",
+-						tbl, count)) {
+-			u32 prev_v = U32_MAX;
+-
+-			bat->profile_rows = 0;
+-			for (i = 0; i < rows; i++) {
+-				u32 q = tbl[i * 3];
+-				u32 v = tbl[i * 3 + 1] / 10;
+-				u32 r = tbl[i * 3 + 2];
+-
+-				/* keep only monotonic, physically sane rows */
+-				if (v < 2500 || v > 5000 || v > prev_v)
+-					continue;
+-				(void)r;
+-				bat->profile_q[bat->profile_rows] = q;
+-				bat->profile_v[bat->profile_rows] = v;
+-				bat->profile_rows++;
+-				prev_v = v;
++	}
++	b->regmap = map;
++	bat_stage("BAT03", 0, "pmic owner=%s", dev_name(owner));
++	bat_stage("BAT04", 0, "regmap acquired");
++	begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PMIC, BEGONIA_BOOT_READY, 0, "gauge regmap owner %s", dev_name(owner));
++
++	ret = begonia_battery_load_profile(b);
++	if (!ret)
++		bat_stage("BAT05", 0, "profile loaded");
++	else
++		bat_stage("BAT05", ret, "profile unavailable");
++
++	ret = begonia_battery_read_adc(b, &mv);
++	if (!ret) {
++		bat_stage("BAT06", 0, "voltage_mv=%d", mv);
++		ret = begonia_bat_ocv_permille(&b->profile, mv, &permille);
++		if (!ret) {
++			ret = begonia_battery_read_car(b, &car);
++			if (!ret) {
++				b->base_permille = permille;
++				b->base_car = car;
++				b->anchored = true;
++				bat_stage("BAT08", 0, "anchored permille=%u car=%u", permille, car);
+ 			}
+ 		}
+-		kfree(tbl);
++	} else {
++		bat_stage("BAT06", ret, "initial voltage read failed");
+ 	}
+-	of_node_put(np);
+-	if (bat->profile_rows < 2) {
+-		dev_warn(bat->dev,
+-			 "battery0_profile_t1 missing/short: capacity unavailable\n");
+-		return -ENODATA;
++	{
++		int ua = 0;
++		int cret = begonia_battery_read_current(b, &ua);
++
++		if (!cret) {
++			b->last_ua = ua;
++			bat_stage("BAT07", 0, "current_ua=%d", ua);
++		} else {
++			bat_stage("BAT07", cret, "current read failed");
++		}
+ 	}
+-	bat->charge_full_uah = (s64)bat->profile_q[bat->profile_rows - 1] * 100;
+-	if (bat->charge_full_uah <= 0) {
+-		bat->profile_rows = 0;
+-		return -ENODATA;
++	cfg.drv_data = b;
++	cfg.of_node = dev->of_node;
++	b->psy = devm_power_supply_register(dev, &begonia_battery_desc, &cfg);
++	if (IS_ERR(b->psy)) {
++		ret = PTR_ERR(b->psy);
++		bat_stage("BAT09", ret, "power_supply registration failed");
++		return ret;
+ 	}
+-	dev_info(bat->dev, "battery profile rows=%u full=%lld uAh r_fg=%u\n",
+-		 bat->profile_rows, (long long)bat->charge_full_uah,
+-		 bat->r_fg_value);
++	bat_stage("BAT09", 0, "power_supply registered name=battery");
++	g_bat = b;
++	platform_set_drvdata(pdev, b);
++	bat_stage("BAT10", 0, "first property query ready");
+ 	return 0;
+ }
+ 
+-static int begonia_bat_probe(struct platform_device *pdev)
++static int begonia_battery_remove(struct platform_device *pdev)
+ {
+-	struct begonia_battery *bat;
+-	struct power_supply_config cfg = { };
+-	struct device_node *pmic_np;
+-	struct platform_device *pmic_pdev;
+-
+-	bat = devm_kzalloc(&pdev->dev, sizeof(*bat), GFP_KERNEL);
+-	if (!bat)
+-		return -ENOMEM;
+-	bat->dev = &pdev->dev;
+-	mutex_init(&bat->lock);
+-	bat->r_fg_value = BEGONIA_BAT_DEFAULT_R_FG;
+-
+-	pmic_np = of_find_compatible_node(NULL, NULL, "mediatek,mt6359-pmic");
+-	if (!pmic_np)
+-		pmic_np = of_find_compatible_node(NULL, NULL,
+-						  "mediatek,mt6359");
+-	if (!pmic_np)
+-		return -ENODEV;
+-	pmic_pdev = of_find_device_by_node(pmic_np);
+-	of_node_put(pmic_np);
+-	if (!pmic_pdev)
+-		return -EPROBE_DEFER;
+-	bat->regmap = dev_get_regmap(&pmic_pdev->dev, NULL);
+-	put_device(&pmic_pdev->dev);
+-	if (!bat->regmap) {
+-		dev_dbg(&pdev->dev, "MT6359 regmap not ready, deferring\n");
+-		return -EPROBE_DEFER;
+-	}
+-
+-	begonia_bat_load_profile(bat);
+-
+-	cfg.drv_data = bat;
+-	cfg.of_node = pdev->dev.of_node;
+-	bat->psy = devm_power_supply_register(&pdev->dev, &begonia_bat_desc,
+-					      &cfg);
+-	if (IS_ERR(bat->psy))
+-		return dev_err_probe(&pdev->dev, PTR_ERR(bat->psy),
+-				     "failed to register battery power_supply\n");
+-
+-	platform_set_drvdata(pdev, bat);
+-	dev_info(&pdev->dev,
+-		 "MT6359 read-only fuel gauge registered (power_supply battery)\n");
++	if (g_bat && g_bat->dev == &pdev->dev)
++		g_bat = NULL;
+ 	return 0;
+ }
+ 
+-static const struct of_device_id begonia_bat_of_match[] = {
++static const struct of_device_id begonia_battery_of_match[] = {
+ 	{ .compatible = "mediatek,mt6359_gauge" },
+ 	{ .compatible = "mediatek,mt6359-gauge" },
+ 	{ }
+ };
+-MODULE_DEVICE_TABLE(of, begonia_bat_of_match);
++MODULE_DEVICE_TABLE(of, begonia_battery_of_match);
+ 
+-static struct platform_driver begonia_bat_driver = {
++static struct platform_driver begonia_battery_driver = {
+ 	.driver = {
+-		.name = "begonia-battery",
+-		.of_match_table = begonia_bat_of_match,
++		.name = "begonia-mt6359-gauge",
++		.of_match_table = begonia_battery_of_match,
+ 	},
+-	.probe = begonia_bat_probe,
++	.probe = begonia_battery_probe,
++	.remove = begonia_battery_remove,
+ };
+-module_platform_driver(begonia_bat_driver);
+ 
+-MODULE_DESCRIPTION("Read-only MT6359 battery gauge for Xiaomi Begonia");
++static int __init begonia_battery_init(void)
++{
++	int ret;
++
++	pr_info("BEGONIA-BAT BAT00 driver registered\n");
++	g_power_kobj = kobject_create_and_add("begonia_power", kernel_kobj);
++	if (g_power_kobj) {
++		int src = sysfs_create_file(g_power_kobj, &begonia_bat_probe_attr.attr);
++
++		if (src)
++			pr_warn("BEGONIA-BAT BAT01 sysfs_create_file rc=%d\n", src);
++	}
++	ret = platform_driver_register(&begonia_battery_driver);
++	if (ret)
++		pr_err("BEGONIA-BAT BAT00 platform_driver_register rc=%d\n", ret);
++	return ret;
++}
++device_initcall(begonia_battery_init);
++
++MODULE_DESCRIPTION("Begonia MT6359 read-only battery gauge monitor");
+ MODULE_LICENSE("GPL");
+diff --git a/drivers/power/supply/begonia_battery_calc.h b/drivers/power/supply/begonia_battery_calc.h
+new file mode 100644
+index 000000000..0f5b038ea
+--- /dev/null
++++ b/drivers/power/supply/begonia_battery_calc.h
+@@ -0,0 +1,173 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * begonia_battery_calc.h - pure, host-testable calculations shared verbatim by
++ * drivers/power/supply/begonia_battery.c and tools/battery_test/.
++ *
++ * No kernel APIs are used here so the exact production code can be compiled
++ * in user space.  All functions are side-effect free and report invalid input
++ * with -EINVAL/-ERANGE/-ENODATA instead of guessing.
++ */
++#ifndef _BEGONIA_BATTERY_CALC_H
++#define _BEGONIA_BATTERY_CALC_H
++
++#include <linux/types.h>
++#include <linux/errno.h>
++#include <linux/math64.h>
++
++#define BEGONIA_BAT_MAX_PROFILE_ROWS	128
++#define BEGONIA_BAT_ADC_FS_MV		1800
++#define BEGONIA_BAT_ADC_RES		15
++#define BEGONIA_BAT_CUR_LSB_UA		610
++#define BEGONIA_BAT_NOMINAL_R_FG	50
++
++struct begonia_bat_profile {
++	int rows;
++	u32 q[BEGONIA_BAT_MAX_PROFILE_ROWS];	/* 0.1 mAh discharged from full */
++	u32 v[BEGONIA_BAT_MAX_PROFILE_ROWS];	/* mV */
++};
++
++/* ADC raw (15-bit, ready bit already checked) -> millivolts. */
++static inline int begonia_bat_adc_raw_to_mv(u32 raw, int *mv)
++{
++	u64 val;
++
++	if (!mv || raw > 0x7fff)
++		return -EINVAL;
++	val = ((u64)raw * 7ULL * BEGONIA_BAT_ADC_FS_MV) / 2ULL;
++	val >>= BEGONIA_BAT_ADC_RES;
++	if (val < 2000 || val > 5000)
++		return -ERANGE;
++	*mv = (int)val;
++	return 0;
++}
++
++/* Signed 16-bit FGADC current register -> microamperes. */
++static inline int begonia_bat_cur_raw_to_ua(u32 raw, int *ua)
++{
++	s16 s;
++
++	if (!ua || raw > 0xffff)
++		return -EINVAL;
++	s = (s16)(raw & 0xffff);
++	*ua = (int)s * BEGONIA_BAT_CUR_LSB_UA;
++	return 0;
++}
++
++/* Combine CAR_CON0 low and CAR_CON1 high 16-bit halves into one counter. */
++static inline int begonia_bat_car_combine(u32 lo, u32 hi, u32 *car)
++{
++	if (!car || lo > 0xffff || hi > 0xffff)
++		return -EINVAL;
++	*car = (lo & 0xffff) | ((hi & 0xffff) << 16);
++	return 0;
++}
++
++/* CAR delta -> uAh: LSB 0.085 uAh * (50 / R_FG), R_FG in 1..50. */
++static inline int begonia_bat_car_to_uah(s32 car, u32 r_fg, s64 *uah)
++{
++	if (!uah || !r_fg || r_fg > BEGONIA_BAT_NOMINAL_R_FG)
++		return -EINVAL;
++	*uah = div_s64((s64)car * 85 * BEGONIA_BAT_NOMINAL_R_FG,
++		       1000 * (s64)r_fg);
++	return 0;
++}
++
++/* OCV (mV) -> capacity permille (0..1000).  Profile rows are sorted from
++ * full (q=0, high V) to empty (q=qmax, low V).  Returns -ENODATA when the
++ * profile is unusable. */
++static inline int begonia_bat_ocv_permille(const struct begonia_bat_profile *p,
++					   int mv, u32 *permille)
++{
++	u32 qmax, q = 0;
++	int i;
++
++	if (!p || !permille || p->rows < 2 || p->rows > BEGONIA_BAT_MAX_PROFILE_ROWS)
++		return -EINVAL;
++	qmax = p->q[p->rows - 1];
++	if (!qmax)
++		return -ENODATA;
++	if (mv >= (int)p->v[0]) {
++		q = 0;
++	} else if (mv <= (int)p->v[p->rows - 1]) {
++		q = qmax;
++	} else {
++		bool found = false;
++
++		for (i = 0; i + 1 < p->rows; i++) {
++			u32 v0 = p->v[i], v1 = p->v[i + 1];
++			u32 q0 = p->q[i], q1 = p->q[i + 1];
++
++			if (v0 <= v1 || q1 < q0)
++				continue;
++			if (mv <= (int)v0 && mv >= (int)v1) {
++				u64 span = (u64)v0 - v1;
++				u64 qs = (u64)q1 - q0;
++
++				q = q0 + (u32)div_u64((u64)(v0 - mv) * qs, span);
++				found = true;
++				break;
++			}
++		}
++		if (!found)
++			return -ENODATA;
++	}
++	*permille = (u32)div_u64((u64)(qmax - q) * 1000ULL, qmax);
++	return 0;
++}
++
++/* Charge-Counter style estimation anchored at base: permille + delta uAh. */
++static inline int begonia_bat_estimate_permille(u32 base_permille, s64 delta_uah,
++						s64 full_uah, u32 *out_permille)
++{
++	s64 val;
++
++	if (!out_permille || full_uah <= 0 || base_permille > 1000)
++		return -EINVAL;
++	/* delta_uah * 1000 may overflow s64 when delta is extreme. */
++	if (delta_uah > (s64)4e15 || delta_uah < (s64)-4e15)
++		return -ERANGE;
++	val = (s64)base_permille * full_uah + delta_uah * 1000;
++	val = div_s64(val, full_uah);
++	if (val < 0)
++		val = 0;
++	if (val > 1000)
++		val = 1000;
++	*out_permille = (u32)val;
++	return 0;
++}
++
++static inline int begonia_bat_permille_to_percent(u32 permille, int *percent)
++{
++	if (!percent || permille > 1000)
++		return -EINVAL;
++	*percent = (int)(permille / 10);
++	return 0;
++}
++
++/* Charge counter uAh = estimate uAh (rounded down). */
++static inline int begonia_bat_estimate_uah(u32 base_permille, s64 delta_uah,
++					   s64 full_uah, s64 *uah)
++{
++	s64 val;
++
++	if (!uah || full_uah <= 0 || base_permille > 1000)
++		return -EINVAL;
++	val = div_s64((s64)base_permille * full_uah, 1000) + delta_uah;
++	if (val < 0)
++		val = 0;
++	if (val > full_uah)
++		val = full_uah;
++	*uah = val;
++	return 0;
++}
++
++static inline int begonia_bat_status_from_ua(int ua)
++{
++	if (ua > 20000)
++		return 1; /* CHARGING */
++	if (ua < -20000)
++		return 2; /* DISCHARGING */
++	return 3; /* NOT_CHARGING */
++}
++
++#endif /* _BEGONIA_BATTERY_CALC_H */
+diff --git a/drivers/power/supply/begonia_reboot_diag.c b/drivers/power/supply/begonia_reboot_diag.c
+index ea2b083b0..3a8756e6b 100644
+--- a/drivers/power/supply/begonia_reboot_diag.c
++++ b/drivers/power/supply/begonia_reboot_diag.c
+@@ -1,68 +1,119 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /*
+- * begonia_reboot_diag.c - record why the kernel is being restarted/powered off.
++ * begonia_reboot_diag.c - P3-C.13 unified launch/reboot event recorder.
+  *
+- * AOSP/MediaTek userspace (charger/healthd) can request a power off through
+- * reboot(LINUX_REBOOT_CMD_POWER_OFF); the kernel then invokes the reboot
+- * notifier chain with SYS_POWER_OFF and prints "reboot: Power down". The
+- * default console log does not say who called it. This notifier emits one
+- * line with the event, command and monotonic uptime before the reboot work
+- * happens, so ramoops/pstore (and the Dashboard via the event log) can tell
+- * a userspace orderly power-off apart from a TOPRGU watchdog bark/reset.
+- *
+- * It does not veto, alter or delay a reboot; it only observes.
++ * Records orderly reboot/poweroff/halt notifications (SYS_RESTART/SYS_HALT/
++ * SYS_POWER_OFF), kernel reboot.c entry points, arm64 machine_* entry points
++ * and panic notifications into the begonia_boot_state ring (spinlock,
++ * IRQ-safe, bounded format, no allocation, no sleeping).  Hardware watchdog
++ * resets and PMIC resets cannot run a notifier: their evidence comes from
++ * TOPRGU status, bootreason and the absence of a software event (UNKNOWN).
+  */
+-
++#include <linux/begonia_boot_state.h>
++#include <linux/errno.h>
+ #include <linux/init.h>
+ #include <linux/kernel.h>
++#include <linux/kobject.h>
+ #include <linux/module.h>
+ #include <linux/notifier.h>
++#include <linux/panic_notifier.h>
+ #include <linux/reboot.h>
+-#include <linux/timekeeping.h>
+-#include <linux/begonia_boot_state.h>
++#include <linux/sched.h>
++#include <linux/string.h>
++#include <linux/sysfs.h>
+ 
+-static u64 begonia_reboot_uptime_ms(void)
++static char g_last_event[96] = "none";
++static char g_last_comm[TASK_COMM_LEN] = "none";
++static int g_last_pid = -1;
++static unsigned long g_last_uptime_ms;
++static u64 g_event_count;
++
++static void note(const char *fmt, ...)
+ {
+-	if (!begonia_boot_state_time_is_ready())
+-		return 0;
+-	return ktime_to_ms(ktime_get());
++	va_list ap;
++	char buf[96];
++	u64 uptime_ms = begonia_boot_now_ms();
++	int n;
++
++	va_start(ap, fmt);
++	n = vscnprintf(buf, sizeof(buf), fmt, ap);
++	va_end(ap);
++	if (uptime_ms == BEGONIA_BOOT_TS_UNKNOWN)
++		snprintf(g_last_event, sizeof(g_last_event), "%s", buf);
++	else
++		snprintf(g_last_event, sizeof(g_last_event), "%s uptime_ms=%llu", buf, uptime_ms);
++	strscpy(g_last_comm, current->comm, sizeof(g_last_comm));
++	g_last_pid = current->pid;
++	g_last_uptime_ms = uptime_ms == BEGONIA_BOOT_TS_UNKNOWN ? 0 : (unsigned long)uptime_ms;
++	g_event_count++;
++	begonia_boot_state_msg("reboot-diag: %s comm=%s pid=%d event#%llu",
++			       buf, current->comm, current->pid, g_event_count);
+ }
+ 
+-static int begonia_reboot_notify(struct notifier_block *nb,
+-				 unsigned long action, void *data)
++static const char *action_name(unsigned long action)
+ {
+-	const char *why = data ? (const char *)data : "";
+-	const char *ev = "unknown";
+-
+ 	switch (action) {
+-	case SYS_DOWN: ev = "restart"; break;	/* SYS_RESTART == SYS_DOWN */
+-	case SYS_HALT: ev = "halt"; break;
+-	case SYS_POWER_OFF: ev = "power_off"; break;
+-	default: break;
++	case SYS_RESTART: return "SYS_RESTART";
++	case SYS_HALT: return "SYS_HALT";
++	case SYS_POWER_OFF: return "SYS_POWER_OFF";
++	default: return "UNKNOWN";
+ 	}
+-	begonia_boot_state_msg("reboot: event=%s cmd=%s uptime_ms=%llu",
+-			       ev, why, begonia_reboot_uptime_ms());
+-	pr_err("BEGONIA-REBOOT: event=%s cmd=%s uptime_ms=%llu\n",
+-	       ev, why, begonia_reboot_uptime_ms());
++}
++
++static int begonia_reboot_notify(struct notifier_block *nb, unsigned long action, void *data)
++{
++	note("reboot_notifier action=%lu(%s)", action, action_name(action));
++	return NOTIFY_DONE;
++}
++
++static int begonia_panic_notify(struct notifier_block *nb, unsigned long action, void *data)
++{
++	note("panic_notifier action=%lu", action);
+ 	return NOTIFY_DONE;
+ }
+ 
+ static struct notifier_block begonia_reboot_nb = {
+ 	.notifier_call = begonia_reboot_notify,
+-	.priority = 0,
++	.priority = 128,
++};
++
++static struct notifier_block begonia_panic_nb = {
++	.notifier_call = begonia_panic_notify,
++	.priority = 128,
+ };
+ 
++static ssize_t last_event_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%s\ncomm=%s\npid=%d\nuptime_ms=%lu\nevents=%llu\n",
++			  g_last_event, g_last_comm, g_last_pid, g_last_uptime_ms,
++			  g_event_count);
++}
++
++static struct kobj_attribute begonia_reboot_last_attr =
++	__ATTR(last_event, 0444, last_event_show, NULL);
++
++static struct kobject *g_reboot_kobj;
++
+ static int __init begonia_reboot_diag_init(void)
+ {
+-	int ret = register_reboot_notifier(&begonia_reboot_nb);
++	int ret;
+ 
++	ret = register_reboot_notifier(&begonia_reboot_nb);
+ 	if (ret)
+-		pr_err("BEGONIA-REBOOT: register_reboot_notifier failed %d\n", ret);
+-	else
+-		pr_info("BEGONIA-REBOOT: reboot notifier registered\n");
+-	return ret;
++		pr_err("BEGONIA-REBOOT: reboot notifier registration failed rc=%d\n", ret);
++	ret = atomic_notifier_chain_register(&panic_notifier_list, &begonia_panic_nb);
++	if (ret)
++		pr_warn("BEGONIA-REBOOT: panic notifier registration failed rc=%d\n", ret);
++	g_reboot_kobj = kobject_create_and_add("begonia_reboot", kernel_kobj);
++	if (!g_reboot_kobj) {
++		pr_warn("BEGONIA-REBOOT: kobject create failed\n");
++	} else {
++		ret = sysfs_create_file(g_reboot_kobj, &begonia_reboot_last_attr.attr);
++		if (ret)
++			pr_warn("BEGONIA-REBOOT: sysfs create failed rc=%d\n", ret);
++	}
++	begonia_boot_state_msg("reboot-diag: registered (reboot+panic notifiers)");
++	pr_info("BEGONIA-REBOOT: diag registered (reboot+panic notifiers, atomic-safe ring)\n");
++	return 0;
+ }
+ late_initcall(begonia_reboot_diag_init);
+-
+-MODULE_DESCRIPTION("Begonia reboot/power-off reason logger");
+-MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/mediatek/begonia_boot_state.c b/drivers/soc/mediatek/begonia_boot_state.c
+index 2169afe84..be53e823a 100644
+--- a/drivers/soc/mediatek/begonia_boot_state.c
++++ b/drivers/soc/mediatek/begonia_boot_state.c
+@@ -57,6 +57,10 @@ static const char * const begonia_boot_state_names[] = {
+ 	[BEGONIA_BOOT_UNVERIFIED] = "UNVERIFIED",
+ };
+ 
++static struct begonia_boot_wdt_status begonia_wdt_status = {
++	.last_ping_ms = ~(u64)0,
++};
++
+ struct begonia_boot_state_data {
+ 	u32 event_seq;
+ 	u32 msg_seq;
+@@ -94,12 +98,13 @@ bool begonia_boot_state_time_is_ready(void)
+ }
+ EXPORT_SYMBOL_GPL(begonia_boot_state_time_is_ready);
+ 
+-static u64 begonia_boot_now_ms(void)
++u64 begonia_boot_now_ms(void)
+ {
+ 	if (!begonia_boot_state_time_is_ready())
+ 		return BEGONIA_BOOT_TS_UNKNOWN;
+ 	return (u64)ktime_to_ms(ktime_get());
+ }
++EXPORT_SYMBOL_GPL(begonia_boot_now_ms);
+ 
+ /* Keep every stored string single-line and printable ASCII. */
+ static void begonia_boot_sanitize(char *s)
+@@ -370,6 +375,11 @@ void begonia_boot_state_wdt_ping(void)
+ 	u64 ts = begonia_boot_now_ms();
+ 
+ 	spin_lock_irqsave(&begonia_boot_state_lock, flags);
++	begonia_wdt_status.last_ping_ms = ts;
++	begonia_wdt_status.last_result = 0;
++	begonia_wdt_status.active = true;
++	strscpy(begonia_wdt_status.worker, "hrtimer+worker pinging",
++		sizeof(begonia_wdt_status.worker));
+ 	begonia_boot_state.wdt_ping_count++;
+ 	if (begonia_boot_state.wdt_ping_count == 0)
+ 		begonia_boot_state.wdt_ping_count = 1;
+@@ -390,6 +400,45 @@ void begonia_boot_state_wdt_ping(void)
+ }
+ EXPORT_SYMBOL_GPL(begonia_boot_state_wdt_ping);
+ 
++void begonia_boot_state_wdt_update(bool hw_running, u32 timeout_ms,
++				   u32 max_hw_heartbeat_ms, int last_result,
++				   const char *worker)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&begonia_boot_state_lock, flags);
++	begonia_wdt_status.hw_running = hw_running;
++	begonia_wdt_status.timeout_ms = timeout_ms;
++	begonia_wdt_status.max_hw_heartbeat_ms = max_hw_heartbeat_ms;
++	begonia_wdt_status.last_result = last_result;
++	begonia_wdt_status.active = timeout_ms != 0;
++	if (worker)
++		strscpy(begonia_wdt_status.worker, worker, sizeof(begonia_wdt_status.worker));
++	begonia_boot_state.event_seq++;
++	spin_unlock_irqrestore(&begonia_boot_state_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_boot_state_wdt_update);
++
++void begonia_boot_state_get_wdt(struct begonia_boot_wdt_status *out)
++{
++	unsigned long flags;
++
++	if (!out)
++		return;
++	spin_lock_irqsave(&begonia_boot_state_lock, flags);
++	*out = begonia_wdt_status;
++	out->ping_count = begonia_boot_state.wdt_ping_count;
++	spin_unlock_irqrestore(&begonia_boot_state_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_boot_state_get_wdt);
++
++u64 begonia_boot_state_last_wdt_ping_ms(void)
++{
++	return READ_ONCE(begonia_wdt_status.last_ping_ms);
++}
++EXPORT_SYMBOL_GPL(begonia_boot_state_last_wdt_ping_ms);
++
++
+ static int begonia_boot_format_record(char *buf, size_t size,
+ 				      const struct begonia_boot_record *rec)
+ {
+diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index ad94d74bb..91cdd644a 100644
+--- a/drivers/watchdog/mtk_wdt.c
++++ b/drivers/watchdog/mtk_wdt.c
+@@ -320,6 +320,8 @@ static irqreturn_t mtk_wdt_isr(int irq, void *arg)
+ {
+ 	struct watchdog_device *wdd = arg;
+ 
++	begonia_boot_state_msg("wdt: bark irq (pretimeout) timeout=%u pretimeout=%u",
++			       wdd->timeout, wdd->pretimeout);
+ 	watchdog_notify_pretimeout(wdd);
+ 
+ 	return IRQ_HANDLED;
+@@ -421,6 +423,9 @@ static int mtk_wdt_probe(struct platform_device *pdev)
+ 	dev_info(dev, "Watchdog enabled (timeout=%d sec, nowayout=%d)\n",
+ 		 mtk_wdt->wdt_dev.timeout, nowayout);
+ 	begonia_wdt_diag_dump(dev, mtk_wdt, "registered");
++	begonia_boot_state_wdt_update(test_bit(WDOG_HW_RUNNING, &mtk_wdt->wdt_dev.status),
++				      mtk_wdt->wdt_dev.timeout ? mtk_wdt->wdt_dev.timeout * 1000u : 0,
++				      mtk_wdt->wdt_dev.max_hw_heartbeat_ms, 0, "registered");
+ 
+ 	wdt_data = of_device_get_match_data(dev);
+ 	if (wdt_data) {
+diff --git a/include/linux/begonia_boot_state.h b/include/linux/begonia_boot_state.h
+index 00f355348..a6636e15d 100644
+--- a/include/linux/begonia_boot_state.h
++++ b/include/linux/begonia_boot_state.h
+@@ -134,6 +134,18 @@ struct begonia_boot_meta {
+ 	int last_errno;
+ };
+ 
++/* Watchdog status snapshot (declared unconditionally: the !CONFIG stub uses it). */
++struct begonia_boot_wdt_status {
++	bool hw_running;
++	bool active;
++	u32 timeout_ms;
++	u32 max_hw_heartbeat_ms;
++	u32 ping_count;
++	u64 last_ping_ms;
++	int last_result;
++	char worker[24];
++};
++
+ #ifdef CONFIG_BEGONIA_BOOT_STATE
+ 
+ unsigned int begonia_boot_state_subsys_count(void);
+@@ -191,6 +203,14 @@ u32 begonia_boot_state_event_seq(void);
+  */
+ void begonia_boot_state_wdt_ping(void);
+ 
++
++void begonia_boot_state_wdt_update(bool hw_running, u32 timeout_ms,
++				   u32 max_hw_heartbeat_ms, int last_result,
++				   const char *worker);
++void begonia_boot_state_get_wdt(struct begonia_boot_wdt_status *out);
++u64 begonia_boot_state_last_wdt_ping_ms(void);
++u64 begonia_boot_now_ms(void);
++
+ /* Print a full snapshot via pr_info()/pr_warn() without holding the lock. */
+ void begonia_boot_state_dump_printk(void);
+ 
+@@ -248,6 +268,11 @@ static inline bool begonia_boot_state_time_is_ready(void)
+ 	return false;
+ }
+ 
++static inline u64 begonia_boot_now_ms(void)
++{
++	return BEGONIA_BOOT_TS_UNKNOWN;
++}
++
+ static inline void begonia_boot_state_msg(const char *fmt, ...)
+ {
+ }
+@@ -288,6 +313,31 @@ static inline u32 begonia_boot_state_event_seq(void)
+ 	return 0;
+ }
+ 
++static inline void begonia_boot_state_wdt_update(bool hw_running, u32 timeout_ms,
++						  u32 max_hw_heartbeat_ms, int last_result,
++						  const char *worker)
++{
++}
++
++static inline void begonia_boot_state_get_wdt(struct begonia_boot_wdt_status *out)
++{
++	if (out) {
++		out->hw_running = false;
++		out->active = false;
++		out->timeout_ms = 0;
++		out->max_hw_heartbeat_ms = 0;
++		out->ping_count = 0;
++		out->last_ping_ms = BEGONIA_BOOT_TS_UNKNOWN;
++		out->last_result = 0;
++		out->worker[0] = 0;
++	}
++}
++
++static inline u64 begonia_boot_state_last_wdt_ping_ms(void)
++{
++	return BEGONIA_BOOT_TS_UNKNOWN;
++}
++
+ static inline void begonia_boot_state_wdt_ping(void)
+ {
+ }
+diff --git a/include/linux/begonia_dash2.h b/include/linux/begonia_dash2.h
+new file mode 100644
+index 000000000..32c47bc9d
+--- /dev/null
++++ b/include/linux/begonia_dash2.h
+@@ -0,0 +1,105 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * begonia_dash2.h - P3-E.8 Dashboard 2.0 state and pure renderer interface.
++ * Shared verbatim by the kernel glue (begonia_dash2.c), the host render test
++ * and the PNG preview generator.
++ */
++#ifndef _BEGONIA_DASH2_H
++#define _BEGONIA_DASH2_H
++
++#include <linux/types.h>
++
++#define BEGONIA_DASH2_W		1080
++#define BEGONIA_DASH2_H		2340
++#define BEGONIA_DASH2_EVENTS	8
++#define BEGONIA_DASH2_STAGES	15
++#define BEGONIA_DASH2_HEADER_H	165
++
++enum begonia_d2_st {
++	BEGONIA_D2_PASS = 0,
++	BEGONIA_D2_FAIL,
++	BEGONIA_D2_WAIT,
++	BEGONIA_D2_NOT_ENABLED,
++	BEGONIA_D2_UNKNOWN,
++};
++
++enum begonia_d2_section {
++	BEGONIA_D2_SEC_WDT = 0,
++	BEGONIA_D2_SEC_POWER,
++	BEGONIA_D2_SEC_STORAGE,
++	BEGONIA_D2_SEC_USB,
++	BEGONIA_D2_SEC_ANDROID,
++	BEGONIA_D2_SEC_EVENTS,
++	BEGONIA_D2_SEC_COUNT,
++};
++
++struct begonia_d2_item {
++	const char *value;
++	enum begonia_d2_st state;
++};
++
++struct begonia_d2_state {
++	/* header */
++	const char *image_name;
++	const char *build_id;
++	const char *uptime;
++	const char *heartbeat;
++	const char *boot_mode;
++	const char *milestones;
++	const char *hw_timeout;
++	const char *ping_count;
++	const char *last_ping;
++	const char *last_result;
++	const char *worker;
++	const char *batt_present;
++	const char *batt_voltage;
++	const char *batt_current;
++	const char *batt_capacity;
++	const char *batt_temp;
++	const char *charger;
++	const char *usb_online;
++	const char *batt_probe;
++	const char *ufs_phy;
++	const char *ufs_hce;
++	const char *ufs_link;
++	const char *ufs_lun;
++	const char *ufs_gpt;
++	const char *ufs_block;
++	const char *ufs_err;
++	const char *usb_phy;
++	const char *usb_mtu3;
++	const char *usb_udc;
++	const char *usb_gadget;
++	const char *usb_configured;
++	const char *usb_host;
++	const char *stage[15];	/* D00..D14 value strings */
++	const char *android[8];	/* init1, init2, servicemanager, vold, keymaster, zygote, system_server, surfaceflinger */
++	const char *event[8];
++	const char *blocking;
++	const char *last_errno;
++	const char *reboot_src;
++	const char *power_err;
++	enum begonia_d2_st hw_running_state;
++	enum begonia_d2_st active_state;
++	enum begonia_d2_st wdt_state;
++	enum begonia_d2_st batt_state;
++	enum begonia_d2_st ufs_state;
++	enum begonia_d2_st usb_state;
++	enum begonia_d2_st android_state;
++	enum begonia_d2_st stage_state[15];
++	enum begonia_d2_st android_state_item[8];
++	enum begonia_d2_st event_state[8];
++	enum begonia_d2_st reboot_state;
++	enum begonia_d2_st power_err_state;
++	enum begonia_d2_st usb_online_state;
++};
++
++void begonia_dash2_render_defaults(struct begonia_d2_state *s);
++void begonia_dash2_paint_screen(u32 *fb, unsigned int width, unsigned int height,
++				const struct begonia_d2_state *s);
++void begonia_dash2_paint_region(u32 *fb, unsigned int width, unsigned int height,
++				const struct begonia_d2_state *s,
++				unsigned int y0, unsigned int y1);
++unsigned int begonia_dash2_layout_height(void);
++
++#endif /* _BEGONIA_DASH2_H */
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index 4f5af8425..1abdc25ee 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -8,6 +8,7 @@
+ #define pr_fmt(fmt)	"reboot: " fmt
+ 
+ #include <linux/atomic.h>
++#include <linux/begonia_boot_state.h>
+ #include <linux/ctype.h>
+ #include <linux/export.h>
+ #include <linux/kexec.h>
+@@ -247,6 +248,8 @@ void migrate_to_reboot_cpu(void)
+  */
+ void kernel_restart(char *cmd)
+ {
++	begonia_boot_state_msg("reboot: kernel_restart cmd=%s comm=%s pid=%d",
++			       cmd ? cmd : "(null)", current->comm, current->pid);
+ 	kernel_restart_prepare(cmd);
+ 	migrate_to_reboot_cpu();
+ 	syscore_shutdown();
+@@ -274,6 +277,8 @@ static void kernel_shutdown_prepare(enum system_states state)
+  */
+ void kernel_halt(void)
+ {
++	begonia_boot_state_msg("reboot: kernel_halt comm=%s pid=%d",
++			       current->comm, current->pid);
+ 	kernel_shutdown_prepare(SYSTEM_HALT);
+ 	migrate_to_reboot_cpu();
+ 	syscore_shutdown();
+@@ -290,6 +295,8 @@ EXPORT_SYMBOL_GPL(kernel_halt);
+  */
+ void kernel_power_off(void)
+ {
++	begonia_boot_state_msg("reboot: kernel_power_off comm=%s pid=%d",
++			       current->comm, current->pid);
+ 	kernel_shutdown_prepare(SYSTEM_POWER_OFF);
+ 	if (pm_power_off_prepare)
+ 		pm_power_off_prepare();
+@@ -447,6 +454,8 @@ static int __orderly_reboot(void)
+ {
+ 	int ret;
+ 
++	begonia_boot_state_msg("reboot: orderly_reboot comm=%s pid=%d",
++			       current->comm, current->pid);
+ 	ret = run_cmd(reboot_cmd);
+ 
+ 	if (ret) {
+@@ -462,6 +471,8 @@ static int __orderly_poweroff(bool force)
+ {
+ 	int ret;
+ 
++	begonia_boot_state_msg("reboot: orderly_poweroff force=%d comm=%s pid=%d",
++			       force ? 1 : 0, current->comm, current->pid);
+ 	ret = run_cmd(poweroff_cmd);
+ 
+ 	if (ret && force) {
+-- 
+2.43.0
+
