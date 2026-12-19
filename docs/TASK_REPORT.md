@@ -1,13 +1,15 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-19 05:58 更新）**：本轮 **P3-C.9 + P3-D.6 + P3-E.4 + P3-F.3 + P3-G.1** 已完成：一次授权真机实验（v17，仅此一次，已恢复原厂 4.14.356-Suzaku，adb online、boot_completed=1、green）；**8 个离线候选镜像**构建/打包/校验通过（不授权写入）；内核 patches 0038–0049 落地并推送；CI、full-build、交付已同步；详见 **§31**（历史见 §1–§30）。
-> - **v17 真机（P3-C.9.2）**：镜像 `begonia-p3c-v17-boot.img`（17,682,432 B，sha256 `d5e2a55e…`，内嵌 0037 keepalive + 0036）刷入一次并恢复 stock；观察窗 240 s 内 t+68.8 s 前无自发 adb/fastboot（与越过 31 s 一致），但恢复后 pstore 为空 → **v17 运行效果 UNVERIFIED**；v16 镜像经二进制核对**不含 0037**。设备已恢复正常（01:22:39 boot_completed=1）。
-> - **Watchdog 独立评审 + 0038 重构（P3-C.9.1）**：评审 VERIFIED 本树 watchdog core 已自带 pre-userspace feeding（`WDOG_HW_RUNNING` + `HANDLE_BOOT_ENABLED=y`/`OPEN_TIMEOUT=0` 时由 `watchdogd` kworker+hrtimer 喂狗）；`"Watchdog enabled"` 为无条件打印，不证明硬件在计数；0037 自定义 5 s timer 冗余且可能双重喂狗/无效 → **0038 删除自定义 timer，改为框架对齐喂狗 + TOPRGU 诊断（probe/每次 ping 的 `BEGONIA-WDT-DIAG` 行、dual 模式 max_hw_heartbeat_ms=16000）**；v18 是软件/静态对齐修复，运行时 UNVERIFIED。
-> - **新增内核/工具（patches 0038–0049，common `75f51ade0` tree `0472f369…`，patches 0001–0049）**：0038 watchdog；0039 hwrng 诊断与 SMC 错误判定修正；0040/0041 只读 MT6359 AUXADC 监测（不注册 thermal zone、不换算 °C）；0042 显示 DT 归一化（原生 DRM：mmsys/MUTEX/OVL/RDMA/DSI/PHY/panel OF-graph 等，IOMMU/SMI 与 backlight 不在范围）；0043/0048 Microtrust TEEI 300 驱动移植（88 文件、约 14,010 行，host 27/27 编译链接 OK）；0044 dashboard + 统一 boot-state 框架；0045/0049 Novatek 触摸驱动（`nvt_ts_spi.c` 1696 行）；0046 native_drm/touch/power 构建目标；0047 Route A framebuffer 节点仅在 simpledrm 时暴露。**以上运行时均 UNVERIFIED（本轮无新设备授权）**。
-> - **离线候选（8 个，artifacts/bootimg_*，全部离线）**：`begonia-p3c-v18-boot.img`（`bca85d1d…`）、`begonia-p3e4-native-drm-boot.img`（`728145d0…`）、`begonia-p3e4-dashboard-boot.img`（`996c6439…`）、`begonia-p3d6-usb-boot.img`（`147f28df…`）、`begonia-p3d6-usb-diagnostic-boot.img`（`309d789a…`，`USB_DIAG_PROVENANCE_PASS required=12/12`、qemu 4/4、协议 7/7；verify 14/15 唯一差异=诊断 ramdisk 有意替换）、`begonia-p3f3-vendor-boot.img`（`8995748a…`，含 TEEI/ION）、`begonia-p3g1-touch-boot.img`（`fb1f486b…`）、`begonia-p3g1-power-boot.img`（`9229cb04…`）；全部 verify 15/15 PASS（诊断镜像 14/15，见说明）、kernel-only delta PASS。
-> - **主机测试**：dt_compat 65/65；boot_state 2029 checks/0 fail；ION compat host x86_64 14 + qemu aarch64 14 [PASS]（设备运行未验证）；USB diag init 模拟 4/4、协议 7/7；collector selftest 24/24；TEEI host 27/27。**Keymaster 结论**：v16 第一失败现场是 vendor Keymaster HAL（SIGABRT，`Could not initialize TrustyKeymaster (-65528)`，`-65528`=TEEC_ERROR_ITEM_NOT_FOUND，`/dev/isee_tee*` 全不可开），因 v16 无 TEEI 内核前端；**Mali GPU**：BLOCKED/NOT READY，本轮维持禁用；**Battery/Thermal**：仅只读 AUXADC，不具备 Android 可用温度/热管理。
-> - **仓库**：common HEAD `75f51ade0`（tree `0472f369…`，分支 `port/begonia-5.15-bringup`，patches 0001–0049）；project `main` 已推送 `0162dbff`（patch 0048）、`ce69defc`（patch 0049 + 元数据）；本轮 docs/README 提交 0415bd563cb447d6b01568c04ed585aa411d14cf 已推送。CI：`ce69defc` run `50373402708` success 4/4；docs run `50383057388` **success 4/4 jobs**。full-build（main，串行）：mainline_diag `50374539622` **success**（BUILD_OK / verify_rc=0 / PROVENANCE_OK / common_head `3a4cd408…` tree `0472f369…` patch_count 49 / image_sha256 `3f40861b…` / dist 78 文件 641,500,541 B）；usb_diag `50377167700` **success**（BUILD_OK、FINALIZE_OK、verify_rc=0、PROVENANCE_OK；Kleaf exit 0 774 s (12 min)，峰值 RSS 10,172,440 KB (~9934 MiB)、procs 196；common_head `d1f096fcdef5ca94239ac9590eadd1e67e3d7879`、tree `0472f369…`、patch_count 49；image_sha256 `e1971870a03d5fb544f5b2785a858909e23e771955dcb738f6c8ae0085a94af7`；dist 78 文件 644,234,052 B；artifact `begonia-full-build-50377167700.zip` 326,351,150 B ID 17262893168）；display `50378071322` **success**（BUILD_OK、FINALIZE_OK、verify_rc=0、PROVENANCE_OK；Kleaf exit 0 768 s (12 min)，峰值 RSS 10,385,272 KB (~10141 MiB)、procs 195；common_head `e8f1d7e518c7c495c53a23eb6b67b807765cf99f`、tree `0472f369…`、patch_count 49；image_sha256 `46e5a56aebed4cdb788c21a2d37181974214707e620bddd47efddceda77fdc25`；dist 78 文件 652,626,205 B；artifact `begonia-full-build-50378071322.zip` 330,838,197 B ID 17264901207）；追加的 vendor `50385414016`、power `50392886045`、touch `50388405391`、native_drm `50391515496` 四个 full-build 均 **success**（BUILD_OK/FINALIZE_OK/verify_rc=0，common_tree `0472f369…`、patch_count 49、dist 各 78 文件，见 §31.11）。交付 `__gki_deliver`：files=2624、sha_lines=2622、校验 2622/2622 OK（`CHECK_RC=0 total=2622 failed=0`，`SHA256SUMS.txt` 已重新生成）。
-> - 本轮授权仅 v17 一次且已用完，无进一步设备写入；**后续任何真机验证（v18、重建的 USB 诊断、TEEI/ION/HWRNG/触摸/电源/显示候选）需新的明确授权**；详见 §31。
+> **当前状态（2026-12-19 14:55 更新）**：本轮 **P3-C.10 + P3-D.7 + P3-E.5 + P3-F.4 + P3-G.2** 已收尾：四项授权真机实验中 **B（USB Diagnostic）、C（v18 主线）各启动一次并已恢复 stock 4.14.356-Suzaku（adb online、boot_completed=1、green）**；**A（Dashboard）预检发现原生 DRM 意外接管风险、D（Vendor）因共享 v18 基线疑似早期启动回归且 TEEI 兼容性无法确认，按规则跳过**；设备已恢复正常，无进一步写入；详见 **§32**（历史见 §1–§31）。
+> - **实验 A — Dashboard 跳过**：dashboard 目标同时编译原生 DRM/DSI/OVL/RDMA/mutex + CSOT 面板 + MT6785 DSI PHY + LM36273，`begonia_dt_compat.c` 在 need_drm 时无条件调用 `begonia_display_dt.c` 归一化显示节点并合成原生 panel 节点（simpledrm 目标下亦生效）；面板复位 GPIO/PLL 寄存器（1106 vs 1035.7 Mbps 未确认）/面板电压均在未验证参数下操作 → 按"存在未经确认的面板电压、复位 GPIO 或 PLL 操作，暂停对应显示实验"规则**未刷**。Dashboard 可见性与 Heartbeat 刷新 **UNVERIFIED**。
+> - **实验 B — USB Diagnostic**：`begonia-p3d6-usb-diagnostic-boot.img`（16,242,688 B，sha256 `309d789a…`）刷入一次成功（13:50:09，rc=0）；235 s 采集器观察窗全程 `DISCOVERY candidates=none`，无 `VID_18D1:PID_D6D6`、无 COM 口、无 adb/fastboot、无设备会话数据；13:55:19 回刷 stock、13:55:43 adb online（25 s）、13:56:26 `boot_completed=1` green；恢复后 pstore 仅 stock 4.14 自己的 console-ramoops（262,132 B）与 pmsg（65,524 B），无 5.15 残留 → Windows 识别 USB / CDC ACM / 实时诊断数据 **均未观察到（负向 VERIFIED）**；诊断内核是否启动/UDC 枚举 **UNVERIFIED**。
+> - **实验 C — v18 主线**：`begonia-p3c-v18-boot.img`（17,692,672 B，sha256 `bca85d1d…`）刷入一次成功（14:04:04，rc=0，`expected_match=True`）；240 s 观察窗无 begonia adb/fastboot/PnP（仅无关设备与 adb TLS）；14:14:40 用户手动进 fastboot 后回刷 stock、14:15:05 adb online（25 s）、14:15:49 `boot_completed=1` green；恢复后 pstore 仅 stock 自有 console-ramoops（131,644 B）与 pmsg（65,524 B），**无 console-ramoops-2/dmesg-ramoops-1、无 5.15 或 `BEGONIA-WDT-DIAG` 行** → v18 是否启动、是否越过 31.8 s、Watchdog Core 是否真正接管、UFS 长时间稳定、进入哪个 Android 服务 **全部 NOT_CAPTURED / UNVERIFIED**；v16→v18 新增 13 commits（含统一 boot-state 框架等）为疑似早期启动回归嫌疑，未证实。
+> - **实验 D — Vendor 跳过**：`begonia-p3f3-vendor-boot.img`（17,758,208 B，sha256 `8995748a…`，含 TEEI/ION/hwrng/touch/power）与 v18 共享内核基线，在早期回归未定位且 TEEI 物理地址/SMC 参数/共享内存布局真机兼容性无法确认时按规则**未刷**；TEEI 注册、Keymaster/Vold/Zygote/system_server/SurfaceFlinger 全部 **UNVERIFIED**（TEEI 仅 host 27/27 编译链接 OK）。
+> - **最长有证据运行时间**：仍为 **v16 的 31.722750 s**（pstore console 日志，截断处为 TOPRGU WDT 到期）；v17/v18 的"观察窗无信号"不能证明存活，不计入。v18 的 0038 设计（删除自定义 keepalive；watchdog core 按 `max_hw_heartbeat_ms=16000` 对齐喂狗；`BEGONIA-WDT-DIAG` 仅在 probe 与每次 ping）源码对齐 VERIFIED、运行时 UNVERIFIED。
+> - **离线交付 P3-D.7（commit `6d2ae3d8023895006323156ff9d28bd52dac027a`）**：新增 `scripts/verify_diag_boot_image.py`（735 行，独立解析 boot v2/字节级 ramdisk/ELF init/身份标记/cmdline/sim+protocol；ramdisk 绝不跳过）并接入 `scripts/build_usbdiag.sh` 步骤 `[5b/8]` 强制门禁；归档 p3d6 诊断镜像 **positive 60/60 PASS**，篡改 ramdisk、错误 sha、错误 init、错误 kernel-image 全部 FAIL；普通 `verify_boot_image.py` 仍按 `ramdisk_matches_stock` 拒绝诊断镜像（Android 规则不变）；接线后合成冒烟 1–7 步 PASS、第 8 步拒绝发布 synthetic；证据 `evidence/p28_diag_verify/`（9 文件）。
+> - **Touch/Battery/Thermal/GPU**：本轮无新改动/无真机证据；Novatek 触摸驱动与 MT6359 AUXADC 只读监测仅离线编译打包通过（未上机、不注册 thermal zone/不换算 °C）；GPU 仍 BLOCKED/NOT READY。**v19 未构建、无 v19 修复**；下一轮优先：v16→v18 早期回归静态审查/bisect + Dashboard 目标禁止原生 DRM 意外接管的修复与候选重建，再申请新授权验证。
+> - **仓库 / 提交 / CI / 交付**：common `75f51ade0`（tree `0472f369…`，patches 0001–0049，本轮无内核改动）；project `main` 已提交 `6d2ae3d`（P3-D.7 验证器）与本轮 docs 提交 `@@DOCS_COMMIT@@`；docs CI run `@@DOCS_CI_RUN@@` **@@DOCS_CI_RESULT@@**；上轮 full-build 7 个 run（`50374539622`/`50377167700`/`50378071322`/`50385414016`/`50392886045`/`50388405391`/`50391515496`）均 success（详见 §31.11）；交付 `__gki_deliver` 同步：@@DELIVERY@@（详见 §32.11）。
+> - 本轮授权四次中仅用两次（B、C），剩余未用；**修改后的新镜像不继承本轮授权，后续任何真机验证（v19 Dashboard、v18 回归修复、重建的 USB 诊断、Vendor/TEEI 等）需新的明确授权**；详见 §32。
 
 本报告结构沿用历史标题；各节按时间顺序追加，头部为当前真实状态。
 
@@ -1693,3 +1695,155 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
   - Native DRM 细节：Kleaf `exit code: 0, elapsed: 884 s (14 min)`，峰值 RSS 10,521,732 KB（~10275 MiB）、procs 202；common_dirty_files=0；上传 `begonia-full-build-50391515496.zip` 330,241,463 B（artifact ID 17268368906）、logs artifact 17268708223（17,954 B）；日志 `evidence/p27_extra_fullbuilds/fullbuild_native_drm_50391515496.log`。
   - 说明：上述 4 项（2026-12-19 04:49–05:56 +08 追加）与先前 3 项合计 **7 个真实构建目标**（diag、usb_diag、display、vendor、power、touch、native_drm）全部在 GitHub 托管 runner 上从全新 checkout（固定 manifest 拉取 AOSP 5.15 + 应用 patches 0001–0049 + 全量 Kleaf 构建）重建 **success**：common_tree == EXPECTED_TREE `0472f369…`、patch_count 49、patch_series_sha256 `08225bcd…`、common_dirty_files=0、BUILD_OK/FINALIZE_OK/verify_rc=0。本地 dist（common `75f51ade0` clean）继续作为交付物来源；额外证据目录 `evidence/p27_extra_fullbuilds/`（summary + 4 份完整 CI 日志）已同步。
 - 交付同步 `D:\Project\REDMI\__gki_deliver`（脚本 `p26/sync_deliver_p3c9.sh`）：files=2624、sha_lines=2622、校验 2622/2622 OK（`CHECK_RC=0 total=2622 failed=0`，`SHA256SUMS.txt` 已重新生成）；8 个新候选镜像、verify/delta/report/manifest、configs（p3c9_v18/usb/dashboard/native_drm/vendor/touch/power + usbdiag）、evidence（每候选 dist_sha256/build log、usbdiag attestation/provenance/qemu/protocol 结果）、tools 源码（dt_compat_test、boot_state_test、ion_compat_test 含 prebuilt、usb_diag_collector、usb_diag_initramfs）、p26 work 脚本/日志、p3c9_evidence（pre/post 实机、v17_exp.log、watch_v17.log）、GIT_LOG.txt、`evidence/p27_extra_fullbuilds`（4 个额外 full-build 的完整 CI 日志 + summary）、docs/TASK_REPORT.md 与 README.md、patches 0001–0049、scripts 均已同步并重新生成 `SHA256SUMS.txt`。
+
+---
+
+## 32. P3-C.10 / P3-D.7 / P3-E.5 / P3-F.4 / P3-G.2 —— 综合真机验收与开发轮（2026-12-19 13:35–15:10）
+
+### 32.1 本轮摘要（结论先行）
+
+| 工作项 | 结果 | 判据等级 |
+|---|---|---|
+| 实验 A — Dashboard（begonia-p3e4-dashboard-boot.img） | **跳过**：预检发现 Dashboard 目标同时启用原生 DRM 且 display DT 归一化无条件生效 → 未经确认的面板复位 GPIO / PLL 操作风险 | SKIPPED（规则：暂停显示实验） |
+| 实验 B — USB Diagnostic（begonia-p3d6-usb-diagnostic-boot.img） | **已启动一次并恢复**：刷入成功后 235 s 采集器观察窗全程 `DISCOVERY candidates=none`，无 USB 枚举、无 CDC ACM COM 口、无 adb/fastboot | 主机侧未观察到枚举 = VERIFIED 负向；诊断内核内部状态 = UNVERIFIED |
+| 实验 C — v18 主线（begonia-p3c-v18-boot.img） | **已启动一次并恢复**：240 s 观察窗无 adb/fastboot/VID_18D1；恢复后 pstore 只有 stock 4.14 自己的日志，无 5.15 日志 | 刷入/恢复 = VERIFIED；v18 运行效果 = NOT_CAPTURED / UNVERIFIED |
+| 实验 D — Vendor（begonia-p3f3-vendor-boot.img） | **跳过**：与 v18 共享同一内核基线，v18 出现疑似早期启动回归、TEEI 安全固件调用参数/共享内存兼容性无法确认 | SKIPPED（规则：若无法确认正常兼容性，跳过 Vendor 实验） |
+| 本轮真机写入合计 | 仅 B、C 各一次（授权四次中用了两次），A/D 未刷；每次后均回刷 stock | 已恢复 green |
+| 离线修复与验证（P3-D.7） | **新增**独立诊断镜像验证器 `scripts/verify_diag_boot_image.py`（735 行）并接入 `scripts/build_usbdiag.sh` 步骤 `[5b/8]`；归档 p3d6 诊断镜像 positive **60/60 PASS**；4 类负向全部 FAIL；普通 Android 验证规则未改 | 离线 VERIFIED（commit `6d2ae3d`） |
+| 仓库 / CI / 交付 | project 推送 `6d2ae3d`（验证器+接线+证据）与本轮 docs 提交；CI 结果与交付数字见 §32.11 | 见 §32.11 |
+
+> 结论边界：本轮**没有**取得 Dashboard 真实可见、Heartbeat 刷新、Watchdog Core 真机接管、USB Diagnostic 成功启动/枚举、或 v18 长时间运行的任何正面真机证据。B、C 只证明了"授权镜像可刷入/boot 分区可被 bootloader 接受、观察窗内没有主机可见信号、恢复后设备正常"；不得把观察窗内"没有自动复位出现"外推为"内核存活超过 31 秒"。
+
+### 32.2 基线核实与四个授权镜像的哈希交叉核验
+
+- 轮初仓库：project `129f83ca`（docs sha256 `3e3aec957e8a5666…`，干净）；common `75f51ade0d418306b7394b684b8fc34806aacc00`（tree `0472f369fcf2168bff2e6cb4c50aa5b1af1fbe24`，分支 `port/begonia-5.15-bringup`，patches `0001–0049`，`dirty=0`）；设备 stock 4.14.356-openela-rc1-Suzaku、green、`boot_completed=1`。
+- 四个授权镜像（任务要求：执行前必须从已归档 SHA256SUMS、构建 provenance 与 verify JSON 交叉核实完整 SHA256；以下均与 `__gki_deliver/SHA256SUMS.txt`、`bootimg/manifest_*.txt`、`verify_*.json` 一致）：
+
+| 实验 | 镜像 | 大小（B） | SHA256 | 核验 |
+|---|---|---|---|---|
+| A | begonia-p3e4-dashboard-boot.img | 17,930,240 | `996c6439a319460cae0f880634376d2f8ed5477d2b16f399add406a039c72b35` | 一致；**未刷**（见 §32.3） |
+| B | begonia-p3d6-usb-diagnostic-boot.img | 16,242,688 | `309d789a658a106ac43849fb2874149efa9965a4d6ed52044977d656a44fee97` | 一致；已刷一次 |
+| C | begonia-p3c-v18-boot.img | 17,692,672 | `bca85d1d8910e2b65ff1f9d5d5afc7f273374906187216b582c7d24f3d7005de` | 一致；已刷一次（脚本内 `expected_match=True`） |
+| D | begonia-p3f3-vendor-boot.img | 17,758,208 | `8995748a670cf4a481e315999b6367cb293121355fcb4a0e299deddb1d5c7b07` | 一致；**未刷**（见 §32.6） |
+
+- 目标设备身份：`pnq47xf6899t4huc`（Redmi Note 8 Pro / begonia）。主机上另一台 adb 设备 `3FYBB24914202624` 及 adb TLS 设备全程与实验无关、未触碰（只对目标序列号执行 flash/adb）。
+- 恢复镜像：`__boot_stock.img`，67,108,864 B，SHA256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`（与历史一致）。每次实验后 `fastboot flash boot` 回刷成功、`adb` 25 s 上线、`boot_completed=1`、`green`。
+
+### 32.3 实验 A — Dashboard：按规则跳过（预检发现原生 DRM 意外接管风险）
+
+任务要求："实际刷入前确认 Dashboard 目标中同时编译的原生 DRM 驱动是否存在意外接管风险。如果存在未经确认的面板电压、复位 GPIO 或 PLL 操作，暂停对应显示实验。"
+
+预检证据（离线，源码 + 镜像二进制）：
+1. **Dashboard 目标配置**：`CONFIG_DRM_MEDIATEK=y`、`CONFIG_BEGONIA_DISPLAY_COMPAT=y`、`CONFIG_DRM_SIMPLEDRM=y`，且原生面板/PHY/backlight 驱动均编译进 Image（`panel-csot-nt36672a`、`phy-mtk-mipi-dsi-mt6785`、LM36273 等）。
+2. **DT 归一化无条件合成原生节点**：`begonia_dt_compat.c` 在 `need_drm` 时调用 `begonia_display_dt.c`（1129 行，`begonia_display_dt_normalize`），为 vendor `mmsys_config@14000000`、`disp_mutex1@14030000`、`disp_ovl@14009000`、`disp_rdma@1400c000`、`dsi1@1401f000`、`mipi_tx0@11e50000` 追加 mainline compatible（`mediatek,mt6785-mmsys/-disp-mutex/-disp-ovl/-disp-rdma/-dsi/-mipi-tx`）并合成 CSOT 面板节点 `csot,fhd-nt36672a-vdo`。该归一化在 simpledrm 同时启用时仍然执行（并不是只走 Route A）。
+3. **二进制确证原生驱动在 Image 中**（符号/字符串）：`mtk_drm_probe`、`mtk_dsi_probe`、`csot_panel_probe`、`mt6785_mipi_tx_pll_enable`、`mtk_disp_ovl_probe`、`mtk_disp_rdma_probe`、`mtk_mutex_probe` 均存在。
+4. **存在未验证硬件操作**：`panel-csot-nt36672a.c` 的 probe 以 `devm_gpiod_get_optional(..., GPIOD_OUT_LOW)` 驱动复位 GPIO 并执行复位时序/DCS 初始化；`phy-mtk-mipi-dsi-mt6785.c` 的 `mt6785_mipi_tx_pll_enable()` 直接 `writel()` 写 `DSI_PLL_CON0/CON4` 等 PLL 寄存器；PLL 速率（1106 vs 1035.7 Mbps）、复位极性/时序、面板电压均为未在真机确认的参数；SMI/LARB/IOMMU 与显示时钟/MTCMOS 亦未接线，是否由 master probe 接管或仅部分组件 probe 成功无法保证。
+5. 上轮已验证的是 **Route A**（simpledrm + LK framebuffer + `begonia_fbtest` 彩条可视化）；native DRM 接管路径从未验证。若刷入 A，任何原生组件在 dashboard kernel 下 probe 都会在无验证参数下操作面板复位/PLL。
+
+**决定**：按任务"暂停对应显示实验"规则，**不刷 A**；不把修改后的新镜像用于本轮（"修改后生成的新镜像不继承本轮授权"）。修复方向（离线，未构建新候选）：simpledrm 目标下禁止调用原生 display DT 归一化，或在 dashboard/display 配置中不编译原生 `DRM_MEDIATEK`/panel/PHY/backlight，仅保留 Route A；待新授权后再验。因此本轮 Dashboard 可见性/Heartbeat 刷新均**未验证**。
+
+### 32.4 实验 B — USB Diagnostic 真机（P3-D.7 / P3-C.10）
+
+- 镜像：`begonia-p3d6-usb-diagnostic-boot.img`（16,242,688 B，`309d789a…`；attestation：project `ce69defc…`、common `75f51ade0`、tree `0472f369…`、kernel_commit `75f51ade0d418306b7394b684b8fc34806aacc00`、ramdisk sha `50f89afd…`、init sha `429571f7…`、init/ramdisk 成员 6 dirs + 9 char + /init(0755, 663,504 B)；cmdline 追加 `ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=180 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120`；`USB_DIAG_PROVENANCE_PASS required=12/12 guards_failed=[]`）。
+- 执行脚本 `D:\Project\REDMI\__wsl\p28\usbdiag\run_exp_b.ps1`，日志 `p28\usbdiag\exp_b.log`（已同步 project `logs/p28_evidence/usbdiag/` 与交付 `logs/p28_evidence/usbdiag/`）：
+  - 13:49:55.672 STEP0 stock 预取证：`boot_completed=1`、`green`、4.14 stock；预 pstore 仅 stock 自己 `console-ramoops` 262,132 B（sha `8b0195e8…`）与 `pmsg-ramoops-0` 65,524 B（sha `fc607a97…`）。
+  - 13:49:56.559 启动 Windows collector（python 3.14；`tools/usb_diag_collector/usb_diag_collector.py collect --out …\captures\run1 --duration 235 --reconnect --stop-on-end`，PID 28092）。
+  - 13:49:59.661 STEP2 `adb reboot bootloader`；13:50:08.612 fastboot ready；**13:50:09.388 `fastboot flash boot` rc=0**（Sending boot 15,862 KB OKAY / Writing boot OKAY；unlocked、battery 4.2 V、serial 一致）。
+  - 观察窗 t+0 → t+238 s（13:50:09–13:54:09）。里程碑 t+5/12/23/30/46/60/90/121/151/181/211 s 均为 `adb=[3FYBB24914202624 device (+ adb TLS)] fastboot=[]`；**目标 begonia 从未出现在 adb / fastboot / Windows PnP**；无 `VID_18D1&PID_D6D6` 设备、无 COM 口、无事件。
+  - Collector：`captures\run1\collector.log` 4,034 B，全程 `DISCOVERY candidates=none`，13:53:52.112 **`COLLECTOR_EXIT reason=duration_reached code=0`**；退出码 0；`collector_manifest.json` 仅有 host 侧记录（无设备会话）。观察窗结束于 13:54:09.726（`LOOP_END collector_exited at t+238s`）。
+  - 13:54:10 STEP5 recovery wait；设备在约 180 s `usbdiag.timeout` 后自行 poweroff（无 adb/fastboot）；**13:55:19.023 检测到用户进入的 fastboot 并 `flash boot` stock rc=0**（65,536 KB OKAY）；**13:55:43.768 adb online（25 s）**；**13:56:26.904 `boot_completed=1`**、green、stock 4.14；日志 `EXP_B_SCRIPT_END`。
+  - 恢复后 pstore（13:56:26）：仅 `console-ramoops` 262,132 B sha `8b0195e8…` 与 `pmsg-ramoops-0` 65,524 B sha `fc607a97…`，内容为 stock 4.14 自己的上一次运行日志（uptime 39011–44903 s、vold/keystore2 等 4.14 用户态）；**无任何 5.15 / BEGONIA-DIAG 内容**；`/proc/last_kmsg` 同样为 stock 4.14 日志；无 `/dev/mem`、`/dev/kmem`、`/proc/kcore`（stock ramoops 不暴露 5.15 的 console 区），无法从用户态读取保留内存。
+- **结论**：B 刷入一次、fastboot 接受镜像、设备在观察窗内无任何主机可见 USB 活动（Windows 未识别、无 CDC ACM COM 口、无实时诊断数据），随后恢复 stock 正常；**"USB Diagnostic 是否成功启动"无法从日志判定 = UNVERIFIED / NOT_CAPTURED**。可能原因（均未证实）：诊断内核未启动到 initramfs（早期启动问题）；或启动但 UDC/gadget 未枚举；或 USB 硬件/PHY 路径未生效。与 p3d3 轮的差异：p3d3 有 pstore 证明 PHY/MTU3/musb-hdrc 注册成功但 UFS link_startup 失败；本轮无内核日志可对照。主机侧观察本身完整、可复现（235 s 轮询 + collector 独立轮询一致）。
+
+### 32.5 实验 C — v18 主线真机（P3-C.10）
+
+- 镜像：`begonia-p3c-v18-boot.img`（17,692,672 B，`bca85d1d…`；verify_v18.json 15/15 PASS；deltas vs v17 kernel-only PASS；内嵌 common `75f51ade0` 的 diag_dist 配置：`CONFIG_MEDIATEK_WATCHDOG=y`、`WATCHDOG_CORE=y`、`WATCHDOG_HANDLE_BOOT_ENABLED=y`、`WATCHDOG_OPEN_TIMEOUT=0`、`WATCHDOG_NOWAYOUT` 未设、`CONFIG_BEGONIA_BOOT_DIAG=y`、`CONFIG_BEGONIA_DT_COMPAT=y`、`CONFIG_BEGONIA_BOOT_STATE=y`、`CONFIG_MTK_UART_APDMA=y`、`BEGONIA_TEEI`/`BEGONIA_POWER_MON`/`DRM_SIMPLEDRM`/`USB_MTU3` 未启用）。
+- 执行脚本 `p28\expc\run_exp_c.ps1`，日志 `p28\expc\exp_c.log`（已同步交付）： 
+  - 14:03:54 STEP0：`image_sha=bca85d1d… size=17692672 expected_match=True`；预 pstore 同 B（仅 stock 自己）。
+  - 14:04:03 fastboot ready；**14:04:04.149 `fastboot flash boot` rc=0**（17,278 KB OKAY）。
+  - 观察窗 14:04:04 → 14:08:08（240 s）。里程碑 t+12/20/30/47/61/91/122/180/242 s：仅无关的 `3FYBB24914202624` 与 adb TLS；**无 begonia adb、无 begonia fastboot、无 PnP begonia**。
+  - 14:08:08 STEP4 recovery wait（允许人工进入 fastboot，窗口 600 s）；设备未自行进入 fastboot。用户于 **14:14:38 手动进入 fastboot**（脚本检测到）；**14:14:40.589 回刷 stock rc=0**；**14:15:05.413 adb online（25 s）**；**14:15:49.738 `boot_completed=1`**、stock 4.14、green、`EXP_C_SCRIPT_END`。
+  - 恢复后 pstore（14:15:49）：仅 `console-ramoops` 131,644 B sha `aeb8c007d84ac397628f80217233d307700de942a0a923d31849991174001822` 与 `pmsg-ramoops-0` 65,524 B sha `4d78e46ebd9250f794f73227d7277574c9a637ae0f537c3cd94aa28b08f7b2b8`；内容均为 stock 4.14 本次启动之前的自有日志；**没有 console-ramoops-2 / dmesg-ramoops-1 等 5.15 残留，也没有任何 `BEGONIA-WDT-DIAG` / `Linux version 5.15` 行**。`/proc/last_kmsg` 亦同；无 /dev/mem。
+- 对比：v16 轮（31.7 s 截断）恢复后 stock 暴露了 5.15 的 `console-ramoops-2`（88,306 B）与 `dmesg-ramoops-1`（3,049 B）；v17 轮（自定义 keepalive）与 v18 轮恢复后均未见 5.15 日志。这说明 v18 的 console 区在本轮没有被 stock 当作有效 pstore 暴露，可能原因（均**未证实**）：
+  1. v18 在 pstore console 初始化之前即早期崩溃/挂死（v16→v18 之间新增了 13 个 commit：0038 watchdog core 改写、0039 hwrng 诊断、0040/0041 power monitor、0042/0047 display DT 归一化、0043/0048 TEEI、0044 dashboard + **统一 boot-state 框架**、0045/0049 touch、0046 目标；其中 `begonia_boot_state_*` 在 `begonia_dt_compat.c` 早期 fixup 路径被多处调用（如 `begonia_boot_state_msg` 1623/1904 行等），是首要嫌疑，但静态审阅未发现确定 bug）。
+  2. 5.15 console 区被后续写入覆盖/签名失效，或手动进入 fastboot 的 PMIC cold reset 路径清除了 DRAM 保留区（v17 同样手动恢复后无日志；v16 的日志是在 31 s WDT 复位自动进入 fastboot 后取得的，路径不同）。
+  3. 其它：ramdisk/boot 头/内核加载问题、DT 处理差异等。
+- **结论**：C 的刷入、bootloader 接受、240 s 观察、恢复全部 PASS；**v18 内核是否真正启动、是否越过 31.8 s WDT 截断、Watchdog Core 是否接管、UFS 是否长时间稳定、进入哪个 Android 服务：全部 NOT_CAPTURED / UNVERIFIED**（不得用"240 s 没有自动进入 fastboot"推断存活，因为 v16 同样在 180 s 无信号但实际在 31.8 s 被 WDT 复位）。v18 与 v16 的差异：v18 含 0038（删除自定义 keepalive、watchdog core 对齐喂狗 `max_hw_heartbeat_ms=16000`、`BEGONIA-WDT-DIAG` probe/ping 日志、`watchdog_set_restart_priority(128)`）及上述 13 commit；0038 运行时仍未验证，源码层面无双喂狗。
+- 后续调查方向（离线、待新授权）：对 v16→v18 的 13 commit 做二分/静态审查早期路径（重点 `begonia_boot_state` 初始化/调用时序、`begonia_dt_compat.c` early/marker 与 boot_state 栈/静态缓冲使用、display fixup 在 diag 配置下是否仍运行、TEEI include/代码引入的 initcall 顺序等）；并考虑在下一个候选镜像中增加更早、可持久化的 panic/early markers（如 LK/ATAG 级别或保留内存早期标记）以打破"无日志"盲区。
+
+### 32.6 实验 D — Vendor：按规则跳过
+
+- 镜像：`begonia-p3f3-vendor-boot.img`（17,758,208 B，`8995748a670cf4a481e315999b6367cb293121355fcb4a0e299deddb1d5c7b07`；`CONFIG_BEGONIA_TEEI=y` 等 vendor bundle：TEEI、ION、hwrng、touch、power monitor；它的内核基线同样包含 v18 新增的 boot_state/早期改动）。**未刷入**。
+- 理由：任务规定实验 D "必须在前三轮未发现严重硬件/存储/电源异常后执行……不得使用未经证实的物理地址、安全固件调用参数或共享内存布局。若无法确认正常兼容性，跳过 Vendor 实验，继续离线实施。" 本轮 v18 主线（与 D 共享内核基线）出现**未证实的疑似早期启动回归**（无任何 5.15 pstore 证据）；在该回归未定位前刷入叠加更多早期代码与安全世界调用（TEEI/SMC）的 D 镜像，既无法达到"验证 TEEI/Keymaster"的实验目的，也无法确认 TEEI 的物理地址、SMC 参数与共享内存布局在真机上的正常兼容性；且本轮不允许自动追加新镜像。故按规则跳过 D，保留剩余授权未用，转为离线实施（诊断镜像验证器）。
+
+### 32.7 离线交付：独立诊断镜像验证规则与接线（P3-D.7，commit 6d2ae3d）
+
+任务要求："修正 USB Diagnostic 验证规则，不允许把诊断 ramdisk 当成 stock ramdisk 直接判失败，也不能直接跳过 ramdisk 校验。要求验证运行镜像中的真实 ramdisk 根目录、`/init`、编译出的 init 二进制一致性、静态链接、入口与身份标记。"
+
+- 问题现状：`scripts/verify_boot_image.py` 的普通 Android 规则必查 `ramdisk_matches_stock_payload`（对诊断镜像 fail-closed，不能也不应放宽）；旧 `tools/usb_diag_initramfs/tools/verify_usbdiag.py` 是 p3d4 时代一次性验证器（硬编码 `p3d4-usbdiag-1.0` 标记），未接入 `build_usbdiag.sh`；构建脚本只有编译期 ELF/ldd、qemu sim、protocol、确定性 initramfs、打包与 attestation，没有对**打包后运行镜像**的独立 ramdisk/init 验证。
+- 新增 `scripts/verify_diag_boot_image.py`（735 行，profile `usbdiag`；不修改普通 Android 规则）：
+  1. 独立解析 boot v2 头（magic、header_version 2、page 2048、header_size 1660、要求各 padding 零且无 recovery_dtbo/extra_cmdline；kernel/ramdisk/second/dtb/OS version/name 六字段 geometry 与 stock 一致；布局连续无重叠、声明的结束地址==文件长度==≤64 MiB；无 AVB footer）。kernel 段 == `Image.gz`+dtb、dtb 段 == dtb；gzip 解压==`Image` 原始 ARM64 Image、FDT magic/totalsize；独立复算 AOSP v2 SHA1 header id。
+  2. **ramdisk 显式验证（绝不跳过）**：ramdisk 段字节 == 期望 `initramfs.cpio.gz`；sha256 == 期望构建文件 sha256 == `--expected-ramdisk-sha256`（必填）；必须与 stock ramdisk 不同；gzip CRC/mtime==0；newc cpio 解析（magic、对齐尾部零、路径唯一且为相对路径、精确成员集合：6 个目录 + 9 个字符设备节点（console/null/zero/full/random/urandom/kmsg/ttyS0/ttyS1 精确 mode/rdev）+ `/init` 普通文件 0755 精确字节；不允许额外/缺失成员）。
+  3. **init ELF 验证**：ELF64 LE AArch64(183)、ET_EXEC、无 PT_INTERP/PT_DYNAMIC、存在可执行 PT_LOAD 且 entry 位于其内、GNU_STACK 不可执行；**embedded init == 期望构建的 init == ramdisk 中实际 /init 字节**；生产构建（含 `production-pid1`、不含 `qemu-user-simulation`）；身份标记 `p3d6-usbdiag-2.0`、`BEGONIA-P3D6-0001`、`BEGONIA-DIAG`、`readonly=1` 且含运行时选项名（`usbdiag.`/`host_timeout`/`fulllog`/`poweroff`/`DIAG_READY`/`BEGONIA-P3D6-`）；`ldd` 静态。
+  4. **cmdline 验证**：== stock cmdline + 声明的 APPEND_CMDLINE；长度 ≤511 且尾 NUL；`printk.devkmsg=on`；12 个必需 token（ignore_loglevel、loglevel=8、clk_ignore_unused、cpuidle.off=1、begonia.diag_level=2、printk.devkmsg=on、rdinit=/init、usbdiag.timeout=180、usbdiag.interval=5、usbdiag.fulllog=60、usbdiag.action=poweroff、usbdiag.host_timeout=120）；禁止 `init=/bin/sh`、`androidboot.force_normal_boot`、除 poweroff 外的 usbdiag.action 覆盖。
+  5. 可选仿真/协议结果：sim `failed==0 && passed==len(tests)>=4`；protocol `failed==0 && passed==len(tests)>=7 && ok`；JSON 输出 `begonia-diagnostic-image-verify/1`、`verdict=DIAGNOSTIC_IMAGE_VERIFY_PASS/FAIL`、validation_profile（ordinary rule unchanged / diagnostic rule / ramdisk_validation_skipped=false）、layout、sources、ramdisk.entries、init_elf、checks；仅 `failed==0` 退出 0。
+- **接线**：`scripts/build_usbdiag.sh` 在 `[5]` 打包后新增 `[5b/8] independent diagnostic image verification (ramdisk-aware profile)` 调用上述脚本（传入 image、stock、Image.gz、Image、dtb、initramfs、expected ramdisk sha、init、APPEND_CMDLINE、sim/protocol 结果、json），**失败即终止发布**；发布分支把 `diag_image_verify.json` 复制到 `RUN_DIR/usbdiag_image_verify.json` 并列入 `usbdiag_build_manifest.txt` 的 sha256sum 清单。`bash -n`、`py_compile` 通过。
+- **离线测试证据**（project `evidence/p28_diag_verify/` 已提交；原始 JSON/日志在 `p28\evidence\`）：
+
+| 用例 | 命令对象 | 结果 |
+|---|---|---|
+| positive（归档 p3d6 诊断镜像） | 完整参数 | **DIAGNOSTIC_IMAGE_VERIFY_PASS passed=60/60 failed=0 rc=0**（image `309d789a…`，ramdisk `50f89afd…`，cpio 665,600 B 16 成员，init sha `429571f7…`，e_entry 0x4028c0，2 个 PT_LOAD，sim 4/4，protocol 7/7） |
+| tampered ramdisk（段内 r0+1000 翻字节） | 同参数 | rc=1，**4 FAIL**（ramdisk 段≠期望、ramdisk sha≠期望文件、≠声明 sha、header id 失配） |
+| wrong declared ramdisk sha（全 0） | 同参数 | rc=1，**1 FAIL** |
+| wrong init（传入 init.sim） | 同参数 | rc=1，**3 FAIL**（cpio init 非期望字节、embedded init≠expected、非生产构建） |
+| wrong kernel-image（传 Image.gz 代替 Image） | 同参数 | rc=1，**1 FAIL**（解压 kernel≠原始 Image 产物） |
+| 普通 `scripts/verify_boot_image.py` 对诊断镜像 | 原规则 | rc=1，FAIL 项 `ramdisk_matches_stock_payload`（**普通 Android 规则未变**，仍拒绝把诊断 ramdisk 当 stock） |
+| 接线后合成冒烟 `--allow-invalid-candidate` | 归档 usbf dist | 步骤 1–7 全过（含 `[5b/8] DIAGNOSTIC_IMAGE_VERIFY_PASS passed=60/60`、`USB_DIAG_PROVENANCE_PASS required=12/12 guards_failed=[]`）；步骤 8 `synthetic smoke candidate must never be published`（exit 2，拒绝发布）；已清理临时目录 |
+
+- 说明：未做非合成真发布（需 clean project 且 attestation 的 project HEAD 与 live HEAD 一致；已交付的 p3d6 诊断镜像及 attestation/provenance 保持原样不变）。`evidence/p28_diag_verify/wired_smoke.log` 记录完整接线冒烟过程。
+
+### 32.8 P3-F.4 / P3-E.5 / P3-G.2 状态（无新真机证据）
+
+- **Android 用户态 / 厂商接口（P3-F.4）**：本轮无新用户态日志。既有结论保持：v16 第一失败现场是 vendor Keymaster HAL（`Could not initialize TrustyKeymaster (-65528)`、`/dev/isee_tee*` 不可开、vold 反复等待 `android.security.maintenance`、`exec 5 (/system/bin/vdc keymaster earlyBootEnded)` 阻塞）→ 缺 TEEI 内核前端；TEEI 驱动（patch 0043/0048）只做了 host 编译链接（27/27 objects OK），真机注册/Keymaster/Vold→Zygote→system_server→SurfaceFlinger 均**未验证**（实验 C 无日志、D 跳过）。
+- **Dashboard（P3-E.5）**：产品化/真机验证未执行（A 跳过）；Dashboard 代码与目标仍在（非本轮改动）；simpledrm 目标下原生 DRM 意外接管风险已定位，待修复后重建。
+- **Touch / Battery / Thermal / GPU（P3-G.2）**：无新改动/无新真机证据。状态沿用 §31.8：Novatek 触摸驱动（1691→1696 行）与 gki touch 目标离线编译通过；MT6359 AUXADC 只读监测未在真机运行、不注册 thermal zone/不换算 °C；vendor smb1351/gauge/thermal 未移植；GPU（Mali kbase/Panfrost）维持禁用/阻塞。
+- **USB 常规目标（P3-D.6）**：无新真机证据；诊断镜像的独立验证缺口本轮已补（§32.7）。
+
+### 32.9 最终验收 24 问（严格按判据等级）
+
+1. **Dashboard 是否真实可见？** UNVERIFIED（本轮实验 A 因原生 DRM 意外接管风险按规则跳过；仅上轮 Route A 的 v16 式彩条在 p3e2 上验证过）。
+2. **Heartbeat 是否持续刷新？** UNVERIFIED（未运行 Dashboard；boot-state/dashboard 心跳代码未上机）。
+3. **最长有证据的运行时间是多少？** 5.15 内核最长有证据运行 = **v16 的 31.722750 s**（pstore console 日志；截断处恰为 TOPRGU WDT 到期）。v17 观察窗内约 68.8 s 无信号、v18 240 s 无信号，但均无内核日志，**不计入**。
+4. **Watchdog Core 是否真正接管？** UNVERIFIED。0038 改为 core 对齐喂狗（删除自定义 5 s timer；`max_hw_heartbeat_ms=16000`、`WATCHDOG_HANDLE_BOOT_ENABLED=y`、`OPEN_TIMEOUT=0`），源码对齐 VERIFIED，但 v18 无任何真机日志证明 core worker 喂狗或硬件被维持。
+5. **是否突破 31 秒、60 秒和 180 秒？** 均 UNVERIFIED（v16 31.7 s 被复位；v17/v18 无日志；v18 240 s 观察无主机信号不能证明存活）。
+6. **UFS 是否长时间稳定？** UNVERIFIED（v18 无日志；此前 v13–v16 的日志只到 31.7 s，且 v16 无 IO 错误记录仅限该窗口）。
+7. **USB Diagnostic 是否成功启动？** UNVERIFIED / NOT_CAPTURED（B 刷入后无任何内核日志或主机枚举；不能确认 initramfs/诊断内核是否启动）。
+8. **Windows 是否识别 USB 设备？** **否（负向 VERIFIED）**：235 s 采集器与独立 PnP 快照均无 VID_18D1:PID_D6D6 / 无 begonia 设备；仅有无关手机与 adb TLS。
+9. **是否出现 CDC ACM COM 端口？** **否（负向 VERIFIED）**：全程无新增 COM 口（采集器 `DISCOVERY candidates=none`；无 USB 串口设备）。
+10. **是否能够实时获取诊断数据？** **否（负向 VERIFIED）**：无 USB 枚举，`captures\run1` 无设备会话/无 HELLO/STATUS/heartbeat/END 数据；collector 235 s 后 `duration_reached` rc=0。
+11. **v18 最远进入哪个 Android 服务？** UNVERIFIED（无日志）。上一已知最远为 v16：first-stage init 完成挂载、second-stage `servicemanager`(pid 241)、`hwservicemanager`(242)、`vold`(258)、`vdc keymaster earlyBootEnded`(349) 启动，止于 Keymaster。
+12. **TEEI 驱动是否正常注册？** UNVERIFIED（vendor 镜像 D 跳过；v18 主line 未启用 TEEI；仅 host 27/27 编译链接通过）。
+13. **Keymaster 是否恢复运行？** UNVERIFIED / 未恢复证据（无 TEEI 真机运行；v16 的 vendor Keymaster HAL 因 -65528 中止）。
+14. **Vold 是否继续推进？** UNVERIFIED（v18 无日志；v16 停在等待 `android.security.maintenance`）。
+15. **是否进入 Zygote？** 否/未验证（v16 无 Zygote；v18 无日志）。
+16. **是否启动 system_server？** 否/未验证（同上）。
+17. **SurfaceFlinger 是否启动？** 否/未验证（同上；p3e2 的彩条是 simpledrm+fbtest，不是 SurfaceFlinger）。
+18. **原生 DRM 依赖补齐了哪些？** 源码层：DT 归一化（mmsys_config/mutex/OVL/RDMA/DSI/mipi_tx0 + 合成 panel 节点）、mt6785 DRM master/DSI/OVL/RDMA/mutex、MT6785 MIPI-TX PHY、CSOT NT36672A 面板、LM36273 backlight（仅编译，未真机）；**未补齐/未验证**：SMI/LARB/IOMMU、DISP/MM 时钟与 MTCMOS 电源域、实际面板电压/复位/PLL 参数；且本轮发现其在 simpledrm 目标下存在意外接管风险，已暂停。
+19. **Touch、Battery、Thermal 有哪些真实进展？** 软件/离线：Novatek NVT-ts SPI 触摸驱动（`nvt_ts_spi.c` 1696 行、gki touch 目标编译与打包通过）；MT6359 AUXADC 只读监测（不注册 thermal zone、不换算 °C）、power 目标编译通过；均**未上机**。Battery/Thermal 仍无 Android 可用充电/温控驱动（vendor smb1351/gauge/thermal 未移植）；无真机新证据。
+20. **GPU 是否形成可编译目标？** 否（无 GPU 内核驱动目标；Mali kbase 未移植、Panfrost 未启用，维持 BLOCKED/NOT READY；无新改动）。
+21. **v19 实际修复了哪些问题？** 本轮**没有**构建 v19、无 v19 镜像、无 v19 修复；新代码只有诊断镜像验证器（P3-D.7，离线交付）；v18 早期回归仅为嫌疑、未定位，Dashboard 风险已定位但修复候选未构建。下一轮需做的就是这些修复。
+22. **综合诊断版本是否构建成功？** 诊断镜像（p3d6）为既有构建产物、未重建；本轮对其实施独立验证 **60/60 PASS** 并接入 `build_usbdiag.sh [5b/8]`；接线后合成冒烟全链路到发布门禁通过（synthetic 被拒发布）。新的综合诊断版本（v19/Dashboard+USB）**未构建**。
+23. **GitHub 和 CI 是否同步成功？** 见 §32.11 实际记录（含 project 提交/推送、CI run 与结论、交付同步数字）。
+24. **设备是否恢复正常？** **是**。B 恢复：13:55:19 回刷 stock、13:55:43 adb（25 s）、13:56:26 `boot_completed=1`、green、stock 4.14.356-openela-rc1-Suzaku；C 恢复：14:14:40 回刷 stock、14:15:05 adb（25 s）、14:15:49 `boot_completed=1`、green、stock 4.14；此后未再写入设备。本轮授权剩余未用，任何新镜像写入仍需新授权。
+
+### 32.10 证据与文件位置
+
+- 实验 B：`D:\Project\REDMI\__wsl\p28\usbdiag\{run_exp_b.ps1, exp_b.log, captures\run1\collector.log, pre\, post\, evidence\}`（其中 exp_b.log 显示 `collector_exited=True rc=0`、`ADB_ONLINE_RESTORED=True`、`POST_PSTORE` 两文件）。
+- 实验 C：`D:\Project\REDMI\__wsl\p28\expc\{run_exp_c.ps1, exp_c.log, pre\, post\, evidence\}`。
+- 预检（Dashboard 风险/仓库/哈希）：`D:\Project\REDMI\__wsl\p28\{bs*.sh, bs*.txt, dash_*.sh, cfgchk.sh, hashchk.sh, m22792_task.txt, doc_ctx.txt}`。
+- 验证器与测试：`scripts/verify_diag_boot_image.py`、`scripts/build_usbdiag.sh`（修改）、`evidence/p28_diag_verify/*`（已提交）、`p28\{verify_diag_boot_image.py, run_verify_tests.sh, run_verify_p3d6.sh, wired_smoke.*, evidence\}`。
+- 交付同步：`D:\Project\REDMI\__gki_deliver`（含 `logs/p28_evidence/`、`evidence/p28_diag_verify/`、`evidence/p28_work/`、`scripts/verify_diag_boot_image.py`、更新后的 docs/README、SHA256SUMS.txt）。
+
+### 32.11 提交、推送、CI 与交付同步实际记录
+
+@@ROUND_RECORD@@
