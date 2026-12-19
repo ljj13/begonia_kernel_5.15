@@ -116,9 +116,9 @@ bash scripts/tee_host_check.sh
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `aba4f3d8803127de145044da625b32909927df44` |
+| 移植 HEAD（common） | `36f9e53f9343bcdbc0bdf1e09d472e213fae7211` |
 | tree hash | `652914a73271995f109331eb329d30b0b8d81180` |
-| 补丁 | `patches/0001`–`0053`（53 个补丁，189 个文件快照） |
+| 补丁 | `patches/0001`–`0054`（54 个补丁，190 个文件快照） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 边界与声明
