@@ -887,3 +887,9 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-20 20:02 +08:00（P3-C.15 · D2：D1 sha / CI / 交付回填）
 - D1 文档提交 `3260f160aa2a36336d23cf0781a820765527f31e`（tree `80ea0b84dafcabd7be7075e5fb4f38dd7a424b78`）已推送 origin/main，CI run 50621859607 success（4/4 jobs）。
 - D2 同步交付目录：files=4437、sha_lines=4435，`sha256sum -c` 4435/4435 PASS（CHECK_RC=0）；新增 5 份 fullbuild 日志证据；docs sha：TASK_REPORT `8eb5f9d8…`、PROGRESS `5c91eae1…`、README `a5793dcc…`。
+
+---
+
+## 更新 2026-12-20 20:12 +08:00（P3-C.15 · D3：D2 sha / CI / 最终交付回填）
+- D2 文档提交 `476948ea005fcaa58d1607f1d1004d58058069a7`（tree `d30974d6c792f23a079a6e99d7ed74a5f5436970`）已推送 origin/main，CI run 50622744170 success（4/4 jobs）。
+- D3 前最终同步（20:08:12）：files=4442、sha_lines=4440，`sha256sum -c` 4440/4440 PASS（CHECK_RC=0）；TASK_REPORT §37 已去重（2853 行），8 镜像 sha 一致。
