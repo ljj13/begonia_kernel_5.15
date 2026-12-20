@@ -860,3 +860,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D1 文档提交 `0549eaab28d35b4f693889531e1870b38990e7e6` 已推送 origin/main，CI run 50584336594 success（4/4 jobs）；TASK_REPORT §36.12 补 D1 行、CI 表新增行与交付记录。
 - 交付首次同步（D1 文档状态）：`__gki_deliver` files=4138、sha_lines=4136、`sha256sum -c` 4136/4136 PASS（CHECK_RC=0）；六候选镜像 sha 与构建输出一致（control `668b55a3…`、android-control `9884d360…`、power `1b1236ed…`、android-power `b90ea7b8…`、usb `6eb4cdbe…`、combined `d62b55e2…`）；TASK_REPORT sha `26fd580b…`、PROGRESS `1a40e313…`、README `c2a0e9d6…`。
 - 真机状态不变：实验 A（v20.1-control）已刷写，主机 261.4 s 无 adb/fastboot，用户不在手机旁，watcher 等 FASTBOOT 自动恢复 stock；未恢复确认，B–F 未执行，v21 未刷写。
+
+---
+
+## 更新 2026-12-20 13:24（P3-C.14 · D3：D2 CI / 最终交付记录）
+- D2 文档提交 `d4e4c5737e7faad3987cece5e0a1cd357e127aa2` 已推送 origin/main，CI run 50584691388 success（4/4 jobs）；TASK_REPORT §36.12 补 D2 行、CI 行、交付最终数字。
+- 交付最终同步（D2 文档状态）：`__gki_deliver` files=4141、sha_lines=4139、`sha256sum -c` 4139/4139 PASS（CHECK_RC=0）；TASK_REPORT sha `ff53a265…`、PROGRESS `0e196788…`、README `c2a0e9d6…`。
+- 真机状态不变：实验 A（v20.1-control）已刷写，主机 261.4 s 无 adb/fastboot，用户不在手机旁，watcher 等 FASTBOOT 自动恢复 stock；未恢复确认，B–F 未执行，v21 未刷写。
