@@ -853,3 +853,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - full-build：此前 50580195517/50580220640 因补丁数硬编码 56 在 Apply port patch series 失败（50580203752/50580212344 排队被取消）；修复后在 main 上 v21_control run 50580698278 success（common_head 9918db1f…、Image `bb85c6b5…`、649,703,254 B、1168 s），在临时分支 fb-v21-power/usb/combined 上并行派发 power/usb/combined（run 50582214730/50582228762/50582242296）全部 success（common_head 27a51b44…/7a9a08c7…/ac7a7a2d…，Image `6e6fcbcc…`/`b0f90228…`/`0874a72c…`，dist 650,115,147/652,308,202/652,792,494 B，1059/849/744 s），均 tree `cb79767b…`、patch_count=58、verify_rc=0、PROVENANCE_OK，临时分支已删除。
 - 源码/提交状态：common HEAD `447c62a16`（tree `cb79767b…`，patches 0001–0058，本地 series sha `f6d1311d…`，远端 patch_series_sha256 `b51a972d…`）；project C0 `62f94999`、D0 `ccaf3ea0`、CI 修复 `a8198515` 已推送 origin/main；D1 回填见 TASK_REPORT §36.12。
 - 真机状态不变：实验 A（v20.1-control）已刷写，主机观察 261.4 s 无 adb/fastboot，用户不在手机旁，watcher 等 FASTBOOT 自动恢复 stock（未恢复确认，B–F 未执行，v21 未刷写）。
+
+---
+
+## 更新 2026-12-20 13:16（P3-C.14 · D2：D1 sha / 交付记录 / CI 回填）
+- D1 文档提交 `0549eaab28d35b4f693889531e1870b38990e7e6` 已推送 origin/main，CI run 50584336594 success（4/4 jobs）；TASK_REPORT §36.12 补 D1 行、CI 表新增行与交付记录。
+- 交付首次同步（D1 文档状态）：`__gki_deliver` files=4138、sha_lines=4136、`sha256sum -c` 4136/4136 PASS（CHECK_RC=0）；六候选镜像 sha 与构建输出一致（control `668b55a3…`、android-control `9884d360…`、power `1b1236ed…`、android-power `b90ea7b8…`、usb `6eb4cdbe…`、combined `d62b55e2…`）；TASK_REPORT sha `26fd580b…`、PROGRESS `1a40e313…`、README `c2a0e9d6…`。
+- 真机状态不变：实验 A（v20.1-control）已刷写，主机 261.4 s 无 adb/fastboot，用户不在手机旁，watcher 等 FASTBOOT 自动恢复 stock；未恢复确认，B–F 未执行，v21 未刷写。

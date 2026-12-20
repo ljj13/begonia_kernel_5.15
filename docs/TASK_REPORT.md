@@ -1,6 +1,6 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-20 13:10 +08:00）**：本轮 **P3-C.14（真机实验 A 已写入 / 真机稳定性与重启根因验证 / v21 驱动增量）+ P3-G.5（电量计 defer 修复与 host 验证）+ P3-D.11（USB 真机验证未执行）+ P3-E.9（Dashboard 真机验收未执行）+ P3-R.4（RTC/SPI/Novatek 驱动接入）**：实验 A（v20.1-control，boot 一次写）已按授权执行，但主机观察 261.4 s 内无 adb/fastboot，用户明确不在手机旁，需用户回来后观察屏幕并手动进入 FASTBOOT 触发 watcher 恢复正常 stock；实验 B–F 未执行。v21 四个内核目标 + 六个候选镜像已完成全新离线构建、校验与打包，**未刷写**（v21 不继承授权）。详见 §36（历史见 §1–§35）。
+> **当前状态（2026-12-20 13:16 +08:00）**：本轮 **P3-C.14（真机实验 A 已写入 / 真机稳定性与重启根因验证 / v21 驱动增量）+ P3-G.5（电量计 defer 修复与 host 验证）+ P3-D.11（USB 真机验证未执行）+ P3-E.9（Dashboard 真机验收未执行）+ P3-R.4（RTC/SPI/Novatek 驱动接入）**：实验 A（v20.1-control，boot 一次写）已按授权执行，但主机观察 261.4 s 内无 adb/fastboot，用户明确不在手机旁，需用户回来后观察屏幕并手动进入 FASTBOOT 触发 watcher 恢复正常 stock；实验 B–F 未执行。v21 四个内核目标 + 六个候选镜像已完成全新离线构建、校验与打包，**未刷写**（v21 不继承授权）。详见 §36（历史见 §1–§35）。
 > - **实验 A 状态**：2026-12-20 10:32:26.921 TBOOT，镜像 v20.1-control sha256 `ecf4d8e7d33551b8c905abde4e8b1a682433220ca9e1f511baadf4d75fe615fe`，`flash boot` rc=0、`reboot` rc=0；刷前 stock 读数 voltage 4254000 µV / current -600 µA / temp 257（25.7 °C）/ capacity 100 % / health Full / charge_counter 2851000 / charge_full_design 4500000 / usb online=1 voltage 5012 mV。主机观察 10:32:43→10:36:48（261.4 s）无 adb/fastboot、boot_completed_seen=False；恢复 watcher 先前的 FASTBOOT 竞争缺陷已修正（`BootGraceSeconds=10`），新一轮本地 watcher 等待用户手动 FASTBOOT 自动刷回 `__boot_stock.img`。**内核是否越过 32 s/240 s、WDT ping、Dashboard 实屏均 UNVERIFIED（无内核日志）**。
 > - **v21 六候选镜像（全新离线构建与打包，未刷写）**：
 >   - `v21-control`（`artifacts/bootimg_p3c14_v21_control/begonia-p3c14-v21-control-boot.img`，16,338,944 B，sha256 `668b55a31aa54db21740bb168d653b011911e911966f33d4530ba9c1dcbbd158`）：`v21_control_dist` + v201 control initramfs；`verify_diag_boot_image.py --profile control` **57/57 PASS**。
@@ -2605,7 +2605,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 17. **是否进入 Zygote 或 system_server？—— 无新证据。** 历史 v16 未进入（停在 vendor Keymaster 等待 vold）；本轮无 Android 运行日志。
 18. **RTC、温度、触摸、GPU 有何实际进展？—— RTC/触摸为代码级增量，温度与 GPU 无实现进展。** RTC MT6359：补丁 0058 DT 归一化（`mediatek,mt6358-rtc`）+ 配置启用 `RTC_DRV_MT6397=y`，`mtk_rtc_probe` 已链接，真机未验证；温度：NTC 表未取得，`TEMP` 仍 `-ENODATA`；触摸：启用 `SPI_MT65XX` + `TOUCHSCREEN_NOVATEK_NVT_TS`（`nvt_ts_spi_probe` 已链接），需固件/真机验证；GPU：无新增编译/代码，kbase/Panfrost 仍静态研究。
 19. **v21 实际修复了哪些问题？——** ① battery 永久 defer 风险（3 次上限→持续 defer，补丁 0057，host 59/0）；② RTC compat 不匹配（追加 `mediatek,mt6358-rtc`，补丁 0058，dt_compat 65/65 含 live DT 断言）；③ 新增 `begonia_gki_v21_drivers.config` 与 4 个 v21 Bazel 目标；④ 本地 clean 构建 4 目标全部 BUILD_OK/FINALIZE_OK（stamp 20261220_1121），六候选镜像全部离线 verify PASS；⑤ 证据 JSON/CSV/报告更新。未修复：32 s 根因（无真机证据）、NTC 温度、MT6360 只读 VBUS、I2C MT65XX、TEEI 真机、GPU、Android 用户态阻塞。
-20. **GitHub、CI、交付是否完整同步？——** 代码 C0 与文档 D0/CI 修复已推送至 `origin/main`（C0 `62f94999`、D0 `ccaf3ea0`、修复 `a8198515`）；CI run 50580134450（D0）与 50580678201（修复）均 success（4/4 jobs）；v21 四目标 GitHub full-build 全部 success（control 50580698278：common_head 9918db1f…、Image `bb85c6b5…`、649,703,254 B、1168 s；power 50582214730：27a51b44…、`6e6fcbcc…`、650,115,147 B、1059 s；usb 50582228762：7a9a08c7…、`b0f90228…`、652,308,202 B、849 s；combined 50582242296：ac7a7a2d…、`0874a72c…`、652,792,494 B、744 s；均 tree `cb79767b…`、verify_rc=0、PROVENANCE_OK）。交付同步与 D1/D2 文档记录见 §36.12 与交付目录 GIT_LOG.txt。
+20. **GitHub、CI、交付是否完整同步？——** 代码 C0 与文档 D0/CI 修复已推送至 `origin/main`（C0 `62f94999`、D0 `ccaf3ea0`、修复 `a8198515`）；CI run 50580134450（D0）与 50580678201（修复）均 success（4/4 jobs）；v21 四目标 GitHub full-build 全部 success（control 50580698278：common_head 9918db1f…、Image `bb85c6b5…`、649,703,254 B、1168 s；power 50582214730：27a51b44…、`6e6fcbcc…`、650,115,147 B、1059 s；usb 50582228762：7a9a08c7…、`b0f90228…`、652,308,202 B、849 s；combined 50582242296：ac7a7a2d…、`0874a72c…`、652,792,494 B、744 s；均 tree `cb79767b…`、verify_rc=0、PROVENANCE_OK）。D1 文档提交 `0549eaab` 已推送，CI run 50584336594 success（4/4 jobs）；交付首次同步（D1 文档状态）files=4138、sha_lines=4136 全量 PASS，六候选镜像 SHA256 均与构建输出一致（见 §36.12 与交付目录 GIT_LOG.txt）。
 21. **设备最终是否已恢复正常？—— 尚未确认。** 设备最后一次操作为实验 A 写入 v20.1-control 并重启；之后主机观察与当前均无该设备 adb/fastboot。用户明确不在手机旁，需用户回来后观察屏幕并手动进入 FASTBOOT，watcher（`pwsh-1bc1870a05744b5f`，等待至约 23:08 本地时间）自动刷回 `__boot_stock.img` 并采集 pstore/bootreason；恢复后须确认 adb online、Linux 4.14.356 Suzaku、`sys.boot_completed=1` 才能判定恢复正常。**在用户确认前不得开始 B–F 或任何新写入。**
 
 ### 36.11 未完成项、边界与后续建议
@@ -2622,7 +2622,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | `62f949995660aafebd9dfe55e1b4641a0a308f2c` | P3-C.14 代码：补丁 0057（begonia_battery 持续 defer）、补丁 0058（begonia_dt_compat RTC 归一化 `mediatek,mt6358-rtc`）、`begonia_gki_v21_drivers.config`、4 个 v21 Bazel 目标与 kernel/src 快照（tree `05ac34539b49e24eca933d8831597bad70e367a0`） |
 | `ccaf3ea0b05e6df7a01c4f9f356fa5f73540365d` | 文档 D0：§36 报告、头部/README/parts、host 证据与实验 A 记录；更新 ci.yml/full-build.yml 期望树 `cb79767b…` 与补丁数（tree `f1bee75116f669d90b3991c83e3288722d1b58cb`） |
 | `a8198515d6dac95b50d19017a26b08bbb2a231a4` | CI 修复：full-build.yml 补丁数 56→58、`HEAD~56`→`HEAD~58`（修复 run 50580195517/50580220640 在 Apply port patch series 的失败；tree `8f51efbc3fdb04e951bcba441eaafbbee2617205`） |
-| D1 `PENDING` | 回填 §36.12 提交/CI/full-build 记录、§36.10 Q20 与 PROGRESS |
+| D1 `0549eaab28d35b4f693889531e1870b38990e7e6` | 回填 §36.12 提交/CI/full-build 记录、§36.10 Q20 与 PROGRESS |
 
 **common（sources/gki/common）**：HEAD `447c62a16bc1e2e10321f583054665fc95b6907e`（`soc: mediatek: begonia: v21 RTC/SPI/Novatek drivers and battery defer fix`），tree `cb79767bcf4a4a81b47e28ee3fb2f3a90bc0bf78`，patches **0001–0058**，本地 `sha256sum patches/*.patch | sha256sum` = `f6d1311d6b42dd40616f28bdaf86183eb188c964b2755ce57502cdbea0b31e89`；CI/full-build 远端 `patch_series_sha256` = `b51a972d531e0e007e244357fb3eb1232e6b4aa96c872c5ee804eebf94c9c678`（两口径不同，均为 58 个补丁）；固定 base `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c` 由 CI 校验。
 
@@ -2632,6 +2632,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 |---|---|---|---|---|
 | ci.yml | 50580134450 | `ccaf3ea` main | — | success（4/4 jobs） |
 | ci.yml | 50580678201 | `a819851` main | — | success（4/4 jobs） |
+| ci.yml | 50584336594 | `0549eaa` main | — | success（4/4 jobs） |
 | full-build.yml | 50580195517 | `ccaf3ea` main | v21_control | **failure**：Apply port patch series 阶段 `test "${#patches[@]}" -eq 56` 失败（实际 58 个补丁），未进入构建 |
 | full-build.yml | 50580203752 | `ccaf3ea` main | v21_power | cancelled（派发排队中被后续派发取消） |
 | full-build.yml | 50580212344 | `ccaf3ea` main | v21_usb | cancelled（同上） |
@@ -2643,4 +2644,4 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 说明：v21_power/v21_usb/v21_combined 三个 full-build 在临时分支 `fb-v21-power`/`fb-v21-usb`/`fb-v21-combined`（均指向 `a819851`，与 main 同一提交）上并行派发以绕开同名 workflow 的 `cancel-in-progress:false` 排队取消行为；成功后已删除三个临时分支。v21_control 在主分支 `main` 上成功。四个远端运行均由固定 base + 58 补丁重放构建，remote common_tree 与本地/CI 期望树 `cb79767bcf4a4a81b47e28ee3fb2f3a90bc0bf78` 一致；remote Image 哈希为本机 CI 独立构建结果（与本地 20261220_1121 构建的 Image 哈希可能不同，属正常编译器环境差异），四个运行均 verify_rc=0 且 PROVENANCE_OK。完整日志副本见交付 `evidence/p32_work/v201/fullbuild_<run>.log` 与 `logs/p32_evidence/`。
 
-交付同步结果将由 D2 文档回填（见交付目录 GIT_LOG.txt）。
+**交付记录（`D:\Project\REDMI\__gki_deliver`）**：首次同步（D1 文档状态）结果为 files=4138、sha_lines=4136（`sha256sum -c` 4136/4136 PASS，CHECK_RC=0）。六候选镜像与构建输出 SHA256 一致：v21-control `668b55a3…`、v21-android-control `9884d360…`、v21-power `1b1236ed…`、v21-android-power `b90ea7b8…`、v21-usb `6eb4cdbe…`、v21-combined `d62b55e2…`；同步的 TASK_REPORT sha256 `26fd580b31cf7e5df8ac2d3a1fbd62314d148046ef641061664521b2b10f91f9`（2646 行）、PROGRESS sha256 `1a40e31300a0df69e0f27a99b506aaa6d63434052962c147abc53a95fc04b385`、README sha256 `c2a0e9d6ffdf351d8a4e9f0f5066c29ab1b6225c29f7052b70df38fc2cde1983`。D2 文档提交后将再执行一次最终同步与全量校验，最终数字以交付目录 `SHA256SUMS.txt` 与 `GIT_LOG.txt` 为准。
