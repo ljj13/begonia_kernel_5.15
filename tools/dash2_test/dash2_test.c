@@ -35,6 +35,23 @@ static void base_state(struct begonia_d2_state *s)
 	s->batt_temp = "N/A (no source, -ENODATA)";
 	s->charger = "UNKNOWN (no charge driver bound)";
 	s->batt_probe = "BAT10 ok first property query ready";
+	s->reg_state = BEGONIA_D2_PASS;
+	s->reg_registered = "43 rails";
+	s->reg_enabled = "18 rails";
+	s->reg_always_on = "10 rails";
+	s->reg_consumers = "27 supplies";
+	s->reg_cleanup_pending = "no (entered)";
+	s->reg_cleanup_started = "33700 ms";
+	s->reg_cleanup_completed = "33850 ms (elapsed 150 ms)";
+	s->reg_last_name = "vio28";
+	s->reg_last_action = "protected regulator skipped";
+	s->reg_last_rc = "0";
+	s->reg_vs1 = "ENABLED";
+	s->reg_vs2 = "ENABLED";
+	s->reg_vcore = "ENABLED";
+	s->reg_vs1_state = BEGONIA_D2_PASS;
+	s->reg_vs2_state = BEGONIA_D2_PASS;
+	s->reg_vcore_state = BEGONIA_D2_PASS;
 	for (i = 0; i < BEGONIA_DASH2_STAGES; i++) {
 		/* USB not used by control: must be grey NOT_ENABLED, not red. */
 		s->stage_state[i] = BEGONIA_D2_NOT_ENABLED;
@@ -216,6 +233,17 @@ int main(int argc, char **argv)
 	base_state(&s);
 	begonia_dash2_paint_screen(frame, BEGONIA_DASH2_W, BEGONIA_DASH2_H, &s);
 	CHECK(count_color(frame, 0x3b82f6) > 100, "blue UNKNOWN pixels present");
+
+	/* 8. Regulator section (P3-C.15): unknown default is grey, protected rails show green PASS */
+	base_state(&s);
+	begonia_dash2_paint_screen(frame, BEGONIA_DASH2_W, BEGONIA_DASH2_H, &s);
+	CHECK(count_color(frame, 0x22c55e) > 1000, "regulator PASS rows render green");
+	begonia_dash2_render_defaults(&t);
+	CHECK(t.reg_state == BEGONIA_D2_UNKNOWN && t.reg_vs1_state == BEGONIA_D2_NOT_ENABLED,
+	      "regulator defaults are UNKNOWN/NOT_ENABLED");
+	begonia_dash2_paint_screen(copy, BEGONIA_DASH2_W, BEGONIA_DASH2_H, &t);
+	CHECK(count_color(copy, 0xef4444) == 0, "regulator defaults never paint red FAIL");
+	dump(dir, "08_regulator_default", &t);
 	printf("dash2 render tests: pass=%d fail=%d\n", pass, fail);
 	return fail ? 1 : 0;
 }

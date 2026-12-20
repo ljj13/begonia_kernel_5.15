@@ -1,0 +1,546 @@
+{
+  "schema": "begonia-p3c15-experiment-matrix/1",
+  "round": "P3-C.15/P3-G.6",
+  "generated_for": "MT6359 regulator late-cleanup root-cause verification; NO real-device flash in this round",
+  "common_head": "f7f05b867ef0377af5e048a069f98b333e38b1c4",
+  "common_tree": "304c9186c2d49d9315242d89f08e22b3df267e59",
+  "plan_a_common_head": "a4b3a15f7f219e90a513fb32507fa2a0a28332d5",
+  "plan_a_tree": "4e113c1934618940eed55952666282d19b2d8e3e",
+  "v21_build_stamp": "20261220_1900",
+  "plan_a_build_stamp": "20261220_1741",
+  "safety": "Plan B list = only rails proven enabled at stock boot (stock 4.14 'couldn't disable: -1' list); no voltage/threshold change; never enables boot-off rails; Plan C audit default keeps boot state by skipping would-be disables, does not set always-on; hardware safety (WDT, protection thresholds) untouched.",
+  "safe_rails": [
+    "vs1",
+    "vs2",
+    "vcore",
+    "vproc1",
+    "vsram_proc1",
+    "vsram_proc2",
+    "vsram_others",
+    "vio18",
+    "vio28",
+    "vufs"
+  ],
+  "candidates": [
+    {
+      "name": "v201-vs1-fix-control",
+      "group": "A",
+      "purpose": "Plan A single-factor control: strictly v20.1 baseline + only MT6359 buck_vs1 regulator-always-on.",
+      "expected_result": "If vs1 disabling caused the ~33.7 s halt/reset, the system should pass 60/120/240 s without the regulator late-cleanup stopping at vs1; if it still stops, the hypothesis is falsified or incomplete.",
+      "kernel_target": "kernel_aarch64_begonia_v201_control_dist",
+      "dist": "dist_p3c15_plan_a_20261220_1741",
+      "initramfs": "control initramfs",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c15_v201-vs1-fix-control/begonia-p3c15-v201-vs1-fix-control-boot.img",
+      "boot_image_size": 16320512,
+      "boot_image_sha256": "1a888f4c90963a581e5d42638f665005b8ad4cf6b7af7ea924f9ec7908a5fee1",
+      "dist_files": 77,
+      "dist_Image_sha256": "52c3e68d90d79b24a3872901c05b19840db28dc116cf57d39e0600212f58dad3",
+      "dist_Image_gz_sha256": "98b7a4748ef9510dea38d029def3c1ebfed4fafbc4ca142d63a49dcff1a7ced8",
+      "dist__config_sha256": "95823c54c67fa311d25ee7074695abb793bba0d61416f334eba63fe05285bc30",
+      "dist_System_map_sha256": "0b92d0d12962dd1418d15b6c302173aa40507c2b48f4255977f355ca2a002e3d",
+      "dist_vmlinux_sha256": "a20f7434e05a724bc5123ace574886b1a4d91f74adc262c276ba99c16d0f29cc",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c15_v201_vs1_fix_control.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c15_v201_vs1_fix_control.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 57,
+          "failed": 0,
+          "checks_total": 57
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON": "n",
+        "CONFIG_BEGONIA_BATTERY": "n",
+        "CONFIG_BEGONIA_BOOT_UI": "n"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": false,
+        "begonia_reg_diag_cleanup_enter": false,
+        "begonia_reg_diag_audit_mode": false,
+        "begonia_rtc_normalize": false,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": false,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": false,
+        "BEGONIA-REG: REG01": false,
+        "BEGONIA-REG: REG02": false,
+        "BEGONIA-REG: REG06": false,
+        "BEGONIA-REG: REG07": false,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": false,
+        "BEGONIA-VS1: regulator-always-on added": true,
+        "BEGONIA-RTC: compatible added": false
+      },
+      "identity_reports": {
+        "kernel_payload_identity.json": "PASS"
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v21rs-control",
+      "group": "B",
+      "purpose": "Plan B v21 + regulator-safe 10 rails always-on + regulator forensics/REG dashboard (no battery).",
+      "expected_result": "Tests whether protecting the 10 evidence-selected MT6359 rails eliminates the late-cleanup stop at ~33.7 s; v21 adds RTC/SPI/touch vs plan A.",
+      "kernel_target": "kernel_aarch64_begonia_v21rs_control_dist",
+      "dist": "dist_p3c15_v21rs_control_20261220_1900",
+      "initramfs": "control initramfs",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c15_v21rs-control/begonia-p3c15-v21rs-control-boot.img",
+      "boot_image_size": 16345088,
+      "boot_image_sha256": "8c4357eba355779901a74230ed10e96652281614be38e6bc5a6313c256c9640a",
+      "dist_files": 77,
+      "dist_Image_sha256": "a80fbb9240693e2a3eed4419c6a4dc1fe8c81c864e0b5c444e9d13f8ec14ed91",
+      "dist_Image_gz_sha256": "cd089e7507d0180a2ed9fa85c6b2031e7e2a3fb5f4ed5f8ac19e8a54eca7c9e3",
+      "dist__config_sha256": "74393de9b8aaf5f234c65aff539d4e6fd43348e191beee11e030e35bb80c0505",
+      "dist_System_map_sha256": "7c03352bde3605696b7f98569a18778201bcd53983ecbfaca78dd72d13a55b76",
+      "dist_vmlinux_sha256": "3c71202dc886a97567348ca274dc1189224dbadd35b3e7c647d3cf7a3fe0ff56",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c15_v21rs_control.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c15_v21rs_control.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 57,
+          "failed": 0,
+          "checks_total": 57
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON": "n",
+        "CONFIG_BEGONIA_BATTERY": "n",
+        "CONFIG_BEGONIA_BOOT_UI": "n"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": false,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": true,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "BEGONIA-RTC: compatible added": false
+      },
+      "identity_reports": {
+        "compare_plan_a_vs_v21rs.json": "PASS"
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v21rs-android-control",
+      "group": "B",
+      "purpose": "Same kernel payload as v21rs-control with the real Android ramdisk (stock boot image ramdisk).",
+      "expected_result": "Verify the safe-rail fix in the real Android userland path.",
+      "kernel_target": "kernel_aarch64_begonia_v21rs_control_dist",
+      "dist": "dist_p3c15_v21rs_control_20261220_1900",
+      "initramfs": "stock Android ramdisk",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c15_v21rs-android-control/begonia-p3c15-v21rs-android-control-boot.img",
+      "boot_image_size": 17907712,
+      "boot_image_sha256": "5c79bd90d6bf5c4e0ff981dcae0705d9f5478a175c6cb1cf307a188d8b9215fe",
+      "dist_files": 77,
+      "dist_Image_sha256": "a80fbb9240693e2a3eed4419c6a4dc1fe8c81c864e0b5c444e9d13f8ec14ed91",
+      "dist_Image_gz_sha256": "cd089e7507d0180a2ed9fa85c6b2031e7e2a3fb5f4ed5f8ac19e8a54eca7c9e3",
+      "dist__config_sha256": "74393de9b8aaf5f234c65aff539d4e6fd43348e191beee11e030e35bb80c0505",
+      "dist_System_map_sha256": "7c03352bde3605696b7f98569a18778201bcd53983ecbfaca78dd72d13a55b76",
+      "dist_vmlinux_sha256": "3c71202dc886a97567348ca274dc1189224dbadd35b3e7c647d3cf7a3fe0ff56",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_p3c15_v21rs_android_control.json"
+      ],
+      "verify_summary": {
+        "verify_p3c15_v21rs_android_control.json": {
+          "verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+          "passed": 15,
+          "failed": 0
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON": "n",
+        "CONFIG_BEGONIA_BATTERY": "n",
+        "CONFIG_BEGONIA_BOOT_UI": "n"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": false,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": true,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "BEGONIA-RTC: compatible added": false
+      },
+      "identity_reports": {
+        "compare_control_vs_android.json": "PASS",
+        "strict_android_control.json": "PASS"
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v21rs-power",
+      "group": "B",
+      "purpose": "v21rs-control + CONFIG_BEGONIA_BATTERY=y (MT6359 gauge read-only battery driver).",
+      "expected_result": "Check MT6359 battery driver probe and readouts co-existing with regulator-safe.",
+      "kernel_target": "kernel_aarch64_begonia_v21rs_power_dist",
+      "dist": "dist_p3c15_v21rs_power_20261220_1900",
+      "initramfs": "control initramfs",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c15_v21rs-power/begonia-p3c15-v21rs-power-boot.img",
+      "boot_image_size": 16355328,
+      "boot_image_sha256": "f59f49d8b1e3360685da7453200c82e5eb0ccae6557697f09f50b3039a602033",
+      "dist_files": 77,
+      "dist_Image_sha256": "b474e32c44a70531529703ac9f3dd8fe4b32ba302e8eba5049332c97d3322772",
+      "dist_Image_gz_sha256": "b7a2c26f7583034207ece8af5891a562b583d670c76d1ab82fa84f4f80869b3f",
+      "dist__config_sha256": "2e2d8cc9ea4a366ff0df63b9c0098ef742b6d886444ba215bad4b3b1bd8d7602",
+      "dist_System_map_sha256": "2a3ffd4f08f1524206b681de6b3891f0f322d15e863e78d92b71c834bd120e7d",
+      "dist_vmlinux_sha256": "f46b3b4bd013b7a37a859cc8eab77dbb8230ec9d0ad15ff9c854e6ef03175345",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c15_v21rs_power.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c15_v21rs_power.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 57,
+          "failed": 0,
+          "checks_total": 57
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_BOOT_UI": "n"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": true,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": true,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "BEGONIA-RTC: compatible added": false
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v21rs-android-power",
+      "group": "B",
+      "purpose": "Same kernel payload as v21rs-power with the real Android ramdisk.",
+      "expected_result": "Verify battery driver + Android userland interaction.",
+      "kernel_target": "kernel_aarch64_begonia_v21rs_power_dist",
+      "dist": "dist_p3c15_v21rs_power_20261220_1900",
+      "initramfs": "stock Android ramdisk",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c15_v21rs-android-power/begonia-p3c15-v21rs-android-power-boot.img",
+      "boot_image_size": 17917952,
+      "boot_image_sha256": "6b87cbb27fa0d5b892656f35a4aa6e22ec88bfcc0d99ab5c62665dbadba4cc75",
+      "dist_files": 77,
+      "dist_Image_sha256": "b474e32c44a70531529703ac9f3dd8fe4b32ba302e8eba5049332c97d3322772",
+      "dist_Image_gz_sha256": "b7a2c26f7583034207ece8af5891a562b583d670c76d1ab82fa84f4f80869b3f",
+      "dist__config_sha256": "2e2d8cc9ea4a366ff0df63b9c0098ef742b6d886444ba215bad4b3b1bd8d7602",
+      "dist_System_map_sha256": "2a3ffd4f08f1524206b681de6b3891f0f322d15e863e78d92b71c834bd120e7d",
+      "dist_vmlinux_sha256": "f46b3b4bd013b7a37a859cc8eab77dbb8230ec9d0ad15ff9c854e6ef03175345",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_p3c15_v21rs_android_power.json"
+      ],
+      "verify_summary": {
+        "verify_p3c15_v21rs_android_power.json": {
+          "verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+          "passed": 15,
+          "failed": 0
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_BOOT_UI": "n"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": true,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": true,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "BEGONIA-RTC: compatible added": false
+      },
+      "identity_reports": {
+        "compare_power_vs_android_power.json": "PASS",
+        "strict_android_power.json": "PASS"
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v21rs-usb",
+      "group": "B",
+      "purpose": "v21rs-control + USB gadget/CDC ACM diagnostics (USB_DT_COMPAT/MTU3/ConfigFS/FFS).",
+      "expected_result": "Verify USB gadget + CDC ACM protocol in v21 safe-rail baseline.",
+      "kernel_target": "kernel_aarch64_begonia_v21rs_usb_dist",
+      "dist": "dist_p3c15_v21rs_usb_20261220_1900",
+      "initramfs": "usbdiag initramfs",
+      "cmdline_kind": "DIAG_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c15_v21rs-usb/begonia-p3c15-v21rs-usb-boot.img",
+      "boot_image_size": 16461824,
+      "boot_image_sha256": "25183332edc88e507916e54a2c3479db7a43f65d109776e6d874427b2b026836",
+      "dist_files": 77,
+      "dist_Image_sha256": "147bd05fd7d876ef4fac4a40facc18aa3fe1f252bb426a424ea62ed6a8e605bd",
+      "dist_Image_gz_sha256": "473fd88d097a3e9c5b72b9d9578211d94458d04052d185b2da17a6d284ea5f06",
+      "dist__config_sha256": "69aa0bceb9b7f9827808382f281f6ea208c03f4ab3da9712d3de17404bdf7c1c",
+      "dist_System_map_sha256": "4e065e20ebf9414d6e768f22a552406db79fe82f5db97082307e276d3f5d4090",
+      "dist_vmlinux_sha256": "2adbd0d1b7f2541381e98a3e696ba3d6a27e6bf22de90b8cda2e7de0953c1e85",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c15_v21rs_usb.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c15_v21rs_usb.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 60,
+          "failed": 0,
+          "checks_total": 60,
+          "simulation": {
+            "passed": 4,
+            "failed": 0
+          },
+          "protocol": {
+            "passed": 7,
+            "failed": 0
+          }
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON": "n",
+        "CONFIG_BEGONIA_BATTERY": "n",
+        "CONFIG_BEGONIA_BOOT_UI": "n"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": false,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": true,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "BEGONIA-RTC: compatible added": false
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v21rs-combined",
+      "group": "B",
+      "purpose": "v21rs-control + power + USB debug combined diagnostics.",
+      "expected_result": "Verify combined dashboard/USB/battery with regulator-safe fix.",
+      "kernel_target": "kernel_aarch64_begonia_v21rs_combined_dist",
+      "dist": "dist_p3c15_v21rs_combined_20261220_1900",
+      "initramfs": "combined initramfs",
+      "cmdline_kind": "DIAG_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c15_v21rs-combined/begonia-p3c15-v21rs-combined-boot.img",
+      "boot_image_size": 16467968,
+      "boot_image_sha256": "a9a996244e37b978002d34e6ef724a954232b28c974caa1d570832428b03fa45",
+      "dist_files": 77,
+      "dist_Image_sha256": "38abebde5e78a808158d088c4c745395490e1c71ed9c23eda30d32ff11dd3f8e",
+      "dist_Image_gz_sha256": "111e2b3be4763b6bff1646d2da58f8a6c9cb71cd42e3007520869534219735b1",
+      "dist__config_sha256": "619f6ba4b90acefbcdcbde37e50d585d888d04e1da585e5aadcaab64f1df2256",
+      "dist_System_map_sha256": "4d283b8ad74c662dacddc8302a164e1ec1df0d925b655b418b73cbab4d29572d",
+      "dist_vmlinux_sha256": "3c6c5d0fabea39cc46620dbc833ddfaba3485c7b04843345b1faed1de0ed46b5",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c15_v21rs_combined.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c15_v21rs_combined.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 60,
+          "failed": 0,
+          "checks_total": 60,
+          "simulation": {
+            "passed": 4,
+            "failed": 0
+          },
+          "protocol": {
+            "passed": 9,
+            "failed": 0
+          }
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_BOOT_UI": "n"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": true,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": true,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "BEGONIA-RTC: compatible added": false
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v21ra-control",
+      "group": "C",
+      "purpose": "Plan C v21-regulator-audit: late-cleanup observer keeps boot-time power state (skips would-be disable) without adding always-on; for independent diagnosis of other rails.",
+      "expected_result": "Records REG00-REG07 candidate/disable decisions; confirms whether any regulator besides vs1 would have been disabled.",
+      "kernel_target": "kernel_aarch64_begonia_v21ra_control_dist",
+      "dist": "dist_p3c15_v21ra_control_20261220_1900",
+      "initramfs": "control initramfs",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c15_v21ra-control/begonia-p3c15-v21ra-control-boot.img",
+      "boot_image_size": 16343040,
+      "boot_image_sha256": "8e072dae0856c61db33fc64dfa722435845ddfb6a23bc663c3496826d8d8b98c",
+      "dist_files": 77,
+      "dist_Image_sha256": "d456454690c567657e4d7db48da1045581a9c18895c45039c59dbd0ae12c4005",
+      "dist_Image_gz_sha256": "bc58d44cc27656f7b143c22456597f02f562ab293ab7cc4c44c6c2dcb8dddfa9",
+      "dist__config_sha256": "289058d5a991d4377d720bcde3cd00ae8c7d938375e4e80607bf8681e3315a24",
+      "dist_System_map_sha256": "8d8dc7030a2492fd6668d4f526f8624ae471bda00d41e2e38b12638eb652d868",
+      "dist_vmlinux_sha256": "9154ffa988305cebd9c7d70b17ee18f504425f90aae3abfbc5d7b8ceba69e922",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c15_v21ra_control.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c15_v21ra_control.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 57,
+          "failed": 0,
+          "checks_total": 57
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON": "n",
+        "CONFIG_BEGONIA_BATTERY": "n",
+        "CONFIG_BEGONIA_REGULATOR_SAFE": "n",
+        "CONFIG_BEGONIA_BOOT_UI": "n"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": false,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": false,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "BEGONIA-RTC: compatible added": false
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    }
+  ],
+  "issues": []
+}

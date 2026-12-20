@@ -1,0 +1,546 @@
+{
+ "generated_for": "P3-C.15 historical real-device log audit (v14/v15/v16/v19/v20.1 plus earlier logs available locally)",
+ "method": "scan local post-boot pstore console-ramoops files; extract printable strings; search key markers; WARN: raw pstore buffer has single-bit corruption (4.14 ECC mismatch) so timestamps/text can be corrupted; conclusions use exact key lines present in logs.",
+ "versions": [
+  {
+   "version": "v5",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p10/post/console-ramoops-2",
+   "present": true,
+   "size": 235356,
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 8,
+     "sample": [
+      "watchdog",
+      "watchdog",
+      "watchdog"
+     ]
+    },
+    "reg_init": {
+     "count": 4,
+     "sample": [
+      "regulator_init",
+      "regulator_init",
+      "regulator_init"
+     ]
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[    0.480664][    T1] init: [libfstab] ReadFstabFromDt(): failed to read fstab from dt",
+    "[    0.481972][    T1] init: [libfstab] Warning: unknown flag: resize",
+    "[    0.652797][    T1] init: bool android::init::BlockDevInitializer::InitDevices(std::set<std::string>): partition(s) not found in /sys, waiting for their uevent(s): boot, metadata, recovery, system, vbmeta"
+   ],
+   "last_kernel_timestamp_s": 0.652797,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v6",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p12/post/console-ramoops-2",
+   "present": false
+  },
+  {
+   "version": "v7",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p13/post/console-ramoops-2",
+   "present": true,
+   "size": 242399,
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 8,
+     "sample": [
+      "watchdog",
+      "watchdog",
+      "watchdog"
+     ]
+    },
+    "reg_init": {
+     "count": 4,
+     "sample": [
+      "regulator_init",
+      "regulator_init",
+      "regulator_init"
+     ]
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[   29.566469][    C6]  start_kernel+0x0/0x4cc",
+    "[   29.566478][    C6]  start_kernel+0x3c8/0x4cc",
+    "[   29.566484][    C6]  __primary_switched+0xc8/0x154"
+   ],
+   "last_kernel_timestamp_s": 29.566484,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v8",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p14/post/console-ramoops-2",
+   "present": true,
+   "size": 262132,
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 9,
+     "sample": [
+      "watchdog",
+      "watchdog",
+      "watchdog"
+     ]
+    },
+    "reg_init": {
+     "count": 2,
+     "sample": [
+      "regulator_init",
+      "regulator_init"
+     ]
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[   10.681394][    T1] reg-dummy reg-dummy: shutdown",
+    "[   10.681536][    T1] PM: Calling irq_gc_shutdown.6e8f65252b28698e1895d6039aeb0362.cfi_jt+0x0/0x4",
+    "[   10.681576][    T1] reboot: Restarting system with cgmmand 'bootloAder'"
+   ],
+   "last_kernel_timestamp_s": 454.321,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v9",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p14/post/console-ramoops-2",
+   "present": true,
+   "size": 262132,
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 9,
+     "sample": [
+      "watchdog",
+      "watchdog",
+      "watchdog"
+     ]
+    },
+    "reg_init": {
+     "count": 2,
+     "sample": [
+      "regulator_init",
+      "regulator_init"
+     ]
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[   10.681394][    T1] reg-dummy reg-dummy: shutdown",
+    "[   10.681536][    T1] PM: Calling irq_gc_shutdown.6e8f65252b28698e1895d6039aeb0362.cfi_jt+0x0/0x4",
+    "[   10.681576][    T1] reboot: Restarting system with cgmmand 'bootloAder'"
+   ],
+   "last_kernel_timestamp_s": 454.321,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v10",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p16/post/console-ramoops-2",
+   "present": true,
+   "size": 262132,
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 4,
+     "sample": [
+      "watchdog",
+      "wdt",
+      "wdt"
+     ]
+    },
+    "reg_init": {
+     "count": 0,
+     "sample": []
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[   10.792135][    T1] reg-dummy reg-dummy: shutdown",
+    "[   10.792284][    T1] PM:.Calling irq_gc_shwtdown.6e8F65252b28698e1895d6039aeb0362.cfi_jt+0x0/0x4",
+    "[   10.792323][    T1] reboot: Restarting syste% with command 'boodloader'"
+   ],
+   "last_kernel_timestamp_s": 14.789592,
+   "first_kernel_timestamp_s": 0.008076
+  },
+  {
+   "version": "v11",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p17/post/console-ramoops",
+   "present": false
+  },
+  {
+   "version": "v12",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p20/post/console-ramoops-2",
+   "present": true,
+   "size": 43045,
+   "experiment_log_first": "2026-12-18 00:45:34",
+   "experiment_log_last": "2026-12-18 00:52:20",
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 0,
+     "sample": []
+    },
+    "reg_init": {
+     "count": 0,
+     "sample": []
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "Y   10.769946][    T1] init:   #05 pc 00000000003d0aec  /init (android::init::InitAborter(char const*)+28) (BuildId: 82c6d4a34a0c01ffe57cb239cf0f2c75)",
+    "[   10.770181][    T1] kvm: exiting hardware virtualizAtion",
+    "[   10.732016][    T1] reboot: Restart)ng system with Comma.d 'boktloader'"
+   ],
+   "last_kernel_timestamp_s": 10.770181,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v13",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p22/post/console-ramoops-2",
+   "present": true,
+   "size": 45536,
+   "experiment_log_first": "2026-12-18 13:36:50",
+   "experiment_log_last": "2026-12-18 13:39:50",
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 0,
+     "sample": []
+    },
+    "reg_init": {
+     "count": 0,
+     "sample": []
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[    1.280821][   T93] PHYS_OFFSET: 0x40000000",
+    "[    1.281341][   T93] CPE featurer: 0h00000e00,0042e031,19801c82",
+    "[    1.282 90][ . D93] Memory Limit: none"
+   ],
+   "last_kernel_timestamp_s": 1.281341,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v14",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p23/post/console-ramoops-2",
+   "present": true,
+   "size": 95630,
+   "experiment_log_first": "2026-12-18 15:28:47",
+   "experiment_log_last": "2026-12-18 16:38:43",
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 0,
+     "sample": []
+    },
+    "reg_init": {
+     "count": 0,
+     "sample": []
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[   30.316890][   T79] ufshcd-mtk bootdevice: BEGONIA-UFS: U09 HCE enable PRE_CHANGE done",
+    "[   30.333394][   T79] ufshcd-mtk bootdevice: BEGONIA-UFS: U09 hba_enable ret=0",
+    "[   30.348966][   T79] ufshcd-mtk bootdevice: BEGONIA-UFS: U10 link_startup enter"
+   ],
+   "last_kernel_timestamp_s": 30.348966,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v15",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p24/post/console-ramoops-2",
+   "present": true,
+   "size": 46714,
+   "experiment_log_first": "2026-12-18 19:49:46",
+   "experiment_log_last": "2026-12-18 19:53:54",
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 0,
+     "sample": []
+    },
+    "reg_init": {
+     "count": 0,
+     "sample": []
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[   11.644384][\"   .1] inid:   # 5 pc 0000.00000.d0aec  /init (.ndroid::init::In)tAbmRtar(char cgn3t*!)28) (@uildId:002c6d4 34a c01ffe57c.239cf0f2c65)",
+    "[   11.646275][    T1] kvm: exiting hardware virtualization",
+    "[   1..v48814][    T1M pebnot: Resparting system with command 'bootloader'"
+   ],
+   "last_kernel_timestamp_s": 11.646275,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v16",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p25/post_v16/console-ramoops-2",
+   "present": true,
+   "size": 88306,
+   "experiment_log_first": "2026-12-18 23:45:58",
+   "experiment_log_last": "2026-12-18 23:50:03",
+   "markers": {
+    "vs1_disabling": {
+     "count": 1,
+     "sample": [
+      "vs1: disabling"
+     ]
+    },
+    "disabling_any": {
+     "count": 2,
+     "sample": [
+      "vs1",
+      "vgpu11"
+     ]
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 3,
+     "sample": [
+      "wdt",
+      "wdt",
+      "Watchdog"
+     ]
+    },
+    "reg_init": {
+     "count": 0,
+     "sample": []
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[   30.804219][  T416] servicemanager: Caller(pid=258,uid=0,sid=u:r:vold:s0) Tried to start aidl service anDroid.secuRiuy.mai.ten!fce as a lazy servace, but was una`le to. Ustally thhs happenc when a service is fot installed, but if the service is iftended To bg used as a lazy service, then it may be configured Ancorrectly.",
+    "[   31.722296][  T102] vs1: disabling",
+    "[   31.722750][  T102] vgpu11: disabling"
+   ],
+   "last_kernel_timestamp_s": 31.72275,
+   "first_kernel_timestamp_s": 0.0
+  },
+  {
+   "version": "v20.1-control",
+   "pstore_path": "/mnt/d/Project/REDMI/__wsl/p33/expA/post/console_ramoops2_ascii.txt",
+   "present": true,
+   "size": 49736,
+   "markers": {
+    "vs1_disabling": {
+     "count": 0,
+     "sample": []
+    },
+    "disabling_any": {
+     "count": 0,
+     "sample": []
+    },
+    "couldn_t_disable": {
+     "count": 0,
+     "sample": []
+    },
+    "regulator_late_cleanup": {
+     "count": 0,
+     "sample": []
+    },
+    "watchdog": {
+     "count": 9,
+     "sample": [
+      "wdt",
+      "WDT",
+      "WDT"
+     ]
+    },
+    "reg_init": {
+     "count": 0,
+     "sample": []
+    },
+    "heartbeat": {
+     "count": 0,
+     "sample": []
+    }
+   },
+   "last_printable_lines": [
+    "[   28.814459][    T1] BEEONIA-V1:(duMp /Proc/begonia_powerolast_probd tag<tICk opel_failed esrno=2 No suCh file or",
+    "directory)",
+    "[   3372315]S   T7] vs1: disablilg"
+   ],
+   "last_kernel_timestamp_s": 28.81476,
+   "first_kernel_timestamp_s": 0.0
+  }
+ ]
+}

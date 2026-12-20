@@ -79,6 +79,20 @@ struct begonia_d2_state {
 	const char *last_errno;
 	const char *reboot_src;
 	const char *power_err;
+	/* 03 REGULATOR (P3-C.15) */
+	const char *reg_registered;
+	const char *reg_enabled;
+	const char *reg_always_on;
+	const char *reg_consumers;
+	const char *reg_cleanup_pending;
+	const char *reg_cleanup_started;
+	const char *reg_cleanup_completed;
+	const char *reg_last_name;
+	const char *reg_last_action;
+	const char *reg_last_rc;
+	const char *reg_vs1;
+	const char *reg_vs2;
+	const char *reg_vcore;
 	enum begonia_d2_st hw_running_state;
 	enum begonia_d2_st active_state;
 	enum begonia_d2_st wdt_state;
@@ -92,6 +106,10 @@ struct begonia_d2_state {
 	enum begonia_d2_st reboot_state;
 	enum begonia_d2_st power_err_state;
 	enum begonia_d2_st usb_online_state;
+	enum begonia_d2_st reg_state;
+	enum begonia_d2_st reg_vs1_state;
+	enum begonia_d2_st reg_vs2_state;
+	enum begonia_d2_st reg_vcore_state;
 };
 
 void begonia_dash2_render_defaults(struct begonia_d2_state *s);

@@ -1,0 +1,53 @@
+{
+  "schema": "begonia-p3c15-build-evidence/1",
+  "builds": {
+    "p33_v21rs_control_20261220_1900.out": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/logs/p33_v21rs_control_20261220_1900.out",
+      "sha256": "ca031086cc4a84c46756ba12465d92cffefc44074ea77883a51e01949933d06f",
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886317 Dec 20 19:04 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78185 Dec 20 19:04 zram.ko\n-rwxr-xr-x 1 Fog Fog     84705 Dec 20 19:04 zsmalloc.ko\nBUILD_OK"
+    },
+    "p33_v21rs_power_20261220_1900.out": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/logs/p33_v21rs_power_20261220_1900.out",
+      "sha256": "58576a52ed176c2472a37c2456fc877cb5fcc4a64d4372c11399aa24cd41a648",
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886383 Dec 20 19:08 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78185 Dec 20 19:08 zram.ko\n-rwxr-xr-x 1 Fog Fog     84705 Dec 20 19:08 zsmalloc.ko\nBUILD_OK"
+    },
+    "p33_v21rs_usb_20261220_1900.out": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/logs/p33_v21rs_usb_20261220_1900.out",
+      "sha256": "417c41d3e7b1821608280e580ec2ce798fa1053d38bbccc6a9ae27776da0c1f5",
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886317 Dec 20 19:13 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78185 Dec 20 19:13 zram.ko\n-rwxr-xr-x 1 Fog Fog     84705 Dec 20 19:13 zsmalloc.ko\nBUILD_OK"
+    },
+    "p33_v21rs_combined_20261220_1900.out": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/logs/p33_v21rs_combined_20261220_1900.out",
+      "sha256": "e2023b8040354f9516bbf20f559515a2d62b4c4678e5a36253cf6b4576e360bb",
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886383 Dec 20 19:18 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78185 Dec 20 19:18 zram.ko\n-rwxr-xr-x 1 Fog Fog     84705 Dec 20 19:18 zsmalloc.ko\nBUILD_OK"
+    },
+    "p33_v21ra_control_20261220_1900.out": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/logs/p33_v21ra_control_20261220_1900.out",
+      "sha256": "1a7554cbb2c21a1aa6321f421736070aecae1a9ca529550cfcdbd8cdff812b8f",
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886317 Dec 20 19:24 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78145 Dec 20 19:24 zram.ko\n-rwxr-xr-x 1 Fog Fog     84681 Dec 20 19:24 zsmalloc.ko\nBUILD_OK"
+    },
+    "p33_plan_a_20261220_1741.out": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/logs/p33_plan_a_20261220_1741.out",
+      "sha256": "bf3881655cc904e2f4d147cf15e70fd8cf9ee7b5b394c677dc4d21a862fe9553",
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886317 Dec 20 17:46 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78185 Dec 20 17:46 zram.ko\n-rwxr-xr-x 1 Fog Fog     84705 Dec 20 17:46 zsmalloc.ko\nBUILD_OK"
+    }
+  }
+}

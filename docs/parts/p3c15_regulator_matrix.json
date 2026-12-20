@@ -1,0 +1,1796 @@
+{
+ "generated_from": {
+  "live_dt": "/mnt/d/Project/REDMI/__wsl/p32/live_dt.dts",
+  "common": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common",
+  "vendor": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+  "stock_log": "/mnt/d/Project/REDMI/__wsl/p33/expA/post/mqsas_console-ramoops"
+ },
+ "v21_safe_list_basis": "stock 4.14 couldn't disable list + core power roles; only these 10 rails are marked regulator-always-on by v21 CONFIG_BEGONIA_REGULATOR_SAFE",
+ "rail_count": 41,
+ "rails": [
+  {
+   "name": "vs1",
+   "node": "buck_vs1",
+   "regulator_id": "VS1",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 800000,
+    "driver_max": 2200000,
+    "driver_step": 12500,
+    "dt_min_raw": "\"\\0\\f5\"",
+    "dt_max_raw": "<0x2191c0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vs1_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list) + plan A(vs1)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且 use_count==0 拒绝 disable；v20.1 实测 33.7s 真正的首条 disabling 即 vs1（plan A 唯一保护）",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vgpu11",
+   "node": "buck_vgpu11",
+   "regulator_id": "VGPU11",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 400000,
+    "driver_max": 1193750,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x61a80>",
+    "dt_max_raw": "<0x123716>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vgpu11_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vmodem",
+   "node": "buck_vmodem",
+   "regulator_id": "VMODEM",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 400000,
+    "driver_max": 1100000,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x61a80>",
+    "dt_max_raw": "<0x10c8e0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vmodem_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "vpu",
+   "node": "buck_vpu",
+   "regulator_id": "VPU",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 400000,
+    "driver_max": 1193750,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x61a80>",
+    "dt_max_raw": "<0x123716>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vpu_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vcore",
+   "node": "buck_vcore",
+   "regulator_id": "VCORE",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 506250,
+    "driver_max": 1300000,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x61a80>",
+    "dt_max_raw": "<0x123716>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vcore_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；CPU/系统核心供电",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vs2",
+   "node": "buck_vs2",
+   "regulator_id": "VS2",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 800000,
+    "driver_max": 1600000,
+    "driver_step": 12500,
+    "dt_min_raw": "\"\\0\\f5\"",
+    "dt_max_raw": "<0x186a00>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vs2_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；核心供电轨（与 vcore/CPU 相关）",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vpa",
+   "node": "buck_vpa",
+   "regulator_id": "VPA",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 500000,
+    "driver_max": 3650000,
+    "driver_step": 50000,
+    "dt_min_raw": "<0x7a120>",
+    "dt_max_raw": "<0x37b1d0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vpa_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vproc2",
+   "node": "buck_vproc2",
+   "regulator_id": "VPROC2",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 400000,
+    "driver_max": 1193750,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x61a80>",
+    "dt_max_raw": "<0x123716>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vproc2_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vproc1",
+   "node": "buck_vproc1",
+   "regulator_id": "VPROC1",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal VBAT/VSYS (not modeled as a DT supply on this board)",
+   "voltage_range_uv": {
+    "driver_min": 400000,
+    "driver_max": 1193750,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x61a80>",
+    "dt_max_raw": "<0x123716>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_buck_vproc1_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "buck",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；CPU 大核供电",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vaud18",
+   "node": "ldo_vaud18",
+   "regulator_id": "VAUD18",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 1800000,
+    "driver_max": 1800000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x1b7740>",
+    "dt_max_raw": "<0x1b7740>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vaud18_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_fixed",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "vsim1",
+   "node": "ldo_vsim1",
+   "regulator_id": "VSIM1",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3100000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x19f0a0>",
+    "dt_max_raw": "<0x2f4d60>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vsim1_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vibr",
+   "node": "ldo_vibr",
+   "regulator_id": "VIBR",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3300000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x124f80>",
+    "dt_max_raw": "<0x325aa0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vibr_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vrf12",
+   "node": "ldo_vrf12",
+   "regulator_id": "VRF12",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1300000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x10c8e0>",
+    "dt_max_raw": "<0x13d620>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vrf12_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vusb",
+   "node": "ldo_vusb",
+   "regulator_id": "VUSB",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 3000000,
+    "driver_max": 3000000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2dc6c0>",
+    "dt_max_raw": "<0x2dc6c0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vusb_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_fixed",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vsram_proc2",
+   "node": "ldo_vsram_proc2",
+   "regulator_id": "VSRAM_PROC2",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 500000,
+    "driver_max": 1293750,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x7a120>",
+    "dt_max_raw": "<0x123716>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vsram_proc2_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_linear",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；CPU SRAM 供电",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vio18",
+   "node": "ldo_vio18",
+   "regulator_id": "VIO18",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1900000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x19f0a0>",
+    "dt_max_raw": "<0x1cfde0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vio18_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；1.8V IO 供电域",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vcamio",
+   "node": "ldo_vcamio",
+   "regulator_id": "VCAMIO",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1900000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x19f0a0>",
+    "dt_max_raw": "<0x1cfde0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vcamio_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "cam0_vcamio-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "cam1_vcamio-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "cam2_vcamio-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "cam3_vcamio-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "cam4_vcamio-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "vcamio-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "vcamio_sub-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "vcamio_main2-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "vcamaf-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    },
+    {
+     "node": "kd_camera_hw1@1a040000",
+     "property": "vcamaf_main2-supply",
+     "path": "/kd_camera_hw1@1a040000"
+    }
+   ],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vcn18",
+   "node": "ldo_vcn18",
+   "regulator_id": "VCN18",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 1800000,
+    "driver_max": 1800000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x1b7740>",
+    "dt_max_raw": "<0x1b7740>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vcn18_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_fixed",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vfe28",
+   "node": "ldo_vfe28",
+   "regulator_id": "VFE28",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 2800000,
+    "driver_max": 2800000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2ab980>",
+    "dt_max_raw": "<0x2ab980>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vfe28_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_fixed",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vcn13",
+   "node": "ldo_vcn13",
+   "regulator_id": "VCN13",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1300000,
+    "driver_step": 0,
+    "dt_min_raw": "<0xdbba0>",
+    "dt_max_raw": "<0x13d620>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vcn13_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vcn33_1_bt",
+   "node": "ldo_vcn33_1_bt",
+   "regulator_id": "VCN33_1_BT",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3500000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2ab980>",
+    "dt_max_raw": "<0x3567e0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vcn33_1_bt_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vcn33_1_wifi",
+   "node": "ldo_vcn33_1_wifi",
+   "regulator_id": "VCN33_1_WIFI",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3500000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2ab980>",
+    "dt_max_raw": "<0x3567e0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vcn33_1_wifi_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vaux18",
+   "node": "ldo_vaux18",
+   "regulator_id": "VAUX18",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 1800000,
+    "driver_max": 1800000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x1b7740>",
+    "dt_max_raw": "<0x1b7740>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vaux18_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_fixed",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "vsram_others",
+   "node": "ldo_vsram_others",
+   "regulator_id": "VSRAM_OTHERS",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 500000,
+    "driver_max": 1293750,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x7a120>",
+    "dt_max_raw": "<0x123716>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vsram_others_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_linear",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；系统 SRAM/其它供电",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vefuse",
+   "node": "ldo_vefuse",
+   "regulator_id": "VEFUSE",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 2000000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x19f0a0>",
+    "dt_max_raw": "<0x1e8480>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vefuse_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vxo22",
+   "node": "ldo_vxo22",
+   "regulator_id": "VXO22",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 2200000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x1b7740>",
+    "dt_max_raw": "<0x2191c0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vxo22_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "vrfck",
+   "node": "ldo_vrfck",
+   "regulator_id": "VRFCK",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1700000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x16e360>",
+    "dt_max_raw": "<0x19f0a0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vrfck_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vbif28",
+   "node": "ldo_vbif28",
+   "regulator_id": "VBIF28",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 2800000,
+    "driver_max": 2800000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2ab980>",
+    "dt_max_raw": "<0x2ab980>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vbif28_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_fixed",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "vio28",
+   "node": "ldo_vio28",
+   "regulator_id": "VIO28",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3300000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2ab980>",
+    "dt_max_raw": "<0x325aa0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vio28_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；2.8V IO/AUX 供电域",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vemc",
+   "node": "ldo_vemc",
+   "regulator_id": "VEMC",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3300000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2c4020>",
+    "dt_max_raw": "<0x325aa0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vemc_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [
+    {
+     "node": "msdc@11230000",
+     "property": "vmmc-supply",
+     "path": "/msdc@11230000"
+    },
+    {
+     "node": "ufshci@11270000",
+     "property": "vcc-supply",
+     "path": "/ufshci@11270000"
+    }
+   ],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vcn33_2_bt",
+   "node": "ldo_vcn33_2_bt",
+   "regulator_id": "VCN33_2_BT",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3500000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2ab980>",
+    "dt_max_raw": "<0x3567e0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vcn33_2_bt_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vcn33_2_wifi",
+   "node": "ldo_vcn33_2_wifi",
+   "regulator_id": "VCN33_2_WIFI",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3500000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x2ab980>",
+    "dt_max_raw": "<0x3567e0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vcn33_2_wifi_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "va12",
+   "node": "ldo_va12",
+   "regulator_id": "VA12",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1300000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x124f80>",
+    "dt_max_raw": "<0x13d620>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_va12_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "va09",
+   "node": "ldo_va09",
+   "regulator_id": "VA09",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1200000,
+    "driver_step": 0,
+    "dt_min_raw": "\"\\0\\f5\"",
+    "dt_max_raw": "<0x124f80>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_va09_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vrf18",
+   "node": "ldo_vrf18",
+   "regulator_id": "VRF18",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1810000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x19f0a0>",
+    "dt_max_raw": "<0x1b9e50>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vrf18_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "vsram_md",
+   "node": "ldo_vsram_md",
+   "regulator_id": "VSRAM_MD",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 500000,
+    "driver_max": 1293750,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x7a120>",
+    "dt_max_raw": "<0x10c8e0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vsram_md_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_linear",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "vufs",
+   "node": "ldo_vufs",
+   "regulator_id": "VUFS",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1900000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x19f0a0>",
+    "dt_max_raw": "<0x1cfde0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vufs_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；UFS 存储供电（启动/LUN 依赖）",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vm18",
+   "node": "ldo_vm18",
+   "regulator_id": "VM18",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1900000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x19f0a0>",
+    "dt_max_raw": "<0x1cfde0>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vm18_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "yes-if-enabled-use_count0 (in 5.15)",
+   "suggested_protection": "no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical",
+   "evidence": "stock 4.14 log: couldn't disable -1 (boot-enabled, use_count==0, vendor no-op); 5.15 cleanup would attempt real disable (risk unverified)",
+   "evidence_grade": "medium"
+  },
+  {
+   "name": "vbbck",
+   "node": "ldo_vbbck",
+   "regulator_id": "VBBCK",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 1200000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x10c8e0>",
+    "dt_max_raw": "<0x124f80>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vbbck_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  },
+  {
+   "name": "vsram_proc1",
+   "node": "ldo_vsram_proc1",
+   "regulator_id": "VSRAM_PROC1",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 500000,
+    "driver_max": 1293750,
+    "driver_step": 6250,
+    "dt_min_raw": "<0x7a120>",
+    "dt_max_raw": "<0x123716>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vsram_proc1_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo_linear",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": true,
+    "stock_ret": -1,
+    "stock_effect": "enabled at stock boot & disable refused (vendor guard) - no actual disable"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "DT build has no explicit supply consumer of this rail on live DT; stock 4.14 kept it on via use_count==0 guard; 5.15 lacks that guard",
+   "late_cleanup_would_disable": "skip via always_on",
+   "suggested_protection": "protect_always_on(v21 safe list)",
+   "evidence": "高证据：stock 4.14 boot-enabled 且拒绝 disable；CPU SRAM 供电",
+   "evidence_grade": "high"
+  },
+  {
+   "name": "vsim2",
+   "node": "ldo_vsim2",
+   "regulator_id": "VSIM2",
+   "provider": "mt6359-regulator (MT6359 PMIC, cell mt6359-regulator)",
+   "parent_supply": "PMIC internal LDO input (not modeled as a DT supply)",
+   "voltage_range_uv": {
+    "driver_min": 0,
+    "driver_max": 3100000,
+    "driver_step": 0,
+    "dt_min_raw": "<0x19f0a0>",
+    "dt_max_raw": "<0x2f4d60>"
+   },
+   "vendor_4_14_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c",
+    "disable": {
+     "disable_fn": "pmic_ldo_vsim2_disable",
+     "use_count_zero_guard": true,
+     "returns_neg1_on_zero": true
+    }
+   },
+   "mainline_5_15_driver": {
+    "file": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c",
+    "type": "ldo",
+    "disable_ops": "regulator_disable_regmap (real register write)",
+    "late_cleanup": "drivers/regulator/core.c regulator_late_cleanup (30s delayed_work after late_initcall_sync)"
+   },
+   "enable_disable_diff": "vendor 4.14: disable() returns -1 without touching hardware when rdev->use_count==0; 5.15: regulator_disable_regmap writes the EN bits directly (no use_count==0 no-op guard)",
+   "boot_on": false,
+   "always_on": false,
+   "stock_4_14_boot_evidence": {
+    "in_stock_couldnt_disable": false,
+    "stock_ret": null,
+    "stock_effect": "not in stock couldn't-disable list (disabled or use_count>0)"
+   },
+   "dt_supply_consumers": [],
+   "missing_consumers_assessment": "no evidence of missing consumer",
+   "late_cleanup_would_disable": "unlikely (was already off or in use at stock)",
+   "suggested_protection": "no action; normal regulator lifecycle",
+   "evidence": "not in stock couldn't-disable list (disabled at stock cleanup or use_count>0); no evidence requiring permanent on",
+   "evidence_grade": "low"
+  }
+ ]
+}

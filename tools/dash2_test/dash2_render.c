@@ -197,6 +197,23 @@ void begonia_dash2_render_defaults(struct begonia_d2_state *s)
 	s->last_errno = "last_errno: 0";
 	s->reboot_src = "reboot source: UNKNOWN";
 	s->power_err = "power err: none";
+	s->reg_registered = "--";
+	s->reg_enabled = "--";
+	s->reg_always_on = "--";
+	s->reg_consumers = "--";
+	s->reg_cleanup_pending = "--";
+	s->reg_cleanup_started = "--";
+	s->reg_cleanup_completed = "--";
+	s->reg_last_name = "--";
+	s->reg_last_action = "--";
+	s->reg_last_rc = "--";
+	s->reg_vs1 = "NOT_ENABLED";
+	s->reg_vs2 = "NOT_ENABLED";
+	s->reg_vcore = "NOT_ENABLED";
+	s->reg_state = BEGONIA_D2_UNKNOWN;
+	s->reg_vs1_state = BEGONIA_D2_NOT_ENABLED;
+	s->reg_vs2_state = BEGONIA_D2_NOT_ENABLED;
+	s->reg_vcore_state = BEGONIA_D2_NOT_ENABLED;
 	for (i = 0; i < BEGONIA_DASH2_STAGES; i++) {
 		s->stage_state[i] = BEGONIA_D2_NOT_ENABLED;
 		s->stage[i] = "NOT_ENABLED";
@@ -264,7 +281,22 @@ static int paint_full(u32 *fb, unsigned int w, unsigned int h,
 	LINE("USB online", s->usb_online, s->usb_online_state, 1);
 	LINE("Battery probe stage", s->batt_probe, s->batt_state, 0);
 
-	SEC("03 STORAGE");
+	SEC("03 REGULATOR");
+	LINE("Registered count", s->reg_registered, s->reg_state, 0);
+	LINE("Enabled count", s->reg_enabled, s->reg_state, 0);
+	LINE("Always-on count", s->reg_always_on, s->reg_state, 0);
+	LINE("Consumer count", s->reg_consumers, s->reg_state, 0);
+	LINE("Late cleanup pending", s->reg_cleanup_pending, s->reg_state, 0);
+	LINE("Late cleanup started", s->reg_cleanup_started, s->reg_state, 0);
+	LINE("Late cleanup completed", s->reg_cleanup_completed, s->reg_state, 0);
+	LINE("Last regulator", s->reg_last_name, s->reg_state, 0);
+	LINE("Last action", s->reg_last_action, s->reg_state, 0);
+	LINE("Last return code", s->reg_last_rc, s->reg_state, 0);
+	LINE("VS1 status", s->reg_vs1, s->reg_vs1_state, 1);
+	LINE("VS2 status", s->reg_vs2, s->reg_vs2_state, 1);
+	LINE("VCORE status", s->reg_vcore, s->reg_vcore_state, 1);
+
+	SEC("04 STORAGE");
 	LINE("PHY", s->ufs_phy, s->ufs_state, 0);
 	LINE("HCE", s->ufs_hce, s->ufs_state, 0);
 	LINE("UFS Link", s->ufs_link, s->ufs_state, 0);
@@ -273,7 +305,7 @@ static int paint_full(u32 *fb, unsigned int w, unsigned int h,
 	LINE("Block device", s->ufs_block, s->ufs_state, 0);
 	LINE("Last error", s->ufs_err, s->ufs_state, 0);
 
-	SEC("04 USB");
+	SEC("05 USB");
 	LINE("PHY", s->usb_phy, s->usb_state, 0);
 	LINE("MTU3", s->usb_mtu3, s->usb_state, 0);
 	LINE("UDC", s->usb_udc, s->usb_state, 0);
@@ -285,11 +317,11 @@ static int paint_full(u32 *fb, unsigned int w, unsigned int h,
 		LINE(label, s->stage[i], s->stage_state[i], 1);
 	}
 
-	SEC("05 ANDROID");
+	SEC("06 ANDROID");
 	for (i = 0; i < 8; i++)
 		LINE(android_names[i], s->android[i], s->android_state_item[i], 1);
 
-	SEC("06 EVENTS");
+	SEC("07 EVENTS");
 	for (i = 0; i < BEGONIA_DASH2_EVENTS; i++) {
 		scnprintf(label, sizeof(label), "Event %d", i + 1);
 		LINE(label, s->event[i], s->event_state[i], 0);

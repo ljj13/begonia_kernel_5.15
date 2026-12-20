@@ -10,35 +10,29 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-20，P3-C.14 轮：真机实验 A 已写入待观察与手动 FASTBOOT 恢复 / v21 RTC·SPI·Novatek·电量计 defer 修复 / 六个新离线候选）
+## 当前状态（截至 2026-12-20 18:55，P3-C.15 / P3-G.6 轮：MT6359 regulator late-cleanup 根因验证准备 / 三套方案候选 / Dashboard REGULATOR）
 
 | 项 | 状态 |
 |----|------|
-| 真机启动（已授权轮的最长内核日志） | ⚠️ v16 日志到 **31.72 s**：first-stage mount、second-stage `init`、`servicemanager` / `hwservicemanager` / `vold` / `vdc` 已启动；随后被 TOPRGU 看门狗硬件复位 |
-| v18 真机实验（P3-C.10，已恢复 stock） | ⚠️ 240 s 观察窗无 adb/fastboot；恢复后无 5.15 pstore 残留 → 启动状态 NOT_CAPTURED |
-| 本轮根因定位与修复（离线） | ✅ `begonia_boot_now_ms()` 在 `setup_arch()` 阶段调用 `ktime_get()`（timekeeping_init 之前 `tkr_mono.clock == NULL`）会早期崩溃 → patch 0050 在单调时钟可用前返回 0/禁用 boot-state 时间戳；`kernel/time/timekeeping.c` 同步更新 |
-| 看门狗 | ✅ 根因已证：bootloader 使能的 TOPRGU 31 s 强制复位；patch 0032 接入 `mtk_wdt`；patch 0038 用 watchdog core 对齐喂狗（`max_hw_heartbeat_ms=16000`）并输出 TOPRGU 诊断；**运行时是否真正接管仍 UNVERIFIED**（本轮仅离线构建，未获新授权写入） |
-| Android 用户态 | ❌ 上一已知最远 v16 止于 vendor Keymaster（`android.hardware.keymaster@4.0::IKeymasterDevice/default` 未注册，`vold` 等待 `android.security.maintenance`）；Zygote / system_server / SurfaceFlinger 未启动。TEEI vendor 驱动仅离线编译，真机注册未验证 |
-| UFS 2.1 | ✅ v13–v16 真机 link_startup / probe_hba / scsi_add_host / 3 LUN 成功（日志窗口内无 I/O 错误）；长时间稳定性未验证 |
-| 显示 | ✅ p3e2 真机 simpledrm Route A（LK framebuffer + 彩条 + 阶段号）可见（VERIFIED）；**P3-E.6 安全化**：原生显示 DT 归一化/驱动由 `CONFIG_BEGONIA_DISPLAY_DT_NATIVE` 单独门控（仅 `native_drm`/`display` 目标启用），`dashboard_safe` 目标只保留 Route A；新增无 Boot State 依赖的 `BEGONIA_HEARTBEAT` 彩条+心跳屏 |
-| USB Device | p3d3 真机 PHY power_on / MTU3 probe / `musb-hdrc` UDC 注册成功但枚举未到达；p3d6 USB 诊断镜像真机 235 s 无任何枚举/COM 口/adb（负向结果）；P3-D.8 新增 combined 调试镜像（Route A + Boot State + USB gadget + 组合诊断 initramfs）与独立诊断镜像验证、attestation/provenance 强制门禁 |
-| 触摸 / RTC / SPI / 电源监测 / TEEI / ION / HWRNG | 🟡 v21 新增 RTC MT6359（DT 归一化 `mediatek,mt6358-rtc`）、SPI_MT65XX、Novatek NVT-ts 驱动与 `begonia_gki_v21_drivers.config`，离线构建与 host 测试通过；真机运行均 **UNVERIFIED** |
-| 电量计 defer 修复（v21） | ✅ `begonia_battery.c` v21：PMIC 节点存在时持续 `-EPROBE_DEFER`（仅前 3 次与每 16 次打印），节点不存在才 `-ENODEV`，成功/remove 清零计数；host 59/59 PASS |
-| 真机实验 A（P3-C.14） | 🟡 2026-12-20 10:32 刷入 v20.1-control（boot 一次写），10:32:43–10:36:48 主机观察 261.4 s，无 adb/fastboot；用户不在手机旁，需手动进 FASTBOOT 触发 watcher 自动刷回 stock 并采证；实验 B–F 未执行 |
-| 最新内核代码 | common HEAD `447c62a16bc1e2e10321f583054665fc95b6907e`，tree `cb79767bcf4a4a81b47e28ee3fb2f3a90bc0bf78`，补丁 0001–0058 |
-| CI | ✅ `.github/workflows/ci.yml` 4/4 jobs；`full-build.yml` 在 `ubuntu-latest` 托管 Runner 上真实完成 Kleaf Thin-LTO 全量构建（约 12–15 分钟） |
+| 真机启动（最近已授权轮） | ⚠️ v20.1-control（P3-C.14 实验 A，2026-12-20 10:32 写入 boot；16:47 用户手动进 FASTBOOT 后已恢复 stock）：console-ramoops 显示 5.15 内核运行至约 33.72 s，末行 `vs1: disabling`（regulator late cleanup，late_initcall_sync 后 30 s 工作）；是否即复位根因待单变量真机验证 |
+| 本轮根因验证准备（P3-C.15，离线） | ✅ 方案 A（v20.1 基线 + vs1 always-on）、方案 B（v21 + 证据驱动 10 轨保护）、方案 C（v21 audit 跳过原本会 disable 的轨，不主动开启）；8 个候选离线构建/校验/打包完成，**未刷真机** |
+| regulator 可视化取证 | ✅ Dashboard 2.0 `REGULATOR` 区块 13 行 + 日志 REG00–REG07（registered/candidate/disable requested/returned/skip/completed）；host 测试通过 |
+| MT6359 regulator 系统审计 | ✅ `docs/parts/p3c15_regulator_matrix.json/.csv` 41 轨 × 19 字段（high 10 / medium 9 / low 22）；延迟/清理机制 11 项；历史日志 13 份重新审计 |
+| 看门狗 / UFS / 显示 / USB | 保留既有真机与离线结果；v20.1-control 日志中 WDT ping 于 2362/10367/18374/26381 ms，UFS PHY/host/link/6 LUN 成功后于 28.8 s 出现 25 s 里程碑；UFS 扫描较慢（约 0.7 s 为最快记录）属观察项、非本轮根因假设 |
+| Android 用户态 / TEEI | ❌ 上一已知最远 v16 止于 vendor Keymaster；TEEI 仅离线编译；本轮未变更 |
+| 电量计 / RTC / SPI / Novatek 触摸 | v21 源码已有 defer 修复、RTC DT 归一化 + RTC_DRV_MT6397、SPI_MT65XX、Novatek touch；v21rs 目标均开启；真机运行 UNVERIFIED |
+| 最新内核代码 | common HEAD `f7f05b867ef0377af5e048a069f98b333e38b1c4`，tree `304c9186c2d49d9315242d89f08e22b3df267e59`，补丁 0001–0059 |
+| CI | ✅ 既有 `ci.yml` 4/4 jobs 与四次 v21 full-build（P3-C.14）全部 success；P3-C.15 推送后的 CI/full-build 记录见 `docs/TASK_REPORT.md` §37.13 |
 
-> 本轮（P3-C.14 / P3-G.5 / P3-D.11 / P3-E.9 / P3-R.4）已执行**实验 A**（v20.1-control 写入 boot，设备待恢复 stock）；**v21 六个候选镜像（control / android-control / power / android-power / usb / combined）仅离线构建、校验、打包，未刷写任何设备**（v21 不继承授权）。
-> 上一轮（P3-C.13）v20.1 五镜像仅离线交付，未刷写。
-> 所有真机写入必须另行获得明确授权。详细证据、命令、日志摘录、22 问验收与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
-
+> 本轮（P3-C.15 / P3-G.6）只做离线源码、主机测试、构建与打包，**未刷入任何真机镜像**；旧 B–F 实验未继续。真机写入必须另行获得明确授权。
+> 详细证据、命令、日志摘录、逐条验收与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
 ---
 
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0058（基于固定上游 base commit 的连续补丁序列）
-kernel/src/       补丁涉及的 206 个文件在 HEAD 的完整快照（便于直接阅读/比对）
+patches/          内核移植补丁 0001–0059（基于固定上游 base commit 的连续补丁序列）
+kernel/src/       补丁涉及的 213 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
 tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、usb_diag_initramfs、
@@ -55,7 +49,7 @@ identities/       base/head commit、tree hash、provenance、SHA-256 清单等�
 ```bash
 # 拉取固定 base commit（浅克隆）并依次应用 patches/*.patch，最后校验 tree hash
 bash scripts/fetch_base.sh /tmp/begonia-5.15
-# 期望：EXPECTED_TREE = cb79767bcf4a4a81b47e28ee3fb2f3a90bc0bf78，TREE_IDENTICAL
+# 期望：EXPECTED_TREE = 304c9186c2d49d9315242d89f08e22b3df267e59，TREE_IDENTICAL
 ```
 
 CI 的 `identity` 作业每次提交都会执行同一校验。
@@ -160,9 +154,9 @@ bash scripts/tee_host_check.sh
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `447c62a16bc1e2e10321f583054665fc95b6907e` |
-| tree hash | `cb79767bcf4a4a81b47e28ee3fb2f3a90bc0bf78` |
-| 补丁 | `patches/0001`–`0058`（58 个补丁，206 个文件快照） |
+| 移植 HEAD（common） | `f7f05b867ef0377af5e048a069f98b333e38b1c4` |
+| tree hash | `304c9186c2d49d9315242d89f08e22b3df267e59` |
+| 补丁 | `patches/0001`–`0059`（59 个补丁，213 个文件快照） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 边界与声明

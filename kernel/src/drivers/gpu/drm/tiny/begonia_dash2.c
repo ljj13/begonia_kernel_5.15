@@ -31,6 +31,7 @@
 #include <drm/drm_print.h>
 #include <linux/math.h>
 #include <linux/begonia_boot_state.h>
+#include <linux/begonia_regulator_diag.h>
 #include "begonia_fbtest.h"
 #include "begonia_dash2.h"
 
@@ -299,6 +300,14 @@ static u32 dash2_fingerprint(const struct begonia_d2_state *s)
 		h = fnv_str(h, s->event[i]);
 	h = fnv_str(h, s->blocking); h = fnv_str(h, s->last_errno);
 	h = fnv_str(h, s->reboot_src); h = fnv_str(h, s->power_err);
+	h = fnv_str(h, s->reg_registered); h = fnv_str(h, s->reg_enabled);
+	h = fnv_str(h, s->reg_always_on); h = fnv_str(h, s->reg_consumers);
+	h = fnv_str(h, s->reg_cleanup_pending); h = fnv_str(h, s->reg_cleanup_started);
+	h = fnv_str(h, s->reg_cleanup_completed); h = fnv_str(h, s->reg_last_name);
+	h = fnv_str(h, s->reg_last_action); h = fnv_str(h, s->reg_last_rc);
+	h = fnv_str(h, s->reg_vs1); h = fnv_str(h, s->reg_vs2); h = fnv_str(h, s->reg_vcore);
+	h = fnv_u32(h, (u32)s->reg_state); h = fnv_u32(h, (u32)s->reg_vs1_state);
+	h = fnv_u32(h, (u32)s->reg_vs2_state); h = fnv_u32(h, (u32)s->reg_vcore_state);
 	h = fnv_u32(h, (u32)s->hw_running_state);
 	h = fnv_u32(h, (u32)s->active_state);
 	h = fnv_u32(h, (u32)s->wdt_state);
@@ -334,7 +343,7 @@ static void dash2_refresh(struct dash2_ctx *c)
 	begonia_boot_state_get_meta(&meta);
 	begonia_boot_state_get_wdt(&w);
 	begonia_dash2_render_defaults(s);
-	s->image_name = "begonia v20.1";
+	s->image_name = "begonia v21";
 	snprintf(buf_up, sizeof(buf_up), "build: %s", UTS_RELEASE);
 	s->build_id = buf_up;
 	now_ms = begonia_boot_now_ms();
@@ -484,6 +493,83 @@ static void dash2_refresh(struct dash2_ctx *c)
 	s->charger = "UNKNOWN (no charger driver)";
 	s->usb_online = "NOT_ENABLED";
 	s->usb_online_state = BEGONIA_D2_NOT_ENABLED;
+
+	/* REGULATOR (P3-C.15) */
+#ifdef CONFIG_BEGONIA_REGULATOR_DIAG
+	{
+		struct begonia_regulator_diag_status rs;
+		static char br_reg[48], br_en[48], br_ao[48], br_cons[48];
+		static char br_pend[48], br_start[64], br_done[64];
+		static char br_last[40], br_act[40], br_rc[24];
+		static char br_vs1[24], br_vs2[24], br_vcore[24];
+
+		begonia_reg_diag_get(&rs);
+		s->reg_state = rs.registered ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT;
+		snprintf(br_reg, sizeof(br_reg), "%u rails", rs.registered);
+		snprintf(br_en, sizeof(br_en), "%u rails", rs.enabled);
+		snprintf(br_ao, sizeof(br_ao), "%u rails", rs.always_on);
+		snprintf(br_cons, sizeof(br_cons), "%u supplies", rs.consumers);
+		if (rs.cleanup_pending)
+			snprintf(br_pend, sizeof(br_pend), "scheduled (30 s after late_initcall_sync)");
+		else
+			snprintf(br_pend, sizeof(br_pend), "%s", rs.cleanup_started ? "no (entered)" : "no");
+		if (rs.cleanup_started)
+			snprintf(br_start, sizeof(br_start), "%llu ms", rs.cleanup_started_ms);
+		else
+			snprintf(br_start, sizeof(br_start), "no");
+		if (rs.cleanup_completed)
+			snprintf(br_done, sizeof(br_done), "%llu ms (elapsed %llu ms)",
+				 rs.cleanup_completed_ms,
+				 rs.cleanup_completed_ms - rs.cleanup_started_ms);
+		else
+			snprintf(br_done, sizeof(br_done), "no");
+		snprintf(br_last, sizeof(br_last), "%s",
+			 rs.last_regulator[0] ? rs.last_regulator : "--");
+		snprintf(br_act, sizeof(br_act), "%s",
+			 rs.last_action[0] ? rs.last_action : "--");
+		snprintf(br_rc, sizeof(br_rc), "%d", rs.last_rc);
+		s->reg_registered = br_reg;
+		s->reg_enabled = br_en;
+		s->reg_always_on = br_ao;
+		s->reg_consumers = br_cons;
+		s->reg_cleanup_pending = br_pend;
+		s->reg_cleanup_started = br_start;
+		s->reg_cleanup_completed = br_done;
+		s->reg_last_name = br_last;
+		s->reg_last_action = br_act;
+		s->reg_last_rc = br_rc;
+		if (rs.vs1_present)
+			snprintf(br_vs1, sizeof(br_vs1), "%s", rs.vs1_enabled ? "ENABLED" : "disabled");
+		else
+			snprintf(br_vs1, sizeof(br_vs1), "NOT REGISTERED");
+		if (rs.vs2_present)
+			snprintf(br_vs2, sizeof(br_vs2), "%s", rs.vs2_enabled ? "ENABLED" : "disabled");
+		else
+			snprintf(br_vs2, sizeof(br_vs2), "NOT REGISTERED");
+		if (rs.vcore_present)
+			snprintf(br_vcore, sizeof(br_vcore), "%s", rs.vcore_enabled ? "ENABLED" : "disabled");
+		else
+			snprintf(br_vcore, sizeof(br_vcore), "NOT REGISTERED");
+		s->reg_vs1 = br_vs1;
+		s->reg_vs2 = br_vs2;
+		s->reg_vcore = br_vcore;
+		s->reg_vs1_state = rs.vs1_present ? (rs.vs1_enabled ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT) : BEGONIA_D2_NOT_ENABLED;
+		s->reg_vs2_state = rs.vs2_present ? (rs.vs2_enabled ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT) : BEGONIA_D2_NOT_ENABLED;
+		s->reg_vcore_state = rs.vcore_present ? (rs.vcore_enabled ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT) : BEGONIA_D2_NOT_ENABLED;
+	}
+#else
+	s->reg_state = BEGONIA_D2_NOT_ENABLED;
+	s->reg_registered = "NOT_ENABLED";
+	s->reg_enabled = "NOT_ENABLED";
+	s->reg_always_on = "NOT_ENABLED";
+	s->reg_consumers = "NOT_ENABLED";
+	s->reg_cleanup_pending = "NOT_ENABLED";
+	s->reg_cleanup_started = "NOT_ENABLED";
+	s->reg_cleanup_completed = "NOT_ENABLED";
+	s->reg_last_name = "NOT_ENABLED";
+	s->reg_last_action = "NOT_ENABLED";
+	s->reg_last_rc = "NOT_ENABLED";
+#endif
 
 	/* STORAGE */
 #ifdef CONFIG_BEGONIA_DASH2_UFS

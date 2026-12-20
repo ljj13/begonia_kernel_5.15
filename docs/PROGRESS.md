@@ -867,3 +867,11 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D2 文档提交 `d4e4c5737e7faad3987cece5e0a1cd357e127aa2` 已推送 origin/main，CI run 50584691388 success（4/4 jobs）；TASK_REPORT §36.12 补 D2 行、CI 行、交付最终数字。
 - 交付最终同步（D2 文档状态）：`__gki_deliver` files=4141、sha_lines=4139、`sha256sum -c` 4139/4139 PASS（CHECK_RC=0）；TASK_REPORT sha `ff53a265…`、PROGRESS `0e196788…`、README `c2a0e9d6…`。
 - 真机状态不变：实验 A（v20.1-control）已刷写，主机 261.4 s 无 adb/fastboot，用户不在手机旁，watcher 等 FASTBOOT 自动恢复 stock；未恢复确认，B–F 未执行，v21 未刷写。
+
+---
+
+## 更新 2026-12-20 18:55（P3-C.15 / P3-G.6 · MT6359 regulator late-cleanup 根因验证准备交付）
+- 方案 A `v201-vs1-fix-control`：基于 v20.1-control 基线仅对 buck_vs1 加 `regulator-always-on`（common `a4b3a15f7`，stamp 20261220_1741）。
+- 方案 B `v21rs-control/android-control/power/android-power/usb/combined`：common `f7f05b86`（tree `304c9186`，`59` 补丁，0059），10 轨保护 + REG00–REG07 + Dashboard REGULATOR 13 行；方案 C `v21ra-control` audit 互斥。
+- 全部 8 个候选离线打包与校验（未刷真机）；regulator 41 轨 / 延迟机制 11 项 / 历史日志 13 份矩阵/审计 JSON 已入 `docs/parts/`；host 回归：dt_compat 71/71、dt_compat_plan_a 71/71、regulator_diag REGTEST_PASS、dash2 16/0（7 张 preview）、battery 59/0、boot_state 17/0、control_sim 32/0、usb/combined sim 4/4、collector 18 OK、ion 14/0、tee_host_check RC=0（见 p3c15_host_tests.json）。
+- 未执行：真机试验（需另行授权）、MT6360 MFD/VBUS/Type-C、NTC 温度表、I2C 归一化、GPU kbase 独立适配、TEEI 接口兼容。CI/full-build/交付见 TASK_REPORT §37.13。

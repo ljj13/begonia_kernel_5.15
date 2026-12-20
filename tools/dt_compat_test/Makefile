@@ -4,7 +4,7 @@
 COMMON ?= ../../sources/gki/common
 LIBFDT := $(COMMON)/scripts/dtc/libfdt
 CC ?= gcc
-CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_DT_COMPAT -DCONFIG_BEGONIA_USB_DT_COMPAT -DCONFIG_BEGONIA_DISPLAY_COMPAT -DCONFIG_DRM_SIMPLEDRM -DCONFIG_BEGONIA_DISPLAY_DT_NATIVE -Ishim -I$(COMMON)/include -I$(LIBFDT)
+CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_DT_COMPAT -DCONFIG_BEGONIA_USB_DT_COMPAT -DCONFIG_BEGONIA_DISPLAY_COMPAT -DCONFIG_DRM_SIMPLEDRM -DCONFIG_BEGONIA_REGULATOR_SAFE -DCONFIG_BEGONIA_DISPLAY_DT_NATIVE -Ishim -I$(COMMON)/include -I$(LIBFDT)
 
 # P3-E.6.1 gate tests: same source compiled with and without the native DT
 # normalizer opt-in.  The safe build deliberately does not link

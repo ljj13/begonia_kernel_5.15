@@ -691,6 +691,93 @@ static int __init begonia_convert_regulators(void *fdt, int pmic, int regnode)
 	return 1;
 }
 
+
+/*
+ * P3-C.15: evidence-confirmed always-on rail protection.
+ *
+ * The vendor 4.14 MT6359 regulator driver refuses to disable a rail whose
+ * use_count is zero (pmic_*_disable() returns -1), so the stock kernel never
+ * switches these boot-enabled rails off during regulator late cleanup.  The
+ * 5.15 regmap-based driver really disables them.  Only rails that the stock
+ * 4.14 console log proves enabled at boot AND that are board-critical SoC/
+ * storage supplies are constrained here.  Rails that are off at boot, or that
+ * are not in the stock late-cleanup list, are deliberately untouched: adding
+ * regulator-always-on would force-enable them in set_machine_constraints().
+ */
+#ifdef CONFIG_BEGONIA_REGULATOR_SAFE
+static const char * const begonia_always_on_rails[] = {
+	"vs1", "vs2", "vcore", "vproc1",
+	"vsram_proc1", "vsram_proc2", "vsram_others",
+	"vio18", "vio28", "vufs",
+};
+
+static int __init begonia_find_rail_node(const void *fdt, int regnode,
+					 const char *name)
+{
+	int child, len;
+	const char *rname;
+
+	if (regnode < 0)
+		return -ENOENT;
+	fdt_for_each_subnode(child, fdt, regnode) {
+		rname = fdt_getprop(fdt, child, "regulator-name", &len);
+		if (rname && len > 0 && !strcmp(rname, name))
+			return child;
+	}
+	return -ENOENT;
+}
+
+static bool __init begonia_regulator_needs_protect(const void *fdt)
+{
+	int pmic, regnode;
+	unsigned int i;
+
+	pmic = begonia_find_pmic(fdt);
+	if (pmic < 0)
+		return false;
+	regnode = begonia_find_regulator(fdt, pmic);
+	if (regnode < 0)
+		return false;
+	for (i = 0; i < ARRAY_SIZE(begonia_always_on_rails); i++) {
+		int rail = begonia_find_rail_node(fdt, regnode,
+						  begonia_always_on_rails[i]);
+
+		if (rail >= 0 && !fdt_getprop(fdt, rail, "regulator-always-on", NULL))
+			return true;
+	}
+	return false;
+}
+
+static int __init begonia_regulator_protect(void *fdt, int *changed)
+{
+	int pmic, regnode, err;
+	unsigned int i;
+
+	pmic = begonia_find_pmic(fdt);
+	if (pmic < 0)
+		return 0;
+	regnode = begonia_find_regulator(fdt, pmic);
+	if (regnode < 0)
+		return 0;
+	for (i = 0; i < ARRAY_SIZE(begonia_always_on_rails); i++) {
+		int rail = begonia_find_rail_node(fdt, regnode,
+						  begonia_always_on_rails[i]);
+
+		if (rail < 0)
+			continue;
+		if (fdt_getprop(fdt, rail, "regulator-always-on", NULL))
+			continue;
+		err = fdt_setprop(fdt, rail, "regulator-always-on", NULL, 0);
+		if (err < 0)
+			return err;
+		(*changed)++;
+		begonia_early_marker("BEGONIA-REGSAFE: rail=%s regulator-always-on\n",
+				     begonia_always_on_rails[i]);
+	}
+	return 0;
+}
+#endif /* CONFIG_BEGONIA_REGULATOR_SAFE */
+
 /* ---------------------------------------------------------------------- */
 /* UFS (MT6785) legacy DT normalization                                    */
 /* ---------------------------------------------------------------------- */
@@ -1632,6 +1719,10 @@ void __init begonia_dt_compat_early_fixup(void)
 #endif
 	int wdt_changed = 0, wdt_err = 0;
 	int rtc_changed = 0, rtc_err = 0;
+#ifdef CONFIG_BEGONIA_REGULATOR_SAFE
+	int regsafe_changed = 0;
+	int regsafe_err = 0;
+#endif
 	int fixup_err = 0, display_err = 0;
 	int teei_changed = 0, teei_err = 0;
 	bool committed = false;
@@ -1639,6 +1730,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	bool need_teei = false;
 	bool need_wdt = false;
 	bool need_rtc = false;
+	bool need_regsafe = false;
 	void *snap = NULL;
 	const void *compat;
 	int clen;
@@ -1706,6 +1798,9 @@ void __init begonia_dt_compat_early_fixup(void)
 #endif
 	need_wdt = begonia_wdt_needs_normalize(fdt);
 	need_rtc = begonia_rtc_needs_normalize(fdt);
+#ifdef CONFIG_BEGONIA_REGULATOR_SAFE
+	need_regsafe = begonia_regulator_needs_protect(fdt);
+#endif
 #ifdef CONFIG_BEGONIA_TEEI
 	/* P3-F.3.1: utos IRQ + microtrust,shared_mem reserved pool. */
 	need_teei = begonia_teei_dt_needs_normalize(fdt);
@@ -1753,6 +1848,7 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
 	    !need_uart && !need_usb && !need_display && !need_wdt && !need_rtc &&
+	    !need_regsafe &&
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	    !need_drm &&
 #endif
@@ -1943,6 +2039,17 @@ void __init begonia_dt_compat_early_fixup(void)
 			goto err_free;
 		}
 	}
+
+#ifdef CONFIG_BEGONIA_REGULATOR_SAFE
+	if (need_regsafe || need_reg) {
+		regsafe_err = begonia_regulator_protect(newfdt, &regsafe_changed);
+		if (regsafe_err) {
+			begonia_diag(1, "%s: regulator always-on protection failed (%d)\n",
+				     BEGONIA_DT_TAG, regsafe_err);
+			regsafe_changed = 0;
+		}
+	}
+#endif
 
 	begonia_early_marker("BEGONIA-BOOT: phase=regulators_done renamed=%d\n",
 			     regs_cloned);

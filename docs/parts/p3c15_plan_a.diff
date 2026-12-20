@@ -1,0 +1,59 @@
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index a20fa4956..04e638b85 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -664,6 +664,34 @@ static int __init begonia_pmic_add_compat(void *fdt, int pmic)
+  * "mediatek,mt6359-regulator" compatible.  Returns 1 when renamed, 0 if the
+  * node already has the right name, or a negative errno.
+  */
++/*
++ * P3-C.15 plan A (v20.1-vs1-fix): force MT6359 buck_vs1 to stay enabled by
++ * marking only that rail "regulator-always-on".  The stock 4.14 log proves
++ * the vendor core left vs1 enabled (use_count==0 -> couldn't disable -1),
++ * while the 5.15 regulator late cleanup actually disables it at ~33.7s.
++ * No other rail, voltage or protection setting is touched here.
++ */
++static int __init begonia_vs1_always_on(void *fdt, int regs)
++{
++	int off, len;
++
++	fdt_for_each_subnode(off, fdt, regs) {
++		const char *rn = fdt_getprop(fdt, off, "regulator-name", &len);
++		const char *nm = fdt_get_name(fdt, off, NULL);
++
++		if ((rn && len > 0 && !strcmp(rn, "vs1")) ||
++		    (nm && !strcmp(nm, "buck_vs1"))) {
++			if (fdt_getprop(fdt, off, "regulator-always-on", &len))
++				return 1;
++			if (fdt_setprop(fdt, off, "regulator-always-on", NULL, 0) < 0)
++				return -EINVAL;
++			pr_info("BEGONIA-VS1: regulator-always-on added (plan A)\n");
++			return 1;
++		}
++	}
++	return 0;
++}
++
+ static int __init begonia_convert_regulators(void *fdt, int pmic, int regnode)
+ {
+ 	const char *name;
+@@ -673,8 +701,10 @@ static int __init begonia_convert_regulators(void *fdt, int pmic, int regnode)
+ 	name = fdt_get_name(fdt, regnode, &len);
+ 	if (!name)
+ 		return -EINVAL;
+-	if (!strcmp(name, "regulators"))
++	if (!strcmp(name, "regulators")) {
++		begonia_vs1_always_on(fdt, regnode);
+ 		return 0;
++	}
+ 
+ 	compat = fdt_getprop(fdt, regnode, "compatible", &len);
+ 	if (!compat || len <= 0 ||
+@@ -688,6 +718,7 @@ static int __init begonia_convert_regulators(void *fdt, int pmic, int regnode)
+ 	err = fdt_set_name(fdt, regnode, "regulators");
+ 	if (err < 0)
+ 		return err;
++	begonia_vs1_always_on(fdt, regnode);
+ 	return 1;
+ }
+ 

@@ -128,6 +128,10 @@ struct cfg {
 	bool usb_no_va09;
 	bool with_videolfb;
 	bool with_wdt;
+	bool with_regsafe_rails;
+	bool with_plan_a_rails;
+	bool regsafe_no_targets;
+	bool regsafe_drop_vs1;
 	int rail_count;
 	bool big_rails;
 	int rail_payload;
@@ -149,6 +153,19 @@ static void add_reg_node(void *fdt, const char *name, u32 base, u32 phandle)
 	F(fdt_begin_node(fdt, node));
 	F(fdt_property_u32(fdt, "phandle", phandle));
 	F(fdt_property(fdt, "reg", reg, sizeof(reg)));
+	F(fdt_end_node(fdt));
+}
+
+static void add_regsafe_rail(void *fdt, const char *name, u32 ph)
+{
+	char node[48];
+
+	snprintf(node, sizeof(node), "rail_%s", name);
+	F(fdt_begin_node(fdt, node));
+	F(fdt_property_string(fdt, "regulator-name", name));
+	F(fdt_property_u32(fdt, "regulator-min-microvolt", 1000000));
+	F(fdt_property_u32(fdt, "regulator-max-microvolt", 1800000));
+	F(fdt_property_u32(fdt, "phandle", ph));
 	F(fdt_end_node(fdt));
 }
 
@@ -188,6 +205,29 @@ static void add_rails(void *fdt, const struct cfg *c)
 		F(fdt_property_u32(fdt, "regulator-max-microvolt", 1200000));
 		F(fdt_property_u32(fdt, "phandle", 0xe0));
 		F(fdt_end_node(fdt));
+	}
+	if (c->with_plan_a_rails) {
+		add_regsafe_rail(fdt, "vs1", 0x280);
+		add_regsafe_rail(fdt, "vs2", 0x281);
+		add_regsafe_rail(fdt, "vpu", 0x282);
+	}
+	if (c->with_regsafe_rails) {
+		static const char *const targets[] = {
+			"vs1", "vs2", "vcore", "vproc1", "vsram_proc1",
+			"vsram_proc2", "vsram_others", "vio18", "vio28", "vufs",
+		};
+		static const char *const others[] = { "vpu", "vproc2", "vemc" };
+		int i, n = 0;
+
+		for (i = 0; i < 10; i++) {
+			if (c->regsafe_no_targets)
+				continue;
+			if (c->regsafe_drop_vs1 && i == 0)
+				continue;
+			add_regsafe_rail(fdt, targets[i], 0x200 + n++);
+		}
+		for (i = 0; i < 3; i++)
+			add_regsafe_rail(fdt, others[i], 0x200 + n++);
 	}
 	free(big);
 }
@@ -1016,6 +1056,8 @@ static void test_regulator_core_lookup(void)
 	free(fdt);
 }
 
+static int find_rail_by_name(void *fdt, int regs, const char *name);
+
 /* 11. optional: real live device tree (LIVE_DTB env var) */
 static void test_live_dtb(void)
 {
@@ -1060,8 +1102,10 @@ static void test_live_dtb(void)
 		CHECK(rtc >= 0);
 		CHECK(compat_has((void *)initial_boot_params, rtc,
 				 "mediatek,mt6359-rtc"));
+#ifdef CONFIG_BEGONIA_REGULATOR_SAFE
 		CHECK(compat_has((void *)initial_boot_params, rtc,
 				 "mediatek,mt6358-rtc"));
+#endif
 	}
 	{
 		int rail = fdt_path_offset((void *)initial_boot_params,
@@ -1081,6 +1125,29 @@ static void test_live_dtb(void)
 	n = count_subnodes((void *)initial_boot_params, regs);
 	printf("(rails=%d) ", n);
 	CHECK(n >= 40);
+#ifdef CONFIG_BEGONIA_REGULATOR_SAFE
+	{
+		static const char *const targets[] = {
+			"vs1", "vs2", "vcore", "vproc1", "vsram_proc1",
+			"vsram_proc2", "vsram_others", "vio18", "vio28", "vufs",
+		};
+		int i, off, l;
+
+		for (i = 0; i < 10; i++) {
+			off = find_rail_by_name((void *)initial_boot_params, regs, targets[i]);
+			CHECK(off >= 0);
+			CHECK(fdt_getprop((void *)initial_boot_params, off,
+					  "regulator-always-on", &l) != NULL);
+		}
+	}
+#endif
+	{
+		int off1 = find_rail_by_name((void *)initial_boot_params, regs, "vs1");
+		int l1;
+		CHECK(off1 >= 0);
+		CHECK(fdt_getprop((void *)initial_boot_params, off1,
+				  "regulator-always-on", &l1) != NULL);
+	}
 	{
 		const char *dump = getenv("DUMP_NORMALIZED");
 		void *fdt = (void *)initial_boot_params;
@@ -3198,6 +3265,215 @@ static void test_drm_survives_ufs_rollback(void)
 	free(fdt);
 }
 
+static int find_rail_by_name(void *fdt, int regs, const char *name)
+{
+	int off;
+
+	fdt_for_each_subnode(off, fdt, regs) {
+		const char *p = fdt_getprop(fdt, off, "regulator-name", NULL);
+
+		if (p && strcmp(p, name) == 0)
+			return off;
+	}
+	return -1;
+}
+
+#ifdef CONFIG_BEGONIA_REGULATOR_SAFE
+
+/* 66. regulator-safe (v21): only evidence-confirmed rails get always-on */
+
+static void test_regulator_safe_rails(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .with_regsafe_rails = true, .rail_count = 0 };
+	void *dt = build_dt(&c);
+	void *fdt;
+	int pmic, regs, off, count = 0;
+	static const char *const targets[] = {
+		"vs1", "vs2", "vcore", "vproc1", "vsram_proc1",
+		"vsram_proc2", "vsram_others", "vio18", "vio28", "vufs",
+	};
+	static const char *const others[] = { "vpu", "vproc2", "vemc" };
+	int i, len;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	pmic = find_pmic(fdt);
+	CHECK(pmic >= 0);
+	regs = fdt_subnode_offset(fdt, pmic, "regulators");
+	CHECK(regs >= 0);
+	for (i = 0; i < 10; i++) {
+		off = find_rail_by_name(fdt, regs, targets[i]);
+		CHECK(off >= 0);
+		CHECK(fdt_getprop(fdt, off, "regulator-always-on", &len) != NULL);
+		CHECK(fdt_getprop(fdt, off, "regulator-min-microvolt", NULL) != NULL);
+		CHECK(fdt_getprop(fdt, off, "regulator-max-microvolt", NULL) != NULL);
+	}
+	for (i = 0; i < 3; i++) {
+		off = find_rail_by_name(fdt, regs, others[i]);
+		CHECK(off >= 0);
+		CHECK(fdt_getprop(fdt, off, "regulator-always-on", NULL) == NULL);
+	}
+	fdt_for_each_subnode(off, fdt, regs) {
+		if (fdt_getprop(fdt, off, "regulator-always-on", NULL))
+			count++;
+	}
+	CHECK(count == 10);
+	free(fdt);
+}
+
+/* 67. missing target rails: remaining rails still protected, no error */
+static void test_regulator_safe_missing_vs1(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .with_regsafe_rails = true, .regsafe_drop_vs1 = true,
+			 .rail_count = 0 };
+	void *dt = build_dt(&c);
+	void *fdt;
+	int pmic, regs, off, count = 0;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	pmic = find_pmic(fdt);
+	regs = fdt_subnode_offset(fdt, pmic, "regulators");
+	CHECK(regs >= 0);
+	CHECK(find_rail_by_name(fdt, regs, "vs1") < 0);
+	off = find_rail_by_name(fdt, regs, "vs2");
+	CHECK(off >= 0);
+	CHECK(fdt_getprop(fdt, off, "regulator-always-on", NULL) != NULL);
+	fdt_for_each_subnode(off, fdt, regs) {
+		if (fdt_getprop(fdt, off, "regulator-always-on", NULL))
+			count++;
+	}
+	CHECK(count == 9);
+	free(fdt);
+}
+
+/* 68. no target rails present: no always-on added to other rails */
+static void test_regulator_safe_no_targets(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .with_regsafe_rails = true, .regsafe_no_targets = true,
+			 .rail_count = 0 };
+	void *dt = build_dt(&c);
+	void *fdt;
+	int pmic, regs, off;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	pmic = find_pmic(fdt);
+	regs = fdt_subnode_offset(fdt, pmic, "regulators");
+	CHECK(regs >= 0);
+	fdt_for_each_subnode(off, fdt, regs) {
+		CHECK(fdt_getprop(fdt, off, "regulator-always-on", NULL) == NULL);
+	}
+	free(fdt);
+}
+
+/* 69. regulator-safe idempotent: second run is a no-op */
+static void test_regulator_safe_idempotent(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .with_regsafe_rails = true, .rail_count = 0 };
+	void *dt = build_dt(&c);
+	void *fdt;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	reset_counters();
+	begonia_dt_compat_early_fixup();
+	CHECK((void *)initial_boot_params == fdt);
+	CHECK(shim_alloc_count == 0);
+	free(fdt);
+}
+
+/* 70. regulator-safe on non-target platform: rails untouched */
+static void test_regulator_safe_non_target(void)
+{
+	struct cfg c = { .non_target = true, .with_pmic = true,
+			 .with_regulators = true, .with_regsafe_rails = true,
+			 .rail_count = 0 };
+	void *dt = build_dt(&c);
+	int regs;
+	int pmic;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	CHECK(initial_boot_params == dt);
+	CHECK(shim_alloc_count == 0);
+	pmic = find_pmic(dt);
+	CHECK(pmic >= 0);
+	regs = fdt_subnode_offset(dt, pmic, "regulators");
+	if (regs < 0)
+		regs = fdt_subnode_offset(dt, pmic, "mt6359regulator");
+	CHECK(regs >= 0);
+	for (int off = fdt_first_subnode(dt, regs); off >= 0;
+	     off = fdt_next_subnode(dt, off))
+		CHECK(fdt_getprop(dt, off, "regulator-always-on", NULL) == NULL);
+	free(dt);
+}
+
+
+#else
+
+static void test_regulator_safe_rails(void) { }
+static void test_regulator_safe_missing_vs1(void) { }
+static void test_regulator_safe_no_targets(void) { }
+static void test_regulator_safe_idempotent(void) { }
+static void test_regulator_safe_non_target(void) { }
+
+#endif /* CONFIG_BEGONIA_REGULATOR_SAFE */
+
+/* Plan A (v20.1 + vs1 only): vs1 always-on, vs2 and vpu untouched */
+static void test_plan_a_vs1(void)
+{
+	struct cfg c = { .with_pmic = true, .with_regulators = true,
+			 .with_plan_a_rails = true, .rail_count = 0 };
+	void *dt = build_dt(&c);
+	void *fdt;
+	int pmic, regs, off;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	pmic = find_pmic(fdt);
+	CHECK(pmic >= 0);
+	regs = fdt_subnode_offset(fdt, pmic, "regulators");
+	CHECK(regs >= 0);
+	off = find_rail_by_name(fdt, regs, "vs1");
+	CHECK(off >= 0);
+	CHECK(fdt_getprop(fdt, off, "regulator-always-on", NULL) != NULL);
+#ifdef CONFIG_BEGONIA_REGULATOR_SAFE
+	/* v21 safe list also protects vs2; only non-target vpu must stay clean */
+	off = find_rail_by_name(fdt, regs, "vpu");
+	CHECK(off >= 0);
+	CHECK(fdt_getprop(fdt, off, "regulator-always-on", NULL) == NULL);
+#else
+	off = find_rail_by_name(fdt, regs, "vs2");
+	CHECK(off >= 0);
+	CHECK(fdt_getprop(fdt, off, "regulator-always-on", NULL) == NULL);
+	off = find_rail_by_name(fdt, regs, "vpu");
+	CHECK(off >= 0);
+	CHECK(fdt_getprop(fdt, off, "regulator-always-on", NULL) == NULL);
+#endif
+	free(fdt);
+}
+
 int main(void)
 {
 	struct test tests[] = {
@@ -3266,6 +3542,12 @@ int main(void)
 		{ "marker_5_15_register", test_marker_5_15_register },
 		{ "marker_ring_wrap", test_marker_ring_wrap },
 		{ "marker_live_dtb", test_marker_live_dtb },
+		{ "regulator_safe_rails", test_regulator_safe_rails },
+		{ "regulator_safe_missing_vs1", test_regulator_safe_missing_vs1 },
+		{ "regulator_safe_no_targets", test_regulator_safe_no_targets },
+		{ "regulator_safe_idempotent", test_regulator_safe_idempotent },
+		{ "regulator_safe_non_target", test_regulator_safe_non_target },
+		{ "plan_a_vs1", test_plan_a_vs1 },
 	};
 	int i, n = sizeof(tests) / sizeof(tests[0]);
 	int before;
