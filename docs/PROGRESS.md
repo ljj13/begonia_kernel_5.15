@@ -875,3 +875,9 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 方案 B `v21rs-control/android-control/power/android-power/usb/combined`：common `f7f05b86`（tree `304c9186`，`59` 补丁，0059），10 轨保护 + REG00–REG07 + Dashboard REGULATOR 13 行；方案 C `v21ra-control` audit 互斥。
 - 全部 8 个候选离线打包与校验（未刷真机）；regulator 41 轨 / 延迟机制 11 项 / 历史日志 13 份矩阵/审计 JSON 已入 `docs/parts/`；host 回归：dt_compat 71/71、dt_compat_plan_a 71/71、regulator_diag REGTEST_PASS、dash2 16/0（7 张 preview）、battery 59/0、boot_state 17/0、control_sim 32/0、usb/combined sim 4/4、collector 18 OK、ion 14/0、tee_host_check RC=0（见 p3c15_host_tests.json）。
 - 未执行：真机试验（需另行授权）、MT6360 MFD/VBUS/Type-C、NTC 温度表、I2C 归一化、GPU kbase 独立适配、TEEI 接口兼容。CI/full-build/交付见 TASK_REPORT §37.13。
+
+---
+
+## 更新 2026-12-20 19:52 +08:00（P3-C.15 · D1：CI / full-build / 交付记录回填）
+- CI run 50619328573（D0 `f1d5fa8`，4/4 jobs）success；GitHub full-build 5 目标全部 success：control 50619510211（common_head abb77670…、Image aefa313d…、649,817,593 B、768 s）、power 50619520443（ff85311c…、fe357eab…、650,230,875 B、756 s）、usb 50619526286（eb79e72d…、1ac28b94…、652,421,433 B、753 s）、combined 50619534894（39ae2fce…、fe43f4b1…、652,908,196 B、920 s）、audit 50619539493（b20c1174…、ded686b6…、649,811,732 B、899 s），均 tree `304c9186…`、patch_count=59、verify_rc=0、PROVENANCE_OK；临时分支 fb-p315-* 已删除。
+- D1 交付同步（19:33:40）：files=4424、sha_lines=4422，`sha256sum -c` 4422/4422 PASS（CHECK_RC=0），8 镜像 sha 与构建输出一致。

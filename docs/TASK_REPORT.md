@@ -1,6 +1,6 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-20 18:55 +08:00）**：本轮 **P3-C.15 / P3-G.6（MT6359 regulator late-cleanup 根因验证准备 / 三套方案候选 / Dashboard REGULATOR / 历史审计）**：基于 v20.1-control 真机日志最后一行 `vs1: disabling`（约 33.72 s）与 5.15 regulator late cleanup 30 s 延迟工作，准备方案 A（严格 v20.1-control 基线仅 buck_vs1 加 `regulator-always-on`）、方案 B（v21 代码 + 证据驱动 10 轨保护）、方案 C（v21-regulator-audit 仅观察并跳过原本会关闭的轨）。全部 8 个候选（含 audit）与 Plan A 已完成本地离线构建、验证与打包，**本轮未刷真机**（后续真机验证需另行授权）。详见 §37（历史见 §1–§36）。
+> **当前状态（2026-12-20 19:52 +08:00）**：本轮 **P3-C.15 / P3-G.6（MT6359 regulator late-cleanup 根因验证准备 / 三套方案候选 / Dashboard REGULATOR / 历史审计）**：基于 v20.1-control 真机日志最后一行 `vs1: disabling`（约 33.72 s）与 5.15 regulator late cleanup 30 s 延迟工作，准备方案 A（严格 v20.1-control 基线仅 buck_vs1 加 `regulator-always-on`）、方案 B（v21 代码 + 证据驱动 10 轨保护）、方案 C（v21-regulator-audit 仅观察并跳过原本会关闭的轨）。全部 8 个候选（含 audit）与 Plan A 已完成本地离线构建、验证与打包，**本轮未刷真机**（后续真机验证需另行授权）。详见 §37（历史见 §1–§36）。
 > - **方案 A（`v201-vs1-fix-control`）**：common `a4b3a15f7f219e90a513fb32507fa2a0a28332d5`（基于 v20.1-control 基线 `8cd281dab`），只改 `begonia_dt_compat.c` 给 MT6359 `buck_vs1` 追加空属性 `regulator-always-on` 并打印 `BEGONIA-VS1: regulator-always-on added (plan A)`；kernel target `kernel_aarch64_begonia_v201_control_dist`，stamp `20261220_1741`，dist `dist_p3c15_plan_a_20261220_1741`。
 > - **方案 B（`v21rs-*`，common `f7f05b867ef0377af5e048a069f98b333e38b1c4`，tree `304c9186c2d49d9315242d89f08e22b3df267e59`，stamp `20261220_1900`）**：保护 10 条关键轨（`vs1, vs2, vcore, vproc1, vsram_proc1, vsram_proc2, vsram_others, vio18, vio28, vufs`，仅对 live DT 存在节点追加空 `regulator-always-on`），不改电压/电流/阈值、不开启原本关闭轨；REG00–REG07 配对日志与 Dashboard 2.0 `REGULATOR` 13 行；`begonia_gki_v21_reg_safe.config` 与 `v21_reg_audit` 互斥。
 > - **方案 C（`v21ra-control`）**：`CONFIG_BEGONIA_REGULATOR_AUDIT=y`（与 SAFE 互斥），在 `regulator_late_cleanup()` 记录并跳过所有原本会 disable 的轨（`reason=audit_mode`），保留启动供电状态、不主动开启、不改硬件保护，仅诊断用途。
@@ -2836,3 +2836,202 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 **GitHub CI/full-build**：待推送后回填（D1）。
 
 交付目录 `D:\Project\REDMI\__gki_deliver` 将在 CI/full-build 完成后同步并做全量 SHA256 复验（D2/D3 回填）。
+
+## 37. P3-C.15 / P3-G.6：MT6359 regulator late-cleanup 根因验证准备、三方案候选、Dashboard REGULATOR 与历史审计（2026-12-20）
+
+### 37.1 本轮范围、结论摘要与边界
+
+- **任务来源**：m29223（2026-12-20 17:12 +08:00）。基于 v20.1-control 真机日志最后一行 `vs1: disabling`（约 33.72 s），优先准备最小变量验证（方案 A），随后建立方案 B（v21-regulator-safe，证据驱动 10 轨保护）、方案 C（v21-regulator-audit，仅诊断、保留启动供电状态、不主动开启任何轨），并系统审计 MT6359 全部 regulator、预排查类似延迟清理机制、重新审计历史日志、补充 Dashboard 2.0 取证与自动化测试。
+- **本轮结论（截至本文档草稿；未刷真机）**：
+  1. 5.15 `drivers/regulator/core.c` 的 `regulator_init_complete`（`late_initcall_sync`）调度 `regulator_init_complete_work` 延迟 **30000 ms**；v20.1-control 日志在 late_init 后约 33.7 s 出现 `vs1: disabling`，时间上与 regulator late cleanup 的 30 s 延迟吻合，是本轮最高优先级根因假设（**尚未经真机单变量验证证实**）。
+  2. vendor 4.14 `pmic_buck_vs1_disable()` 在 `rdev->use_count == 0` 时直接返回 `-1` 不写硬件；stock 4.14 启动日志显示 vs1 在 boot 时启用、late cleanup 尝试 `disable` 被拒绝（`couldn't disable: -1`）。5.15 的 `mt6359-regulator.c` 使用 `regulator_disable_regmap`，没有该 `use_count==0` 保护，会真实写寄存器关闭供电轨。live DT 中 vs1 没有显式 supply 消费者。
+  3. 仅对证据证明 boot 时启用且被 vendor core 拒绝关闭的关键轨加约束：方案 A 只保护 **vs1**（严格基于 v20.1 基线，不引入 v21 RTC/触摸/电量计等改动）；方案 B 基于 v21 代码保护 10 轨（`vs1, vs2, vcore, vproc1, vsram_proc1, vsram_proc2, vsram_others, vio18, vio28, vufs`）；方案 C 只观察并跳过原本会被清理的轨、不增加 always-on。**未把所有 regulator 永久 always-on**，未改电压/电流/保护阈值，未打开原本关闭的轨。
+  4. 全部新增改动为离线源码、host 测试与离线镜像；**本轮没有刷入任何真机镜像**，旧 B–F 实验未继续。
+- **边界**：B 线冻结；不改 WSL 资源与 Windows 虚拟内存；原始设备日志与序列号仅本地；本轮不自动刷真机，后续真机验证需用户另行授权。
+
+### 37.2 根因线索：v20.1-control 的 33.72 s 与 regulator late cleanup 时序
+
+| 项 | 证据/数值 |
+|---|---|
+| v20.1-control 真机日志最后一行 | `[ 33.7xxxx] vs1: disabling`（`drivers/regulator/core.c` `rdev_info(rdev, "disabling\n")`），之后无心跳/里程碑打印，系统无响应直至复位；**根因未证实** |
+| 调度路径 | `regulator_init_complete()` `late_initcall_sync` → `schedule_delayed_work(&regulator_init_complete_work, msecs_to_jiffies(30000))` → `regulator_late_cleanup()` 遍历 regulator class |
+| 时间吻合 | 5.15 late_initcall_sync 完成约 3.7 s + 30 s ≈ 33.7 s，与最后一条 `vs1: disabling` 吻合（估计量，非精确逐事件时间戳） |
+| vendor 4.14 差异 | `drivers/misc/mediatek/pmic/mt6359/v1/regulator_codegen.c` 中各 `pmic_*_disable()` 在 `use_count==0` 时返回 `-1`（`use_count_zero_guard: True`、`returns_neg1_on_zero: True`），不写 PMIC 寄存器；stock 4.14 boot 日志 `couldn't disable: -1` 列出 19 条轨 |
+| 5.15 差异 | `drivers/regulator/mt6359-regulator.c` 的 disable ops 为 `regulator_disable_regmap`（真实写 EN 位），没有 vendor 的 `use_count==0` no-op guard；live DT 中 vs1 无显式 supply consumer |
+| 候选验证设计 | 方案 A 只改这一个因素（vs1 always-on），与 v20.1-control 其余全部相同；若真机上持续超过 60/120/240 秒则支持该根因；若仍停止则证伪或说明不完整（需真机另行授权） |
+
+### 37.3 三套方案与源码实现
+
+**方案 A：v20.1-vs1-fix-control（仅 vs1，严格 v20.1 基线）**
+- 基于 common `8cd281dab`（v20.1-control 基线）仅修改 `drivers/soc/mediatek/begonia_dt_compat.c`：在 `begonia_convert_regulators()` 调用 `begonia_vs1_always_on()`，当 regulator 子节点 `regulator-name` 为 `vs1`（或节点名 `buck_vs1`）且尚无 `regulator-always-on` 属性时，通过 `fdt_setprop(..., "regulator-always-on", NULL, 0)` 添加空属性并打印 `BEGONIA-VS1: regulator-always-on added (plan A)`；缺失节点返回 0 不报错、重复执行幂等。
+- 保持 v20.1 的 5.15 内核基线、control initramfs、boot cmdline、Dashboard 2.0、Watchdog、DTB payload 生成方式、其他驱动配置；不引入 v21 RTC/SPI/触摸/电量计 deferred 修复等无关改动。
+- 构建：`//common:kernel_aarch64_begonia_v201_control_dist`，common commit `a4b3a15f7f219e90a513fb32507fa2a0a28332d5`（tree `4e113c1934618940eed55952666282d19b2d8e3e`，已构建后恢复到 v21 工作状态），stamp `20261220_1741`，`plan_a_build.log` 显示 `BUILD_OK`/`FINALIZE_OK`。
+
+**方案 B：v21-regulator-safe（基于最新 v21，证据确认的关键轨保护）**
+- 在 `begonia_dt_compat.c` 以 `CONFIG_BEGONIA_REGULATOR_SAFE` 门控：`begonia_always_on_rails[] = { "vs1", "vs2", "vcore", "vproc1", "vsram_proc1", "vsram_proc2", "vsram_others", "vio18", "vio28", "vufs" }`；`begonia_regulator_protect()` 只在 live DT 已存在对应轨时追加空属性 `regulator-always-on` 并打印 `BEGONIA-REGSAFE: rail=%s regulator-always-on`；`begonia_regulator_needs_protect()` 用于提前判断。只动这 10 轨，不改其他轨、不改电压/阈值，不打开 boot 时关闭的轨；重复执行幂等；节点缺失跳过。
+- Kconfig：`CONFIG_BEGONIA_REGULATOR_DIAG`（depends on `REGULATOR && ARCH_MEDIATEK && BEGONIA_BOOT_STATE`）与 `CONFIG_BEGONIA_REGULATOR_SAFE`（depends on `BEGONIA_DT_COMPAT && BEGONIA_REGULATOR_DIAG`）；config fragments `begonia_gki_v21_reg_safe.config`（`BEGONIA_REGULATOR_DIAG=y`、`BEGONIA_REGULATOR_SAFE=y`）。
+- v21 构建目标：`v21rs_control`、`v21rs_power`、`v21rs_usb`、`v21rs_combined`（在原有 `v21_*` 基础上加 `v21_reg_safe.config`；control/power 无 USB、usb 无 power、combined 带 power+usb）。
+- 注意：v21 相对方案 A 已含 RTC/SPI/触摸/电量计 defer 等 v21 改动，因此方案 B 是 v21 全量安全基座，不是最小变量对照；最小变量对照是方案 A。
+
+**方案 C：v21-regulator-audit（仅独立诊断，观察模式）**
+- `CONFIG_BEGONIA_REGULATOR_AUDIT`（depends on `BEGONIA_REGULATOR_DIAG && !BEGONIA_REGULATOR_SAFE`）；`begonia_reg_diag_audit_mode()` 返回 true 时，`regulator_late_cleanup()` 在检查候选且可读状态后调用 `begonia_reg_diag_skip(rdev, "audit_mode")` 并跳过 disable，保留启动时已有供电状态，绝不调用 enable 打开原本关闭的轨；`BEGONIA_REGULATOR_SAFE` 与 `AUDIT` 互斥（Kconfig）。
+- 目标 `//common:kernel_aarch64_begonia_v21ra_control_dist`（`v21ra_control`），config `begonia_gki_v21_reg_audit.config`（`BEGONIA_REGULATOR_DIAG=y`、`BEGONIA_REGULATOR_AUDIT=y`）；仅用于确定是否还存在 vs1 之外的关键 regulator 清理问题，**非正式生产修复**。
+- 源码改动总览（common commit `f7f05b867ef0377af5e048a069f98b333e38b1c4`，tree `304c9186c2d49d9315242d89f08e22b3df267e59`，补丁 `0059`，12 个文件 +890/-9 行）：新增 `drivers/regulator/begonia_regulator_diag.c`（262 行）、`include/linux/begonia_regulator_diag.h`（68 行），修改 `drivers/regulator/core.c`、`Kconfig`、`Makefile`，DT compat、Dashboard 2.0（`begonia_dash2.c/.h`、`dash2_render.c`）、`BUILD.bazel` 与两个 config fragment。
+
+### 37.4 MT6359 全部 regulator 系统审计（`docs/parts/p3c15_regulator_matrix.json/.csv`）
+
+- **来源对照**：Suzaku 4.14 vendor（`sources/ref/begonia-dev_14.0`）、MT6785 vendor 4.14（`mt6359` PMIC v1 `regulator_codegen.c` / `pmic_initial_setting.c` 等）、当前 5.15 common `drivers/regulator/mt6359-regulator.c`、live DT（`logs/p3c3_fdt_live_now.bin` 反编译）、stock 4.14 启动日志中 `couldn't disable: -1` 列表、5.15 代码静态核查；GitLab MT6785 mainline 6.16/7.1 与 kalpakprod 参考仅作对照记录（未在本轮联网新增验证）。
+- **矩阵规模**：**41 条 MT6359 供电轨**（`rail_count: 41`），每条字段含 `name, node, regulator_id, provider, parent_supply, voltage_range_uv, vendor_4_14_driver, mainline_5_15_driver, enable_disable_diff, boot_on, always_on, stock_4_14_boot_evidence, dt_supply_consumers, missing_consumers_assessment, late_cleanup_would_disable, suggested_protection, evidence, evidence_grade`。
+- **关键统计**：
+  - 41 条轨全部为 `boot_on: false`、`always_on: false`（live DT 未显式设置），但 stock 4.14 boot 日志 `couldn't disable: -1` 记录 **19 条**被 vendor guard 拒绝关闭的轨：`vs1, vmodem, vcore, vs2, vproc1, vaud18, vsram_proc2, vio18, vaux18, vsram_others, vxo22, vbif28, vio28, va12, vrf18, vsram_md, vufs, vm18, vsram_proc1`。
+  - 建议保护策略分布：`protect_always_on(v21 safe list) + plan A(vs1)`：1（vs1，evidence high）；`protect_always_on(v21 safe list)`：9（high）；`no force always-on; observe with REG03/REG06; stock-enabled but not confirmed critical`：9（medium）；`no action; normal regulator lifecycle`：22（low）。
+  - `late_cleanup_would_disable` 分布：`skip via always_on` 10；`yes-if-enabled-use_count0 (in 5.15)` 9（仅观察、不强制补保护）；`unlikely (was already off or in use at stock)` 22。
+  - 只有 `vcamio`（`kd_camera_hw1@1a040000` 的 `cam0/cam1_vcamio-supply`）与 `vemc`（`msdc@11230000` 的 `vmmc-supply`、`ufshci@11270000` 的 `vcc-supply`）在当前 live DT 有显式 DT supply 消费者；其余轨 DT 无显式消费者，但 stock vendor 启动状态显示其中 10 条关键轨在 boot 时启用（列表见上）。
+- **vendor `use_count==0` 行为**：`regulator_codegen.c` 中 `pmic_buck_vs1_disable()` 等 `pmic_*_disable()` 均有 `use_count_zero_guard: true`、`returns_neg1_on_zero: true`：当 `rdev->use_count == 0` 直接 `return -1;` 不写硬件。**该行为覆盖全部 41 轨**，并非 vs1 独有；但 stock `couldn't disable: -1` 只列 19 条（其余 boot 时已关闭或在用），因此不能默认 19 条都必须永久 always-on——只有与 SoC/存储关键供电且已有 stock boot 证据的 10 条进入方案 B 保护清单，其余 9 条只观察。
+- **5.15 差异**：5.15 `mt6359-regulator.c` 的 disable 走 `regulator_disable_regmap` 真实写 PMIC EN 位，无 vendor `use_count==0` 保护；live DT 为 legacy 4.14 DT 经 5.15 compat 归一化。**未修改任何电压上下限/步进/电流/保护阈值**（方案 A 与 B 仅追加 `regulator-always-on` 属性）。
+
+### 37.5 Dashboard 2.0 的 REGULATOR 可视化与 REG00–REG07 配对日志
+
+- **Dashboard**：`begonia_dash2.c` 在 `CONFIG_BEGONIA_REGULATOR_DIAG` 下新增 `REGULATOR` 区块 13 行（`begonia_dash2` 状态行号约 497 起）：`Registered count`、`Enabled count`、`Always-on count`、`Consumer count`、`Late cleanup pending`、`Late cleanup started`、`Late cleanup completed`、`Last regulator`、`Last action`、`Last return code`、`VS1 status`、`VS2 status`、`VCORE status`；状态值来自 `begonia_reg_diag_get()` 固定大小状态块（`BEGONIA_REG_DIAG_MAX=128`、名字 32 字节）；新增 `REGULATOR` 分组渲染/测试预览（`tools/dash2_test` 7 张 PNG 重新生成）。
+- **REG00–REG07 配对日志**（`pr_info(REG_DIAG_TAG " REGxx ...")`，每事件一次，无高频轮询风暴，避免覆盖 pstore）：
+  - `REG00 regulator core initialized`：`registered=%u always_on=%u consumers=%u uptime=%llu ms`（`regulator_register` 时每次注册打印一次）
+  - `REG01 late cleanup scheduled`：`delay_ms=%u uptime=%llu ms`（`regulator_init_complete` 调度时）
+  - `REG02 late cleanup entered`：`registered=%u uptime=%llu ms`
+  - `REG03 candidate examined`：`name=%s use_count=%u enabled=%d constraints_valid=%u always_on=%u boot_on=%u uptime=%llu ms`（仅对会被检查的候选打印；always-on 跳过返回前也调用 examine）
+  - `REG04 disable requested`：`name=%s use_count=%u uptime=%llu ms`
+  - `REG05 disable returned`：`name=%s rc=%d uptime=%llu ms`
+  - `REG06 protected regulator skipped`：`name=%s reason=%s use_count=%u always_on=%u boot_on=%u uptime=%llu ms rc=0`（reason 为 `always_on` 或 `audit_mode`）
+  - `REG07 late cleanup completed`：`candidates=%u skipped=%u disabled=%u failed=%u elapsed_ms=%llu uptime=%llu ms`
+- `core.c` 中在 `regulator_register()`、`regulator_late_cleanup()`、`regulator_init_complete_work_function()`、`regulator_init_complete()` 插入诊断调用；仅有 `CONFIG_BEGONIA_REGULATOR_DIAG` 时生效，未启用该选项的旧版本候选（如方案 A）无 REG 日志，只有 `BEGONIA-VS1` 一行。
+
+### 37.6 类似延迟清理机制预排查（`docs/parts/p3c15_boot_delayed_work_matrix.json`，11 项）
+
+| # | 机制 / 源文件 | 触发与调度时间 | 当前是否启用（v20.1-control） | 风险判断 / 建议 |
+|---|---|---|---|---|
+| 1 | regulator late cleanup（`drivers/regulator/core.c`） | `late_initcall_sync(regulator_init_complete)` 后 `schedule_delayed_work(..., 30000 ms)` | 启用 | **最高风险**：v20.1-control 约 33.7 s 停在 `vs1: disabling`；方案 A/B/C 针对性验证 |
+| 2 | `clk_disable_unused`（`drivers/clk/clk.c`） | `late_initcall_sync(clk_disable_unused)`（立即，无 30 s 定时器） | 启用（`clk_ignore_unused` cmdline 已加） | 低风险；cmdline `clk_ignore_unused` 已在 COMMON_APPEND/DIAG_APPEND |
+| 3 | PM domain late power off / genpd（`drivers/base/power/domain.c`） | `late_initcall_sync(genpd_power_off_unused)`（立即） | 启用 | 低风险；本板平台无 genpd 设备证据，保留默认 |
+| 4 | deferred probe timeout（`drivers/base/dd.c`） | `late_initcall(deferred_probe_initcall)`，仅当 `driver_deferred_probe_timeout > 0` 才调度；默认 0 | 默认不启用超时工作 | 低风险；未改 |
+| 5 | watchdog ping worker（`drivers/watchdog/mtk_wdt.c`） | 软件 worker 每 8 s ping（v20.1 证据 2362/10367/18374/26381 ms；timeout 31 s、pretimeout 15 s） | 启用 | 已知 WDT 配置；非禁用，保留硬件保护；下一 ping 若 ~34.4 s 前系统停住会 bark/reset |
+| 6 | UFS runtime suspend / autosuspend（`drivers/ufs/core/ufshcd.c`） | runtime PM 空闲后 autosuspend（`rpm_autosuspend_delay`） | 运行时空闲触发 | 中低风险；与 33.7 s 停点无直接时间证据；保留默认，不在本轮改 |
+| 7 | USB runtime suspend（`drivers/usb/mtu3`） | 设备空闲 autosuspend | 视配置启用 | 低风险；本轮未改 USB PM |
+| 8 | cpuidle（`drivers/cpuidle/cpuidle.c`） | 运行时空闲时；非延迟工作 | cmdline `cpuidle.off=1` 已关闭 | 已规避 |
+| 9 | system suspend（`kernel/power/suspend.c`） | 用户/系统请求触发 | control initramfs 无 suspend 请求 | 无自动触发 |
+| 10 | unused pinctrl/PHY/reset controller cleanup（`drivers/pinctrl`、`drivers/phy`、`drivers/reset`） | late init sync 立即清理，未发现 30 s 延迟工作 | 启用 | 低风险；未改 |
+| 11 | interconnect bandwidth release（`drivers/interconnect`） | `icc_sync_state` late_initcall，未发现 30 s 延迟工作 | 启用 | 低风险；未改 |
+
+- **仅对证据明确的项目实施改动**：本轮仅对 regulator late cleanup 增加观察/保护；**未统一关闭 Linux 电源管理**。
+
+### 37.7 历史实验重新审计（`docs/parts/p3c15_historical_log_audit.json`，13 份日志）
+
+- 审计对象：`v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v20.1-control`（对应本地 post-boot pstore 的 `console-ramoops`/`console-ramoops-2` 或 ASCII 提取文本）。方法：扫描可打印字符串、统计 `vs1: disabling` / `disabling` / `couldn't disable` / `regulator_init` / `watchdog` / `heartbeat` 标记，提取首末内核时间戳与最后可打印行；**原始 pstore 存在单比特损坏（4.14 ECC mismatch），时间与文本可能受损**，结论仅使用明确存在的关键行，保留未证实假设。
+- **关键发现**：
+  - `v16` 存在明确 `vs1: disabling`（1 次）与 `disabling` 标记 2 次（`vs1`、`vgpu11` 样本），最后内核时间戳 `31.722750 s`，有 watchdog 标记 3 次——与 regulator late cleanup 在 30 s 延迟后清理候选的时序吻合，支持“vs1 为 5.15 最危险首条 disabling”的判断，但 v16 差异更多，不能作为唯一因果证据。
+  - `v14`（末 30.348966 s）、`v15`（末 11.646275 s）未出现 `vs1: disabling`/`disabling` 标记（文本可能损坏/未捕获）；`v20.1-control` ASCII 提取文本最后时间戳 `28.814760 s`（原始日志末尾 33.72 s 的 `vs1: disabling` 已被人工 ASCII 提取记录验证，见 §36.4；审计脚本对 ASCII 文件的时间戳正则仅取到 28.8 s，需以原始提取记录为准）。
+  - `v5/v7` 等含 `watchdog`/`reg_init` 标记但无 disabling；`v8/v9/v10` 与 v14 大小/时间接近（262132 字节为缓冲差异，待结合其他证据）；`v6/v11` 对应 post 日志缺失（present=false），不纳入判断。
+  - **对旧结论的重新评估**：UFS/Watchdog/charger 结论不推翻，但 33.7 s 停点现已归因到 **regulator late cleanup 的 30 s 延迟工作**（待真机单变量验证）；Watchdog 的 31 s 硬件超时 + 8 s ping 解释复位时序（最后 ping 若在 ~26.4 s，bark/pretimeout 约 41 s、复位约 57 s），但日志在 33.72 s 直接停止，无法从现有日志确认后续 bark；因此只写“regulator cleanup 后系统无响应（疑似供电被关导致挂起/锁死）”，**不把 WDT bark 当作已证实根因**。
+  - 历史 `v16` 的 UFS/USB/Android 等结论全部按最新证据保留为“已观察现象”，不作为已证实根因；`charger` 写在状态里的旧假设保留为待验证。
+
+### 37.8 自动化测试与主机回归
+
+- **Host 测试全通过**（证据在 `D:\Project\REDMI\__wsl\p33\evidence\`，摘要 JSON 见 §37.11）：
+  - `dt_compat`：71/71 PASS（`LIVE_DTB=logs/p3c3_fdt_live_now.bin` 运行，含 v21 新测试：Plan A 仅 vs1 增加 always-on、其余轨配置不变、重复执行幂等、缺失节点处理、未启用轨不被诊断开启、原始电压参数不变、不影响非 MTK 平台；`test_live_dtb` 校验 v21 RTC 兼容性并保留 `mediatek,mt6359-rtc`+`mediatek,mt6358-rtc` 断言）。
+  - `dt_compat_plan_a`：71/71 PASS（Plan A 单独分支/构建验证）。
+  - `battery_test`：59/0 PASS；`dash2_test`：生成 7 张 preview PNG RC=0（13 行/REG 区块相关 host 测试）；`boot_state` 17/0；`early_time` 106/0（继承自前轮）。
+  - `regulator_diag`：`test_regdiag_audit` 33/33、`test_regdiag_normal` 33/33、`test_regdiag_stub` PASS（`tools/regulator_diag_test`，含 `shim/linux/of.h`）。
+  - `control_sim`：pass=32 fail=0；`usbdiag_sim`：pass=4 fail=0；`combined_sim`：pass=4 fail=0；USB/combined protocol tests 全过；`collector` 测试 OK（skipped=1）；`ion_test` 14/0；`tee_host_check` RC=0（27/27 objects，link 无关）。
+  - 回归脚本：`D:\Project\REDMI\__wsl\p33\run_host_tests.sh`。
+- 测试覆盖要求：仅 VS1 增加目标约束（方案 A）、原有其他供电配置保持不变、重复执行兼容层幂等、未启用轨不会因诊断模式被开启、原始电压参数不变、缺失节点正确处理、不影响其他 MTK 平台、受保护轨跳过清理、非目标轨保持正常行为。
+### 37.9 构建结果（Plan A + 5 个 v21 目标，本地离线）
+
+- **Plan A（v20.1-vs1-fix-control）**：common `a4b3a15f7` 基于 `8cd281dab` 仅修改 `begonia_dt_compat.c`，构建 `//common:kernel_aarch64_begonia_v201_control_dist`，stamp `20261220_1741`，dist `artifacts/dist_p3c15_plan_a_20261220_1741`，`BUILD_OK`/`FINALIZE_OK`（约 6 分钟）。dist SHA256：Image `52c3e68d90d79b24a3872901c05b19840db28dc116cf57d39e0600212f58dad3`、Image.gz `98b7a4748ef9510dea38d029def3c1ebfed4fafbc4ca142d63a49dcff1a7ced8`、mt6785-begonia.dtb ``、System.map `0b92d0d12962dd1418d15b6c302173aa40507c2b48f4255977f355ca2a002e3d`、.config `95823c54c67fa311d25ee7074695abb793bba0d61416f334eba63fe05285bc30`、vmlinux `a20f7434e05a724bc5123ace574886b1a4d91f74adc262c276ba99c16d0f29cc`。
+- **v21-regulator 五目标**（common HEAD `f7f05b867ef0377af5e048a069f98b333e38b1c4`，tree `304c9186c2d49d9315242d89f08e22b3df267e59`，Thin-LTO，`JOBS=6`，`LOCAL=1`，stamp `20261220_1900`）：`p33_plan_a_20261220_1741.out` BUILD_OK/FINALIZE_OK（0 error，日志 bf3881655cc904e2…）；`p33_v21ra_control_20261220_1900.out` BUILD_OK/FINALIZE_OK（0 error，日志 1a7554cbb2c21a1a…）；`p33_v21rs_combined_20261220_1900.out` BUILD_OK/FINALIZE_OK（0 error，日志 e2023b8040354f95…）；`p33_v21rs_control_20261220_1900.out` BUILD_OK/FINALIZE_OK（0 error，日志 ca031086cc4a84c4…）；`p33_v21rs_power_20261220_1900.out` BUILD_OK/FINALIZE_OK（0 error，日志 58576a52ed176c24…）；`p33_v21rs_usb_20261220_1900.out` BUILD_OK/FINALIZE_OK（0 error，日志 417c41d3e7b18216…）
+- 所有目标 `BUILD_OK`/`FINALIZE_OK`；证据见 §37.11 的 `p3c15_build_evidence.json`。`v21rs_*` 使用 `begonia_gki` defconfig + `diag` + `dash2` + `v21_drivers`（RTC/SPI/触摸）+ `v21_reg_safe` + 对应 `v201_power`/`v201_usb`；`v21ra_control` 同样配置但以 `v21_reg_audit` 替代 `v21_reg_safe`（audit 不包含 always-on 列表，Kconfig 互斥）。
+- 关键配置检查（`v21rs_control` .config）：`CONFIG_BEGONIA_REGULATOR_DIAG=y`、`CONFIG_BEGONIA_REGULATOR_SAFE=y`、`CONFIG_BEGONIA_DASH2=y`、`CONFIG_BEGONIA_HEARTBEAT=y`、`CONFIG_BEGONIA_RTC` 相关驱动 `CONFIG_RTC_DRV_MT6397=y`、`CONFIG_SPI_MT65XX=y`、`CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y`、`CONFIG_BEGONIA_BATTERY` 未设置；`v21rs_power`/`v21rs_combined` 打开 `CONFIG_BEGONIA_BATTERY=y`；`v21ra_control` 为 `CONFIG_BEGONIA_REGULATOR_AUDIT=y` 且 `CONFIG_BEGONIA_REGULATOR_SAFE` 未设置。System.map 含 `begonia_reg_diag_*`、`begonia_heartbeat_init`、`begonia_dash2_init` 等符号；Image 字符串含 `BEGONIA-REG: REG00/REG01/REG02/REG06/REG07`、`BEGONIA-REGSAFE: rail=%s regulator-always-on`、`BEGONIA-VS1: regulator-always-on added`、`BEGONIA-RTC: compatible added` 等。
+
+### 37.10 实验候选镜像（8 个，全部离线打包与验证，未刷真机）
+
+| # | 候选名 | 方案组 | 内核目标 / dist | initramfs / ramdisk | 镜像大小 (B) | 镜像 SHA256 | 离线校验 |
+|---|---|---|---|---|---|---|---|
+| 1 | `v201-vs1-fix-control` | A | `kernel_aarch64_begonia_v201_control_dist` / `dist_p3c15_plan_a_20261220_1741` | control initramfs | 16,320,512 | `1a888f4c90963a581e5d42638f665005b8ad4cf6b7af7ea924f9ec7908a5fee1` | verify_diag_p3c15_v201_vs1_fix_control.json: DIAGNOSTIC_IMAGE_VERIFY_PASS (57/?) |
+| 2 | `v21rs-control` | B | `kernel_aarch64_begonia_v21rs_control_dist` / `dist_p3c15_v21rs_control_20261220_1900` | control initramfs | 16,345,088 | `8c4357eba355779901a74230ed10e96652281614be38e6bc5a6313c256c9640a` | verify_diag_p3c15_v21rs_control.json: DIAGNOSTIC_IMAGE_VERIFY_PASS (57/?) |
+| 3 | `v21rs-android-control` | B | `kernel_aarch64_begonia_v21rs_control_dist` / `dist_p3c15_v21rs_control_20261220_1900` | stock Android ramdisk | 17,907,712 | `5c79bd90d6bf5c4e0ff981dcae0705d9f5478a175c6cb1cf307a188d8b9215fe` | verify_p3c15_v21rs_android_control.json: BOOT_IMAGE_STRUCTURE_PASS (15/?) |
+| 4 | `v21rs-power` | B | `kernel_aarch64_begonia_v21rs_power_dist` / `dist_p3c15_v21rs_power_20261220_1900` | control initramfs | 16,355,328 | `f59f49d8b1e3360685da7453200c82e5eb0ccae6557697f09f50b3039a602033` | verify_diag_p3c15_v21rs_power.json: DIAGNOSTIC_IMAGE_VERIFY_PASS (57/?) |
+| 5 | `v21rs-android-power` | B | `kernel_aarch64_begonia_v21rs_power_dist` / `dist_p3c15_v21rs_power_20261220_1900` | stock Android ramdisk | 17,917,952 | `6b87cbb27fa0d5b892656f35a4aa6e22ec88bfcc0d99ab5c62665dbadba4cc75` | verify_p3c15_v21rs_android_power.json: BOOT_IMAGE_STRUCTURE_PASS (15/?) |
+| 6 | `v21rs-usb` | B | `kernel_aarch64_begonia_v21rs_usb_dist` / `dist_p3c15_v21rs_usb_20261220_1900` | usbdiag initramfs | 16,461,824 | `25183332edc88e507916e54a2c3479db7a43f65d109776e6d874427b2b026836` | verify_diag_p3c15_v21rs_usb.json: DIAGNOSTIC_IMAGE_VERIFY_PASS (60/?) |
+| 7 | `v21rs-combined` | B | `kernel_aarch64_begonia_v21rs_combined_dist` / `dist_p3c15_v21rs_combined_20261220_1900` | combined initramfs | 16,467,968 | `a9a996244e37b978002d34e6ef724a954232b28c974caa1d570832428b03fa45` | verify_diag_p3c15_v21rs_combined.json: DIAGNOSTIC_IMAGE_VERIFY_PASS (60/?) |
+| 8 | `v21ra-control` | C | `kernel_aarch64_begonia_v21ra_control_dist` / `dist_p3c15_v21ra_control_20261220_1900` | control initramfs | 16,343,040 | `8e072dae0856c61db33fc64dfa722435845ddfb6a23bc663c3496826d8d8b98c` | verify_diag_p3c15_v21ra_control.json: DIAGNOSTIC_IMAGE_VERIFY_PASS (57/?) |
+
+| 镜像文件 | 路径 |
+|---|---|
+| `v201-vs1-fix-control` | `artifacts/bootimg_p3c15_v201-vs1-fix-control/begonia-p3c15-v201-vs1-fix-control-boot.img` |
+| `v21rs-control` | `artifacts/bootimg_p3c15_v21rs-control/begonia-p3c15-v21rs-control-boot.img` |
+| `v21rs-android-control` | `artifacts/bootimg_p3c15_v21rs-android-control/begonia-p3c15-v21rs-android-control-boot.img` |
+| `v21rs-power` | `artifacts/bootimg_p3c15_v21rs-power/begonia-p3c15-v21rs-power-boot.img` |
+| `v21rs-android-power` | `artifacts/bootimg_p3c15_v21rs-android-power/begonia-p3c15-v21rs-android-power-boot.img` |
+| `v21rs-usb` | `artifacts/bootimg_p3c15_v21rs-usb/begonia-p3c15-v21rs-usb-boot.img` |
+| `v21rs-combined` | `artifacts/bootimg_p3c15_v21rs-combined/begonia-p3c15-v21rs-combined-boot.img` |
+| `v21ra-control` | `artifacts/bootimg_p3c15_v21ra-control/begonia-p3c15-v21ra-control-boot.img` |
+
+- **同 kernel payload 对照**：`v21rs-control` 与 `v21rs-android-control` 内核 payload 相同（`compare_control_variants.py` + `strict_android_control.json`）；`v21rs-power` 与 `v21rs-android-power` 内核 payload 相同；方案 A 与 v20.1-control 基准仅 kernel payload 不同（其余 cmdline/geometry/dtb/ramdisk/second/recovery 相同，`kernel_payload_identity.json`）；各候选的 DTB 与 `dist/mt6785-begonia.dtb` 一致，Kconfig/符号/marker 检查见 §37.11 证据 JSON。
+- **验证工具**：`scripts/verify_diag_boot_image.py`（control 57 项、usbdiag/combined 60 项 profile 检查）、`scripts/verify_boot_image.py`、`scripts/compare_control_variants.py`、`pack_v21reg.sh` 内嵌 payload identity helper、`scripts/pack_boot_offline.py`；每个候选目录含 `manifest_*.txt`、`dist_info.txt`、`verify*.json`、`SHA256SUMS`、`report_*.txt`。
+- **边界**：全部候选仅离线构建与验证，本轮**未刷入真机**；若后续进行真机试验，需按 m29223 要求另行取得授权，且先方案 A 单变量验证（预期：若 vs1 保护有效，系统应越过约 33.7 s 的 late cleanup 并继续运行；60/120/240 s 里程碑与 Dashboard/心跳可作为观察点）。
+
+### 37.11 产物与证据 JSON/CSV（`docs/parts/`）
+
+| 文件 | 内容 |
+|---|---|
+| `p3c15_experiment_matrix.json/.csv` | 8 个候选的方案分组、唯一变量、预期结果、kernel target、dist、镜像大小/SHA256、dist 6 件套 SHA256、验证汇总、`begonia_*` 配置、符号/marker 检查、identity 报告、未刷真机标记 |
+| `p3c15_regulator_matrix.json/.csv` | 41 条 MT6359 轨完整矩阵（19 字段） |
+| `p3c15_boot_delayed_work_matrix.json` | 11 项延迟/清理机制排查 |
+| `p3c15_historical_log_audit.json` | 13 份历史日志审计（标记计数、时间戳、最后可打印行） |
+| `p3c15_host_tests.json` | host 测试日志摘要（RC、tail、日志 SHA256/字节数） |
+| `p3c15_build_evidence.json` | 本地构建日志摘要（BUILD_OK/FINALIZE_OK/error 数/tail/SHA256） |
+| `p3c15_plan_a.diff` | 方案 A vs v20.1 基线差异（单变量补丁文本，见 p33/plan） |
+
+- 构建/打包脚本：`build_v21reg_all.sh`、`build_plan_a.sh`、`pack_v21reg.sh`、`run_host_tests.sh`、`export_v21reg.sh`（均在 `D:\Project\REDMI\__wsl\p33\`）；日志：`v21reg_build.log`、`plan_a_build.log`、`logs/p33_*.out`。
+
+### 37.12 最终验收：逐条回答 m29223 一至八
+
+**一、三套方案**
+1. **方案 A（v20.1-vs1-fix）**：严格基于此前实际运行的 v20.1-control（common `8cd281dab`），仅对 MT6359 `buck_vs1` 加大 `regulator-always-on` 约束（DT compat 中按 `regulator-name=vs1` / 节点 `buck_vs1` 匹配后添加空属性）；保持原 5.15 内核基线、control initramfs、boot cmdline、Dashboard 2.0、Watchdog、DTB payload、其他驱动配置，不引入 v21 RTC/触摸等无关改动；仅加必要日志 `BEGONIA-VS1`。已构建并打包为 `v201-vs1-fix-control`（§37.10），最小变量对照已在主机端与镜像层验证；真机验证待另行授权。
+2. **方案 B（v21-regulator-safe）**：基于最新 v21 代码，经 4.14 vendor 与 5.15 差异分析（§37.4）选择 10 条关键轨 `vs1, vs2, vcore, vproc1, vsram_proc1, vsram_proc2, vsram_others, vio18, vio28, vufs`，仅在 live DT 存在节点时追加空 `regulator-always-on`；未打开原本关闭轨、未改电压/电流/阈值、未“全部永久锁开”；已构建 4 个 v21rs 目标并打包 5 个候选（control/android-control/power/android-power/usb/combined——其中 android 变体与对应 control/power 共享 kernel payload）。
+3. **方案 C（v21-regulator-audit）**：`CONFIG_BEGONIA_REGULATOR_AUDIT`（与 `REGULATOR_SAFE` 互斥）提供 `begonia_reg_diag_audit_mode()`；在 `regulator_late_cleanup()` 中记录候选（REG03）并对会被关闭的轨打印 REG06 `reason=audit_mode` 后跳过 disable，保留启动时已有供电状态、不主动开启任何 regulator、不关闭硬件安全保护（WDT/阈值未改）；仅诊断目标 `v21ra-control`，非生产修复。
+
+**二、系统性审计**：已生成 `p3c15_regulator_matrix.json/.csv`，覆盖 MT6359 全部 41 条轨、每条 19 个要求字段（name/regulator ID/provider/parent supply/输入来源/输出电压范围/4.14 驱动/5.15 驱动/enable-disable 差异/boot-on/always-on/实际消费者/DT supply 引用/缺失消费者/late cleanup 行为/建议保护策略/证据等级）。核查结论：4.14 `pmic_buck_vs1_disable()` 在 `use_count==0` 时返回 `-1`（全部 `pmic_*_disable()` 具备同类 `use_count_zero_guard` 行为，不仅 vs1）；stock 启动日志 19 条 `couldn't disable: -1`；5.15 `regulator_disable_regmap` 丢失该 vendor 保护，实际写硬件；不默认 19 条都永久开启——仅证据充分且关键的 10 条加方案 B 约束，另 9 条仅观察（audit），22 条正常生命周期。证据等级 high 10 / medium 9 / low 22。
+
+**三、regulator 可视化取证**：Dashboard 2.0 新增 `REGULATOR` 区块 13 行（Registered count、Enabled count、Always-on count、Consumer count、Late cleanup pending、Late cleanup started、Late cleanup completed、Last regulator、Last action、Last return code、VS1 status、VS2 status、VCORE status）；新增配对日志 REG00–REG07（core initialized / late cleanup scheduled / late cleanup entered / candidate examined / disable requested / disable returned / protected regulator skipped / late cleanup completed），REG03/REG06 明确打印 regulator name、use_count、enabled、constraints（constraints_valid）、always_on、boot_on、uptime、return code；每次事件一条，无轮询风暴，不影响 pstore 容量。
+
+**四、提前排查延迟清理机制**：已生成 `p3c15_boot_delayed_work_matrix.json`（11 项：regulator late cleanup、clk_disable_unused、genpd late power off、deferred probe timeout、watchdog ping worker、UFS runtime autosuspend、USB runtime suspend、cpuidle、system suspend、unused pinctrl/PHY/reset cleanup、interconnect bandwidth release），每条记录源文件/函数/触发条件/调度时间/关联硬件/当前启用/缺失消费者/失去响应风险/建议验证。仅 regulator late cleanup 有当前直接证据（33.7 s `vs1: disabling`）并实施观察/保护；其余未统一关闭 PM（`cpuidle.off=1`、`clk_ignore_unused` 原有 cmdline 保留）。
+
+**五、历史日志重审**：`p3c15_historical_log_audit.json` 复核 v5–v20.1 共 13 份日志；v16 明确有 `vs1: disabling`（末 31.72 s，disabling 标记 2 次），v14（30.35 s）/v15（11.65 s）等无 disabling 标记（可能损坏/缺失），v20.1-control ASCII 审计末时间戳 28.81 s（原始日志 33.72 s 的 vs1 disabling 以人工 ASCII 提取为准）；不同版本停止点与各自的 regulator 30 s 延迟工作大致吻合但不都精确；此前 UFS/Watchdog/charger 结论按最新证据重新评估：保留为已观察现象，未证实为根因；当前最高优先级假设为 regulator late cleanup 关闭 vs1，Watchdog bark 与复位时序仅作推断，保留未证实假设标注。
+
+**六、候选构建**：7 个优先候选全部完成并额外构建 audit 候选（共 8 个：v20.1-vs1-fix-control、v21rs-control、v21rs-android-control、v21rs-power、v21rs-android-power、v21rs-usb、v21rs-combined、v21ra-control）；control/android 同 kernel payload、power/android-power 同 kernel payload 已校验；Kconfig、kernel symbols、DT compatibility、live DT host test、regulator constraints、boot geometry、ramdisk、SHA256、差分验证、provenance、自动化测试均已完成（§37.8–37.11）。
+
+**七、工程管理**：允许的测试/构建/文档修改已执行；不改 WSL 资源和 Windows 虚拟内存；B 线冻结；本轮新增候选**未自动刷真机**、未继续旧 B–F 实验；补丁 `0059` 已导出、`kernel/src` 快照已同步、CI/full-build 期望树与补丁数已更新，提交/推送/CI/交付记录见 §37.13。
+
+**八、后续开发**：本轮重点为 regulator 根因验证准备，其余可独立推进项评估与现状：MT6359 电量计（v21 defer 修复已在源码/补丁；实机读数需后续授权刷机验证）；MT6360 电源识别/USB VBUS（上游 MT6360 MFD/charger 驱动存在但会写寄存器且需 I2C 归一化，本轮未启用）；温度监测（NTC 需 MT6359 auxadc 通道/查表，5.15 tree 无 mainline auxadc，本轮未实现）；I2C（vendor compat `mediatek,i2c` 需归一化，高风险未启用）；RTC（v21 已有 MT6359 RTC DT 归一化 + RTC_DRV_MT6397，离线构建与 live DT host test 通过）；GPU kbase 独立编译适配、TEEI 接口兼容性（本轮未实施，保持待办）。后续按优先级继续实施并另行验证。
+
+### 37.13 提交 / CI / full-build / 交付记录
+
+| 提交 | 内容 |
+|---|---|
+| `f1d5fa89df9b5f51d747ae5d30ba332fcedd8204`（tree `877d81f656e01491e4ca7bab23c5223671e09d9e`） | P3-C.15 / P3-G.6 代码与 D0 文档：common `f7f05b867ef0377af5e048a069f98b333e38b1c4`（tree `304c9186c2d49d9315242d89f08e22b3df267e59`，补丁 0001–0059，series sha `17c8bb44…`）；Plan A 独立分支 `port/p3c15-vs1-fix` 的 common `a4b3a15f7f219e90a513fb32507fa2a0a28332d5`（基于 v20.1 基线 `8cd281dab`，不在 main 补丁系列内，差异见 `docs/parts/p3c15_plan_a.diff`）；含 8 候选镜像与离线校验、regulator 41 轨 / 延迟机制 11 项 / 历史日志 13 份审计、REG00–REG07 + Dashboard REGULATOR、host 回归证据、§37 报告、`ci.yml`/`full-build.yml` 期望树更新（59 补丁） |
+| D1 `PENDING` | 回填 §37.13 提交/CI/full-build/交付记录与 PROGRESS |
+
+**common（sources/gki/common）**：HEAD `f7f05b867ef0377af5e048a069f98b333e38b1c4`，tree `304c9186c2d49d9315242d89f08e22b3df267e59`，patches **0001–0059**，本地 `sha256sum patches/*.patch | sha256sum` = `17c8bb44…`（完整值见 `SHA256SUMS.txt`），CI/full-build 远端重放 `patch_series_sha256` = `ea2a78a4ea8e1ad117fe51ff35d9b8becdef84bb8b4dd53da5114d5e770b0be5`（59 个补丁）；固定 base `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`。
+
+**GitHub CI（`.github/workflows/ci.yml`，4 jobs）与 full-build（`.github/workflows/full-build.yml`，Thin-LTO jobs=4，hosted runner 从固定 base 重放 59 补丁）：**
+
+| Workflow | run | headSha / ref | target | 结论/关键记录 |
+|---|---|---|---|---|
+| ci.yml | 50619328573 | `f1d5fa8` main | — | success（4/4 jobs：source identity & patch reproduction、source provenance & sha256 manifest、dts build & kconfig checks、P3 gate） |
+| full-build.yml | 50619510211 | `f1d5fa8` main | `//common:kernel_aarch64_begonia_v21rs_control_dist` | **success**：common_head `abb7767046e25628ac11f8f28643bfd531c8c1cb`、tree `304c9186…`、patch_count=59、78 文件 / 649,817,593 B、Image `aefa313dd0a72e8a379d10192bf10c392873a309b09f0d439d4fd447d832ccca`、verify_rc=0、build_elapsed 768 s、PROVENANCE_OK、BUILD_OK |
+| full-build.yml | 50619520443 | `f1d5fa8` fb-p315-power | `//common:kernel_aarch64_begonia_v21rs_power_dist` | **success**：common_head `ff85311c594332cbd705271b7af24b87470dde62`、tree `304c9186…`、patch_count=59、78 文件 / 650,230,875 B、Image `fe357eabade1c7fb2f3040ea9108fe35e60f5455048a60b3676c1050d18bce13`、verify_rc=0、build_elapsed 756 s、PROVENANCE_OK、BUILD_OK |
+| full-build.yml | 50619526286 | `f1d5fa8` fb-p315-usb | `//common:kernel_aarch64_begonia_v21rs_usb_dist` | **success**：common_head `eb79e72db444528943335ec610b78b5af9790caa`、tree `304c9186…`、patch_count=59、78 文件 / 652,421,433 B、Image `1ac28b94670f0aa33f14a3ff2521967a734449c46fbe36fd9770fe74124afd39`、verify_rc=0、build_elapsed 753 s、PROVENANCE_OK、BUILD_OK |
+| full-build.yml | 50619534894 | `f1d5fa8` fb-p315-combined | `//common:kernel_aarch64_begonia_v21rs_combined_dist` | **success**：common_head `39ae2fce8d1d836d4c07e08be95d772d12b237eb`、tree `304c9186…`、patch_count=59、78 文件 / 652,908,196 B、Image `fe43f4b1a1b00449be0012b5efb1761cf431f18c183618913b0c4dfa2d06bcbe`、verify_rc=0、build_elapsed 920 s、PROVENANCE_OK、BUILD_OK |
+| full-build.yml | 50619539493 | `f1d5fa8` fb-p315-audit | `//common:kernel_aarch64_begonia_v21ra_control_dist` | **success**：common_head `b20c1174f20c893392e201ed2e21a5251d6ac73a`、tree `304c9186…`、patch_count=59、78 文件 / 649,811,732 B、Image `ded686b6fe2458af1f16d6d76bfbc2a8210cdecfdcba067b8b5bf5b09ea92e76`、verify_rc=0、build_elapsed 899 s、PROVENANCE_OK、BUILD_OK |
+
+说明：四个非 control 目标在指向 `f1d5fa8` 的临时分支 fb-p315-power/usb/combined/audit 上并行派发以绕开同名 workflow 的排队取消行为，全部 success 后已删除临时分支；五个远端运行均由固定 base + 59 补丁重放构建，远端 common_tree 与本地/CI 期望树 `304c9186c2d49d9315242d89f08e22b3df267e59` 一致，remote Image 哈希为 CI 独立构建结果（与本地 20261220_1900/1741 构建的 Image 哈希可能不同，属编译器环境差异）。`fullbuild_<run>.log` 副本见交付 `evidence/p33/evidence/`。
+
+**交付记录（`D:\Project\REDMI\__gki_deliver`）**：D1 文档状态同步（2026-12-20 19:33:40）结果 files=4424、sha_lines=4422，`sha256sum -c` 4422/4422 PASS（CHECK_RC=0，failed=0）；8 个候选镜像 sha256 与本地构建输出一致（`bootimg/begonia-p3c15-<name>-boot.img`）；同步的 `docs/TASK_REPORT.md` sha256 `414b8a1e308bdf7fd2522af1ab0d4bf98c716016f67f1d979dac2d406d0df0f7`（2838 行）、`docs/PROGRESS.md` sha256 `7f18bea2779b864be211ea598aa1b472beaf18b19bac2d6bf8a9a6b978cdeff1`（877 行）、`docs/README.md` sha256 `d1451ee6a3d99fb064526c48b720fab19cb044534ce61dc861930110e0342594`（171 行）。D2/D3 文档提交与 full-build 日志补齐后将再执行最终同步与全量校验，最终数字以交付目录 `SHA256SUMS.txt` 与 `GIT_LOG.txt` 为准。
