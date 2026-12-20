@@ -1,0 +1,143 @@
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'
+make[1]: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/f875bc12/common'
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/context/mali_kbase_context.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/debug/mali_kbase_debug_ktrace.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/device/mali_kbase_device.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_cache_policy.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_ccswe.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_mem.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_mem_pool_group.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_native_mgm.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_ctx_sched.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_jm.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_gpuprops.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_pm.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_config.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_vinstr.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_hwcnt.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_hwcnt_backend_jm.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_hwcnt_gpu.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_hwcnt_legacy.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_hwcnt_types.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_hwcnt_virtualizer.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_softjobs.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_hw.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_debug.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_gpu_memory_debugfs.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_mem_linux.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_core_linux.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_mem_profile_debugfs.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mmu/mali_kbase_mmu.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mmu/mali_kbase_mmu_hw_direct.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mmu/mali_kbase_mmu_mode_lpae.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mmu/mali_kbase_mmu_mode_aarch64.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_disjoint_events.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_gator_api.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_debug_mem_view.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_smc.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_mem_pool.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_mem_pool_debugfs.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_debugfs_helper.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_strings.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_as_fault_debugfs.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_regs_history_debugfs.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_power_gpu_frequency_trace.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/thirdparty/mali_kbase_mmap.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/tl/mali_kbase_timeline.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/tl/mali_kbase_timeline_io.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/tl/mali_kbase_tlstream.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/tl/mali_kbase_tracepoints.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/gpu/mali_kbase_gpu.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_trace_gpu_mem.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_debug_job_fault.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_event.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_jd.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_jd_debugfs.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_js.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_js_ctx_attr.o
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.c:57:64: error: too many arguments provided to function-like macro invocation
+static bool in_range(const u8 *base, const u8 *end, off_t off, size_t sz)
+                                                               ^
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/minmax.h:298:9: note: macro 'in_range' defined here
+#define in_range(val, start, len)                                       \
+        ^
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.c:  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_kinstr_jm.o
+57:21: error: expected ';' after top level declarator
+static bool in_range(const u8 *base, const u8 *end, off_t off, size_t sz)
+                    ^
+                    ;
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.c:312:31: error: too many arguments provided to function-like macro invocation
+        if (!in_range(fw, fw_end, 0, sizeof(*header))) {
+                                     ^
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/minmax.h:298:9: note: macro 'in_range' defined here
+#define in_range(val, start, len)                                       \
+        ^
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.c:331:49: error: too many arguments provided to function-like macro invocation
+        if (!in_range(fw, fw_end, header->info_offset, sizeof(*v2_info))) {
+                                                       ^
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/minmax.h:298:9: note: macro 'in_range' defined here
+#define in_range(val, start, len)                                       \
+        ^
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.c:357:42: error: too many arguments provided to function-like macro invocation
+                if (!in_range(fw, fw_end, blob_offset, sizeof(*blob))) {
+                                                       ^
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/minmax.h:298:9: note: macro 'in_range' defined here
+#define in_range(val, start, len)                                       \
+        ^
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.c:364:51: error: too many arguments provided to function-like macro invocation
+                if (!in_range(fw, fw_end, blob->payload_offset, blob->size)) {
+                                                                ^
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/minmax.h:298:9: note: macro 'in_range' defined here
+#define in_range(val, start, len)                                       \
+        ^
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.c:413:6: error: use of undeclared identifier 'dev_attr_dummy_job_wa_info'
+                                &dev_attr_dummy_job_wa_info.attr);
+                                 ^
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.c:431:40: error: use of undeclared identifier 'dev_attr_dummy_job_wa_info'
+        sysfs_remove_file(&kbdev->dev->kobj, &dev_attr_dummy_job_wa_info.attr);
+                                              ^  CC [M]  /home/Fog/projects/kbase_attempt/midgard/debug/backend/mali_kbase_debug_ktrace_jm.o
+
+8 errors generated.
+make[2]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Makefile.build:287: /home/Fog/projects/kbase_attempt/midgard/mali_kbase_dummy_job_wa.o] Error 1
+make[2]: *** Waiting for unfinished jobs....
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_jd.c:281:26: error: no member named 'mmap_sem' in 'struct mm_struct'; did you mean 'mmap_seq'?
+        down_read(&current->mm->mmap_sem);
+                                ^~~~~~~~
+                                mmap_seq
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/mm_types.h:525:17: note: 'mmap_seq' declared here
+                unsigned long mmap_seq;
+                              ^
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_jd.c:341:24: error: no member named 'mmap_sem' in 'struct mm_struct'; did you mean 'mmap_seq'?
+        up_read(&current->mm->mmap_sem);
+                              ^~~~~~~~
+                              mmap_seq
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/mm_types.h:525:17: note: 'mmap_seq' declared here
+                unsigned long mmap_seq;
+                              ^
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase_jd.c:382:24: error: no member named 'mmap_sem' in 'struct mm_struct'; did you mean 'mmap_seq'?
+        up_read(&current->mm->mmap_sem);
+                              ^~~~~~~~
+                              mmap_seq
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/mm_types.h:525:17: note: 'mmap_seq' declared here
+                unsigned long mmap_seq;
+                              ^
+3 errors generated.
+make[2]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Makefile.build:287: /home/Fog/projects/kbase_attempt/midgard/mali_kbase_jd.o] Error 1
+make[1]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/Makefile:1972: /home/Fog/projects/kbase_attempt/midgard] Error 2
+make[1]: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/f875bc12/common'
+make: *** [Makefile:244: __sub-make] Error 2
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'
+RC=2

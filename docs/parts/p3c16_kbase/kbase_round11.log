@@ -1,0 +1,110 @@
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'
+make[1]: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/f875bc12/common'
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_sync_file.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_sync_common.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:496:24: error: variable has incomplete type 'struct timeval'
+        static struct timeval tv_start, tv_end;
+                              ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:496:16: note: forward declaration of 'struct timeval'
+        static struct timeval tv_start, tv_end;
+                      ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:496:34: error: variable has incomplete type 'struct timeval'
+        static struct timeval tv_start, tv_end;
+                                        ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:496:16: note: forward declaration of 'struct timeval'
+        static struct timeval tv_start, tv_end;
+                      ^
+In file included from /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:6:
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common.h:29:58: error: declaration of 'struct kbase_device' will not be visible outside of this function [-Werror,-Wvisibility]
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:int mtk_common_init(struct platform_device *pdev, struct kbase_device *kbdev);
+512                                                         ^
+:3:/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common.h: error: 30:implicit declaration of function 'do_gettimeofday' [-Werror,-Wimplicit-function-declaration]
+60:                do_gettimeofday(&tv_end);
+ error:                 ^
+declaration of 'struct kbase_device' will not be visible outside of this function [-Werror,-Wvisibility]
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:int mtk_common_deinit(struct platform_device *pdev, struct kbase_device *kbdev);
+512:                                                           ^
+3/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common.h:: 31:note: 60:did you mean 'do_settimeofday64'?
+ error: declaration of 'struct kbase_device' will not be visible outside of this function [-Werror,-Wvisibility]
+int mtk_platform_init(struct platform_device *pdev, struct kbase_device *kbdev);
+                                                           ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:11:5: error: conflicting types for 'mtk_notify_gpu_power_change'
+int mtk_notify_gpu_power_change(int power_on) { return 0; }
+    ^
+/home/Fog/projects/kbase_attempt/midgard/include/mt-plat/mtk_gpu_utility.h:120:6: note: previous declaration is here
+void mtk_notify_gpu_power_change(int power_on);
+     ^
+4 errors generated.
+make[2]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Makefile.build:287: /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o] Error 1
+make[2]: *** Waiting for unfinished jobs....
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/timekeeping.h:19:12: note: 'do_settimeofday64' declared here
+extern int do_settimeofday64(const struct timespec64 *ts);
+           ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:578:3: error: implicit declaration of function 'do_gettimeofday' [-Werror,-Wimplicit-function-declaration]
+                do_gettimeofday(&tv_start);
+                ^
+4 errors generated.
+make[2]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Makefile.build:287: /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.o] Error 1
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:435:38: error: incompatible pointer types passing 'const struct file_operations *' to parameter of type 'const struct proc_ops *' [-Werror,-Wincompatible-pointer-types]
+        proc_create("help", 0, mali_pentry, &kbasep_gpu_help_debugfs_fops);
+                                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/proc_fs.h:113:122: note: passing argument to parameter 'proc_ops' here
+struct proc_dir_entry *proc_create(const char *name, umode_t mode, struct proc_dir_entry *parent, const struct proc_ops *proc_ops);
+                                                                                                                         ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:436:46: error: incompatible pointer types passing 'const struct file_operations *' to parameter of type 'const struct proc_ops *' [-Werror,-Wincompatible-pointer-types]
+        proc_create("memory_usage", 0, mali_pentry, &kbasep_gpu_memory_usage_debugfs_open);
+                                                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/proc_fs.h:113:122: note: passing argument to parameter 'proc_ops' here
+struct proc_dir_entry *proc_create(const char *name, umode_t mode, struct proc_dir_entry *parent, const struct proc_ops *proc_ops);
+                                                                                                                         ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:437:45: error: incompatible pointer types passing 'const struct file_operations *' to parameter of type 'const struct proc_ops *' [-Werror,-Wincompatible-pointer-types]
+        proc_create("utilization", 0, mali_pentry, &kbasep_gpu_utilization_debugfs_fops);
+                                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/proc_fs.h:113:122: note: passing argument to parameter 'proc_ops' here
+struct proc_dir_entry *proc_create(const char *name, umode_t mode, struct proc_dir_entry *parent, const struct proc_ops *proc_ops);
+                                                                                                                         ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:438:43: error: incompatible pointer types passing 'const struct file_operations *' to parameter of type 'const struct proc_ops *' [-Werror,-Wincompatible-pointer-types]
+        proc_create("frequency", 0, mali_pentry, &kbasep_gpu_frequency_debugfs_fops);
+                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/proc_fs.h:113:122: note: passing argument to parameter 'proc_ops' here
+struct proc_dir_entry *proc_create(const char *name, umode_t mode, struct proc_dir_entry *parent, const struct proc_ops *proc_ops);
+                                                                                                                         ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:439:61: error: incompatible pointer types passing 'const struct file_operations *' to parameter of type 'const struct proc_ops *' [-Werror,-Wincompatible-pointer-types]
+        proc_create("dvfs_enable", S_IRUGO | S_IWUSR, mali_pentry, &kbasep_gpu_dvfs_enable_debugfs_fops);
+                                                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/proc_fs.h:113:122: note: passing argument to parameter 'proc_ops' here
+struct proc_dir_entry *proc_create(const char *name, umode_t mode, struct proc_dir_entry *parent, const struct proc_ops *proc_ops);
+                                                                                                                         ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:440:59: error: incompatible pointer types passing 'const struct file_operations *' to parameter of type 'const struct proc_ops *' [-Werror,-Wincompatible-pointer-types]
+        proc_create("always_on", S_IRUGO | S_IWUSR, mali_pentry, &kbasep_gpu_always_on_debugfs_fops);
+                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/proc_fs.h:113:122: note: passing argument to parameter 'proc_ops' here
+struct proc_dir_entry *proc_create(const char *name, umode_t mode, struct proc_dir_entry *parent, const struct proc_ops *proc_ops);
+                                                                                                                         ^
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:441:59: error: incompatible pointer types passing 'const struct file_operations *' to parameter of type 'const struct proc_ops *' [-Werror,-Wincompatible-pointer-types]
+        proc_create("debug_log", S_IRUGO | S_IWUSR, mali_pentry, &kbasep_gpu_debug_log_debugfs_fops);
+                                                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/linux/proc_fs.h:113:122: note: passing argument to parameter 'proc_ops' here
+struct proc_dir_entry *proc_create(const char *name, umode_t mode, struct proc_dir_entry *parent, const struct proc_ops *proc_ops);
+                                                                                                                         ^
+7 errors generated.
+make[2]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Makefile.build:287: /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.o] Error 1
+make[1]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/Makefile:1972: /home/Fog/projects/kbase_attempt/midgard] Error 2
+make[1]: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/f875bc12/common'
+make: *** [Makefile:244: __sub-make] Error 2
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'

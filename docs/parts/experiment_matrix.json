@@ -1,208 +1,831 @@
 {
- "schema": "begonia-p3c14-experiment-matrix/1",
- "generated_utc": "2026-12-20T03:28:33Z",
- "round": "P3-C.14",
- "target_device": {
-  "product": "begonia",
-  "serial": "<redacted-local>"
- },
- "authorization": {
-  "scope": "each candidate one boot write + one stock restore write; A–F strictly serial; only boot partition; target device only",
-  "pre_condition": "control ecf4d8e7…, battery defer v21 and android-power strict identity verified before any flash",
-  "user_constraint_current": "user not next to phone: no manual FASTBOOT entry possible until user returns; experiments B–F HOLD"
- },
- "device_state_after_A": {
-  "adb_online": false,
-  "fastboot_online": false,
-  "note": "host adb/fastboot empty after observation; exact screen/OS state unknown (user away)"
- },
- "experiments": [
-  {
-   "id": "A",
-   "candidate": "v20.1-control",
-   "image": "begonia-p3c14-v201-control-boot.img",
-   "image_sha256": "ecf4d8e7d33551b8c905abde4e8b1a682433220ca9e1f511baadf4d75fe615fe",
-   "image_bytes": 16320512,
-   "authorized_in_round": true,
-   "purpose": "独立 v20.1 control initramfs + Dashboard 2.0 + heartbeat + WDT/reboot 诊断；隔离 ramdisk/USB/UFS 挂载",
-   "status": "RUNNING_STATE_UNKNOWN_AWAITING_USER_AND_RECOVERY",
-   "flash_writes_used": 1,
-   "restore_needed": true,
-   "adb_observed": false,
-   "fastboot_observed_in_observation": false,
-   "post_recovery_evidence": null,
-   "flash_started_local": "2026-12-20 10:32:25.935",
-   "flash_rc": 0,
-   "reboot_rc": 0,
-   "tboot_local": "2026-12-20 10:32:26.921",
-   "reboot_issued": true,
-   "host_observation_window_s": 261.4,
-   "adb_seen_at": null,
-   "boot_completed_seen": false,
-   "restore_status": "AWAITING_USER_MANUAL_FASTBOOT (user away from phone, message 2026-12-20 ~11:00)",
-   "notes": "刷写前 stock 4.14 基线已采（battery Full 4254 mV/-0.6 mA/temp 25.7°C/cap 100%，usb online=1 5012 mV，pstore 空，uptime 48,678 s）；flash 期间恢复 watcher 曾与 fastboot 竞争并卡在 stock flash（已 kill，未写入 stock）；观察窗口 10:32:43–10:36:48 host 未见 adb/fastboot；设备屏幕观察/根因尚未获得；不得宣称重启根因已定位。"
+  "schema": "begonia-p3c16-experiment-matrix/1",
+  "round": "P3-C.16/P3-R.5",
+  "generated_utc": "2026-12-20T17:41:11.653105Z",
+  "common_head": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+  "common_tree": "6654c5f0f151c1a2060581938d01e60f9466e8a1",
+  "project_head": "3e31853ff05febb0e07164441478c3b9733899cf",
+  "build_stamp": "20261221_0031",
+  "patches": 60,
+  "kernel_src_files": 214,
+  "series_sha256_canonical": "2a2ac777e4b9ca8d9fe52d75e8a5195e2fff7a0f07b6bceb6fbb05fd5f8d2cf1",
+  "regulator_policy": "v22_reg_audit: CONFIG_BEGONIA_REGULATOR_DIAG=y + CONFIG_BEGONIA_REGULATOR_AUDIT=y. Audit mode only skips would-be disables in regulator_late_cleanup; never enables rails, never changes voltage/current/thresholds, does not touch watchdog. Empirically validated by R1 v21ra-control >240s stability.",
+  "device_experiments": {
+    "R1": {
+      "authorized": true,
+      "image": "v21ra-control",
+      "sha256": "8e072dae0856c61db33fc64dfa722435845ddfb6a23bc663c3496826d8d8b98c",
+      "result": "stable",
+      "duration_evidence": ">300 s kernel uptime (console-ramoops last entry ~308.7 s); REG02-REG07 completed"
+    },
+    "R2": {
+      "authorized": true,
+      "image": "v201-vs1-fix-control",
+      "sha256": "1a888f4c90963a581e5d42638f665005b8ad4cf6b7af7ea924f9ec7908a5fee1",
+      "result": "failed",
+      "note": "~32 s reboot loop per user observation; post-recovery pstore empty"
+    },
+    "R3": {
+      "authorized": false,
+      "image": "v21rs-control",
+      "sha256": "8c4357eba355779901a74230ed10e96652281614be38e6bc5a6313c256c9640a",
+      "result": "failed",
+      "note": "UNINTENDED/out-of-authorization third boot write; disclosed in report; VPROC2 disable requested and never returned; log ends at ~33.94 s; stock restored"
+    }
   },
-  {
-   "id": "B",
-   "candidate": "v20.1-android-control",
-   "image": "begonia-p3c14-v201-android-control-boot.img",
-   "image_sha256": "9802f36d1ce93f6f14b97ab44ff9fce07a718d3aac2e916904c926f73d32399c",
-   "image_bytes": 17883136,
-   "authorized_in_round": true,
-   "purpose": "与 A 完全相同的 kernel payload（16,043,063 B sha 9efb02f0…），仅 ramdisk 换成现役 Android ramdisk；对照隔离用户态变量",
-   "status": "NOT_EXECUTED",
-   "flash_writes_used": 0,
-   "restore_needed": false,
-   "adb_observed": false,
-   "fastboot_observed_in_observation": false,
-   "post_recovery_evidence": null
+  "candidates": [
+    {
+      "name": "v22-control",
+      "group": "v22_control",
+      "purpose": "v22-control: audited late-cleanup skip (CONFIG_BEGONIA_REGULATOR_DIAG + BEGONIA_REGULATOR_AUDIT) + v21 drivers (RTC/SPI/touch) + Dashboard 2.0; no battery.",
+      "dist": "dist_p3c16_v22_control_20261221_0031",
+      "initramfs": "control initramfs",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c16_v22-control/begonia-p3c16-v22-control-boot.img",
+      "boot_image_size": 16345088,
+      "boot_image_sha256": "002fa71ff475b129bb4e30b92d5c3243b17c879f5eb8240a3532c0b3cbd6b1ae",
+      "dist_files": 77,
+      "dist_Image_sha256": "abc59963d6ba010d5ce163616b72f35066451d98befedb10f07ebde9284cfd5a",
+      "dist_Image_gz_sha256": "0735eff30b64e81a72d70b147b2b782e63a3ea404b002f35532d7e6e86150003",
+      "dist__config_sha256": "289058d5a991d4377d720bcde3cd00ae8c7d938375e4e80607bf8681e3315a24",
+      "dist_System_map_sha256": "9fd971ea1c7c6ef5c1683859ee58bf4fa5545a50b079100e05682255521dbfee",
+      "dist_vmlinux_sha256": "8a7a7619d0b0f246fab842a5707d2ad380deca0e886818a4553a1d45ea5442d2",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c16_v22_control.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c16_v22_control.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 57,
+          "failed": 0
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON": "n",
+        "CONFIG_BEGONIA_BATTERY": "n",
+        "CONFIG_BEGONIA_REBOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_SAFE": "n",
+        "CONFIG_BEGONIA_REGULATOR_AUDIT=y": "y",
+        "CONFIG_BEGONIA_BOOT_UI": "n",
+        "CONFIG_BEGONIA_HEARTBEAT=y": "y",
+        "CONFIG_BEGONIA_DASH2=y": "y",
+        "CONFIG_BEGONIA_BOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_DT_COMPAT=y": "y",
+        "CONFIG_BEGONIA_DISPLAY_COMPAT=y": "y",
+        "CONFIG_BEGONIA_BOOT_STATE=y": "y"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": false,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": false,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "RTC compatible added (mediatek,mt6358-rtc)": true
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v22-android-control",
+      "group": "v22_control",
+      "purpose": "Same kernel payload as v22-control with the real Android ramdisk (stock ramdisk).",
+      "dist": "dist_p3c16_v22_control_20261221_0031",
+      "initramfs": "stock Android ramdisk",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c16_v22-android-control/begonia-p3c16-v22-android-control-boot.img",
+      "boot_image_size": 17907712,
+      "boot_image_sha256": "bdbc8f07d404250aa4fc5be0d821eae09f1432bea479f7578393da1a72e1a57b",
+      "dist_files": 77,
+      "dist_Image_sha256": "abc59963d6ba010d5ce163616b72f35066451d98befedb10f07ebde9284cfd5a",
+      "dist_Image_gz_sha256": "0735eff30b64e81a72d70b147b2b782e63a3ea404b002f35532d7e6e86150003",
+      "dist__config_sha256": "289058d5a991d4377d720bcde3cd00ae8c7d938375e4e80607bf8681e3315a24",
+      "dist_System_map_sha256": "9fd971ea1c7c6ef5c1683859ee58bf4fa5545a50b079100e05682255521dbfee",
+      "dist_vmlinux_sha256": "8a7a7619d0b0f246fab842a5707d2ad380deca0e886818a4553a1d45ea5442d2",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_p3c16_v22_android_control.json"
+      ],
+      "verify_summary": {
+        "verify_p3c16_v22_android_control.json": {
+          "verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+          "passed": 15,
+          "failed": 0
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON": "n",
+        "CONFIG_BEGONIA_BATTERY": "n",
+        "CONFIG_BEGONIA_REBOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_SAFE": "n",
+        "CONFIG_BEGONIA_REGULATOR_AUDIT=y": "y",
+        "CONFIG_BEGONIA_BOOT_UI": "n",
+        "CONFIG_BEGONIA_HEARTBEAT=y": "y",
+        "CONFIG_BEGONIA_DASH2=y": "y",
+        "CONFIG_BEGONIA_BOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_DT_COMPAT=y": "y",
+        "CONFIG_BEGONIA_DISPLAY_COMPAT=y": "y",
+        "CONFIG_BEGONIA_BOOT_STATE=y": "y"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": false,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": false,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "RTC compatible added (mediatek,mt6358-rtc)": true
+      },
+      "identity_reports": {
+        "compare_control_vs_android.json": {
+          "verdict": "PASS",
+          "v22-control": {
+            "file_size": 16345088,
+            "sha256": "002fa71ff475b129bb4e30b92d5c3243b17c879f5eb8240a3532c0b3cbd6b1ae",
+            "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+            "ramdisk_size": 257244,
+            "id": "32234ef4e47f690d..."
+          },
+          "v22-android-control": {
+            "file_size": 17907712,
+            "sha256": "bdbc8f07d404250aa4fc5be0d821eae09f1432bea479f7578393da1a72e1a57b",
+            "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+            "ramdisk_size": 1819262,
+            "id": "066a93a33905e8e0..."
+          },
+          "payloads": {
+            "v22-control": {
+              "kernel": {
+                "size": 16067241,
+                "sha256": "0f03be35c88773313123ad267978d1dd07b4b8aa5cfc79b260606d4f5a5a7a61"
+              },
+              "ramdisk": {
+                "size": 257244,
+                "sha256": "ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+              },
+              "second": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "recovery": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "dtb": {
+                "size": 14486,
+                "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+              }
+            },
+            "v22-android-control": {
+              "kernel": {
+                "size": 16067241,
+                "sha256": "0f03be35c88773313123ad267978d1dd07b4b8aa5cfc79b260606d4f5a5a7a61"
+              },
+              "ramdisk": {
+                "size": 1819262,
+                "sha256": "4ccef73958fe3fd21b029efaa95a215e30be4b62ee7416d80dcecb02a47bf2be"
+              },
+              "second": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "recovery": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "dtb": {
+                "size": 14486,
+                "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+              }
+            }
+          },
+          "ramdisk_differs": true,
+          "other_payloads_equal": true,
+          "ramdisk_size_matches_payload": true,
+          "cmdline_equal": true,
+          "id_differs": true,
+          "field_diffs_excluding_ramdisk_size_and_id": {}
+        },
+        "strict_android_control.json": {
+          "verdict": "PASS",
+          "mode": "android",
+          "checks": {
+            "cmdline_equal": true,
+            "geometry_equal": true,
+            "dtb_equal": true,
+            "second_equal": true,
+            "recovery_equal": true,
+            "kernel_equal": true,
+            "ramdisk_equal": false,
+            "ramdisk_equal_stock": true,
+            "dtb_equal_stock": false,
+            "second_equal_stock": true
+          },
+          "payloads": {
+            "base": {
+              "kernel": {
+                "size": 16067241,
+                "sha256": "0f03be35c88773313123ad267978d1dd07b4b8aa5cfc79b260606d4f5a5a7a61"
+              },
+              "ramdisk": {
+                "size": 257244,
+                "sha256": "ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+              },
+              "second": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "recovery": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "dtb": {
+                "size": 14486,
+                "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+              }
+            },
+            "new": {
+              "kernel": {
+                "size": 16067241,
+                "sha256": "0f03be35c88773313123ad267978d1dd07b4b8aa5cfc79b260606d4f5a5a7a61"
+              },
+              "ramdisk": {
+                "size": 1819262,
+                "sha256": "4ccef73958fe3fd21b029efaa95a215e30be4b62ee7416d80dcecb02a47bf2be"
+              },
+              "second": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "recovery": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "dtb": {
+                "size": 14486,
+                "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+              }
+            }
+          },
+          "base": {
+            "sha256": "002fa71ff475b129bb4e30b92d5c3243b17c879f5eb8240a3532c0b3cbd6b1ae",
+            "size": 16345088,
+            "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540"
+          },
+          "new": {
+            "sha256": "bdbc8f07d404250aa4fc5be0d821eae09f1432bea479f7578393da1a72e1a57b",
+            "size": 17907712,
+            "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540"
+          },
+          "fields": {
+            "base": {
+              "kernel_addr": 1074266112,
+              "ramdisk_addr": 1204289536,
+              "second_addr": 0,
+              "tags_addr": 1271398400,
+              "page_size": 2048,
+              "header_version": 2,
+              "recovery_dtbo_size": 0,
+              "recovery_dtbo_offset": 0,
+              "header_size": 1660,
+              "dtb_addr": 1271398400,
+              "os_version_raw": 536871323,
+              "name": "",
+              "extra_cmdline": "",
+              "kernel_size": 16067241,
+              "ramdisk_size": 257244,
+              "dtb_size": 14486
+            },
+            "new": {
+              "kernel_addr": 1074266112,
+              "ramdisk_addr": 1204289536,
+              "second_addr": 0,
+              "tags_addr": 1271398400,
+              "page_size": 2048,
+              "header_version": 2,
+              "recovery_dtbo_size": 0,
+              "recovery_dtbo_offset": 0,
+              "header_size": 1660,
+              "dtb_addr": 1271398400,
+              "os_version_raw": 536871323,
+              "name": "",
+              "extra_cmdline": "",
+              "kernel_size": 16067241,
+              "ramdisk_size": 1819262,
+              "dtb_size": 14486
+            }
+          }
+        }
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v22-power",
+      "group": "v22_power",
+      "purpose": "v22-control + CONFIG_BEGONIA_BATTERY/REBOOT_DIAG/POWER_MON.",
+      "dist": "dist_p3c16_v22_power_20261221_0031",
+      "initramfs": "control initramfs",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c16_v22-power/begonia-p3c16-v22-power-boot.img",
+      "boot_image_size": 16351232,
+      "boot_image_sha256": "c2f2c907ba5b916f3293efa2a90696039de1d9356a59f0275edb1d2038d51ce1",
+      "dist_files": 77,
+      "dist_Image_sha256": "c73197bfc9ab0a09f70fc6d52df1ffd6d1cff0ad76358240b37e8116f100b87c",
+      "dist_Image_gz_sha256": "cdd053c32caa9336590340f4de786a253c105d03345507ddbf8b6e58652507da",
+      "dist__config_sha256": "16e371adfb63476c05e4cf60d0cfa130dc95e1232cc903f2ed885782241aa7d6",
+      "dist_System_map_sha256": "b2ba320895e82a202b334dbd5053cffba1884e303c98a971f7ee1cdfbc938813",
+      "dist_vmlinux_sha256": "8f13aad0b5172674ead979e68f00df6b9bdfd411a85199500b6fa0261c8a8e26",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c16_v22_power.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c16_v22_power.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 57,
+          "failed": 0
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON=y": "y",
+        "CONFIG_BEGONIA_BATTERY=y": "y",
+        "CONFIG_BEGONIA_REBOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_SAFE": "n",
+        "CONFIG_BEGONIA_REGULATOR_AUDIT=y": "y",
+        "CONFIG_BEGONIA_BOOT_UI": "n",
+        "CONFIG_BEGONIA_HEARTBEAT=y": "y",
+        "CONFIG_BEGONIA_DASH2=y": "y",
+        "CONFIG_BEGONIA_BOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_DT_COMPAT=y": "y",
+        "CONFIG_BEGONIA_DISPLAY_COMPAT=y": "y",
+        "CONFIG_BEGONIA_BOOT_STATE=y": "y"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": true,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": false,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "RTC compatible added (mediatek,mt6358-rtc)": true
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v22-android-power",
+      "group": "v22_power",
+      "purpose": "Same kernel payload as v22-power with the real Android ramdisk.",
+      "dist": "dist_p3c16_v22_power_20261221_0031",
+      "initramfs": "stock Android ramdisk",
+      "cmdline_kind": "COMMON_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c16_v22-android-power/begonia-p3c16-v22-android-power-boot.img",
+      "boot_image_size": 17913856,
+      "boot_image_sha256": "fb6b18399dce750380ea45ccba240571fa32d6da605cb975c0c70881ab002eed",
+      "dist_files": 77,
+      "dist_Image_sha256": "c73197bfc9ab0a09f70fc6d52df1ffd6d1cff0ad76358240b37e8116f100b87c",
+      "dist_Image_gz_sha256": "cdd053c32caa9336590340f4de786a253c105d03345507ddbf8b6e58652507da",
+      "dist__config_sha256": "16e371adfb63476c05e4cf60d0cfa130dc95e1232cc903f2ed885782241aa7d6",
+      "dist_System_map_sha256": "b2ba320895e82a202b334dbd5053cffba1884e303c98a971f7ee1cdfbc938813",
+      "dist_vmlinux_sha256": "8f13aad0b5172674ead979e68f00df6b9bdfd411a85199500b6fa0261c8a8e26",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_p3c16_v22_android_power.json"
+      ],
+      "verify_summary": {
+        "verify_p3c16_v22_android_power.json": {
+          "verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+          "passed": 15,
+          "failed": 0
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON=y": "y",
+        "CONFIG_BEGONIA_BATTERY=y": "y",
+        "CONFIG_BEGONIA_REBOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_SAFE": "n",
+        "CONFIG_BEGONIA_REGULATOR_AUDIT=y": "y",
+        "CONFIG_BEGONIA_BOOT_UI": "n",
+        "CONFIG_BEGONIA_HEARTBEAT=y": "y",
+        "CONFIG_BEGONIA_DASH2=y": "y",
+        "CONFIG_BEGONIA_BOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_DT_COMPAT=y": "y",
+        "CONFIG_BEGONIA_DISPLAY_COMPAT=y": "y",
+        "CONFIG_BEGONIA_BOOT_STATE=y": "y"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": true,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": false,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "RTC compatible added (mediatek,mt6358-rtc)": true
+      },
+      "identity_reports": {
+        "compare_power_vs_android_power.json": {
+          "verdict": "PASS",
+          "v22-power": {
+            "file_size": 16351232,
+            "sha256": "c2f2c907ba5b916f3293efa2a90696039de1d9356a59f0275edb1d2038d51ce1",
+            "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+            "ramdisk_size": 257244,
+            "id": "d0d4739e6cbeb827..."
+          },
+          "v22-android-power": {
+            "file_size": 17913856,
+            "sha256": "fb6b18399dce750380ea45ccba240571fa32d6da605cb975c0c70881ab002eed",
+            "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+            "ramdisk_size": 1819262,
+            "id": "dcec28700186c77b..."
+          },
+          "payloads": {
+            "v22-power": {
+              "kernel": {
+                "size": 16074020,
+                "sha256": "034d5d2e4fc0940abde94a5e599c99620a0e3f149a0400f7c15ac8637e5ce537"
+              },
+              "ramdisk": {
+                "size": 257244,
+                "sha256": "ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+              },
+              "second": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "recovery": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "dtb": {
+                "size": 14486,
+                "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+              }
+            },
+            "v22-android-power": {
+              "kernel": {
+                "size": 16074020,
+                "sha256": "034d5d2e4fc0940abde94a5e599c99620a0e3f149a0400f7c15ac8637e5ce537"
+              },
+              "ramdisk": {
+                "size": 1819262,
+                "sha256": "4ccef73958fe3fd21b029efaa95a215e30be4b62ee7416d80dcecb02a47bf2be"
+              },
+              "second": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "recovery": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "dtb": {
+                "size": 14486,
+                "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+              }
+            }
+          },
+          "ramdisk_differs": true,
+          "other_payloads_equal": true,
+          "ramdisk_size_matches_payload": true,
+          "cmdline_equal": true,
+          "id_differs": true,
+          "field_diffs_excluding_ramdisk_size_and_id": {}
+        },
+        "strict_android_power.json": {
+          "verdict": "PASS",
+          "mode": "android",
+          "checks": {
+            "cmdline_equal": true,
+            "geometry_equal": true,
+            "dtb_equal": true,
+            "second_equal": true,
+            "recovery_equal": true,
+            "kernel_equal": true,
+            "ramdisk_equal": false,
+            "ramdisk_equal_stock": true,
+            "dtb_equal_stock": false,
+            "second_equal_stock": true
+          },
+          "payloads": {
+            "base": {
+              "kernel": {
+                "size": 16074020,
+                "sha256": "034d5d2e4fc0940abde94a5e599c99620a0e3f149a0400f7c15ac8637e5ce537"
+              },
+              "ramdisk": {
+                "size": 257244,
+                "sha256": "ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+              },
+              "second": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "recovery": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "dtb": {
+                "size": 14486,
+                "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+              }
+            },
+            "new": {
+              "kernel": {
+                "size": 16074020,
+                "sha256": "034d5d2e4fc0940abde94a5e599c99620a0e3f149a0400f7c15ac8637e5ce537"
+              },
+              "ramdisk": {
+                "size": 1819262,
+                "sha256": "4ccef73958fe3fd21b029efaa95a215e30be4b62ee7416d80dcecb02a47bf2be"
+              },
+              "second": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "recovery": {
+                "size": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "dtb": {
+                "size": 14486,
+                "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+              }
+            }
+          },
+          "base": {
+            "sha256": "c2f2c907ba5b916f3293efa2a90696039de1d9356a59f0275edb1d2038d51ce1",
+            "size": 16351232,
+            "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540"
+          },
+          "new": {
+            "sha256": "fb6b18399dce750380ea45ccba240571fa32d6da605cb975c0c70881ab002eed",
+            "size": 17913856,
+            "cmdline": "bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540"
+          },
+          "fields": {
+            "base": {
+              "kernel_addr": 1074266112,
+              "ramdisk_addr": 1204289536,
+              "second_addr": 0,
+              "tags_addr": 1271398400,
+              "page_size": 2048,
+              "header_version": 2,
+              "recovery_dtbo_size": 0,
+              "recovery_dtbo_offset": 0,
+              "header_size": 1660,
+              "dtb_addr": 1271398400,
+              "os_version_raw": 536871323,
+              "name": "",
+              "extra_cmdline": "",
+              "kernel_size": 16074020,
+              "ramdisk_size": 257244,
+              "dtb_size": 14486
+            },
+            "new": {
+              "kernel_addr": 1074266112,
+              "ramdisk_addr": 1204289536,
+              "second_addr": 0,
+              "tags_addr": 1271398400,
+              "page_size": 2048,
+              "header_version": 2,
+              "recovery_dtbo_size": 0,
+              "recovery_dtbo_offset": 0,
+              "header_size": 1660,
+              "dtb_addr": 1271398400,
+              "os_version_raw": 536871323,
+              "name": "",
+              "extra_cmdline": "",
+              "kernel_size": 16074020,
+              "ramdisk_size": 1819262,
+              "dtb_size": 14486
+            }
+          }
+        }
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v22-usb",
+      "group": "v22_usb",
+      "purpose": "v22-control + USB gadget/CDC ACM diagnostics.",
+      "dist": "dist_p3c16_v22_usb_20261221_0031",
+      "initramfs": "usbdiag initramfs",
+      "cmdline_kind": "DIAG_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c16_v22-usb/begonia-p3c16-v22-usb-boot.img",
+      "boot_image_size": 16459776,
+      "boot_image_sha256": "adb10c2f3bd8357e1325d3d7382e5f66539f159ea9466996b44ce8ccaded2644",
+      "dist_files": 77,
+      "dist_Image_sha256": "0702f87470f794f0b8b865011add55802d9fa527d5345051d7730993d10944e1",
+      "dist_Image_gz_sha256": "8ba6a3a6c4c09ec87799e8027bde7dc2e243eccc58798c6892fc52da708aa1c1",
+      "dist__config_sha256": "95c875aa37c4395af57b91be46dfc85a2c5a464bd1fb215cc37c71b0a67810bd",
+      "dist_System_map_sha256": "94d19a768a75446931d1fd43f9c2d67be7643f1cf664b09d78adeeb83b47e263",
+      "dist_vmlinux_sha256": "d3ce6b5fb385a70bf90cdf77aa5e83b07ff2e7cdfb01c36d63a23e823edf9f86",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c16_v22_usb.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c16_v22_usb.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 60,
+          "failed": 0
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON": "n",
+        "CONFIG_BEGONIA_BATTERY": "n",
+        "CONFIG_BEGONIA_REBOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_SAFE": "n",
+        "CONFIG_BEGONIA_REGULATOR_AUDIT=y": "y",
+        "CONFIG_BEGONIA_BOOT_UI": "n",
+        "CONFIG_BEGONIA_HEARTBEAT=y": "y",
+        "CONFIG_BEGONIA_DASH2=y": "y",
+        "CONFIG_BEGONIA_BOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_DT_COMPAT=y": "y",
+        "CONFIG_BEGONIA_USB_DT_COMPAT=y": "y",
+        "CONFIG_BEGONIA_DISPLAY_COMPAT=y": "y",
+        "CONFIG_BEGONIA_BOOT_STATE=y": "y"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": false,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": false,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "RTC compatible added (mediatek,mt6358-rtc)": true
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    },
+    {
+      "name": "v22-combined",
+      "group": "v22_combined",
+      "purpose": "v22-control + power + USB diagnostics combined.",
+      "dist": "dist_p3c16_v22_combined_20261221_0031",
+      "initramfs": "combined initramfs",
+      "cmdline_kind": "DIAG_APPEND",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120",
+      "flashed_this_round": false,
+      "requires_separate_user_authorization": true,
+      "boot_image": "artifacts/bootimg_p3c16_v22-combined/begonia-p3c16-v22-combined-boot.img",
+      "boot_image_size": 16470016,
+      "boot_image_sha256": "f6703e2341fd010ae4fd117ee1b89e918c6b47ad43f473d4d93f09f202bb30d4",
+      "dist_files": 77,
+      "dist_Image_sha256": "6bc1c185326216ee472713815099f4f8fad9c2d74375ac5d53a495fe4f41e46a",
+      "dist_Image_gz_sha256": "f7f30efda878394aa0c304cbe13d5387dea97ac5fd38635937c4153f7a70f65e",
+      "dist__config_sha256": "3b47c348f0291934ef65d7598defb0f25c4c06bdcb56c150729d87f084f0a0e0",
+      "dist_System_map_sha256": "3978343f339286b5634cbc0a8701805def6086029e5701af2f78a857977cd986",
+      "dist_vmlinux_sha256": "52cfbeb81b744c25595d962e8bf18c3e426c01da649fedb31fc2f6a90c362e9a",
+      "dist_mt6785-begonia_dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "verify_json": [
+        "verify_diag_p3c16_v22_combined.json"
+      ],
+      "verify_summary": {
+        "verify_diag_p3c16_v22_combined.json": {
+          "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+          "passed": 60,
+          "failed": 0
+        }
+      },
+      "begonia_config": {
+        "CONFIG_BEGONIA_TEEI": "n",
+        "CONFIG_BEGONIA_POWER_MON=y": "y",
+        "CONFIG_BEGONIA_BATTERY=y": "y",
+        "CONFIG_BEGONIA_REBOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_DIAG=y": "y",
+        "CONFIG_BEGONIA_REGULATOR_SAFE": "n",
+        "CONFIG_BEGONIA_REGULATOR_AUDIT=y": "y",
+        "CONFIG_BEGONIA_BOOT_UI": "n",
+        "CONFIG_BEGONIA_HEARTBEAT=y": "y",
+        "CONFIG_BEGONIA_DASH2=y": "y",
+        "CONFIG_BEGONIA_BOOT_DIAG=y": "y",
+        "CONFIG_BEGONIA_DT_COMPAT=y": "y",
+        "CONFIG_BEGONIA_USB_DT_COMPAT=y": "y",
+        "CONFIG_BEGONIA_DISPLAY_COMPAT=y": "y",
+        "CONFIG_BEGONIA_BOOT_STATE=y": "y"
+      },
+      "symbols": {
+        "begonia_reg_diag_register": true,
+        "begonia_reg_diag_cleanup_enter": true,
+        "begonia_reg_diag_audit_mode": true,
+        "begonia_rtc_normalize": true,
+        "begonia_heartbeat_init": true,
+        "begonia_dash2_init": true,
+        "begonia_battery_probe": true,
+        "mtk_wdt_probe": true
+      },
+      "strings_markers": {
+        "BEGONIA-REG: REG00": true,
+        "BEGONIA-REG: REG01": true,
+        "BEGONIA-REG: REG02": true,
+        "BEGONIA-REG: REG06": true,
+        "BEGONIA-REG: REG07": true,
+        "BEGONIA-REGSAFE: rail=%s regulator-always-on": false,
+        "BEGONIA-VS1: regulator-always-on added": false,
+        "RTC compatible added (mediatek,mt6358-rtc)": true
+      },
+      "verify_ok": true,
+      "status": "VERIFIED_OFFLINE"
+    }
+  ],
+  "kernel_payload_pairs": {
+    "v22-control__v22-android-control": {
+      "kernel_Image_sha_equal": true,
+      "Image_gz_equal": true,
+      "dtb_equal": true,
+      "cmdline_equal": true
+    },
+    "v22-power__v22-android-power": {
+      "kernel_Image_sha_equal": true,
+      "Image_gz_equal": true,
+      "dtb_equal": true,
+      "cmdline_equal": true
+    }
   },
-  {
-   "id": "C",
-   "candidate": "v20.1-power",
-   "image": "begonia-p3c14-v201-power-boot.img",
-   "image_sha256": "dfe670adad94a6c773f1cef0437178eb225fd5fbc612b58729fb8e8bff6c906a",
-   "image_bytes": 16326656,
-   "authorized_in_round": true,
-   "purpose": "control 内核配置 + 只读 battery/reboot/WDT 诊断驱动，与 stock 4.14 电池 sysfs 对照",
-   "status": "NOT_EXECUTED",
-   "flash_writes_used": 0,
-   "restore_needed": false,
-   "adb_observed": false,
-   "fastboot_observed_in_observation": false,
-   "post_recovery_evidence": null
-  },
-  {
-   "id": "D",
-   "candidate": "v20.1-android-power",
-   "image": "begonia-p3c14-v201-android-power-boot.img",
-   "image_sha256": "b7323308cea8b791f2268c032c3fce38e152e1ce236c92a7be6ff11325835186",
-   "image_bytes": 17889280,
-   "authorized_in_round": true,
-   "purpose": "power kernel payload + 现役 Android ramdisk（严格校验：kernel=power、ramdisk=android-control、DTB/cmdline/geometry 相同）",
-   "status": "NOT_EXECUTED",
-   "flash_writes_used": 0,
-   "restore_needed": false,
-   "adb_observed": false,
-   "fastboot_observed_in_observation": false,
-   "post_recovery_evidence": null
-  },
-  {
-   "id": "E",
-   "candidate": "v20.1-usb",
-   "image": "begonia-p3c14-v201-usb-boot.img",
-   "image_sha256": "0bd22cb7bc11cc46c6539c059629b137a8d7a895f5a0e1f04a8cb5f7731de8bd",
-   "image_bytes": 16437248,
-   "authorized_in_round": true,
-   "purpose": "Dashboard 2.0 + USB 诊断 initramfs（D00–D14 + CDC ACM HELLO/STATUS/REPORT）",
-   "status": "NOT_EXECUTED",
-   "flash_writes_used": 0,
-   "restore_needed": false,
-   "adb_observed": false,
-   "fastboot_observed_in_observation": false,
-   "post_recovery_evidence": null
-  },
-  {
-   "id": "F",
-   "candidate": "v20.1-combined",
-   "image": "begonia-p3c14-v201-combined-boot.img",
-   "image_sha256": "1788aaa05750546657c0387b647e81a0cbadd49ab06bb2e899b8f846e8ff6cc0",
-   "image_bytes": 16445440,
-   "authorized_in_round": true,
-   "purpose": "Dashboard 2.0 + 只读 power 驱动 + USB gadget/combined initramfs（sim 4/4、protocol 9/9）",
-   "status": "NOT_EXECUTED",
-   "flash_writes_used": 0,
-   "restore_needed": false,
-   "adb_observed": false,
-   "fastboot_observed_in_observation": false,
-   "post_recovery_evidence": null
-  }
- ],
- "observations": [
-  {
-   "label": "host_t+5s",
-   "elapsed_s": 25.2,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+15s",
-   "elapsed_s": 25.2,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+25s",
-   "elapsed_s": 25.2,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+30s",
-   "elapsed_s": 33.6,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+32s",
-   "elapsed_s": 33.6,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+35s",
-   "elapsed_s": 42.3,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+45s",
-   "elapsed_s": 50.8,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+60s",
-   "elapsed_s": 67.5,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+90s",
-   "elapsed_s": 93.2,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+120s",
-   "elapsed_s": 127.9,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+180s",
-   "elapsed_s": 185.1,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+240s",
-   "elapsed_s": 245.5,
-   "adb_own": false,
-   "fb_own": false
-  }
- ],
- "root_cause_conclusion": "UNKNOWN — no device-side log (pstore/dmesg/pmsg/console) captured for v20.1-control; only host absence of adb/fastboot over 261.4 s; ~29–32 s reboot root cause NOT established.",
- "usb_host_capture": {
-  "performed": false,
-  "reason": "experiments E/F not executed; device unreachable; user away"
- },
- "battery_ondevice_5_15": {
-  "performed": false,
-  "reason": "experiment C/D not executed"
- },
- "dashboard_ondevice_observation": {
-  "performed": false,
-  "reason": "experiment A observed only via host adb/fastboot (none seen); user visual observation pending"
- }
+  "issues": []
 }

@@ -1,0 +1,224 @@
+From 2c6746b690fdcf6d9b94da99443fc92f07148dd5 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Mon, 21 Dec 2026 01:31:54 +0800
+Subject: [PATCH] build: begonia: add v22 regulator audit targets and fragments
+ (P3-C.16)
+
+---
+ BUILD.bazel                                   | 191 ++++++++++++++++++
+ .../configs/begonia_gki_v22_reg_audit.config  |   4 +
+ 2 files changed, 195 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_v22_reg_audit.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index ba1d143f0..263a5f018 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -2087,3 +2087,194 @@ copy_to_dist_dir(
+ 
+ 
+ 
++
++
++# --- BEGIN begonia P3-C.16 v22 set ---
++# --- BEGIN begonia P3-C.16 v22 control ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v22_control_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v22_control",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v22_control_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v22_control_dist",
++    data = [
++        ":kernel_aarch64_begonia_v22_control",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.16 v22 control ---
++
++# --- BEGIN begonia P3-C.16 v22 power ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v22_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v22_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v22_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v22_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v22_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.16 v22 power ---
++
++# --- BEGIN begonia P3-C.16 v22 usb ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v22_usb_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v22_usb",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v22_usb_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v22_usb_dist",
++    data = [
++        ":kernel_aarch64_begonia_v22_usb",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.16 v22 usb ---
++
++# --- BEGIN begonia P3-C.16 v22 combined ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v22_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v22_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v22_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v22_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v22_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.16 v22 combined ---
++# --- END begonia P3-C.16 v22 set ---
+diff --git a/arch/arm64/configs/begonia_gki_v22_reg_audit.config b/arch/arm64/configs/begonia_gki_v22_reg_audit.config
+new file mode 100644
+index 000000000..e86431e9e
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v22_reg_audit.config
+@@ -0,0 +1,4 @@
++# P3-C.16 v22-regulator-audit: preserve boot power state (skip late-cleanup disable, never enable rails)
++# Real-device evidence: v21ra-control stayed up >240s with all late-cleanup disables skipped.
++CONFIG_BEGONIA_REGULATOR_DIAG=y
++CONFIG_BEGONIA_REGULATOR_AUDIT=y
+-- 
+2.43.0
+

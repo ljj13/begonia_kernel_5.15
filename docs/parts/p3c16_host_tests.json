@@ -1,0 +1,90 @@
+{
+  "schema": "begonia-p3c16-host-tests/1",
+  "note": "Driver source unchanged from P3-C.15 (only BUILD.bazel targets + v22_reg_audit config added); evidence logs reused from P3-C.15 host runs.",
+  "tests": {
+    "battery": {
+      "rc": 0,
+      "tail": "### battery: cd /home/Fog/projects/begonia-gki-5.15/tools/battery_test && make clean >/dev/null 2>&1; make check\ncc -O2 -g -std=gnu11 -Wall -Wextra -Werror -Ishim -I. -o battery_test battery_test.c -lm\n./battery_test\nbattery_calc tests: pass=59 fail=0\nRC=0",
+      "log_sha256": "91e2291523b9bb3ebb097e317e77465ac425a4959ba7466dc284c52a202caeab",
+      "bytes": 257,
+      "source": "p33/evidence/battery.log"
+    },
+    "boot_state": {
+      "rc": 0,
+      "tail": "PASS\n./stub_test\nbegonia_boot_state disabled-stub host tests\n17 checks, 0 failure(s)\nPASS\nRC=0",
+      "log_sha256": "7fd6d4432da3650ab2502c11c468df1910b198c35e8d18cb40af5139c1bfef33",
+      "bytes": 2721,
+      "source": "p33/evidence/boot_state.log"
+    },
+    "collector": {
+      "rc": 0,
+      "tail": "\n----------------------------------------------------------------------\nRan 18 tests in 0.085s\n\nOK (skipped=1)\nRC=0",
+      "log_sha256": "a6caf7661db3a02e6f5b6bc21aa17eaeb6a46781794c15e5b22e6b5ae83c39d1",
+      "bytes": 2865,
+      "source": "p33/evidence/collector.log"
+    },
+    "combined_sim": {
+      "rc": 0,
+      "tail": "PASS ready_eacm                             exit=0 elapsed=2.04s\nPASS no_udc_error_record                    exit=0 elapsed=1.03s\nPASS late_udc_hot_bind                      exit=0 elapsed=4.04s\nPASS cmdline_validation_and_udc_fallback    exit=0 elapsed=1.03s\n{\"suite\": \"p3d6-usbdiag-qemu-user\", \"passed\": 4, \"failed\": 0, \"tests\": [{\"name\": \"ready_eacm\", \"exit\": 0, \"elapsed_s\": 2.037, \"kmsg_lines\": 62, \"reports\": 2}, {\"name\": \"no_udc_error_record\", \"exit\": 0, \"elapsed_s\": 1.027, \"recorded_errors\": 1}, {\"name\": \"late_udc_hot_bind\", \"exit\": 0, \"elapsed_s\": 4.038, \"late_bind\": true}, {\"name\": \"cmdline_validation_and_udc_fallback\", \"exit\": 0, \"elapsed_s\": 1.034, \"warnings\": 6}]}\nRC=0",
+      "log_sha256": "954f83b334ab4db90efe71a66ec1883e9d5f93ad64d20f6fcd9748e1ce73d0e8",
+      "bytes": 889,
+      "source": "p33/evidence/combined_sim.log"
+    },
+    "control_sim": {
+      "rc": 0,
+      "tail": "PASS milestone_invalid_exit0\nPASS milestone_only_valid\nPASS timeout_upper_bound_rejected\nPASS timeout_negative_rejected\nRESULT pass=32 fail=0\nRC=0",
+      "log_sha256": "a6e138d97ee242305ab1d2602d03141965deda066f87606962e2288c8c83ce29",
+      "bytes": 1003,
+      "source": "p33/evidence/control_sim.log"
+    },
+    "dash2": {
+      "rc": 0,
+      "tail": "wrote 03_ufs_fault.png\nwrote 04_usb_waiting_enum.png\nwrote 05_wdt_timeout_risk.png\nwrote 06_android_wait_keymaster.png\nwrote 07_poweroff_request.png\nRC=0",
+      "log_sha256": "3d6ee4ad51652af921f59c0978d00ca66eeb8af4161c69cf41cf009f632efd05",
+      "bytes": 544,
+      "source": "p33/evidence/dash2.log"
+    },
+    "dt_compat": {
+      "rc": 0,
+      "tail": "[69/71] regulator_safe_idempotent ... PASS\n[70/71] regulator_safe_non_target ... PASS\n[71/71] plan_a_vs1 ... PASS\n\n71/71 tests passed\nRC=0",
+      "log_sha256": "74b9cdef69866949a8a68a8f15dc5c29a66922b397fe0e075e4a1fa573dbb6ab",
+      "bytes": 2773,
+      "source": "p33/evidence/dt_compat.log"
+    },
+    "dt_compat_plan_a": {
+      "rc": 0,
+      "tail": "[69/71] regulator_safe_idempotent ... PASS\n[70/71] regulator_safe_non_target ... PASS\n[71/71] plan_a_vs1 ... PASS\n\n71/71 tests passed\nRC=0",
+      "log_sha256": "8c25a7ee7f3aca1bdb901c0cf3c64a5ec3ed22e6db397ef814e6dc727247ff85",
+      "bytes": 2781,
+      "source": "p33/evidence/dt_compat_plan_a.log"
+    },
+    "ion": {
+      "rc": 0,
+      "tail": "[PASS] ABI11 CUSTOM/COMPAT_CUSTOM/SYNC/HEAP_QUERY numbers match frozen UAPI\n[PASS] ABI12 dma_buf_sync=8, DMA_BUF_IOCTL_SYNC=0x40086200\n[PASS] ABI13 DMA_BUF_SET_NAME_A=0x40046201, _B=0x40086201\n[PASS] ABI14 DMA_BUF_SYNC flag values READ=1 WRITE=2 RW=3 START=0 END=4\nABI self-test: pass=14 fail=0\nRC=0",
+      "log_sha256": "4ee247843f0ebf96915c4ba29a9d433567698e54233dd35c0ca2ec89fd3f6649",
+      "bytes": 2118,
+      "source": "p33/evidence/ion.log"
+    },
+    "regulator_diag": {
+      "rc": 0,
+      "tail": "./test_regdiag_normal\nregulator_diag host (normal): 33 checks, 0 failures\nREGTEST_PASS\n./test_regdiag_stub\nstub audit=0\nRC=0",
+      "log_sha256": "52d97846f8cbc917ead01b28f29437b017e5abb869709b833af1d13849b47fa0",
+      "bytes": 5031,
+      "source": "p33/evidence/regulator_diag.log"
+    },
+    "tee": {
+      "rc": 0,
+      "tail": "      drivers/misc/mediatek/teei/tz_driver/teei_smc_call.c:30:9: warning: 'IMSG_TAG' macro redefined [-Wmacro-redefined]\ntee_host_check: compiled 27/27 objects, warnings=4, rc=0, out=/tmp/begonia-teei-host-check\ntee_host_check: ld -r OK; unique undefined symbols=143 (list: /tmp/begonia-teei-host-check/undefined.txt)\n   text\t   data\t    bss\t    dec\t    hex\tfilename\n  90847\t   4416\t   1310\t  96573\t  1793d\t/tmp/begonia-teei-host-check/teei_all.o\nRC=0",
+      "log_sha256": "22adc6a450e3a14c1385c06a5924ff92c2412cdf643f8e2d1a6a19fcabed9f7d",
+      "bytes": 1034,
+      "source": "p33/evidence/tee.log"
+    },
+    "usb_diag_sim": {
+      "rc": 0,
+      "tail": "PASS ready_eacm                             exit=0 elapsed=2.02s\nPASS no_udc_error_record                    exit=0 elapsed=1.03s\nPASS late_udc_hot_bind                      exit=0 elapsed=4.04s\nPASS cmdline_validation_and_udc_fallback    exit=0 elapsed=1.03s\n{\"suite\": \"p3d6-usbdiag-qemu-user\", \"passed\": 4, \"failed\": 0, \"tests\": [{\"name\": \"ready_eacm\", \"exit\": 0, \"elapsed_s\": 2.022, \"kmsg_lines\": 61, \"reports\": 2}, {\"name\": \"no_udc_error_record\", \"exit\": 0, \"elapsed_s\": 1.034, \"recorded_errors\": 1}, {\"name\": \"late_udc_hot_bind\", \"exit\": 0, \"elapsed_s\": 4.036, \"late_bind\": true}, {\"name\": \"cmdline_validation_and_udc_fallback\", \"exit\": 0, \"elapsed_s\": 1.035, \"warnings\": 6}]}\nRC=0",
+      "log_sha256": "18659c1dc55ffa0e510dffd54d5d7d29d0f993deb1a9ce88dd18722e7ee69442",
+      "bytes": 872,
+      "source": "p33/evidence/usb_diag_sim.log"
+    }
+  }
+}

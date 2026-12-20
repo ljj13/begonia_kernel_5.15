@@ -1,0 +1,39 @@
+{
+  "schema": "begonia-p3c16-kbase-attempt/1",
+  "source": "vendor mali-r25p0 GPL kbase copied from /home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/gpu/gpu_mali/mali_bifrost/mali-r25p0/drivers/gpu/arm/midgard",
+  "workdir": "/home/Fog/projects/kbase_attempt/midgard",
+  "status": "COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE",
+  "ko_path": "/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko",
+  "ko_size": 36008192,
+  "ko_sha256": "8e50db8a932871a1817a50f929dfe5fcd71968590ed2fbcc8a2572427ab3033f",
+  "first_round_errors": [
+    "linux/of.h etc include fixed by build fixups",
+    "SPM/SSPM headers absent",
+    "MTK_GPU_BM_2 disabled",
+    "vendor PM_QOS_REQ_AFFINE_CORES removed -> cpu_latency_qos_add_request",
+    "mmap_sem -> mmap_read_lock",
+    "in_range macro clash -> kbase_dummy_wa_in_range",
+    "arch_counter_get_cntvct -> __arch_counter_get_cntvct",
+    "timeval/do_gettimeofday -> timespec64/ktime_get_ts64",
+    "file_operations -> proc_ops",
+    "close_fd -> MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver)"
+  ],
+  "final_missing_dependencies_stubbed": [
+    "mt_gpufreq_power_control_enable",
+    "mt_gpufreq_power_control_disable",
+    "mt_gpufreq_get_cur_freq",
+    "mtk_notify_gpu_power_change",
+    "mtk_register_gpu_power_change",
+    "mtk_unregister_gpu_power_change",
+    "ged_dvfs_get_last_commit_idx",
+    "mtk_get_gpu_pmu_init_fp",
+    "mtk_get_gpu_pmu_deinit_fp",
+    "mtk_get_gpu_pmu_swapnreset_fp",
+    "mtk_get_gpu_pmu_swapnreset_stop_fp",
+    "mtk_get_gpu_memory_usage_fp",
+    "mtk_dump_gpu_memory_usage_fp"
+  ],
+  "stub_source": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c",
+  "not_for_device": true,
+  "note": "No GPU power/clock/DVFS/render behavior validated; module is a compile-validation result only and is NOT included in any v22 target/image."
+}

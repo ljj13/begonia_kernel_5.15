@@ -1,0 +1,61 @@
+{
+  "schema": "begonia-p3c16-reboot-timeline/1",
+  "events": [
+    {
+      "tag": "A",
+      "image": "v20.1-control",
+      "result": "stopped ~33.72 s",
+      "evidence": "console-ramoops-2 ends at 'vs1: disabling' (regulator late cleanup, 30 s after late_initcall_sync); last WDT ping 26381 ms",
+      "authorized": true
+    },
+    {
+      "tag": "R1",
+      "image": "v21ra-control",
+      "image_sha256": "8e072dae0856c61db33fc64dfa722435845ddfb6a23bc663c3496826d8d8b98c",
+      "tboot": "2026-12-20 23:50:26.772",
+      "result": "stable >240 s",
+      "evidence": "REG02 entered 33.77 s; REG07 completed candidates=?? disabled=0 failed=0; WDT pings continue to >300 s; last log ~308.7 s; user observed stable >240 s",
+      "authorized": true
+    },
+    {
+      "tag": "R2",
+      "image": "v201-vs1-fix-control",
+      "image_sha256": "1a888f4c90963a581e5d42638f665005b8ad4cf6b7af7ea924f9ec7908a5fee1",
+      "tboot": "2026-12-20 23:58:15.193",
+      "result": "~32 s reboot loop (user observation)",
+      "evidence": "observer saw no adb within window; pstore empty after recovery; VS1 always-on alone insufficient",
+      "authorized": true
+    },
+    {
+      "tag": "R3",
+      "image": "v21rs-control",
+      "image_sha256": "8c4357eba355779901a74230ed10e96652281614be38e6bc5a6313c256c9640a",
+      "tboot": "2026-12-21 00:05:15.265",
+      "result": "freeze/artifacts then reboot; fatal point VPROC2 disable",
+      "evidence": "REG02 33.77 s; VS1/VCORE/VS2 skipped always_on; VGPU11/VMODEM/VPU disabled rc=0; VPROC2 REG04 requested ~33.94 s, REG05 never returned; log ends ~33.94 s; bootreason HW_reboot",
+      "authorized": false,
+      "authorization_note": "UNINTENDED THIRD BOOT WRITE outside the two authorized experiments; disclosed; stock restored; no further phone writes this round"
+    }
+  ],
+  "wdt_pings_ms": {
+    "A_v20.1_control": [
+      2362,
+      10367,
+      18374,
+      26381
+    ],
+    "R1_v21ra_control": {
+      "first": 2415,
+      "cadence_s": 8,
+      "continue_beyond_s": 300,
+      "last_observed_s": "~308"
+    },
+    "R3_v21rs_control": [
+      2415,
+      2428,
+      10420,
+      18427,
+      26434
+    ]
+  }
+}

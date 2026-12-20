@@ -1,0 +1,35 @@
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'
+make[1]: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/f875bc12/common'
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_gpu_memory_debugfs.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase_core_linux.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/platform/mt6785/mali_kbase_config_mt6785.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/backend/gpu/mali_kbase_device_hw.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.o
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o
+  AR [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.o
+  LTO [M] /home/Fog/projects/kbase_attempt/midgard/mali_kbase.lto.o
+ld.lld: error: duplicate symbol: mtk_get_ged_dvfs_last_commit_idx
+>>> defined in /home/Fog/projects/kbase_attempt/midgard/mali_kbase.o(/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.o)
+>>> defined in /home/Fog/projects/kbase_attempt/midgard/mali_kbase.o(/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o)
+
+ld.lld: error: duplicate symbol: mtk_set_mt_gpufreq_target
+>>> defined in /home/Fog/projects/kbase_attempt/midgard/mali_kbase.o(/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.o)
+>>> defined in /home/Fog/projects/kbase_attempt/midgard/mali_kbase.o(/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o)
+make[2]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Makefile.build:308: /home/Fog/projects/kbase_attempt/midgard/mali_kbase.lto.o] Error 1
+make[1]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/Makefile:1972: /home/Fog/projects/kbase_attempt/midgard] Error 2
+make[1]: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/f875bc12/common'
+make: *** [Makefile:244: __sub-make] Error 2
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'

@@ -1,0 +1,48 @@
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'
+make[1]: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/f875bc12/common'
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/backend/gpu/mali_kbase_time.o
+  AR [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.o
+  LTO [M] /home/Fog/projects/kbase_attempt/midgard/mali_kbase.lto.o
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+  MODPOST /home/Fog/projects/kbase_attempt/midgard/Module.symvers
+ERROR: modpost: "mtk_kbase_gpu_debug_log" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "mtk_set_mt_gpufreq_target" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "mt_gpufreq_power_control_enable" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "mt_gpufreq_power_control_disable" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "mtk_get_ged_dvfs_last_commit_idx" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "mtk_set_vgpu_power_on_flag" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "mtk_notify_gpu_power_change" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "mtk_get_vgpu_power_on_flag" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "mtk_common_deinit" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: "proc_mali_register" [/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko] undefined!
+ERROR: modpost: module mali_kbase uses symbol close_fd from namespace VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver, but does not import it.
+WARNING: modpost: suppressed 5 unresolved symbol warnings because there were too many)
+make[2]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Makefile.modpost:157: /home/Fog/projects/kbase_attempt/midgard/Module.symvers] Error 1
+make[2]: *** Deleting file '/home/Fog/projects/kbase_attempt/midgard/Module.symvers'
+make[1]: *** [/home/Fog/projects/begonia-gki-5.15/sources/gki/common/Makefile:1890: modules] Error 2
+make[1]: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/f875bc12/common'
+make: *** [Makefile:244: __sub-make] Error 2
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'

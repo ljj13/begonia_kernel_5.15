@@ -1,0 +1,8 @@
+{
+  "canonical_ci_algorithm": "(cd patches && sha256sum ./*.patch | sed 's#  \\./#  #') | sha256sum",
+  "canonical_series_sha256": "2a2ac777e4b9ca8d9fe52d75e8a5195e2fff7a0f07b6bceb6fbb05fd5f8d2cf1",
+  "patch_count": 60,
+  "raw_cat_sha256": "a841bb1ad9bd4e31bd7e4727a087b65fbf7753b64de1882c610903db699e21fb",
+  "sha256sum_with_patches_prefix": "9e1dfd9e9a58720f2bdef5a8acaa7f9d9d4f66b809cac93492b75f2f89583ef8",
+  "explanation": "CI ci_full_provenance.sh normalizes each line to '<sha256>  <bare filename>' (strips './' prefix) and hashes that text file; local plain `cat patches/*.patch | sha256sum` hashes raw patch bytes, and `sha256sum patches/*.patch | sha256sum` keeps the 'patches/' path prefix, so the three values never match. Contents are identical; canonical CI algorithm is adopted as the single definition."
+}

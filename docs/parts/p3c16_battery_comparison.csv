@@ -1,0 +1,9 @@
+tag,status,voltage_uV,current_uA,current_avg_uA,temp_tenth_C,temp_C,capacity_pct,charge_counter_uAh,health,charge_full_design_uAh,usb_online,usb_voltage_mV,battery_voltage_mV,battery_soc_ok,note
+R1_pre_stock,Full,4242000,3600,-1800,264,26.4,100,2851000,Good,4500000,1,5012,,,
+R2_pre_stock,Charging,4245000,-224600,228800,308,30.8,100,2851000,Good,4500000,1,4937,,,
+R3_pre_stock,Charging,4327000,-233100,233100,339,33.9,100,2851000,Good,4500000,1,4956,,,
+A_pre_stock,Full,4254000,-600,,257,25.7,100,2851000,Good,4500000,1,5012,,,
+v20.1_control_kernel,UNKNOWN,3987000,412000,,,,64,,,,,,,,"Dashboard photo sample during experiment A: battery detected yes, voltage 3987 mV, current 412000 uA (charging), capacity 64%, temperature N/A -ENODATA, charger status UNKNOWN"
+R1_fastboot_getvar,,,,,,,,,,,,,4179,yes,
+R2_fastboot_getvar,,,,,,,,,,,,,4200,yes,
+R3_fastboot_getvar,,,,,,,,,,,,,4216,yes,

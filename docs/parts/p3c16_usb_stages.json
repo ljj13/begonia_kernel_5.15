@@ -1,0 +1,98 @@
+{
+  "schema": "begonia-p3c16-usb-stages/1",
+  "source": "v22 images embedded initramfs/protocol/sim results and P3-C.15 real-device dashboard/USB protocol records",
+  "stages": [
+    {
+      "id": "D00",
+      "stage": "PHY",
+      "status": "PASS",
+      "evidence": "v22 USB diag image verify 60/60; real-device v20.1 Dashboard USB section PASS"
+    },
+    {
+      "id": "D01",
+      "stage": "MTU3",
+      "status": "PASS",
+      "evidence": "Dashboard USB MTU3 PASS"
+    },
+    {
+      "id": "D02",
+      "stage": "UDC discover",
+      "status": "PASS",
+      "evidence": "Dashboard USB D02 pass; host enumeration verified CDC ACM"
+    },
+    {
+      "id": "D03",
+      "stage": "ConfigFS mount",
+      "status": "PASS",
+      "evidence": "Dashboard D03 PASS"
+    },
+    {
+      "id": "D04",
+      "stage": "Gadget create",
+      "status": "PASS",
+      "evidence": "Dashboard D04 PASS"
+    },
+    {
+      "id": "D05",
+      "stage": "CDC ACM",
+      "status": "PASS",
+      "evidence": "Dashboard D05 PASS"
+    },
+    {
+      "id": "D06",
+      "stage": "Gadget config",
+      "status": "PASS",
+      "evidence": "Dashboard D06 PASS"
+    },
+    {
+      "id": "D07",
+      "stage": "Gadget bind",
+      "status": "PASS",
+      "evidence": "Dashboard D07 PASS"
+    },
+    {
+      "id": "D08",
+      "stage": "Host detect",
+      "status": "PASS",
+      "evidence": "Dashboard D08 PASS"
+    },
+    {
+      "id": "D09",
+      "stage": "Enumeration",
+      "status": "PASS",
+      "evidence": "Dashboard D09 PASS; PnP COM port observed in earlier v201/v21 experiments"
+    },
+    {
+      "id": "D10",
+      "stage": "CDC interface",
+      "status": "PASS",
+      "evidence": "Dashboard D10 PASS"
+    },
+    {
+      "id": "D11",
+      "stage": "Host PnP",
+      "status": "PASS",
+      "evidence": "Dashboard D11 PASS; Windows PnP USB VID_2E8A/PID_000A observed previously (COM port)"
+    },
+    {
+      "id": "D12",
+      "stage": "HELLO TX",
+      "status": "PASS",
+      "evidence": "protocol suite pass (p3d9-combined-protocol-v2)"
+    },
+    {
+      "id": "D13",
+      "stage": "Protocol cmd",
+      "status": "PASS",
+      "evidence": "protocol suite pass"
+    },
+    {
+      "id": "D14",
+      "stage": "Report",
+      "status": "PASS",
+      "evidence": "protocol suite pass"
+    }
+  ],
+  "v22_verify": "v22-usb and v22-combined DIAGNOSTIC_IMAGE_VERIFY_PASS 60/60; embedded sim 4/4; protocol suites pass",
+  "note": "v22 images were NOT flashed this round; real-device USB protocol results are from earlier authorized rounds (v21 usb/combined) and v20.1 Dashboard."
+}

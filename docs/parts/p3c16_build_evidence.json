@@ -1,0 +1,41 @@
+{
+  "schema": "begonia-p3c16-build-evidence/1",
+  "builds": {
+    "p33_v22_control_20261221_0031.out": {
+      "path": "logs/p33_v22_control_20261221_0031.out",
+      "sha256": "1c711d38297437e371ec4ce8b435187c4bf5fc42af2e7f69fc9f251fa67ef11d",
+      "bytes": 21109,
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886317 Dec 21 00:44 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78145 Dec 21 00:44 zram.ko\n-rwxr-xr-x 1 Fog Fog     84681 Dec 21 00:44 zsmalloc.ko\nBUILD_OK"
+    },
+    "p33_v22_power_20261221_0031.out": {
+      "path": "logs/p33_v22_power_20261221_0031.out",
+      "sha256": "abcd0fbd3c19d87e693335ba7aebc0f18398e062f6eef1522c586967da8192fd",
+      "bytes": 21242,
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886383 Dec 21 00:58 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78145 Dec 21 00:58 zram.ko\n-rwxr-xr-x 1 Fog Fog     84681 Dec 21 00:58 zsmalloc.ko\nBUILD_OK"
+    },
+    "p33_v22_usb_20261221_0031.out": {
+      "path": "logs/p33_v22_usb_20261221_0031.out",
+      "sha256": "5d71c20b7068a08be5b96c41b1c49588796cbb97e4722392bbf3e0d824601988",
+      "bytes": 20490,
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886317 Dec 21 01:11 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78145 Dec 21 01:11 zram.ko\n-rwxr-xr-x 1 Fog Fog     84681 Dec 21 01:11 zsmalloc.ko\nBUILD_OK"
+    },
+    "p33_v22_combined_20261221_0031.out": {
+      "path": "logs/p33_v22_combined_20261221_0031.out",
+      "sha256": "57703669fbd8d42775bf25840e4a7f03c0f159a436683b9ea030325a81b6a7fa",
+      "bytes": 21479,
+      "build_ok": true,
+      "finalize_ok": true,
+      "error_count": 0,
+      "tail": "-rwxr-xr-x 1 Fog Fog    886383 Dec 21 01:24 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78145 Dec 21 01:24 zram.ko\n-rwxr-xr-x 1 Fog Fog     84681 Dec 21 01:24 zsmalloc.ko\nBUILD_OK"
+    }
+  }
+}

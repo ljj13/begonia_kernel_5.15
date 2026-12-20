@@ -1,179 +1,61 @@
 {
- "schema": "begonia-p3c14-reboot-timeline/1",
- "generated_utc": "2026-12-20T03:28:33Z",
- "experiment": "A",
- "candidate": "v20.1-control",
- "device": {
-  "product": "begonia",
-  "serial": "<redacted-local>"
- },
- "timezone_note": "all ts_local are Asia/Singapore (+08:00) host clock; UTC = local - 8h",
- "tboot_local": "2026-12-20 10:32:26.921",
- "flash_issued": true,
- "reboot_issued": true,
- "events": [
-  {
-   "ts_local": "2026-12-20 10:31:53.640",
-   "ts_utc": null,
-   "event": "=== EXP A recovery start (wait fastboot up to 900s) ===",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
-  },
-  {
-   "ts_local": "2026-12-20 10:32:04.532",
-   "ts_utc": null,
-   "event": "================ EXP A boot start ================",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
-  },
-  {
-   "ts_local": "2026-12-20 10:32:05.000",
-   "ts_utc": null,
-   "event": "=== pre-capture (stock state before experiment) ===",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
-  },
-  {
-   "ts_local": "2026-12-20 10:32:26.863",
-   "ts_utc": null,
-   "event": "flash_rc=0 out=Sending 'boot' (15938 KB)                          OKAY [  0.440s] | Writing 'boot'                                     OKAY [  0.051s] | Finished. Total time: 0.530s",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
-  },
-  {
-   "ts_local": "2026-12-20 10:32:26.926",
-   "ts_utc": null,
-   "event": "TBOOT=2026-12-20 10:32:26.921",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
-  },
-  {
-   "ts_local": "2026-12-20 10:36:48.503",
-   "ts_utc": null,
-   "event": "OBSERVE_END elapsed=261.4s adb_seen_at= boot_completed_seen=False adb_own=[] fb_own=[]",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
-  },
-  {
-   "ts_local": "2026-12-20 10:36:48.505",
-   "ts_utc": null,
-   "event": "=== observer done ===",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
-  },
-  {
-   "ts_local": "2026-12-20 10:42:55.378",
-   "ts_utc": null,
-   "event": "=== EXP A recovery start (wait fastboot up to 1800s) ===",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
-  },
-  {
-   "ts_local": "2026-12-20 11:08:13.197",
-   "ts_utc": null,
-   "event": "=== EXP A recovery start (wait fastboot up to 43200s) ===",
-   "source": "local p33/expA/exp_A.log",
-   "raw_log_local_only": true
+  "schema": "begonia-p3c16-reboot-timeline/1",
+  "events": [
+    {
+      "tag": "A",
+      "image": "v20.1-control",
+      "result": "stopped ~33.72 s",
+      "evidence": "console-ramoops-2 ends at 'vs1: disabling' (regulator late cleanup, 30 s after late_initcall_sync); last WDT ping 26381 ms",
+      "authorized": true
+    },
+    {
+      "tag": "R1",
+      "image": "v21ra-control",
+      "image_sha256": "8e072dae0856c61db33fc64dfa722435845ddfb6a23bc663c3496826d8d8b98c",
+      "tboot": "2026-12-20 23:50:26.772",
+      "result": "stable >240 s",
+      "evidence": "REG02 entered 33.77 s; REG07 completed candidates=?? disabled=0 failed=0; WDT pings continue to >300 s; last log ~308.7 s; user observed stable >240 s",
+      "authorized": true
+    },
+    {
+      "tag": "R2",
+      "image": "v201-vs1-fix-control",
+      "image_sha256": "1a888f4c90963a581e5d42638f665005b8ad4cf6b7af7ea924f9ec7908a5fee1",
+      "tboot": "2026-12-20 23:58:15.193",
+      "result": "~32 s reboot loop (user observation)",
+      "evidence": "observer saw no adb within window; pstore empty after recovery; VS1 always-on alone insufficient",
+      "authorized": true
+    },
+    {
+      "tag": "R3",
+      "image": "v21rs-control",
+      "image_sha256": "8c4357eba355779901a74230ed10e96652281614be38e6bc5a6313c256c9640a",
+      "tboot": "2026-12-21 00:05:15.265",
+      "result": "freeze/artifacts then reboot; fatal point VPROC2 disable",
+      "evidence": "REG02 33.77 s; VS1/VCORE/VS2 skipped always_on; VGPU11/VMODEM/VPU disabled rc=0; VPROC2 REG04 requested ~33.94 s, REG05 never returned; log ends ~33.94 s; bootreason HW_reboot",
+      "authorized": false,
+      "authorization_note": "UNINTENDED THIRD BOOT WRITE outside the two authorized experiments; disclosed; stock restored; no further phone writes this round"
+    }
+  ],
+  "wdt_pings_ms": {
+    "A_v20.1_control": [
+      2362,
+      10367,
+      18374,
+      26381
+    ],
+    "R1_v21ra_control": {
+      "first": 2415,
+      "cadence_s": 8,
+      "continue_beyond_s": 300,
+      "last_observed_s": "~308"
+    },
+    "R3_v21rs_control": [
+      2415,
+      2428,
+      10420,
+      18427,
+      26434
+    ]
   }
- ],
- "milestones_host": [
-  {
-   "label": "host_t+5s",
-   "elapsed_s": 25.2,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+15s",
-   "elapsed_s": 25.2,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+25s",
-   "elapsed_s": 25.2,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+30s",
-   "elapsed_s": 33.6,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+32s",
-   "elapsed_s": 33.6,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+35s",
-   "elapsed_s": 42.3,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+45s",
-   "elapsed_s": 50.8,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+60s",
-   "elapsed_s": 67.5,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+90s",
-   "elapsed_s": 93.2,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+120s",
-   "elapsed_s": 127.9,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+180s",
-   "elapsed_s": 185.1,
-   "adb_own": false,
-   "fb_own": false
-  },
-  {
-   "label": "host_t+240s",
-   "elapsed_s": 245.5,
-   "adb_own": false,
-   "fb_own": false
-  }
- ],
- "host_observation_end": {
-  "elapsed_s": 261.4,
-  "adb_seen_at": null,
-  "boot_completed_seen": false,
-  "fastboot_observed_in_window": false
- },
- "post_recovery_evidence": null,
- "device_side_evidence": {
-  "pstore_console_ramoops": null,
-  "pstore_dmesg_ramoops": null,
-  "pmsg_ramoops": null,
-  "bootreason_after": null,
-  "note": "无（设备未回到 adb/fastboot，post 目录为空；恢复 watcher 等用户手动进 FASTBOOT 后自动刷 stock 并采集）"
- },
- "analysis": {
-  "did_5_15_control_boot": "UNKNOWN (no adb/fastboot within 261.4s host window; no UART/pstore captured)",
-  "reboot_around_29_32s": "UNKNOWN (host polling cannot see a reboot cycle without adb/fastboot; user visual observation pending)",
-  "root_cause": "UNKNOWN — not established",
-  "what_can_be_concluded": [
-   "flash boot rc=0, reboot rc=0 (host side accepted)",
-   "no adb interface for 261.4s after boot",
-   "no fastboot interface during observation window",
-   "stock baseline captured before flash"
-  ]
- },
- "constraints": "raw device logs and serial only local; deliverable contains redacted serial and derived timeline only"
 }

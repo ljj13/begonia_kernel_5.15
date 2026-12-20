@@ -1,97 +1,69 @@
 {
- "schema": "begonia-p3c14-driver-status/1",
- "generated_utc": "2026-12-20T03:28:33Z",
- "drivers": [
-  {
-   "subsystem": "watchdog",
-   "driver": "drivers/watchdog/mtk_wdt.c (custom keepalive / 0038 + boot_state hooks)",
-   "status": "source_present_host_verified",
-   "hardware": "UNVERIFIED_this_round; prior v19 heartbeat experiment observed boot loop ~29 s (root cause unknown)",
-   "v21_enabled": true
-  },
-  {
-   "subsystem": "reboot diagnostics",
-   "driver": "drivers/soc/mediatek/begonia_reboot_diag.c + notifier hooks",
-   "status": "source_present_host_verified",
-   "hardware": "UNVERIFIED (no device-side pstore/log captured for A)",
-   "v21_enabled": true
-  },
-  {
-   "subsystem": "battery (read-only MT6359 gauge)",
-   "driver": "drivers/power/supply/begonia_battery.c + begonia_battery_calc.h",
-   "status": "v21_defer_fix_host_verified_59_tests",
-   "hardware": "UNVERIFIED (C/D not executed); semantics: read-only estimate, TEMP -ENODATA, HEALTH UNKNOWN, STATUS ±20 mA",
-   "v21_enabled": "v21_power/v21_combined only"
-  },
-  {
-   "subsystem": "RTC",
-   "driver": "drivers/rtc/rtc-mt6397.c (+ DT compat normalize mt6358-rtc patch 0058)",
-   "status": "v21_source_enabled_built_pending_confirm",
-   "hardware": "UNVERIFIED",
-   "v21_enabled": true
-  },
-  {
-   "subsystem": "SPI + Novatek touch",
-   "driver": "drivers/spi/spi-mt65xx.c + drivers/input/touchscreen/novatek/nvt_ts_spi.c",
-   "status": "v21_config_enabled_built_pending_confirm; firmware request_firmware may warn",
-   "hardware": "UNVERIFIED",
-   "v21_enabled": true
-  },
-  {
-   "subsystem": "I2C",
-   "driver": "drivers/i2c/busses/i2c-mt65xx.c",
-   "status": "not_enabled (no mt6765/mt6785 compatible; vendor DT \"mediatek,i2c\" needs normalization, risky)",
-   "hardware": "N/A",
-   "v21_enabled": false
-  },
-  {
-   "subsystem": "MT6360 VBUS/charger (read-only)",
-   "driver": "none (upstream mt6360 MFD/charger would write registers; not enabled)",
-   "status": "not_implemented_read_only",
-   "hardware": "UNVERIFIED",
-   "v21_enabled": false
-  },
-  {
-   "subsystem": "NTC temperature (BAT_TEMP -> °C)",
-   "driver": "begonia_power_mon.c raw ADC only; no NTC table in 5.15 tree",
-   "status": "not_implemented (battery temp -ENODATA)",
-   "hardware": "UNVERIFIED",
-   "v21_enabled": false
-  },
-  {
-   "subsystem": "Dashboard 2.0 / boot_state",
-   "driver": "begonia_dash2.c, dash2_render.c, begonia_boot_state.c, begonia_fbtest.c",
-   "status": "host render tests 13/13, sim 32/32; built",
-   "hardware": "UNVERIFIED screen (experiment A host-only observation; user visual pending)",
-   "v21_enabled": true
-  },
-  {
-   "subsystem": "USB gadget/CDC ACM diagnostics",
-   "driver": "usb_* / mtu3 (0031-0034 compat) + diag initramfs",
-   "status": "offline sim/protocol pass only",
-   "hardware": "UNVERIFIED_E/F_not_executed",
-   "v21_enabled": "v21_usb/v21_combined"
-  },
-  {
-   "subsystem": "UFS",
-   "driver": "ufs-mediatek / phy-mtk-ufs compat patches 0001-0014",
-   "status": "source_present_prior_round",
-   "hardware": "UNVERIFIED_this_round",
-   "v21_enabled": true
-  },
-  {
-   "subsystem": "GPU (Mali-G76)",
-   "driver": "panfrost not enabled (only mt8183 compatible in 5.15)",
-   "status": "not_implemented",
-   "hardware": "N/A",
-   "v21_enabled": false
-  },
-  {
-   "subsystem": "TEEI / Keymaster",
-   "driver": "vendor 4.14 modules only; no 5.15 equivalent",
-   "status": "not_implemented_dependency",
-   "hardware": "N/A",
-   "v21_enabled": false
-  }
- ]
+  "schema": "begonia-p3c16-driver-status/1",
+  "items": [
+    {
+      "item": "MT6359 regulator late cleanup",
+      "status": "root cause strongly indicated",
+      "evidence": "R1 audit (skip all disables) >300 s vs v20.1-control A ~33.72 s stop; R3 fatal at VPROC2 disable request",
+      "v22_action": "v22_reg_audit: REGULATOR_DIAG + REGULATOR_AUDIT (skip would-be disables only, no enable writes, no voltage/threshold change)"
+    },
+    {
+      "item": "VS1 as sole fatal rail",
+      "status": "disproved",
+      "evidence": "R2 vs1-only always-on still ~32 s loop; R3 skipped VS1 and halted at VPROC2",
+      "v22_action": "not used as sole fix"
+    },
+    {
+      "item": "Always-on 10 safe rails (Plan B)",
+      "status": "FAILED on device (R3, unauthorized write)",
+      "evidence": "R3 halt at VPROC2 disable; enabled 10 rails had pre-boot enable writes",
+      "v22_action": "not enabled in v22; audit mode avoids proactive enable"
+    },
+    {
+      "item": "Evidence-based minimal protection set",
+      "status": "partially determined",
+      "evidence": "R3 confirms VPROC2 fatal disable when unprotected; stock 4.14 failed to disable 19 rails (list in p3c15_regulator_matrix). Full minimal set not proven without further authorized experiments",
+      "v22_action": "audit skip preserves boot power state like vendor stock"
+    },
+    {
+      "item": "MT6359 battery (begonia_battery)",
+      "status": "source present; only v20.1 Dashboard read-only sample (detected yes 3987 mV/412000 uA/64%), probe under v21/v22 untested on device",
+      "v22_action": "v22-power includes battery; keep defer fix (CONFIG_BEGONIA_BATTERY)"
+    },
+    {
+      "item": "MT6360 read-only USB/VBUS",
+      "status": "not implemented (upstream mt6360 drivers write registers; I2C missing)",
+      "v22_action": "left disabled; requires I2C + safe read path"
+    },
+    {
+      "item": "RTC MT6359",
+      "status": "DT normalize (mt6358-rtc compat) added in v21, RTC_DRV_MT6397=y; device probe unverified (and R1/R2/R3 control images didn't enable battery/rtc state logging beyond basic)",
+      "v22_action": "v22 targets include v21_drivers fragment"
+    },
+    {
+      "item": "I2C_MT65XX",
+      "status": "not enabled; vendor DT compat 'mediatek,i2c' lacks mt6765/mt6785 of_match",
+      "v22_action": "deferred; needs DT normalization (SPI-first strategy)"
+    },
+    {
+      "item": "SPI_MT65XX + Novatek touch",
+      "status": "compiled in v21/v22 with SPI_MT65XX=y + TOUCHSCREEN_NOVATEK_NVT_TS=y; probe depends on firmware files absent from initramfs",
+      "v22_action": "included; no device verification"
+    },
+    {
+      "item": "USB PHY/MTU3/UDC/ConfigFS",
+      "status": "PASS in v20.1/v21 device Dashboard and host CDC protocol tests",
+      "v22_action": "v22-usb/combined include"
+    },
+    {
+      "item": "TEEI/Keymaster",
+      "status": "offline TEEI compile/check RC=0; no standard interface compatibility achieved; Android userland still blocks at vendor Keymaster",
+      "v22_action": "not changed"
+    },
+    {
+      "item": "Mali-G76 vendor kbase",
+      "status": "COMPILED as out-of-tree mali_kbase.ko 36,008,192 B with compile-only stubs for MTK vendor hooks; not functional; excluded from default targets",
+      "v22_action": "real compile result + stub/logs in docs/parts/p3c16_kbase/; GPU rendering not claimed"
+    }
+  ]
 }

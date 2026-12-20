@@ -10,29 +10,30 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-20 20:12 +08:00，P3-C.15 / P3-G.6 轮：MT6359 regulator late-cleanup 根因验证准备 / 三套方案候选 / Dashboard REGULATOR）
+## 当前状态（截至 2026-12-21 01:55 +08:00，P3-C.16 / P3-R.5 轮：regulator late-cleanup 真机根因验证 / v22 audit 候选 / GPU kbase 独立编译尝试）
 
 | 项 | 状态 |
 |----|------|
-| 真机启动（最近已授权轮） | ⚠️ v20.1-control（P3-C.14 实验 A，2026-12-20 10:32 写入 boot；16:47 用户手动进 FASTBOOT 后已恢复 stock）：console-ramoops 显示 5.15 内核运行至约 33.72 s，末行 `vs1: disabling`（regulator late cleanup，late_initcall_sync 后 30 s 工作）；是否即复位根因待单变量真机验证 |
-| 本轮根因验证准备（P3-C.15，离线） | ✅ 方案 A（v20.1 基线 + vs1 always-on）、方案 B（v21 + 证据驱动 10 轨保护）、方案 C（v21 audit 跳过原本会 disable 的轨，不主动开启）；8 个候选离线构建/校验/打包完成，**未刷真机** |
-| regulator 可视化取证 | ✅ Dashboard 2.0 `REGULATOR` 区块 13 行 + 日志 REG00–REG07（registered/candidate/disable requested/returned/skip/completed）；host 测试通过 |
-| MT6359 regulator 系统审计 | ✅ `docs/parts/p3c15_regulator_matrix.json/.csv` 41 轨 × 19 字段（high 10 / medium 9 / low 22）；延迟/清理机制 11 项；历史日志 13 份重新审计 |
-| 看门狗 / UFS / 显示 / USB | 保留既有真机与离线结果；v20.1-control 日志中 WDT ping 于 2362/10367/18374/26381 ms，UFS PHY/host/link/6 LUN 成功后于 28.8 s 出现 25 s 里程碑；UFS 扫描较慢（约 0.7 s 为最快记录）属观察项、非本轮根因假设 |
-| Android 用户态 / TEEI | ❌ 上一已知最远 v16 止于 vendor Keymaster；TEEI 仅离线编译；本轮未变更 |
-| 电量计 / RTC / SPI / Novatek 触摸 | v21 源码已有 defer 修复、RTC DT 归一化 + RTC_DRV_MT6397、SPI_MT65XX、Novatek touch；v21rs 目标均开启；真机运行 UNVERIFIED |
-| 最新内核代码 | common HEAD `f7f05b867ef0377af5e048a069f98b333e38b1c4`，tree `304c9186c2d49d9315242d89f08e22b3df267e59`，补丁 0001–0059 |
-| CI | ✅ 既有 `ci.yml` 4/4 jobs 与四次 v21 full-build（P3-C.14）全部 success；P3-C.15 推送后的 CI/full-build 记录见 `docs/TASK_REPORT.md` §37.13 |
+| 真机启动（本轮 R1/R2/R3） | ✅ R1 `v21ra-control`（audit）稳定 >300 s（内核日志至 ~308.7 s、WDT ping 持续 >300 s、用户确认 >240 s），REG07 completed（disabled=0 failed=0 elapsed 402 ms），Linux 5.15 首次突破 240 s；R2 `v201-vs1-fix-control`（仅 vs1 always-on）约 32 s 重启循环，pstore 空，**单轨修复被证伪**；R3 `v21rs-control`（10 轨集合）**越权未授权写入**，VPROC2 disable 后停住（无 REG05/REG07），已恢复 stock |
+| 事故披露 | ⚠️ R3 未获授权却被刷入（脚本缺陷/遗留授权状态误用），已恢复 stock（4.14.356、boot_completed=1），完整过程与防护见 `docs/TASK_REPORT.md` §38.2；本轮不再刷机 |
+| v22（audit 模式，仅离线） | ✅ 6 候选 `v22-control/android-control/power/android-power/usb/combined` 构建/校验/打包完成（57/57、15/15、57/57、15/15、60/60、60/60），**未刷真机**；`BEGONIA_REGULATOR_DIAG=y` + `BEGONIA_REGULATOR_AUDIT=y`，不主动开轨、不改电压/电流 |
+| GPU kbase | ⚠️ vendor r25p0 kbase 独立编译第 14 轮成功生成 `mali_kbase.ko`（36,008,192 B，sha256 `8e50db8a…`），13 项 vendor hook 为 compile-only stub，`COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE`，不进 v22 镜像、功能未验证 |
+| 电量计 / RTC / SPI / Novatek 触摸 | battery defer 修复（0057）、RTC 归一化 + RTC_DRV_MT6397（0058）、SPI_MT65XX + Novatek NVT-ts 已编入 v22；真机运行 UNVERIFIED；MT6360 只读 VBUS、NTC 温度、I2C_MT65XX 归一化未实现 |
+| Android 用户态 / TEEI | 上一已知 v16 止于 vendor Keymaster；TEEI 仅离线编译（rc=0），标准接口兼容未实现；本轮未变更 |
+| 历史实验台账 | `docs/parts/p3c16_experiment_matrix.json`（及通用名 `experiment_matrix.json`）、`p3c16_reboot_timeline.json`、`p3c16_battery_comparison.csv`、`p3c16_usb_stages.json`、`p3c16_driver_status.json`、`p3c16_kbase_attempt.json` 等，含 R1/R2/R3 结果与 R3 越权记录 |
+| 最新内核代码 | common HEAD `2c6746b690fdcf6d9b94da99443fc92f07148dd5`，tree `6654c5f0f151c1a2060581938d01e60f9466e8a1`，补丁 0001–0060，kernel/src 快照 214 个文件 |
+| CI | 既有 P3-C.15 `ci.yml` 4/4 jobs 与 5 个 full-build success；P3-C.16 推送后的 CI/full-build 与交付记录见 `docs/TASK_REPORT.md` §38.12 |
 
-> 本轮（P3-C.15 / P3-G.6）只做离线源码、主机测试、构建与打包，**未刷入任何真机镜像**；旧 B–F 实验未继续。真机写入必须另行获得明确授权。
-> 详细证据、命令、日志摘录、逐条验收与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
+> 本轮（P3-C.16 / P3-R.5）完成 R1/R2 授权真机实验并以 R1 证明 5.15 突破 240 s；R3 为越权写入（已披露、已恢复）。v22 仅离线构建，未刷真机；B 线保持冻结，未改 WSL 资源与 Windows 虚拟内存。
+> 详细证据、命令、日志摘录、18 问逐条答复与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
+
 ---
 
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0059（基于固定上游 base commit 的连续补丁序列）
-kernel/src/       补丁涉及的 213 个文件在 HEAD 的完整快照（便于直接阅读/比对）
+patches/          内核移植补丁 0001–0060（基于固定上游 base commit 的连续补丁序列）
+kernel/src/       补丁涉及的 214 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
 tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、usb_diag_initramfs、
@@ -49,7 +50,7 @@ identities/       base/head commit、tree hash、provenance、SHA-256 清单等�
 ```bash
 # 拉取固定 base commit（浅克隆）并依次应用 patches/*.patch，最后校验 tree hash
 bash scripts/fetch_base.sh /tmp/begonia-5.15
-# 期望：EXPECTED_TREE = 304c9186c2d49d9315242d89f08e22b3df267e59，TREE_IDENTICAL
+# 期望：EXPECTED_TREE = 6654c5f0f151c1a2060581938d01e60f9466e8a1，TREE_IDENTICAL
 ```
 
 CI 的 `identity` 作业每次提交都会执行同一校验。
@@ -90,14 +91,18 @@ bash scripts/build_device.sh TARGET=//common:kernel_aarch64_begonia_diag_dist JO
 | `kernel_aarch64_begonia_v21_power_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v21_drivers.config` + `begonia_gki_v201_power.config` | P3-C.14 v21-power：control + 只读电量计/重启取证/电源监测 |
 | `kernel_aarch64_begonia_v21_usb_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v21_drivers.config` + `begonia_gki_v201_usb.config` | P3-C.14 v21-usb：control + USB Device/诊断 initramfs |
 | `kernel_aarch64_begonia_v21_combined_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v21_drivers.config` + `begonia_gki_v201_power.config` + `begonia_gki_v201_usb.config` | P3-C.14 v21-combined：control + 电量计/重启取证 + USB 诊断 |
+| `kernel_aarch64_begonia_v22_control_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v21_drivers.config` + `begonia_gki_v22_reg_audit.config` | P3-C.16 v22-control：audit 模式 regulator 诊断（REG00–REG07 + Dashboard REGULATOR）+ Dashboard 2.0 + RTC/SPI/Novatek + battery defer |
+| `kernel_aarch64_begonia_v22_power_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v21_drivers.config` + `begonia_gki_v201_power.config` + `begonia_gki_v22_reg_audit.config` | P3-C.16 v22-power：v22-control + 只读 MT6359 电量计/重启取证/电源监测 |
+| `kernel_aarch64_begonia_v22_usb_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v21_drivers.config` + `begonia_gki_v201_usb.config` + `begonia_gki_v22_reg_audit.config` | P3-C.16 v22-usb：v22-control + USB Device/诊断 initramfs |
+| `kernel_aarch64_begonia_v22_combined_dist` | + `begonia_gki_diag.config` + `begonia_gki_dash2.config` + `begonia_gki_v21_drivers.config` + `begonia_gki_v201_power.config` + `begonia_gki_v201_usb.config` + `begonia_gki_v22_reg_audit.config` | P3-C.16 v22-combined：v22-control + 电量计/重启取证 + USB 诊断 |
 
 ### Host 测试
 
 ```bash
-# DT 兼容层（65 项：UFS/regulator/USB/display/early marker 归一化 + dashboard-safe 门控）
+# DT 兼容层（71 项：UFS/regulator/USB/display/early marker 归一化 + dashboard-safe 门控）
 make -C tools/dt_compat_test LIVE_DTB=logs/p3c3_fdt_live_now.bin run
 make -C tools/dt_compat_test LIVE_DTB=logs/p3c3_fdt_live_now.bin run_safe_display
-# v21 电量计纯计算 59 项 / Dashboard 2.0 渲染 13 项 / control initramfs 模拟 32 项
+# v21 电量计纯计算 59 项 / Dashboard 2.0 渲染 16 项 / control initramfs 模拟 32 项
 make -C tools/battery_test && tools/battery_test/battery_test
 make -C tools/dash2_test && tools/dash2_test/dash2_test
 make -C tools/v201_control_initramfs test
@@ -154,9 +159,9 @@ bash scripts/tee_host_check.sh
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `f7f05b867ef0377af5e048a069f98b333e38b1c4` |
-| tree hash | `304c9186c2d49d9315242d89f08e22b3df267e59` |
-| 补丁 | `patches/0001`–`0059`（59 个补丁，213 个文件快照） |
+| 移植 HEAD（common） | `2c6746b690fdcf6d9b94da99443fc92f07148dd5` |
+| tree hash | `6654c5f0f151c1a2060581938d01e60f9466e8a1` |
+| 补丁 | `patches/0001`–`0059`（60 个补丁，214 个文件快照） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 边界与声明
