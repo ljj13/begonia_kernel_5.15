@@ -7,9 +7,10 @@
  *    child device.  mt6397-core.c itself uses dev_get_regmap(pdev->dev.parent,
  *    NULL); regmap_init/register happens in pwrap_probe() and mt6359 gauge is a
  *    root-level platform_device created from DT.  The driver walks the parent
- *    chain so a future MFD registration or parent change cannot dead-lock in
- *    -EPROBE_DEFER forever; when no ancestor owns the regmap it logs BAT03/BAT04
- *    and returns -ENODEV (not deferred) after a bounded number of retries.
+ *    chain to find the regmap owner.  If the MT6359 PMIC DT node exists but the
+ *    owner is not ready yet, probe keeps returning -EPROBE_DEFER (no permanent
+ *    give-up: pwrap/mt6397 may probe later in any init order); -ENODEV is
+ *    returned only when no MT6359 PMIC DT node exists at all.
  *  - every probe stage emits BAT00..BAT10 with return codes; the latest stage
  *    and the first failure are exported through /sys/kernel/begonia_power/last_probe
  *    and boot_state.
@@ -46,14 +47,12 @@
 #define BEGONIA_FG_ADC0_MASK		0x7fff
 #define BEGONIA_FG_CAR_MASK		0xffff
 #define BEGONIA_FG_CUR_MASK		0xffff
-#define BEGONIA_FG_MAX_DEFER_RETRIES	3
 #define BEGONIA_BAT_DEFAULT_R_FG	50
 
 struct begonia_battery {
 	struct device *dev;
 	struct regmap *regmap;
 	struct power_supply *psy;
-	struct delayed_work probe_retry;
 	struct begonia_bat_profile profile;
 	u32 r_fg_value;
 	s64 charge_full_uah;
@@ -406,14 +405,33 @@ static int begonia_battery_probe(struct platform_device *pdev)
 		}
 	}
 	if (!owner || !map) {
-		g_defer_retries++;
-		if (g_defer_retries <= BEGONIA_FG_MAX_DEFER_RETRIES) {
-			bat_stage("BAT03", -EPROBE_DEFER, "regmap owner not ready try=%d", g_defer_retries);
-			return -EPROBE_DEFER;
+		struct device_node *pmic_dt = of_find_compatible_node(NULL, NULL,
+								      "mediatek,mt6359-pmic");
+
+		if (!pmic_dt)
+			pmic_dt = of_find_compatible_node(NULL, NULL, "mediatek,mt6359");
+		if (!pmic_dt) {
+			bat_stage("BAT03", -ENODEV,
+				  "no MT6359 PMIC DT node; regmap owner cannot appear");
+			return -ENODEV;
 		}
-		bat_stage("BAT03", -ENODEV, "no regmap owner in parent chain; giving up");
-		return -ENODEV;
+		of_node_put(pmic_dt);
+		g_defer_retries++;
+		/*
+		 * The PMIC node exists, so pwrap/mt6397 can still probe later.
+		 * Never give up permanently on an init-order dependency: the
+		 * regulator/PMIC supplier may bind after several deferred
+		 * attempts.  Log the first three attempts and every 16th one
+		 * afterwards to keep the deferral visible without flooding the
+		 * console.
+		 */
+		if (g_defer_retries <= 3 || !(g_defer_retries & 15))
+			bat_stage("BAT03", -EPROBE_DEFER,
+				  "regmap owner not ready try=%d (PMIC node present)",
+				  g_defer_retries);
+		return -EPROBE_DEFER;
 	}
+	g_defer_retries = 0;
 	b->regmap = map;
 	bat_stage("BAT03", 0, "pmic owner=%s", dev_name(owner));
 	bat_stage("BAT04", 0, "regmap acquired");
@@ -475,6 +493,8 @@ static int begonia_battery_remove(struct platform_device *pdev)
 {
 	if (g_bat && g_bat->dev == &pdev->dev)
 		g_bat = NULL;
+	if (g_defer_retries)
+		g_defer_retries = 0;
 	return 0;
 }
 

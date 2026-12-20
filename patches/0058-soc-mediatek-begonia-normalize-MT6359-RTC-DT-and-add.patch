@@ -1,0 +1,347 @@
+From 447c62a16bc1e2e10321f583054665fc95b6907e Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sun, 20 Dec 2026 11:16:19 +0800
+Subject: [PATCH 58/58] soc: mediatek: begonia: normalize MT6359 RTC DT and add
+ v21 build targets
+
+---
+ BUILD.bazel                                   | 185 ++++++++++++++++++
+ .../configs/begonia_gki_v21_drivers.config    |  10 +
+ drivers/soc/mediatek/begonia_dt_compat.c      |  63 +++++-
+ 3 files changed, 257 insertions(+), 1 deletion(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_v21_drivers.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index da06c9b6a..9e422991b 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -1663,3 +1663,188 @@ copy_to_dist_dir(
+ )
+ # --- END begonia P3-E.8/P3-G.4/P3-D.10 v20.1 v201_combined ---
+ 
++# --- BEGIN begonia P3-C.14 v21 v21_control (defconfig + diag + dash2 + v21_drivers) ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v21_control_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v21_control",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v21_control_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v21_control_dist",
++    data = [
++        ":kernel_aarch64_begonia_v21_control",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.14 v21 v21_control ---
++
++# --- BEGIN begonia P3-C.14 v21 v21_power (defconfig + diag + dash2 + v21_drivers + v201_power) ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v21_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v21_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v21_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v21_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v21_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.14 v21 v21_power ---
++
++# --- BEGIN begonia P3-C.14 v21 v21_usb (defconfig + diag + dash2 + v21_drivers + v201_usb) ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v21_usb_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v21_usb",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v21_usb_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v21_usb_dist",
++    data = [
++        ":kernel_aarch64_begonia_v21_usb",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.14 v21 v21_usb ---
++
++# --- BEGIN begonia P3-C.14 v21 v21_combined (defconfig + diag + dash2 + v21_drivers + v201_power + v201_usb) ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v21_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v21_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v21_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v21_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v21_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.14 v21 v21_combined ---
++
++
+diff --git a/arch/arm64/configs/begonia_gki_v21_drivers.config b/arch/arm64/configs/begonia_gki_v21_drivers.config
+new file mode 100644
+index 000000000..c49d54247
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v21_drivers.config
+@@ -0,0 +1,10 @@
++# Begonia GKI P3-C.14 v21 driver fragment (offline build only).
++# MT6359 RTC (MT6397 MFD cell), MediaTek SPI controller and Novatek NT36672A touch.
++# The vendor MT6359 RTC child compatible is normalized by begonia_dt_compat.c.
++CONFIG_RTC_CLASS=y
++CONFIG_RTC_HCTOSYS=y
++CONFIG_RTC_DRV_MT6397=y
++CONFIG_SPI_MASTER=y
++CONFIG_SPI_MT65XX=y
++CONFIG_INPUT=y
++CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index a20fa4956..f95f7eabe 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -1539,6 +1539,51 @@ static bool __init begonia_wdt_needs_normalize(const void *fdt)
+ 	return !begonia_dt_compat_has(compat, len, "mediatek,mt6589-wdt");
+ }
+ 
++/*
++ * The vendor DT names the PMIC RTC child "mediatek,mt6359-rtc", but the 5.15
++ * mt6397 MFD cell and rtc-mt6397 driver both match "mediatek,mt6358-rtc".
++ * Append the mainline compatible while keeping the vendor entry so the MFD
++ * creates the RTC child device and the RTC driver can bind.
++ */
++static int __init begonia_rtc_normalize(void *fdt, int *changed_out)
++{
++	int pmic, node, err;
++
++	pmic = begonia_find_pmic(fdt);
++	if (pmic < 0)
++		return 0;
++	node = fdt_subnode_offset(fdt, pmic, "mt6359_rtc");
++	if (node < 0)
++		node = fdt_node_offset_by_compatible(fdt, pmic, "mediatek,mt6359-rtc");
++	if (node < 0)
++		return 0;
++	err = begonia_append_compat(fdt, node, "mediatek,mt6358-rtc");
++	if (err < 0)
++		return err;
++	if (err)
++		*changed_out = 1;
++	return 0;
++}
++
++static bool __init begonia_rtc_needs_normalize(const void *fdt)
++{
++	int pmic, node, len;
++	const void *compat;
++
++	pmic = begonia_find_pmic(fdt);
++	if (pmic < 0)
++		return false;
++	node = fdt_subnode_offset(fdt, pmic, "mt6359_rtc");
++	if (node < 0)
++		node = fdt_node_offset_by_compatible(fdt, pmic, "mediatek,mt6359-rtc");
++	if (node < 0)
++		return false;
++	compat = fdt_getprop(fdt, node, "compatible", &len);
++	if (!compat || len <= 0)
++		return false;
++	return !begonia_dt_compat_has(compat, len, "mediatek,mt6358-rtc");
++}
++
+ static void __init begonia_dt_boot_fail_pending(int err)
+ {
+ 	static const enum begonia_boot_subsystem pending[] = {
+@@ -1586,12 +1631,14 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	bool drm_changed = false;
+ #endif
+ 	int wdt_changed = 0, wdt_err = 0;
++	int rtc_changed = 0, rtc_err = 0;
+ 	int fixup_err = 0, display_err = 0;
+ 	int teei_changed = 0, teei_err = 0;
+ 	bool committed = false;
+ 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
+ 	bool need_teei = false;
+ 	bool need_wdt = false;
++	bool need_rtc = false;
+ 	void *snap = NULL;
+ 	const void *compat;
+ 	int clen;
+@@ -1658,6 +1705,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	need_drm = begonia_display_dt_needs_normalize(fdt);
+ #endif
+ 	need_wdt = begonia_wdt_needs_normalize(fdt);
++	need_rtc = begonia_rtc_needs_normalize(fdt);
+ #ifdef CONFIG_BEGONIA_TEEI
+ 	/* P3-F.3.1: utos IRQ + microtrust,shared_mem reserved pool. */
+ 	need_teei = begonia_teei_dt_needs_normalize(fdt);
+@@ -1704,7 +1752,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 				       "appending mt6589-wdt compatible");
+ 
+ 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
+-	    !need_uart && !need_usb && !need_display && !need_wdt &&
++	    !need_uart && !need_usb && !need_display && !need_wdt && !need_rtc &&
+ #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	    !need_drm &&
+ #endif
+@@ -1998,6 +2046,15 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		}
+ 	}
+ 
++	if (need_rtc) {
++		rtc_err = begonia_rtc_normalize(newfdt, &rtc_changed);
++		if (rtc_err) {
++			begonia_diag(1, "%s: RTC compatible append failed (%d); RTC node left unchanged\n",
++				     BEGONIA_DT_TAG, rtc_err);
++			rtc_changed = 0;
++		}
++	}
++
+ #ifdef CONFIG_BEGONIA_TEEI
+ 	if (need_teei) {
+ 		teei_err = begonia_teei_dt_normalize(newfdt, &teei_changed);
+@@ -2015,6 +2072,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 
+ 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
+ 	    !uart_changed && !usb_changed && !display_changed && !wdt_changed &&
++    !rtc_changed &&
+ #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	    !drm_changed &&
+ #endif
+@@ -2064,6 +2122,9 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	if (teei_changed)
+ 		begonia_diag(1, "%s: TEEI utos / soter-shared-mem DT nodes normalized\n",
+ 			     BEGONIA_DT_TAG);
++	if (rtc_changed)
++		begonia_diag(1, "%s: RTC compatible added (mediatek,mt6358-rtc)\n",
++			     BEGONIA_DT_TAG);
+ 
+ fixup_done:
+ 	{
+-- 
+2.43.0
+

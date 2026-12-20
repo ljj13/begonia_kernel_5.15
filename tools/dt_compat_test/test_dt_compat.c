@@ -1054,6 +1054,16 @@ static void test_live_dtb(void)
 	check_display_drm((void *)initial_boot_params);
 	check_watchdog((void *)initial_boot_params);
 	{
+		int rtc = fdt_path_offset((void *)initial_boot_params,
+			"/pwrap@1000d000/mt6359-pmic/mt6359_rtc");
+
+		CHECK(rtc >= 0);
+		CHECK(compat_has((void *)initial_boot_params, rtc,
+				 "mediatek,mt6359-rtc"));
+		CHECK(compat_has((void *)initial_boot_params, rtc,
+				 "mediatek,mt6358-rtc"));
+	}
+	{
 		int rail = fdt_path_offset((void *)initial_boot_params,
 			"/pwrap@1000d000/mt6359-pmic/regulators/ldo_vemc");
 

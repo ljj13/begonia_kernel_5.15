@@ -1539,6 +1539,51 @@ static bool __init begonia_wdt_needs_normalize(const void *fdt)
 	return !begonia_dt_compat_has(compat, len, "mediatek,mt6589-wdt");
 }
 
+/*
+ * The vendor DT names the PMIC RTC child "mediatek,mt6359-rtc", but the 5.15
+ * mt6397 MFD cell and rtc-mt6397 driver both match "mediatek,mt6358-rtc".
+ * Append the mainline compatible while keeping the vendor entry so the MFD
+ * creates the RTC child device and the RTC driver can bind.
+ */
+static int __init begonia_rtc_normalize(void *fdt, int *changed_out)
+{
+	int pmic, node, err;
+
+	pmic = begonia_find_pmic(fdt);
+	if (pmic < 0)
+		return 0;
+	node = fdt_subnode_offset(fdt, pmic, "mt6359_rtc");
+	if (node < 0)
+		node = fdt_node_offset_by_compatible(fdt, pmic, "mediatek,mt6359-rtc");
+	if (node < 0)
+		return 0;
+	err = begonia_append_compat(fdt, node, "mediatek,mt6358-rtc");
+	if (err < 0)
+		return err;
+	if (err)
+		*changed_out = 1;
+	return 0;
+}
+
+static bool __init begonia_rtc_needs_normalize(const void *fdt)
+{
+	int pmic, node, len;
+	const void *compat;
+
+	pmic = begonia_find_pmic(fdt);
+	if (pmic < 0)
+		return false;
+	node = fdt_subnode_offset(fdt, pmic, "mt6359_rtc");
+	if (node < 0)
+		node = fdt_node_offset_by_compatible(fdt, pmic, "mediatek,mt6359-rtc");
+	if (node < 0)
+		return false;
+	compat = fdt_getprop(fdt, node, "compatible", &len);
+	if (!compat || len <= 0)
+		return false;
+	return !begonia_dt_compat_has(compat, len, "mediatek,mt6358-rtc");
+}
+
 static void __init begonia_dt_boot_fail_pending(int err)
 {
 	static const enum begonia_boot_subsystem pending[] = {
@@ -1586,12 +1631,14 @@ void __init begonia_dt_compat_early_fixup(void)
 	bool drm_changed = false;
 #endif
 	int wdt_changed = 0, wdt_err = 0;
+	int rtc_changed = 0, rtc_err = 0;
 	int fixup_err = 0, display_err = 0;
 	int teei_changed = 0, teei_err = 0;
 	bool committed = false;
 	bool need_pinctrl = false, need_pmic = false, need_reg = false;
 	bool need_teei = false;
 	bool need_wdt = false;
+	bool need_rtc = false;
 	void *snap = NULL;
 	const void *compat;
 	int clen;
@@ -1658,6 +1705,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	need_drm = begonia_display_dt_needs_normalize(fdt);
 #endif
 	need_wdt = begonia_wdt_needs_normalize(fdt);
+	need_rtc = begonia_rtc_needs_normalize(fdt);
 #ifdef CONFIG_BEGONIA_TEEI
 	/* P3-F.3.1: utos IRQ + microtrust,shared_mem reserved pool. */
 	need_teei = begonia_teei_dt_needs_normalize(fdt);
@@ -1704,7 +1752,7 @@ void __init begonia_dt_compat_early_fixup(void)
 				       "appending mt6589-wdt compatible");
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
-	    !need_uart && !need_usb && !need_display && !need_wdt &&
+	    !need_uart && !need_usb && !need_display && !need_wdt && !need_rtc &&
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	    !need_drm &&
 #endif
@@ -1998,6 +2046,15 @@ void __init begonia_dt_compat_early_fixup(void)
 		}
 	}
 
+	if (need_rtc) {
+		rtc_err = begonia_rtc_normalize(newfdt, &rtc_changed);
+		if (rtc_err) {
+			begonia_diag(1, "%s: RTC compatible append failed (%d); RTC node left unchanged\n",
+				     BEGONIA_DT_TAG, rtc_err);
+			rtc_changed = 0;
+		}
+	}
+
 #ifdef CONFIG_BEGONIA_TEEI
 	if (need_teei) {
 		teei_err = begonia_teei_dt_normalize(newfdt, &teei_changed);
@@ -2015,6 +2072,7 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
 	    !uart_changed && !usb_changed && !display_changed && !wdt_changed &&
+    !rtc_changed &&
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	    !drm_changed &&
 #endif
@@ -2063,6 +2121,9 @@ void __init begonia_dt_compat_early_fixup(void)
 #endif
 	if (teei_changed)
 		begonia_diag(1, "%s: TEEI utos / soter-shared-mem DT nodes normalized\n",
+			     BEGONIA_DT_TAG);
+	if (rtc_changed)
+		begonia_diag(1, "%s: RTC compatible added (mediatek,mt6358-rtc)\n",
 			     BEGONIA_DT_TAG);
 
 fixup_done:
