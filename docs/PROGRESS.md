@@ -845,3 +845,11 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 六候选离线打包验证全 PASS：v21-control `668b55a3…`（16,338,944 B，57/57）、v21-android-control `9884d360…`（17,901,568 B，15/15+identity True）、v21-power `1b1236ed…`（16,347,136 B，57/57）、v21-android-power `b90ea7b8…`（17,909,760 B，15/15+strict PASS）、v21-usb `6eb4cdbe…`（16,455,680 B，60/60）、v21-combined `d62b55e2…`（16,465,920 B，60/60）；未刷写。
 - host 回归：dt_compat 65/65、battery 59/0、boot_state 2029/0、dash2 13/0、control sim 32/0、usb sim 4/4 + protocol 7/7、combined sim 4/4 + protocol 9/9、collector 24/0、tee 27/27 objects。证据 JSON/CSV：experiment_matrix/reboot_timeline/battery_comparison/usb_stages/driver_status/p3c14_v21_artifacts。
 - 未完成：全部 5.15 真机运行证据（实验 A 屏幕/内核日志、B–F）、MT6360 只读 VBUS/Type-C、NTC 温度、I2C、TEEI 真机、GPU kbase/Panfrost。GitHub CI/full-build 与交付同步见 TASK_REPORT §36.12。
+
+---
+
+## 更新 2026-12-20 13:10（P3-C.14 · D1：CI/full-build/交付记录回填）
+- CI：run 50580134450（ccaf3ea D0）success 4/4；CI 修复提交 a8198515（full-build 补丁数 56→58、HEAD~56→HEAD~58）后 CI run 50580678201 success 4/4。
+- full-build：此前 50580195517/50580220640 因补丁数硬编码 56 在 Apply port patch series 失败（50580203752/50580212344 排队被取消）；修复后在 main 上 v21_control run 50580698278 success（common_head 9918db1f…、Image `bb85c6b5…`、649,703,254 B、1168 s），在临时分支 fb-v21-power/usb/combined 上并行派发 power/usb/combined（run 50582214730/50582228762/50582242296）全部 success（common_head 27a51b44…/7a9a08c7…/ac7a7a2d…，Image `6e6fcbcc…`/`b0f90228…`/`0874a72c…`，dist 650,115,147/652,308,202/652,792,494 B，1059/849/744 s），均 tree `cb79767b…`、patch_count=58、verify_rc=0、PROVENANCE_OK，临时分支已删除。
+- 源码/提交状态：common HEAD `447c62a16`（tree `cb79767b…`，patches 0001–0058，本地 series sha `f6d1311d…`，远端 patch_series_sha256 `b51a972d…`）；project C0 `62f94999`、D0 `ccaf3ea0`、CI 修复 `a8198515` 已推送 origin/main；D1 回填见 TASK_REPORT §36.12。
+- 真机状态不变：实验 A（v20.1-control）已刷写，主机观察 261.4 s 无 adb/fastboot，用户不在手机旁，watcher 等 FASTBOOT 自动恢复 stock（未恢复确认，B–F 未执行，v21 未刷写）。
