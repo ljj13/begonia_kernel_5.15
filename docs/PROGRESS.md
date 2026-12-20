@@ -835,3 +835,13 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - R3 静态核查：RTC mt6358-rtc vs DT mt6359-rtc（未适配）；i2c-mt65xx 无 MT6785；panfrost 仅 mt8183、GPU 无编译进展；novatek touch/LM36273/CSOT/MT6360/NTC/thermal/IOMMU 均未启用。
 - GitHub full-build（v201 4 目标）与 CI、文档提交 D0/D1 回填与交付同步见 TASK_REPORT §35.13 与最终答复。
 - 未完成：全部真机验证（需新授权，建议 4 次最小实验：control、android-control、power、combined）；MT6360 只读/VBUS/Type-C、NTC/温度表/thermal、RTC/I2C/SPI/触摸/背光/GPU/native DRM/Android 完整启动等。详见 TASK_REPORT §35.12。
+
+---
+
+## 更新 2026-12-20 12:15（P3-C.14 / P3-G.5 / P3-D.11 / P3-E.9 / P3-R.4 · v21）
+- 本轮已执行实验 A（v20.1-control，TBOOT 2026-12-20 10:32:26.921，flash_rc=0/reboot_rc=0）；主机观察 261.4 s 无 adb/fastboot；用户不在手机旁（m28556），watcher pwsh-1bc1870a05744b5f 等 FASTBOOT 自动刷回 stock；B–F 未执行。
+- common `447c62a16`（tree `cb79767b…`，patches 0001–0058，series `f6d1311d…`）：0057 battery 持续 defer（PMIC 节点存在；首 3 次及每 16 次打印；无节点 -ENODEV；成功/remove 清零）+ 0058 RTC DT 归一化 `mediatek,mt6358-rtc` + `begonia_gki_v21_drivers.config`（RTC_DRV_MT6397/SPI_MT65XX/TOUCHSCREEN_NOVATEK_NVT_TS）+ 4 个 v21 Bazel 目标。
+- 本地 clean 构建 4 目标 stamp 20261220_1121 全 BUILD_OK/FINALIZE_OK：control 11:21:51→11:22:22、power →11:34:39、usb →11:47:29、combined →12:00:06；.config/System.map 实核链接 begonia_rtc_normalize/mtk_rtc_probe/mtk_spi_probe/nvt_ts_spi_probe/begonia_dash2_init，battery_probe 仅 power/combined。
+- 六候选离线打包验证全 PASS：v21-control `668b55a3…`（16,338,944 B，57/57）、v21-android-control `9884d360…`（17,901,568 B，15/15+identity True）、v21-power `1b1236ed…`（16,347,136 B，57/57）、v21-android-power `b90ea7b8…`（17,909,760 B，15/15+strict PASS）、v21-usb `6eb4cdbe…`（16,455,680 B，60/60）、v21-combined `d62b55e2…`（16,465,920 B，60/60）；未刷写。
+- host 回归：dt_compat 65/65、battery 59/0、boot_state 2029/0、dash2 13/0、control sim 32/0、usb sim 4/4 + protocol 7/7、combined sim 4/4 + protocol 9/9、collector 24/0、tee 27/27 objects。证据 JSON/CSV：experiment_matrix/reboot_timeline/battery_comparison/usb_stages/driver_status/p3c14_v21_artifacts。
+- 未完成：全部 5.15 真机运行证据（实验 A 屏幕/内核日志、B–F）、MT6360 只读 VBUS/Type-C、NTC 温度、I2C、TEEI 真机、GPU kbase/Panfrost。GitHub CI/full-build 与交付同步见 TASK_REPORT §36.12。

@@ -1,18 +1,17 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-20 05:05 +08:00）**：本轮 **P3-C.13（v20.1 离线实现、四目标重建与五候选打包）+ P3-G.4（只读 MT6359 电量计修复与重启/看门狗诊断）+ P3-E.8（Safe Dashboard 2.0 内核渲染与共享渲染）+ P3-D.10（control/android-control 独立 initramfs 与 USB D00–D14）+ P3-R.3（参考静态核查）** 在离线边界内完成：**未刷写任何设备、未采 USB 实流、未操作屏幕/按键**；设备保持 stock 4.14.356-openela-rc1-Suzaku；未修改充电参数、PMIC 保护位、校准或电量计配置。详见 §35（历史见 §1–§34）。
-> - **v20.1 五候选镜像（全新离线构建与打包，不继承以往任何授权）**：
->   - `v20.1-control`（`artifacts/bootimg_p3c13_v201_control/begonia-p3c13-v201-control-boot.img`，16,320,512 B，sha256 `ecf4d8e7d33551b8c905abde4e8b1a682433220ca9e1f511baadf4d75fe615fe`）：clean common `8cd281dab`（tree `fb58a155…`，patches 0001–0056）独立静态 AArch64 initramfs（无 Android/USB/UFS 挂载依赖）+ Safe Dashboard 2.0 + heartbeat + WDT/reboot 诊断；`verify_diag_boot_image.py --profile control` **57/57 PASS**。
->   - `v20.1-android-control`（`artifacts/bootimg_p3c13_v201_android-control/begonia-p3c13-v201-android-control-boot.img`，17,883,136 B，sha256 `9802f36d1ce93f6f14b97ab44ff9fce07a718d3aac2e916904c926f73d32399c`）：**与 control 完全相同的 kernel payload（16,043,063 B，sha256 `9efb02f0…`）、dtb 与 cmdline，仅 ramdisk 为现役 Android ramdisk**；`verify_boot_image.py` **15/15 PASS**；`compare_control_variants.py` **PASS（OTHER_PAYLOADS_EQUAL=True CMDLINE_EQUAL=True FIELD_DIFFS={}）**；kernel payload byte identity **True**。
->   - `v20.1-power`（`artifacts/bootimg_p3c13_v201_power/begonia-p3c13-v201-power-boot.img`，16,326,656 B，sha256 `dfe670adad94a6c773f1cef0437178eb225fd5fbc612b58729fb8e8bff6c906a`）：control 内核配置 + 只读 battery/reboot/WDT 诊断驱动；`verify_diag_boot_image.py --profile control` **57/57 PASS**。
->   - `v20.1-usb`（`artifacts/bootimg_p3c13_v201_usb/begonia-p3c13-v201-usb-boot.img`，16,437,248 B，sha256 `0bd22cb7bc11cc46c6539c059629b137a8d7a895f5a0e1f04a8cb5f7731de8bd`）：Dashboard 2.0 + USB 诊断 initramfs（sim 4/4、protocol 7/7），`verify_diag_boot_image.py --profile usbdiag` **60/60 PASS**。
->   - `v20.1-combined`（`artifacts/bootimg_p3c13_v201_combined/begonia-p3c13-v201-combined-boot.img`，16,445,440 B，sha256 `1788aaa05750546657c0387b647e81a0cbadd49ab06bb2e899b8f846e8ff6cc0`）：组合内核（Dashboard 2.0 + 只读 power 驱动 + USB gadget）+ 组合 initramfs（sim 4/4、protocol 9/9、Dashboard D00–D14 同步），`verify_diag_boot_image.py --profile combined` **60/60 PASS**。
-> - **电池根因与修复**：`begonia_battery.c` 原先用 `dev_get_regmap(&pmic_pdev->dev)` 读取 PMIC 子设备 regmap，而 5.15 pwrap 将 regmap 挂在 pwrap 设备（PMIC 的 parent），故始终得到 NULL → 永久 `-EPROBE_DEFER`（且无 defer 上限、无 BAT02 阶段日志）。修复：沿 device 祖先查找 regmap、defer 上限（`BEGONIA_DEFER_MAX 5`）+ `bat_stage` BAT01/BAT02 + `/sys/kernel/begonia_battery/last_probe` 输出 `last=…` 与 `first_failure=…`；host `battery_test` **59/59 PASS**。所有读数仍为**只读、未校准估计**，TEMP 返回 `-ENODATA`；STATUS/HEALTH 语义为粗略阈值，不得当作精确电量计。
-> - **重启/看门狗诊断**：`begonia_reboot_diag.c` 新增 reboot/panic notifier（优先级 128）并注册 sysfs；`kernel/reboot.c`、`arch/arm64/kernel/process.c`、`drivers/watchdog/mtk_wdt.c` 增加 `begonia_boot_state_msg` 入口记录（kernel_restart/halt/power_off、orderly_*、machine_halt/power_off/restart、wdt bark IRQ）；`begonia_boot_state.c` 增加 WDT 状态更新/心跳诊断。硬件 WDT/PMIC 复位无法执行 notifier，证据来自日志/TOPRGU/bootreason，缺软件事件时显示 UNKNOWN。
-> - **Dashboard 2.0 / USB D00–D14**：新增共享渲染库 `begonia_dash2.c`、`dash2_render.c`、`dash2_font.h`、`begonia_dash2.h`（纯 C、host 可测），接入 `begonia_fbtest.c` 的 simpledrm 帧缓冲；host `dash2_test` **13/13 PASS**；7 张 1080×2340 参考 PNG（`docs/parts/p3c13_v201_previews/`）由实际渲染代码生成；control initramfs 为独立静态 AArch64 init（sim **32/32**），usbdiag/combined initramfs 注入 D00–D14 阶段行/阻塞点/里程碑（`v20.1` token），同步更新 `verify_diag_boot_image.py`（新增 `control` profile）与构建脚本（timeout 600 s）。
-> - **R3 静态事实（只查证未启用）**：5.15 `mt6397-core.c` 的 RTC cell 为 `mediatek,mt6358-rtc` 而 live DT `mt6359_rtc` 为 `mediatek,mt6359-rtc`（不匹配）；`i2c-mt65xx.c` 无 MT6785 compatible；`spi-mt65xx.c` 有 `mediatek,mt6765-spi`；`panfrost_drv.c` 仅 `mediatek,mt8183-mali`；live DT `mali@13040000` 为 `mediatek,mali`/`arm,mali-bifrost`；novatek 触摸为 `novatek,nvt-ts-spi`（`TOUCHSCREEN_NOVATEK_NVT_TS` 未启用）；控制组 `.config` 中 `RTC_DRV_MT6397`、`I2C_MT65XX`、`SPI_MT65XX`、`MTK_IOMMU`、`DRM_PANFROST`、`BACKLIGHT_LM36273`、`DRM_PANEL_CSOT_NT36672A` 均未启用；`BEGONIA_BOOT_STATE=y`、`BEGONIA_DASH2=y`、`BEGONIA_REBOOT_DIAG=y`。详见 §35.9。
-> - **证据与边界**：host 测试全过（dt_compat 65/65、safe_display PASS、boot_state 2029/0、早期取时 106/0、stub 17/0、battery 59/0、dash2 13/0、collector self-test 24/0、USB events 18 OK（1 skip）、ion 14/0、tee 27/27 objects、control sim 32/32、usb sim 4/4 + protocol 7/7、combined sim 4/4 + protocol 9/9）；**所有真机行为仍 UNVERIFIED**，无 ARM64 QEMU 真内核启动；GPU/native DRM/MT6360 MFD/Type-C 只读/OCV+NTC/thermal zone/充电曲线仍未实现或未启用。github full-build 与 CI 最终记录见 §35.13 与交付 `GIT_LOG.txt`。
-> - **源码与提交**：common HEAD `8cd281dabe8fd992b728a5995aa7dfc1efab108d`（tree `fb58a155924698fb95b6548e88660534121053ea`，patches 0001–0056，0056 series sha256 `02d5b9211f41828e5bbd408c71287ea351da92a5577bb4a67af4aa04b77018f8`）；project 代码提交 `cd1439b`（P3-C.13 主实现）→ `3d41012`（BAT02/元数据）→ `92cdae8`（control comparator）→ `7876862`（control verifier 15 成员修复）已推送 GitHub `main`；文档提交 **D0 df7fae5b0b6eb724ef06a15c8c2087c574967016**（tree `7b6d2916bf0be9baba83e1f9902c99342ff9c8ef`）待/已按 §35.13 记录。
+> **当前状态（2026-12-20 12:10 +08:00）**：本轮 **P3-C.14（真机实验 A 已写入 / 真机稳定性与重启根因验证 / v21 驱动增量）+ P3-G.5（电量计 defer 修复与 host 验证）+ P3-D.11（USB 真机验证未执行）+ P3-E.9（Dashboard 真机验收未执行）+ P3-R.4（RTC/SPI/Novatek 驱动接入）**：实验 A（v20.1-control，boot 一次写）已按授权执行，但主机观察 261.4 s 内无 adb/fastboot，用户明确不在手机旁，需用户回来后观察屏幕并手动进入 FASTBOOT 触发 watcher 恢复正常 stock；实验 B–F 未执行。v21 四个内核目标 + 六个候选镜像已完成全新离线构建、校验与打包，**未刷写**（v21 不继承授权）。详见 §36（历史见 §1–§35）。
+> - **实验 A 状态**：2026-12-20 10:32:26.921 TBOOT，镜像 v20.1-control sha256 `ecf4d8e7d33551b8c905abde4e8b1a682433220ca9e1f511baadf4d75fe615fe`，`flash boot` rc=0、`reboot` rc=0；刷前 stock 读数 voltage 4254000 µV / current -600 µA / temp 257（25.7 °C）/ capacity 100 % / health Full / charge_counter 2851000 / charge_full_design 4500000 / usb online=1 voltage 5012 mV。主机观察 10:32:43→10:36:48（261.4 s）无 adb/fastboot、boot_completed_seen=False；恢复 watcher 先前的 FASTBOOT 竞争缺陷已修正（`BootGraceSeconds=10`），新一轮本地 watcher 等待用户手动 FASTBOOT 自动刷回 `__boot_stock.img`。**内核是否越过 32 s/240 s、WDT ping、Dashboard 实屏均 UNVERIFIED（无内核日志）**。
+> - **v21 六候选镜像（全新离线构建与打包，未刷写）**：
+>   - `v21-control`（`artifacts/bootimg_p3c14_v21_control/begonia-p3c14-v21-control-boot.img`，16,338,944 B，sha256 `668b55a31aa54db21740bb168d653b011911e911966f33d4530ba9c1dcbbd158`）：`v21_control_dist` + v201 control initramfs；`verify_diag_boot_image.py --profile control` **57/57 PASS**。
+>   - `v21-android-control`（`artifacts/bootimg_p3c14_v21_android-control/begonia-p3c14-v21-android-control-boot.img`，17,901,568 B，sha256 `9884d3602362e5d0165d5c3285214ac9d57425a2c99f042147d6218996793186`）：同 control 内核 payload + 原厂 Android ramdisk（kernel payload identity True）；`verify_boot_image.py` **15/15 PASS**。
+>   - `v21-power`（`artifacts/bootimg_p3c14_v21_power/begonia-p3c14-v21-power-boot.img`，16,347,136 B，sha256 `1b1236ed4a35e590fd55c19b8f00ad63b6044f6628de05e60a980c565bf8662a`）：v21_power_dist + control initramfs；verify control **57/57 PASS**。
+>   - `v21-android-power`（`artifacts/bootimg_p3c14_v21_android-power/begonia-p3c14-v21-android-power-boot.img`，17,909,760 B，sha256 `b90ea7b8846eeeaa176b4151568f9e77af78d3c91b296b6ed639fd0d0334f8d3`）：同 power 内核 payload + 原厂 Android ramdisk，strict 校验 **PASS**；verify **15/15 PASS**。
+>   - `v21-usb`（`artifacts/bootimg_p3c14_v21_usb/begonia-p3c14-v21-usb-boot.img`，16,455,680 B，sha256 `6eb4cdbe1cad2c6597e0ffb0483956f748151bcac2e7717360f0fdaf3e288340`）：v21_usb_dist + USB 诊断 initramfs；verify usbdiag **60/60 PASS**。
+>   - `v21-combined`（`artifacts/bootimg_p3c14_v21_combined/begonia-p3c14-v21-combined-boot.img`，16,465,920 B，sha256 `d62b55e2721692c621bc33e569ff42affe1ff99255cf4c7fdb90857903e8be4f`）：v21_combined_dist + combined 诊断 initramfs；verify combined **60/60 PASS**。
+> - **v21 源码改动**：① `begonia_battery.c`（补丁 0057）：PMIC DT 节点存在时不再 3 次后放弃，owner 未就绪持续 `-EPROBE_DEFER`（仅首 3 次及每 16 次打印 BAT03），无 PMIC 节点才 `-ENODEV`，成功/remove 清零计数，`first_failure` 保留；② `begonia_dt_compat.c`（补丁 0058）：`begonia_rtc_normalize` 给 `mt6359_rtc` 追加 `mediatek,mt6358-rtc`（与 5.15 rtc-mt6397 及 mt6397-core cell 匹配），早退条件同步；③ 新配置片段 `begonia_gki_v21_drivers.config`（RTC_CLASS/RTC_HCTOSYS/RTC_DRV_MT6397、SPI_MASTER/SPI_MT65XX、INPUT、TOUCHSCREEN_NOVATEK_NVT_TS）与 4 个 Bazel 目标（v21_control/v21_power/v21_usb/v21_combined）。
+> - **证据与边界**：host 回归全过（dt_compat 65/65、battery 59/0、boot_state 2029/0、dash2 13/0、control sim 32/0、usb sim 4/4 + protocol 7/7、combined sim 4/4 + protocol 9/9、collector 24/0、tee 27/27 objects）；本地 clean 构建 4 目标均 BUILD_OK/FINALIZE_OK；**真机行为：实验 A 仅确认刷写成功，运行状态 UNVERIFIED；B–F 未执行；v21 未刷写**。MT6360 MFD/VBUS/Type-C 只读、NTC 温度表、I2C MT65XX 归一化、TEEI 真机、GPU kbase/Panfrost 未实现或未启用。github full-build 与 CI 最终记录见 §36.12 与交付 `GIT_LOG.txt`。
+> - **源码与提交**：common HEAD `447c62a16bc1e2e10321f583054665fc95b6907e`（tree `cb79767bcf4a4a81b47e28ee3fb2f3a90bc0bf78`，patches 0001–0058，series sha256 `f6d1311d6b42dd40616f28bdaf86183eb188c964b2755ce57502cdbea0b31e89`）；project v21 代码提交与文档提交见 §36.12。
 ---
 
 ## 0. 结论
@@ -2140,7 +2139,7 @@ v18 构建于 common 75f51ade0（v18f 镜像 bca85d1d…，dist v18f 日志 buil
 - 设计边界（只读、标准接口、不猜测）：
   - 硬件读取：MT6359 AUXADC `BATADC` 寄存器 `0x1088`（ready=`BIT(15)`，15-bit 数据掩码 `0x7fff`，满量程 1800 mV）；`FGADC_CUR_CON0` `0xd8a`（有符号 16-bit × 610 µA）；`FGADC_CAR` 32-bit 库仑计数寄存器 `0xd16`/`0xd18`。全部经 PMIC regmap 读，**没有任何 regmap_write/update**。
   - 电池曲线：从 live DT（`mediatek,bat_gm30` 兼容节点、`battery0_profile_t1` 等）读取 `q`/`v` 表（最多 128 行，0.1 mAh / 0.1 mV）。`probe` 时仅锚定一次容量（`anchored=true`、OCV 表插值 `base_permille`、记录基线库仑计 `base_car`）；之后容量=基线 + CAR 增量（`DEFAULT_R_FG=5`/`NOMINAL_R_FG=50` 等参数按源码默认/DT 解析）。
-  - `power_supply`：名称 `"battery"`，`POWER_SUPPLY_TYPE_BATTERY`；属性 `STATUS / PRESENT / TECHNOLOGY / VOLTAGE_NOW / CURRENT_NOW / CURRENT_AVG / CAPACITY / CHARGE_COUNTER / HEALTH`；`TEMP/TEMP_AMBIENT` 返回 `-ENODATA`（缺 vendor NTC 表），`STATUS` 仅依据电流方向等粗判（未接充电器/未做充电逻辑），`HEALTH` 为粗判；`CAPACITY` **是未校准的初值估计**，不可作为真实荷电量的最终依据。
+  - `power_supply`：名称 `"battery"`，`POWER_SUPPLY_TYPE_BATTERY`；属性 `STATUS / PRESENT / TECHNOLOGY / VOLTAGE_NOW / CURRENT_NOW / CURRENT_AVG / CAPACITY / CHARGE_COUNTER / HEALTH / CHARGE_FULL_DESIGN`；`TEMP/TEMP_AMBIENT` 返回 `-ENODATA`（缺 vendor NTC 表），`STATUS` 仅依据电流 ±20 mA 粗判（未接充电器/未做充电逻辑），`HEALTH` 恒 `POWER_SUPPLY_HEALTH_UNKNOWN`；`CAPACITY` **是未校准的初值估计**，不可作为真实荷电量的最终依据。
   - 明确不复制：不使用 vendor gauge 的读握手寄存器 `FGADC_CON1`、不做校准/写保护位/充电控制、不复制 rosemary 的温度/充电阈值；`kalpakprod` README 对 rosemary 也注记“百分比不可信”，进一步说明容量校准需单独硬件验证。
 - 构建开关：Kconfig `BEGONIA_BATTERY`（位于 `drivers/power/supply/Kconfig`，依赖 POWER_SUPPLY/regmap 等，具体见补丁）；仅在 `configs/begonia_gki_power_v20.config` 与 `begonia_gki_combined_v20.config` 中设为 `y`；`v20-minimal/v20-main/v20-dashboard/v20-usb-diagnostic` 不含该驱动（见 §34.4 flags 表）。
 - **验证状态**：仅编译通过（clean common 构建、dist 产出）；**无主机单元测试、无真机读数、无设备节点实测**；`/sys/class/power_supply/battery` 的存在与属性值均为“预期，未经硬件确认”。
@@ -2251,7 +2250,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 ### 35.1 本轮结论（一页摘要）
 
 1. **硬性问题**：v20 版本中 Dashboard 从未真正接入内核显示路径（只有旧 Boot UI/heartbeat），电池驱动因 regmap 层级错误永久 `-EPROBE_DEFER` 不可见，USB 无任何分阶段/配置态可视化，且缺少独立 control 对照组。本轮逐项实现/修复并交付 5 个离线候选镜像（control / android-control / power / usb / combined），全部通过对应离线 verifier。
-2. **电池根因已定位并修复**：5.15 pwrap 将 regmap 注册在 pwrap 设备（PMIC 的父设备）上，`begonia_battery.c` 却用 `dev_get_regmap(&pmic_pdev->dev)` 取 PMIC 子设备 regmap → 永远 NULL。修复为沿 parent 链查找 regmap 所有者，并加入有界 defer（`BEGONIA_DEFER_MAX=5`）、完整 BAT00–BAT10 阶段与 `first_failure` 记录；`/sys/kernel/begonia_power/last_probe` 可读。
+2. **电池根因已定位并修复**：5.15 pwrap 将 regmap 注册在 pwrap 设备（PMIC 的父设备）上，`begonia_battery.c` 却用 `dev_get_regmap(&pmic_pdev->dev)` 取 PMIC 子设备 regmap → 永远 NULL。修复为沿 parent 链查找 regmap 所有者，并加入有界 defer（v20.1 实际为 `BEGONIA_FG_MAX_DEFER_RETRIES=3`，前 3 次返回 `-EPROBE_DEFER`，第 4 次起返回 `-ENODEV`）、完整 BAT00–BAT10 阶段与 `first_failure` 记录；`/sys/kernel/begonia_power/last_probe` 可读。v21 修正：PMIC DT 节点存在时改为持续 `-EPROBE_DEFER`，不再因时序永久放弃。
 3. **重启/看门狗诊断补全**：`begonia_reboot_diag.c` 由“仅 reboot notifier + printk”升级为 reboot notifier（优先级 128）+ panic notifier + sysfs + boot_state 事件环；`kernel/reboot.c` 在 kernel_restart/halt/power_off、orderly_reboot/poweroff 入口打点；arm64 `machine_halt/power_off/restart` 打点；`mtk_wdt.c` 在 probe/WDT 更新/bark IRQ 打点；`begonia_boot_state.c` 提供 WDT 状态/心跳采集接口供 Dashboard 显示。
 4. **Safe Dashboard 2.0 实现并接入内核**：新增纯 C 可测渲染库（`dash2_render.c` + `begonia_dash2.h`）与内核胶水 `begonia_dash2.c`，在 simpledrm/fbtest 帧缓冲上绘制头部（版本/模式/uptime/heartbeat/milestones）+ 六个区块（01 WATCHDOG、02 POWER、03 STORAGE、04 USB、05 ANDROID、06 EVENTS），与旧 heartbeat 协调（Dashboard 优先，不再叠加旧界面）；按指纹变化局部刷新；`/proc/begonia_dash2_usb` 供用户态 initramfs 上报 USB D00–D14 状态；host 渲染测试 13/13 PASS，7 张 1080×2340 参考 PNG 由共享渲染代码生成（`docs/parts/p3c13_v201_previews/`）。
 5. **独立 control initramfs 补齐**：`tools/v201_control_initramfs/`（AArch64 静态 init，无 USB/UFS/Android/挂载依赖）读取 `v201.timeout`（默认 600 s，原 180 s 自动断电取消）、`v201.milestones`；屏幕/串口输出 BEGONIA-V201 行（BM/M/E），过期后打印 deadline 并 `RB_POWER_OFF`，模拟测试 32/32 PASS；新增 verifier `control` profile（15 成员 cpio，无 `run/usbdiag`）。
@@ -2267,7 +2266,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 - 5.15 `drivers/soc/mediatek/mtk-pmic-wrap.c` 的 `pwrap_probe()` 通过 `devm_regmap_init(wrp->dev, NULL, wrp, wrp->slave->regmap)` 在 **pwrap 设备**上建立 regmap，再 `of_platform_populate(np, NULL, NULL, wrp->dev)` 创建 PMIC 子设备；`drivers/mfd/mt6397-core.c:probe()` 本身用 `dev_get_regmap(pdev->dev.parent, NULL)` 取 regmap。
 - live DT 中 `mt6359_gauge` 是根节点 platform device（compatible `mediatek,mt6359_gauge`，无 status=disabled）；其 parent 不是 pwrap/pmic，因此 `begonia_battery.c` 原先 `dev_get_regmap(&pmic_pdev->dev, NULL)` 永远返回 NULL → 每次 probe 返回 `-EPROBE_DEFER`。旧驱动只在 BAT01 前打印，且 defer 计数在每次 probe 局部重置，导致“无 BAT 阶段日志、无限 defer、sysfs 无 battery”的现象与 Dashboard POWER 区块“Battery probe stage: BAT01 ok / NOT_ENABLED”一致。
-- 修复：`begonia_find_regmap_owner(dev, &map)` 从传参 dev 沿 `dev->parent` 链查找；probe 从 gauge 的 parent 起查，再按 compatible 找 `mediatek,mt6359-pmic`/`mediatek,mt6359` 设备的 parent 链；找到后记录 `owner` 名称。仍找不到时按 `g_defer_retries < BEGONIA_DEFER_MAX(5)` 返回 `-EPROBE_DEFER`（日志 `BAT03 … try=N`），超过返回 `-ENODEV`（结束 defer 循环，留下 `BEGONIA-BAT BAT03 -19 no regmap owner in parent chain; giving up` 与 `first_failure` 供诊断）；不写任何 PMIC 寄存器。
+- 修复：`begonia_find_regmap_owner(dev, &map)` 从传参 dev 沿 `dev->parent` 链查找；probe 从 gauge 的 parent 起查，再按 compatible 找 `mediatek,mt6359-pmic`/`mediatek,mt6359` 设备的 parent 链；找到后记录 `owner` 名称。仍找不到时按 v20.1 代码 `if (g_defer_retries <= BEGONIA_FG_MAX_DEFER_RETRIES)`（宏值 3，先自增）返回 `-EPROBE_DEFER`（日志 `BAT03 -517 regmap owner not ready try=N`），第 4 次起返回 `-ENODEV`（`BAT03 -19 no regmap owner in parent chain; giving up`，并留 `first_failure` 供诊断）。v21 修正：PMIC DT 节点存在时不再永久放弃（持续 `-EPROBE_DEFER`，日志首 3 次及每 16 次打印），只有 DT 无 MT6359 PMIC 节点才 `-ENODEV`；成功获取后 `g_defer_retries=0`；不写任何 PMIC 寄存器。
 
 **2.2 新接口与诊断**
 
@@ -2275,11 +2274,11 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - `/sys/kernel/begonia_power/last_probe`（0444）输出 `last=<最新阶段>` 与 `first_failure=<首个 rc≠0 的阶段>`（本轮新增 first_failure 记录）。
 - 驱动只注册一个标准 `power_supply` battery（`devm_power_supply_register`，name `battery`），属性与语义：
   - `VOLTAGE_NOW`（µV，= ADC mV×1000，ADC raw 15-bit、FS 1800 mV：`mv = ((raw*7*1800)/2)>>15`，有效范围 2000–5000 mV；ADC 读失败/未就绪返回 -ENODATA/-EAGAIN）；
-  - `CURRENT_NOW`（µA，FGADC_CUR_CON0 0xD8A 有符号 16-bit × 610 µA/LSB）、`CURRENT_AVG` 为 -ENODATA；
+  - `CURRENT_NOW`（µA，FGADC_CUR_CON0 0xD8A 有符号 16-bit × 610 µA/LSB）、`CURRENT_AVG` 与 `CURRENT_NOW` 相同（实时读取寄存器，非 -ENODATA）；`CHARGE_FULL_DESIGN` 返回 profile 末行容量 `q[out-1]×100 µAh`（>INT_MAX 时 `-ERANGE`）；
   - `CAPACITY`：OCV 表（`battery0_profile_t1` 的 q/v 列，最多 128 行）+ CAR 库仑计（0xD16/0xD18 低高 16 位合并，LSB 0.085 µAh ×(50/R_FG)）锚定一次后推算，范围 0–100%；**未校准估计，不是原厂电量计精度**；
-  - `STATUS`：按电流 ±20 mA 阈值粗判 CHARGING/DISCHARGING；`HEALTH`：电压 <3000 mV 判 DEAD，否则 GOOD（粗略阈值，非 NTC/循环老化判断）；`PRESENT`：电压可读即 present；`TECHNOLOGY`=LION；`CHARGE_COUNTER` = capacity×charge_full_uah/100；`TEMP`/`TEMP_AMBIENT` 返回 `-ENODATA`（无 NTC 通道，明确不猜）。
+  - `STATUS`：按电流 ±20 mA 阈值粗判 CHARGING/DISCHARGING；`HEALTH`：恒返回 `POWER_SUPPLY_HEALTH_UNKNOWN`（不是 3000 mV 阈值）；`PRESENT`：ADC 读取成功即 present；`TECHNOLOGY`=LION；`CHARGE_COUNTER` = capacity×charge_full_uah/100；`TEMP`/`TEMP_AMBIENT` 返回 `-ENODATA`（无 NTC 通道，明确不猜）。
 - 纯计算代码抽到 `begonia_battery_calc.h`（173 行，无内核 API 依赖），与 `tools/battery_test/` 共用同一份源码：host **59/59 PASS**（ADC 换算、电流符号/量程、CAR 合并/增量、OCV 插值与边界、profile 解析、容量/健康/状态阈值、defer 计数等，日志 `artifacts/p3e8_v201_evidence/battery_test.log`）。
-- **静态复查要点（应诚实标注）**：`begonia_battery.c` 仍有粗略语义（HEALTH 用 3000 mV、STATUS 用 ±20 mA、PRESENT 仅电压可读、CAPACITY 为 OCV+CAR 未校准估计）；真机需与 stock sysfs/仪器对照，不能宣称“真实容量/温度”。只有 `v20.1-power`、`v20.1-combined`（以及 power_v20/combined_v20 旧目标）启用 `BEGONIA_BATTERY`；`control` 的 `.config` 未启用 battery（POWER 区块显示 NOT_ENABLED，这是预期对照）。
+- **静态复查要点（应诚实标注）**：`begonia_battery.c` 仍有粗略语义（HEALTH 恒 UNKNOWN、STATUS 用 ±20 mA、PRESENT 仅 ADC 可读、CAPACITY 为 OCV+CAR 未校准估计）；真机需与 stock sysfs/仪器对照，不能宣称“真实容量/温度”。只有 `v20.1-power`、`v20.1-combined`（以及 power_v20/combined_v20 旧目标）启用 `BEGONIA_BATTERY`；`control` 的 `.config` 未启用 battery（POWER 区块显示 NOT_ENABLED，这是预期对照）。
 
 ### 35.3 电池/USB/Android 在 Dashboard 中的数据来源（Dashboard 读数口径）
 
@@ -2422,8 +2421,8 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 1. **battery regmap 获取是否存在层级错误？—— 是，已修复。** 原 `begonia_battery.c` 用 `dev_get_regmap(&pmic_pdev->dev, NULL)` 取 PMIC 子设备（`mt6359-pmic`）的 regmap；5.15 中 regmap 由 `mtk-pmic-wrap.c:pwrap_probe()` 用 `devm_regmap_init(wrp->dev, …)` 注册在 **pwrap 设备**上（PMIC 的 parent），`mt6397-core.c:probe()` 自己也用 `dev_get_regmap(pdev->dev.parent, NULL)`。因此原驱动永远得到 NULL → 每次 `-EPROBE_DEFER`。修复：新增 `begonia_find_regmap_owner()` 沿 parent 链（先 gauge parent 起，再按 compatible `mediatek,mt6359-pmic`/`mediatek,mt6359` 找 PMIC 设备后查其 parent 链）查找 regmap 的所有者；找不到时按有界 defer 返回。
 2. **gauge 是否有实际 platform_device？—— 是（由 DT 创建），但 parent 不是 PMIC。** live DT 根节点 `mt6359_gauge`（compatible `mediatek,mt6359_gauge`、gauge_name "gauge"，无 disabled）由 `of_platform_populate` 创建为根级 platform_device；它的 parent 是 platform bus root 而非 pwrap/PMIC 子设备，这正是旧代码 `dev_get_regmap(&pmic_pdev->dev)` 取不到 regmap 的原因，也是新代码必须按 compatible 找 PMIC 节点再沿其 parent 找 regmap 的原因。真机是否成功 probe 仍待验证（本轮无写入）。
-3. **是否还有永久 deferred probe 风险？—— 已在驱动内消除无限 defer。** 驱动增加 `BEGONIA_DEFER_MAX=5` 与静态 `g_defer_retries`：每次找不到 regmap 所有者时 `BAT03 -517 regmap owner not ready try=N`，达到 5 次后返回 `-ENODEV`（-19）并留下 `first_failure`，不再无限重试；`/sys/kernel/begonia_power/last_probe` 的 `last=`/`first_failure=` 可定位。仅存的窗口是 pwrap 初始化晚于 gauge 的合法 `-EPROBE_DEFER`（≤5 次），真机 pwrap 是否在 5 次内就绪未验证。
-4. **电池驱动新增了哪些真实读数？—— 只读寄存器换算属性。** `VOLTAGE_NOW`（ADC0 0x1088：bit15 ready、15-bit raw，`mv=((raw*7*1800)/2)>>15`，有效 2000–5000 mV，失败返回 -ENODATA/-EAGAIN）；`CURRENT_NOW`（FGADC_CUR_CON0 0xD8A 有符号 16-bit × 610 µA/LSB）；`CAPACITY`（`battery0_profile_t1` OCV 表插值 + CAR 0xD16/0xD18 低高 16 位合并，增量 0.085 µAh×(50/R_FG)，OCV+CAR 锚定后推算 0–100%）；`CHARGE_COUNTER`（capacity×charge_full_uah/100）；`STATUS`（电流 ±20 mA 粗判 CHARGING/DISCHARGING）；`HEALTH`（电压 <3000 mV 判 DEAD，否则 GOOD，粗略语义）；`PRESENT`（电压可读）；`TECHNOLOGY=LION`。`CURRENT_AVG` 返回 `-ENODATA`；`TEMP`/`TEMP_AMBIENT` 返回 `-ENODATA`（无 NTC 通道，不伪造）；未实现 `CHARGE_FULL_DESIGN`/`CYCLE_COUNT` 等未确认项。全部为**只读、未校准估计**，不写 PMIC。
+3. **是否还有永久 deferred probe 风险？—— v20.1 为有界 defer，v21 修正。** v20.1 驱动有 `BEGONIA_FG_MAX_DEFER_RETRIES=3` 与静态 `g_defer_retries`：找不到 regmap 所有者时 `BAT03 -517 regmap owner not ready try=N`，第 4 次起返回 `-ENODEV`（-19）并留下 `first_failure`。静态全局计数成功/移除时清零；但如果 pwrap/mt6397 在 3 次 defer 后才 probe，驱动将永久放弃（缺陷）。v21 修正：PMIC DT 节点存在时持续返回 `-EPROBE_DEFER`（首 3 次及每 16 次打印 `BAT03`），只有无 MT6359 PMIC 节点才 `-ENODEV`；成功获取后计数清零。
+4. **电池驱动新增了哪些真实读数？—— 只读寄存器换算属性。** `VOLTAGE_NOW`（ADC0 0x1088：bit15 ready、15-bit raw，`mv=((raw*7*1800)/2)>>15`，有效 2000–5000 mV，失败返回 -ENODATA/-EAGAIN）；`CURRENT_NOW`（FGADC_CUR_CON0 0xD8A 有符号 16-bit × 610 µA/LSB）；`CAPACITY`（`battery0_profile_t1` OCV 表插值 + CAR 0xD16/0xD18 低高 16 位合并，增量 0.085 µAh×(50/R_FG)，OCV+CAR 锚定后推算 0–100%）；`CHARGE_COUNTER`（capacity×charge_full_uah/100）；`STATUS`（电流 ±20 mA 粗判 CHARGING/DISCHARGING）；`HEALTH` 恒 `POWER_SUPPLY_HEALTH_UNKNOWN`；`PRESENT`（ADC 可读）；`TECHNOLOGY=LION`。`CURRENT_AVG` 与 `CURRENT_NOW` 相同（实时寄存器读取）；`CHARGE_FULL_DESIGN` 返回 profile 末行容量×100 µAh（>INT_MAX `-ERANGE`）；`TEMP`/`TEMP_AMBIENT` 返回 `-ENODATA`（无 NTC 通道，不伪造）；`CYCLE_COUNT` 未实现。全部为**只读、未校准估计**，不写 PMIC。
 5. **电量和电流换算测试是否通过？—— 通过。** 纯计算抽到 `begonia_battery_calc.h`，host `tools/battery_test/` 使用同一份源码：**59 PASS / 0 FAIL**（`artifacts/p3e8_v201_evidence/battery_test.log`），覆盖 ADC 换算/量程、电流符号与量程、CAR 低高合并/增量、OCV 插值与边界、profile 解析、容量/健康/状态/PRESENT 阈值、defer 计数等；并与 4.14 vendor 公式静态核对（本轮无新增真机对照，真机精度未验证）。
 6. **温度来源是否已确认？—— 否。** `TEMP`/`TEMP_AMBIENT` 返回 `-ENODATA`；未发现已确认的 NTC 电阻/温度表/MT6359 AUXADC 温度通道在本轮实现，MT6360 未启用；Dashboard 显示 `N/A (no source, -ENODATA)`。未使用未经确认的温度公式。
 7. **USB online 是否具备真实来源？—— 否（设计为缺失时 UNKNOWN，不伪造）。** MT6360 MFD/charger 未启用（旧/新目标均未开启），`usb_power_supply` 不存在；Dashboard 的 USB online 读 `power_supply_get_by_name("usb")`（或 usb_power_supply）失败即显示 `UNKNOWN`/`NOT_ENABLED`。Type-C CC/VBUS online 需后续启用 MT6360 并验证（本轮只做静态研究 §35.9）。
@@ -2447,7 +2446,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 - **本轮没有真机写入/串口/USB 实流/屏幕实拍**：所有镜像与真机行为均为离线候选（UNVERIFIED on hardware）；设备保持 stock 4.14.356-openela-rc1-Suzaku。任何真机实验须另行明确授权（见第 21 问建议的 4 次最小集）。
 - **未实现/未启用**：MT6360 MFD/charger 只读接入（USB online/VBUS/Type-C CC）、NTC/AUXADC 温度与温度表、thermal zone、充电曲线/截止策略、RTC MT6359（compat/驱动）、I2C MT65XX MT6785 compatible、SPI、Novatek 触摸启用、LM36273/74 背光与面板识别、SMI/LARB/IOMMU、GPU kbase/Panfrost/Mesa、native DRM 路线、TEEI 真机运行（0048 编译/host 检查已过）、UFS/Android 完整启动（历史 v13–v16 止于 Keymaster 等待 vold）。
-- **已知限制/诚实标注**：电池 HEALTH（3000 mV 阈值）、STATUS（±20 mA 电流阈值）、PRESENT（电压可读）和 CAPACITY（OCV+CAR 未校准估计）是粗略/估计语义，`CHARGE_FULL_DESIGN`/`CYCLE_COUNT` 未实现，`TEMP`/`CURRENT_AVG` 为 `-ENODATA`；WDT 硬件复位/PMIC 复位不会执行 notifier，需 TOPRGU/bootreason/日志间接判断，缺证据即 UNKNOWN；D00–D14 实机推进未验证；Dashboard 真屏可见/刷新率/耗时未验证；`verify_diag_boot_image.py` 等只覆盖离线结构/模拟，不是真机驱动行为证明。
+- **已知限制/诚实标注**：电池 HEALTH 恒 UNKNOWN、STATUS（±20 mA 电流阈值）、PRESENT（ADC 可读）和 CAPACITY（OCV+CAR 未校准估计）是粗略/估计语义，`CHARGE_FULL_DESIGN` 已实现（profile 末行×100 µAh），`CYCLE_COUNT` 未实现，`TEMP` 为 `-ENODATA`，`CURRENT_AVG` 与 `CURRENT_NOW` 相同；WDT 硬件复位/PMIC 复位不会执行 notifier，需 TOPRGU/bootreason/日志间接判断，缺证据即 UNKNOWN；D00–D14 实机推进未验证；Dashboard 真屏可见/刷新率/耗时未验证；`verify_diag_boot_image.py` 等只覆盖离线结构/模拟，不是真机驱动行为证明。
 - **下一步（本轮之后）**：① 获得明确真机授权后按第 21 问 4 次最小实验（每次串行、读 evidence、到期由脚本恢复 stock 并核对指纹）；② 真机 battery/power/reboot 证据回填 §35.2/§35.4 的 UNVERIFIED；③ 若 USB 枚举失败，按 D00–D14 屏幕/日志的首个非 PASS 阶段定位；④ 后续再做 RTC/I2C/触摸/背光/MT6360 只读/thermal/GPU 等增量任务（不继承本轮授权）。
 
 ### 35.13 提交、CI、GitHub full-build 与交付记录
@@ -2480,3 +2479,146 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | full-build.yml | 50536805489 | 7876862 | success（common_head 31096be8…、tree fb58a155…、78 文件 / 651,595,578 B、Image `013a186b…`、verify_rc=0、772 s、PROVENANCE_OK） target `//common:kernel_aarch64_begonia_v201_combined_dist` |
 
 **交付记录（`D:\Project\REDMI\__gki_deliver`）**：files=3868、sha_lines=3866（`sha256sum -c` 3866/3866 PASS，CHECK_RC=0）
+
+
+---
+
+## 36. P3-C.14 / P3-G.5 / P3-D.11 / P3-E.9 / P3-R.4：真机实验 A 与 v21 离线增量（2026-12-20）
+
+### 36.1 本轮范围与结论摘要
+
+- 任务来源 m28201：P3-C.14 真机稳定性与重启根因验证、P3-G.5 电量计真机验证、P3-D.11 USB 真机验证、P3-E.9 Dashboard 真机验收、P3-R.4 后续驱动开发。
+- 授权范围：六个实验 A–F 各一次 boot 写入 + 对应 stock 恢复写入，设备仅 `pnq47xf6899t4huc`（product=begonia），仅写 boot 分区，恢复镜像 `D:\Project\REDMI\__boot_stock.img`（67,108,864 B，sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`）；禁止改其它分区/AVB/userdata/解锁回锁等。
+- 实际执行：**仅实验 A（v20.1-control）完成一次 boot 写入**；主机观察窗 261.4 s 内未出现 adb/fastboot，用户明确不在手机旁（m28556），无法手动进入 FASTBOOT，设备恢复与 B–F 实验挂起等待用户。v21 四个内核目标与六候选镜像为全新离线构建、校验与打包，**未刷写任何 v21 镜像**。
+- 结论：**本轮没有取得任何 5.15 内核运行日志/真机驱动读数/Dashboard 实屏/USB 实流证据**；实验 A 只能确认镜像写入成功与 261.4 s 主机侧无 adb/fastboot。32 s 重启根因仍 UNKNOWN；是否越过 32 s/240 s 均无法确认。
+
+### 36.2 实验前源码复核（m28201 一）
+
+| # | 项 | 复核结果与处置 |
+|---|---|---|
+| 1 | `BEGONIA_FG_MAX_DEFER_RETRIES` 实际值 | v20.1 实际为 **3**（报告旧文写 5 是错误的）→ 已在报告修正；v21 补丁 0057 删除该上限 |
+| 2 | HEALTH 实际返回值 | 旧文档写 3000 mV 阈值错误；实际恒返回 `POWER_SUPPLY_HEALTH_UNKNOWN` → 已修正；v21 不变 |
+| 3 | 根级 `mt6359_gauge` 找 pwrap regmap 路径 | 真实：live DT 根节点 `mt6359_gauge`（compatible `mediatek,mt6359_gauge`）为 platform root 子设备；`begonia_find_regmap_owner()` 沿 parent 链并兼容 `mt6359-pmic`/`mt6359` PMIC 设备节点父链（pwrap 设备挂 regmap，`mt6397-core.c` 亦从 `pdev->dev.parent` 取）→ 路径成立；v21 host 测试 59/59 |
+| 4 | 静态 `g_defer_retries` 时序风险 | v20.1 有 3 次上限，第 4 次起返回 `-ENODEV` 永久放弃 → **明确缺陷**；v21 改为 PMIC DT 节点存在即持续 `-EPROBE_DEFER`（首 3 次及每 16 次打印），无节点才 `-ENODEV`，成功/remove 清零 |
+| 5 | Dashboard 数据源是否独立真实 | uptime 取 `ktime_get`/boot_state 计时（早期禁用回调保护）；heartbeat 来自 watchdog worker 成功 ping 计数（`begonia_boot_state_wdt_ping`）；ping count 来自 `boot_state.wdt_ping_count` 原子计数与 worker 状态；无伪造/固定值 |
+| 6 | 各候选 Kconfig/链接符号 | v21 目标在 BUILD.bazel 新增 4 个 `kernel_aarch64_begonia_v21_*_dist`；`begonia_gki_v21_drivers.config` 启用 RTC_DRV_MT6397/SPI_MT65XX/TOUCHSCREEN_NOVATEK_NVT_TS；构建后各目标 `.config` 与 `System.map` 已验证（见 §36.6） |
+| 7 | control initramfs 是否完全独立 | `tools/v201_control_initramfs` 为静态 AArch64 非 PIE init，15 成员确定性 cpio，不含 `/run/usbdiag`，不启动 Android/healthd/charger/vold/Keymaster，不挂载 userdata；sim 32/32 PASS |
+
+### 36.3 新增 android-power 镜像（m28201 二，v20.1）
+
+- 要求：v20.1-power 完全相同 kernel payload + 与 v20.1-android-control 相同的现役 Android ramdisk；DTB/cmdline/boot geometry 相同；不改用户态/其它分区/充电参数；完整结构校验、差分校验、provenance、SHA256。
+- 构建与打包（v20.1 阶段，stamp 20261220_0348）：`artifacts/bootimg_p3c13_v201_android-power/begonia-p3c14-v201-android-power-boot.img` 17,889,280 B sha256 `b7323308cea8b791f2268c032c3fce38e152e1ce236c92a7be6ff11325835186`；`verify_boot_image.py` **15/15 PASS**；`make_android_power.sh` strict 校验 **PASS**（kernel payload 与 v20.1-power 逐字节相同、ramdisk 与 android-control 逐字节相同、DTB/cmdline/geometry 相同）；`compare_power_vs_android_power` **PASS**。
+- 实验 D 镜像仍列入本轮授权范围（满足全部严格条件）；但因用户不在手机旁，实验 D 未执行。
+
+### 36.4 实验 A（v20.1-control）执行与证据（本地原始日志，序列号仅本地）
+
+- 镜像：`D:\Project\REDMI\__wsl\p33\images\begonia-p3c14-v201-control-boot.img`（v20.1-control 改名副本，sha256 `ecf4d8e7d33551b8c905abde4e8b1a682433220ca9e1f511baadf4d75fe615fe`，16,320,512 B，与授权一致）。
+- 刷前 stock（10:32:05–10:32:16）：adb online，序列号匹配，`sys.boot_completed=1`，Linux 4.14.356-openela-rc1-Suzaku；bootreason `PMIC_cold_reboot`；pstore 基线为空；battery：status Full / present 1 / voltage_now 4254000 µV / current_now -600 µA / current_avg -600 µA / temp 257（25.7 °C）/ capacity 100 % / charge_counter 2851000 / health Good / charge_full_design 4500000 µAh / technology Li-poly；usb：present 1 / online 1 / voltage_now 5012 mV；ac online 0。
+- 写入（仅 boot，serial 指定）：10:32:25.935 fastboot_ready；getvar unlocked=yes、battery-voltage=4187mV、battery-soc-ok=yes、serialno 匹配、product=begonia；stock sha 校验 ok；10:32:26.863 `flash_rc=0`（Sending 'boot' (15938 KB) OKAY / Writing 'boot' OKAY）；10:32:26.922 `reboot_rc=0`；`TBOOT=2026-12-20 10:32:26.921`。
+- 事故记录：恢复 watcher 与实验脚本在 FASTBOOT 竞争（watcher 10:32:25.965 见到 exp_boot 的 fastboot 并挂起 `fastboot flash boot stock`，已手工终止，未写入 stock）；已为 `D:\Project\REDMI\__wsl\p33\exp_recover.ps1` 加 `BootGraceSeconds=10` 延迟；旧 watcher job `pwsh-b3c3ebb307214ec5` 已终止，新 watcher job `pwsh-1bc1870a05744b5f` 以 `-WaitSeconds 43200 -BootGraceSeconds 0` 等待用户手动进入 FASTBOOT 自动刷回 stock 并采集 pstore/bootreason。
+- 主机观察（`exp_observe.ps1`，10:32:43.336→10:36:48.503）：milestone host_t+5/15/25/30/32/35/45/60/90/120/180/240 s（host elapsed 25.2/33.6/42.3/50.8/67.5/93.2/127.9/185.1/245.5 s）`adb_own=[] fb_own=[]`；`OBSERVE_END elapsed=261.4s adb_seen_at= boot_completed_seen=False`。期间另设备在线但已排除；本次观察没有屏幕观察记录、没有内核日志、没有 pstore。
+- 证据文件：`D:\Project\REDMI\__wsl\p33\expA\exp_A.log`（6878 B）、`tboot.txt`、`pre/pre_state.txt`、`pre/pre_cmdline.txt`、`pre/pstore_baseline_note.txt`、`adb_capture/uptime_samples.txt`。
+- 结论边界：主机侧无 adb/fastboot **不能**证明 5.15 越过 32 s 或 240 s（可能已复位循环或停在无 adb 状态）；内核 uptime/WDT ping/屏幕/Dashboard 均 UNVERIFIED；不得把 261.4 s 主机等待当作内核连续运行时间。
+
+### 36.5 v21 源码改动与补丁 0057/0058
+
+- common 基线（上一轮）：`8cd281dab`（tree `fb58a155…`，patches 0001–0056）。v21 新增两个提交：
+  | 提交 | 补丁 | 内容 |
+  |---|---|---|
+  | `a365d0eb4`（0057） | `patches/0057-power-supply-begonia-battery-keep-deferring-while-MT.patch` | `drivers/power/supply/begonia_battery.c`：PMIC DT 节点存在但 regmap owner 未就绪时持续 `-EPROBE_DEFER`（不设 3 次上限；只在前 3 次及每 16 次打印 `BAT03`），PMIC 节点不存在才 `-ENODEV`；成功/remove 清零 `g_defer_retries`；更新头注释 |
+  | `447c62a16`（0058） | `patches/0058-soc-mediatek-begonia-normalize-MT6359-RTC-DT-and-add.patch` | `drivers/soc/mediatek/begonia_dt_compat.c`：新增 `begonia_rtc_normalize()`（pmic 子节点 `mt6359_rtc` / compatible `mediatek,mt6359-rtc` 追加 `mediatek,mt6358-rtc`，与 5.15 `rtc-mt6397` of_match 及 `mt6397-core` mt6359_rtc cell 匹配）、`begonia_rtc_needs_normalize()`、fixup 早退条件与日志；`arch/arm64/configs/begonia_gki_v21_drivers.config`；`BUILD.bazel` 新增 4 个目标 |
+- common HEAD：`447c62a16bc1e2e10321f583054665fc95b6907e`，tree `cb79767bcf4a4a81b47e28ee3fb2f3a90bc0bf78`，patches **0001–0058**，series sha256 `f6d1311d6b42dd40616f28bdaf86183eb188c964b2755ce57502cdbea0b31e89`；common 工作树 clean。
+- 新增配置片段 `begonia_gki_v21_drivers.config`：`RTC_CLASS=y`、`RTC_HCTOSYS=y`、`RTC_DRV_MT6397=y`、`SPI_MASTER=y`、`SPI_MT65XX=y`、`INPUT=y`、`TOUCHSCREEN_NOVATEK_NVT_TS=y`。
+- 4 个 BAZEL 目标（`common/BUILD.bazel`）：`kernel_aarch64_begonia_v21_control_dist`（defconfig + dash2 + v21_drivers）、`kernel_aarch64_begonia_v21_power_dist`（+diag + v201_power）、`kernel_aarch64_begonia_v21_usb_dist`（+diag + v201_usb）、`kernel_aarch64_begonia_v21_combined_dist`（+diag + v201_power + v201_usb）。
+- 未实施（本轮未改）：MT6360 只读 VBUS（上游 mt6360 驱动会写寄存器，I2C 未就绪，暂不启用）、NTC 温度表（5.15 tree 无 mainline MT6359 auxadc/IIO 驱动，`mt6359_ntc_raw_to_temp` 参考文件未取得，BAT_TEMP 仍 `-ENODATA`）、I2C 归一化（vendor i2c0–i8 compat 为 `mediatek,i2c`，风险高）、GPU/TEEI 真机。
+
+### 36.6 四目标本地 clean 构建（stamp 20261220_1121，Thin-LTO，JOBS=6）
+
+| 目标 | 日志 | 结果 | dist | Image / Image.gz 大小 |
+|---|---|---|---|---|
+| `//common:kernel_aarch64_begonia_v21_control_dist` | `logs/p32_v21_control_20261220_1121.out` | BUILD_OK / FINALIZE_OK（11:21:51→11:22:22） | `artifacts/dist_p3c14_v21_control_20261220_1121` | 41,191,936 / 16,047,951 B |
+| `..._v21_power_dist` | `logs/p32_v21_power_20261220_1121.out` | BUILD_OK / FINALIZE_OK（→11:34:39） | `artifacts/dist_p3c14_v21_power_20261220_1121` | 41,191,936 / 16,055,601 B |
+| `..._v21_usb_dist` | `logs/p32_v21_usb_20261220_1121.out` | BUILD_OK / FINALIZE_OK（→11:47:29） | `artifacts/dist_p3c14_v21_usb_20261220_1121` | 41,335,296 / 16,104,129 B |
+| `..._v21_combined_dist` | `logs/p32_v21_combined_20261220_1121.out` | BUILD_OK / FINALIZE_OK（→12:00:06） | `artifacts/dist_p3c14_v21_combined_20261220_1121` | 41,339,392 / 16,112,542 B |
+
+- 构建基于 clean common `447c62a16`（tree `cb79767b…`，dirty=0）与 project `1d124e20`；外层日志 `D:\Project\REDMI\__wsl\p32\v201\v21_build_clean.log`。
+- `.config` 实核（四目标）：`CONFIG_BEGONIA_DT_COMPAT=y`、`CONFIG_BEGONIA_BOOT_STATE=y`、`CONFIG_BEGONIA_DASH2=y`、`CONFIG_BEGONIA_HEARTBEAT=y`、`CONFIG_BEGONIA_REBOOT_DIAG=y`、`CONFIG_MFD_MT6397=y`、`CONFIG_RTC_CLASS=y`、`CONFIG_RTC_DRV_MT6397=y`、`CONFIG_SPI_MASTER=y`、`CONFIG_SPI_MT65XX=y`、`CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y` 均 y；`CONFIG_BEGONIA_BATTERY=y` 仅 power/combined；`CONFIG_USB_MTU3=y`+`CONFIG_BEGONIA_USB_DT_COMPAT=y` 仅 usb/combined。
+- `System.map` 符号实核（四目标）：`begonia_rtc_normalize`、`begonia_rtc_needs_normalize`、`mtk_rtc_probe`（RTC 驱动实际 probe 符号名，`rtc-mt6397.c:260`）、`mtk_spi_probe`、`nvt_ts_spi_probe`、`begonia_dash2_init` 均链接（各 1/3 等匹配计数）；`begonia_battery_probe` 仅 power/combined（匹配计数 5）。
+
+### 36.7 六候选镜像与验证（v21，离线，未刷写）
+
+| 候选 | 镜像（相对 project `artifacts/`） | 大小 (B) | sha256 | 验证 |
+|---|---|---|---|---|
+| v21-control | `bootimg_p3c14_v21_control/begonia-p3c14-v21-control-boot.img` | 16,338,944 | `668b55a31aa54db21740bb168d653b011911e911966f33d4530ba9c1dcbbd158` | verify_diag `control` **57/57 PASS** |
+| v21-android-control | `bootimg_p3c14_v21_android-control/begonia-p3c14-v21-android-control-boot.img` | 17,901,568 | `9884d3602362e5d0165d5c3285214ac9d57425a2c99f042147d6218996793186` | verify_boot_image **15/15 PASS**；comparator PASS（kernel payload identity True 16,062,437 B sha `000498d2c4fe74d91623f13cb8d6639645917b9ca060bb15580ac70f93dcc39c`；RAMDISK_DIFFERS=True OTHER_PAYLOADS_EQUAL=True CMDLINE_EQUAL=True） |
+| v21-power | `bootimg_p3c14_v21_power/begonia-p3c14-v21-power-boot.img` | 16,347,136 | `1b1236ed4a35e590fd55c19b8f00ad63b6044f6628de05e60a980c565bf8662a` | verify_diag `control` **57/57 PASS** |
+| v21-android-power | `bootimg_p3c14_v21_android-power/begonia-p3c14-v21-android-power-boot.img` | 17,909,760 | `b90ea7b8846eeeaa176b4151568f9e77af78d3c91b296b6ed639fd0d0334f8d3` | verify_boot_image **15/15 PASS**；compare_power_vs_android_power PASS；strict 校验 8 checks 全 True VERDICT PASS（幂同 power kernel/同 android ramdisk/DTB/cmdline/geometry 同） |
+| v21-usb | `bootimg_p3c14_v21_usb/begonia-p3c14-v21-usb-boot.img` | 16,455,680 | `6eb4cdbe1cad2c6597e0ffb0483956f748151bcac2e7717360f0fdaf3e288340` | verify_diag `usbdiag` **60/60 PASS** |
+| v21-combined | `bootimg_p3c14_v21_combined/begonia-p3c14-v21-combined-boot.img` | 16,465,920 | `d62b55e2721692c621bc33e569ff42affe1ff99255cf4c7fdb90857903e8be4f` | verify_diag `combined` **60/60 PASS** |
+
+- 打包脚本：`D:\Project\REDMI\__wsl\p32\v201\pack_v21.sh`（initramfs 复用 `artifacts/p3e8_v201_initramfs`，v20.1 control/usb/combined 源未改）；`fix_android_power_v21.sh` 修正首轮 strict 校验 bytes 传参错误后重跑（STRICT_RC=0）；摘要 `artifacts/p32_v21_pack_summary.txt` 全部 rc=0。
+- cmdline（control/power/android）：`ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540`；USB/combined：`... usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120`。
+- 边界：所有 verify 仅为离线结构/内容/模拟校验，不是真机驱动行为证明；v21 六个镜像**未刷写**，不继承本轮 v20.1 授权。
+
+### 36.8 Host 回归（artifacts/p3c14_evidence）
+
+| 测试 | 结果 | 日志 |
+|---|---|---|
+| dt_compat（含新增 RTC live DT 断言：`mt6359_rtc` 保留 `mediatek,mt6359-rtc` 且追加 `mediatek,mt6358-rtc`） | **65/65 PASS** | `dt_compat_run.log` |
+| battery（v21 defer 修复后） | **59/0 PASS** | `battery_test.log` |
+| boot_state（2029 checks）/ dash2（13/0） | PASS / 13/0 | `boot_state_test.log` / `dash2_test.log` |
+| control initramfs 模拟（复用 v201 产物） | **32/0 PASS** | `control_sim.log` |
+| usb initramfs sim/protocol | 4/0、7/0 | `usb_sim.log`、`usb_protocol.log` |
+| combined initramfs sim/protocol | 4/0、9/0 | `combined_sim.log`、`combined_protocol.log` |
+| collector self-test | 24/0 PASS | `collector_selftest.log` |
+| TEEI host 对象检查 | 27/27 objects PASS | `tee_host_check.log` |
+
+- 回归脚本：`D:\Project\REDMI\__wsl\p32\v201\run_host_tests_v21.sh`；initramfs sim/protocol 日志复用 v201 阶段产物（init 源码未改）。
+
+### 36.9 证据 JSON / CSV（docs/parts/）
+
+- `experiment_matrix.json`：A=RUNNING_STATE_UNKNOWN_AWAITING_USER_AND_RECOVERY（flash_rc=0/reboot_rc=0/TBOOT 2026-12-20 10:32:26.921/观察窗 261.4 s 无 adb/fastboot/boot_completed_seen=False/post 无 pstore/根因 UNKNOWN）；B–F=NOT_EXECUTED（用户不在手机旁）；电池对照仅 stock 基线 4254 mV/-0.6 mA/25.7 °C/100%/Full/charge_counter 2851000/design 4500000 µAh/usb online 5012 mV，v20.1 读数 NOT_OBSERVED，C/D NOT_EXECUTED。
+- `reboot_timeline.json`：A 仅 host 时间线（tboot→25.2…261.4 s host 里程碑，无内核时间线）；kernel_uptime=None；B–F 空。不得当作内核 uptime。
+- `battery_comparison.csv`：stock 基线行 + v20.1/v21 真机行 NOT_OBSERVED。
+- `usb_stages.json`：D00–D14 全部 UNVERIFIED_ON_DEVICE（仅离线 usb sim 4/4 + protocol 7/7、combined sim 4/4 + protocol 9/9）。
+- `driver_status.json`：watchdog/reboot/battery(v21 defer fix, host 59)/RTC(代码级)/SPI+Novatek(代码级)/I2C(未启用)/MT6360(未启用)/NTC(未实现)/Dashboard(host 渲染)/USB(未真机)/UFS/GPU(未实现)/TEEI(离线对象检查)；序列号已脱敏。
+- `p3c14_v21_artifacts.json`：schema `begonia-v21-artifacts/1`，含 common_head/tree、patches 0001–0058、series_sha256、4 builds、6 candidates（镜像大小/sha/verify 结果/dist）与 host_tests 汇总；生成脚本 `gen_v21_artifacts.py` / `gen_round_evidence.py`。
+
+### 36.10 最终验收：21 问逐条回答（m28201 十三）
+
+1. **六个实验实际执行了几个？—— 1 个（实验 A：v20.1-control）。** 2026-12-20 10:32:26.921 以指定序列号写入 boot 一次（sha256 `ecf4d8e7…` 与授权一致，`flash_rc=0`、`reboot_rc=0`）；B（android-control）、C（power）、D（android-power）、E（usb）、F（combined）均**未执行**（用户 m28556 明确不在手机旁，无法手动进 FASTBOOT；v21 未获写入授权）。
+2. **哪个镜像能够稳定运行超过 240 秒？—— 无法确认任何镜像。** 实验 A 主机观察 261.4 s（10:32:43→10:36:48）内无 adb/fastboot、无内核日志，不能证明 5.15 存活超过 240 s（可能已复位或停在无 adb 状态）；B–F 未执行。
+3. **最长有证据的连续运行时间是多少？—— 本轮无 5.15 内核连续运行证据（UNVERIFIED）。** 历史上有日志证据的最长仍为 v16 的 **31.72 s**（TOPRGU 看门狗复位）；本轮主机等待 261.4 s 不是内核 uptime。
+4. **Watchdog 最后成功 ping 在何时？—— UNKNOWN。** 未取得 boot_state/内核日志；代码路径（0038 watchdog core 对齐 + 0050 早期取时保护）本轮未改，但真机 ping 计数/时间未验证。
+5. **32 秒重启的真实原因是什么？—— 仍为 UNKNOWN。** 本轮未采到任何 5.15 复位证据；历史最强证据是 v16 日志 31.72 s 的 TOPRGU 看门狗强制复位，仍需用户观察实验 A 屏幕/日志并在恢复后采集 pstore/bootreason 才能定论。
+6. **独立 Linux 是否发生相同重启？—— 无法判断。** 实验 A 使用独立 control initramfs，但主机观察窗无 adb/fastboot、无屏幕/内核日志，不能确认是否发生重启或何时重启。
+7. **Android 是否触发主动关机？—— 未验证。** 实验 B/D 未执行；历史 v16 停在 vendor Keymaster。没有证据支持或排除 Android 主动关机。
+8. **MT6359 是否真正 probe 成功？—— 真机 UNVERIFIED。** v21 未刷写；代码级 regmap 父链路径（pwrap 设备挂 regmap，PMIC 为子设备）与 battery defer 修复已通过 host 59/59；实验 A 的 control 内核未启用 battery，不能作为证据。
+9. **battery power_supply 是否存在？—— 真机无观测。** 未刷 v21 power/android-power/combined，未采 `/sys/class/power_supply/battery`；v21 代码已注册 `battery` power_supply（仅 power/combined 配置启用）。
+10. **电压、电流和电量估计是否合理？—— 无 v20.1/v21 真机读数可比较。** 仅 stock 基线：电压 4254000 µV、电流 -600 µA、温度 257（25.7 °C）、电量 100%、health Full、charge_counter 2851000 µAh、charge_full_design 4500000 µAh、usb online=1 voltage 5012 mV；驱动换算（ADC0/FGADC_CUR_CON0/CAR/OCV profile）仅 host 59/59 通过，未校准真机精度。
+11. **启用电池后 Android 启动有何变化？—— 未验证。** 实验 B vs D 均未执行；无 `No battery devices found`/charger mode/Health HAL 观测。
+12. **Dashboard 是否正确显示？—— 无真机确认。** 实验 A 期间无屏幕观察/照片/串口日志；仅离线 dash2 host 渲染测试 13/0 与上一轮 7 张 1080×2340 参考 PNG（实际绘制函数生成，非真机截图）。
+13. **USB 最远到达 D00–D14 哪个阶段？—— 未验证。** 实验 E 未执行，无 USB 枚举/阶段日志；仅离线 usb sim 4/4、protocol 7/7。
+14. **Windows 是否识别设备？—— v21 USB 未刷写，无 PnP/COM 记录。** 实验 A 观察窗无 adb/fastboot 自有设备（其他设备在线已排除）。
+15. **是否收到实时诊断帧？—— 否 / UNVERIFIED。** 未进行 USB 主机实流，无 collector 实时帧；仅 collector self-test 24/0 与 protocol 离线测试。
+16. **Android 是否继续越过 Keymaster 阻塞？—— 无新证据。** 实验 B/D 未执行；v21 未针对 Keymaster 做真机修复或改变安全服务策略。
+17. **是否进入 Zygote 或 system_server？—— 无新证据。** 历史 v16 未进入（停在 vendor Keymaster 等待 vold）；本轮无 Android 运行日志。
+18. **RTC、温度、触摸、GPU 有何实际进展？—— RTC/触摸为代码级增量，温度与 GPU 无实现进展。** RTC MT6359：补丁 0058 DT 归一化（`mediatek,mt6358-rtc`）+ 配置启用 `RTC_DRV_MT6397=y`，`mtk_rtc_probe` 已链接，真机未验证；温度：NTC 表未取得，`TEMP` 仍 `-ENODATA`；触摸：启用 `SPI_MT65XX` + `TOUCHSCREEN_NOVATEK_NVT_TS`（`nvt_ts_spi_probe` 已链接），需固件/真机验证；GPU：无新增编译/代码，kbase/Panfrost 仍静态研究。
+19. **v21 实际修复了哪些问题？——** ① battery 永久 defer 风险（3 次上限→持续 defer，补丁 0057，host 59/0）；② RTC compat 不匹配（追加 `mediatek,mt6358-rtc`，补丁 0058，dt_compat 65/65 含 live DT 断言）；③ 新增 `begonia_gki_v21_drivers.config` 与 4 个 v21 Bazel 目标；④ 本地 clean 构建 4 目标全部 BUILD_OK/FINALIZE_OK（stamp 20261220_1121），六候选镜像全部离线 verify PASS；⑤ 证据 JSON/CSV/报告更新。未修复：32 s 根因（无真机证据）、NTC 温度、MT6360 只读 VBUS、I2C MT65XX、TEEI 真机、GPU、Android 用户态阻塞。
+20. **GitHub、CI、交付是否完整同步？——** 待 CI/full-build 完成后回填（见 §36.12；提交/推送/CI/交付记录将在 D1/D2 文档提交补全）
+21. **设备最终是否已恢复正常？—— 尚未确认。** 设备最后一次操作为实验 A 写入 v20.1-control 并重启；之后主机观察与当前均无该设备 adb/fastboot。用户明确不在手机旁，需用户回来后观察屏幕并手动进入 FASTBOOT，watcher（`pwsh-1bc1870a05744b5f`，等待至约 23:08 本地时间）自动刷回 `__boot_stock.img` 并采集 pstore/bootreason；恢复后须确认 adb online、Linux 4.14.356 Suzaku、`sys.boot_completed=1` 才能判定恢复正常。**在用户确认前不得开始 B–F 或任何新写入。**
+
+### 36.11 未完成项、边界与后续建议
+
+- **真机实验挂起**：实验 A 待用户观察屏幕（Dashboard 2.0 是否显示、Heartbeat/Uptime/WDT ping 是否变化、是否越过 32/60/120/180/240 s、是否自动重启循环、Battery 读数）并在循环观察一周期后手动进入 FASTBOOT；watcher 自动恢复 stock 并采集证据。B–F 在设备恢复且用户在场后按授权顺序执行。
+- **本轮无 5.15 真机运行证据**：所有 v21 候选仅离线构建与结构/内容/模拟验证；真机行为一律 UNVERIFIED。不得把 stock 4.14 读数当作 5.15 驱动读数，不得把主机等待时间当作内核 uptime。
+- **已知限制**：电池 HEALTH 恒 UNKNOWN、TEMP `-ENODATA`、CAPACITY 为 OCV+CAR 未校准估计、STATUS ±20 mA 粗判、CURRENT_AVG=CURRENT_NOW、CYCLE_COUNT 未实现、CHARGE_FULL_DESIGN 来自 profile 末行；电池驱动只读不写 PMIC；Dashboard 渲染仅 host 验证；USB D00–D14 实机未验证；RTC/SPI/Novatek 仅代码级；MT6360 MFD/charger 会写寄存器故未启用；I2C MT65XX 无 MT6785 compatible；GPU kbase/Panfrost 未实现。
+- **下一步**：① 用户回来观察实验 A 屏幕并手动进 FASTBOOT → watcher 恢复 stock、采集 pstore/bootreason，确认恢复三条件；② 按授权顺序执行 B–F 并回填 §36.4/§36.9；③ 若无 32 s 复位证据，再基于屏幕/串口日志定位；④ 后续增量：MT6360 只读 VBUS/Type-C、MT6359 NTC 温度表、I2C 归一化、TEEI/Keymaster 真机兼容、GPU kbase 独立编译、Android 用户态阻塞。
+
+### 36.12 提交、CI、GitHub full-build 与交付记录
+
+@@COMMIT_TABLE@@
+
+@@CI_TABLE@@
+
+@@DELIVERY@@

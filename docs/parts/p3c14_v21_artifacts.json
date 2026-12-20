@@ -1,0 +1,275 @@
+{
+ "schema": "begonia-v21-artifacts/1",
+ "generated_utc": "2026-12-20T04:05:05Z",
+ "round": "P3-C.14",
+ "common_head": "447c62a16bc1e2e10321f583054665fc95b6907e",
+ "common_tree": "cb79767bcf4a4a81b47e28ee3fb2f3a90bc0bf78",
+ "patches": "0001-0058",
+ "series_sha256": "f6d1311d6b42dd40616f28bdaf86183eb188c964b2755ce57502cdbea0b31e89",
+ "build_stamp": "20261220_1121",
+ "project_head_at_pack": "1d124e20f05a5630d47191ae14f08f1c1de765d3",
+ "builds": {
+  "control": {
+   "dist": "artifacts/dist_p3c14_v21_control_20261220_1121",
+   "target": "//common:kernel_aarch64_begonia_v21_control_dist",
+   "log": "logs/p32_v21_control_20261220_1121.out",
+   "log_sha256": "b8e58fd2d6ad694079e37a4f70e301e5b67b5995100d495afbb69134a8ae211f",
+   "build_ok": true,
+   "artifacts": {
+    "Image": {
+     "bytes": 41191936,
+     "sha256": "595430387b4c4658d1e98c236eb874e3d11a13ee4d6849078ead3a74e5f8ad54"
+    },
+    "Image.gz": {
+     "bytes": 16047951,
+     "sha256": "523ae78181875447d9888149aec3366effc1113e08447759f9032172d8edc8c9"
+    },
+    "mt6785-begonia.dtb": {
+     "bytes": 14486,
+     "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+    },
+    "System.map": {
+     "bytes": 10844778,
+     "sha256": "ef0b3e774cacae8d74bea3aaf976a1a12b3a6e44a7f3ac212712d73a47083631"
+    },
+    ".config": {
+     "bytes": 197046,
+     "sha256": "a51aeeb5e68c7168f6a37393dca39056692d5879b045059cae3fd4329158a2c3"
+    },
+    "vmlinux": {
+     "bytes": 547424688,
+     "sha256": "f408a9aec268e6ffa81d7717514fb743f2476d656243da000810060c73c04308"
+    }
+   }
+  },
+  "power": {
+   "dist": "artifacts/dist_p3c14_v21_power_20261220_1121",
+   "target": "//common:kernel_aarch64_begonia_v21_power_dist",
+   "log": "logs/p32_v21_power_20261220_1121.out",
+   "log_sha256": "8f224faf97bc80fc38633b8f28e35be839d1ef8ac0474c2bcd28e2487a8a2467",
+   "build_ok": true,
+   "artifacts": {
+    "Image": {
+     "bytes": 41191936,
+     "sha256": "8a542072e4c63a2c11dc848b14561d428b4b760da813a27d5888be62840a71e4"
+    },
+    "Image.gz": {
+     "bytes": 16055601,
+     "sha256": "6d55672834405b6893980b1033d92d0c4ea27b51dfe92ee1094b66a040ff56f7"
+    },
+    "mt6785-begonia.dtb": {
+     "bytes": 14486,
+     "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+    },
+    "System.map": {
+     "bytes": 10848838,
+     "sha256": "93affdf5408e13263b8fdbcf4611edd5a174bd57560a25829f130723f4c549cc"
+    },
+    ".config": {
+     "bytes": 197024,
+     "sha256": "85bf93bfc24b77f3a1504c865e9485e87895921340be33293bf9c24c2b5d6188"
+    },
+    "vmlinux": {
+     "bytes": 547815512,
+     "sha256": "a27000245f0d4ec904777dc2babf0184d5c941f44463a58d49458393aa3d33d5"
+    }
+   }
+  },
+  "usb": {
+   "dist": "artifacts/dist_p3c14_v21_usb_20261220_1121",
+   "target": "//common:kernel_aarch64_begonia_v21_usb_dist",
+   "log": "logs/p32_v21_usb_20261220_1121.out",
+   "log_sha256": "eda435c23acda55e738ca5b597bcb373f551cdbc2472270c2fab3d39c574ec2f",
+   "build_ok": true,
+   "artifacts": {
+    "Image": {
+     "bytes": 41335296,
+     "sha256": "012b65977c150620a6fc7b10de943e493db54d7d9a1ef367c246852870cb43f6"
+    },
+    "Image.gz": {
+     "bytes": 16104129,
+     "sha256": "f3462ec4bdf12378554bb4576ea73c6bc458529b7b3fcacf5f468326ba8aab35"
+    },
+    "mt6785-begonia.dtb": {
+     "bytes": 14486,
+     "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+    },
+    "System.map": {
+     "bytes": 10880976,
+     "sha256": "13a330f6264e47cddf8d058b5a538a47a26e933aaf6e22a0f8ec2ba889b39b72"
+    },
+    ".config": {
+     "bytes": 197177,
+     "sha256": "163d948037ef8d75824b5db6c124a41b42e26da9b9419f4aa6dcc9fd5b576408"
+    },
+    "vmlinux": {
+     "bytes": 549723640,
+     "sha256": "001c3f7a57c4c343038486d2b196b1406767269122a0ac9cb993c25789c1cb22"
+    }
+   }
+  },
+  "combined": {
+   "dist": "artifacts/dist_p3c14_v21_combined_20261220_1121",
+   "target": "//common:kernel_aarch64_begonia_v21_combined_dist",
+   "log": "logs/p32_v21_combined_20261220_1121.out",
+   "log_sha256": "f25e861d1749605aa3fe837b75b16194c7644b9d09d51092dfbad281af9bdd4d",
+   "build_ok": true,
+   "artifacts": {
+    "Image": {
+     "bytes": 41339392,
+     "sha256": "44e53df41ea0657cee8cbf4c6b6c1e9be709bb72f5b9559f48d15ee97fb8a72d"
+    },
+    "Image.gz": {
+     "bytes": 16112542,
+     "sha256": "b813a0d9f6b2f25d0f969fd3f92266b15a346a0e0882560165dc5ba3008c6ef1"
+    },
+    "mt6785-begonia.dtb": {
+     "bytes": 14486,
+     "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+    },
+    "System.map": {
+     "bytes": 10886043,
+     "sha256": "bfae01dd6cc3ad1cb8ba57b692558f28df381daf350e009c210de76f4540b35b"
+    },
+    ".config": {
+     "bytes": 197155,
+     "sha256": "14b3c3d5c5978f835abcb8bfddbaba277d7795642e55f2d8a3e42325a6348ad8"
+    },
+    "vmlinux": {
+     "bytes": 550185224,
+     "sha256": "6f2a8a70a44cf22c73e556bf6bb27be40450bc3701ed910452afae7f11bf6549"
+    }
+   }
+  }
+ },
+ "candidates": {
+  "v21-control": {
+   "image": "begonia-p3c14-v21-control-boot.img",
+   "bytes": 16338944,
+   "sha256": "668b55a31aa54db21740bb168d653b011911e911966f33d4530ba9c1dcbbd158",
+   "verify_tool": "scripts/verify_diag_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c14_v21_control/verify_diag_p3c14_control.json",
+   "verify_profile": "control",
+   "dist": "artifacts/dist_p3c14_v21_control_20261220_1121",
+   "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+   "verify_passed": 57,
+   "verify_failed": 0
+  },
+  "v21-android-control": {
+   "image": "begonia-p3c14-v21-android-control-boot.img",
+   "bytes": 17901568,
+   "sha256": "9884d3602362e5d0165d5c3285214ac9d57425a2c99f042147d6218996793186",
+   "verify_tool": "scripts/verify_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c14_v21_android-control/verify_p3c14_android_control.json",
+   "verify_profile": "android-control",
+   "dist": "artifacts/dist_p3c14_v21_control_20261220_1121",
+   "verify_verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+   "verify_passed": 15,
+   "verify_failed": 0,
+   "linear_delta": "artifacts/bootimg_p3c14_v21_android-control/compare_control_vs_android.json",
+   "kernel_payload_identity": "artifacts/bootimg_p3c14_v21_android-control/kernel_payload_identity.json",
+   "ramdisk": "stock Android ramdisk (D:\\Project\\REDMI\\__boot_stock.img derived)"
+  },
+  "v21-power": {
+   "image": "begonia-p3c14-v21-power-boot.img",
+   "bytes": 16347136,
+   "sha256": "1b1236ed4a35e590fd55c19b8f00ad63b6044f6628de05e60a980c565bf8662a",
+   "verify_tool": "scripts/verify_diag_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c14_v21_power/verify_diag_p3c14_power.json",
+   "verify_profile": "power",
+   "dist": "artifacts/dist_p3c14_v21_power_20261220_1121",
+   "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+   "verify_passed": 57,
+   "verify_failed": 0
+  },
+  "v21-android-power": {
+   "image": "begonia-p3c14-v21-android-power-boot.img",
+   "bytes": 17909760,
+   "sha256": "b90ea7b8846eeeaa176b4151568f9e77af78d3c91b296b6ed639fd0d0334f8d3",
+   "verify_tool": "scripts/verify_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c14_v21_android-power/verify_p3c14_android_power.json",
+   "verify_profile": "android-power",
+   "dist": "artifacts/dist_p3c14_v21_power_20261220_1121",
+   "verify_verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+   "verify_passed": 15,
+   "verify_failed": 0,
+   "linear_delta": "artifacts/bootimg_p3c14_v21_android-power/compare_power_vs_android_power.json",
+   "strict_checks": "artifacts/bootimg_p3c14_v21_android-power/android_power_strict_checks.json",
+   "ramdisk": "stock Android ramdisk (same as v21-android-control)"
+  },
+  "v21-usb": {
+   "image": "begonia-p3c14-v21-usb-boot.img",
+   "bytes": 16455680,
+   "sha256": "6eb4cdbe1cad2c6597e0ffb0483956f748151bcac2e7717360f0fdaf3e288340",
+   "verify_tool": "scripts/verify_diag_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c14_v21_usb/verify_diag_p3c14_usb.json",
+   "verify_profile": "usb",
+   "dist": "artifacts/dist_p3c14_v21_usb_20261220_1121",
+   "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+   "verify_passed": 60,
+   "verify_failed": 0
+  },
+  "v21-combined": {
+   "image": "begonia-p3c14-v21-combined-boot.img",
+   "bytes": 16465920,
+   "sha256": "d62b55e2721692c621bc33e569ff42affe1ff99255cf4c7fdb90857903e8be4f",
+   "verify_tool": "scripts/verify_diag_boot_image.py",
+   "verify_json": "artifacts/bootimg_p3c14_v21_combined/verify_diag_p3c14_combined.json",
+   "verify_profile": "combined",
+   "dist": "artifacts/dist_p3c14_v21_combined_20261220_1121",
+   "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+   "verify_passed": 60,
+   "verify_failed": 0
+  }
+ },
+ "host_tests": {
+  "dt_compat": {
+   "passed": 65,
+   "failed": 0,
+   "log": "artifacts/p3c14_evidence/dt_compat_run.log"
+  },
+  "battery": {
+   "passed": 59,
+   "failed": 0,
+   "log": "artifacts/p3c14_evidence/battery_test.log"
+  },
+  "boot_state": {
+   "passed": 2029,
+   "failed": 0,
+   "log": "artifacts/p3c14_evidence/boot_state_test.log"
+  },
+  "dash2": {
+   "passed": 13,
+   "failed": 0,
+   "log": "artifacts/p3c14_evidence/dash2_test.log"
+  },
+  "control_sim": {
+   "passed": 32,
+   "failed": 0,
+   "log": "artifacts/p3c14_evidence/control_sim.log"
+  },
+  "usb_sim": {
+   "passed": 4,
+   "failed": 0
+  },
+  "usb_protocol": {
+   "passed": 7,
+   "failed": 0
+  },
+  "combined_sim": {
+   "passed": 4,
+   "failed": 0
+  },
+  "combined_protocol": {
+   "passed": 9,
+   "failed": 0
+  },
+  "collector_selftest": {
+   "passed": 24,
+   "failed": 0
+  },
+  "tee_host_check_objects": 27
+ },
+ "experiment_status": "A flashed (v20.1-control), no adb/fastboot in 261.4 s host window, awaiting user observation & manual FASTBOOT restore; B-F not executed (user away from phone)",
+ "note": "All six v21 candidates built offline only; none flashed. v21 does not inherit any previous flash authorization."
+}

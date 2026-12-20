@@ -1,0 +1,97 @@
+{
+ "schema": "begonia-p3c14-driver-status/1",
+ "generated_utc": "2026-12-20T03:28:33Z",
+ "drivers": [
+  {
+   "subsystem": "watchdog",
+   "driver": "drivers/watchdog/mtk_wdt.c (custom keepalive / 0038 + boot_state hooks)",
+   "status": "source_present_host_verified",
+   "hardware": "UNVERIFIED_this_round; prior v19 heartbeat experiment observed boot loop ~29 s (root cause unknown)",
+   "v21_enabled": true
+  },
+  {
+   "subsystem": "reboot diagnostics",
+   "driver": "drivers/soc/mediatek/begonia_reboot_diag.c + notifier hooks",
+   "status": "source_present_host_verified",
+   "hardware": "UNVERIFIED (no device-side pstore/log captured for A)",
+   "v21_enabled": true
+  },
+  {
+   "subsystem": "battery (read-only MT6359 gauge)",
+   "driver": "drivers/power/supply/begonia_battery.c + begonia_battery_calc.h",
+   "status": "v21_defer_fix_host_verified_59_tests",
+   "hardware": "UNVERIFIED (C/D not executed); semantics: read-only estimate, TEMP -ENODATA, HEALTH UNKNOWN, STATUS ±20 mA",
+   "v21_enabled": "v21_power/v21_combined only"
+  },
+  {
+   "subsystem": "RTC",
+   "driver": "drivers/rtc/rtc-mt6397.c (+ DT compat normalize mt6358-rtc patch 0058)",
+   "status": "v21_source_enabled_built_pending_confirm",
+   "hardware": "UNVERIFIED",
+   "v21_enabled": true
+  },
+  {
+   "subsystem": "SPI + Novatek touch",
+   "driver": "drivers/spi/spi-mt65xx.c + drivers/input/touchscreen/novatek/nvt_ts_spi.c",
+   "status": "v21_config_enabled_built_pending_confirm; firmware request_firmware may warn",
+   "hardware": "UNVERIFIED",
+   "v21_enabled": true
+  },
+  {
+   "subsystem": "I2C",
+   "driver": "drivers/i2c/busses/i2c-mt65xx.c",
+   "status": "not_enabled (no mt6765/mt6785 compatible; vendor DT \"mediatek,i2c\" needs normalization, risky)",
+   "hardware": "N/A",
+   "v21_enabled": false
+  },
+  {
+   "subsystem": "MT6360 VBUS/charger (read-only)",
+   "driver": "none (upstream mt6360 MFD/charger would write registers; not enabled)",
+   "status": "not_implemented_read_only",
+   "hardware": "UNVERIFIED",
+   "v21_enabled": false
+  },
+  {
+   "subsystem": "NTC temperature (BAT_TEMP -> °C)",
+   "driver": "begonia_power_mon.c raw ADC only; no NTC table in 5.15 tree",
+   "status": "not_implemented (battery temp -ENODATA)",
+   "hardware": "UNVERIFIED",
+   "v21_enabled": false
+  },
+  {
+   "subsystem": "Dashboard 2.0 / boot_state",
+   "driver": "begonia_dash2.c, dash2_render.c, begonia_boot_state.c, begonia_fbtest.c",
+   "status": "host render tests 13/13, sim 32/32; built",
+   "hardware": "UNVERIFIED screen (experiment A host-only observation; user visual pending)",
+   "v21_enabled": true
+  },
+  {
+   "subsystem": "USB gadget/CDC ACM diagnostics",
+   "driver": "usb_* / mtu3 (0031-0034 compat) + diag initramfs",
+   "status": "offline sim/protocol pass only",
+   "hardware": "UNVERIFIED_E/F_not_executed",
+   "v21_enabled": "v21_usb/v21_combined"
+  },
+  {
+   "subsystem": "UFS",
+   "driver": "ufs-mediatek / phy-mtk-ufs compat patches 0001-0014",
+   "status": "source_present_prior_round",
+   "hardware": "UNVERIFIED_this_round",
+   "v21_enabled": true
+  },
+  {
+   "subsystem": "GPU (Mali-G76)",
+   "driver": "panfrost not enabled (only mt8183 compatible in 5.15)",
+   "status": "not_implemented",
+   "hardware": "N/A",
+   "v21_enabled": false
+  },
+  {
+   "subsystem": "TEEI / Keymaster",
+   "driver": "vendor 4.14 modules only; no 5.15 equivalent",
+   "status": "not_implemented_dependency",
+   "hardware": "N/A",
+   "v21_enabled": false
+  }
+ ]
+}

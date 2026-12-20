@@ -1,0 +1,4 @@
+timestamp_local,experiment,source,status,voltage_mv,current_ma,temperature_c,temperature_raw,capacity_pct,charge_counter_uah,charge_full_design_uah,charge_full_uah,health,technology,usb_online,usb_voltage_mv,note
+2026-12-20 10:32:04,A-pre,vendored_stock_4.14.356_openela_rc1_suzaku,Full,4254,-0.6,25.7,257,100,2851000,4500000,,Good,Li-poly,1,5012,device pre-flash baseline via adb dumpsys/sysfs capture
+2026-12-20 post-A,A-post,v20.1_control_ondevice,NOT_OBSERVED,,,N/A (driver returns -ENODATA),,,,,,UNKNOWN (driver constant),,,,no adb/log observed; control kernel does not enable BEGONIA_BATTERY (expected NOT_ENABLED); experiment C/D not executed; v21 defer fix not hardware-verified
+2026-12-20 (not executed),C/D,v20.1_power_not_executed,NOT_EXECUTED,,,,,,,,,,,,,battery driver on-device comparison blocked: phone unreachable since experiment A; user away

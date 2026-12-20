@@ -1,0 +1,109 @@
+{
+ "schema": "begonia-p3c14-usb-stages/1",
+ "generated_utc": "2026-12-20T03:28:33Z",
+ "executed": false,
+ "reason": "experiments E (usb) / F (combined) not executed — device unreachable since A and user away from phone; no USB host capture performed",
+ "stages": [
+  {
+   "id": "D00",
+   "name": "UDC count",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D01",
+   "name": "MTU3 driver",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D02",
+   "name": "UDC discover",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D03",
+   "name": "ConfigFS mount",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D04",
+   "name": "gadget create",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D05",
+   "name": "CDC ACM",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D06",
+   "name": "gadget config",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D07",
+   "name": "gadget bind",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D08",
+   "name": "host detect",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D09",
+   "name": "enumeration",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D10",
+   "name": "CDC interface",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D11",
+   "name": "host PnP",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D12",
+   "name": "HELLO TX",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D13",
+   "name": "protocol cmd",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  },
+  {
+   "id": "D14",
+   "name": "report",
+   "result": "UNVERIFIED_ON_DEVICE",
+   "evidence": "none (offline initramfs sim/protocol only)"
+  }
+ ],
+ "offline_validation": {
+  "usbdiag_initramfs": {
+   "sim": "4/4",
+   "protocol": "7/7"
+  },
+  "combined_initramfs": {
+   "sim": "4/4",
+   "protocol": "9/9"
+  },
+  "note": "qemu-user static-binary tests only; not a real kernel boot"
+ }
+}

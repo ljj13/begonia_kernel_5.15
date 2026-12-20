@@ -1,0 +1,179 @@
+{
+ "schema": "begonia-p3c14-reboot-timeline/1",
+ "generated_utc": "2026-12-20T03:28:33Z",
+ "experiment": "A",
+ "candidate": "v20.1-control",
+ "device": {
+  "product": "begonia",
+  "serial": "<redacted-local>"
+ },
+ "timezone_note": "all ts_local are Asia/Singapore (+08:00) host clock; UTC = local - 8h",
+ "tboot_local": "2026-12-20 10:32:26.921",
+ "flash_issued": true,
+ "reboot_issued": true,
+ "events": [
+  {
+   "ts_local": "2026-12-20 10:31:53.640",
+   "ts_utc": null,
+   "event": "=== EXP A recovery start (wait fastboot up to 900s) ===",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  },
+  {
+   "ts_local": "2026-12-20 10:32:04.532",
+   "ts_utc": null,
+   "event": "================ EXP A boot start ================",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  },
+  {
+   "ts_local": "2026-12-20 10:32:05.000",
+   "ts_utc": null,
+   "event": "=== pre-capture (stock state before experiment) ===",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  },
+  {
+   "ts_local": "2026-12-20 10:32:26.863",
+   "ts_utc": null,
+   "event": "flash_rc=0 out=Sending 'boot' (15938 KB)                          OKAY [  0.440s] | Writing 'boot'                                     OKAY [  0.051s] | Finished. Total time: 0.530s",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  },
+  {
+   "ts_local": "2026-12-20 10:32:26.926",
+   "ts_utc": null,
+   "event": "TBOOT=2026-12-20 10:32:26.921",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  },
+  {
+   "ts_local": "2026-12-20 10:36:48.503",
+   "ts_utc": null,
+   "event": "OBSERVE_END elapsed=261.4s adb_seen_at= boot_completed_seen=False adb_own=[] fb_own=[]",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  },
+  {
+   "ts_local": "2026-12-20 10:36:48.505",
+   "ts_utc": null,
+   "event": "=== observer done ===",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  },
+  {
+   "ts_local": "2026-12-20 10:42:55.378",
+   "ts_utc": null,
+   "event": "=== EXP A recovery start (wait fastboot up to 1800s) ===",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  },
+  {
+   "ts_local": "2026-12-20 11:08:13.197",
+   "ts_utc": null,
+   "event": "=== EXP A recovery start (wait fastboot up to 43200s) ===",
+   "source": "local p33/expA/exp_A.log",
+   "raw_log_local_only": true
+  }
+ ],
+ "milestones_host": [
+  {
+   "label": "host_t+5s",
+   "elapsed_s": 25.2,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+15s",
+   "elapsed_s": 25.2,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+25s",
+   "elapsed_s": 25.2,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+30s",
+   "elapsed_s": 33.6,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+32s",
+   "elapsed_s": 33.6,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+35s",
+   "elapsed_s": 42.3,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+45s",
+   "elapsed_s": 50.8,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+60s",
+   "elapsed_s": 67.5,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+90s",
+   "elapsed_s": 93.2,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+120s",
+   "elapsed_s": 127.9,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+180s",
+   "elapsed_s": 185.1,
+   "adb_own": false,
+   "fb_own": false
+  },
+  {
+   "label": "host_t+240s",
+   "elapsed_s": 245.5,
+   "adb_own": false,
+   "fb_own": false
+  }
+ ],
+ "host_observation_end": {
+  "elapsed_s": 261.4,
+  "adb_seen_at": null,
+  "boot_completed_seen": false,
+  "fastboot_observed_in_window": false
+ },
+ "post_recovery_evidence": null,
+ "device_side_evidence": {
+  "pstore_console_ramoops": null,
+  "pstore_dmesg_ramoops": null,
+  "pmsg_ramoops": null,
+  "bootreason_after": null,
+  "note": "无（设备未回到 adb/fastboot，post 目录为空；恢复 watcher 等用户手动进 FASTBOOT 后自动刷 stock 并采集）"
+ },
+ "analysis": {
+  "did_5_15_control_boot": "UNKNOWN (no adb/fastboot within 261.4s host window; no UART/pstore captured)",
+  "reboot_around_29_32s": "UNKNOWN (host polling cannot see a reboot cycle without adb/fastboot; user visual observation pending)",
+  "root_cause": "UNKNOWN — not established",
+  "what_can_be_concluded": [
+   "flash boot rc=0, reboot rc=0 (host side accepted)",
+   "no adb interface for 261.4s after boot",
+   "no fastboot interface during observation window",
+   "stock baseline captured before flash"
+  ]
+ },
+ "constraints": "raw device logs and serial only local; deliverable contains redacted serial and derived timeline only"
+}
