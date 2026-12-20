@@ -881,3 +881,9 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-20 19:52 +08:00（P3-C.15 · D1：CI / full-build / 交付记录回填）
 - CI run 50619328573（D0 `f1d5fa8`，4/4 jobs）success；GitHub full-build 5 目标全部 success：control 50619510211（common_head abb77670…、Image aefa313d…、649,817,593 B、768 s）、power 50619520443（ff85311c…、fe357eab…、650,230,875 B、756 s）、usb 50619526286（eb79e72d…、1ac28b94…、652,421,433 B、753 s）、combined 50619534894（39ae2fce…、fe43f4b1…、652,908,196 B、920 s）、audit 50619539493（b20c1174…、ded686b6…、649,811,732 B、899 s），均 tree `304c9186…`、patch_count=59、verify_rc=0、PROVENANCE_OK；临时分支 fb-p315-* 已删除。
 - D1 交付同步（19:33:40）：files=4424、sha_lines=4422，`sha256sum -c` 4422/4422 PASS（CHECK_RC=0），8 镜像 sha 与构建输出一致。
+
+---
+
+## 更新 2026-12-20 20:02 +08:00（P3-C.15 · D2：D1 sha / CI / 交付回填）
+- D1 文档提交 `3260f160aa2a36336d23cf0781a820765527f31e`（tree `80ea0b84dafcabd7be7075e5fb4f38dd7a424b78`）已推送 origin/main，CI run 50621859607 success（4/4 jobs）。
+- D2 同步交付目录：files=4437、sha_lines=4435，`sha256sum -c` 4435/4435 PASS（CHECK_RC=0）；新增 5 份 fullbuild 日志证据；docs sha：TASK_REPORT `8eb5f9d8…`、PROGRESS `5c91eae1…`、README `a5793dcc…`。
