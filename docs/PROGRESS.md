@@ -1,6 +1,6 @@
 # PROGRESS — begonia GKI 5.15 (P0–P1)
 
-最后更新：2026-12-21 02:22 +08:00（WSL 本地时间）
+最后更新：2026-12-21 02:30 +08:00（WSL 本地时间）
 维护规则：本文件实时反映"真实状态"，不写推测；所有结论都能顺着路径/命令复查。
 **最新状态（2026-12-17）**：**P3-A = PASS**；**P3-B = IN_PROGRESS**（v8 起 `cpuidle.off=1` 无 RCU stall；v9 PMIC/regulator 43 rails 成功；v10 真机定位 UART -517=APDMA supplier 未启用、UFS vcc -517=regulator 克隆 phandle 缺失，init 10.66 s 超时自动重启；v11 修复并提交（patch 0018/0019）但真机 120 s 无 USB/ADB、恢复后 pstore 为空，修复未真机验证；v12 诊断分级/early pstore marker/去重汇总已离线构建校验（镜像 `cd49b893…`）待真机授权）；**P3-C.1 = PASS（离线 + v10 真机）**；**P3-C.2 = PASS（v10 真机/根因/v11）**；**P3-C.3 = IN_PROGRESS（v11 真机已执行恢复；v12 离线完成待授权刷机；UFS 深层链路仍阻塞）**；**P3-D.0 = IN_PROGRESS（USB 适配准备独立完成：Kconfig/DT 规范化/patch 0021/host 30 tests/独立目标构建与 USB 镜像 `c15d2d6c…`；缺 MT6785 MTU3 v2/USB PHY/XHCI/extcon 驱动移植，真机 USB 未验证）**；supplier 审计首版 806 refs / 723 with_issues（启发式）；详见 §23。
 
@@ -915,3 +915,9 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 证据：`docs/parts/p3c16_experiment_matrix.json/.csv`（及通用名副本）、`p3c16_reboot_timeline.json`、`p3c16_battery_comparison.csv`、`p3c16_usb_stages.json`、`p3c16_driver_status.json`、`p3c16_kbase_attempt.json`、`p3c16_host_tests.json`、`p3c16_build_evidence.json`、`p3c16_patch_series_hash.json`；host 回归全部通过（dt_compat 71/71、battery 59/0、dash2 16/0、control_sim 32/0、sim 4/4、protocol、regulator_diag REGTEST_PASS 等）。
 - 修复/统一：patch series sha256 调查结论为口径差异（canonical 裸文件名行哈希 `2a2ac777…`），文档统一使用 CI 算法；此前 §37 头部本地值作废。
 - CI/full-build/交付见 TASK_REPORT §38.12（D1/D2/D3 回填）。
+
+---
+
+## 更新 2026-12-21 02:30 +08:00（P3-C.16 · D2 回填 D1 提交与 CI、第二次交付同步）
+- 回填 D1 提交 `f81a28c682a271198c08d4155c7f1c7a9084f43b`（tree `bbff626825db50bc92a5f4a6e3c585c3569d6029`）；D1 CI run `50663243242` success（4/4 jobs）；第二次交付同步（02:28:49）files=4808、sha_lines=4806、CHECK_RC=0 failed=0。
+- 当前 TASK_REPORT 3055 行 sha `07424999…`、PROGRESS 917 行 sha `dca46a22…`、README 176 行 sha `d5ba3397…`。

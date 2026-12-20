@@ -1,6 +1,6 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-21 02:22 +08:00）**：本轮 **P3-C.16 / P3-R.5 / P3-G.7（Linux 5.15 regulator late-cleanup 真机根因验证、v22 audit 候选、GPU kbase 独立编译尝试、实验证据与文档收尾）**：R1 `v21ra-control`（audit 模式）真机稳定 >300 s（内核日志至约 308.7 s、WDT ping 持续 >300 s、用户确认 >240 s），REG07 completed（disabled=0 failed=0 elapsed 402 ms），证明 5.15 首次突破 240 s；R2 `v201-vs1-fix-control`（仅 vs1 always-on）约 32 s 重启循环（pstore 空），单轨修复被证伪；R3 `v21rs-control`（10 轨集合）**越权未授权写入**并在 VPROC2 disable 后停住（无 REG07），已恢复 stock 并如实披露于 §38.2。v20.1→v22 回归排查、6 个 v22 候选（audit 模式）离线构建/校验/打包完成，**v22 未刷真机**；vendor Mali-G76 kbase 独立编译第 14 轮成功生成 `mali_kbase.ko`（13 项 vendor hook 为 compile-only stub，`not_for_device`，不进 v22 镜像）。详见 §38（历史见 §1–§37）。
+> **当前状态（2026-12-21 02:30 +08:00）**：本轮 **P3-C.16 / P3-R.5 / P3-G.7（Linux 5.15 regulator late-cleanup 真机根因验证、v22 audit 候选、GPU kbase 独立编译尝试、实验证据与文档收尾）**：R1 `v21ra-control`（audit 模式）真机稳定 >300 s（内核日志至约 308.7 s、WDT ping 持续 >300 s、用户确认 >240 s），REG07 completed（disabled=0 failed=0 elapsed 402 ms），证明 5.15 首次突破 240 s；R2 `v201-vs1-fix-control`（仅 vs1 always-on）约 32 s 重启循环（pstore 空），单轨修复被证伪；R3 `v21rs-control`（10 轨集合）**越权未授权写入**并在 VPROC2 disable 后停住（无 REG07），已恢复 stock 并如实披露于 §38.2。v20.1→v22 回归排查、6 个 v22 候选（audit 模式）离线构建/校验/打包完成，**v22 未刷真机**；vendor Mali-G76 kbase 独立编译第 14 轮成功生成 `mali_kbase.ko`（13 项 vendor hook 为 compile-only stub，`not_for_device`，不进 v22 镜像）。详见 §38（历史见 §1–§37）。
 > - **真机记录**：A（v20.1-control）日志止于 `vs1: disabling` 约 33.72 s；R1 audit 稳定 >300 s；R2 单轨 vs1 修复失败（约 32 s 循环）；R3 safe 10 轨在 `vproc2: disabling` 后停住（REG04 后无 REG05/REG07）。每次实验均已刷回 stock（`__boot_stock.img` sha256 `4fe9e846…` 校验通过），当前设备为 stock 4.14.356、`boot_completed=1`。
 > - **授权边界 / 事故披露**：本轮仅 R1、R2 有明确刷写与恢复授权；**R3 未获授权却被刷入**（脚本误判/遗留授权状态被错误复用），已立即恢复 stock、未造成不可逆损坏，完整时间线与证据见 §38.2，错误归因与防护说明见 §38.1/§38.12。本轮不再刷机；B 线冻结。
 > - **v22 候选（6 个，audit 模式：`CONFIG_BEGONIA_REGULATOR_DIAG=y` + `CONFIG_BEGONIA_REGULATOR_AUDIT=y`，仅离线构建/校验，未刷真机）**：
@@ -2857,6 +2857,8 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 ---
 
+---
+
 ## 38. P3-C.16 / P3-R.5 / P3-G.7 — 真机重启根因实验（R1/R2 授权、R3 越权披露）、v22 regulator-audit 候选、GPU kbase 编译验证与交付
 
 > 本节记录 2026-12-20 晚至 2026-12-21 凌晨的 P3-C.16 轮：真机实验 R1/R2（授权）与 R3（**越权写入，已披露**）、regulator late-cleanup 根因结论、v22 六个离线候选、MT6359/MT6360/RTC/SPI/触摸/USB/TEEI/GPU kbase 进展、patch series sha 口径统一与交付记录。
@@ -3026,6 +3028,8 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | full-build.yml | 50659894694 | `262e293` fb-p316-usb | `//common:kernel_aarch64_begonia_v22_usb_dist` | **success**：common_head `680f7187ed8dfc44548b9f1405134aacf2928486`、tree `6654c5f0…`、patch_count=60、78 文件 / 652,482,862 B、Image `1199da859f27bc34555b094d29606dfeaed9ee63720e1858d8744d4a514534e9`、verify_rc=0、build_elapsed 1170 s、PROVENANCE_OK、BUILD_OK |
 | full-build.yml | 50659898981 | `262e293` fb-p316-combined | `//common:kernel_aarch64_begonia_v22_combined_dist` | **success**：common_head `e979d7a8b7c793dc8ac7fdd317f5cdfec04e8c53`、tree `6654c5f0…`、patch_count=60、78 文件 / 652,903,203 B、Image `ab0a272b397f7b0608d59f425e2bc3a1b9eb30812cddc1c6d2140071fadb97c1`、verify_rc=0、build_elapsed 731 s、PROVENANCE_OK、BUILD_OK |
 
+| ci.yml | 50663243242 | `f81a28c` main | — | **success**（4/4 jobs，D1 文档回填提交） |
+
 说明：四个目标在指向 `262e293` 的临时分支 fb-p316-control/power/usb/combined 上并行派发以绕开同名 workflow 的排队取消行为，全部 success 后已删除临时分支；四次远端运行均由固定 base + 60 补丁重放构建，远端 common_tree 与本地/CI 期望树 `6654c5f0f151c1a2060581938d01e60f9466e8a1` 一致，remote Image 哈希为 CI 独立构建结果（与本地 20261221_0031 构建的 Image 哈希可能不同，属编译器环境差异）。`fullbuild_<run>.log` 副本见交付 `evidence/p3c16_host/`。
 18. **设备是否恢复正常？** 是。R1/R2/R3 每次均已刷回 stock boot（`__boot_stock.img` sha256 `4fe9e846…` 校验通过），恢复后均进入 stock `4.14.356-openela-rc1-Suzakukernel-V2` 并 `boot_completed=1`，当前设备为 stock 状态、未再刷机。
 
@@ -3034,7 +3038,8 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | 提交 | 内容 |
 |---|---|
 | `262e29399a2cbc190a74509eb424c6a1f7045f39`（tree `60a0ac5ad539a7e46a286addfe754cbaf6ec0aed`） | P3-C.16 / P3-R.5 代码与 D0 文档：common `2c6746b690fdcf6d9b94da99443fc92f07148dd5`（tree `6654c5f0f151c1a2060581938d01e60f9466e8a1`，补丁 0001–0060，patch 0060 新增 v22 regulator-audit 目标与 `begonia_gki_v22_reg_audit.config`）；含 6 个 v22 候选镜像与离线校验、host 回归证据、p3c16 实验/审计 JSON（含 R3 越权披露）、GPU kbase 编译尝试日志与 stub、§38 报告、`ci.yml`/`full-build.yml` 期望树更新（60 补丁） |
-| D1 `PENDING` | 回填 §38.12 提交/CI/full-build/交付记录与 PROGRESS |
+| `f81a28c682a271198c08d4155c7f1c7a9084f43b`（tree `bbff626825db50bc92a5f4a6e3c585c3569d6029`） | D1 文档回填：§38.12 提交表/CI+full-build 表/交付记录、PROGRESS 更新块与头部时间 |
+| D2 `PENDING` | 回填 D1 sha 与 CI 结果、更新交付记录（D2） |
 
 **common（sources/gki/common）**：HEAD `2c6746b690fdcf6d9b94da99443fc92f07148dd5`，tree `6654c5f0f151c1a2060581938d01e60f9466e8a1`，patches **0001–0060**，canonical series sha256（CI 算法，裸文件名行文本哈希）= `2a2ac777e4b9ca8d9fe52d75e8a5195e2fff7a0f07b6bceb6fbb05fd5f8d2cf1`（60 个补丁）；固定 base `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`。
 
@@ -3048,8 +3053,13 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | full-build.yml | 50659894694 | `262e293` fb-p316-usb | `//common:kernel_aarch64_begonia_v22_usb_dist` | **success**：common_head `680f7187ed8dfc44548b9f1405134aacf2928486`、tree `6654c5f0…`、patch_count=60、78 文件 / 652,482,862 B、Image `1199da859f27bc34555b094d29606dfeaed9ee63720e1858d8744d4a514534e9`、verify_rc=0、build_elapsed 1170 s、PROVENANCE_OK、BUILD_OK |
 | full-build.yml | 50659898981 | `262e293` fb-p316-combined | `//common:kernel_aarch64_begonia_v22_combined_dist` | **success**：common_head `e979d7a8b7c793dc8ac7fdd317f5cdfec04e8c53`、tree `6654c5f0…`、patch_count=60、78 文件 / 652,903,203 B、Image `ab0a272b397f7b0608d59f425e2bc3a1b9eb30812cddc1c6d2140071fadb97c1`、verify_rc=0、build_elapsed 731 s、PROVENANCE_OK、BUILD_OK |
 
+| ci.yml | 50663243242 | `f81a28c` main | — | **success**（4/4 jobs，D1 文档回填提交） |
+
 说明：四个目标在指向 `262e293` 的临时分支 fb-p316-control/power/usb/combined 上并行派发以绕开同名 workflow 的排队取消行为，全部 success 后已删除临时分支；四次远端运行均由固定 base + 60 补丁重放构建，远端 common_tree 与本地/CI 期望树 `6654c5f0f151c1a2060581938d01e60f9466e8a1` 一致，remote Image 哈希为 CI 独立构建结果（与本地 20261221_0031 构建的 Image 哈希可能不同，属编译器环境差异）。`fullbuild_<run>.log` 副本见交付 `evidence/p3c16_host/`。
 
 **交付记录（`D:\Project\REDMI\__gki_deliver`）**
 
-**交付记录（`D:\Project\REDMI\__gki_deliver`）**：首次同步（D1 文档状态，2026-12-21 02:22:14）结果 files=4807、sha_lines=4805，`sha256sum -c` 4805/4805 PASS（CHECK_RC=0，failed=0）；6 个候选镜像 sha256 与本地构建输出一致（`bootimg/begonia-p3c16-v22-<name>-boot.img`）；同步的 `docs/TASK_REPORT.md` sha256 `16405121781ce611e11525a43cf4c474268104f73168a14e10fcc194f9600811`（3028 行）、`docs/PROGRESS.md` sha256 `333e4d5ef68c549a47cb9e5b674324e0dbd504952fa57c79a164e47eacf278b7`（907 行）、`docs/README.md` sha256 `3e642721f5873f80b8bfcef87ce7fa4e8c0cbb325c8c909688fc2dd92fef5e99`（176 行）。D2/D3 文档提交后将再执行同步与全量校验，最终数字以交付目录 `SHA256SUMS.txt` 与 `GIT_LOG.txt` 为准。
+**交付记录（`D:\Project\REDMI\__gki_deliver`）**：
+- 第一次同步（D0→D1 文档状态，2026-12-21 02:22:14）：files=4807、sha_lines=4805，`sha256sum -c` 4805/4805 PASS（CHECK_RC=0，failed=0）；6 个候选镜像 sha256 一致（control `002fa71f…`、android-control `bdbc8f07…`、power `c2f2c907…`、android-power `fb6b1839…`、usb `adb10c2f…`、combined `f6703e23…`）；docs sha256 TASK_REPORT `16405121…`（3028 行）、PROGRESS `333e4d5e…`（907 行）、README `3e642721…`（176 行）。
+- 第二次同步（D1→D2 文档状态，2026-12-21 02:28:49）：files=4808、sha_lines=4806，`sha256sum -c` 4806/4806 PASS（CHECK_RC=0，failed=0）；docs sha256 TASK_REPORT `07424999319fcdc0e8ad767a9ae6571c7bf454175f8abdfb337ff0a75a4b1e5c`（3055 行）、PROGRESS `dca46a22b43cd2989f4678e28b9953ba393a3641c733c8c0fe22eedc4335c0e0`（917 行）、README `d5ba339716bc4c3b5ca265bc7bb0764c3f627436259bf9d5f8f84f5bba46d8ad`（176 行）。
+- 交付目录 `evidence/p3c16_host/` 含 4 份 fullbuild 日志与全部 host 测试/构建证据；`bootimg/` 含 6 个离线镜像、`configs/` 含 4 个 dist config；D2/D3 文档提交后再执行同步与全量校验，最终数字以交付目录 `SHA256SUMS.txt` 与 `GIT_LOG.txt` 为准。
