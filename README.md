@@ -10,7 +10,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-21 02:30 +08:00，P3-C.16 / P3-R.5 轮：regulator late-cleanup 真机根因验证 / v22 audit 候选 / GPU kbase 独立编译尝试）
+## 当前状态（截至 2026-12-21 02:38 +08:00，P3-C.16 / P3-R.5 轮：regulator late-cleanup 真机根因验证 / v22 audit 候选 / GPU kbase 独立编译尝试）
 
 | 项 | 状态 |
 |----|------|
