@@ -951,3 +951,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-22 02:15 +08:00（P3-C.18 · D2 回填 D1 CI 与第一次交付同步）
 - D1 文档提交 `1b394ce1e55e0dce535138681e4124cc299e74f8`（tree `dfdc74c2d593814cf7c5312f05acc06f1ca0b009`）已推送 origin/main；ci.yml run `50865011990`（head `1b394ce`）success 4/4，日志 `p34/ci_50865011990.log`，SECRET_SCAN CLEAN、62 patches、TREE_IDENTICAL。
 - 第一次交付同步（D1 文档态）files=5310、sha_lines=5308、CHECK_RC=0、failed=0；7 bootimg SHA 全匹配。补生成 `p34/ci_50858019596.log`、`ci_50865011990.log` 供下一次同步纳入。D0/D1 CI、5 个 full-build、第一次同步已写入 TASK_REPORT §40.9；D2 提交/CI 与第二次同步见 D3。
+
+## 更新 2026-12-22 02:20 +08:00（P3-C.18 · D3 回填 D2 CI 与第二次交付同步）
+- D2 文档提交 `a096f5f788fedadd72f645fac0c8aa3751645cb8`（tree `176889221e93e4faea57c391f7f92e43d9391df3`）已推送；ci.yml run `50867238103`（head `a096f5f`）success 4/4，日志 `p34/ci_50867238103.log`，SECRET_SCAN CLEAN、62 patches、TREE_IDENTICAL。
+- 第二次交付同步（D2 文档态）files=5312、sha_lines=5310、CHECK_RC=0、failed=0；docs sha：TASK_REPORT `99db535a…`（3390 行）、PROGRESS `0cf1e1dd…`（953 行）、README `ed63b4f5…`（174 行）；ci 日志 2、fullbuild 日志 5。D3 推送/CI 与第三次同步见 D4。
