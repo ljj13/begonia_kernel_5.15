@@ -3188,13 +3188,13 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | 提交 | 内容 |
 |---|---|
 | **D0（代码 + §39 初稿）**：`e645e21953c64cd4e0530634a837be2b9f250041` | project 变更：common 补丁 0061（v23 touch/wakeup/NTC/dash2/4 targets）、workflows/fetch/ci_full_provenance 期望树 `e9719ba2…` 与 61 补丁计数、kernel/src 快照 218 文件、tools 回归/新测试（battery/dash2/dt_compat/regulator_diag/usb_host_diag/v23_diag）、scripts/verify_v23_artifacts.py、docs/parts p3c17 脱敏证据、TASK_REPORT §39、README/PROGRESS、移除测试二进制；common HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`（tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches 0001–0061） |
-| D1（文档回填） | `（待 D2 回填）` |
-| D2（文档回填） | `（待 D2 回填）` |
+| D1（文档回填） | `7d4ce2b28cba27afcfb30f218cbc50f5ad8c5992`（`docs: fill P3-C.17 D0 sha, CI and full-build records (D1)`；CI run `50707006707` **success**） |
+| D2（文档回填） | `（待 D3 回填）` |
 | D3（最终回填，本条最终文档提交） | `（待 D3 回填）` |
 
 - **common**：HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`，tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches **0001–0061**（61 个），canonical series sha256（CI 算法：`cd patches && sha256sum ./*.patch | sed 's#  \./#  #' | sha256sum`）= `e3229d6aa106354702d4f6038789d06947654f9278555d33b66f3bbb42ae4363`；原始 `cat` sha256 `f2c9c0a1…`（仅辅助说明）；固定 base `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`。
 - **GitHub CI / full-build**：
-  - `ci.yml` run **50703941393**（head `e645e21` main）→ **success**（4/4 jobs）。
+  - `ci.yml` run **50703941393**（head `e645e21` main）→ **success**（4/4 jobs）；D1 文档提交 `ci.yml` run **50707006707**（head `7d4ce2b` main）→ **success**（4/4 jobs）。
   - `full-build.yml` 四个 v23 目标由临时分支 `fb-p317-{control,power,usb,combined}`（起点 `e645e21`）派发，全部 **success**、`verify_rc=0`、`PROVENANCE_OK`、`BUILD_OK`，全部成功后已删除临时分支；远端正向重放 61 补丁且 `common_tree=e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e` 与 CI 期望树一致（远端 `common_head` 为补丁重放生成，与本地 common commit 不同；远端 Image 哈希为 CI 独立构建结果，与本地离线构建不同属编译器环境差异）：
 
 | Workflow | run | ref | target | 结论/关键记录 |
@@ -3206,7 +3206,8 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | full-build.yml | 50704178538 | `fb-p317-combined` | `//common:kernel_aarch64_begonia_v23_combined_dist` | **success**：common_head `7edf24da27c8d5913e943e6f0494b784f640e840`、tree `e9719ba2…`、patch_count=61、Image `cc6414e8f8a697457d652f4c0863fb00de32d81106f6059452ee4ba29bebbd3b`、build_elapsed 1202 s、artifact 331,013,190 B、verify_rc=0、PROVENANCE_OK、BUILD_OK |
 
   - 远端 full-build 日志副本：`D:\Project\REDMI\__wsl\p33\evidence\fullbuild_{50704193043,50704188824,50704184481,50704178538}.log`（并同步交付 `evidence/p3c17_host/`）。
-- **交付同步**：`（D1/D2 回填 SHA256SUMS.txt、六个 v23 镜像 hash、kernel/src 与 scripts 数量及复验结果）`。
+- **交付同步（`D:\Project\REDMI\__gki_deliver`）**：
+  - 第一次同步（D1 文档状态，2026-12-21 09:23:04）：files=5088、sha_lines=5086，`sha256sum -c` 5086/5086 PASS（CHECK_RC=0，failed=0）；目录统计 patches=61、kernel/src=218、scripts=42、bootimg=410、configs=133、docs/parts=107、evidence=102；6 个 v23 候选镜像 sha256 一致（control `c3bfd475…`、android `c395f7a2…`、power `b71cb3b7…`、android-power `cf4b76e7…`、usb `1a577d56…`、combined `c69b5738…`）；docs sha256 TASK_REPORT `2a552adb1d512e31547fd05879b6e8445f33fcf1f41691592da9db7fb336ad1b`（3242 行）、PROGRESS `36ea2b916fcffe4b91f36d87c528ddee2a009a559cbd83347825a1f7bd5b4fe5`（931 行）、README `ce04c0a9277e06b45a80a1a0bab6732663f459a073c86e478908ece723793ef9`（174 行）。
 
 ### 39.11 最终验收：逐条回答任务 25 问
 
