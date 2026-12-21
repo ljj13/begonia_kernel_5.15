@@ -38,6 +38,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 #include <linux/spi/spi.h>
+#include <linux/begonia_touch_diag.h>
 #include <linux/string.h>
 #include <linux/sysfs.h>
 #include <linux/workqueue.h>
@@ -890,6 +891,7 @@ static void nvt_fw_work_fn(struct work_struct *work)
 	if (ts->reset_gpio >= 0)
 		gpio_set_value_cansleep(ts->reset_gpio, 1);
 	ret = nvt_update_firmware_locked(ts, ts->fw_name);
+	begonia_touch_diag_set_firmware(ts->fw_name, ret);
 	if (!ret) {
 		ts->fw_loaded = true;
 		if (ts->irq_masked && !ts->suspended && !ts->removing) {
@@ -1377,8 +1379,10 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	if (ret) {
 		dev_err(dev, NVT_LOG_PREFIX "input_register_device failed: %d\n",
 			ret);
+		begonia_touch_diag_set_driver("novatek,nvt-ts-spi", ret, false);
 		return ret;
 	}
+	begonia_touch_diag_set_driver("novatek,nvt-ts-spi", 0, true);
 
 	ts->irq = irq;
 	ret = devm_request_threaded_irq(dev, irq, NULL, nvt_ts_irq_thread,
@@ -1434,6 +1438,8 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 static void nvt_ts_remove_common(struct nvt_ts_data *ts)
 {
 	struct spi_device *spi = ts->spi;
+
+	begonia_touch_diag_set_driver("novatek,nvt-ts-spi", 0, false);
 
 	mutex_lock(&ts->lock);
 	ts->removing = true;

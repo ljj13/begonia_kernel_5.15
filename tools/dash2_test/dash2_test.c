@@ -244,6 +244,18 @@ int main(int argc, char **argv)
 	begonia_dash2_paint_screen(copy, BEGONIA_DASH2_W, BEGONIA_DASH2_H, &t);
 	CHECK(count_color(copy, 0xef4444) == 0, "regulator defaults never paint red FAIL");
 	dump(dir, "08_regulator_default", &t);
+	/* 9. Touch section: disabled defaults are grey; a live finger shows PASS green + coordinates/trail */
+	begonia_dash2_render_defaults(&t);
+	CHECK(t.touch_diag_state == BEGONIA_D2_NOT_ENABLED, "touch default is NOT_ENABLED");
+	base_state(&s);
+	s.touch_diag_state = BEGONIA_D2_PASS;
+	s.touch_driver = "novatek,nvt-ts-spi ready";
+	s.touch_point = "x=540 y=1200 DOWN";
+	s.touch_trail = "500,1190 510,1195 540,1200";
+	s.touch_events = "points=3 events=7 down=1 up=0";
+	begonia_dash2_paint_screen(frame, BEGONIA_DASH2_W, BEGONIA_DASH2_H, &s);
+	CHECK(count_color(frame, 0x22c55e) > 1000 && count_color(frame, 0xef4444) == 0, "touch render PASS");
+	dump(dir, "09_touch_pass", &s);
 	printf("dash2 render tests: pass=%d fail=%d\n", pass, fail);
 	return fail ? 1 : 0;
 }

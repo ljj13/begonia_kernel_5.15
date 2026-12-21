@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * begonia_touch_diag.c - independent touch input diagnostic interface.
+ *
+ * Registers a passive input_handler that opens matching multitouch input
+ * devices and records coordinates/trail plus Novatek driver binding and
+ * firmware status.  It never changes the touch driver's behaviour and
+ * exposes a read-only /proc/begonia_touch_diag view.
+ */
+#include <linux/bitops.h>
+#include <linux/input.h>
+#include <linux/kernel.h>
+#include <linux/module.h>
+#include <linux/proc_fs.h>
+#include <linux/seq_file.h>
+#include <linux/slab.h>
+#include <linux/spinlock.h>
+#include <linux/string.h>
+
+#include <linux/begonia_touch_diag.h>
+
+struct begonia_touch_ctx {
+	spinlock_t lock;
+	struct input_handle *handle;
+	struct begonia_touch_diag_info info;
+	bool handler_registered;
+	int handler_rc;
+};
+
+static DEFINE_SPINLOCK(btd_lock);
+static struct begonia_touch_ctx btd;
+
+static void btd_reset_touch_locked(void)
+{
+	int i;
+
+	btd.info.touching = false;
+	btd.info.have_coord = false;
+	btd.info.last_x = 0;
+	btd.info.last_y = 0;
+	btd.info.trail_count = 0;
+	for (i = 0; i < BEGONIA_TOUCH_TRAIL_MAX; i++) {
+		btd.info.trail_x[i] = 0;
+		btd.info.trail_y[i] = 0;
+	}
+	btd.info.event_count = 0;
+	btd.info.point_count = 0;
+	btd.info.down_count = 0;
+	btd.info.up_count = 0;
+}
+
+void begonia_touch_diag_set_driver(const char *name, int rc, bool registered)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	if (name)
+		strscpy(btd.info.driver, name, sizeof(btd.info.driver));
+	btd.info.driver_rc = rc;
+	btd.info.driver_bound = (rc == 0);
+	btd.info.input_registered = (rc == 0) && registered;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_driver);
+
+void begonia_touch_diag_set_firmware(const char *name, int rc)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	if (name)
+		strscpy(btd.info.firmware, name, sizeof(btd.info.firmware));
+	btd.info.fw_tried = true;
+	btd.info.fw_rc = rc;
+	btd.info.fw_loaded = (rc == 0);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_firmware);
+
+void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
+{
+	unsigned long flags;
+
+	if (!info)
+		return;
+	spin_lock_irqsave(&btd_lock, flags);
+	*info = btd.info;
+	info->handler_registered = btd.handler_registered;
+	info->handler_rc = btd.handler_rc;
+	info->connected = btd.handle != NULL;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_get);
+
+static void btd_trail_add_locked(int x, int y)
+{
+	int i;
+	int n = btd.info.trail_count;
+
+	if (n > 0 && btd.info.trail_x[n - 1] == x &&
+	    btd.info.trail_y[n - 1] == y)
+		return;
+	if (n >= BEGONIA_TOUCH_TRAIL_MAX) {
+		for (i = 1; i < BEGONIA_TOUCH_TRAIL_MAX; i++) {
+			btd.info.trail_x[i - 1] = btd.info.trail_x[i];
+			btd.info.trail_y[i - 1] = btd.info.trail_y[i];
+		}
+		n = BEGONIA_TOUCH_TRAIL_MAX - 1;
+	}
+	btd.info.trail_x[n] = x;
+	btd.info.trail_y[n] = y;
+	btd.info.trail_count = n + 1;
+}
+
+static void btd_event(struct input_handle *handle, unsigned int type,
+		      unsigned int code, int value)
+{
+	unsigned long flags;
+	bool record = false;
+	int x = 0, y = 0;
+
+	if (type != EV_KEY && type != EV_ABS && type != EV_SYN)
+		return;
+	spin_lock_irqsave(&btd_lock, flags);
+	if (!btd.handle) {
+		spin_unlock_irqrestore(&btd_lock, flags);
+		return;
+	}
+	if (type == EV_KEY && code == BTN_TOUCH) {
+		btd.info.event_count++;
+		if (value) {
+			btd.info.touching = true;
+			btd.info.down_count++;
+		} else {
+			if (btd.info.touching)
+				btd.info.up_count++;
+			btd.info.touching = false;
+		}
+	} else if (type == EV_ABS && (code == ABS_MT_POSITION_X ||
+				      code == ABS_MT_POSITION_Y)) {
+		btd.info.event_count++;
+		if (code == ABS_MT_POSITION_X)
+			btd.info.last_x = value;
+		else
+			btd.info.last_y = value;
+		btd.info.have_coord = true;
+	} else if (type == EV_SYN && code == SYN_REPORT) {
+		if (btd.info.touching && btd.info.have_coord) {
+			btd.info.event_count++;
+			btd.info.point_count++;
+			x = btd.info.last_x;
+			y = btd.info.last_y;
+			record = true;
+		}
+	}
+	if (record)
+		btd_trail_add_locked(x, y);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+
+static bool btd_match(struct input_handler *handler, struct input_dev *dev)
+{
+	return test_bit(EV_KEY, dev->evbit) &&
+	       test_bit(EV_ABS, dev->evbit) &&
+	       test_bit(BTN_TOUCH, dev->keybit) &&
+	       test_bit(ABS_MT_POSITION_X, dev->absbit) &&
+	       test_bit(ABS_MT_POSITION_Y, dev->absbit);
+}
+
+static int btd_connect(struct input_handler *handler, struct input_dev *dev,
+		       const struct input_device_id *id)
+{
+	struct input_handle *handle;
+	unsigned long flags;
+	int ret;
+
+	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
+	if (!handle)
+		return -ENOMEM;
+	handle->dev = dev;
+	handle->handler = handler;
+	handle->name = "begonia_touch_diag";
+	ret = input_register_handle(handle);
+	if (ret) {
+		kfree(handle);
+		return ret;
+	}
+	ret = input_open_device(handle);
+	if (ret) {
+		input_unregister_handle(handle);
+		kfree(handle);
+		return ret;
+	}
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.handle = handle;
+	btd_reset_touch_locked();
+	spin_unlock_irqrestore(&btd_lock, flags);
+	pr_info("begonia_touch_diag: connected to input %s\n", dev->name);
+	return 0;
+}
+
+static void btd_disconnect(struct input_handle *handle)
+{
+	unsigned long flags;
+
+	input_close_device(handle);
+	input_unregister_handle(handle);
+	spin_lock_irqsave(&btd_lock, flags);
+	if (btd.handle == handle)
+		btd.handle = NULL;
+	btd_reset_touch_locked();
+	spin_unlock_irqrestore(&btd_lock, flags);
+	kfree(handle);
+}
+
+static const struct input_device_id btd_ids[] = {
+	{
+		.flags = INPUT_DEVICE_ID_MATCH_EVBIT |
+			 INPUT_DEVICE_ID_MATCH_KEYBIT |
+			 INPUT_DEVICE_ID_MATCH_ABSBIT,
+		.evbit = { BIT_MASK(EV_KEY) | BIT_MASK(EV_ABS) },
+		.keybit = { [BIT_WORD(BTN_TOUCH)] = BIT_MASK(BTN_TOUCH) },
+		.absbit = {
+			[BIT_WORD(ABS_MT_POSITION_X)] =
+				BIT_MASK(ABS_MT_POSITION_X),
+			[BIT_WORD(ABS_MT_POSITION_Y)] =
+				BIT_MASK(ABS_MT_POSITION_Y),
+		},
+	},
+	{ }
+};
+MODULE_DEVICE_TABLE(input, btd_ids);
+
+static struct input_handler btd_handler = {
+	.event = btd_event,
+	.match = btd_match,
+	.connect = btd_connect,
+	.disconnect = btd_disconnect,
+	.name = "begonia_touch_diag",
+	.id_table = btd_ids,
+};
+
+static int btd_show(struct seq_file *m, void *v)
+{
+	struct begonia_touch_diag_info info;
+	int i;
+
+	begonia_touch_diag_get(&info);
+	seq_printf(m, "driver: %s\n", info.driver[0] ? info.driver : "none");
+	seq_printf(m, "driver_bound: %s (rc=%d)\n",
+		   info.driver_bound ? "yes" : "no", info.driver_rc);
+	seq_printf(m, "input_registered: %s\n",
+		   info.input_registered ? "yes" : "no");
+	seq_printf(m, "handler: %s (rc=%d) connected=%s\n",
+		   info.handler_registered ? "registered" : "unregistered",
+		   info.handler_rc, info.connected ? "yes" : "no");
+	if (!info.fw_tried)
+		seq_puts(m, "firmware: not requested yet\n");
+	else
+		seq_printf(m, "firmware: %s (%s rc=%d)\n",
+			   info.fw_loaded ? "loaded" : "not loaded",
+			   info.firmware[0] ? info.firmware : "no name",
+			   info.fw_rc);
+	seq_printf(m, "touch: %s points=%u events=%u down=%u up=%u\n",
+		   info.touching ? "DOWN" : "UP", info.point_count,
+		   info.event_count, info.down_count, info.up_count);
+	if (info.have_coord)
+		seq_printf(m, "position: x=%d y=%d\n", info.last_x, info.last_y);
+	else
+		seq_puts(m, "position: none\n");
+	seq_puts(m, "trail:");
+	for (i = 0; i < info.trail_count; i++)
+		seq_printf(m, " %d,%d", info.trail_x[i], info.trail_y[i]);
+	seq_puts(m, "\n");
+	return 0;
+}
+
+static int __init btd_proc_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, btd_show, NULL);
+}
+
+static const struct proc_ops btd_proc_ops = {
+	.proc_open = btd_proc_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+};
+
+static int __init begonia_touch_diag_init(void)
+{
+	int ret;
+
+	btd.info.firmware[0] = 0;
+	btd.info.driver[0] = 0;
+	btd.info.fw_rc = 0;
+	btd.handler_rc = 0;
+	ret = input_register_handler(&btd_handler);
+	btd.handler_registered = (ret == 0);
+	btd.handler_rc = ret;
+	if (ret) {
+		pr_err("begonia_touch_diag: input_register_handler failed: %d\n",
+		       ret);
+		return ret;
+	}
+	if (!proc_create("begonia_touch_diag", 0444, NULL, &btd_proc_ops)) {
+		pr_warn("begonia_touch_diag: proc entry unavailable\n");
+	}
+	pr_info("begonia_touch_diag: input handler registered\n");
+	return 0;
+}
+module_init(begonia_touch_diag_init);
+MODULE_LICENSE("GPL");

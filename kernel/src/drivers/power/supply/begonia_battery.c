@@ -15,7 +15,8 @@
  *    and the first failure are exported through /sys/kernel/begonia_power/last_probe
  *    and boot_state.
  *  - presence is derived from successful ADC read + valid voltage, never from
- *    a failed register read; HEALTH is UNKNOWN until a temperature source exists.
+ *    a failed register read; v23 adds the BAT_TEMP AUXADC NTC conversion and
+ *    reports TEMP/HEALTH from real read-only hardware values.
  *  - inputs are never written; no charger/PMIC safety register is modified.
  */
 #include <linux/delay.h>
@@ -40,11 +41,14 @@
 #include "begonia_battery_calc.h"
 
 #define BEGONIA_FG_REG_ADC0		0x1088
+#define BEGONIA_FG_REG_ADC3		0x108e
 #define BEGONIA_FG_REG_CAR_CON0		0x0d16
 #define BEGONIA_FG_REG_CAR_CON1		0x0d18
 #define BEGONIA_FG_REG_CUR_CON0		0x0d8a
 #define BEGONIA_FG_ADC0_RDY		BIT(15)
 #define BEGONIA_FG_ADC0_MASK		0x7fff
+#define BEGONIA_FG_ADC3_RDY		BIT(15)
+#define BEGONIA_FG_ADC3_MASK		0x0fff
 #define BEGONIA_FG_CAR_MASK		0xffff
 #define BEGONIA_FG_CUR_MASK		0xffff
 #define BEGONIA_BAT_DEFAULT_R_FG	50
@@ -124,6 +128,23 @@ static int begonia_battery_read_adc(struct begonia_battery *b, int *mv)
 			ret = begonia_bat_adc_raw_to_mv(raw & BEGONIA_FG_ADC0_MASK, mv);
 			return ret;
 		}
+		usleep_range(1000, 2000);
+	}
+	return -ETIMEDOUT;
+}
+
+static int begonia_battery_read_temp(struct begonia_battery *b, int *tenths)
+{
+	unsigned int raw;
+	int ret, tries;
+
+	for (tries = 0; tries < 10; tries++) {
+		ret = regmap_read(b->regmap, BEGONIA_FG_REG_ADC3, &raw);
+		if (ret)
+			return ret;
+		if (raw & BEGONIA_FG_ADC3_RDY)
+			return begonia_bat_temp_adc_raw_to_tenths(raw & BEGONIA_FG_ADC3_MASK,
+								   tenths);
 		usleep_range(1000, 2000);
 	}
 	return -ETIMEDOUT;
@@ -266,7 +287,11 @@ static int begonia_battery_get_property(struct power_supply *psy,
 		val->intval = ua;
 		return 0;
 	case POWER_SUPPLY_PROP_TEMP:
-		return -ENODATA;
+		ret = begonia_battery_read_temp(b, &mv);
+		if (ret)
+			return ret;
+		val->intval = mv;
+		return 0;
 	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
 		if (b->profile.rows < 2)
 			return -ENODATA;
@@ -331,8 +356,15 @@ static int begonia_battery_get_property(struct power_supply *psy,
 		val->intval = (int)b->charge_full_uah;
 		return 0;
 	case POWER_SUPPLY_PROP_HEALTH:
-		/* No reliable temperature/health measurement exists yet. */
-		val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
+		ret = begonia_battery_read_temp(b, &mv);
+		if (ret)
+			return ret;
+		if (mv < 0)
+			val->intval = POWER_SUPPLY_HEALTH_COLD;
+		else if (mv >= 500)
+			val->intval = POWER_SUPPLY_HEALTH_OVERHEAT;
+		else
+			val->intval = POWER_SUPPLY_HEALTH_GOOD;
 		return 0;
 	default:
 		return -ENODATA;

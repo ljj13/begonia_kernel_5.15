@@ -1,0 +1,214 @@
+{
+  "schema": "begonia-p3c17-driver-status/v1",
+  "date": "2026-12-21",
+  "device_writes_for_v23": 0,
+  "summary": {
+    "battery_registration_likely": true,
+    "battery_data_reliability_verified": false,
+    "rtc_registered_likely": true,
+    "rtc_time_readback_verified": false,
+    "touch_probe_activity_seen_in_corrupt_pstore": true,
+    "touch_real_input_verified": false,
+    "usb_cdc_acm_verified": false,
+    "i2c_mt6360_enabled": false,
+    "gpu_stubs_remaining": 13,
+    "gpu_stubs_eliminated": 0,
+    "gpu_loaded_on_device": false,
+    "native_display_enabled": false,
+    "safe_dashboard_preserved": true,
+    "v23_offline_drivers_implemented": [
+      "touch_diag",
+      "wakeup_diag",
+      "dash2_touch_section",
+      "battery_ntc_temp_health",
+      "novatek_hooks"
+    ]
+  },
+  "assessment_basis": {
+    "schema": "begonia-p3c17-v23-driver-assessment/1",
+    "date": "2026-12-21",
+    "scope": "Offline v23 assessment only; no v23 device write authorized or performed.",
+    "basis": {
+      "live_dt": "local log p3a2/live_real.dtb (not committed)",
+      "v22_config_dist": "dist_p3c16_v22_combined_20261221_0031/.config",
+      "v23_config_fragment": "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
+      "kbase_attempt": "docs/parts/p3c16_kbase_attempt.json"
+    },
+    "rtc": {
+      "status": "configured_not_hardware_verified",
+      "config": [
+        "CONFIG_MFD_MT6397=y",
+        "CONFIG_RTC_CLASS=y",
+        "CONFIG_RTC_HCTOSYS=y",
+        "CONFIG_RTC_HCTOSYS_DEVICE=\"rtc0\"",
+        "CONFIG_RTC_DRV_MT6397=y"
+      ],
+      "live_dt_compatible": "mediatek,mt6359-rtc",
+      "normalization": {
+        "action": "append mediatek,mt6358-rtc to pmic/mt6359_rtc node",
+        "dt_verified": "mutated v22 DTB contains mt6359_rtc { compatible = \"mediatek,mt6358-rtc\"; }",
+        "lines": "1635-1671; called at fixup line 2157; log line 2233",
+        "function": "begonia_rtc_normalize() in drivers/soc/mediatek/begonia_dt_compat.c"
+      },
+      "mfd_cell": "drivers/mfd/mt6397-core.c:130-134 name mt6359-rtc of_compatible mediatek,mt6358-rtc",
+      "driver_match": "drivers/rtc/rtc-mt6397.c:344 .compatible = \"mediatek,mt6358-rtc\"",
+      "pstore_evidence": "C-run pstore console text is corrupted; exact mt6397/mt6358 token count 0 in ASCII-filtered copy; cannot claim probe success",
+      "hardware_probe": false
+    },
+    "i2c": {
+      "status": "not_enabled_assessed_only",
+      "config": "CONFIG_I2C=y; # CONFIG_I2C_MT65XX is not set",
+      "driver": "drivers/i2c/busses/i2c-mt65xx.c",
+      "live_dt": {
+        "supported_by_driver": false,
+        "compatible": "mediatek,i2c",
+        "i2c_nodes": 11
+      },
+      "of_match": [
+        "mediatek,mt2712-i2c",
+        "mediatek,mt6577-i2c",
+        "mediatek,mt6589-i2c",
+        "mediatek,mt7622-i2c",
+        "mediatek,mt8173-i2c",
+        "mediatek,mt8183-i2c",
+        "mediatek,mt8192-i2c"
+      ],
+      "blockers": [
+        "live DT compat mediatek,i2c absent from mtk_i2c_of_match",
+        "no mt6765/mt6785 compat data entry in driver",
+        "requires DT normalization and clock/regulator/pinctrl handoff audit before enabling MT6360 read-only path"
+      ],
+      "mt6360": "CONFIG_MFD_MT6360 is not set; CONFIG_CHARGER_MT6360 not set; upstream MT6360 probe register writes not audited, charging control remains disabled"
+    },
+    "gpu": {
+      "status": "assessed_vendor_kbase_compile_only",
+      "live_dt_nodes": [
+        "mali@13040000 compatible mediatek,mali/arm,mali-midgard/arm,mali-bifrost; interrupts GPU,MMU,JOB,EVENT,PWR",
+        "mfgcfg@13fbf000 mediatek,mfgcfg (clock provider)",
+        "gpufreq compatible mediatek,mt6785-gpufreq clocks clk_mux,clk_main_parent,clk_sub_parent,subsys_mfg_cg,mtcmos_mfg_async,mtcmos_mfg,mtcmos_mfg_core0..3"
+      ],
+      "vendor_kbase": "COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE",
+      "ko_sha256": "8e50db8a932871a1817a50f929dfe5fcd71968590ed2fbcc8a2572427ab3033f",
+      "ko_size": 36008192,
+      "not_for_device": true,
+      "remaining_stub_count": 13,
+      "remaining_stubs": [
+        "mt_gpufreq_power_control_enable",
+        "mt_gpufreq_power_control_disable",
+        "mt_gpufreq_get_cur_freq",
+        "mtk_notify_gpu_power_change",
+        "mtk_register_gpu_power_change",
+        "mtk_unregister_gpu_power_change",
+        "ged_dvfs_get_last_commit_idx",
+        "mtk_get_gpu_pmu_init_fp",
+        "mtk_get_gpu_pmu_deinit_fp",
+        "mtk_get_gpu_pmu_swapnreset_fp",
+        "mtk_get_gpu_pmu_swapnreset_stop_fp",
+        "mtk_get_gpu_memory_usage_fp",
+        "mtk_dump_gpu_memory_usage_fp"
+      ],
+      "remaining_dependencies": [
+        "MTK gpufreq power-control enable/disable and current-frequency API",
+        "GPU power-change notifier registration",
+        "GED DVFS last-commit-index API",
+        "GPU PMU init/deinit/swapnreset hooks",
+        "GPU memory-usage and memory-dump hooks",
+        "CPU/GPU DVFS, clock and power-domain topology (clk_mux/clk_main_parent/clk_sub_parent/subsys_mfg_cg, mtcmos_mfg*)"
+      ],
+      "stub_eliminated": 0,
+      "gpu_build_only": false,
+      "note": "No GPU power/clock/DVFS/render behavior validated; module excluded from all v23 images; v23-gpu-build-only not created"
+    },
+    "display": {
+      "status": "safe_dashboard_unchanged_native_drm_not_enabled",
+      "config": [
+        "CONFIG_DRM_SIMPLEDRM=y",
+        "CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y",
+        "CONFIG_BEGONIA_DASH2=y",
+        "CONFIG_BEGONIA_DISPLAY_COMPAT=y",
+        "# CONFIG_DRM_MEDIATEK is not set",
+        "# CONFIG_DRM_PANEL_NOVATEK_NT36672A is not set"
+      ],
+      "live_dt_components": [
+        "mmsys_config@14000000",
+        "disp_ovl0/ovl0_2l/ovl1_2l",
+        "disp_rdma0/rdma1",
+        "disp_wdma0",
+        "disp_color0/ccorr0/aal0/gamma0/dither0",
+        "disp_mutex1/mm_mutex",
+        "dsi0/dsi1/dsi_split",
+        "dpi0/dpi1",
+        "mipi_tx0/mipi_tx1",
+        "smi_common/smi_larb0..11/dispsys",
+        "lcd-backlight"
+      ],
+      "blockers": [
+        "native DRM/KMS driver not enabled: CONFIG_DRM_MEDIATEK is not set",
+        "SMI/LARB, IOMMU, MMSYS, MUTEX, OVL, RDMA, DSI, MIPI D-PHY, panel and backlight need upstream driver/DT binding audit",
+        "do not touch native panel voltage, PLL or backlight power parameters"
+      ],
+      "safe_dashboard_preserved": true
+    },
+    "touch": {
+      "status": "v23_diagnostic_implemented_offline_only",
+      "config": [
+        "CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS=y",
+        "CONFIG_SPI_MT65XX=y",
+        "CONFIG_BEGONIA_TOUCH_DIAG=y"
+      ],
+      "interface": "/proc/begonia_touch_diag (0444 passive input handler; driver/input/handler/firmware binding, coordinates, 5-point trail, event/point/down/up counters)",
+      "dashboard": "Dashboard 2.0 section 08 TOUCH (4 rows, state PASS/WAIT/FAIL/NOT_ENABLED)",
+      "live_dt": {
+        "ts": "ts_novatek compatible novatek,NVT-ts-spi reset-gpio/irq-gpio/swrst-n8-addr 0x3f0fe/spi-rd-fast-addr 0x3f310/config-array-size 2",
+        "spi": "spi5@11019000 compatible mediatek,mt6765-spi; touch_spi@0 xiaomi,spi-for-tp",
+        "firmware": [
+          "novatek_nt36672a_g7_fw01.bin",
+          "novatek_nt36672a_g7_fw02.bin"
+        ]
+      },
+      "host_test": "dash2_test 18 pass / 0 fail",
+      "hardware_verified": false
+    },
+    "wakeup": {
+      "status": "v23_diagnostic_implemented_offline_only",
+      "config": "CONFIG_BEGONIA_WAKEUP_DIAG=y",
+      "interface": "/proc/begonia_wakeup_diag (read-only PM notifier timestamps, pm_get_wakeup_count, active wakeup sources)",
+      "policy": "never acquires or releases a wakeup source; diagnostic only",
+      "hardware_verified": false
+    },
+    "usb_host": {
+      "status": "host_side_readonly_diagnostic_implemented_and_unit_tested",
+      "script": "tools/usb_host_diag/usb_host_diag.py",
+      "tests": "10/10 pass (Windows PowerShell 5.1 compatible, fixture + live read-only PnP/COM collection)",
+      "target": {
+        "vid": "0x18D1",
+        "pid": "0xD6D6",
+        "device_id": "VID_18D1&PID_D6D6"
+      },
+      "states": [
+        "ABSENT",
+        "ERROR",
+        "PRESENT_NO_COM",
+        "COM_READY"
+      ],
+      "anomalies": [
+        "TARGET_ABSENT",
+        "TARGET_DEVICE_PROBLEM",
+        "TARGET_NO_CDC_COM_PORT",
+        "MULTIPLE_TARGET_COM_PORTS",
+        "USB_CONTROLLER_PROBLEM",
+        "USB_HUB_PROBLEM",
+        "RECENT_USB_SYSTEM_EVENTS"
+      ],
+      "writes_registers": false
+    }
+  },
+  "runtime_evidence": {
+    "battery": "C pstore fragments show battery/power_supply diagnostic activity; pstore is corrupted and no clean sysfs/dmesg capture exists. Registration is likely but numeric reliability is not verified.",
+    "rtc": "C pstore fragment around 0.416 s contains recognizable rtc registration wording (mt6359/rtc); no clean log and no clock readback -> probe likely, actual time function unverified.",
+    "touch": "C pstore fragments show Novatek/nvt_ts_spi probe activity; no coordinate/event evidence -> actual input unverified.",
+    "usb": "No CDC ACM enumeration in host observations; E not executed.",
+    "regulator": "v22-audit baseline did not reset; audit mode is not a completed regulator cleanup and VPROC2 risk remains.",
+    "gpu": "Vendor r25p0 kbase built link-only with 13 stubs; excluded from all images; not loaded on device."
+  }
+}

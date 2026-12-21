@@ -1,0 +1,12 @@
+test_kconfig_makefile_and_targets (__main__.BuildConfigContract.test_kconfig_makefile_and_targets) ... ok
+test_dashboard_has_dedicated_touch_section (__main__.TouchDiagContract.test_dashboard_has_dedicated_touch_section) ... ok
+test_novatek_markers_are_wired (__main__.TouchDiagContract.test_novatek_markers_are_wired) ... ok
+test_proc_read_only_and_independent (__main__.TouchDiagContract.test_proc_read_only_and_independent) ... ok
+test_records_coordinates_and_trail (__main__.TouchDiagContract.test_records_coordinates_and_trail) ... ok
+test_no_write_side_effects_on_proc_open (__main__.WakeupDiagContract.test_no_write_side_effects_on_proc_open) ... ok
+test_proc_read_only_pm_observer (__main__.WakeupDiagContract.test_proc_read_only_pm_observer) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.031s
+
+OK

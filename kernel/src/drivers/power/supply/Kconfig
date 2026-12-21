@@ -888,4 +888,16 @@ config BEGONIA_REBOOT_DIAG
 	  userspace power-off from a TOPRGU watchdog reset in ramoops.
 
 
+config BEGONIA_WAKEUP_DIAG
+	bool "Begonia read-only wakeup source diagnostic interface"
+	depends on PM_SLEEP
+	help
+	  Record suspend/resume notifier timestamps and active wakeup
+	  source names, and expose a read-only snapshot of all wakeup
+	  sources through /proc/begonia_wakeup_diag.  Observation only;
+	  this driver does not hold or release wakeup sources and does
+	  not change suspend policy.
+
+	  Say Y here to include this diagnostic interface.  If unsure, say N.
+
 endif # POWER_SUPPLY

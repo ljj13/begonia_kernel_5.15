@@ -1,0 +1,1298 @@
+From 57c1481ff52791150f3f80986ed15d3de0fd3301 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Mon, 21 Dec 2026 08:18:37 +0800
+Subject: [PATCH] drivers: begonia: add v23 touch/wakeup diagnostics, battery
+ NTC and touch/wakeup citizens (P3-C.17)
+
+---
+ BUILD.bazel                                   | 195 +++++++++++
+ .../begonia_gki_v23_touch_wakeup.config       |   5 +
+ drivers/gpu/drm/tiny/begonia_dash2.c          |  57 ++++
+ drivers/gpu/drm/tiny/begonia_dash2.h          |   7 +
+ drivers/gpu/drm/tiny/dash2_render.c           |  13 +-
+ drivers/input/touchscreen/Kconfig             |  11 +
+ drivers/input/touchscreen/Makefile            |   1 +
+ .../input/touchscreen/begonia_touch_diag.c    | 313 ++++++++++++++++++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    |   6 +
+ drivers/power/supply/Kconfig                  |  12 +
+ drivers/power/supply/Makefile                 |   1 +
+ drivers/power/supply/begonia_battery.c        |  40 ++-
+ drivers/power/supply/begonia_battery_calc.h   | 117 +++++++
+ drivers/power/supply/begonia_wakeup_diag.c    | 196 +++++++++++
+ include/linux/begonia_touch_diag.h            |  55 +++
+ 15 files changed, 1024 insertions(+), 5 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_v23_touch_wakeup.config
+ create mode 100644 drivers/input/touchscreen/begonia_touch_diag.c
+ create mode 100644 drivers/power/supply/begonia_wakeup_diag.c
+ create mode 100644 include/linux/begonia_touch_diag.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 263a5f018..ff3a832ab 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -2278,3 +2278,198 @@ copy_to_dist_dir(
+ )
+ # --- END begonia P3-C.16 v22 combined ---
+ # --- END begonia P3-C.16 v22 set ---
++
++
++# --- BEGIN begonia P3-C.17 v23 set ---
++# --- BEGIN begonia P3-C.17 v23 control ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v23_control_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v23_control",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v23_control_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v23_control_dist",
++    data = [
++        ":kernel_aarch64_begonia_v23_control",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.17 v23 control ---
++
++# --- BEGIN begonia P3-C.17 v23 power ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v23_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v23_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v23_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v23_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v23_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.17 v23 power ---
++
++# --- BEGIN begonia P3-C.17 v23 usb ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v23_usb_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v23_usb",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v23_usb_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v23_usb_dist",
++    data = [
++        ":kernel_aarch64_begonia_v23_usb",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.17 v23 usb ---
++
++# --- BEGIN begonia P3-C.17 v23 combined ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v23_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v23_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v23_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v23_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v23_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.17 v23 combined ---
++# --- END begonia P3-C.17 v23 set ---
+diff --git a/arch/arm64/configs/begonia_gki_v23_touch_wakeup.config b/arch/arm64/configs/begonia_gki_v23_touch_wakeup.config
+new file mode 100644
+index 000000000..3a16b6416
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v23_touch_wakeup.config
+@@ -0,0 +1,5 @@
++# P3-C.17 v23 touch/wakeup diagnostics (offline build only; does not inherit v22 device authorization).
++# Touch: passive input handler + /proc/begonia_touch_diag + Dashboard 08 TOUCH section.
++# Wakeup: read-only PM notifier + /proc/begonia_wakeup_diag; never acquires/releases wakeup sources.
++CONFIG_BEGONIA_TOUCH_DIAG=y
++CONFIG_BEGONIA_WAKEUP_DIAG=y
+diff --git a/drivers/gpu/drm/tiny/begonia_dash2.c b/drivers/gpu/drm/tiny/begonia_dash2.c
+index 8893930bd..97f10e33e 100644
+--- a/drivers/gpu/drm/tiny/begonia_dash2.c
++++ b/drivers/gpu/drm/tiny/begonia_dash2.c
+@@ -34,6 +34,7 @@
+ #include <linux/begonia_regulator_diag.h>
+ #include "begonia_fbtest.h"
+ #include "begonia_dash2.h"
++#include <linux/begonia_touch_diag.h>
+ 
+ #define DASH2_TICK_MS		1000
+ 
+@@ -306,6 +307,9 @@ static u32 dash2_fingerprint(const struct begonia_d2_state *s)
+ 	h = fnv_str(h, s->reg_cleanup_completed); h = fnv_str(h, s->reg_last_name);
+ 	h = fnv_str(h, s->reg_last_action); h = fnv_str(h, s->reg_last_rc);
+ 	h = fnv_str(h, s->reg_vs1); h = fnv_str(h, s->reg_vs2); h = fnv_str(h, s->reg_vcore);
++	h = fnv_str(h, s->touch_driver); h = fnv_str(h, s->touch_point);
++	h = fnv_str(h, s->touch_trail); h = fnv_str(h, s->touch_events);
++	h = fnv_u32(h, (u32)s->touch_diag_state);
+ 	h = fnv_u32(h, (u32)s->reg_state); h = fnv_u32(h, (u32)s->reg_vs1_state);
+ 	h = fnv_u32(h, (u32)s->reg_vs2_state); h = fnv_u32(h, (u32)s->reg_vcore_state);
+ 	h = fnv_u32(h, (u32)s->hw_running_state);
+@@ -571,6 +575,59 @@ static void dash2_refresh(struct dash2_ctx *c)
+ 	s->reg_last_rc = "NOT_ENABLED";
+ #endif
+ 
++	/* TOUCH (P3-G.8) */
++#ifdef CONFIG_BEGONIA_TOUCH_DIAG
++	{
++		struct begonia_touch_diag_info ti;
++		static char bt_drv[100], bt_pt[72], bt_trail[96], bt_ev[80];
++		int k;
++
++		begonia_touch_diag_get(&ti);
++		if (!ti.handler_registered) {
++			s->touch_diag_state = ti.handler_rc ? BEGONIA_D2_FAIL : BEGONIA_D2_WAIT;
++			snprintf(bt_drv, sizeof(bt_drv), "input handler not registered (rc=%d)",
++				 ti.handler_rc);
++		} else if (!ti.driver_bound) {
++			s->touch_diag_state = BEGONIA_D2_WAIT;
++			snprintf(bt_drv, sizeof(bt_drv), "%s not bound (rc=%d)",
++				 ti.driver[0] ? ti.driver : "novatek", ti.driver_rc);
++		} else if (!ti.connected) {
++			s->touch_diag_state = BEGONIA_D2_WAIT;
++			snprintf(bt_drv, sizeof(bt_drv), "%s bound, no input device yet", ti.driver);
++		} else if (!ti.fw_loaded) {
++			s->touch_diag_state = BEGONIA_D2_WAIT;
++			snprintf(bt_drv, sizeof(bt_drv), "%s fw %s (rc=%d)",
++				 ti.driver, ti.fw_tried ? "not loaded" : "not tried", ti.fw_rc);
++		} else {
++			s->touch_diag_state = BEGONIA_D2_PASS;
++			snprintf(bt_drv, sizeof(bt_drv), "%s ready", ti.driver);
++		}
++		s->touch_driver = bt_drv;
++		if (ti.have_coord)
++			snprintf(bt_pt, sizeof(bt_pt), "x=%d y=%d %s", ti.last_x,
++				 ti.last_y, ti.touching ? "DOWN" : "UP");
++		else
++			snprintf(bt_pt, sizeof(bt_pt), "no position yet");
++		s->touch_point = bt_pt;
++		bt_trail[0] = 0;
++		for (k = 0; k < ti.trail_count; k++) {
++			size_t used = strlen(bt_trail);
++			snprintf(bt_trail + used, sizeof(bt_trail) - used,
++				 "%s%d,%d", k ? " " : "", ti.trail_x[k], ti.trail_y[k]);
++		}
++		s->touch_trail = ti.trail_count ? bt_trail : "no trail yet";
++		snprintf(bt_ev, sizeof(bt_ev), "points=%u events=%u down=%u up=%u",
++			 ti.point_count, ti.event_count, ti.down_count, ti.up_count);
++		s->touch_events = bt_ev;
++	}
++#else
++	s->touch_diag_state = BEGONIA_D2_NOT_ENABLED;
++	s->touch_driver = "NOT_ENABLED";
++	s->touch_point = "NOT_ENABLED";
++	s->touch_trail = "NOT_ENABLED";
++	s->touch_events = "NOT_ENABLED";
++#endif
++
+ 	/* STORAGE */
+ #ifdef CONFIG_BEGONIA_DASH2_UFS
+ 	s->ufs_state = sub_state(BEGONIA_BOOT_SUBSYS_UFS_LINK, BEGONIA_D2_WAIT);
+diff --git a/drivers/gpu/drm/tiny/begonia_dash2.h b/drivers/gpu/drm/tiny/begonia_dash2.h
+index c9b22b529..70cc1b3bf 100644
+--- a/drivers/gpu/drm/tiny/begonia_dash2.h
++++ b/drivers/gpu/drm/tiny/begonia_dash2.h
+@@ -30,6 +30,7 @@ enum begonia_d2_section {
+ 	BEGONIA_D2_SEC_USB,
+ 	BEGONIA_D2_SEC_ANDROID,
+ 	BEGONIA_D2_SEC_EVENTS,
++	BEGONIA_D2_SEC_TOUCH,
+ 	BEGONIA_D2_SEC_COUNT,
+ };
+ 
+@@ -93,6 +94,11 @@ struct begonia_d2_state {
+ 	const char *reg_vs1;
+ 	const char *reg_vs2;
+ 	const char *reg_vcore;
++	/* 08 TOUCH */
++	const char *touch_driver;
++	const char *touch_point;
++	const char *touch_trail;
++	const char *touch_events;
+ 	enum begonia_d2_st hw_running_state;
+ 	enum begonia_d2_st active_state;
+ 	enum begonia_d2_st wdt_state;
+@@ -110,6 +116,7 @@ struct begonia_d2_state {
+ 	enum begonia_d2_st reg_vs1_state;
+ 	enum begonia_d2_st reg_vs2_state;
+ 	enum begonia_d2_st reg_vcore_state;
++	enum begonia_d2_st touch_diag_state;
+ };
+ 
+ void begonia_dash2_render_defaults(struct begonia_d2_state *s);
+diff --git a/drivers/gpu/drm/tiny/dash2_render.c b/drivers/gpu/drm/tiny/dash2_render.c
+index 5ef22e2ac..8d7bd5355 100644
+--- a/drivers/gpu/drm/tiny/dash2_render.c
++++ b/drivers/gpu/drm/tiny/dash2_render.c
+@@ -23,7 +23,7 @@
+ #define D2_X		16
+ #define D2_W		1048
+ #define D2_TITLE_H	32
+-#define D2_ROW_H		24
++#define D2_ROW_H		23
+ #define D2_PAD		6
+ #define HEADER_HEIGHT	BEGONIA_DASH2_HEADER_H
+ 
+@@ -210,6 +210,11 @@ void begonia_dash2_render_defaults(struct begonia_d2_state *s)
+ 	s->reg_vs1 = "NOT_ENABLED";
+ 	s->reg_vs2 = "NOT_ENABLED";
+ 	s->reg_vcore = "NOT_ENABLED";
++	s->touch_driver = "--";
++	s->touch_point = "no position";
++	s->touch_trail = "no trail";
++	s->touch_events = "points=0 events=0";
++	s->touch_diag_state = BEGONIA_D2_NOT_ENABLED;
+ 	s->reg_state = BEGONIA_D2_UNKNOWN;
+ 	s->reg_vs1_state = BEGONIA_D2_NOT_ENABLED;
+ 	s->reg_vs2_state = BEGONIA_D2_NOT_ENABLED;
+@@ -332,6 +337,12 @@ static int paint_full(u32 *fb, unsigned int w, unsigned int h,
+ 	LINE("Reboot source", s->reboot_src, s->reboot_state, 1);
+ 	LINE("Power error", s->power_err, s->power_err_state, 0);
+ 
++	SEC("08 TOUCH");
++	LINE("Touch driver", s->touch_driver, s->touch_diag_state, 1);
++	LINE("Touch point", s->touch_point, s->touch_diag_state, 0);
++	LINE("Touch trail", s->touch_trail, s->touch_diag_state, 0);
++	LINE("Touch events", s->touch_events, s->touch_diag_state, 0);
++
+ 	if (y + 8 < (int)g_y1 && y + 8 >= (int)g_y0)
+ 		fill_rect(fb, w, h, D2_X, y + 4, D2_W, 2, D2_BORDER);
+ 	return y;
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 49318fe63..30275e005 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -1366,5 +1366,16 @@ config TOUCHSCREEN_ZINITIX
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called zinitix.
+ 
++config BEGONIA_TOUCH_DIAG
++	bool "Begonia read-only touch input diagnostic interface"
++	depends on INPUT
++	help
++	  Register a passive input handler for multitouch devices and expose
++	  touch binding, coordinate, trail and event status through
++	  /proc/begonia_touch_diag.  Intended for the Novatek NVT-ts panel on
++	  Xiaomi Begonia and for the Dashboard touch section.
++
++	  Say Y here to include this diagnostic interface.  If unsure, say N.
++
+ source "drivers/input/touchscreen/novatek/Kconfig"
+ endif
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index 34245db39..691bf76de 100644
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -117,3 +117,4 @@ obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
+ 
+ 
+ obj-$(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS)	+= novatek/
++obj-$(CONFIG_BEGONIA_TOUCH_DIAG)	+= begonia_touch_diag.o
+diff --git a/drivers/input/touchscreen/begonia_touch_diag.c b/drivers/input/touchscreen/begonia_touch_diag.c
+new file mode 100644
+index 000000000..825064947
+--- /dev/null
++++ b/drivers/input/touchscreen/begonia_touch_diag.c
+@@ -0,0 +1,313 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * begonia_touch_diag.c - independent touch input diagnostic interface.
++ *
++ * Registers a passive input_handler that opens matching multitouch input
++ * devices and records coordinates/trail plus Novatek driver binding and
++ * firmware status.  It never changes the touch driver's behaviour and
++ * exposes a read-only /proc/begonia_touch_diag view.
++ */
++#include <linux/bitops.h>
++#include <linux/input.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/string.h>
++
++#include <linux/begonia_touch_diag.h>
++
++struct begonia_touch_ctx {
++	spinlock_t lock;
++	struct input_handle *handle;
++	struct begonia_touch_diag_info info;
++	bool handler_registered;
++	int handler_rc;
++};
++
++static DEFINE_SPINLOCK(btd_lock);
++static struct begonia_touch_ctx btd;
++
++static void btd_reset_touch_locked(void)
++{
++	int i;
++
++	btd.info.touching = false;
++	btd.info.have_coord = false;
++	btd.info.last_x = 0;
++	btd.info.last_y = 0;
++	btd.info.trail_count = 0;
++	for (i = 0; i < BEGONIA_TOUCH_TRAIL_MAX; i++) {
++		btd.info.trail_x[i] = 0;
++		btd.info.trail_y[i] = 0;
++	}
++	btd.info.event_count = 0;
++	btd.info.point_count = 0;
++	btd.info.down_count = 0;
++	btd.info.up_count = 0;
++}
++
++void begonia_touch_diag_set_driver(const char *name, int rc, bool registered)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	if (name)
++		strscpy(btd.info.driver, name, sizeof(btd.info.driver));
++	btd.info.driver_rc = rc;
++	btd.info.driver_bound = (rc == 0);
++	btd.info.input_registered = (rc == 0) && registered;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_driver);
++
++void begonia_touch_diag_set_firmware(const char *name, int rc)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	if (name)
++		strscpy(btd.info.firmware, name, sizeof(btd.info.firmware));
++	btd.info.fw_tried = true;
++	btd.info.fw_rc = rc;
++	btd.info.fw_loaded = (rc == 0);
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_firmware);
++
++void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
++{
++	unsigned long flags;
++
++	if (!info)
++		return;
++	spin_lock_irqsave(&btd_lock, flags);
++	*info = btd.info;
++	info->handler_registered = btd.handler_registered;
++	info->handler_rc = btd.handler_rc;
++	info->connected = btd.handle != NULL;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_get);
++
++static void btd_trail_add_locked(int x, int y)
++{
++	int i;
++	int n = btd.info.trail_count;
++
++	if (n > 0 && btd.info.trail_x[n - 1] == x &&
++	    btd.info.trail_y[n - 1] == y)
++		return;
++	if (n >= BEGONIA_TOUCH_TRAIL_MAX) {
++		for (i = 1; i < BEGONIA_TOUCH_TRAIL_MAX; i++) {
++			btd.info.trail_x[i - 1] = btd.info.trail_x[i];
++			btd.info.trail_y[i - 1] = btd.info.trail_y[i];
++		}
++		n = BEGONIA_TOUCH_TRAIL_MAX - 1;
++	}
++	btd.info.trail_x[n] = x;
++	btd.info.trail_y[n] = y;
++	btd.info.trail_count = n + 1;
++}
++
++static void btd_event(struct input_handle *handle, unsigned int type,
++		      unsigned int code, int value)
++{
++	unsigned long flags;
++	bool record = false;
++	int x = 0, y = 0;
++
++	if (type != EV_KEY && type != EV_ABS && type != EV_SYN)
++		return;
++	spin_lock_irqsave(&btd_lock, flags);
++	if (!btd.handle) {
++		spin_unlock_irqrestore(&btd_lock, flags);
++		return;
++	}
++	if (type == EV_KEY && code == BTN_TOUCH) {
++		btd.info.event_count++;
++		if (value) {
++			btd.info.touching = true;
++			btd.info.down_count++;
++		} else {
++			if (btd.info.touching)
++				btd.info.up_count++;
++			btd.info.touching = false;
++		}
++	} else if (type == EV_ABS && (code == ABS_MT_POSITION_X ||
++				      code == ABS_MT_POSITION_Y)) {
++		btd.info.event_count++;
++		if (code == ABS_MT_POSITION_X)
++			btd.info.last_x = value;
++		else
++			btd.info.last_y = value;
++		btd.info.have_coord = true;
++	} else if (type == EV_SYN && code == SYN_REPORT) {
++		if (btd.info.touching && btd.info.have_coord) {
++			btd.info.event_count++;
++			btd.info.point_count++;
++			x = btd.info.last_x;
++			y = btd.info.last_y;
++			record = true;
++		}
++	}
++	if (record)
++		btd_trail_add_locked(x, y);
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++
++static bool btd_match(struct input_handler *handler, struct input_dev *dev)
++{
++	return test_bit(EV_KEY, dev->evbit) &&
++	       test_bit(EV_ABS, dev->evbit) &&
++	       test_bit(BTN_TOUCH, dev->keybit) &&
++	       test_bit(ABS_MT_POSITION_X, dev->absbit) &&
++	       test_bit(ABS_MT_POSITION_Y, dev->absbit);
++}
++
++static int btd_connect(struct input_handler *handler, struct input_dev *dev,
++		       const struct input_device_id *id)
++{
++	struct input_handle *handle;
++	unsigned long flags;
++	int ret;
++
++	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
++	if (!handle)
++		return -ENOMEM;
++	handle->dev = dev;
++	handle->handler = handler;
++	handle->name = "begonia_touch_diag";
++	ret = input_register_handle(handle);
++	if (ret) {
++		kfree(handle);
++		return ret;
++	}
++	ret = input_open_device(handle);
++	if (ret) {
++		input_unregister_handle(handle);
++		kfree(handle);
++		return ret;
++	}
++	spin_lock_irqsave(&btd_lock, flags);
++	btd.handle = handle;
++	btd_reset_touch_locked();
++	spin_unlock_irqrestore(&btd_lock, flags);
++	pr_info("begonia_touch_diag: connected to input %s\n", dev->name);
++	return 0;
++}
++
++static void btd_disconnect(struct input_handle *handle)
++{
++	unsigned long flags;
++
++	input_close_device(handle);
++	input_unregister_handle(handle);
++	spin_lock_irqsave(&btd_lock, flags);
++	if (btd.handle == handle)
++		btd.handle = NULL;
++	btd_reset_touch_locked();
++	spin_unlock_irqrestore(&btd_lock, flags);
++	kfree(handle);
++}
++
++static const struct input_device_id btd_ids[] = {
++	{
++		.flags = INPUT_DEVICE_ID_MATCH_EVBIT |
++			 INPUT_DEVICE_ID_MATCH_KEYBIT |
++			 INPUT_DEVICE_ID_MATCH_ABSBIT,
++		.evbit = { BIT_MASK(EV_KEY) | BIT_MASK(EV_ABS) },
++		.keybit = { [BIT_WORD(BTN_TOUCH)] = BIT_MASK(BTN_TOUCH) },
++		.absbit = {
++			[BIT_WORD(ABS_MT_POSITION_X)] =
++				BIT_MASK(ABS_MT_POSITION_X),
++			[BIT_WORD(ABS_MT_POSITION_Y)] =
++				BIT_MASK(ABS_MT_POSITION_Y),
++		},
++	},
++	{ }
++};
++MODULE_DEVICE_TABLE(input, btd_ids);
++
++static struct input_handler btd_handler = {
++	.event = btd_event,
++	.match = btd_match,
++	.connect = btd_connect,
++	.disconnect = btd_disconnect,
++	.name = "begonia_touch_diag",
++	.id_table = btd_ids,
++};
++
++static int btd_show(struct seq_file *m, void *v)
++{
++	struct begonia_touch_diag_info info;
++	int i;
++
++	begonia_touch_diag_get(&info);
++	seq_printf(m, "driver: %s\n", info.driver[0] ? info.driver : "none");
++	seq_printf(m, "driver_bound: %s (rc=%d)\n",
++		   info.driver_bound ? "yes" : "no", info.driver_rc);
++	seq_printf(m, "input_registered: %s\n",
++		   info.input_registered ? "yes" : "no");
++	seq_printf(m, "handler: %s (rc=%d) connected=%s\n",
++		   info.handler_registered ? "registered" : "unregistered",
++		   info.handler_rc, info.connected ? "yes" : "no");
++	if (!info.fw_tried)
++		seq_puts(m, "firmware: not requested yet\n");
++	else
++		seq_printf(m, "firmware: %s (%s rc=%d)\n",
++			   info.fw_loaded ? "loaded" : "not loaded",
++			   info.firmware[0] ? info.firmware : "no name",
++			   info.fw_rc);
++	seq_printf(m, "touch: %s points=%u events=%u down=%u up=%u\n",
++		   info.touching ? "DOWN" : "UP", info.point_count,
++		   info.event_count, info.down_count, info.up_count);
++	if (info.have_coord)
++		seq_printf(m, "position: x=%d y=%d\n", info.last_x, info.last_y);
++	else
++		seq_puts(m, "position: none\n");
++	seq_puts(m, "trail:");
++	for (i = 0; i < info.trail_count; i++)
++		seq_printf(m, " %d,%d", info.trail_x[i], info.trail_y[i]);
++	seq_puts(m, "\n");
++	return 0;
++}
++
++static int __init btd_proc_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, btd_show, NULL);
++}
++
++static const struct proc_ops btd_proc_ops = {
++	.proc_open = btd_proc_open,
++	.proc_read = seq_read,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
++static int __init begonia_touch_diag_init(void)
++{
++	int ret;
++
++	btd.info.firmware[0] = 0;
++	btd.info.driver[0] = 0;
++	btd.info.fw_rc = 0;
++	btd.handler_rc = 0;
++	ret = input_register_handler(&btd_handler);
++	btd.handler_registered = (ret == 0);
++	btd.handler_rc = ret;
++	if (ret) {
++		pr_err("begonia_touch_diag: input_register_handler failed: %d\n",
++		       ret);
++		return ret;
++	}
++	if (!proc_create("begonia_touch_diag", 0444, NULL, &btd_proc_ops)) {
++		pr_warn("begonia_touch_diag: proc entry unavailable\n");
++	}
++	pr_info("begonia_touch_diag: input handler registered\n");
++	return 0;
++}
++module_init(begonia_touch_diag_init);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index d5b57a411..8b7109465 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -38,6 +38,7 @@
+ #include <linux/regulator/consumer.h>
+ #include <linux/slab.h>
+ #include <linux/spi/spi.h>
++#include <linux/begonia_touch_diag.h>
+ #include <linux/string.h>
+ #include <linux/sysfs.h>
+ #include <linux/workqueue.h>
+@@ -890,6 +891,7 @@ static void nvt_fw_work_fn(struct work_struct *work)
+ 	if (ts->reset_gpio >= 0)
+ 		gpio_set_value_cansleep(ts->reset_gpio, 1);
+ 	ret = nvt_update_firmware_locked(ts, ts->fw_name);
++	begonia_touch_diag_set_firmware(ts->fw_name, ret);
+ 	if (!ret) {
+ 		ts->fw_loaded = true;
+ 		if (ts->irq_masked && !ts->suspended && !ts->removing) {
+@@ -1377,8 +1379,10 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	if (ret) {
+ 		dev_err(dev, NVT_LOG_PREFIX "input_register_device failed: %d\n",
+ 			ret);
++		begonia_touch_diag_set_driver("novatek,nvt-ts-spi", ret, false);
+ 		return ret;
+ 	}
++	begonia_touch_diag_set_driver("novatek,nvt-ts-spi", 0, true);
+ 
+ 	ts->irq = irq;
+ 	ret = devm_request_threaded_irq(dev, irq, NULL, nvt_ts_irq_thread,
+@@ -1435,6 +1439,8 @@ static void nvt_ts_remove_common(struct nvt_ts_data *ts)
+ {
+ 	struct spi_device *spi = ts->spi;
+ 
++	begonia_touch_diag_set_driver("novatek,nvt-ts-spi", 0, false);
++
+ 	mutex_lock(&ts->lock);
+ 	ts->removing = true;
+ 	ts->fw_loaded = false;
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 34a60b299..e9122f696 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -888,4 +888,16 @@ config BEGONIA_REBOOT_DIAG
+ 	  userspace power-off from a TOPRGU watchdog reset in ramoops.
+ 
+ 
++config BEGONIA_WAKEUP_DIAG
++	bool "Begonia read-only wakeup source diagnostic interface"
++	depends on PM_SLEEP
++	help
++	  Record suspend/resume notifier timestamps and active wakeup
++	  source names, and expose a read-only snapshot of all wakeup
++	  sources through /proc/begonia_wakeup_diag.  Observation only;
++	  this driver does not hold or release wakeup sources and does
++	  not change suspend policy.
++
++	  Say Y here to include this diagnostic interface.  If unsure, say N.
++
+ endif # POWER_SUPPLY
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 1d2cd95d9..1877812c1 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -107,3 +107,4 @@ obj-$(CONFIG_CHARGER_SURFACE)	+= surface_charger.o
+ obj-$(CONFIG_BEGONIA_POWER_MON)	+= begonia_power_mon.o
+ obj-$(CONFIG_BEGONIA_BATTERY)	+= begonia_battery.o
+ obj-$(CONFIG_BEGONIA_REBOOT_DIAG)	+= begonia_reboot_diag.o
++obj-$(CONFIG_BEGONIA_WAKEUP_DIAG)	+= begonia_wakeup_diag.o
+diff --git a/drivers/power/supply/begonia_battery.c b/drivers/power/supply/begonia_battery.c
+index 55b7e2467..f7cd4b523 100644
+--- a/drivers/power/supply/begonia_battery.c
++++ b/drivers/power/supply/begonia_battery.c
+@@ -15,7 +15,8 @@
+  *    and the first failure are exported through /sys/kernel/begonia_power/last_probe
+  *    and boot_state.
+  *  - presence is derived from successful ADC read + valid voltage, never from
+- *    a failed register read; HEALTH is UNKNOWN until a temperature source exists.
++ *    a failed register read; v23 adds the BAT_TEMP AUXADC NTC conversion and
++ *    reports TEMP/HEALTH from real read-only hardware values.
+  *  - inputs are never written; no charger/PMIC safety register is modified.
+  */
+ #include <linux/delay.h>
+@@ -40,11 +41,14 @@
+ #include "begonia_battery_calc.h"
+ 
+ #define BEGONIA_FG_REG_ADC0		0x1088
++#define BEGONIA_FG_REG_ADC3		0x108e
+ #define BEGONIA_FG_REG_CAR_CON0		0x0d16
+ #define BEGONIA_FG_REG_CAR_CON1		0x0d18
+ #define BEGONIA_FG_REG_CUR_CON0		0x0d8a
+ #define BEGONIA_FG_ADC0_RDY		BIT(15)
+ #define BEGONIA_FG_ADC0_MASK		0x7fff
++#define BEGONIA_FG_ADC3_RDY		BIT(15)
++#define BEGONIA_FG_ADC3_MASK		0x0fff
+ #define BEGONIA_FG_CAR_MASK		0xffff
+ #define BEGONIA_FG_CUR_MASK		0xffff
+ #define BEGONIA_BAT_DEFAULT_R_FG	50
+@@ -129,6 +133,23 @@ static int begonia_battery_read_adc(struct begonia_battery *b, int *mv)
+ 	return -ETIMEDOUT;
+ }
+ 
++static int begonia_battery_read_temp(struct begonia_battery *b, int *tenths)
++{
++	unsigned int raw;
++	int ret, tries;
++
++	for (tries = 0; tries < 10; tries++) {
++		ret = regmap_read(b->regmap, BEGONIA_FG_REG_ADC3, &raw);
++		if (ret)
++			return ret;
++		if (raw & BEGONIA_FG_ADC3_RDY)
++			return begonia_bat_temp_adc_raw_to_tenths(raw & BEGONIA_FG_ADC3_MASK,
++								   tenths);
++		usleep_range(1000, 2000);
++	}
++	return -ETIMEDOUT;
++}
++
+ static int begonia_battery_read_current(struct begonia_battery *b, int *ua)
+ {
+ 	unsigned int raw;
+@@ -266,7 +287,11 @@ static int begonia_battery_get_property(struct power_supply *psy,
+ 		val->intval = ua;
+ 		return 0;
+ 	case POWER_SUPPLY_PROP_TEMP:
+-		return -ENODATA;
++		ret = begonia_battery_read_temp(b, &mv);
++		if (ret)
++			return ret;
++		val->intval = mv;
++		return 0;
+ 	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
+ 		if (b->profile.rows < 2)
+ 			return -ENODATA;
+@@ -331,8 +356,15 @@ static int begonia_battery_get_property(struct power_supply *psy,
+ 		val->intval = (int)b->charge_full_uah;
+ 		return 0;
+ 	case POWER_SUPPLY_PROP_HEALTH:
+-		/* No reliable temperature/health measurement exists yet. */
+-		val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
++		ret = begonia_battery_read_temp(b, &mv);
++		if (ret)
++			return ret;
++		if (mv < 0)
++			val->intval = POWER_SUPPLY_HEALTH_COLD;
++		else if (mv >= 500)
++			val->intval = POWER_SUPPLY_HEALTH_OVERHEAT;
++		else
++			val->intval = POWER_SUPPLY_HEALTH_GOOD;
+ 		return 0;
+ 	default:
+ 		return -ENODATA;
+diff --git a/drivers/power/supply/begonia_battery_calc.h b/drivers/power/supply/begonia_battery_calc.h
+index 0f5b038ea..f019788d7 100644
+--- a/drivers/power/supply/begonia_battery_calc.h
++++ b/drivers/power/supply/begonia_battery_calc.h
+@@ -19,6 +19,30 @@
+ #define BEGONIA_BAT_ADC_RES		15
+ #define BEGONIA_BAT_CUR_LSB_UA		610
+ #define BEGONIA_BAT_NOMINAL_R_FG	50
++#define BEGONIA_BAT_TEMP_ADC_RES	12
++#define BEGONIA_BAT_TEMP_PULLUP_MV	1840
++#define BEGONIA_BAT_TEMP_PULLUP_OHM	24000
++
++struct begonia_ntc_point {
++	int temp_tenths;	/* degrees Celsius * 10 */
++	u32 r_ohm;
++};
++
++/*
++ * Vendor NTC table for the 10 kOhm battery thermistor (BAT_NTC_10), copied
++ * from drivers/power/supply/mtk_battery_table.h in the vendor 4.14 tree.
++ * Resistance is strictly decreasing as temperature rises.
++ */
++static const struct begonia_ntc_point begonia_bat_ntc_table[] = {
++	{ -400, 195652 }, { -350, 148171 }, { -300, 113347 }, { -250, 87559 },
++	{ -200, 68237 }, { -150, 53650 }, { -100, 42506 }, { -50, 33892 },
++	{ 0, 27219 }, { 50, 22021 }, { 100, 17926 }, { 150, 14674 },
++	{ 200, 12081 }, { 250, 10000 }, { 300, 8315 }, { 350, 6948 },
++	{ 400, 5834 }, { 450, 4917 }, { 500, 4161 }, { 550, 3535 },
++	{ 600, 3014 },
++};
++
++#define BEGONIA_BAT_NTC_POINTS (sizeof(begonia_bat_ntc_table) / sizeof(begonia_bat_ntc_table[0]))
+ 
+ struct begonia_bat_profile {
+ 	int rows;
+@@ -62,6 +86,99 @@ static inline int begonia_bat_car_combine(u32 lo, u32 hi, u32 *car)
+ 	return 0;
+ }
+ 
++/*
++ * BAT_TEMP AUXADC channel: 12-bit result, resistance ratio 5/2, full scale
++ * 1800 mV, same conversion as the vendor mt635x-auxadc driver.
++ */
++static inline int begonia_bat_temp_adc_raw_to_mv(u32 raw, int *mv)
++{
++	u64 val;
++
++	if (!mv || raw > 0xfff)
++		return -EINVAL;
++	val = ((u64)raw * 5ULL * BEGONIA_BAT_ADC_FS_MV) / 2ULL;
++	val >>= BEGONIA_BAT_TEMP_ADC_RES;
++	if (val > 0x7fffffffULL)
++		return -ERANGE;
++	*mv = (int)val;
++	return 0;
++}
++
++/*
++ * The vendor board uses a 24 kOhm pull-up to 1.84 V (RBAT_PULL_UP_R /
++ * RBAT_PULL_UP_VOLT with BAT_NTC_10).  Rntc = Rpu * Vadc / (Vpu - Vadc).
++ * A reading at or above the supply rail is invalid rather than clamped to a
++ * made-up temperature.
++ */
++static inline int begonia_bat_ntc_mv_to_resistance(int mv, u32 *r_ohm)
++{
++	u64 r;
++
++	if (!r_ohm || mv <= 0 || mv >= BEGONIA_BAT_TEMP_PULLUP_MV)
++		return -ERANGE;
++	r = div_u64((u64)BEGONIA_BAT_TEMP_PULLUP_OHM * (u32)mv,
++		    (u32)(BEGONIA_BAT_TEMP_PULLUP_MV - mv));
++	if (r > 0xffffffffULL)
++		return -ERANGE;
++	*r_ohm = (u32)r;
++	return 0;
++}
++
++/* Piecewise-linear interpolation in tenths of a degree Celsius. */
++static inline int begonia_bat_ntc_res_to_temp_tenths(u32 r_ohm, int *tenths)
++{
++	const struct begonia_ntc_point *t = begonia_bat_ntc_table;
++	int i;
++
++	if (!tenths)
++		return -EINVAL;
++	if (r_ohm >= t[0].r_ohm) {
++		*tenths = t[0].temp_tenths;
++		return 0;
++	}
++	if (r_ohm <= t[BEGONIA_BAT_NTC_POINTS - 1].r_ohm) {
++		*tenths = t[BEGONIA_BAT_NTC_POINTS - 1].temp_tenths;
++		return 0;
++	}
++	for (i = 0; i < (int)BEGONIA_BAT_NTC_POINTS; i++) {
++		u32 r1, r2;
++		s64 num, den, val;
++
++		if (r_ohm < t[i].r_ohm)
++			continue;
++		if (i == 0)
++			break;
++		r1 = t[i - 1].r_ohm;
++		r2 = t[i].r_ohm;
++		den = (s64)r1 - r2;
++		if (!den)
++			return -ERANGE;
++		num = ((s64)r_ohm - r2) * t[i - 1].temp_tenths +
++		      ((s64)r1 - r_ohm) * t[i].temp_tenths;
++		val = div_s64(num, den);
++		if (val < -400 || val > 600)
++			return -ERANGE;
++		*tenths = (int)val;
++		return 0;
++	}
++	return -ERANGE;
++}
++
++/* Complete raw ADC -> 0.1 degC conversion for the battery thermistor. */
++static inline int begonia_bat_temp_adc_raw_to_tenths(u32 raw, int *tenths)
++{
++	int mv, ret;
++	u32 r_ohm;
++
++	ret = begonia_bat_temp_adc_raw_to_mv(raw, &mv);
++	if (ret)
++		return ret;
++	ret = begonia_bat_ntc_mv_to_resistance(mv, &r_ohm);
++	if (ret)
++		return ret;
++	return begonia_bat_ntc_res_to_temp_tenths(r_ohm, tenths);
++}
++
+ /* CAR delta -> uAh: LSB 0.085 uAh * (50 / R_FG), R_FG in 1..50. */
+ static inline int begonia_bat_car_to_uah(s32 car, u32 r_fg, s64 *uah)
+ {
+diff --git a/drivers/power/supply/begonia_wakeup_diag.c b/drivers/power/supply/begonia_wakeup_diag.c
+new file mode 100644
+index 000000000..bafec9267
+--- /dev/null
++++ b/drivers/power/supply/begonia_wakeup_diag.c
+@@ -0,0 +1,196 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * begonia_wakeup_diag.c - read-only wakeup source diagnostic interface.
++ *
++ * Observation only: records suspend/resume notifier timestamps and the
++ * wakeup sources that were active at those points, and exposes a snapshot
++ * of all registered wakeup sources through /proc/begonia_wakeup_diag.
++ * It never acquires a wakeup source lock or changes suspend policy.
++ */
++#include <linux/device.h>
++#include <linux/ktime.h>
++#include <linux/kernel.h>
++#include <linux/math64.h>
++#include <linux/module.h>
++#include <linux/notifier.h>
++#include <linux/pm_wakeup.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/string.h>
++#include <linux/suspend.h>
++
++#define BWD_REPORT_SIZE 16384
++#define BWD_PENDING_MAX 512
++
++struct begonia_wakeup_diag_state {
++	spinlock_t lock;
++	u64 suspend_ms;
++	u64 resume_ms;
++	unsigned int suspend_attempts;
++	unsigned int resume_count;
++	unsigned int wakeup_count;
++	int last_pm_action;
++	unsigned int last_pm_err;
++	char suspend_pending[BWD_PENDING_MAX];
++	char resume_pending[BWD_PENDING_MAX];
++};
++
++static DEFINE_SPINLOCK(bwd_lock);
++static struct begonia_wakeup_diag_state bwd;
++
++static u64 bwd_now_ms(void)
++{
++	return div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
++}
++
++static int bwd_pm_notify(struct notifier_block *nb, unsigned long action,
++			 void *data)
++{
++	unsigned int count = 0;
++	u64 now = bwd_now_ms();
++	char pending[BWD_PENDING_MAX];
++	unsigned long flags;
++
++	pending[0] = 0;
++	switch (action) {
++	case PM_SUSPEND_PREPARE:
++		pm_get_wakeup_count(&count, false);
++		pm_get_active_wakeup_sources(pending, sizeof(pending));
++		spin_lock_irqsave(&bwd_lock, flags);
++		bwd.suspend_attempts++;
++		bwd.suspend_ms = now;
++		bwd.wakeup_count = count;
++		bwd.last_pm_action = (int)action;
++		strscpy(bwd.suspend_pending, pending,
++			sizeof(bwd.suspend_pending));
++		spin_unlock_irqrestore(&bwd_lock, flags);
++		pr_info("begonia_wakeup: prepare suspend count=%u pending=%s\n",
++			count, pending);
++		break;
++	case PM_POST_SUSPEND:
++		pm_get_wakeup_count(&count, false);
++		pm_get_active_wakeup_sources(pending, sizeof(pending));
++		spin_lock_irqsave(&bwd_lock, flags);
++		bwd.resume_count++;
++		bwd.resume_ms = now;
++		bwd.wakeup_count = count;
++		bwd.last_pm_action = (int)action;
++		strscpy(bwd.resume_pending, pending,
++			sizeof(bwd.resume_pending));
++		spin_unlock_irqrestore(&bwd_lock, flags);
++		pr_info("begonia_wakeup: post suspend count=%u pending=%s\n",
++			count, pending);
++		break;
++	default:
++		break;
++	}
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block bwd_nb = {
++	.notifier_call = bwd_pm_notify,
++};
++
++static int bwd_report(char *buf, size_t len)
++{
++	struct wakeup_source *ws;
++	struct begonia_wakeup_diag_info_unused { int dummy; };
++	unsigned long flags;
++	char suspend_pending[BWD_PENDING_MAX];
++	char resume_pending[BWD_PENDING_MAX];
++	u64 suspend_ms, resume_ms;
++	unsigned int suspend_attempts, resume_count, wakeup_count;
++	int action;
++	size_t pos = 0;
++	int idx, n = 0;
++
++	spin_lock_irqsave(&bwd_lock, flags);
++	suspend_ms = bwd.suspend_ms;
++	resume_ms = bwd.resume_ms;
++	suspend_attempts = bwd.suspend_attempts;
++	resume_count = bwd.resume_count;
++	wakeup_count = bwd.wakeup_count;
++	action = bwd.last_pm_action;
++	strscpy(suspend_pending, bwd.suspend_pending, sizeof(suspend_pending));
++	strscpy(resume_pending, bwd.resume_pending, sizeof(resume_pending));
++	spin_unlock_irqrestore(&bwd_lock, flags);
++
++	pos += scnprintf(buf + pos, len - pos,
++		"begonia wakeup diagnostic (read-only)\n"
++		"wakeup_count: %u\n"
++		"suspend_attempts: %u\n"
++		"resume_count: %u\n"
++		"last_suspend_ms: %llu\n"
++		"last_resume_ms: %llu\n"
++		"last_pm_action: %d\n"
++		"suspend_pending: %s\n"
++		"resume_pending: %s\n"
++		"sources (name active event_count active_count wakeup_count total_ms max_ms):\n",
++		wakeup_count, suspend_attempts, resume_count,
++		(unsigned long long)suspend_ms,
++		(unsigned long long)resume_ms, action,
++		suspend_pending[0] ? suspend_pending : "--",
++		resume_pending[0] ? resume_pending : "--");
++
++	idx = wakeup_sources_read_lock();
++	for_each_wakeup_source(ws) {
++		if (pos + 180 >= len)
++			break;
++		pos += scnprintf(buf + pos, len - pos,
++			" %s %s %lu %lu %lu %lld %lld\n",
++			ws->name ? ws->name : "?",
++			ws->active ? "ACTIVE" : "inactive",
++			ws->event_count, ws->active_count, ws->wakeup_count,
++			(long long)ktime_to_ms(ws->total_time),
++			(long long)ktime_to_ms(ws->max_time));
++		if (ws->active)
++			n++;
++	}
++	wakeup_sources_read_unlock(idx);
++	pos += scnprintf(buf + pos, len - pos, "active_sources: %d\n", n);
++	return (int)pos;
++}
++
++static int bwd_show(struct seq_file *m, void *v)
++{
++	char *buf = kmalloc(BWD_REPORT_SIZE, GFP_KERNEL);
++	int len;
++
++	if (!buf)
++		return -ENOMEM;
++	len = bwd_report(buf, BWD_REPORT_SIZE);
++	seq_write(m, buf, len);
++	kfree(buf);
++	return 0;
++}
++
++static int __init bwd_proc_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, bwd_show, NULL);
++}
++
++static const struct proc_ops bwd_proc_ops = {
++	.proc_open = bwd_proc_open,
++	.proc_read = seq_read,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
++static int __init begonia_wakeup_diag_init(void)
++{
++	int ret;
++
++	ret = register_pm_notifier(&bwd_nb);
++	if (ret) {
++		pr_err("begonia_wakeup: register_pm_notifier failed: %d\n", ret);
++		return ret;
++	}
++	if (!proc_create("begonia_wakeup_diag", 0444, NULL, &bwd_proc_ops))
++		pr_warn("begonia_wakeup: proc entry unavailable\n");
++	pr_info("begonia_wakeup: diagnostic interface registered\n");
++	return 0;
++}
++module_init(begonia_wakeup_diag_init);
++MODULE_LICENSE("GPL");
+diff --git a/include/linux/begonia_touch_diag.h b/include/linux/begonia_touch_diag.h
+new file mode 100644
+index 000000000..e7e144230
+--- /dev/null
++++ b/include/linux/begonia_touch_diag.h
+@@ -0,0 +1,55 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * begonia_touch_diag.h - read-only touch input diagnostic state.
++ * Built-in companion to the Novatek NVT-ts driver and the Dashboard.
++ */
++#ifndef _LINUX_BEGONIA_TOUCH_DIAG_H
++#define _LINUX_BEGONIA_TOUCH_DIAG_H
++
++#include <linux/types.h>
++#include <linux/string.h>
++
++#define BEGONIA_TOUCH_TRAIL_MAX 5
++#define BEGONIA_TOUCH_NAME_MAX 32
++#define BEGONIA_TOUCH_FW_MAX 64
++
++struct begonia_touch_diag_info {
++	bool driver_bound;
++	bool input_registered;
++	bool handler_registered;
++	bool connected;
++	bool touching;
++	bool have_coord;
++	bool fw_tried;
++	bool fw_loaded;
++	int driver_rc;
++	int handler_rc;
++	int fw_rc;
++	int last_x;
++	int last_y;
++	int trail_x[BEGONIA_TOUCH_TRAIL_MAX];
++	int trail_y[BEGONIA_TOUCH_TRAIL_MAX];
++	int trail_count;
++	unsigned int event_count;
++	unsigned int point_count;
++	unsigned int down_count;
++	unsigned int up_count;
++	char driver[BEGONIA_TOUCH_NAME_MAX];
++	char firmware[BEGONIA_TOUCH_FW_MAX];
++};
++
++#ifdef CONFIG_BEGONIA_TOUCH_DIAG
++void begonia_touch_diag_set_driver(const char *name, int rc, bool registered);
++void begonia_touch_diag_set_firmware(const char *name, int rc);
++void begonia_touch_diag_get(struct begonia_touch_diag_info *info);
++#else
++static inline void begonia_touch_diag_set_driver(const char *name, int rc,
++						 bool registered) { }
++static inline void begonia_touch_diag_set_firmware(const char *name, int rc) { }
++static inline void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
++{
++	memset(info, 0, sizeof(*info));
++}
++#endif
++
++#endif /* _LINUX_BEGONIA_TOUCH_DIAG_H */
+-- 
+2.43.0
+

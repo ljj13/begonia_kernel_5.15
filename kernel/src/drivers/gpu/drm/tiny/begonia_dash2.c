@@ -34,6 +34,7 @@
 #include <linux/begonia_regulator_diag.h>
 #include "begonia_fbtest.h"
 #include "begonia_dash2.h"
+#include <linux/begonia_touch_diag.h>
 
 #define DASH2_TICK_MS		1000
 
@@ -306,6 +307,9 @@ static u32 dash2_fingerprint(const struct begonia_d2_state *s)
 	h = fnv_str(h, s->reg_cleanup_completed); h = fnv_str(h, s->reg_last_name);
 	h = fnv_str(h, s->reg_last_action); h = fnv_str(h, s->reg_last_rc);
 	h = fnv_str(h, s->reg_vs1); h = fnv_str(h, s->reg_vs2); h = fnv_str(h, s->reg_vcore);
+	h = fnv_str(h, s->touch_driver); h = fnv_str(h, s->touch_point);
+	h = fnv_str(h, s->touch_trail); h = fnv_str(h, s->touch_events);
+	h = fnv_u32(h, (u32)s->touch_diag_state);
 	h = fnv_u32(h, (u32)s->reg_state); h = fnv_u32(h, (u32)s->reg_vs1_state);
 	h = fnv_u32(h, (u32)s->reg_vs2_state); h = fnv_u32(h, (u32)s->reg_vcore_state);
 	h = fnv_u32(h, (u32)s->hw_running_state);
@@ -569,6 +573,59 @@ static void dash2_refresh(struct dash2_ctx *c)
 	s->reg_last_name = "NOT_ENABLED";
 	s->reg_last_action = "NOT_ENABLED";
 	s->reg_last_rc = "NOT_ENABLED";
+#endif
+
+	/* TOUCH (P3-G.8) */
+#ifdef CONFIG_BEGONIA_TOUCH_DIAG
+	{
+		struct begonia_touch_diag_info ti;
+		static char bt_drv[100], bt_pt[72], bt_trail[96], bt_ev[80];
+		int k;
+
+		begonia_touch_diag_get(&ti);
+		if (!ti.handler_registered) {
+			s->touch_diag_state = ti.handler_rc ? BEGONIA_D2_FAIL : BEGONIA_D2_WAIT;
+			snprintf(bt_drv, sizeof(bt_drv), "input handler not registered (rc=%d)",
+				 ti.handler_rc);
+		} else if (!ti.driver_bound) {
+			s->touch_diag_state = BEGONIA_D2_WAIT;
+			snprintf(bt_drv, sizeof(bt_drv), "%s not bound (rc=%d)",
+				 ti.driver[0] ? ti.driver : "novatek", ti.driver_rc);
+		} else if (!ti.connected) {
+			s->touch_diag_state = BEGONIA_D2_WAIT;
+			snprintf(bt_drv, sizeof(bt_drv), "%s bound, no input device yet", ti.driver);
+		} else if (!ti.fw_loaded) {
+			s->touch_diag_state = BEGONIA_D2_WAIT;
+			snprintf(bt_drv, sizeof(bt_drv), "%s fw %s (rc=%d)",
+				 ti.driver, ti.fw_tried ? "not loaded" : "not tried", ti.fw_rc);
+		} else {
+			s->touch_diag_state = BEGONIA_D2_PASS;
+			snprintf(bt_drv, sizeof(bt_drv), "%s ready", ti.driver);
+		}
+		s->touch_driver = bt_drv;
+		if (ti.have_coord)
+			snprintf(bt_pt, sizeof(bt_pt), "x=%d y=%d %s", ti.last_x,
+				 ti.last_y, ti.touching ? "DOWN" : "UP");
+		else
+			snprintf(bt_pt, sizeof(bt_pt), "no position yet");
+		s->touch_point = bt_pt;
+		bt_trail[0] = 0;
+		for (k = 0; k < ti.trail_count; k++) {
+			size_t used = strlen(bt_trail);
+			snprintf(bt_trail + used, sizeof(bt_trail) - used,
+				 "%s%d,%d", k ? " " : "", ti.trail_x[k], ti.trail_y[k]);
+		}
+		s->touch_trail = ti.trail_count ? bt_trail : "no trail yet";
+		snprintf(bt_ev, sizeof(bt_ev), "points=%u events=%u down=%u up=%u",
+			 ti.point_count, ti.event_count, ti.down_count, ti.up_count);
+		s->touch_events = bt_ev;
+	}
+#else
+	s->touch_diag_state = BEGONIA_D2_NOT_ENABLED;
+	s->touch_driver = "NOT_ENABLED";
+	s->touch_point = "NOT_ENABLED";
+	s->touch_trail = "NOT_ENABLED";
+	s->touch_events = "NOT_ENABLED";
 #endif
 
 	/* STORAGE */

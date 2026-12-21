@@ -70,6 +70,37 @@ int main(void)
 		}
 	}
 
+	/* v23 BAT_TEMP AUXADC: 12-bit, ratio 5/2, NTC 10k table, 0.1 degC. */
+	{
+		int t10;
+		u32 rohm;
+
+		CHECK(begonia_bat_temp_adc_raw_to_mv(0, &mv) == 0 && mv == 0, "temp adc raw0 mv0");
+		CHECK(begonia_bat_temp_adc_raw_to_mv(492, &mv) == 0 && mv == 540, "temp adc 492 -> 540mV");
+		CHECK(begonia_bat_temp_adc_raw_to_mv(0xfff, &mv) == 0 && mv == 4498, "temp adc full-scale mv");
+		CHECK(begonia_bat_temp_adc_raw_to_mv(0x1000, &mv) == -EINVAL, "temp adc >12bit rejected");
+		CHECK(begonia_bat_temp_adc_raw_to_mv(492, NULL) == -EINVAL, "temp adc null rejected");
+
+		CHECK(begonia_bat_ntc_mv_to_resistance(0, &rohm) == -ERANGE, "ntc mv=0 rejected");
+		CHECK(begonia_bat_ntc_mv_to_resistance(1840, &rohm) == -ERANGE, "ntc mv=rail rejected");
+		CHECK(begonia_bat_ntc_mv_to_resistance(540, &rohm) == 0 && rohm == 9969, "ntc 540mV -> ~9969 ohm");
+		CHECK(begonia_bat_ntc_mv_to_resistance(541, &rohm) == 0 && rohm == 9995, "ntc 541mV -> ~9995 ohm");
+		CHECK(begonia_bat_ntc_mv_to_resistance(1000, &rohm) == 0 && rohm == 28571, "ntc 1000mV -> 28571 ohm");
+
+		CHECK(begonia_bat_ntc_res_to_temp_tenths(10000, &t10) == 0 && t10 == 250, "ntc 10k -> 25.0C");
+		CHECK(begonia_bat_ntc_res_to_temp_tenths(195652, &t10) == 0 && t10 == -400, "ntc high R -> -40C");
+		CHECK(begonia_bat_ntc_res_to_temp_tenths(300000, &t10) == 0 && t10 == -400, "ntc R above top clamp");
+		CHECK(begonia_bat_ntc_res_to_temp_tenths(3014, &t10) == 0 && t10 == 600, "ntc low R -> 60C");
+		CHECK(begonia_bat_ntc_res_to_temp_tenths(1000, &t10) == 0 && t10 == 600, "ntc R below bottom clamp");
+		CHECK(begonia_bat_ntc_res_to_temp_tenths(11000, &t10) == 0 && t10 == 225, "ntc 11k interpolation");
+		CHECK(begonia_bat_ntc_res_to_temp_tenths(10000, NULL) == -EINVAL, "ntc null rejected");
+
+		CHECK(begonia_bat_temp_adc_raw_to_tenths(492, &t10) == 0 && t10 == 250, "temp raw492 -> 25.0C");
+		CHECK(begonia_bat_temp_adc_raw_to_tenths(0, &t10) == -ERANGE, "temp raw0 impossible voltage");
+		CHECK(begonia_bat_temp_adc_raw_to_tenths(0xfff, &t10) == -ERANGE, "temp rawfull impossible voltage");
+		CHECK(begonia_bat_temp_adc_raw_to_tenths(492, NULL) == -EINVAL, "temp null rejected");
+	}
+
 	/* OCV interpolation / anchoring. */
 	make_profile(&p);
 	CHECK(begonia_bat_ocv_permille(&p, 4300, &permille) == 0 && permille == 1000, "ocv full clamp");

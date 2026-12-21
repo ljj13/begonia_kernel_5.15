@@ -23,7 +23,7 @@
 #define D2_X		16
 #define D2_W		1048
 #define D2_TITLE_H	32
-#define D2_ROW_H		24
+#define D2_ROW_H		23
 #define D2_PAD		6
 #define HEADER_HEIGHT	BEGONIA_DASH2_HEADER_H
 
@@ -210,6 +210,11 @@ void begonia_dash2_render_defaults(struct begonia_d2_state *s)
 	s->reg_vs1 = "NOT_ENABLED";
 	s->reg_vs2 = "NOT_ENABLED";
 	s->reg_vcore = "NOT_ENABLED";
+	s->touch_driver = "--";
+	s->touch_point = "no position";
+	s->touch_trail = "no trail";
+	s->touch_events = "points=0 events=0";
+	s->touch_diag_state = BEGONIA_D2_NOT_ENABLED;
 	s->reg_state = BEGONIA_D2_UNKNOWN;
 	s->reg_vs1_state = BEGONIA_D2_NOT_ENABLED;
 	s->reg_vs2_state = BEGONIA_D2_NOT_ENABLED;
@@ -331,6 +336,12 @@ static int paint_full(u32 *fb, unsigned int w, unsigned int h,
 	LINE("Last error code", s->last_errno, s->power_err_state, 0);
 	LINE("Reboot source", s->reboot_src, s->reboot_state, 1);
 	LINE("Power error", s->power_err, s->power_err_state, 0);
+
+	SEC("08 TOUCH");
+	LINE("Touch driver", s->touch_driver, s->touch_diag_state, 1);
+	LINE("Touch point", s->touch_point, s->touch_diag_state, 0);
+	LINE("Touch trail", s->touch_trail, s->touch_diag_state, 0);
+	LINE("Touch events", s->touch_events, s->touch_diag_state, 0);
 
 	if (y + 8 < (int)g_y1 && y + 8 >= (int)g_y0)
 		fill_rect(fb, w, h, D2_X, y + 4, D2_W, 2, D2_BORDER);

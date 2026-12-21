@@ -1,0 +1,279 @@
+{
+  "schema": "begonia-p3c17-v23-build/v1",
+  "date": "2026-12-21",
+  "offline_only": true,
+  "v23_device_authorized": false,
+  "kernel_commit": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+  "kernel_tree": "6654c5f0f151c1a2060581938d01e60f9466e8a1",
+  "project_head_at_build": "6ff8da1c2e2fb821df78111b3781252176841aad",
+  "clean_build": {
+    "stamp": "20261221_0700",
+    "order": [
+      "v23_power",
+      "v23_control",
+      "v23_usb",
+      "v23_combined"
+    ],
+    "results": {
+      "v23_power": "BUILD_OK 07:12:23",
+      "v23_control": "BUILD_OK 07:23:59",
+      "v23_usb": "BUILD_OK 07:35:37",
+      "v23_combined": "BUILD_OK 07:47:17"
+    },
+    "log": "D:\\Project\\REDMI\\__wsl\\p33\\v23_clean_build.log"
+  },
+  "targets": [
+    {
+      "name": "v23-control",
+      "profile": "control",
+      "built_at_utc": "2026-12-20T23:48:03Z",
+      "kernel_commit": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+      "kernel_tree": "6654c5f0f151c1a2060581938d01e60f9466e8a1",
+      "project_head": "6ff8da1c2e2fb821df78111b3781252176841aad",
+      "image_filename": "begonia-p3c17-v23-control-boot.img",
+      "image_sha256": "c3bfd47536bc2deb636f414e95fad3cda5b4f0b85e7c101a2463efb4cc4abd6f",
+      "image_size": 16349184,
+      "ramdisk_sha256": "ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a",
+      "init_sha256": "12fb4c0fe6554aee97625039c50d4c220a0f85dd4611a76cd96bfe5d3717b5b8",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "dist_artifact_sha256": {
+        "dist_Image_sha256": "7b3d96956850a5c6bbce2112ae638b385836e0eba76a087890dcc608ce335abd",
+        "dist_Image.gz_sha256": "e34a960a0e88b636261d6c3fada7ca5fcae27b456d457735274fb952b80e6be5",
+        "dist_mt6785-begonia.dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "dist_System.map_sha256": "002509a64f9e728640b106288747b79b0b2108e7b62b4029fe79539dc1fd0cde",
+        "dist_.config_sha256": "d2da165e7bd82c30d83e9c2fa4244a0aaad1a6fa3c7ce136b6f3f5e3ebf242a8",
+        "dist_vmlinux_sha256": "f89586c3b8f57e60efd8e67b5d4fafd323ca68b671d33a4aae41d2555b365ebe"
+      },
+      "image_verify": {
+        "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+        "passed": 57,
+        "failed": 0,
+        "strict_identity": null,
+        "compare": null
+      },
+      "dist_verify": {
+        "verdict": "PASS",
+        "missing_cfg": [],
+        "missing_strings": [],
+        "verify_dist_rc": null
+      },
+      "device_write_authorized": false,
+      "device_tested": false
+    },
+    {
+      "name": "v23-android",
+      "profile": "control",
+      "built_at_utc": "2026-12-20T23:48:08Z",
+      "kernel_commit": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+      "kernel_tree": "6654c5f0f151c1a2060581938d01e60f9466e8a1",
+      "project_head": "6ff8da1c2e2fb821df78111b3781252176841aad",
+      "image_filename": "begonia-p3c17-v23-android-boot.img",
+      "image_sha256": "c395f7a25297234132393e0b8db333b117ba9c7402cb850dfcab60d350b3a9de",
+      "image_size": 17911808,
+      "ramdisk_sha256": null,
+      "init_sha256": null,
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "dist_artifact_sha256": {
+        "dist_Image_sha256": "7b3d96956850a5c6bbce2112ae638b385836e0eba76a087890dcc608ce335abd",
+        "dist_Image.gz_sha256": "e34a960a0e88b636261d6c3fada7ca5fcae27b456d457735274fb952b80e6be5",
+        "dist_mt6785-begonia.dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "dist_System.map_sha256": "002509a64f9e728640b106288747b79b0b2108e7b62b4029fe79539dc1fd0cde",
+        "dist_.config_sha256": "d2da165e7bd82c30d83e9c2fa4244a0aaad1a6fa3c7ce136b6f3f5e3ebf242a8",
+        "dist_vmlinux_sha256": "f89586c3b8f57e60efd8e67b5d4fafd323ca68b671d33a4aae41d2555b365ebe"
+      },
+      "image_verify": {
+        "verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+        "passed": 15,
+        "failed": 0,
+        "strict_identity": "PASS",
+        "compare": "PASS"
+      },
+      "dist_verify": {
+        "verdict": "PASS",
+        "missing_cfg": [],
+        "missing_strings": [],
+        "verify_dist_rc": null
+      },
+      "device_write_authorized": false,
+      "device_tested": false
+    },
+    {
+      "name": "v23-power",
+      "profile": "power",
+      "built_at_utc": "2026-12-20T23:48:12Z",
+      "kernel_commit": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+      "kernel_tree": "6654c5f0f151c1a2060581938d01e60f9466e8a1",
+      "project_head": "6ff8da1c2e2fb821df78111b3781252176841aad",
+      "image_filename": "begonia-p3c17-v23-power-boot.img",
+      "image_sha256": "b71cb3b75fe010e5782157332fa01e3126c241dbd4fd2c9de5fb94c3a4bba515",
+      "image_size": 16357376,
+      "ramdisk_sha256": "ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a",
+      "init_sha256": "12fb4c0fe6554aee97625039c50d4c220a0f85dd4611a76cd96bfe5d3717b5b8",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "dist_artifact_sha256": {
+        "dist_Image_sha256": "dc0d37c1a68fce66141573afb0bb326a829182a34953850c9ce80180a70fcb98",
+        "dist_Image.gz_sha256": "d2b2023a07575e58f96c64e75a2dda615592e19f96a1aec4b0443c24e542093e",
+        "dist_mt6785-begonia.dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "dist_System.map_sha256": "cb44740d7eddd61c66555fff959420927a6c759786dc9e0fbb99b8fc5c28df6a",
+        "dist_.config_sha256": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+        "dist_vmlinux_sha256": "4c3240c7e2efe1a7e03c7301db515b32b042a2e72dcedc371bd6b7209e59e03e"
+      },
+      "image_verify": {
+        "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+        "passed": 57,
+        "failed": 0,
+        "strict_identity": null,
+        "compare": null
+      },
+      "dist_verify": {
+        "verdict": "PASS",
+        "missing_cfg": [],
+        "missing_strings": [],
+        "verify_dist_rc": null
+      },
+      "device_write_authorized": false,
+      "device_tested": false
+    },
+    {
+      "name": "v23-android-power",
+      "profile": "power",
+      "built_at_utc": "2026-12-20T23:48:17Z",
+      "kernel_commit": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+      "kernel_tree": "6654c5f0f151c1a2060581938d01e60f9466e8a1",
+      "project_head": "6ff8da1c2e2fb821df78111b3781252176841aad",
+      "image_filename": "begonia-p3c17-v23-android-power-boot.img",
+      "image_sha256": "cf4b76e7a8154bdd24a5d8d29316dc2205f1708fdb91e8a9e2241e0db81fc5f3",
+      "image_size": 17920000,
+      "ramdisk_sha256": null,
+      "init_sha256": null,
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540",
+      "dist_artifact_sha256": {
+        "dist_Image_sha256": "dc0d37c1a68fce66141573afb0bb326a829182a34953850c9ce80180a70fcb98",
+        "dist_Image.gz_sha256": "d2b2023a07575e58f96c64e75a2dda615592e19f96a1aec4b0443c24e542093e",
+        "dist_mt6785-begonia.dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "dist_System.map_sha256": "cb44740d7eddd61c66555fff959420927a6c759786dc9e0fbb99b8fc5c28df6a",
+        "dist_.config_sha256": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+        "dist_vmlinux_sha256": "4c3240c7e2efe1a7e03c7301db515b32b042a2e72dcedc371bd6b7209e59e03e"
+      },
+      "image_verify": {
+        "verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+        "passed": 15,
+        "failed": 0,
+        "strict_identity": "PASS",
+        "compare": "PASS"
+      },
+      "dist_verify": {
+        "verdict": "PASS",
+        "missing_cfg": [],
+        "missing_strings": [],
+        "verify_dist_rc": null
+      },
+      "device_write_authorized": false,
+      "device_tested": false
+    },
+    {
+      "name": "v23-usb",
+      "profile": "usb",
+      "built_at_utc": "2026-12-20T23:48:21Z",
+      "kernel_commit": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+      "kernel_tree": "6654c5f0f151c1a2060581938d01e60f9466e8a1",
+      "project_head": "6ff8da1c2e2fb821df78111b3781252176841aad",
+      "image_filename": "begonia-p3c17-v23-usb-boot.img",
+      "image_sha256": "1a577d565290064294a2387d083240ef9a5690e68a7a84cbbadac700f254a0f0",
+      "image_size": 16465920,
+      "ramdisk_sha256": "aad6acb24b604d1664afcce6c2e83c08a134208d5078dbe58f9523e3307f2e5f",
+      "init_sha256": "f6e2f67ca8b768bdec9f2d9ad0d8d2bb7c69b0210ca3629b518f09582191bac7",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120",
+      "dist_artifact_sha256": {
+        "dist_Image_sha256": "cc2212be52b64263bbde9e275cc8f7880bafd540c6722de77f34baea171b9f4a",
+        "dist_Image.gz_sha256": "4b310a526cc78abaa45bc846df421462210f1bb10ed2f6f93f9118a098a38c09",
+        "dist_mt6785-begonia.dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "dist_System.map_sha256": "bc25f75b8b40899340f41a8f27f3202a6ed5756eff42aede2beacb4a874bbbda",
+        "dist_.config_sha256": "31c3dec0ab73de52c1a1698201fbb58ff4599a9b2d5c6dd0abcf4ad17573a6ac",
+        "dist_vmlinux_sha256": "6faf746266efca7d564ee7b0ff64c3c1b70110c2690d1365e432fa4e64343eb4"
+      },
+      "image_verify": {
+        "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+        "passed": 60,
+        "failed": 0,
+        "strict_identity": null,
+        "compare": null
+      },
+      "dist_verify": {
+        "verdict": "PASS",
+        "missing_cfg": [],
+        "missing_strings": [],
+        "verify_dist_rc": null
+      },
+      "device_write_authorized": false,
+      "device_tested": false
+    },
+    {
+      "name": "v23-combined",
+      "profile": "combined",
+      "built_at_utc": "2026-12-20T23:48:25Z",
+      "kernel_commit": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+      "kernel_tree": "6654c5f0f151c1a2060581938d01e60f9466e8a1",
+      "project_head": "6ff8da1c2e2fb821df78111b3781252176841aad",
+      "image_filename": "begonia-p3c17-v23-combined-boot.img",
+      "image_sha256": "c69b573898c29797f9fbf1ab9ea2f718ce7352029a559d555d7fe4ea4f141428",
+      "image_size": 16476160,
+      "ramdisk_sha256": "3b7848ea66a7417736d94c606682fb8a71497ef0ec84777b5c7a0a98222eafb6",
+      "init_sha256": "821f9298be12dd3f1267cdda91d416cdbc2d37adf843a6c83b39e50284ffdee5",
+      "append_cmdline": "ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120",
+      "dist_artifact_sha256": {
+        "dist_Image_sha256": "097d8aeb31a9d68f83507d628a446b3827c5862d42c59324d8e1a7a4d413d8c8",
+        "dist_Image.gz_sha256": "4f5eb5cb16dec0fc4f5976a9311c5518709b7ebe3d2d13541ee53e6611078c6d",
+        "dist_mt6785-begonia.dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "dist_System.map_sha256": "71de9f400628412567395d85904e3fd735d91087a3d4e990c19b0cf304eb7ecc",
+        "dist_.config_sha256": "49f16c096c12d078c8e64c19f092cd2eff3d372d0b52bea93f22f7833698670b",
+        "dist_vmlinux_sha256": "9ee2117e46a931d0acaa56fd05deb7744fd89cccf6d29e54a288143070179a06"
+      },
+      "image_verify": {
+        "verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+        "passed": 60,
+        "failed": 0,
+        "strict_identity": null,
+        "compare": null
+      },
+      "dist_verify": {
+        "verdict": "PASS",
+        "missing_cfg": [],
+        "missing_strings": [],
+        "verify_dist_rc": null
+      },
+      "device_write_authorized": false,
+      "device_tested": false
+    }
+  ],
+  "host_tests": "p3c17_host_tests.json",
+  "dist_verification": {
+    "control": {
+      "verdict": "PASS",
+      "missing_cfg": [],
+      "missing_strings": []
+    },
+    "power": {
+      "verdict": "PASS",
+      "missing_cfg": [],
+      "missing_strings": []
+    },
+    "usb": {
+      "verdict": "PASS",
+      "missing_cfg": [],
+      "missing_strings": []
+    },
+    "combined": {
+      "verdict": "PASS",
+      "missing_cfg": [],
+      "missing_strings": []
+    }
+  },
+  "not_built_targets": {
+    "v23-touch": "not needed separately: touch diag/NVT hooks are integrated in v23-control/all targets via v23 config fragment",
+    "v23-usb": "built",
+    "v23-vendor": "not built; vendor/TEEI/Keymaster interface remains unresolved and no safe changes were available",
+    "v23-gpu-build-only": "not created; kbase link-only build remains 13 stubs, excluded from all images"
+  },
+  "artifacts_note": "Image hashes and dist hashes are provenance for offline artifacts only; none were flashed. Full manifests/verification JSONs reside in the local P build artifacts and are summarized here."
+}

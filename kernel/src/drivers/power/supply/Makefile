@@ -107,3 +107,4 @@ obj-$(CONFIG_CHARGER_SURFACE)	+= surface_charger.o
 obj-$(CONFIG_BEGONIA_POWER_MON)	+= begonia_power_mon.o
 obj-$(CONFIG_BEGONIA_BATTERY)	+= begonia_battery.o
 obj-$(CONFIG_BEGONIA_REBOOT_DIAG)	+= begonia_reboot_diag.o
+obj-$(CONFIG_BEGONIA_WAKEUP_DIAG)	+= begonia_wakeup_diag.o

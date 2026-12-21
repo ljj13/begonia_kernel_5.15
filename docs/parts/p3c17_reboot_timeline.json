@@ -1,0 +1,192 @@
+{
+  "schema": "begonia-p3c17-reboot-timeline/v1",
+  "note": "Host wall-clock times from local experiment logs; stage claims are bounded by these timestamps. No clean kernel log for A/B; C pstore is corrupted.",
+  "timeline": [
+    {
+      "experiment_id": "A",
+      "event": "experiment_start",
+      "host_time": "03:33:51.537",
+      "line": "03:33:51.537 ================ P3-C.17 EXP A START window=330s ================"
+    },
+    {
+      "experiment_id": "A",
+      "event": "tboot",
+      "host_time": "03:34:03.556",
+      "line": "03:34:03.556 TBOOT=2026-12-21 03:34:03.547"
+    },
+    {
+      "experiment_id": "A",
+      "event": "observe_end",
+      "host_time": "03:39:42.562",
+      "line": "03:39:42.562 OBSERVE_END elapsed=338.9s adb_seen=False boot_completed_seen=False fb_seen_at= adb_own=[] fb_own=[]"
+    },
+    {
+      "experiment_id": "A",
+      "event": "recovery_fastboot_seen",
+      "host_time": "03:41:01.466",
+      "line": "03:41:01.466 REC_GATE: 2026-12-21 03:40:58.145 === GATE START mode=recover experiment= user_assist_ok=False reboot=True note=[run_experiment_p3c17 restore after A] ==="
+    },
+    {
+      "experiment_id": "A",
+      "event": "recovery_flash_gate_returned",
+      "host_time": "03:41:01.488",
+      "line": "03:41:01.488 T_RESTORE_REBOOT=2026-12-21 03:41:01.488 recovery_gate_rc=0"
+    },
+    {
+      "experiment_id": "A",
+      "event": "stock_adb_online",
+      "host_time": "03:41:25.750",
+      "line": "03:41:25.750 adb_online_restored=True after_s=28.5"
+    },
+    {
+      "experiment_id": "A",
+      "event": "stock_restored_verified",
+      "host_time": "03:43:30.108",
+      "line": "03:43:30.108 STOCK_RESTORED=True product=begonia boot_completed=1 verifiedbootstate=green uptime=[140.44 581.50] kernel=Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026"
+    },
+    {
+      "experiment_id": "A",
+      "event": "stock_restored_verified",
+      "host_time": "03:46:02.777",
+      "line": "03:46:02.777 STOCK_RESTORED=True product=begonia boot_completed=1 verifiedbootstate=green uptime=[293.11 1760.89]"
+    },
+    {
+      "experiment_id": "A",
+      "event": "experiment_end",
+      "host_time": "03:43:30.167",
+      "line": "03:43:30.167 ================ P3-C.17 EXP A END restored=True ================"
+    },
+    {
+      "experiment_id": "A",
+      "event": "wait_user_fastboot_start",
+      "host_time": "03:39:42.613",
+      "line": "03:39:42.613 WAIT_USER_FASTBOOT start timeout=1800s: user must enter FASTBOOT manually now"
+    },
+    {
+      "experiment_id": "B",
+      "event": "experiment_start",
+      "host_time": "03:48:12.338",
+      "line": "03:48:12.338 ================ P3-C.17 EXP B START window=180s ================"
+    },
+    {
+      "experiment_id": "B",
+      "event": "tboot",
+      "host_time": "03:48:25.522",
+      "line": "03:48:25.522 TBOOT=2026-12-21 03:48:25.513"
+    },
+    {
+      "experiment_id": "B",
+      "event": "observe_end",
+      "host_time": "03:51:30.087",
+      "line": "03:51:30.087 OBSERVE_END elapsed=184.4s adb_seen=False boot_completed_seen=False fb_seen_at= adb_own=[] fb_own=[]"
+    },
+    {
+      "experiment_id": "B",
+      "event": "recovery_fastboot_seen",
+      "host_time": "03:52:28.821",
+      "line": "03:52:28.821 REC_GATE: 2026-12-21 03:52:25.425 === GATE START mode=recover experiment= user_assist_ok=False reboot=True note=[run_experiment_p3c17 restore after B] ==="
+    },
+    {
+      "experiment_id": "B",
+      "event": "recovery_flash_gate_returned",
+      "host_time": "03:52:28.845",
+      "line": "03:52:28.845 T_RESTORE_REBOOT=2026-12-21 03:52:28.844 recovery_gate_rc=0"
+    },
+    {
+      "experiment_id": "B",
+      "event": "stock_adb_online",
+      "host_time": "03:52:54.648",
+      "line": "03:52:54.648 adb_online_restored=True after_s=30.2"
+    },
+    {
+      "experiment_id": "B",
+      "event": "stock_restored_verified",
+      "host_time": "03:53:50.191",
+      "line": "03:53:50.191 STOCK_RESTORED=True product=begonia boot_completed=1 verifiedbootstate=green uptime=[73.17 287.31] kernel=Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026"
+    },
+    {
+      "experiment_id": "B",
+      "event": "experiment_end",
+      "host_time": "03:53:50.308",
+      "line": "03:53:50.308 ================ P3-C.17 EXP B END restored=True ================"
+    },
+    {
+      "experiment_id": "B",
+      "event": "wait_user_fastboot_start",
+      "host_time": "03:51:30.165",
+      "line": "03:51:30.165 WAIT_USER_FASTBOOT start timeout=3600s: user must enter FASTBOOT manually now"
+    },
+    {
+      "experiment_id": "C",
+      "event": "tboot",
+      "host_time": "03:54:49.460",
+      "line": "03:54:49.460 TBOOT=2026-12-21 03:54:49.454"
+    },
+    {
+      "experiment_id": "C",
+      "event": "observe_end",
+      "host_time": "03:59:25.728",
+      "line": "03:59:25.728 OBSERVE_END elapsed=276.1s adb_seen=False boot_completed_seen=False fb_seen_at= adb_own=[] fb_own=[]"
+    },
+    {
+      "experiment_id": "C",
+      "event": "recovery_fastboot_seen",
+      "host_time": "04:05:01.324",
+      "line": "04:05:01.324 REC_GATE: 2026-12-21 04:04:58.021 === GATE START mode=recover experiment= user_assist_ok=False reboot=True note=[run_experiment_p3c17 restore after C] ==="
+    },
+    {
+      "experiment_id": "C",
+      "event": "recovery_flash_gate_returned",
+      "host_time": "04:05:01.345",
+      "line": "04:05:01.345 T_RESTORE_REBOOT=2026-12-21 04:05:01.344 recovery_gate_rc=0"
+    },
+    {
+      "experiment_id": "C",
+      "event": "stock_adb_online",
+      "host_time": "04:05:25.509",
+      "line": "04:05:25.509 adb_online_restored=True after_s=28.3"
+    },
+    {
+      "experiment_id": "C",
+      "event": "stock_restored_verified",
+      "host_time": "04:06:11.881",
+      "line": "04:06:11.881 STOCK_RESTORED=True product=begonia boot_completed=1 verifiedbootstate=green uptime=[62.36 251.71] kernel=Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026"
+    },
+    {
+      "experiment_id": "C",
+      "event": "experiment_end",
+      "host_time": "04:06:11.936",
+      "line": "04:06:11.936 ================ P3-C.17 EXP C END restored=True ================"
+    },
+    {
+      "experiment_id": "C",
+      "event": "wait_user_fastboot_start",
+      "host_time": "03:59:25.808",
+      "line": "03:59:25.808 WAIT_USER_FASTBOOT start timeout=3600s: user must enter FASTBOOT manually now"
+    },
+    {
+      "experiment_id": "D",
+      "event": "tboot",
+      "host_time": "04:12:40.787",
+      "line": "04:12:40.787 TBOOT=2026-12-21 04:12:40.785"
+    },
+    {
+      "experiment_id": "D",
+      "event": "observe_end",
+      "host_time": "04:15:50.189",
+      "line": "04:15:50.189 OBSERVE_END elapsed=189.2s adb_seen=False boot_completed_seen=False fb_seen_at= adb_own=[] fb_own=[]"
+    },
+    {
+      "experiment_id": "D",
+      "event": "wait_user_fastboot_start",
+      "host_time": "04:15:50.280",
+      "line": "04:15:50.280 WAIT_USER_FASTBOOT start timeout=1800s: user must enter FASTBOOT manually now"
+    },
+    {
+      "experiment_id": "D",
+      "event": "wait_user_fastboot_abort",
+      "host_time": "04:45:50.523",
+      "line": "04:45:50.523 ABORT: user did not enter FASTBOOT within wait; no recovery write attempted"
+    }
+  ]
+}

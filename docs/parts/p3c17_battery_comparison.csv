@@ -1,0 +1,10 @@
+experiment,phase,source,bootreason,battery_status,voltage_uV,current_now_uA,current_avg_uA,temp_tenths_C,capacity_pct,charge_counter_uAh,health,charge_full_design_uAh,usb_online,usb_voltage_mV,notes
+A,pre_stock_baseline,stock 4.14 ADB state_baseline,HW_reboot,Full,4256000,4800,-3600,276,100,2851000,Good,4500000,1,5025,
+A,post_stock_restored,stock 4.14 post state_final,PMIC_cold_reboot,Charging,4326000,-192200,196800,336,100,2851000,Good,4500000,1,4968,
+B,pre_stock_baseline,stock 4.14 ADB state_baseline,PMIC_cold_reboot,Charging,4326000,-189800,191000,335,100,2851000,Good,4500000,1,4981,
+B,post_stock_restored,stock 4.14 post state_final,PMIC_cold_reboot,Charging,4264000,-248400,260300,350,100,2851000,Good,4500000,1,4643,
+C,pre_stock_baseline,stock 4.14 ADB state_baseline,PMIC_cold_reboot,Charging,4264000,-247100,242600,358,100,2851000,Good,4500000,1,4900,
+C,post_stock_restored,stock 4.14 post state_final,PMIC_cold_reboot,Charging,4275000,-267300,270600,362,100,2851000,Good,4500000,1,4656,
+D,pre_stock_baseline,stock 4.14 ADB state_baseline,PMIC_cold_reboot,Charging,4327000,-170200,177000,350,100,2851000,Good,4500000,1,4987,
+C,v22_power_runtime,C pstore console-ramoops-2 (corrupted),,,,,,,,,,,,,"C kernel console-ramoops-2 (176410 B) is corrupted/partially readable; fragments include battery/power_supply diagnostics, but numeric fields cannot be independently parsed -> registration likely, data reliability unverified."
+D,v22_android_power_runtime,none (unrecovered),,,,,,,,,,,,,No post capture because device stayed unrecovered; host saw no adb/fastboot; battery data unavailable.

@@ -1,0 +1,32 @@
+{
+  "verdict": "PASS",
+  "profile": "power",
+  "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c17_v23_power_20261221_0700",
+  "common_head": "2c6746b690fdcf6d9b94da99443fc92f07148dd5",
+  "checks": {
+    "files_present": true,
+    "config_expected": true,
+    "config_missing": [],
+    "embedded_diag_strings": true,
+    "embedded_missing": [],
+    "image_gz_valid": true
+  },
+  "artifact_sha256": {
+    "Image": "dc0d37c1a68fce66141573afb0bb326a829182a34953850c9ce80180a70fcb98",
+    "Image.gz": "d2b2023a07575e58f96c64e75a2dda615592e19f96a1aec4b0443c24e542093e",
+    "mt6785-begonia.dtb": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+    "System.map": "cb44740d7eddd61c66555fff959420927a6c759786dc9e0fbb99b8fc5c28df6a",
+    ".config": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+    "vmlinux": "4c3240c7e2efe1a7e03c7301db515b32b042a2e72dcedc371bd6b7209e59e03e",
+    "MANIFEST.txt": "7b6123c2642e696b66f1d12079275fc89d0f076e6574b8b32b525cc4a949d9bf"
+  },
+  "artifact_size": {
+    "Image": 41191936,
+    "Image.gz": 16065214,
+    "mt6785-begonia.dtb": 14486,
+    "System.map": 10853931,
+    ".config": 197189,
+    "vmlinux": 548145408,
+    "MANIFEST.txt": 2829
+  }
+}

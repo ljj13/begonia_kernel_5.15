@@ -1,0 +1,6 @@
+experiment_id,candidate,flashed,flashes_consumed,execution_status,host_observe_window_s,adb_seen_during_experiment,boot_completed_seen_during_experiment,recovery_gate_rc,restored_stock,pstore_after_recovery,notes
+A,v22-control,True,1,completed_with_recovery,330,False,False,0,True,empty,330s screen/observation target; completed and restored
+B,v22-android-control,True,1,completed_with_recovery,180,False,False,0,True,empty,180s observation; completed and restored; no Android animation observed by user
+C,v22-power,True,1,completed_with_recovery,270,False,False,0,True,"console-ramoops-2 (176410 bytes, corrupted/partially readable)",270s host window; user confirmed manual fastboot; completed and restored
+D,v22-android-power,True,1,flashed_observation_window_only_not_recovered,180,False,False,,False,,Device remained without adb/fastboot in host checks; user unavailable beside phone; 1800 s manual-FASTBOOT wait aborted with no recovery write.
+E,v22-combined,False,0,not_executed_not_recovered,,False,False,,False,,"Not run because D was not recovered/user unavailable; authorization remains unconsumed, no v23 image used."

@@ -1,0 +1,9 @@
+dash2 render tests: pass=18 fail=0
+dash2 render tests: pass=18 fail=0
+wrote 01_normal_control.png
+wrote 02_battery_gauge_missing.png
+wrote 03_ufs_fault.png
+wrote 04_usb_waiting_enum.png
+wrote 05_wdt_timeout_risk.png
+wrote 06_android_wait_keymaster.png
+wrote 07_poweroff_request.png

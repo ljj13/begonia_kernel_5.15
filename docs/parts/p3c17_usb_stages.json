@@ -1,0 +1,49 @@
+{
+  "schema": "begonia-p3c17-usb-stages/v1",
+  "overall_cdc_acm_verified": false,
+  "overall_realtime_diagnostics_received": false,
+  "authorized_live_experiment": "E v22-combined (not executed)",
+  "device_presence_during_experiments": {
+    "A": {
+      "adb_seen": false,
+      "fastboot_seen_in_window": false,
+      "cdc_acm_verified": false
+    },
+    "B": {
+      "adb_seen": false,
+      "fastboot_seen_in_window": false,
+      "cdc_acm_verified": false
+    },
+    "C": {
+      "adb_seen": false,
+      "fastboot_seen_in_window": false,
+      "cdc_acm_verified": false
+    },
+    "D": {
+      "adb_seen": false,
+      "fastboot_seen_in_window": false,
+      "cdc_acm_verified": false,
+      "state": "unrecovered"
+    },
+    "E": {
+      "adb_seen": null,
+      "fastboot_seen_in_window": null,
+      "cdc_acm_verified": false,
+      "state": "not_executed"
+    }
+  },
+  "host_diagnostic_tool": {
+    "path": "tools/usb_host_diag/usb_host_diag.py",
+    "tests": "10/10 pass",
+    "target_vid_pid": "0x18D1:0xD6D6",
+    "states": [
+      "ABSENT",
+      "ERROR",
+      "PRESENT_NO_COM",
+      "COM_READY"
+    ],
+    "writes_registers": false,
+    "host_test_evidence": "docs/parts/p3c17_host_tests.json"
+  },
+  "conclusion": "No CDC ACM enumeration or realtime host diagnostic stream was observed in any executed experiment; E was not run because D was not recovered. USB host-side tooling and offline image verification are implemented and pass, but hardware CDC ACM remains unverified."
+}

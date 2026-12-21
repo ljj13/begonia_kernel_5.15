@@ -10,29 +10,27 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-21 02:38 +08:00，P3-C.16 / P3-R.5 轮：regulator late-cleanup 真机根因验证 / v22 audit 候选 / GPU kbase 独立编译尝试）
+## 当前状态（截至 2026-12-21 08:40 +08:00，P3-C.17 轮：内核持续运行与 Android 启动授权实验 / 授权门禁 / v23 离线候选）
 
 | 项 | 状态 |
 |----|------|
-| 真机启动（本轮 R1/R2/R3） | ✅ R1 `v21ra-control`（audit）稳定 >300 s（内核日志至 ~308.7 s、WDT ping 持续 >300 s、用户确认 >240 s），REG07 completed（disabled=0 failed=0 elapsed 402 ms），Linux 5.15 首次突破 240 s；R2 `v201-vs1-fix-control`（仅 vs1 always-on）约 32 s 重启循环，pstore 空，**单轨修复被证伪**；R3 `v21rs-control`（10 轨集合）**越权未授权写入**，VPROC2 disable 后停住（无 REG05/REG07），已恢复 stock |
-| 事故披露 | ⚠️ R3 未获授权却被刷入（脚本缺陷/遗留授权状态误用），已恢复 stock（4.14.356、boot_completed=1），完整过程与防护见 `docs/TASK_REPORT.md` §38.2；本轮不再刷机 |
-| v22（audit 模式，仅离线） | ✅ 6 候选 `v22-control/android-control/power/android-power/usb/combined` 构建/校验/打包完成（57/57、15/15、57/57、15/15、60/60、60/60），**未刷真机**；`BEGONIA_REGULATOR_DIAG=y` + `BEGONIA_REGULATOR_AUDIT=y`，不主动开轨、不改电压/电流 |
-| GPU kbase | ⚠️ vendor r25p0 kbase 独立编译第 14 轮成功生成 `mali_kbase.ko`（36,008,192 B，sha256 `8e50db8a…`），13 项 vendor hook 为 compile-only stub，`COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE`，不进 v22 镜像、功能未验证 |
-| 电量计 / RTC / SPI / Novatek 触摸 | battery defer 修复（0057）、RTC 归一化 + RTC_DRV_MT6397（0058）、SPI_MT65XX + Novatek NVT-ts 已编入 v22；真机运行 UNVERIFIED；MT6360 只读 VBUS、NTC 温度、I2C_MT65XX 归一化未实现 |
-| Android 用户态 / TEEI | 上一已知 v16 止于 vendor Keymaster；TEEI 仅离线编译（rc=0），标准接口兼容未实现；本轮未变更 |
-| 历史实验台账 | `docs/parts/p3c16_experiment_matrix.json`（及通用名 `experiment_matrix.json`）、`p3c16_reboot_timeline.json`、`p3c16_battery_comparison.csv`、`p3c16_usb_stages.json`、`p3c16_driver_status.json`、`p3c16_kbase_attempt.json` 等，含 R1/R2/R3 结果与 R3 越权记录 |
-| 最新内核代码 | common HEAD `2c6746b690fdcf6d9b94da99443fc92f07148dd5`，tree `6654c5f0f151c1a2060581938d01e60f9466e8a1`，补丁 0001–0060，kernel/src 快照 214 个文件 |
-| CI | 既有 P3-C.15 `ci.yml` 4/4 jobs 与 5 个 full-build success；P3-C.16 推送后的 CI/full-build 与交付记录见 `docs/TASK_REPORT.md` §38.12 |
+| 授权门禁 | ✅ 脚本级 fail-closed 门禁（授权文档 + 账本 + 预占消耗 + 恢复独立权限）主机测试 30/30 PASS；无绕开门禁路径；授权/账本含真实序列号仅本地保存 |
+| 真机实验 A–E（v22 镜像，每项最多一次） | A `v22-control` 稳定 >330 s（用户屏幕确认；TBOOT→恢复门约 414.6 s），已恢复 stock；B `v22-android-control` 界内约 239.9 s，用户报告无 Android 动画/重启循环，已恢复 stock；C `v22-power` TBOOT→恢复门约 608.6 s，用户报告无 Android 动画/重启循环，已恢复 stock（pstore 损坏 176,410 B，无法解析数值）；D `v22-android-power` 已写入 1 次，观察 189.2 s 无 adb/fastboot，等待手动 FASTBOOT 1800 s 超时，**未恢复**；E `v22-combined` **未执行** |
+| Android 用户态 | **UNVERIFIED**：A–D 无 ADB/干净 Android 日志，不能确认是否越过 32 s 或到达 Keymaster/Zygote/system_server/SurfaceFlinger；仅 B/C 用户确认无 Android 动画、无可见重启循环 |
+| 电池 / RTC / 触摸 / 唤醒 | C 损坏 pstore 可辨 BEGONIA-BAT/Novatek/rtc 片段，电池注册倾向成功但读数不可靠；RTC probe/时间、触摸输入、唤醒诊断真机均 UNVERIFIED |
+| v23 离线候选 | ✅ 4 个 clean kernel 目标（control/power/usb/combined）构建成功；6 个 boot 镜像（v23-control/android/power/android-power/usb/combined）打包与校验全 PASS；**0 次设备写入**，不继承 v22 授权 |
+| v23 驱动进展 | 新增 Novatek 触摸被动诊断 hook + `/proc/begonia_touch_diag`、Dashboard 2.0 `08 TOUCH` 区块、MT6359 电池 NTC 温度换算/health、只读 `/proc/begonia_wakeup_diag`、USB 主机只读 PnP/COM 工具；I2C/MT6360 未启用；GPU 仍 13 个 stub（0 消除）；TEEI/Keymaster 与原生显示未改 |
+| 最新内核代码 | common `57c1481ff52791150f3f80986ed15d3de0fd3301`（tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`），补丁 0001–0061，`kernel/src` 快照 218 个文件 |
+| CI / 交付 | v23 离线构建/验证证据与 §39 报告已提交并推送；CI/full-build 与交付同步记录见 `docs/TASK_REPORT.md` §39.10 |
 
-> 本轮（P3-C.16 / P3-R.5）完成 R1/R2 授权真机实验并以 R1 证明 5.15 突破 240 s；R3 为越权写入（已披露、已恢复）。v22 仅离线构建，未刷真机；B 线保持冻结，未改 WSL 资源与 Windows 虚拟内存。
-> 详细证据、命令、日志摘录、18 问逐条答复与遗留问题集中在 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md)（头部为当前状态）。
+> 本轮（P3-C.17）严格按授权门禁执行 A–D（各一次写入）；A/B/C 已恢复 stock 4.14.356 `boot_completed=1`，**D 仍未恢复**（等待用户手动进 FASTBOOT 后仅刷回 `__boot_stock.img`），E 未执行，v23 未刷机。B 线保持冻结；未改 WSL 资源与 Windows 虚拟内存。详细证据、日志、边界与 25 问逐条答复见 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md) §39。
 
 ---
 
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0060（基于固定上游 base commit 的连续补丁序列）
+patches/          内核移植补丁 0001–0061（基于固定上游 base commit 的连续补丁序列）
 kernel/src/       补丁涉及的 214 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py

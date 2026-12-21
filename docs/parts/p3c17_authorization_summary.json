@@ -1,0 +1,90 @@
+{
+  "schema": "begonia-p3c17-authorization-summary/v1",
+  "target_serial": "<redacted; exact serial remains only in local ledger>",
+  "product": "begonia",
+  "authorization_source": "user P3-C.17 authorization 2026-12-21 03:06 +08:00 (section \u4e8c, five v22 boot experiments A-E, one flash each)",
+  "authorization_digest": "bb629b6c106829f64fc5ec51f262a8d0140af56b79799afdb5bf36313e150772",
+  "authorization_digest_pinned_in_verifier": true,
+  "allowed_partition": "boot",
+  "max_experiments": 5,
+  "allowed_experiments": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+  ],
+  "per_experiment": [
+    {
+      "experiment_id": "A",
+      "filename": "begonia-p3c16-v22-control-boot.img",
+      "sha256": "002fa71ff475b129bb4e30b92d5c3243b17c879f5eb8240a3532c0b3cbd6b1ae",
+      "allowed_flash_count": 1,
+      "allowed_partition": "boot",
+      "expected_sha_prefix": "002fa71f",
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed"
+    },
+    {
+      "experiment_id": "B",
+      "filename": "begonia-p3c16-v22-android-control-boot.img",
+      "sha256": "bdbc8f07d404250aa4fc5be0d821eae09f1432bea479f7578393da1a72e1a57b",
+      "allowed_flash_count": 1,
+      "allowed_partition": "boot",
+      "expected_sha_prefix": "bdbc8f07",
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed"
+    },
+    {
+      "experiment_id": "C",
+      "filename": "begonia-p3c16-v22-power-boot.img",
+      "sha256": "c2f2c907ba5b916f3293efa2a90696039de1d9356a59f0275edb1d2038d51ce1",
+      "allowed_flash_count": 1,
+      "allowed_partition": "boot",
+      "expected_sha_prefix": "c2f2c907",
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed"
+    },
+    {
+      "experiment_id": "D",
+      "filename": "begonia-p3c16-v22-android-power-boot.img",
+      "sha256": "fb6b18399dce750380ea45ccba240571fa32d6da605cb975c0c70881ab002eed",
+      "allowed_flash_count": 1,
+      "allowed_partition": "boot",
+      "expected_sha_prefix": "fb6b1839",
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed"
+    },
+    {
+      "experiment_id": "E",
+      "filename": "begonia-p3c16-v22-combined-boot.img",
+      "sha256": "f6703e2341fd010ae4fd117ee1b89e918c6b47ad43f473d4d93f09f202bb30d4",
+      "allowed_flash_count": 1,
+      "allowed_partition": "boot",
+      "expected_sha_prefix": "f6703e23",
+      "consumed": 0,
+      "remaining": 1,
+      "state": "authorized"
+    }
+  ],
+  "recovery": {
+    "image_path": "D:\\Project\\REDMI\\__boot_stock.img",
+    "filename": "__boot_stock.img",
+    "sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+    "size": 67108864,
+    "allowed_partition": "boot",
+    "independent_of_experiment_quota": true
+  },
+  "recovery_writes": 3,
+  "updated_utc": "2026-12-20T20:12:40+00:00",
+  "host_negative_tests": {
+    "total": 30,
+    "passed": 30,
+    "failed": 0
+  },
+  "local_ledger_state_note": "Only A-D consumed one flash each; E remains authorized with one flash unused. Authorizations A-D image hashes match the authorized manifest entries verified by the gate."
+}

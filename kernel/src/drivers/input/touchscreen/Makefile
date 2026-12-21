@@ -117,3 +117,4 @@ obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
 
 
 obj-$(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS)	+= novatek/
+obj-$(CONFIG_BEGONIA_TOUCH_DIAG)	+= begonia_touch_diag.o

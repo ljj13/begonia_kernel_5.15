@@ -1,0 +1,5 @@
+regulator_diag host (audit): 33 checks, 0 failures
+REGTEST_PASS
+regulator_diag host (normal): 33 checks, 0 failures
+REGTEST_PASS
+stub audit=0

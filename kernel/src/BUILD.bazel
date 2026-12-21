@@ -2278,3 +2278,198 @@ copy_to_dist_dir(
 )
 # --- END begonia P3-C.16 v22 combined ---
 # --- END begonia P3-C.16 v22 set ---
+
+
+# --- BEGIN begonia P3-C.17 v23 set ---
+# --- BEGIN begonia P3-C.17 v23 control ---
+kernel_build_config(
+    name = "kernel_aarch64_begonia_v23_control_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_v23_control",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_v23_control_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_dash2.config",
+        "arch/arm64/configs/begonia_gki_v21_drivers.config",
+        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
+        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config"
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_v23_control_dist",
+    data = [
+        ":kernel_aarch64_begonia_v23_control",
+    ],
+    flat = True,
+)
+# --- END begonia P3-C.17 v23 control ---
+
+# --- BEGIN begonia P3-C.17 v23 power ---
+kernel_build_config(
+    name = "kernel_aarch64_begonia_v23_power_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_v23_power",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_v23_power_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_dash2.config",
+        "arch/arm64/configs/begonia_gki_v21_drivers.config",
+        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
+        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
+        "arch/arm64/configs/begonia_gki_v201_power.config"
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_v23_power_dist",
+    data = [
+        ":kernel_aarch64_begonia_v23_power",
+    ],
+    flat = True,
+)
+# --- END begonia P3-C.17 v23 power ---
+
+# --- BEGIN begonia P3-C.17 v23 usb ---
+kernel_build_config(
+    name = "kernel_aarch64_begonia_v23_usb_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_v23_usb",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_v23_usb_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_dash2.config",
+        "arch/arm64/configs/begonia_gki_v21_drivers.config",
+        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
+        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
+        "arch/arm64/configs/begonia_gki_v201_usb.config"
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_v23_usb_dist",
+    data = [
+        ":kernel_aarch64_begonia_v23_usb",
+    ],
+    flat = True,
+)
+# --- END begonia P3-C.17 v23 usb ---
+
+# --- BEGIN begonia P3-C.17 v23 combined ---
+kernel_build_config(
+    name = "kernel_aarch64_begonia_v23_combined_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_v23_combined",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_v23_combined_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_dash2.config",
+        "arch/arm64/configs/begonia_gki_v21_drivers.config",
+        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
+        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
+        "arch/arm64/configs/begonia_gki_v201_power.config",
+        "arch/arm64/configs/begonia_gki_v201_usb.config"
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_v23_combined_dist",
+    data = [
+        ":kernel_aarch64_begonia_v23_combined",
+    ],
+    flat = True,
+)
+# --- END begonia P3-C.17 v23 combined ---
+# --- END begonia P3-C.17 v23 set ---

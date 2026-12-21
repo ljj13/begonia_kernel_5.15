@@ -19,6 +19,30 @@
 #define BEGONIA_BAT_ADC_RES		15
 #define BEGONIA_BAT_CUR_LSB_UA		610
 #define BEGONIA_BAT_NOMINAL_R_FG	50
+#define BEGONIA_BAT_TEMP_ADC_RES	12
+#define BEGONIA_BAT_TEMP_PULLUP_MV	1840
+#define BEGONIA_BAT_TEMP_PULLUP_OHM	24000
+
+struct begonia_ntc_point {
+	int temp_tenths;	/* degrees Celsius * 10 */
+	u32 r_ohm;
+};
+
+/*
+ * Vendor NTC table for the 10 kOhm battery thermistor (BAT_NTC_10), copied
+ * from drivers/power/supply/mtk_battery_table.h in the vendor 4.14 tree.
+ * Resistance is strictly decreasing as temperature rises.
+ */
+static const struct begonia_ntc_point begonia_bat_ntc_table[] = {
+	{ -400, 195652 }, { -350, 148171 }, { -300, 113347 }, { -250, 87559 },
+	{ -200, 68237 }, { -150, 53650 }, { -100, 42506 }, { -50, 33892 },
+	{ 0, 27219 }, { 50, 22021 }, { 100, 17926 }, { 150, 14674 },
+	{ 200, 12081 }, { 250, 10000 }, { 300, 8315 }, { 350, 6948 },
+	{ 400, 5834 }, { 450, 4917 }, { 500, 4161 }, { 550, 3535 },
+	{ 600, 3014 },
+};
+
+#define BEGONIA_BAT_NTC_POINTS (sizeof(begonia_bat_ntc_table) / sizeof(begonia_bat_ntc_table[0]))
 
 struct begonia_bat_profile {
 	int rows;
@@ -60,6 +84,99 @@ static inline int begonia_bat_car_combine(u32 lo, u32 hi, u32 *car)
 		return -EINVAL;
 	*car = (lo & 0xffff) | ((hi & 0xffff) << 16);
 	return 0;
+}
+
+/*
+ * BAT_TEMP AUXADC channel: 12-bit result, resistance ratio 5/2, full scale
+ * 1800 mV, same conversion as the vendor mt635x-auxadc driver.
+ */
+static inline int begonia_bat_temp_adc_raw_to_mv(u32 raw, int *mv)
+{
+	u64 val;
+
+	if (!mv || raw > 0xfff)
+		return -EINVAL;
+	val = ((u64)raw * 5ULL * BEGONIA_BAT_ADC_FS_MV) / 2ULL;
+	val >>= BEGONIA_BAT_TEMP_ADC_RES;
+	if (val > 0x7fffffffULL)
+		return -ERANGE;
+	*mv = (int)val;
+	return 0;
+}
+
+/*
+ * The vendor board uses a 24 kOhm pull-up to 1.84 V (RBAT_PULL_UP_R /
+ * RBAT_PULL_UP_VOLT with BAT_NTC_10).  Rntc = Rpu * Vadc / (Vpu - Vadc).
+ * A reading at or above the supply rail is invalid rather than clamped to a
+ * made-up temperature.
+ */
+static inline int begonia_bat_ntc_mv_to_resistance(int mv, u32 *r_ohm)
+{
+	u64 r;
+
+	if (!r_ohm || mv <= 0 || mv >= BEGONIA_BAT_TEMP_PULLUP_MV)
+		return -ERANGE;
+	r = div_u64((u64)BEGONIA_BAT_TEMP_PULLUP_OHM * (u32)mv,
+		    (u32)(BEGONIA_BAT_TEMP_PULLUP_MV - mv));
+	if (r > 0xffffffffULL)
+		return -ERANGE;
+	*r_ohm = (u32)r;
+	return 0;
+}
+
+/* Piecewise-linear interpolation in tenths of a degree Celsius. */
+static inline int begonia_bat_ntc_res_to_temp_tenths(u32 r_ohm, int *tenths)
+{
+	const struct begonia_ntc_point *t = begonia_bat_ntc_table;
+	int i;
+
+	if (!tenths)
+		return -EINVAL;
+	if (r_ohm >= t[0].r_ohm) {
+		*tenths = t[0].temp_tenths;
+		return 0;
+	}
+	if (r_ohm <= t[BEGONIA_BAT_NTC_POINTS - 1].r_ohm) {
+		*tenths = t[BEGONIA_BAT_NTC_POINTS - 1].temp_tenths;
+		return 0;
+	}
+	for (i = 0; i < (int)BEGONIA_BAT_NTC_POINTS; i++) {
+		u32 r1, r2;
+		s64 num, den, val;
+
+		if (r_ohm < t[i].r_ohm)
+			continue;
+		if (i == 0)
+			break;
+		r1 = t[i - 1].r_ohm;
+		r2 = t[i].r_ohm;
+		den = (s64)r1 - r2;
+		if (!den)
+			return -ERANGE;
+		num = ((s64)r_ohm - r2) * t[i - 1].temp_tenths +
+		      ((s64)r1 - r_ohm) * t[i].temp_tenths;
+		val = div_s64(num, den);
+		if (val < -400 || val > 600)
+			return -ERANGE;
+		*tenths = (int)val;
+		return 0;
+	}
+	return -ERANGE;
+}
+
+/* Complete raw ADC -> 0.1 degC conversion for the battery thermistor. */
+static inline int begonia_bat_temp_adc_raw_to_tenths(u32 raw, int *tenths)
+{
+	int mv, ret;
+	u32 r_ohm;
+
+	ret = begonia_bat_temp_adc_raw_to_mv(raw, &mv);
+	if (ret)
+		return ret;
+	ret = begonia_bat_ntc_mv_to_resistance(mv, &r_ohm);
+	if (ret)
+		return ret;
+	return begonia_bat_ntc_res_to_temp_tenths(r_ohm, tenths);
 }
 
 /* CAR delta -> uAh: LSB 0.085 uAh * (50 / R_FG), R_FG in 1..50. */

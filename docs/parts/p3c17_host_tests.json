@@ -1,0 +1,171 @@
+{
+  "schema": "begonia-p3c17-host-tests/v1",
+  "ran_at": "2026-12-21",
+  "all_rc_zero": true,
+  "tests": [
+    {
+      "suite": "experiment_authorization_gate",
+      "result": "30/30 passed, guaranteed fail-closed negatives included",
+      "rc": 0,
+      "test_names": [
+        {
+          "name": "positive: verify authorization+ledger+recovery",
+          "passed": true
+        },
+        {
+          "name": "negative: unauthorized v22-usb image",
+          "passed": true
+        },
+        {
+          "name": "negative: unknown experiment F",
+          "passed": true
+        },
+        {
+          "name": "negative: wrong full hash (one byte changed)",
+          "passed": true
+        },
+        {
+          "name": "negative: wrong device serial",
+          "passed": true
+        },
+        {
+          "name": "negative: partition mismatch (not boot)",
+          "passed": true
+        },
+        {
+          "name": "negative: wrong fastboot product",
+          "passed": true
+        },
+        {
+          "name": "negative: user FASTBOOT availability not confirmed",
+          "passed": true
+        },
+        {
+          "name": "negative: same-name replacement image (same size, altered bytes)",
+          "passed": true
+        },
+        {
+          "name": "negative: old-version v21rs image under authorized A name",
+          "passed": true
+        },
+        {
+          "name": "negative: recovery file missing",
+          "passed": true
+        },
+        {
+          "name": "negative: recovery file wrong size/hash",
+          "passed": true
+        },
+        {
+          "name": "positive: first reservation succeeds",
+          "passed": true
+        },
+        {
+          "name": "atomic consume: A consumed=1 remaining=0 before flash",
+          "passed": true
+        },
+        {
+          "name": "negative: repeated execution (duplicate reserve) rejected",
+          "passed": true
+        },
+        {
+          "name": "negative: record with wrong token",
+          "passed": true
+        },
+        {
+          "name": "positive: record result after reserve",
+          "passed": true
+        },
+        {
+          "name": "negative: second record after final state",
+          "passed": true
+        },
+        {
+          "name": "record result: state write_failed and no quota restored",
+          "passed": true
+        },
+        {
+          "name": "negative: authorization count exhausted",
+          "passed": true
+        },
+        {
+          "name": "positive: recovery allowed with all experiment quotas exhausted",
+          "passed": true
+        },
+        {
+          "name": "positive: record recovery result",
+          "passed": true
+        },
+        {
+          "name": "recovery leaves experiment quotas untouched",
+          "passed": true
+        },
+        {
+          "name": "negative: recovery partition mismatch",
+          "passed": true
+        },
+        {
+          "name": "negative: recovery wrong serial",
+          "passed": true
+        },
+        {
+          "name": "negative: agent expands authorization whitelist rejected",
+          "passed": true
+        },
+        {
+          "name": "negative: unauthorized quota increase rejected",
+          "passed": true
+        },
+        {
+          "name": "negative: ledger quota invariant tamper rejected",
+          "passed": true
+        },
+        {
+          "name": "negative: concurrent/busy ledger lock rejected",
+          "passed": true
+        },
+        {
+          "name": "real experiment_ledger.json untouched by host tests",
+          "passed": true
+        }
+      ],
+      "note": "full local test detail is kept in D:\\Project\\REDMI\\__wsl\\p33\\auth\\auth_gate_host_test.json; serial and local paths redacted here"
+    },
+    {
+      "suite": "battery_calc",
+      "result": "pass=80 fail=0",
+      "rc": 0,
+      "log": "p3c17_host_battery.log"
+    },
+    {
+      "suite": "dash2",
+      "result": "pass=18 fail=0 (7 PNG previews regenerated)",
+      "rc": 0,
+      "log": "p3c17_host_dash2.log"
+    },
+    {
+      "suite": "dt_compat",
+      "result": "71/71 passed",
+      "rc": 0,
+      "log": "p3c17_host_dt_compat.log"
+    },
+    {
+      "suite": "regulator_diag",
+      "result": "audit 33/0, normal 33/0, stub audit=0",
+      "rc": 0,
+      "log": "p3c17_host_regulator_diag.log"
+    },
+    {
+      "suite": "usb_host_diag",
+      "result": "10/10 tests OK",
+      "rc": 0,
+      "log": "p3c17_host_usb_diag.log"
+    },
+    {
+      "suite": "v23_diag",
+      "result": "7/7 tests OK",
+      "rc": 0,
+      "log": "p3c17_host_v23_diag.log"
+    }
+  ]
+}

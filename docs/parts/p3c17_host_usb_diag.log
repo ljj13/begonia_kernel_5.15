@@ -1,0 +1,23 @@
+test_absent (test_usb_host_diag.HostDiagTests.test_absent) ... ok
+test_cli_fixture (test_usb_host_diag.HostDiagTests.test_cli_fixture) ... ok
+test_collector_is_read_only (test_usb_host_diag.HostDiagTests.test_collector_is_read_only) ... ok
+test_com_ready (test_usb_host_diag.HostDiagTests.test_com_ready) ... ok
+test_controller_hub_and_events (test_usb_host_diag.HostDiagTests.test_controller_hub_and_events) ... ok
+test_identity_constants (test_usb_host_diag.HostDiagTests.test_identity_constants) ... ok
+test_missing_com_on_target_other_com_is_other (test_usb_host_diag.HostDiagTests.test_missing_com_on_target_other_com_is_other) ... ok
+test_present_no_com (test_usb_host_diag.HostDiagTests.test_present_no_com) ... ok
+test_problem_code (test_usb_host_diag.HostDiagTests.test_problem_code) ... ok
+test_single_item_and_lowercase_normalization (test_usb_host_diag.HostDiagTests.test_single_item_and_lowercase_normalization) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.037s
+
+OK
+USB host diagnostic (PRESENT_NO_COM)
+target: VID_18D1&PID_D6D6 (HOSTTEST)
+ok: no
+target devices: 1, target COM ports: none
+all COM ports: none
+present USB devices: 1, controllers: 1, hubs: 1, related events: 0
+anomalies:
+ - TARGET_NO_CDC_COM_PORT: target USB device present but no CDC ACM COM port enumerated

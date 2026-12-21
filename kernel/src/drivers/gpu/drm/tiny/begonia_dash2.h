@@ -30,6 +30,7 @@ enum begonia_d2_section {
 	BEGONIA_D2_SEC_USB,
 	BEGONIA_D2_SEC_ANDROID,
 	BEGONIA_D2_SEC_EVENTS,
+	BEGONIA_D2_SEC_TOUCH,
 	BEGONIA_D2_SEC_COUNT,
 };
 
@@ -93,6 +94,11 @@ struct begonia_d2_state {
 	const char *reg_vs1;
 	const char *reg_vs2;
 	const char *reg_vcore;
+	/* 08 TOUCH */
+	const char *touch_driver;
+	const char *touch_point;
+	const char *touch_trail;
+	const char *touch_events;
 	enum begonia_d2_st hw_running_state;
 	enum begonia_d2_st active_state;
 	enum begonia_d2_st wdt_state;
@@ -110,6 +116,7 @@ struct begonia_d2_state {
 	enum begonia_d2_st reg_vs1_state;
 	enum begonia_d2_st reg_vs2_state;
 	enum begonia_d2_st reg_vcore_state;
+	enum begonia_d2_st touch_diag_state;
 };
 
 void begonia_dash2_render_defaults(struct begonia_d2_state *s);
