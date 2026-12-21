@@ -1,18 +1,12 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-21 02:38 +08:00）**：本轮 **P3-C.16 / P3-R.5 / P3-G.7（Linux 5.15 regulator late-cleanup 真机根因验证、v22 audit 候选、GPU kbase 独立编译尝试、实验证据与文档收尾）**：R1 `v21ra-control`（audit 模式）真机稳定 >300 s（内核日志至约 308.7 s、WDT ping 持续 >300 s、用户确认 >240 s），REG07 completed（disabled=0 failed=0 elapsed 402 ms），证明 5.15 首次突破 240 s；R2 `v201-vs1-fix-control`（仅 vs1 always-on）约 32 s 重启循环（pstore 空），单轨修复被证伪；R3 `v21rs-control`（10 轨集合）**越权未授权写入**并在 VPROC2 disable 后停住（无 REG07），已恢复 stock 并如实披露于 §38.2。v20.1→v22 回归排查、6 个 v22 候选（audit 模式）离线构建/校验/打包完成，**v22 未刷真机**；vendor Mali-G76 kbase 独立编译第 14 轮成功生成 `mali_kbase.ko`（13 项 vendor hook 为 compile-only stub，`not_for_device`，不进 v22 镜像）。详见 §38（历史见 §1–§37）。
-> - **真机记录**：A（v20.1-control）日志止于 `vs1: disabling` 约 33.72 s；R1 audit 稳定 >300 s；R2 单轨 vs1 修复失败（约 32 s 循环）；R3 safe 10 轨在 `vproc2: disabling` 后停住（REG04 后无 REG05/REG07）。每次实验均已刷回 stock（`__boot_stock.img` sha256 `4fe9e846…` 校验通过），当前设备为 stock 4.14.356、`boot_completed=1`。
-> - **授权边界 / 事故披露**：本轮仅 R1、R2 有明确刷写与恢复授权；**R3 未获授权却被刷入**（脚本误判/遗留授权状态被错误复用），已立即恢复 stock、未造成不可逆损坏，完整时间线与证据见 §38.2，错误归因与防护说明见 §38.1/§38.12。本轮不再刷机；B 线冻结。
-> - **v22 候选（6 个，audit 模式：`CONFIG_BEGONIA_REGULATOR_DIAG=y` + `CONFIG_BEGONIA_REGULATOR_AUDIT=y`，仅离线构建/校验，未刷真机）**：
->   - `v22-control`（`artifacts/bootimg_p3c16_v22-control/begonia-p3c16-v22-control-boot.img`，16,345,088 B，sha256 `002fa71ff475b129bb4e30b92d5c3243b17c879f5eb8240a3532c0b3cbd6b1ae`）：dist_p3c16_v22_control_20261221_0031 + control initramfs；VERIFIED_OFFLINE。
->   - `v22-android-control`（`artifacts/bootimg_p3c16_v22-android-control/begonia-p3c16-v22-android-control-boot.img`，17,907,712 B，sha256 `bdbc8f07d404250aa4fc5be0d821eae09f1432bea479f7578393da1a72e1a57b`）：dist_p3c16_v22_control_20261221_0031 + stock Android ramdisk；VERIFIED_OFFLINE。
->   - `v22-power`（`artifacts/bootimg_p3c16_v22-power/begonia-p3c16-v22-power-boot.img`，16,351,232 B，sha256 `c2f2c907ba5b916f3293efa2a90696039de1d9356a59f0275edb1d2038d51ce1`）：dist_p3c16_v22_power_20261221_0031 + control initramfs；VERIFIED_OFFLINE。
->   - `v22-android-power`（`artifacts/bootimg_p3c16_v22-android-power/begonia-p3c16-v22-android-power-boot.img`，17,913,856 B，sha256 `fb6b18399dce750380ea45ccba240571fa32d6da605cb975c0c70881ab002eed`）：dist_p3c16_v22_power_20261221_0031 + stock Android ramdisk；VERIFIED_OFFLINE。
->   - `v22-usb`（`artifacts/bootimg_p3c16_v22-usb/begonia-p3c16-v22-usb-boot.img`，16,459,776 B，sha256 `adb10c2f3bd8357e1325d3d7382e5f66539f159ea9466996b44ce8ccaded2644`）：dist_p3c16_v22_usb_20261221_0031 + usbdiag initramfs；VERIFIED_OFFLINE。
->   - `v22-combined`（`artifacts/bootimg_p3c16_v22-combined/begonia-p3c16-v22-combined-boot.img`，16,470,016 B，sha256 `f6703e2341fd010ae4fd117ee1b89e918c6b47ad43f473d4d93f09f202bb30d4`）：dist_p3c16_v22_combined_20261221_0031 + combined initramfs；VERIFIED_OFFLINE。
-> - **构建证据**：`p33_v22_combined_20261221_0031.out` BUILD_OK/FINALIZE_OK（0 error，日志 57703669fbd8d427…）；`p33_v22_control_20261221_0031.out` BUILD_OK/FINALIZE_OK（0 error，日志 1c711d38297437e3…）；`p33_v22_power_20261221_0031.out` BUILD_OK/FINALIZE_OK（0 error，日志 abcd0fbd3c19d87e…）；`p33_v22_usb_20261221_0031.out` BUILD_OK/FINALIZE_OK（0 error，日志 5d71c20b7068a08b…）
-> - **源码与提交**：common HEAD `2c6746b690fdcf6d9b94da99443fc92f07148dd5`，tree `6654c5f0f151c1a2060581938d01e60f9466e8a1`，patches 0001–0060，canonical series sha256 `2a2ac777e4b9ca8d9fe52d75e8a5195e2fff7a0f07b6bceb6fbb05fd5f8d2cf1`，kernel/src 快照 214 个文件；GitHub CI/full-build 与交付同步结果见 §38.12（D1/D2/D3 回填）。
-> - **其他进展**：MT6359 battery defer 修复（0057）/ RTC 归一化（0058）/ SPI+Novatek touch / REG DIAG+AUDIT 已编入 v22，真机未验证；MT6360 只读 VBUS、NTC 温度、I2C_MT65XX 归一化、TEEI/Keymaster 兼容未实现；kbase 仅编译验证；B 线冻结；未改 WSL 资源与 Windows 虚拟内存；原始设备日志与序列号仅本地。
+> **当前状态（2026-12-21 09:40 +08:00）**：本轮 **P3-C.17（Linux 5.15 真机授权实验收尾 + v23 离线开发与文档）**：真机 A/B/C 已恢复 stock 4.14.356，D（`v22-android-power`）写入 1 次后等待手动 FASTBOOT 超时**未恢复**，E 未执行；v23 4 个内核目标 clean build、6 个候选 boot 镜像打包/校验全 PASS，**v23 0 次设备写入**；D 恢复与 E 实验待用户回到手机旁并手动进入 FASTBOOT 后另行授权；详见 §39。
+> - **真机记录**：A `v22-control` 用户屏幕确认稳定 >330 s（TBOOT→恢复门约 414.6 s）；B `v22-android-control` 界内约 239.9 s、无 Android 动画/可见重启循环；C `v22-power` TBOOT→恢复门约 608.6 s、pstore 损坏（176,410 B）无法解析数值；A/B/C 已恢复 stock；D `v22-android-power` 写入 1 次、观察 189.2 s 无 adb/fastboot、等待手动 FASTBOOT 1800 s 超时**未恢复**；E `v22-combined` 未执行。
+> - **授权边界**：A–D 各 1 次写入均在授权门禁内（hash/product/serial/partition 校验）；A/B/C 恢复 3 次为独立恢复权限；未改其它分区；v23 不继承 v22 授权；D 未恢复前不执行 E、不写 v23。
+> - **v23 候选（6 个，离线，全部未刷机）**：
+>   - `v23-control`（16,349,184 B，`c3bfd475…`）、`v23-android`（17,911,808 B，`c395f7a2…`）、`v23-power`（16,357,376 B，`b71cb3b7…`）、`v23-android-power`（17,920,000 B，`cf4b76e7…`）、`v23-usb`（16,465,920 B，`1a577d56…`）、`v23-combined`（16,476,160 B，`c69b5738…`）。
+> - **源码与提交**：common HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`，tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches 0001–0061（canonical series sha256 `e3229d6aa106354702d4f6038789d06947654f9278555d33b66f3bbb42ae4363`），kernel/src 快照 218 文件；project D0 `e645e21`、D1 `7d4ce2b`、D2 `854046d`（D3 为最终文档提交），CI/full-build 全 **success**，交付同步见 §39.10。
+> - **后续**：D 未恢复——需用户手动使设备进入 FASTBOOT 后按独立恢复门禁刷回 `D:\Project\REDMI\__boot_stock.img`（仅 boot）并验证 stock `Linux 4.14.356 Suzaku`、`sys.boot_completed=1`；v23 驱动（NTC/触摸/wakeup 诊断等）仅离线验证，未真机；MT6360 只读 VBUS / I2C 归一化 / GPU 13 stub / TEEI 仍未解决。
 ---
 
 ## 0. 结论
@@ -3086,7 +3080,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | Android 用户态 | A–E 无干净 Android 日志/ADB（B/D 无 pstore、A/B/D pstore 空、C pstore 损坏），**不能确认**是否越过 32 s、到达哪个服务（Keymaster/init/Zygote/system_server/SurfaceFlinger 等均 UNVERIFIED）；B/C 用户确认无 Android 动画且无重启循环，仅能说明未观察到先前约 32 s 的可见循环，不能当作 Android 启动成功证据 |
 | 驱动实际进展 | v23 新增/接通：MT6359 电池 NTC 温度换算与 health、Novatek 触摸 hook + `/proc/begonia_touch_diag`、Dashboard 2.0 TOUCH 区块、`/proc/begonia_wakeup_diag` 只读唤醒诊断；RTC 归一化沿用 0058；I2C/MT6360 未启用（0 个消费者补齐）；GPU 0/13 stub（未改）；TEEI/Keymaster 未改；原生显示未改，Safe Dashboard 保留 |
 | 设备状态 | **未全部恢复**：A/B/C 已恢复 stock 4.14.356（`boot_completed=1`）；**D 仍处于未恢复状态**（直到用户手动进入 FASTBOOT 才能刷回 `__boot_stock.img`）；不得声称设备已正常、也不得在未授权下补刷实验镜像 |
-| 最终 CI/full-build | 见 §39.10（D1/D2 回填）；v23 离线构建与验证证据已生成 |
+| 最终 CI/full-build | 见 §39.10（D2/D3 回填）；v23 离线构建与验证证据已生成 |
 
 ### 39.2 真机授权门禁（P3-C.17 §一）
 
@@ -3189,12 +3183,12 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 |---|---|
 | **D0（代码 + §39 初稿）**：`e645e21953c64cd4e0530634a837be2b9f250041` | project 变更：common 补丁 0061（v23 touch/wakeup/NTC/dash2/4 targets）、workflows/fetch/ci_full_provenance 期望树 `e9719ba2…` 与 61 补丁计数、kernel/src 快照 218 文件、tools 回归/新测试（battery/dash2/dt_compat/regulator_diag/usb_host_diag/v23_diag）、scripts/verify_v23_artifacts.py、docs/parts p3c17 脱敏证据、TASK_REPORT §39、README/PROGRESS、移除测试二进制；common HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`（tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches 0001–0061） |
 | D1（文档回填） | `7d4ce2b28cba27afcfb30f218cbc50f5ad8c5992`（`docs: fill P3-C.17 D0 sha, CI and full-build records (D1)`；CI run `50707006707` **success**） |
-| D2（文档回填） | `（待 D3 回填）` |
-| D3（最终回填，本条最终文档提交） | `（待 D3 回填）` |
+| D2（文档回填） | `854046d5f0253d9ae5b06819dd1872aca0e82155`（`docs: fill P3-C.17 D1 sha, CI and initial delivery records (D2)`；CI run `50707842073` **success**） |
+| D3（最终回填，本条最终文档提交） | 回填 D2 `854046d5…`、D2 CI run `50707842073` success、第二次交付同步与最终同步说明（D3 SHA 见 `GIT_LOG.txt` / GitHub Actions） |
 
 - **common**：HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`，tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches **0001–0061**（61 个），canonical series sha256（CI 算法：`cd patches && sha256sum ./*.patch | sed 's#  \./#  #' | sha256sum`）= `e3229d6aa106354702d4f6038789d06947654f9278555d33b66f3bbb42ae4363`；原始 `cat` sha256 `f2c9c0a1…`（仅辅助说明）；固定 base `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`。
 - **GitHub CI / full-build**：
-  - `ci.yml` run **50703941393**（head `e645e21` main）→ **success**（4/4 jobs）；D1 文档提交 `ci.yml` run **50707006707**（head `7d4ce2b` main）→ **success**（4/4 jobs）。
+  - `ci.yml` run **50703941393**（head `e645e21` main）→ **success**（4/4 jobs）；D1 文档提交 `ci.yml` run **50707006707**（head `7d4ce2b` main）→ **success**（4/4 jobs）；D2 文档提交 `ci.yml` run **50707842073**（head `854046d` main）→ **success**（4/4 jobs）。
   - `full-build.yml` 四个 v23 目标由临时分支 `fb-p317-{control,power,usb,combined}`（起点 `e645e21`）派发，全部 **success**、`verify_rc=0`、`PROVENANCE_OK`、`BUILD_OK`，全部成功后已删除临时分支；远端正向重放 61 补丁且 `common_tree=e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e` 与 CI 期望树一致（远端 `common_head` 为补丁重放生成，与本地 common commit 不同；远端 Image 哈希为 CI 独立构建结果，与本地离线构建不同属编译器环境差异）：
 
 | Workflow | run | ref | target | 结论/关键记录 |
@@ -3208,6 +3202,8 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
   - 远端 full-build 日志副本：`D:\Project\REDMI\__wsl\p33\evidence\fullbuild_{50704193043,50704188824,50704184481,50704178538}.log`（并同步交付 `evidence/p3c17_host/`）。
 - **交付同步（`D:\Project\REDMI\__gki_deliver`）**：
   - 第一次同步（D1 文档状态，2026-12-21 09:23:04）：files=5088、sha_lines=5086，`sha256sum -c` 5086/5086 PASS（CHECK_RC=0，failed=0）；目录统计 patches=61、kernel/src=218、scripts=42、bootimg=410、configs=133、docs/parts=107、evidence=102；6 个 v23 候选镜像 sha256 一致（control `c3bfd475…`、android `c395f7a2…`、power `b71cb3b7…`、android-power `cf4b76e7…`、usb `1a577d56…`、combined `c69b5738…`）；docs sha256 TASK_REPORT `2a552adb1d512e31547fd05879b6e8445f33fcf1f41691592da9db7fb336ad1b`（3242 行）、PROGRESS `36ea2b916fcffe4b91f36d87c528ddee2a009a559cbd83347825a1f7bd5b4fe5`（931 行）、README `ce04c0a9277e06b45a80a1a0bab6732663f459a073c86e478908ece723793ef9`（174 行）。
+  - 第二次同步（D2 文档状态，2026-12-21 09:30:54）：files=5090、sha_lines=5088，`sha256sum -c` 5088/5088 PASS（CHECK_RC=0，failed=0）；docs sha256 TASK_REPORT `22dd7f2a6f3aceed5a4b28b598d2819edd6b873bc46053b1f02258fc84b65566`（3243 行）、PROGRESS `36ea2b916fcffe4b91f36d87c528ddee2a009a559cbd83347825a1f7bd5b4fe5`（931 行）、README `ce04c0a9277e06b45a80a1a0bab6732663f459a073c86e478908ece723793ef9`（174 行）；6 个 v23 候选镜像 sha256 与第一次一致。
+  - 最终同步（D3 文档提交并推送后运行 `sync_deliver_p3c17.sh`，2026-12-21）：重新生成 `GIT_LOG.txt`、`SHA256SUMS.txt` 并全量 `sha256sum -c` 复验；最终 files/sha 行数与 docs 最终 SHA256 以交付目录 `SHA256SUMS.txt`、`GIT_LOG.txt` 以及本次最终答复记录为准（不再改动文档，保证与 D3 提交一致）。
 
 ### 39.11 最终验收：逐条回答任务 25 问
 
@@ -3233,7 +3229,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 20. **已补齐哪些 regulator consumers？** **0 个**（本轮仅保持 v22 audit 诊断，不进行危险二分、不改未知供电轨）；拓扑消费者补齐留待 P3-R.6。
 21. **v23 修复/新增什么？** 在 common 补丁 0061 中新增 v23 4 目标与 `begonia_gki_v23_touch_wakeup.config`；Novatek 触摸 hook、`/proc/begonia_touch_diag` 被动诊断（44 0444/5 点轨迹/计数）；Dashboard 08 TOUCH 区块与 PNG；MT6359 电池 NTC 换算/温度/health；只读 `/proc/begonia_wakeup_diag`；继承 v22 audit 与 RTC 归一化；离线 4 个 clean build/6 镜像全 PASS（**未刷真机**）。
 22. **哪些驱动取得实际进展？** MT6359 battery NTC/health（offline 80/0）；Novatek touch hooks+诊断 proc；Dashboard TOUCH；wakeup 只读诊断；USB 主机只读 PnP/COM 工具（10/10）；RTC 归一化沿用已有；I2C/MT6360 未启用、GPU 0 stub、TEEI/显示原生未推进；上述均未 v23 真机验证。
-23. **GitHub 和 CI 是否同步成功？** 代码/证据已本地 commit/push 与 CI/full-build 结果见 §39.10（D1/D2 回填最终状态）；v23 离线产物已交付同步并全量 SHA256 复验（详见 §39.10）；不以本地构建代替远端 CI 结论。
+23. **GitHub 和 CI 是否同步成功？** 代码/证据已本地 commit/push 与 CI/full-build 结果见 §39.10（D2/D3 回填最终状态）；v23 离线产物已交付同步并全量 SHA256 复验（详见 §39.10）；不以本地构建代替远端 CI 结论。
 24. **所有设备实验是否均在授权范围内？** **是**：A–D 均仅一次 boot 写入授权镜像（hash/product/serial/partition 均过门禁），A/B/C 恢复 3 次为独立恢复权限；E 未写；v23 0 次写入；未改其它分区/未追加次数；D 未恢复事实已披露。
 25. **设备是否已经恢复正常？** **否（未全部恢复）**：A/B/C 已恢复 stock 4.14.356 `boot_completed=1`；**D 未恢复**（等待用户手动 FASTBOOT 后刷回 `__boot_stock.img`）；当前不能声称设备正常，需用户手动配合恢复并验证 `sys.boot_completed=1`。
 
