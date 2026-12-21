@@ -132,7 +132,7 @@
     {
       "n": 22,
       "q": "GitHub 与交付目录是否同步？",
-      "a": "D0 已推送 origin/main 并完成 ci.yml run 50858019596 success；D1 文档提交已推送，交付目录全量同步与 SHA256 复验在收尾（§40.9）。",
+      "a": "截至第一次交付同步：D0 `d587117c`、D1 `1b394ce1` 已推送 origin/main；ci.yml run `50858019596`、`50865011990` 均 success（4/4 jobs）；D1 文档态第一次交付同步 files=5310/sha_lines=5308、CHECK_RC=0、failed=0，7 个 bootimg SHA 与本地一致。D2 记录与第二次同步见 §40.9 后续；未写设备。",
       "status": "partial"
     },
     {

@@ -947,3 +947,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D0 `d587117c830edb9d5e113f78215c0e65d1d47119`（tree `e9e4f67158a5ac64083be54e38fdad8887cdad52`）已推送 origin/main；Windows clone 经 bundle 推送，WSL 无 credential 的尝试已终止。ci.yml run `50858019596` **success**（4/4 jobs）；日志含 patch series 62、TREE_IDENTICAL 27ab378c、SECRET_SCAN CLEAN、provenance 680 行。
 - v24 full-build 5 个目标（临时分支 fb-p318-*，全部成功后删除）全 **success**、verify_rc=0、PROVENANCE_OK、BUILD_OK、patch_count=62、tree 27ab378c：control 50859052145（762 s、Image 968587ea…）、power 50859110336（1190 s、74585bc9…）、usb 50859117440（664 s、054299ad…）、combined 50859126289（915 s、7f34eef6…）、touch 50859136426（795 s、960b26ec…）；远端 artifact 329,448,441/329,622,789/330,767,449/331,013,279/330,767,356 B。
 - 新增 `docs/parts/p3c18_fullbuild.json`；日志副本 `p34/evidence/fullbuild_*.log`；TASK_REPORT §40.9/§40.8、README 已回填。D2 记录 D1 提交/CI 与第一次交付同步。
+
+## 更新 2026-12-22 02:15 +08:00（P3-C.18 · D2 回填 D1 CI 与第一次交付同步）
+- D1 文档提交 `1b394ce1e55e0dce535138681e4124cc299e74f8`（tree `dfdc74c2d593814cf7c5312f05acc06f1ca0b009`）已推送 origin/main；ci.yml run `50865011990`（head `1b394ce`）success 4/4，日志 `p34/ci_50865011990.log`，SECRET_SCAN CLEAN、62 patches、TREE_IDENTICAL。
+- 第一次交付同步（D1 文档态）files=5310、sha_lines=5308、CHECK_RC=0、failed=0；7 bootimg SHA 全匹配。补生成 `p34/ci_50858019596.log`、`ci_50865011990.log` 供下一次同步纳入。D0/D1 CI、5 个 full-build、第一次同步已写入 TASK_REPORT §40.9；D2 提交/CI 与第二次同步见 D3。
