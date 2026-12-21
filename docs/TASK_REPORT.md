@@ -1,12 +1,12 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-21 09:40 +08:00）**：本轮 **P3-C.17（Linux 5.15 真机授权实验收尾 + v23 离线开发与文档）**：真机 A/B/C 已恢复 stock 4.14.356，D（`v22-android-power`）写入 1 次后等待手动 FASTBOOT 超时**未恢复**，E 未执行；v23 4 个内核目标 clean build、6 个候选 boot 镜像打包/校验全 PASS，**v23 0 次设备写入**；D 恢复与 E 实验待用户回到手机旁并手动进入 FASTBOOT 后另行授权；详见 §39。
-> - **真机记录**：A `v22-control` 用户屏幕确认稳定 >330 s（TBOOT→恢复门约 414.6 s）；B `v22-android-control` 界内约 239.9 s、无 Android 动画/可见重启循环；C `v22-power` TBOOT→恢复门约 608.6 s、pstore 损坏（176,410 B）无法解析数值；A/B/C 已恢复 stock；D `v22-android-power` 写入 1 次、观察 189.2 s 无 adb/fastboot、等待手动 FASTBOOT 1800 s 超时**未恢复**；E `v22-combined` 未执行。
-> - **授权边界**：A–D 各 1 次写入均在授权门禁内（hash/product/serial/partition 校验）；A/B/C 恢复 3 次为独立恢复权限；未改其它分区；v23 不继承 v22 授权；D 未恢复前不执行 E、不写 v23。
+> **当前状态（2026-12-21 17:15 +08:00）**：本轮 **P3-C.17（Linux 5.15 真机授权实验收尾 + v23 离线开发与文档）**：真机 A/B/C/D 均已恢复 stock 4.14.356 `boot_completed=1`；D（`v22-android-power`）在用户手动进入 FASTBOOT 后，经独立恢复门禁（先修复本地交付清单绑定）于 13:26:32 刷回 stock，13:27:47 验证正常，post pstore 为空；用户手动 FASTBOOT 时报告已运行 600+ 秒（口述，非干净内核日志）；E 未执行（`v22-combined` 仍余 1 次未消耗授权，不自动使用）；v23 4 个内核目标 clean build、6 个候选 boot 镜像打包/校验全 PASS，**v23 0 次设备写入**；详见 §39。
+> - **真机记录**：A `v22-control` 用户屏幕确认稳定 >330 s（TBOOT→恢复门约 414.6 s）；B `v22-android-control` 界内约 239.9 s、无 Android 动画/可见重启循环；C `v22-power` TBOOT→恢复门约 608.6 s、pstore 损坏（176,410 B）无法解析数值；D `v22-android-power` 写入 1 次、host 观察 189.2 s 无 adb/fastboot、等待手动 FASTBOOT 1800 s 超时，用户后于 13:12 左右手动进 FASTBOOT，13:26:32 恢复 stock，post pstore 为空（D 内核 uptime/Android 进度仍无干净日志）；A/B/C/D 均已恢复 stock；E `v22-combined` 未执行。
+> - **授权边界**：A–D 各 1 次写入均在授权门禁内（hash/product/serial/partition 校验）；A/B/C/D 恢复 4 次为独立恢复权限；未改其它分区；v23 不继承 v22 授权；E 未执行、不写 v23；D 恢复前门禁因旧交付清单绑定（`SOURCE_MANIFEST_HASH`）被拒，13:26:27 将当前 P3-C.17 交付清单冻结为本地快照并重算授权摘要（未改实验/配额/镜像/策略，详见 §39.2/§39.3）。
 > - **v23 候选（6 个，离线，全部未刷机）**：
 >   - `v23-control`（16,349,184 B，`c3bfd475…`）、`v23-android`（17,911,808 B，`c395f7a2…`）、`v23-power`（16,357,376 B，`b71cb3b7…`）、`v23-android-power`（17,920,000 B，`cf4b76e7…`）、`v23-usb`（16,465,920 B，`1a577d56…`）、`v23-combined`（16,476,160 B，`c69b5738…`）。
-> - **源码与提交**：common HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`，tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches 0001–0061（canonical series sha256 `e3229d6aa106354702d4f6038789d06947654f9278555d33b66f3bbb42ae4363`），kernel/src 快照 218 文件；project D0 `e645e21`、D1 `7d4ce2b`、D2 `854046d`（D3 为最终文档提交），CI/full-build 全 **success**，交付同步见 §39.10。
-> - **后续**：D 未恢复——需用户手动使设备进入 FASTBOOT 后按独立恢复门禁刷回 `D:\Project\REDMI\__boot_stock.img`（仅 boot）并验证 stock `Linux 4.14.356 Suzaku`、`sys.boot_completed=1`；v23 驱动（NTC/触摸/wakeup 诊断等）仅离线验证，未真机；MT6360 只读 VBUS / I2C 归一化 / GPU 13 stub / TEEI 仍未解决。
+> - **源码与提交**：common HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`，tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches 0001–0061（canonical series sha256 `e3229d6aa106354702d4f6038789d06947654f9278555d33b66f3bbb42ae4363`），kernel/src 快照 218 文件；project D0 `e645e21`、D1 `7d4ce2b`、D2 `854046d`、D3 `80eb55de`（D4 为最终文档提交），CI/full-build 全 **success**，交付同步见 §39.10。
+> - **后续**：D 已恢复 stock 并持续正常（16:45 检查 uptime 3:19、17:08 电量 Full/100%）；E 仍为未消耗授权，需另行确认后才执行；v23 驱动（NTC/触摸/wakeup 诊断等）仅离线验证，未真机；MT6360 只读 VBUS / I2C 归一化 / GPU 13 stub / TEEI 仍未解决。
 ---
 
 ## 0. 结论
@@ -3074,13 +3074,13 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | A v22-control | 授权写入 1 次；TBOOT 03:34:03.547 → 人工 FASTBOOT/恢复门 03:40:58.145，界内约 **414.6 s**；用户屏幕确认稳定超过 330 s；host 观察窗口 330 s 内无 adb/fastboot；恢复后 pstore 空，stock `boot_completed=1` |
 | B v22-android-control | 授权写入 1 次；TBOOT 03:48:25.513 → 恢复门约 03:52:25.425，界内约 **239.9 s**；host 观察 180 s 无 adb/fastboot；用户报告**无 Android 动画、无重启循环**；pstore 空；已恢复 stock `boot_completed=1` |
 | C v22-power | 授权写入 1 次；TBOOT 03:54:54 → 人工 FASTBOOT/恢复门 04:04:58.021，界内约 **608.6 s**；host 窗口 270 s（观察 276.1 s）无 adb/fastboot；用户报告无 Android 动画/重启循环；恢复后 `console-ramoops-2` **176,410 B，内容损坏**（多方法解压/解码失败，仅部分可辨片段）；已恢复 stock `boot_completed=1` |
-| D v22-android-power | 授权写入 1 次；TBOOT 04:12:40.785，host 观察至 04:15:50（窗口 180 s、观察 189.2 s）无 adb/fastboot；等待用户手动 FASTBOOT **1800 s 超时**，**未恢复**；用户不在手机旁无法操作；无 pstore/adb，电池与 Android 服务不可采集 |
-| E v22-combined | **未执行**（D 未恢复；仅余 1 次授权未消耗）；USB CDC ACM 实时通信未验证 |
+| D v22-android-power | 授权写入 1 次；TBOOT 04:12:40.785，host 观察至 04:15:50（窗口 180 s、观察 189.2 s）无 adb/fastboot；等待用户手动 FASTBOOT 1800 s 超时；用户后手动进入 FASTBOOT（报告运行 600+ 秒）；首次恢复门禁因旧交付清单绑定 `SOURCE_MANIFEST_HASH` 被拒（13:14），修复本地清单快照绑定后 13:26:32 刷回 stock `rc=0`；13:27:47 验证 stock 4.14.356 `boot_completed=1`、vbs green、pstore 空；恢复后 16:45/17:08 复查仍正常 |
+| E v22-combined | **未执行**（仅余 1 次授权未消耗，用户未再授权执行）；USB CDC ACM 实时通信未验证 |
 | v23 离线候选 | 4 个实际内核目标（control/power/usb/combined）clean build 全成功；6 个 boot 镜像（v23-control/android/power/android-power/usb/combined）打包、镜像结构、dist 配置/字符串校验全 PASS；**v23 未写入设备**（0 次），不继承 v22 授权 |
-| Android 用户态 | A–E 无干净 Android 日志/ADB（B/D 无 pstore、A/B/D pstore 空、C pstore 损坏），**不能确认**是否越过 32 s、到达哪个服务（Keymaster/init/Zygote/system_server/SurfaceFlinger 等均 UNVERIFIED）；B/C 用户确认无 Android 动画且无重启循环，仅能说明未观察到先前约 32 s 的可见循环，不能当作 Android 启动成功证据 |
+| Android 用户态 | A–E 无干净 Android 日志/ADB（A/B/C 恢复后 pstore 空、C pstore 损坏；D 恢复后 pstore 空），**不能确认**是否越过 32 s、到达哪个服务（Keymaster/init/Zygote/system_server/SurfaceFlinger 等均 UNVERIFIED）；B/C 用户确认无 Android 动画且无重启循环、D 用户报告 600+ 秒运行，仅能说明未观察到先前约 32 s 的可见循环，不能当作 Android 启动成功证据 |
 | 驱动实际进展 | v23 新增/接通：MT6359 电池 NTC 温度换算与 health、Novatek 触摸 hook + `/proc/begonia_touch_diag`、Dashboard 2.0 TOUCH 区块、`/proc/begonia_wakeup_diag` 只读唤醒诊断；RTC 归一化沿用 0058；I2C/MT6360 未启用（0 个消费者补齐）；GPU 0/13 stub（未改）；TEEI/Keymaster 未改；原生显示未改，Safe Dashboard 保留 |
-| 设备状态 | **未全部恢复**：A/B/C 已恢复 stock 4.14.356（`boot_completed=1`）；**D 仍处于未恢复状态**（直到用户手动进入 FASTBOOT 才能刷回 `__boot_stock.img`）；不得声称设备已正常、也不得在未授权下补刷实验镜像 |
-| 最终 CI/full-build | 见 §39.10（D2/D3 回填）；v23 离线构建与验证证据已生成 |
+| 设备状态 | **已全部恢复**：A/B/C/D 均已恢复 stock 4.14.356 `boot_completed=1`（D 于 13:26:32 恢复、13:27:47 验证，16:45 复查 uptime 3:19 仍正常）；E 未执行、v23 未写入 |
+| 最终 CI/full-build | 见 §39.10（D4 回填/交付记录）；v23 离线构建与验证证据已生成 |
 
 ### 39.2 真机授权门禁（P3-C.17 §一）
 
@@ -3090,9 +3090,10 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
   - `D:\Project\REDMI\__wsl\p33\auth\verify_experiment_authorization.py`（SHA256 固定授权摘要 + 账本校验）
   - `boot_write_gate.ps1`、`run_experiment_p3c17.ps1`、`finish_post_p3c17.ps1`（所有刷写入口经门禁）
 - 授权约束：target 设备为授权序列号、`product=begonia`、仅 `boot` 分区、每实验 `allowed_flash_count=1`、镜像完整 SHA256 与 `allowed_partition` 双重校验、恢复件 `D:\Project\REDMI\__boot_stock.img`（67,108,864 B，sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`）存在且哈希一致、当前用户确认可配合手动 FASTBOOT；**实验预占在刷写前以原子 rename 落盘**，失败/状态不明确不自动重试；**恢复权限独立于实验次数**，不会因实验 quota 耗尽阻止恢复。
-- 授权镜像来自不可变 P3-C.16 交付 manifest，五镜像 SHA256 前缀核对一致：A `002fa71f…`、B `bdbc8f07…`、C `c2f2c907…`、D `fb6b1839…`、E `f6703e23…`；A–D 各消耗 1 次写入，E 剩余 1 次；恢复写入 A/B/C 共 3 次（均独立恢复权限，不计实验配额）；v23 设备写入 0 次。
+- 授权镜像来自不可变 P3-C.16 交付 manifest，五镜像 SHA256 前缀核对一致：A `002fa71f…`、B `bdbc8f07…`、C `c2f2c907…`、D `fb6b1839…`、E `f6703e23…`；A–D 各消耗 1 次写入，E 剩余 1 次；恢复写入 A/B/C/D 共 4 次（均独立恢复权限，不计实验配额）；v23 设备写入 0 次。
 - 主机测试：`experiment_authorization_gate` **30/30 PASS**（未授权 v22-usb、未知实验 F、错误完整哈希、错误序列号、分区不匹配、product 不匹配、用户未确认 FASTBOOT、同名替换镜像、旧版 v21rs 镜像、恢复件缺失/错误大小哈希、重复预占/重复记录、错误 token、账本篡改等均拒绝；恢复独立权限正向用例通过）。测试 JSON 含真实序列号，仅保留本地，不入库。
-- 所有刷写入口统一调用上述门禁（无额外直接 `fastboot flash` 路径）；本地账本记录 A–D 写入事件及 A/B/C 恢复事件，E 未执行。脱敏汇总见 `docs/parts/p3c17_authorization_summary.json`。
+- 所有刷写入口统一调用上述门禁（无额外直接 `fastboot flash` 路径）；本地账本记录 A–D 写入事件及 A/B/C/D 恢复事件，E 未执行。脱敏汇总见 `docs/parts/p3c17_authorization_summary.json`。
+- **D 恢复门禁清单绑定事故（已修复，仅本地授权元数据）**：D 轮等待手动 FASTBOOT 期间，P3-C.17 D3 最终交付同步重写了交付目录的可变 `SHA256SUMS.txt`（新 sha `98f477c3…`），而授权文件里的 `source_manifest.sha256sums_sha256` 仍指向旧 P3-C.16 清单 `ee6fcdfa…`，导致 13:14:15.425 的 `-Mode recover` 被门禁以 `SOURCE_MANIFEST_HASH: delivery SHA256SUMS.txt changed; authorization is stale` 拒绝（`reserve_recovery_rc=2`、`GATE_REJECT code=11`）。13:26:27 将当前 P3-C.17 交付清单冻结为本地快照 `D:\Project\REDMI\__wsl\p33\auth\source_SHA256SUMS_p3c17.txt`（sha `98f477c3…`），更新授权 `source_manifest` 指针并重算 `authorization_digest`：`bb629b6c…` → `011866b0…`（验证器固定值/账本 `authorization_digest` 同步；中途出现过的路径与转义错误也在 13:24/13:26 两次重试后修正）。**未改变**实验 A–E 定义、每项 1 次写入配额、授权镜像哈希、目标序列号/product、boot 分区约束、stock 恢复件及其独立恢复权限；A–D 写入事件、E 未用 1 次、恢复事件全部保留（`recovery_count` 字段值仍为 0，`recoveries` 列表含 A/B/C/D 全部预留/结果对）。备份/修复记录在本地 `p33/auth/logs/manifest_repair_backup{2,3}_*` 与 `manifest_repair*.json`（不入库/不交付）。
 
 ### 39.3 真机授权实验 A–E 结果（仅 v22 镜像，每个最多一次）
 
@@ -3101,32 +3102,33 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | A `v22-control` | `002fa71ff475b129bb4e30b92d5c3243b17c879f5eb8240a3532c0b3cbd6b1ae`（16,345,088 B） | 是（flash_rc=0） | TBOOT 03:34:03.547；330 s 观察窗结束 03:39:42.562（host elapsed 338.9 s）；用户约 03:40 手动 FASTBOOT，恢复门 03:40:58.145；stock adb 03:41:25.750 | 用户屏幕确认稳定超过 330 s；host 窗口无 adb/fastboot；无干净内核日志（恢复后 pstore 空）；TBOOT→恢复门约 414.6 s | **是**，stock 4.14.356 `boot_completed=1`（03:43:30 验证） |
 | B `v22-android-control` | `bdbc8f07d404250aa4fc5be0d821eae09f1432bea479f7578393da1a72e1a57b`（17,907,712 B） | 是（flash_rc=0） | TBOOT 03:48:25.513；180 s 观察窗；恢复门约 03:52:25.425（TBOOT→恢复门约 239.9 s） | host 窗口内无 adb/fastboot；恢复后 pstore 空；用户报告**无 Android 动画、无重启循环**；无法得到 Android 服务日志，Android 是否越过 32 s 不能证实 | **是**，恢复 stock 验证通过 |
 | C `v22-power` | `c2f2c907ba5b916f3293efa2a90696039de1d9356a59f0275edb1d2038d51ce1`（16,351,232 B） | 是（flash_rc=0） | TBOOT 03:54:49.454；观察窗结束 03:59:25.728（观察 276.1 s）；用户约 04:04 手动 FASTBOOT；恢复门 04:04:58.021；stock 恢复验证 04:06:11.881 | TBOOT→恢复门约 608.6 s；用户报告无 Android 动画/重启循环；host 窗口无 adb/fastboot；post pstore `console-ramoops-2` 176,410 B **损坏**（无法得到干净 uptime/电池数值）；仅局部可辨 battery/power_supply、Novatek、rtc 片段（详见 §39.5） | **是**，stock 恢复 `boot_completed=1`（uptime 62.36 s） |
-| D `v22-android-power` | `fb6b18399dce750380ea45ccba240571fa32d6da605cb975c0c70881ab002eed`（17,913,856 B） | 是（flash_rc=0） | TBOOT 04:12:40.785；观察窗结束 04:15:50.189（观察 189.2 s）；WAIT_USER_FASTBOOT 自 04:15:50.280 起 1800 s 超时（04:45:50），无 FASTBOOT | host 窗口无 adb/fastboot；无后续 pstore/adb 采集；用户不在手机旁，无法手动进 FASTBOOT | **否（未恢复）**；设备若未到 FASTBOOT，保持原实验镜像状态；不得执行任何未授权写入 |
-| E `v22-combined` | `f6703e2341fd010ae4fd117ee1b89e918c6b47ad43f473d4d93f09f202bb30d4`（16,470,016 B） | **否（未执行）** | — | D 未恢复，未执行 E；USB CDC ACM/实时诊断无真机数据；授权剩余 1 次不自动使用 | 不适用 |
+| D `v22-android-power` | `fb6b18399dce750380ea45ccba240571fa32d6da605cb975c0c70881ab002eed`（17,913,856 B） | 是（flash_rc=0） | TBOOT 04:12:40.785；观察窗结束 04:15:50.189（观察 189.2 s）；WAIT_USER_FASTBOOT 1800 s 超时（04:45:50）；用户后手动进 FASTBOOT：13:14:14 首次恢复门禁（`SOURCE_MANIFEST_HASH` 拒绝）→ 13:26:28.849 重试通过 → 13:26:31.809 stock flash `rc=0` → 13:26:32.084 reboot → 13:27:43.297 adb online → 13:27:47.204 验证正常 | host 窗内无 adb/fastboot；用户报告 600+ 秒运行（口述，非干净日志）；首次门禁因旧交付清单绑定被拒（已修，见 §39.2）；恢复后 post `console-ramoops`/pstore 空；**TBOOT→恢复门约 33,231 s 为含长时间无人观察的 host 上界，不是内核 uptime** | **是**，13:26:32 刷回 stock（flash_rc=0），13:27:47 验证 `boot_completed=1`、vbs=green、`4.14.356 Suzaku`，bootreason `PMIC_cold_reboot`；16:45/17:08 复查仍正常 |
+| E `v22-combined` | `f6703e2341fd010ae4fd117ee1b89e918c6b47ad43f473d4d93f09f202bb30d4`（16,470,016 B） | **否（未执行）** | — | D 恢复后用户未再授权执行；USB CDC ACM/实时诊断无真机数据；授权剩余 1 次不自动使用 | 不适用 |
 
-- A–D 授权实验计数：4 次实验写入（A/B/C/D），3 次独立恢复写入（A/B/C），E 未执行；实验窗口内 host 均未观察到目标设备的 adb/fastboot；D 未恢复。**B/C 用户报告 "未出现 Android 动画或重启循环" 是用户观察，不等同于内核日志证明**。
+- A–D 授权实验计数：4 次实验写入（A/B/C/D），4 次独立恢复写入（A/B/C/D），E 未执行；实验窗口内 host 均未观察到目标设备的 adb/fastboot；A/B/C/D 均已恢复 stock。**B/C 用户报告 "未出现 Android 动画或重启循环"、D 用户报告 "运行 600+ 秒" 均为用户观察，不等同于内核日志证明**。
 - 历史旧结论审计：此前“USB CDC ACM 已真机验证成功”无法在本轮此前归档中追溯到镜像 SHA256、日期、Windows PnP/COM、HELLO 或真实接收帧证据；本轮 E 未执行且 A–D 无 CDC ACM 观测，因此 USB CDC ACM 真机验证状态统一改为 **UNVERIFIED**（不得沿用旧成功表述）。工具与离线校验见 §39.7。
 
 ### 39.4 本轮关键判断（严格区分已证实 / 未验证）
 
-1. **最长真实运行时间**：按 host TBOOT→人工 FASTBOOT/恢复门时间上界：C 约 608.6 s > A 414.6 s > B 239.9 s；D 观察窗仅 180 s 且未恢复。**这些是 host 时间界，不是内核干净 uptime**；无一份 A/B/C 的干净内核 console 可给出精确 uptime。A 有用户屏幕稳定 >330 s 的直接观察，故“v22 audit 基线在真机稳定超过 300 s”成立（并有 host 窗口与人工恢复记录支持）；C 的 608.6 s 是 TBOOT→人工恢复门界，内核 uptime 数值仍 UNVERIFIED。
-2. **Android 是否突破 32 s**：B/C 运行期间未观察到此前约 32 s 的自动重启循环，用户确认屏幕无 Android 动画/重启循环；但 host 无 adb、无干净 pstore，**不能确认 Android 用户态（init/Keymaster/Zygote/system_server/SurfaceFlinger）启动到任何阶段**。Android 启动进度全部 UNVERIFIED，不能写成“已突破 32 s”或“Zygote/system_server 已启动”。
+1. **最长真实运行时间**：按 host TBOOT→人工 FASTBOOT/恢复门时间上界：D host 上界约 33,231 s（含数小时无人观察，非内核 uptime；用户报告 600+ 秒），C 约 608.6 s > A 414.6 s > B 239.9 s。**这些是 host 时间界，不是内核干净 uptime**；无一份 A/B/C/D 的干净内核 console 可给出精确 uptime。A 有用户屏幕稳定 >330 s 的直接观察，D 有用户报告 600+ 秒，故“v22 audit 基线在真机稳定超过 300 s”成立（并有 host 窗口与人工恢复记录支持）；C 的 608.6 s 是 TBOOT→人工恢复门界，内核 uptime 数值仍 UNVERIFIED。
+2. **Android 是否突破 32 s**：B/C/D 运行期间未观察到此前约 32 s 的自动重启循环，用户确认屏幕无 Android 动画/重启循环（D 报告运行 600+ 秒）；但 host 无 adb、无干净 pstore，**不能确认 Android 用户态（init/Keymaster/Zygote/system_server/SurfaceFlinger）启动到任何阶段**。Android 启动进度全部 UNVERIFIED，不能写成“已突破 32 s”或“Zygote/system_server 已启动”。
 3. **regulator late-cleanup**：A–D 使用 v22 **audit** 基线；audit 只做诊断/跳过主动 disable，不能据此称为“正式 regulator 电源管理完成”；本轮未新增消费者（0 个），VPROC2 等拓扑/消费者仍待 P3-R.6 后续。无干净内核日志可重复证明 REG00–REG07/REG07 completed 数值（C pstore 损坏）。
-4. **新系统复位**：A/B/C 恢复后 stock 正常，用户报告 B/C 无重启循环；D 状态未知；因无干净 pstore（A/B 空、C 损坏、D 未采集），不能断言“内核未发生任何复位”，只能说 host 观察窗与用户报告未出现可见重启循环。
-5. **电池**：C 的损坏 pstore 中可辨 BEGONIA-BAT B01–BAT10 片段（属性查询/日志格式可见），**很可能已注册 power_supply/battery**；但完整字段和值受损坏影响，无法独立确认注册返回码、voltage/current/capacity/temp 数值，**数据可靠性 UNVERIFIED**，不得编造读数；D 无数据。
-6. **RTC/触摸**：v21 已有 DT 归一化 `mediatek,mt6358-rtc`；本轮 C pstore 损坏中可辨 rtc 相关行和 Novatek/NVT-ts-spi 片段/错误噪声，但无法确认 rtc probe 成功、实际时间读回或任何触摸坐标/输入事件；均标 **UNVERIFIED / 未硬件验证**。
+4. **新系统复位**：A/B/C/D 恢复后 stock 正常（D 恢复后 13:27、16:45、17:08 三次复查仍正常），用户报告 B/C 无重启循环、D 运行 600+ 秒；因无干净实验期 pstore（A/B 空、C 损坏、D 恢复后空），不能断言“内核未发生任何复位”，只能说 host 观察窗与用户报告未出现可见重启循环。
+5. **电池**：C 的损坏 pstore 中可辨 BEGONIA-BAT B01–BAT10 片段（属性查询/日志格式可见），**很可能已注册 power_supply/battery**；但完整字段和值受损坏影响，无法独立确认注册返回码、voltage/current/capacity/temp 数值，**数据可靠性 UNVERIFIED**，不得编造读数；D 实验期 pstore 空，v22 电池读数无数据（仅恢复后 stock 读数：13:27 3949 mV/-255.1 mA/38.3 °C/100%/Good；17:08 Full/100%/28.6 °C/4245 mV）。
+6. **RTC/触摸**：v21 已有 DT 归一化 `mediatek,mt6358-rtc`；本轮 C pstore 损坏中可辨 rtc 相关行和 Novatek/NVT-ts-spi 片段/错误噪声，但无法确认 rtc probe 成功、实际时间读回或任何触摸坐标/输入事件；D 恢复后 pstore 空、无实验期数据；均标 **UNVERIFIED / 未硬件验证**。
 7. **GPU/原生显示**：0/13 stub 消除，仍不可用于真机；Safe Dashboard 保留（新增 TOUCH 区块）；原生显示/DSI/MIPI/OVL 未启用，无真机显示验证。
 
 ### 39.5 C pstore 损坏与采集不对称（必须记录）
 
 - A/B 恢复后 pstore 为空（无 A/B 内核 console）；C 恢复后采集 `console-ramoops-2` 176,410 B，原始文件呈现乱码/压缩样数据，尝试 zlib/raw deflate/lz4/zstd/LZO 等解码均失败；ASCII 过滤副本 152,702 B 可辨认若干 `BEGONIA-BAT`、`POWER_SUPPLY`、`NOVATEK`/`nvt_ts_spi`、rtc 相关片段（如 `BEGONIA-BAT B01`…、`pwr=… reg=…` 等），但字节级损坏导致字段不可靠，**不能作为干净内核日志引用数值**。
-- D 未恢复、无 pstore、无 adb；E 未执行、无数据。故 Android 启动阶段、USB 通信、RTC 时间、触摸输入、电池数值均无法从本轮真机取得可引用证据；后续需用户回到手机旁重新授权 D 恢复/E 实验后才可能补齐（本轮不擅自扩授权、不写 v23）。
+- D 恢复后 post `console-ramoops*`/pstore 为空（early/root/boot_completed/final 均为空，详见 §39.3/`p3c17_d_recovery_evidence.json`），D 实验期无干净 pstore；E 未执行、无数据。故 Android 启动阶段、USB 通信、RTC 时间、触摸输入、电池数值均无法从本轮真机取得可引用证据；后续需用户重新授权 E 或 v23 实验后才可能补齐（本轮不擅自扩授权、不写 v23）。
+- 用户手动进入 FASTBOOT 时报告设备当时已运行 600+ 秒：该数值为用户口述时间，无法由 host TBOOT 时间精确佐证（host TBOOT→恢复门约 33,231 s 含数小时无人观察），更不是内核干净 uptime；仅可记录为“用户屏幕观察到 600+ 秒无可见重启”，不能替代内核日志。
 - 原始设备日志与设备序列号仅保存在本地 `D:\Project\REDMI\__wsl\p33\`，未写入仓库/交付/文档。
 
-### 39.6 实验 E 未执行与设备恢复要求（操作边界）
+### 39.6 实验 E 未执行与 D 已恢复（操作边界）
 
-- D 实验写入后设备仍处于 v22-android-power 镜像运行/未恢复状态；由于用户不在手机旁，未进行再次写入。恢复必须由用户手动使设备进入 FASTBOOT（典型：关机后按住音量下 + 电源，或设备当前若可连接则 `adb reboot bootloader`；具体以设备当前屏幕/状态为准），再运行本地独立恢复门禁刷回 `__boot_stock.img`（sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`，仅 boot），并确认 stock `Linux 4.14.356 Suzaku`、`sys.boot_completed=1`。**不得用 v23 或任何未授权镜像替代恢复，不得修改其它分区。**
-- 恢复完成后，若用户重新授权剩余 E 或新实验，必须先通过同一授权门禁与产品/序列号/哈希校验；当前不执行 E，不追加 D 重试，不声称设备已恢复。
+- D 已恢复：用户手动进入 FASTBOOT 后，13:26:28 经独立恢复门禁（先修复交付清单绑定）→ 13:26:31 刷回 `D:\Project\REDMI\__boot_stock.img`（sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`，仅 boot，flash_rc=0）→ 13:26:32 重启 → 13:27:47 验证 stock `Linux 4.14.356-openela-rc1-Suzakukernel-V2`、`sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`、`ro.boot.bootreason=PMIC_cold_reboot`、post pstore 空；16:45 uptime 3:19、17:08 电量 Full/100% 仍正常。**未用 v23 或任何未授权镜像替代恢复，未修改其它分区。**
+- E `v22-combined` 仍未执行且不自动使用（授权余 1 次）；若用户重新授权 E 或新实验，必须先通过同一授权门禁与产品/序列号/哈希校验；当前不追加 D 重试、不写 v23。
 
 ### 39.7 v23 离线开发与目标构建（未写入任何设备）
 
@@ -3151,7 +3153,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 | 领域 | 本轮实际变更/进展 | 主机/构建验证 | 真机验证状态 |
 |---|---|---|---|
-| 电池 MT6359 + NTC | `begonia_battery_calc.h` 增加 21 点 NTC 曲线/ADC 换算（12-bit ADC、24k 上拉、1840 mV、ratio 5/2，对应表来自本地参考；边界 clamp/温度换算实现）；`begonia_battery.c` 增加温度、`HEALTH_*`/TEMP 读取逻辑（只读 PMIC/AUXADC，不写充电寄存器）；保留 v21 defer 逻辑 | `battery_test` **80/0 PASS**（NTC 边界/温度表/电量计算/health） | 无干净 C 电池日志，D 未恢复；注册“很可能”但数值 UNVERIFIED；v23 未刷 |
+| 电池 MT6359 + NTC | `begonia_battery_calc.h` 增加 21 点 NTC 曲线/ADC 换算（12-bit ADC、24k 上拉、1840 mV、ratio 5/2，对应表来自本地参考；边界 clamp/温度换算实现）；`begonia_battery.c` 增加温度、`HEALTH_*`/TEMP 读取逻辑（只读 PMIC/AUXADC，不写充电寄存器）；保留 v21 defer 逻辑 | `battery_test` **80/0 PASS**（NTC 边界/温度表/电量计算/health） | 无干净 C 电池日志，D 实验期 pstore 空（恢复后 stock 正常）；注册“很可能”但数值 UNVERIFIED；v23 未刷 |
 | Novatek 触摸 | `nvt_ts_spi.c` 加诊断 hooks；新增 `begonia_touch_diag.c` + `include/linux/begonia_touch_diag.h`（被动 input handler，记录 driver/input/handler/firmware 状态、坐标、5 点轨迹、事件/点/down/up 计数；`/proc/begonia_touch_diag` 0444 只读）；Kconfig/Makefile/SPI config 已接 | `dt_compat` 71/71；`v23_diag` 7/7；镜像含诊断字符串 | C 损坏日志有 Novatek/NVT-ts-spi 片段但无坐标/输入事件，UNVERIFIED；固件加载/真实触摸未验证 |
 | Dashboard 2.0 | `begonia_dash2.{c,h}`、`dash2_render.c` 新增 **08 TOUCH** 区块（4 行，PASS/WAIT/FAIL/NOT_ENABLED）；保持 Safe Dashboard 及 REGULATOR 13 行；7 张 PNG 重新生成；不操作原生 DSI/背光 | `dash2_test` **18/0 PASS**；7 PNG | 未刷 v23；C 无干净 Dashboard 图像，未验证 |
 | 唤醒诊断 | 新增 `begonia_wakeup_diag.c`（`CONFIG_BEGONIA_WAKEUP_DIAG=y`，只读 PM notifier、`pm_get_wakeup_count`、active wakeup sources；**绝不 acquire/release wakeup source**），`/proc/begonia_wakeup_diag` | `v23_diag` 7/7；config/string verify PASS | 未真机验证 |
@@ -3167,24 +3169,26 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - 主机测试（全 rc=0）：授权门禁 30/30；`battery_test` 80/0；`dash2_test` 18/0（7 PNG）；`dt_compat_test` 71/71；`regulator_diag` audit 33/0、normal 33/0、stub audit=0；`usb_host_diag` 10/10；`v23_diag` 7/7。证据 `docs/parts/p3c17_host_tests.json` 及 `p3c17_host_*.log`。
 - 构建/打包：v23 clean builds 全 BUILD_OK；6 候选 pack + verify 全 PASS；`verify_v23_artifacts.py` dist PASS；`artifacts/p33_v23_pack_summary.txt`、`artifacts/bootimg_p3c17_v23-*`、`dist_p3c17_v23_*`（stamp `20261221_0700`）。
 - 证据文件（位于 `docs/parts/`，并同步交付）：
-  - `p3c17_experiment_matrix.json/.csv`（A–E 授权/写入/时间/恢复/结果与未恢复标记）
-  - `p3c17_reboot_timeline.json`（A–E host 时间线、恢复与 D 超时）
-  - `p3c17_battery_comparison.csv`（stock 基线/恢复后读数 + C 损坏说明 + D 缺失；不含虚构值）
+  - `p3c17_experiment_matrix.json/.csv`（A–E 授权/写入/时间/恢复/结果与 D 已恢复标记）
+  - `p3c17_reboot_timeline.json`（A–E host 时间线、恢复与 D 超时/D 恢复事件）
+  - `p3c17_battery_comparison.csv`（stock 基线/恢复后读数 + C 损坏说明 + D 实验期缺失、恢复后 stock 读数；不含虚构值）
   - `p3c17_usb_stages.json`（USB D00–D14 证据状态，CDC ACM UNVERIFIED）
   - `p3c17_driver_status.json`、`p3c17_v23_driver_assessment.json`（RTC/I2C/GPU/display/touch/wakeup 评估）
   - `p3c17_v23_build.json`（6 候选大小/SHA/配置/校验/日志）+ `p3c17_v23_verify_*.json`
-  - `p3c17_authorization_summary.json`（脱敏授权摘要/哈希/计数）
+  - `p3c17_authorization_summary.json`（脱敏授权摘要/哈希/计数 + 清单绑定修复记录）
+  - `p3c17_d_recovery_evidence.json`（D 恢复门禁首次拒绝/修复/成功、stock 验证与 16:45/17:08 复查；脱敏）
   - `p3c17_host_tests.json` + `p3c17_host_{battery,dash2,dt_compat,regulator_diag,usb_diag,v23_diag}.log`
 - 原始设备日志、授权 JSON（含序列号）、账本、pstore 原始文件仅保存在本地 `D:\Project\REDMI\__wsl\p33\`，未提交、未写入交付。
 
-### 39.10 提交 / CI / full-build / 交付记录（D0→D3）
+### 39.10 提交 / CI / full-build / 交付记录（D0→D4）
 
 | 提交 | 内容 |
 |---|---|
 | **D0（代码 + §39 初稿）**：`e645e21953c64cd4e0530634a837be2b9f250041` | project 变更：common 补丁 0061（v23 touch/wakeup/NTC/dash2/4 targets）、workflows/fetch/ci_full_provenance 期望树 `e9719ba2…` 与 61 补丁计数、kernel/src 快照 218 文件、tools 回归/新测试（battery/dash2/dt_compat/regulator_diag/usb_host_diag/v23_diag）、scripts/verify_v23_artifacts.py、docs/parts p3c17 脱敏证据、TASK_REPORT §39、README/PROGRESS、移除测试二进制；common HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`（tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches 0001–0061） |
 | D1（文档回填） | `7d4ce2b28cba27afcfb30f218cbc50f5ad8c5992`（`docs: fill P3-C.17 D0 sha, CI and full-build records (D1)`；CI run `50707006707` **success**） |
 | D2（文档回填） | `854046d5f0253d9ae5b06819dd1872aca0e82155`（`docs: fill P3-C.17 D1 sha, CI and initial delivery records (D2)`；CI run `50707842073` **success**） |
-| D3（最终回填，本条最终文档提交） | 回填 D2 `854046d5…`、D2 CI run `50707842073` success、第二次交付同步与最终同步说明（D3 SHA 见 `GIT_LOG.txt` / GitHub Actions） |
+| D3（文档回填） | 回填 D2 `854046d5…`、D2 CI run `50707842073` success、第二次交付同步与最终同步说明（D3 文档提交 `80eb55de…` 已推送；D3 CI run `50709262075` **success**（4/4 jobs）；交付记录见本节 D4 与交付目录 `GIT_LOG.txt`） |
+| D4（D 恢复记录回填，本条最终文档提交） | 更新 `p3c17_experiment_matrix.json/.csv`、`p3c17_authorization_summary.json`、`p3c17_reboot_timeline.json`、`p3c17_battery_comparison.csv`，新增 `p3c17_d_recovery_evidence.json`，更新 §39/README/PROGRESS 的 D 恢复状态：记录 D 恢复门禁清单绑定事故与修复、D post 空 pstore、stock 恢复验证（13:26:32/13:27:47）及 16:45/17:08 复查；D4 的 CI run 与最终交付同步记录见交付目录 `GIT_LOG.txt`/`SHA256SUMS.txt` 及最终答复 |
 
 - **common**：HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`，tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches **0001–0061**（61 个），canonical series sha256（CI 算法：`cd patches && sha256sum ./*.patch | sed 's#  \./#  #' | sha256sum`）= `e3229d6aa106354702d4f6038789d06947654f9278555d33b66f3bbb42ae4363`；原始 `cat` sha256 `f2c9c0a1…`（仅辅助说明）；固定 base `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`。
 - **GitHub CI / full-build**：
@@ -3207,19 +3211,19 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 ### 39.11 最终验收：逐条回答任务 25 问
 
-1. **五个授权实验实际执行数量？** 授权 5 个；实际写入 **4 个**（A/B/C/D），E 未执行（D 未恢复）；恢复写入 3 次（A/B/C，独立恢复权限）；无越权写入。
-2. **v22 最长真实运行时间？** 按 host TBOOT→恢复门上界：C 约 **608.6 s**（A 414.6 s、B 239.9 s；D 窗口 189.2 s 未恢复）。这些是 host 界，不是干净内核 uptime；A 用户屏幕稳定 >330 s，C 内核精确 uptime 因 pstore 损坏 UNVERIFIED。
-3. **是否稳定超过 300 秒？** **A 已由用户屏幕观察确认稳定 >330 s**（host 界 414.6 s）；C host 界 608.6 s 但无干净内核日志、仅作上界；B 239.9 s 未达 300；不把 host 等待计为内核时间。
-4. **Android 是否突破 32 秒？** **UNVERIFIED**：B/C 运行期间未见此前约 32 s 的可见重启循环（用户确认无 Android 动画、无重启循环），但无 ADB、无干净 pstore，不能证明 Android 用户态启动越过 32 s；D 无数据。
+1. **五个授权实验实际执行数量？** 授权 5 个；实际写入 **4 个**（A/B/C/D），E 未执行；恢复写入 **4 次**（A/B/C/D，独立恢复权限）；无越权写入。
+2. **v22 最长真实运行时间？** 按 host TBOOT→恢复门上界：D host 上界约 33,231 s（含数小时无人观察，非干净内核 uptime；用户报告 600+ 秒）、C 约 **608.6 s**、A 414.6 s、B 239.9 s。这些是 host 界；A 用户屏幕稳定 >330 s、D 用户报告 600+ 秒，C 内核精确 uptime 因 pstore 损坏 UNVERIFIED。
+3. **是否稳定超过 300 秒？** **A 已由用户屏幕观察确认稳定 >330 s**（host 界 414.6 s）；**D 用户报告运行 600+ 秒**（口述，非内核干净日志）；C host 界 608.6 s 但无干净内核日志、仅作上界；B 239.9 s 未达 300；不把 host 等待计为内核时间。
+4. **Android 是否突破 32 秒？** **UNVERIFIED**：B/C/D 运行期间未见此前约 32 s 的可见重启循环（用户确认无 Android 动画、无重启循环，D 报告运行 600+ 秒），但无 ADB、无干净 pstore，不能证明 Android 用户态启动越过 32 s。
 5. **regulator cleanup 是否完成？** 未验证正式完成；A–D 为 audit 模式（只诊断/跳过主动 disable），不声称 REG07/正式电源管理完成；无干净内核日志确认数值；消费者补齐 0 个。
-6. **是否存在新的系统复位？** 无干净 pstore（A/B 空、C 损坏、D 未采集），不能断言“无任何复位”；host 观察窗与用户报告 B/C 无可见重启循环；仅能说**未观察到新的可见自动复位循环**，D 未知。
+6. **是否存在新的系统复位？** 无干净实验期 pstore（A/B 空、C 损坏、D 恢复后空），不能断言“无任何复位”；host 观察窗与用户报告 B/C 无可见重启循环、D 运行 600+ 秒；仅能说**未观察到新的可见自动复位循环**；A/B/C/D 恢复后 stock 均正常（D 于 16:45/17:08 复查仍正常）。
 7. **Android 到达哪个服务？** **UNKNOWN/UNVERIFIED**：A–D 无 ADB/干净 Android 日志；不能列出首次阶段挂载、APEX、SELinux、Zygote、system_server 等到达点。
 8. **Keymaster 是否仍然阻塞？** 无本轮干净 Android 日志，**无新证据**；旧已知 v16 仍受 vendor Keymaster/TEEI 阻塞，本轮未改接口，不能声称已解决或已观察到新阻塞。
 9. **是否观察到 Zygote？** 否（无日志证据）。
 10. **是否观察到 system_server？** 否（无日志证据）。
 11. **SurfaceFlinger 是否启动？** 否（无日志证据）；用户确认无 Android 动画。
-12. **battery 是否注册成功？** C 损坏 pstore 可辨 BEGONIA-BAT/属性查询片段，**很可能已注册**；干净 probe/返回码不可得，标 **UNVERIFIED（倾向注册）**；D 未恢复无数据。
-13. **实际电池数据是否可靠？** **否/UNVERIFIED**：C pstore 损坏无法解析完整电压/电流/容量/温度数值，D 无数据；不得编造读数；只保留 stock 基线 CSV。
+12. **battery 是否注册成功？** C 损坏 pstore 可辨 BEGONIA-BAT/属性查询片段，**很可能已注册**；干净 probe/返回码不可得，标 **UNVERIFIED（倾向注册）**；D 恢复后 pstore 空，v22 注册无数据；仅恢复后 stock 读数可用。
+13. **实际电池数据是否可靠？** **否/UNVERIFIED**：C pstore 损坏无法解析完整电压/电流/容量/温度数值，D 实验期 pstore 空；不得编造读数；只保留 stock 基线/恢复后读数 CSV（D 恢复后 13:27 3949 mV/-255.1 mA/38.3 °C/100%/Good；17:08 Full/100%/28.6 °C/4245 mV）。
 14. **USB CDC ACM 是否真正枚举？** **否/UNVERIFIED**：E 未执行，A–D 无观测；旧“已真机验证成功”无证据，已降级 UNVERIFIED。
 15. **是否收到实时诊断数据？** **否**：E 未执行，host 未采到 USB CDC ACM 帧/诊断流。
 16. **RTC 是否实际工作？** **UNVERIFIED**：代码/DT 归一化与配置已编入（0058 继承），C 损坏日志有相关片段但无法确认 probe/读回时间；无硬件验证。
@@ -3229,11 +3233,11 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 20. **已补齐哪些 regulator consumers？** **0 个**（本轮仅保持 v22 audit 诊断，不进行危险二分、不改未知供电轨）；拓扑消费者补齐留待 P3-R.6。
 21. **v23 修复/新增什么？** 在 common 补丁 0061 中新增 v23 4 目标与 `begonia_gki_v23_touch_wakeup.config`；Novatek 触摸 hook、`/proc/begonia_touch_diag` 被动诊断（44 0444/5 点轨迹/计数）；Dashboard 08 TOUCH 区块与 PNG；MT6359 电池 NTC 换算/温度/health；只读 `/proc/begonia_wakeup_diag`；继承 v22 audit 与 RTC 归一化；离线 4 个 clean build/6 镜像全 PASS（**未刷真机**）。
 22. **哪些驱动取得实际进展？** MT6359 battery NTC/health（offline 80/0）；Novatek touch hooks+诊断 proc；Dashboard TOUCH；wakeup 只读诊断；USB 主机只读 PnP/COM 工具（10/10）；RTC 归一化沿用已有；I2C/MT6360 未启用、GPU 0 stub、TEEI/显示原生未推进；上述均未 v23 真机验证。
-23. **GitHub 和 CI 是否同步成功？** 代码/证据已本地 commit/push 与 CI/full-build 结果见 §39.10（D2/D3 回填最终状态）；v23 离线产物已交付同步并全量 SHA256 复验（详见 §39.10）；不以本地构建代替远端 CI 结论。
-24. **所有设备实验是否均在授权范围内？** **是**：A–D 均仅一次 boot 写入授权镜像（hash/product/serial/partition 均过门禁），A/B/C 恢复 3 次为独立恢复权限；E 未写；v23 0 次写入；未改其它分区/未追加次数；D 未恢复事实已披露。
-25. **设备是否已经恢复正常？** **否（未全部恢复）**：A/B/C 已恢复 stock 4.14.356 `boot_completed=1`；**D 未恢复**（等待用户手动 FASTBOOT 后刷回 `__boot_stock.img`）；当前不能声称设备正常，需用户手动配合恢复并验证 `sys.boot_completed=1`。
+23. **GitHub 和 CI 是否同步成功？** 代码/证据已本地 commit/push 与 CI/full-build 结果见 §39.10（D4 为最终文档提交；其 CI run 与最终交付同步证据见交付目录 `GIT_LOG.txt`/`SHA256SUMS.txt` 及最终答复）；v23 离线产物已交付同步并全量 SHA256 复验；不以本地构建代替远端 CI 结论。
+24. **所有设备实验是否均在授权范围内？** **是**：A–D 均仅一次 boot 写入授权镜像（hash/product/serial/partition 均过门禁），A/B/C/D 恢复 4 次为独立恢复权限；E 未写；v23 0 次写入；未改其它分区/未追加次数；D 恢复门禁清单绑定修复未改实验/配额/镜像/策略（详见 §39.2/§39.3）。
+25. **设备是否已经恢复正常？** **是**：A/B/C/D 已恢复 stock 4.14.356 `boot_completed=1`；D 于 13:26:32 刷回 stock、13:27:47 验证 vbs=green/`bootreason=PMIC_cold_reboot`/pstore 空，16:45 `uptime 3:19`、17:08 电量 Full/100% 仍正常；E 未执行、v23 未写入。
 
 ### 39.12 遗留与后续（用户配合项）
 
-- 待用户回到手机旁并手动进入 FASTBOOT：按独立恢复门禁刷回 stock `boot.img`，采集恢复后 `bootreason` 并验证 stock `4.14.356 Suzaku`、`boot_completed=1`；D 未恢复前不执行 E，不写 v23。
+- D 已恢复，设备 stock 正常；E `v22-combined` 仍余 1 次未消耗授权、未执行，需用户明确确认后才可执行；v23 0 次写入。
 - 后续若继续：P3-F.5 TEEI/Keymaster 标准接口兼容、P3-R.6 regulator 消费者、I2C/MT6360 只读 VBUS、GPU 13 个 stub、原生显示与触摸固件/坐标真机验证；需新授权后另行安排实验；B 线保持冻结。

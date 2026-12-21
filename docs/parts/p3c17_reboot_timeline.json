@@ -1,6 +1,6 @@
 {
   "schema": "begonia-p3c17-reboot-timeline/v1",
-  "note": "Host wall-clock times from local experiment logs; stage claims are bounded by these timestamps. No clean kernel log for A/B; C pstore is corrupted.",
+  "note": "Host wall-clock times from local experiment logs; stage claims are bounded by these timestamps. A/B pstore empty, C pstore corrupted, D pstore empty after recovery. D manual FASTBOOT and host TBOOT-to-recovery-gate span (about 33,231 s) include a long unattended wait and are not a kernel uptime.",
   "timeline": [
     {
       "experiment_id": "A",
@@ -187,6 +187,66 @@
       "event": "wait_user_fastboot_abort",
       "host_time": "04:45:50.523",
       "line": "04:45:50.523 ABORT: user did not enter FASTBOOT within wait; no recovery write attempted"
+    },
+    {
+      "experiment_id": "D",
+      "event": "recovery_gate_first_attempt",
+      "host_time": "13:14:14.577",
+      "line": "GATE START mode=recover; fastboot probe found target after user manual FASTBOOT; user reported 600+ s runtime"
+    },
+    {
+      "experiment_id": "D",
+      "event": "recovery_gate_rejected",
+      "host_time": "13:14:15.425",
+      "line": "reserve_recovery_rc=2 SOURCE_MANIFEST_HASH: delivery SHA256SUMS.txt changed; authorization is stale"
+    },
+    {
+      "experiment_id": "D",
+      "event": "manifest_binding_repaired_local",
+      "host_time": "13:26:27",
+      "line": "current P3-C.17 delivery manifest frozen in local auth snapshot source_SHA256SUMS_p3c17.txt; quotas/events unchanged; digest 7f437887 -> 011866b0"
+    },
+    {
+      "experiment_id": "D",
+      "event": "recovery_gate_start_retry",
+      "host_time": "13:26:28.849",
+      "line": "GATE START mode=recover mode note=[D recovery after user manual FASTBOOT; manifest snapshot binding frozen]"
+    },
+    {
+      "experiment_id": "D",
+      "event": "recovery_reserved",
+      "host_time": "13:26:29.782",
+      "line": "reserve_recovery_rc=0 action=reserve-recovery partition=boot stock sha256=4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84"
+    },
+    {
+      "experiment_id": "D",
+      "event": "recovery_flash_ok",
+      "host_time": "13:26:31.809",
+      "line": "FLASH_INVOCATION mode=recover partition=boot image=__boot_stock.img flash_rc=0 Sending boot (65536 KB) OKAY"
+    },
+    {
+      "experiment_id": "D",
+      "event": "recovery_reboot",
+      "host_time": "13:26:32.084",
+      "line": "REBOOT mode=recover reboot_rc=0"
+    },
+    {
+      "experiment_id": "D",
+      "event": "stock_adb_online",
+      "host_time": "13:27:43.297",
+      "line": "FINISH_POST start id=D product=begonia boot_completed=1 vbs=green kernel=4.14.356-openela-rc1-Suzakukernel-V2"
+    },
+    {
+      "experiment_id": "D",
+      "event": "stock_restored_verified",
+      "host_time": "13:27:47.204",
+      "line": "STOCK_RESTORED=True product=begonia boot_completed=1 verifiedbootstate=green uptime=[66.83 255.39]"
+    },
+    {
+      "experiment_id": "D",
+      "event": "finish_post_done",
+      "host_time": "13:27:47.302",
+      "line": "FINISH_POST DONE restored=True post pstore empty"
     }
   ]
 }

@@ -10,12 +10,12 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-21 09:40 +08:00，P3-C.17 轮：内核持续运行与 Android 启动授权实验 / 授权门禁 / v23 离线候选）
+## 当前状态（截至 2026-12-21 17:15 +08:00，P3-C.17 轮：内核持续运行与 Android 启动授权实验 / 授权门禁 / v23 离线候选 / D 已恢复）
 
 | 项 | 状态 |
 |----|------|
 | 授权门禁 | ✅ 脚本级 fail-closed 门禁（授权文档 + 账本 + 预占消耗 + 恢复独立权限）主机测试 30/30 PASS；无绕开门禁路径；授权/账本含真实序列号仅本地保存 |
-| 真机实验 A–E（v22 镜像，每项最多一次） | A `v22-control` 稳定 >330 s（用户屏幕确认；TBOOT→恢复门约 414.6 s），已恢复 stock；B `v22-android-control` 界内约 239.9 s，用户报告无 Android 动画/重启循环，已恢复 stock；C `v22-power` TBOOT→恢复门约 608.6 s，用户报告无 Android 动画/重启循环，已恢复 stock（pstore 损坏 176,410 B，无法解析数值）；D `v22-android-power` 已写入 1 次，观察 189.2 s 无 adb/fastboot，等待手动 FASTBOOT 1800 s 超时，**未恢复**；E `v22-combined` **未执行** |
+| 真机实验 A–E（v22 镜像，每项最多一次） | A `v22-control` 稳定 >330 s（用户屏幕确认；TBOOT→恢复门约 414.6 s），已恢复 stock；B `v22-android-control` 界内约 239.9 s，用户报告无 Android 动画/重启循环，已恢复 stock；C `v22-power` TBOOT→恢复门约 608.6 s，用户报告无 Android 动画/重启循环，已恢复 stock（pstore 损坏 176,410 B，无法解析数值）；D `v22-android-power` 已写入 1 次，host 观察 189.2 s 无 adb/fastboot、等待手动 FASTBOOT 1800 s 超时，用户后手动进 FASTBOOT（报告 600+ 秒），13:26:32 恢复 stock、13:27:47 验证正常（post pstore 空），16:45/17:08 复查仍正常；E `v22-combined` **未执行** |
 | Android 用户态 | **UNVERIFIED**：A–D 无 ADB/干净 Android 日志，不能确认是否越过 32 s 或到达 Keymaster/Zygote/system_server/SurfaceFlinger；仅 B/C 用户确认无 Android 动画、无可见重启循环 |
 | 电池 / RTC / 触摸 / 唤醒 | C 损坏 pstore 可辨 BEGONIA-BAT/Novatek/rtc 片段，电池注册倾向成功但读数不可靠；RTC probe/时间、触摸输入、唤醒诊断真机均 UNVERIFIED |
 | v23 离线候选 | ✅ 4 个 clean kernel 目标（control/power/usb/combined）构建成功；6 个 boot 镜像（v23-control/android/power/android-power/usb/combined）打包与校验全 PASS；**0 次设备写入**，不继承 v22 授权 |
@@ -23,7 +23,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | 最新内核代码 | common `57c1481ff52791150f3f80986ed15d3de0fd3301`（tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`），补丁 0001–0061，`kernel/src` 快照 218 个文件 |
 | CI / 交付 | v23 离线构建/验证证据与 §39 报告已提交并推送；CI/full-build 与交付同步记录见 `docs/TASK_REPORT.md` §39.10 |
 
-> 本轮（P3-C.17）严格按授权门禁执行 A–D（各一次写入）；A/B/C 已恢复 stock 4.14.356 `boot_completed=1`，**D 仍未恢复**（等待用户手动进 FASTBOOT 后仅刷回 `__boot_stock.img`），E 未执行，v23 未刷机。B 线保持冻结；未改 WSL 资源与 Windows 虚拟内存。详细证据、日志、边界与 25 问逐条答复见 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md) §39。
+> 本轮（P3-C.17）严格按授权门禁执行 A–D（各一次写入）；A/B/C/D 均已恢复 stock 4.14.356 `boot_completed=1`（D 恢复门禁清单绑定事故已本地修复，未改配额/实验/镜像）；E 未执行，v23 未刷机。B 线保持冻结；未改 WSL 资源与 Windows 虚拟内存。详细证据、日志、边界与 25 问逐条答复见 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md) §39。
 
 ---
 

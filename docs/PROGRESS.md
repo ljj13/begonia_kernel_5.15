@@ -2,7 +2,7 @@
 
 最后更新：2026-12-21 09:40 +08:00（WSL 本地时间）
 维护规则：本文件实时反映"真实状态"，不写推测；所有结论都能顺着路径/命令复查。
-**P3-C.17（2026-12-21）**：授权门禁 30/30 PASS；真机 A–D 各写入 1 次（E 未执行），A/B/C 已恢复 stock，D 等待手动 FASTBOOT 超时未恢复；v23 4 目标 clean build + 6 镜像打包/校验全 PASS，v23 0 次写入；详见 `docs/TASK_REPORT.md` §39。
+**P3-C.17（2026-12-21）**：授权门禁 30/30 PASS；真机 A–D 各写入 1 次（E 未执行），A/B/C/D 均已恢复 stock（D 13:26:32 恢复、13:27:47 验证，post pstore 空；16:45/17:08 复查正常；恢复门禁清单绑定事故已本地修复，未改配额）；v23 4 目标 clean build + 6 镜像打包/校验全 PASS，v23 0 次写入；详见 `docs/TASK_REPORT.md` §39。
 **最新状态（2026-12-17）**：**P3-A = PASS**；**P3-B = IN_PROGRESS**（v8 起 `cpuidle.off=1` 无 RCU stall；v9 PMIC/regulator 43 rails 成功；v10 真机定位 UART -517=APDMA supplier 未启用、UFS vcc -517=regulator 克隆 phandle 缺失，init 10.66 s 超时自动重启；v11 修复并提交（patch 0018/0019）但真机 120 s 无 USB/ADB、恢复后 pstore 为空，修复未真机验证；v12 诊断分级/early pstore marker/去重汇总已离线构建校验（镜像 `cd49b893…`）待真机授权）；**P3-C.1 = PASS（离线 + v10 真机）**；**P3-C.2 = PASS（v10 真机/根因/v11）**；**P3-C.3 = IN_PROGRESS（v11 真机已执行恢复；v12 离线完成待授权刷机；UFS 深层链路仍阻塞）**；**P3-D.0 = IN_PROGRESS（USB 适配准备独立完成：Kconfig/DT 规范化/patch 0021/host 30 tests/独立目标构建与 USB 镜像 `c15d2d6c…`；缺 MT6785 MTU3 v2/USB PHY/XHCI/extcon 驱动移植，真机 USB 未验证）**；supplier 审计首版 806 refs / 723 with_issues（启发式）；详见 §23。
 
 ---

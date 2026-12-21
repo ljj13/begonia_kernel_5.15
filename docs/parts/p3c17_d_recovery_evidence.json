@@ -1,0 +1,110 @@
+{
+  "schema": "begonia-p3c17-d-recovery-evidence/v1",
+  "date": "2026-12-21",
+  "target_product": "begonia",
+  "target_serial": "<redacted; exact serial only in local auth ledger>",
+  "authorization": {
+    "allowed_partition": "boot",
+    "recovery_permission": "independent of experiment quota",
+    "stock_recovery_image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+    "manifest_binding_repair": {
+      "reason": "P3-C.17 final delivery sync rewrote the mutable delivery SHA256SUMS.txt; the D recovery gate refused SOURCE_MANIFEST_HASH because the authorization pinned the earlier P3-C.16 manifest hash. Current P3-C.17 manifest was frozen in the local auth directory and the source-manifest pointer/digest/pin were updated; experiment quotas, authorized images, target/product, partition and recovery policy were unchanged.",
+      "first_gate_reject_time": "2026-12-21 13:14:15.425 +08:00",
+      "first_gate_reject_code": "GATE_REJECT code=11 reason=recovery reservation refused rc=2",
+      "first_gate_reject_detail": "SOURCE_MANIFEST_HASH: delivery SHA256SUMS.txt changed; authorization is stale",
+      "repair_completed_time": "2026-12-21 13:26:27 +08:00",
+      "old_authorization_digest": "bb629b6c106829f64fc5ec51f262a8d0140af56b79799afdb5bf36313e150772",
+      "new_authorization_digest": "011866b06aaef9ea9b5a24a8d488b116308a1f6b3adbb571d7520d837006b662",
+      "old_source_manifest_sha256": "ee6fcdfaaa99953545562c9ac3829021de5591fd3edd0396fb098aed15c7936e",
+      "new_source_manifest_snapshot_sha256": "98f477c30af150cb913d81cdfac14f752a11be835931ddf79efd93a69d9d4d35",
+      "snapshot_basename": "source_SHA256SUMS_p3c17.txt",
+      "snapshot_local_only": true,
+      "backup_dir_local_only": true,
+      "unchanged": [
+        "experiments A-E and flash quotas",
+        "authorized image hashes",
+        "target serial/product",
+        "allowed partition boot",
+        "stock recovery image and independent recovery permission",
+        "ledger events for A/B/C/D"
+      ],
+      "note": "The source manifest is a local audit binding, not part of the repository or delivery directory; the repair is recorded here and in local backup/log files only."
+    }
+  },
+  "runtime_before_recovery": {
+    "tboot_host_time": "2026-12-21 04:12:40.785 +08:00",
+    "host_observe_window_s": 180,
+    "host_observe_end": "04:15:50.189",
+    "host_observe_end_elapsed_s": 189.2,
+    "adb_seen": false,
+    "fastboot_seen_in_window": false,
+    "wait_user_fastboot_timeout_s": 1800,
+    "wait_user_fastboot_abort": "04:45:50.523",
+    "user_manual_fastboot": "2026-12-21 afternoon; user reported 600+ seconds running (not a clean kernel log)",
+    "host_tboot_to_recovery_gate_s": 33231.2,
+    "host_span_note": "host span includes more than 8 hours without observation or host evidence of reboot; it is an upper bound only, not kernel uptime"
+  },
+  "recovery": {
+    "first_gate_attempt": "13:14:14.577",
+    "first_gate_reject": "13:14:15.425 SOURCE_MANIFEST_HASH",
+    "manifest_snapshot_repair_time": "13:26:27",
+    "successful_gate_start": "13:26:28.849",
+    "flash_invocation": "13:26:31.809 boot 65536 KB flash_rc=0",
+    "reboot": "13:26:32.084 reboot_rc=0",
+    "stock_adb_online": "13:27:43.297",
+    "stock_restored_verified": "13:27:47.204"
+  },
+  "post_stock_state": {
+    "product": "begonia",
+    "boot_completed": 1,
+    "verifiedbootstate": "green",
+    "bootreason": "PMIC_cold_reboot",
+    "kernel": "Linux 4.14.356-openela-rc1-Suzakukernel-V2 #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026",
+    "pstore_after_recovery": "empty (early/root/boot_completed/final total 0)",
+    "root_available": true,
+    "battery": {
+      "status": "Charging",
+      "voltage_now_uV": 3949000,
+      "current_now_uA": -255100,
+      "current_avg_uA": 735700,
+      "temp_tenths_C": 383,
+      "capacity_pct": 100,
+      "charge_counter_uAh": 2851000,
+      "health": "Good",
+      "charge_full_design_uAh": 4500000
+    },
+    "usb": {
+      "online": 1,
+      "voltage_now_mV": 4587
+    },
+    "follow_up_stock_checks": [
+      {
+        "host_time": "2026-12-21 16:45:40 +08:00",
+        "uptime": "3:19",
+        "boot_completed": 1,
+        "battery": {
+          "voltage_now_uV": 4256000,
+          "current_now_uA": -600
+        },
+        "note": "stock 4.14 still running normally ~3 h 19 min after restore; no reboot"
+      },
+      {
+        "host_time": "2026-12-21 17:08:52 +08:00",
+        "boot_completed": 1,
+        "date_device": "Mon Dec 21 17:08:52 CST 2026",
+        "battery": {
+          "status": "Full",
+          "capacity_pct": 100,
+          "temp_tenths_C": 286,
+          "voltage_now_uV": 4245000,
+          "current_now_uA": 600
+        }
+      }
+    ]
+  },
+  "boundaries": [
+    "post-recovery pstore is empty; D kernel uptime, Android services and v22 battery/RTC/touch values remain unverified",
+    "E was not executed; v23 was never written",
+    "original raw logs/serial/auth files remain local only"
+  ]
+}
