@@ -6,7 +6,7 @@
     {
       "n": 1,
       "q": "E 是否执行并恢复正常？",
-      "a": "是。2026-12-21 18:43:30.854 TBOOT 刷入已授权 v22-combined；19:49 前观察 330 s 窗口；21:16:51 watcher 检测到用户手动 FASTBOOT，21:16:55 刷回 stock，21:20:09 验证正常（boot_completed=1、VBS green、4.14.356）。E 配额 consumed=1/remaining=0，5 次实验和 5 次恢复全部账本闭环。",
+      "a": "是。2026-12-21 18:43:30.854 TBOOT 刷入已授权 v22-combined；18:43:04 起观察，18:49:05 观察窗结束（elapsed=334.9 s），无 adb/boot_completed；19:49 等待用户 FASTBOOT 的超时未再写设备；21:16:51 watcher 检测到手动 FASTBOOT，21:16:55 刷回 stock，21:20:09 验证正常（boot_completed=1、VBS green、4.14.356）。E 配额 consumed=1/remaining=0，5 次实验和 5 次恢复全部账本闭环。",
       "status": "yes"
     },
     {
@@ -126,14 +126,14 @@
     {
       "n": 21,
       "q": "哪些候选通过构建及 CI？",
-      "a": "离线 clean build：v24-control/power/usb/combined/touch 五个目标全 BUILD_OK/rc=0；离线打包 7 个候选（control/android-diag/power/android-power/usb/combined/touch）全 verify PASS；gpu-build-only 单独打包验证 PASS。主机测试全部通过（见上）。GitHub Actions/full-build 结果在提交推送后更新。",
-      "status": "partial"
+      "a": "本地：v24-control/power/usb/combined/touch 五个目标全 BUILD_OK/rc=0；7 个 boot 候选（control/android-diag/power/android-power/usb/combined/touch）全 verify PASS；gpu-build-only 单独打包验证 PASS；主机测试全过。GitHub：ci.yml run 50858019596 success（4/4 jobs）；5 个 v24 full-build（control/power/usb/combined/touch）全部 success（run 50859052145/50859110336/50859117440/50859126289/50859136426），patch_count=62、common_tree 全为 27ab378c93c035a1fc55ed1ef674289a13b1889e、verify_rc=0、PROVENANCE_OK、BUILD_OK；build_elapsed 762/1190/664/915/795 s。gpu-build-only 无远端 workflow 目标。",
+      "status": "yes"
     },
     {
       "n": 22,
       "q": "GitHub 与交付目录是否同步？",
-      "a": "提交、推送、CI 与 Windows 交付目录 SHA256 全量同步在报告收尾阶段执行；最终状态见 §40 收尾记录。",
-      "status": "pending"
+      "a": "D0 已推送 origin/main 并完成 ci.yml run 50858019596 success；D1 文档提交已推送，交付目录全量同步与 SHA256 复验在收尾（§40.9）。",
+      "status": "partial"
     },
     {
       "n": 23,

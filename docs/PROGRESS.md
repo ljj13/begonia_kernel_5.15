@@ -940,3 +940,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 已实现并主机测试：init v3（p3d7-usbdiag-3.0、B3 帧、只读命令、HELP/别名/`proto=2|3`）、collector preamble/HELLO challenge/v3/auto commands、Dashboard 3.0（127.0.0.1 只读、SIMULATED/REPLAY 标记）：init sim 4/4+4/4、protocol 7/7+9/9、collector self-test 24/24、unittest 22 OK skip1、web 4/4、v3 sim 64/68 帧、e2e proto3/proto2 66 帧；均未上机。
 - v24：common patch 0062 仅新增 BUILD.bazel 5 个 target（无 kernel C/Kconfig 改动），common HEAD `c132bbec…` tree `27ab378c…`，62 patches canonical sha `cd59e63c…`，`kernel/src` 219 文件；5 目标 clean build 全 BUILD_OK（stamp `20261221_224603`）；7 boot 候选 pack/verify PASS；GPU build-only 重编 ko 36,008,192→36,314,408 B，undefined 292→292、13 stub 0 消除（not_for_device）；证据 `docs/parts/p3c18_*`、TASK_REPORT §40。
 - 未实现/未验证：USB 内核新修复、MT6360/I2C、触摸固件与真实坐标、Android 用户态观测、pstore 可靠性重写/C 损坏根因/历史 C 恢复、regulator 新 consumer、GPU stub 消除、自动回 FASTBOOT（默认禁用）。D0/CI/full-build/交付见 §40.9。
+
+---
+
+## 更新 2026-12-22 02:05 +08:00（P3-C.18 · D1 回填 D0 提交、CI 与 5 个远端 full-build）
+- D0 `d587117c830edb9d5e113f78215c0e65d1d47119`（tree `e9e4f67158a5ac64083be54e38fdad8887cdad52`）已推送 origin/main；Windows clone 经 bundle 推送，WSL 无 credential 的尝试已终止。ci.yml run `50858019596` **success**（4/4 jobs）；日志含 patch series 62、TREE_IDENTICAL 27ab378c、SECRET_SCAN CLEAN、provenance 680 行。
+- v24 full-build 5 个目标（临时分支 fb-p318-*，全部成功后删除）全 **success**、verify_rc=0、PROVENANCE_OK、BUILD_OK、patch_count=62、tree 27ab378c：control 50859052145（762 s、Image 968587ea…）、power 50859110336（1190 s、74585bc9…）、usb 50859117440（664 s、054299ad…）、combined 50859126289（915 s、7f34eef6…）、touch 50859136426（795 s、960b26ec…）；远端 artifact 329,448,441/329,622,789/330,767,449/331,013,279/330,767,356 B。
+- 新增 `docs/parts/p3c18_fullbuild.json`；日志副本 `p34/evidence/fullbuild_*.log`；TASK_REPORT §40.9/§40.8、README 已回填。D2 记录 D1 提交/CI 与第一次交付同步。

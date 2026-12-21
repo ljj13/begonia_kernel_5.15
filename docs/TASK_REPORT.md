@@ -3340,6 +3340,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - `docs/parts/p3c18_v24_build.json`、`p3c18_v24_verify_*.json/.log`。
 - `docs/parts/p3c18_host_tests.json`、`p3c18_host_tests.log`、`p3c18_v3_check.log`。
 - `docs/parts/p3c18_23_answers.json`：23 问逐条答复（状态字段 yes/no/partial/unverified/pending）。
+- `docs/parts/p3c18_fullbuild.json`：5 个 v24 目标的 GitHub full-build 运行/日志解析（common_head、tree、patch count、Image sha、build_elapsed、artifact 大小、verify_rc、PROVENANCE_OK、BUILD_OK）。
 
 ### 40.8 23 问逐条回答
 
@@ -3365,13 +3366,23 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | 18 | GPU 实际消除多少 stub？ | **0**：13 个前后相同；undefined 292→292；重编 ko 仅 compile-only、未入镜像。 |
 | 19 | 新增哪些真实 regulator consumers？ | **0**：audit registered=44/consumers=0，未新增、未关关键轨。 |
 | 20 | v24 完成哪些源码修复？ | **部分/无内核 C 修复**：完成 BUILD 5 targets、init v3、collector 修复、Web Dashboard 3.0、验证/GPU 证据；USB 内核、Android 观测、pstore、MT6360、触摸固件、自动 fastboot 未实现。 |
-| 21 | 哪些候选通过构建及 CI？ | **本地**：5 目标 BUILD_OK、7 boot 候选 verify PASS、GPU 包 PASS、主机测试全过；**GitHub CI/full-build** 见 §40.9。 |
-| 22 | GitHub 与交付目录是否同步？ | 见 §40.9 最终记录；交付同步在最终文档后全量 SHA256 校验。 |
+| 21 | 哪些候选通过构建及 CI？ | **本地**：5 目标 BUILD_OK、7 boot 候选 verify PASS、GPU 包 PASS、主机测试全过。**GitHub**：ci.yml run `50858019596` success；5 个 v24 full-build（control/power/usb/combined/touch）全部 **success**、verify_rc=0、PROVENANCE_OK、BUILD_OK（§40.9）。gpu-build-only 仍为本地 compile-only 证据包，无远端目标。 |
+| 22 | GitHub 与交付目录是否同步？ | D0 已推送 origin/main，ci.yml run `50858019596` success；D1 文档提交与交付目录全量 SHA256 同步按 §40.9 回填。 |
 | 23 | 设备最终是否恢复正常？ | **是**：stock 4.14.356，boot_completed=1，VBS green，ADB online；此后未再写设备。 |
 
 ### 40.9 提交 / CI / full-build / 交付记录
 
-- D0（代码 + 证据 + §40 初稿）：`@@D0_SHA@@`（common `c132bbec…`、patch 0062、v24 tools/evidence/docs；未改设备）。
-- GitHub Actions `ci.yml`（D0）：`@@CI_D0@@`。
-- `full-build.yml` 目标与运行：`@@FULLBUILD@@`。
-- 交付同步：`@@DELIVERY@@`。
+- **D0（代码 + 证据 + §40 初稿）**：`d587117c830edb9d5e113f78215c0e65d1d47119`（tree `e9e4f67158a5ac64083be54e38fdad8887cdad52`，`feat: add P3-C.18 v24 targets, diagnostics evidence and GPU build-only record`，40 files +4192/-78）；common `c132bbecfa5df213ef0dcac441457add2d5e6f47`（tree `27ab378c93c035a1fc55ed1ef674289a13b1889e`，patches 0001–0062，canonical series sha `cd59e63cbc2238eed409c6e39a24daf6186911925e23c942a7067240208e71bf`）。project 变更：v24 tools/证据/验证脚本、CI 期望树与 62 补丁计数、`kernel/src` 快照、`patches/0062-*.patch`、README/PROGRESS/TASK_REPORT §40；未改内核 C/Kconfig，未写设备。
+- **CI（D0）**：`ci.yml` run **50858019596**（head `d587117c`，main）→ **success（4/4 jobs）**；日志副本 `__wsl/p34/ci_50858019596/`。关键门禁：`SECRET_SCAN: CLEAN`、`patch series: 62 numbered patches`、`got : 27ab378c93c035a1fc55ed1ef674289a13b1889e`、`kernel/src snapshot: consistent`、`VERDICT: TREE_IDENTICAL`、source provenance manifest 680 行。
+- **full-build（D0，5 个 v24 boot 目标）**：由临时分支 `fb-p318-{control,power,usb,combined,touch}`（起点 `d587117c`）派发，全部 **success**、`verify_rc=0`、`PROVENANCE_OK`、`BUILD_OK`；每次均重放 62 补丁且 `common_tree=27ab378c93c035a1fc55ed1ef674289a13b1889e`，与 CI 期望树一致。远端 `common_head` 是 `git am` 重放生成，与本地 common commit 不同；远端 Image 是 GitHub 托管 runner 独立构建结果，与本地离线构建不同属编译器环境差异。全部成功后临时分支已删除。
+
+| Workflow | run | ref | target | 结论/关键记录 |
+|---|---|---|---|---|
+| full-build.yml | 50859052145 | `fb-p318-control` | `//common:kernel_aarch64_begonia_v24_control_dist` | **success**：common_head `bdb63c1c5e47bfeec2ebc524fdd8ea444a05029a`、tree `27ab378c…`、patch_count=62、Image `968587eabc1c041e85bc8040b0d77720b210f91150bf64888f59218773509dc9`、build_elapsed 762 s、artifact 329,448,441 B、verify_rc=0、PROVENANCE_OK、BUILD_OK |
+| full-build.yml | 50859110336 | `fb-p318-power` | `//common:kernel_aarch64_begonia_v24_power_dist` | **success**：common_head `abd4330c8a269dce8e91ead8ed08e5b788f875e4`、tree `27ab378c…`、patch_count=62、Image `74585bc90011301bf21583ee805baba960a3015a72d3ca06190e83bcac00934e`、build_elapsed 1190 s、artifact 329,622,789 B、verify_rc=0、PROVENANCE_OK、BUILD_OK |
+| full-build.yml | 50859117440 | `fb-p318-usb` | `//common:kernel_aarch64_begonia_v24_usb_dist` | **success**：common_head `b6d61cdce48894ce1cc11dfee3ffbd636a3efb83`、tree `27ab378c…`、patch_count=62、Image `054299ad2268376d01c2c166f1af4e56152e6886571905becca44a674ffcce1b`、build_elapsed 664 s、artifact 330,767,449 B、verify_rc=0、PROVENANCE_OK、BUILD_OK |
+| full-build.yml | 50859126289 | `fb-p318-combined` | `//common:kernel_aarch64_begonia_v24_combined_dist` | **success**：common_head `e290c43f9f427015714466fb1de2ef9fe5680045`、tree `27ab378c…`、patch_count=62、Image `7f34eef6a7a7129610c43ccf99752aafaf96bf80632520e260f9c8bf12d37fae`、build_elapsed 915 s、artifact 331,013,279 B、verify_rc=0、PROVENANCE_OK、BUILD_OK |
+| full-build.yml | 50859136426 | `fb-p318-touch` | `//common:kernel_aarch64_begonia_v24_touch_dist` | **success**：common_head `a8c00e36cc85430a4c674f4cb3fc4a68bca051d4`、tree `27ab378c…`、patch_count=62、Image `960b26ec053cae557cb5a5c552dc65be04c3983f7fbe0955c4de06fa574eb6df`、build_elapsed 795 s、artifact 330,767,356 B、verify_rc=0、PROVENANCE_OK、BUILD_OK |
+
+- 远端 full-build 原始日志：`__wsl/p34/evidence/fullbuild_{50859052145,50859110336,50859117440,50859126289,50859136426}.log`（副本同布 `p34/fullbuild_*.log`，并同步交付 `evidence/p3c18_host/`）；结构化解析见 `docs/parts/p3c18_fullbuild.json`（5 run `all_success=true`，每次 78 dist 文件）。本轮不下载 329–331 MB 的远端 kernel artifact，结论只取 run 日志、Actions artifact 元数据与远端 verify/provenance 记录。
+- **交付同步**：D1 文档提交推送后执行第一次同步（回填见 D2/D3 记录）。
