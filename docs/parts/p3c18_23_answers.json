@@ -132,8 +132,8 @@
     {
       "n": 22,
       "q": "GitHub 与交付目录是否同步？",
-      "a": "截至第二次交付同步：D0 `d587117c`、D1 `1b394ce1`、D2 `a096f5f7` 已推送 origin/main；ci.yml run `50858019596`、`50865011990`、`50867238103` 均 success（4/4 jobs）；D1 文档态同步 files=5310/sha_lines=5308、D2 文档态同步 files=5312/sha_lines=5310，均 CHECK_RC=0、failed=0；7 个 bootimg SHA 与本地一致。最终第三次同步与 D3 记录见 §40.9 D4；未写设备。",
-      "status": "partial"
+      "a": "是（最终）。D0 `d587117c`、D1 `1b394ce1`、D2 `a096f5f7`、D3 `fc012bbc` 均已推送 origin/main；ci.yml run `50858019596`、`50865011990`、`50867238103`、`50868478674` 全部 success（4/4 jobs）；D1/D2/D3 文档态三次交付同步均 CHECK_RC=0、failed=0（files/sha_lines 分别为 5310/5308、5312/5310、5313/5311），7 个 bootimg SHA 与本地一致。最终 D4 快照推送后的第四次同步结果记录在最终答复与交付 `SHA256SUMS.txt`（D4 文档不再自引用改写）；未写设备。",
+      "status": "yes"
     },
     {
       "n": 23,

@@ -955,3 +955,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-22 02:20 +08:00（P3-C.18 · D3 回填 D2 CI 与第二次交付同步）
 - D2 文档提交 `a096f5f788fedadd72f645fac0c8aa3751645cb8`（tree `176889221e93e4faea57c391f7f92e43d9391df3`）已推送；ci.yml run `50867238103`（head `a096f5f`）success 4/4，日志 `p34/ci_50867238103.log`，SECRET_SCAN CLEAN、62 patches、TREE_IDENTICAL。
 - 第二次交付同步（D2 文档态）files=5312、sha_lines=5310、CHECK_RC=0、failed=0；docs sha：TASK_REPORT `99db535a…`（3390 行）、PROGRESS `0cf1e1dd…`（953 行）、README `ed63b4f5…`（174 行）；ci 日志 2、fullbuild 日志 5。D3 推送/CI 与第三次同步见 D4。
+
+## 更新 2026-12-22 02:28 +08:00（P3-C.18 · D4 回填 D3 CI、第三次交付同步并定稿）
+- D3 文档提交 `fc012bbcf074b712e90efb1dceb89e84ac1670e4`（tree `d748121842e03fb809f54ca4fb432a68527c32fb`）已推送；ci.yml run `50868478674`（head `fc012bbc`）success 4/4（2026-12-21T18:25:21Z），日志 `p34/ci_50868478674.log`。
+- 第三次交付同步（D3 文档态）files=5313、sha_lines=5311、CHECK_RC=0、failed=0；docs sha：TASK_REPORT `8a305e16…`（3392 行）、PROGRESS `7a323b60…`（957 行）、README `48687e44…`（174 行）；fullbuild 日志 5、ci 日志 3。D4 为最终文档快照；D4 推送/CI 与第四次最终同步结果见最终答复与交付 SHA256SUMS.txt。

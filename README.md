@@ -10,7 +10,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-22 02:20 +08:00，P3-C.18 轮：E 授权收尾 / v24 离线候选 / USB Diagnostic 3.0 / Dashboard 3.0 / D3 回填）
+## 当前状态（截至 2026-12-22 02:28 +08:00，P3-C.18 轮：E 授权收尾 / v24 离线候选 / USB Diagnostic 3.0 / Dashboard 3.0 / D4 定稿）
 
 | 项 | 状态 |
 |----|------|
@@ -21,7 +21,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | 协议/界面 | BEGONIA-DIAG/3 init（只读命令、B3 帧 CRC/seq/session）、collector 修复、独立 Dashboard 3.0（仅 127.0.0.1、只读、SIMULATED/REPLAY 明示）已实现，主机测试通过；未上机验证 |
 | 未实现/缺口 | USB 内核无新增修复；MT6360/I2C 只读 VBUS 未启用；触摸无真实输入；regulator 新 consumer 0；Android 用户态观测未实现（E 无 Android 日志，阶段 UNKNOWN）；pstore 损坏根因未确证/历史 C 未恢复；自动回 FASTBOOT 默认禁用（MTK WDT 不支持区分） |
 | 最新内核代码 | common `c132bbecfa5df213ef0dcac441457add2d5e6f47`（tree `27ab378c93c035a1fc55ed1ef674289a13b1889e`），补丁 0001–0062（0062 仅 v24 BUILD targets，无 kernel C 变更），`kernel/src` 快照 219 文件 |
-| 证据/CI/交付 | `docs/TASK_REPORT.md` §40 与 `docs/parts/p3c18_*.json/csv/log`（含 `p3c18_fullbuild.json`）；D0 `d587117c`、D1 `1b394ce1`、D2 `a096f5f7` 已推送，ci.yml run `50858019596`、`50865011990`、`50867238103` 均 **success**；5 个 v24 full-build 全部 **success**、tree `27ab378c…`、verify_rc=0、PROVENANCE_OK、BUILD_OK；两次交付同步均 `CHECK_RC=0`（5310/5308、5312/5310）；D3 及最终同步见 D4 记录 |
+| 证据/CI/交付 | `docs/TASK_REPORT.md` §40 与 `docs/parts/p3c18_*.json/csv/log`（含 `p3c18_fullbuild.json`）；D0 `d587117c`、D1 `1b394ce1`、D2 `a096f5f7`、D3 `fc012bbc` 已推送，ci.yml run `50858019596`、`50865011990`、`50867238103`、`50868478674` 均 **success（4/4）**；5 个 v24 full-build 全部 **success**、tree `27ab378c…`、verify_rc=0、PROVENANCE_OK、BUILD_OK；三次交付同步均 `CHECK_RC=0`（5310/5308、5312/5310、5313/5311）；D4 最终快照的第四次同步见最终答复与交付 `SHA256SUMS.txt` |
 
 > 本轮在既有 P3-C.17 A–E 授权内只执行 E 并恢复；未新增真机授权，未修改 bootloader/AVB/分区表/其它分区。B 线保持冻结，未改 WSL/Windows 资源。E 的 pstore 证明 5.15 USB 到 ACM 枚举和部分只读驱动工作，但实时采集、Android 观测、GPU/MT6360/pstore 专项仍未完成；详见 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md) §40（含 23 问逐条答复）。
 
