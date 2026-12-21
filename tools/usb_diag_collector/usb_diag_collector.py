@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import zlib
 
 TOOL = "begonia-usbdiag-collector"
 VERSION = "1.1.0"
@@ -38,12 +39,30 @@ TARGET_PID = "0xd6d6"
 TARGET_SERIAL_PREFIX = "BEGONIA-P3D6-"
 TARGET_TRANSPORT = "cdc-acm"
 PROTO_VERSION = "2"
+SUPPORTED_PROTO_VERSIONS = ("2", "3")
 UNRELATED_USB_SERIALS = ("3FYBB24914202624",)
 DEFAULT_USB_POLL_INTERVAL = 1.0
 MAX_USB_EVENT_RECORDS = 10000
 MAX_PNP_SNAPSHOT_RECORDS = 600
-WHITELIST = ("PING", "STATUS", "HELLO", "VERSION", "LOGS", "REPORT", "HELP")
-DEFAULT_COMMANDS = "STATUS,HELLO,REPORT"
+WHITELIST = ("PING", "STATUS", "HELLO", "VERSION", "LOGS", "REPORT", "HELP",
+             "SCREEN", "UPTIME", "HEARTBEAT", "KERNEL_LOG", "BOOT_STAGE",
+             "WATCHDOG", "REGULATOR", "BATTERY", "THERMAL", "UFS", "USB",
+             "RTC", "TOUCH", "DRIVER_STATUS", "REBOOT_REASON", "ERROR",
+             "SUMMARY")
+LEGACY_DEFAULT_COMMANDS = "STATUS,HELLO,REPORT"
+V3_DEFAULT_COMMANDS = ("HELLO,VERSION,UPTIME,HEARTBEAT,BOOT_STAGE,USB,UFS,"
+                       "WATCHDOG,BATTERY,REGULATOR,THERMAL,RTC,TOUCH,"
+                       "DRIVER_STATUS,REBOOT_REASON,ERROR,SUMMARY")
+DEFAULT_COMMANDS = "auto"
+# Protocol v2 device->host frames that may already be in flight when the host
+# reopens the CDC ACM port after Windows usbser probed it. They are kept in
+# memory only until a valid HELLO proves the peer identity.
+PREAMBLE_FRAME_TYPES = frozenset(("STATUS", "HEARTBEAT", "LOG", "KLOG",
+                                   "REPORT_BEGIN", "REPORT_RAW", "REPORT_END",
+                                   "END", "PONG", "VERSION", "HELP", "ERR"))
+MAX_PREAMBLE_FRAMES = 4096
+MAX_PREAMBLE_BYTES = 4 * 1024 * 1024
+HELLO_CHALLENGE = b"HELLO\n"
 CSV_COLUMNS = [
     "host_time", "host_unix_ms", "host_mono_ms", "session", "port",
     "event_type", "seq", "uptime_ms", "reason", "proto", "version", "kernel",
@@ -99,10 +118,63 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _parse_b3_frame(raw: str) -> dict:
+    """Parse BEGONIA-DIAG/3 framed line: B3|3|<session>|<seq>|<ms>|<type>|<len>|<crc32>|<b64>."""
+    parts = raw.strip("\r\n").split("|", 8)
+    if len(parts) != 9 or parts[0] != "B3":
+        return {"type": "BAD_FRAME", "raw": raw, "fields": {"error": "b3_structure"},
+                "v3": {"crc_ok": False, "error": "b3_structure"}, "v3_error": "b3_structure"}
+    _, proto, s_id, seq, ts, typ, plen, crc, b64 = parts
+    v3 = {"proto": proto, "session_id": s_id, "seq": seq, "timestamp_ms": ts,
+          "type": typ, "payload_len": plen, "crc32": crc.lower(),
+          "crc_ok": False, "error": None}
+    if proto != "3":
+        v3["error"] = "b3_proto_not_3"
+    payload = None
+    try:
+        payload = base64.b64decode(b64.encode("ascii"), validate=True)
+    except Exception:
+        v3["error"] = v3["error"] or "b3_base64_invalid"
+    if payload is not None:
+        if str(len(payload)) != plen:
+            v3["error"] = v3["error"] or "b3_length_mismatch"
+        got = "%08x" % (zlib.crc32(payload) & 0xffffffff)
+        if got != crc.lower():
+            v3["error"] = v3["error"] or "b3_crc_mismatch"
+        elif v3["error"] is None:
+            v3["crc_ok"] = True
+    if not typ:
+        v3["error"] = v3["error"] or "b3_type_missing"
+    if v3["error"]:
+        return {"type": "BAD_FRAME", "raw": raw,
+                "fields": {"error": v3["error"], "frame_type": typ},
+                "v3": v3, "v3_error": v3["error"]}
+    try:
+        inner_text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        v3["error"] = "b3_payload_not_utf8"
+        return {"type": "BAD_FRAME", "raw": raw,
+                "fields": {"error": v3["error"], "frame_type": typ},
+                "v3": v3, "v3_error": v3["error"]}
+    inner = parse_protocol_line(inner_text)
+    if inner.get("type") != typ:
+        v3["error"] = "b3_type_mismatch"
+        return {"type": "BAD_FRAME", "raw": raw,
+                "fields": {"error": v3["error"], "frame_type": typ},
+                "v3": v3, "v3_error": v3["error"]}
+    out = dict(inner)
+    out["raw"] = raw
+    out["v3"] = v3
+    out["protocol"] = 3
+    return out
+
+
 def parse_protocol_line(text: str) -> dict:
     """Parse one newline-free protocol line without losing the raw spelling."""
     raw = text
     s = text.strip("\r\n")
+    if s.startswith("B3|"):
+        return _parse_b3_frame(raw)
     if s.startswith("BEGONIA-DIAG HELLO "):
         # On the wire the greeting is "BEGONIA-DIAG HELLO proto=2 ...".
         s = s[len("BEGONIA-DIAG "):]
@@ -148,8 +220,18 @@ def validate_hello(parsed: dict) -> tuple[bool, str]:
     if parsed.get("type") != "HELLO":
         return False, "first_frame_not_HELLO:" + str(parsed.get("type"))
     f = parsed.get("fields", {})
+    v3 = parsed.get("v3")
+    if v3 is not None:
+        if not v3.get("crc_ok") or v3.get("error"):
+            return False, "hello_v3_invalid:" + str(v3.get("error"))
+        if f.get("proto") != "3" or v3.get("proto") != "3":
+            return False, "hello_proto_not_v3"
+        if v3.get("type") != "HELLO":
+            return False, "hello_v3_type_mismatch"
+    else:
+        if f.get("proto") != PROTO_VERSION:
+            return False, "hello_proto_not_v2"
     checks = [
-        (f.get("proto") == PROTO_VERSION, "proto_not_v2"),
         (str(f.get("vid", "")).lower() == TARGET_VID, "vid_mismatch"),
         (str(f.get("pid", "")).lower() == TARGET_PID, "pid_mismatch"),
         (f.get("transport") == TARGET_TRANSPORT, "transport_not_cdc_acm"),
@@ -1377,6 +1459,11 @@ class SessionWriter:
         self._tx_bytes = 0
         self._frames_sent = 0
         self.counts = collections.Counter()
+        self.crc_errors = 0
+        self.bad_frames = 0
+        self.dropped_frames = 0
+        self.v3_frames = 0
+        self.last_v3_seq = None
         self.end_event: dict | None = None
         self.hello_fields: dict = {}
         self._files = {}
@@ -1440,15 +1527,33 @@ class SessionWriter:
         decoded = line_bytes.decode("utf-8", errors="replace")
         parsed = parse_protocol_line(decoded.rstrip("\n"))
         host = self._host_fields()
+        if parsed.get("type") == "BAD_FRAME":
+            if not self.accepted:
+                raise IdentityError(parsed.get("v3_error", "bad_frame"), "BAD_FRAME", len(line_bytes))
+            self._emit(parsed, line_bytes, host, terminated)
+            return
         if not self.accepted:
             if not decoded.strip():
                 return
-            # First non-empty line on a candidate port must be a valid HELLO.
+            # A valid HELLO is the identity gate. Because Windows may have
+            # opened the ACM port before the collector, the device can have
+            # emitted periodic HEARTBEAT/STATUS/LOG frames before our HELLO
+            # challenge is answered. Hold those known v2 frames in memory
+            # (never persisted) until a valid HELLO arrives or the handshake
+            # times out. Unknown/foreign protocol lines still fail immediately.
             ok, reason = validate_hello(parsed)
-            if not ok:
-                raise IdentityError(reason, parsed["type"], len(line_bytes))
-            self.hello_fields = dict(parsed["fields"])
-            self._accept()
+            if ok:
+                self.hello_fields = dict(parsed["fields"])
+                self._accept()
+                self._emit(parsed, line_bytes, host, terminated)
+                return
+            if parsed.get("type") in PREAMBLE_FRAME_TYPES:
+                if (len(self._pending_events) >= MAX_PREAMBLE_FRAMES or
+                        len(self._pending_raw) >= MAX_PREAMBLE_BYTES):
+                    raise IdentityError("preamble_limit_exceeded", parsed["type"], len(line_bytes))
+                self._emit(parsed, line_bytes, host, terminated)
+                return
+            raise IdentityError(reason, parsed["type"], len(line_bytes))
         self._emit(parsed, line_bytes, host, terminated)
 
     def _accept(self) -> None:
@@ -1456,7 +1561,8 @@ class SessionWriter:
         self.accepted = True
         self._flush_chunks(self._pending_chunks)
         self._pending_chunks.clear()
-        # No earlier non-empty event can exist: a non-HELLO first frame rejects.
+        # Replay any known v2 preamble frames that arrived before HELLO.
+        # They were held in memory only, so nothing untrusted was persisted.
         for ev in self._pending_events:
             self._write_event(ev)
         self._pending_events.clear()
@@ -1464,12 +1570,31 @@ class SessionWriter:
     def _emit(self, parsed: dict, line_bytes: bytes, host: dict, terminated: bool) -> None:
         self._line_no += 1
         self.counts[parsed["type"]] += 1
+        if parsed["type"] == "BAD_FRAME":
+            self.crc_errors += 1
+            self.bad_frames += 1
+        elif parsed.get("v3"):
+            self.v3_frames += 1
+            try:
+                seq = int(parsed["v3"].get("seq", ""))
+            except (TypeError, ValueError):
+                seq = None
+            if seq is not None:
+                if self.last_v3_seq is not None and seq > self.last_v3_seq + 1:
+                    self.dropped_frames += seq - self.last_v3_seq - 1
+                if self.last_v3_seq is None or seq > self.last_v3_seq:
+                    self.last_v3_seq = seq
         pending_raw = bytes(self._pending_raw)
         self._pending_raw.clear()
         ev = {"host_time": host["host_time"], "host_unix_ms": host["host_unix_ms"],
               "host_mono_ms": host["host_mono_ms"], "session": self.session_no,
               "port": self.port, "line_no": self._line_no, "event": parsed["type"],
-              "raw": parsed["raw"], "fields": parsed["fields"]}
+              "raw": parsed["raw"], "fields": parsed["fields"],
+              "protocol": parsed.get("protocol", 2)}
+        if parsed.get("v3"):
+            ev["frame"] = parsed["v3"]
+        if parsed["type"] == "BAD_FRAME" and parsed.get("v3_error"):
+            ev["v3_error"] = parsed["v3_error"]
         if not terminated:
             ev["partial_at_eof"] = True
         if parsed.get("malformed_tail"):
@@ -1530,6 +1655,9 @@ class SessionWriter:
             "hello_received": True, "frames_received": self._line_no,
             "rx_bytes": self._rx_bytes, "tx_bytes": self._tx_bytes, "frames_sent": self._frames_sent,
             "close_reason": close_reason, "line_count": self._line_no,
+            "protocol_version": self.hello_fields.get("proto", PROTO_VERSION),
+            "v3_frames": self.v3_frames, "crc_errors": self.crc_errors,
+            "bad_frames": self.bad_frames, "dropped_frames": self.dropped_frames,
             "event_counts": dict(sorted(self.counts.items())), "files": files,
             "end_frame": self.end_event,
         }
@@ -1652,7 +1780,8 @@ class RunContext:
             "exit_reason": exit_reason, "exit_code": exit_code,
             "target_filter": {"vid": TARGET_VID, "pid": TARGET_PID,
                               "serial_prefix": TARGET_SERIAL_PREFIX, "transport": TARGET_TRANSPORT,
-                              "proto": PROTO_VERSION},
+                              "proto": PROTO_VERSION,
+                              "protocols_supported": list(SUPPORTED_PROTO_VERSIONS)},
             "sessions": self.sessions, "rejected_attempts": self.rejected,
             "totals": {"sessions": len(self.sessions), "events": dict(sorted(totals.items())),
                        "accepted_lines": sum(s["line_count"] for s in self.sessions)},
@@ -1683,7 +1812,8 @@ def collect_live(args: argparse.Namespace) -> int:
     if os.name != "nt":
         print("collect is Windows-only in this build; replay and self-test run everywhere", file=sys.stderr)
         return 2
-    commands = parse_commands(args.commands)
+    auto_commands = args.commands.strip().lower() == "auto"
+    commands = [] if auto_commands else parse_commands(args.commands)
     explicit = normalize_port(args.port) if args.port else None
     out = Path(args.out).resolve()
     ctx = RunContext(out, "collect-live", args)
@@ -1749,6 +1879,16 @@ def collect_live(args: argparse.Namespace) -> int:
                     continue
                 writer = ctx.new_session(port, args.baud)
                 ctx.log("PORT_OPEN port=%s baud=%d pnp=%s awaiting HELLO identity" % (port, args.baud, cand.get("pnp_device_id")))
+                # Active identity challenge: a read-only, whitelisted protocol
+                # command. This makes the collector robust to usbser having
+                # consumed the initial HELLO before our COM handle opened.
+                if not getattr(args, "no_hello_challenge", False):
+                    try:
+                        ser.write(HELLO_CHALLENGE)
+                        writer.record_tx("HELLO")
+                        ctx.log("HELLO_CHALLENGE_SENT port=%s bytes=%d" % (port, len(HELLO_CHALLENGE)))
+                    except (SerialAccessError, OSError) as exc:
+                        ctx.log("HELLO_CHALLENGE_FAILED port=%s error=%s" % (port, exc))
                 opened = time.monotonic()
                 session_reason = "unknown"
                 commands_sent = False
@@ -1768,14 +1908,20 @@ def collect_live(args: argparse.Namespace) -> int:
                         if data:
                             writer.feed(data)
                             if writer.accepted and not commands_sent:
-                                for cmd in commands:
+                                send_commands = list(commands)
+                                if auto_commands:
+                                    if writer.hello_fields.get("proto") == "3":
+                                        send_commands = parse_commands(V3_DEFAULT_COMMANDS)
+                                    else:
+                                        send_commands = parse_commands(LEGACY_DEFAULT_COMMANDS)
+                                for cmd in send_commands:
                                     ser.write((cmd + "\n").encode("ascii"))
                                     writer.record_tx(cmd)
                                 commands_sent = True
                                 if hasattr(ctx, "_reconnect_deadline"):
                                     delattr(ctx, "_reconnect_deadline")
-                                ctx.log("HANDSHAKE_OK port=%s serial=%s version=%s commands=%s" %
-                                        (port, writer.hello_fields.get("serial"), writer.hello_fields.get("version"), ",".join(commands) or "none"))
+                                ctx.log("HANDSHAKE_OK port=%s serial=%s proto=%s version=%s commands=%s" %
+                                        (port, writer.hello_fields.get("serial"), writer.hello_fields.get("proto"), writer.hello_fields.get("version"), ",".join(send_commands) or "none"))
                             if args.max_events and sum(writer.counts.values()) >= args.max_events:
                                 session_reason = "max_events_reached"
                                 break
@@ -2049,6 +2195,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--port", help="explicit COM port (still gated by strict BEGONIA-DIAG HELLO identity)")
     c.add_argument("--baud", type=int, default=115200, help="CDC ACM line rate requested from Windows (default 115200)")
     c.add_argument("--commands", default=DEFAULT_COMMANDS, help="comma-separated read-only whitelist commands after HELLO, or none (default %s)" % DEFAULT_COMMANDS)
+    c.add_argument("--no-hello-challenge", action="store_true", help="do not send the initial read-only HELLO challenge after opening a candidate port")
     c.add_argument("--duration", type=float, default=0.0, help="overall seconds to collect; 0 = until END/stop condition")
     c.add_argument("--reconnect", dest="reconnect", action="store_true", default=True, help="rediscover target by VID/PID after an unexpected disconnect (default)")
     c.add_argument("--no-reconnect", dest="reconnect", action="store_false")

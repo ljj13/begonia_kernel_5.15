@@ -45,6 +45,13 @@
 
 #define DIAG_VERSION "p3d6-usbdiag-2.0"
 #define DIAG_PROTO 2
+
+#define DIAG_VERSION_V3 "p3d7-usbdiag-3.0"
+
+/* Wire protocol selected by usbdiag.proto=/diag.proto= (default v2 compatible). */
+static int g_wire_proto = DIAG_PROTO;
+static unsigned long long g_v3_seq;
+static uint32_t g_v3_session;
 #define DIAG_SERIAL "BEGONIA-P3D6-0001"
 #define DIAG_VID "0x18d1"
 #define DIAG_PID "0xd6d6"
@@ -186,6 +193,7 @@ static int g_sim_host_fd = -1;
 #endif
 
 static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms);
+static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms);
 static void acm_note_failure(int err);
 static void acm_send_hello(const char *reason);
 static void acm_replay_ring(const char *reason);
@@ -338,7 +346,7 @@ static void raw_mirror_write(const char *buf, size_t len)
  * Protocol-only ACM writer.  Unlike channel_write_tty it reports failures so
  * the main loop can close a dead ttyGS fd, reopen it and replay the ring.
  */
-static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
+static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
 {
     int fd = g_acm_fd;
     size_t off = 0;
@@ -397,6 +405,115 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
     return (ssize_t)off;
 }
 
+
+static uint32_t b3_crc32(const unsigned char *p, size_t n)
+{
+    uint32_t crc = 0xffffffffu;
+    size_t i;
+    int k;
+
+    for (i = 0; i < n; i++) {
+        crc ^= p[i];
+        for (k = 0; k < 8; k++)
+            crc = (crc >> 1) ^ (0xedb88320u & (uint32_t)-(int32_t)(crc & 1u));
+    }
+    return crc ^ 0xffffffffu;
+}
+
+static size_t b3_b64_encode(const unsigned char *in, size_t n, char *out)
+{
+    static const char tab[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t i, o = 0;
+
+    for (i = 0; i < n; i += 3) {
+        unsigned v = (unsigned)in[i] << 16;
+        size_t rem = n - i;
+
+        if (rem > 1)
+            v |= (unsigned)in[i + 1] << 8;
+        if (rem > 2)
+            v |= (unsigned)in[i + 2];
+        out[o++] = tab[(v >> 18) & 63u];
+        out[o++] = tab[(v >> 12) & 63u];
+        out[o++] = rem > 1 ? tab[(v >> 6) & 63u] : '=';
+        out[o++] = rem > 2 ? tab[v & 63u] : '=';
+    }
+    return o;
+}
+
+/*
+ * Protocol v3 (BEGONIA-DIAG/3) writer.  Every legacy protocol line is carried
+ * inside one B3 envelope with a boot-session id, monotonic sequence, monotonic
+ * timestamp, payload length, zlib CRC32 and base64 payload.  v2 is untouched.
+ */
+static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
+{
+    size_t off = 0;
+    ssize_t total = 0;
+
+    if (g_wire_proto != 3)
+        return acm_write_raw(buf, len, budget_ms);
+    if (g_acm_fd < 0)
+        return -ENODEV;
+    if (len == 0)
+        return 0;
+    if (!g_v3_session) {
+        uint64_t t = mono_ms() ^ ((uint64_t)getpid() << 16) ^
+                     (uint64_t)(uintptr_t)&g_v3_session;
+        g_v3_session = (uint32_t)(t ^ (t >> 32));
+        if (!g_v3_session)
+            g_v3_session = 0x42334433u;
+    }
+    while (off < len) {
+        const char *nl = memchr(buf + off, '\n', len - off);
+        size_t l = nl ? (size_t)(nl - (buf + off)) + 1u : len - off;
+        const char *sp = memchr(buf + off, ' ', l);
+        size_t tl = sp ? (size_t)(sp - (buf + off)) : l;
+        char typ[32], b64[8192], frame[9000];
+        size_t b64n, i;
+        uint32_t crc;
+        unsigned long long seq;
+        int fn;
+        ssize_t wr;
+
+        if (!sp && l && buf[off + l - 1] == '\n')
+            tl = l - 1u;
+        if (tl == 0 || tl >= sizeof(typ))
+            return total ? total : -EINVAL;
+        for (i = 0; i < tl; i++) {
+            char c = buf[off + i];
+            if (!(isupper((unsigned char)c) || isdigit((unsigned char)c) ||
+                  c == '_' || c == '-'))
+                return total ? total : -EINVAL;
+            typ[i] = c;
+        }
+        typ[tl] = '\0';
+        if (tl == 12 && memcmp(buf + off, "BEGONIA-DIAG ", 13) == 0) {
+            memcpy(typ, "HELLO", 6);
+            tl = 5;
+        }
+        if (l > (sizeof(b64) / 4u) * 3u)
+            return total ? total : -E2BIG;
+        b64n = b3_b64_encode((const unsigned char *)(buf + off), l, b64);
+        b64[b64n] = '\0';
+        crc = b3_crc32((const unsigned char *)(buf + off), l);
+        seq = ++g_v3_seq;
+        fn = snprintf(frame, sizeof(frame),
+                      "B3|3|%08x|%llu|%llu|%s|%lu|%08x|%s\n",
+                      g_v3_session, seq, (unsigned long long)mono_ms(), typ,
+                      (unsigned long)l, crc, b64);
+        if (fn <= 0 || (size_t)fn >= sizeof(frame))
+            return total ? total : -E2BIG;
+        wr = acm_write_raw(frame, (size_t)fn, budget_ms);
+        if (wr < 0)
+            return total ? total : wr;
+        total += wr;
+        off += l;
+    }
+    return total;
+}
+
 static void ring_append(uint64_t seq, uint64_t uptime_ms, const char *text)
 {
     struct log_ring_entry *e = &g_ring[g_ring_head];
@@ -429,7 +546,7 @@ static void acm_send_hello(const char *reason)
                  "profile=%s combined=%s "
                  "transport=cdc-acm readonly=1 reason=%s session=%u "
                  "log_seq=%llu log_oldest=%llu log_dropped=%llu log_ring_max=%u\n",
-                 DIAG_PROTO, DIAG_VERSION, DIAG_SERIAL, DIAG_VID, DIAG_PID,
+                 g_wire_proto, g_wire_proto == 3 ? DIAG_VERSION_V3 : DIAG_VERSION, DIAG_SERIAL, DIAG_VID, DIAG_PID,
                  DIAG_COMBINED, DIAG_COMBINED_MARKER,
                  reason, g_acm_sessions, (unsigned long long)g_log_seq,
                  (unsigned long long)oldest,
@@ -993,9 +1110,12 @@ static void load_cmdline(void)
         char *opt, *eq, *val = NULL;
         unsigned v;
 
-        if (strncmp(tok, "usbdiag.", 8) != 0)
+        if (strncmp(tok, "usbdiag.", 8) == 0)
+            opt = tok + 8;
+        else if (strncmp(tok, "diag.", 5) == 0)
+            opt = tok + 5;
+        else
             continue;
-        opt = tok + 8;
         eq = strchr(opt, '=');
         if (eq) {
             *eq = '\0';
@@ -1041,6 +1161,24 @@ static void load_cmdline(void)
                 record_event('W', "CMDLINE_BAD_VALUE", "CMDLINE", EINVAL,
                              "option=%s value=%s; allowed=poweroff|reboot|stay",
                              opt, val ? val : "<missing>");
+        } else if (strcmp(opt, "proto") == 0) {
+            if (val && (strcmp(val, "2") == 0 || strcmp(val, "3") == 0))
+                g_wire_proto = val[0] - '0';
+            else
+                record_event('W', "CMDLINE_BAD_VALUE", "CMDLINE", EINVAL,
+                             "option=%s value=%s; allowed=2|3 default_proto=%d",
+                             opt, val ? val : "<missing>", DIAG_PROTO);
+        } else if (strcmp(opt, "exit") == 0) {
+            if (val && strcmp(val, "bootloader") == 0)
+                record_event('W', "DIAG_EXIT_BOOTLOADER_DISABLED", "CMDLINE",
+                             EOPNOTSUPP,
+                             "diag.exit=bootloader recognised but disabled: no verified normal reboot-to-bootloader path");
+            else if (!(val && strcmp(val, "poweroff") == 0))
+                record_event('W', "CMDLINE_BAD_VALUE", "CMDLINE", EINVAL,
+                             "option=%s value=%s; allowed=bootloader|poweroff",
+                             opt, val ? val : "<missing>");
+            else
+                g_action = ACT_POWEROFF;
         } else if (strcmp(opt, "udc") == 0) {
             if (val && *val && strlen(val) < sizeof(g_requested_udc))
                 snprintf(g_requested_udc, sizeof(g_requested_udc), "%s", val);
@@ -1057,7 +1195,7 @@ static void load_cmdline(void)
              "requested_udc=%s proto=%d",
              g_timeout_s, g_interval_s, g_fulllog_s, g_host_timeout_s,
              action_name(g_action),
-             g_requested_udc[0] ? g_requested_udc : "<auto>", DIAG_PROTO);
+             g_requested_udc[0] ? g_requested_udc : "<auto>", g_wire_proto);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1573,7 +1711,7 @@ static bool try_open_acm(void)
      * host must see HELLO first, then the replay (newest entry is this
      * open record), never an unframed/live LOG ahead of HELLO. */
     log_line("ACM_SERIAL_OPEN path=/dev/%s fd=%d session=%u proto=%d",
-             g_ttygs_name, fd, g_acm_sessions, DIAG_PROTO);
+             g_ttygs_name, fd, g_acm_sessions, g_wire_proto);
     g_acm_fd = fd;
     acm_send_hello("acm_open");
     acm_replay_ring("acm_open");
@@ -2016,7 +2154,7 @@ static void build_status_line(char *out, size_t cap, const char *reason)
              "drm_driver=%s drm_connectors=%s ttygs=%s acm=%s acm_sessions=%u "
              "host_seen=%d host_idle_ms=%s host_cmds=%u bad_cmds=%u errors=%u "
              "warnings=%u log_seq=%llu log_dropped=%llu log_ring_count=%u\n",
-             DIAG_PROTO, ++g_status_seq, reason,
+             g_wire_proto, ++g_status_seq, reason,
              (unsigned long long)elapsed_ms(), system_uptime_s(),
              g_boot_stage, kernel_release_token(), g_udc_count,
              g_bound ? g_bound_udc : "none", g_bound ? state : "n/a", speed,
@@ -2229,7 +2367,7 @@ static void send_heartbeat_frame(void)
                  "HEARTBEAT proto=%d seq=%llu uptime_ms=%llu boot_stage=%s "
                  "usb=%s udc_state=%s ufs=%s watchdog=%s drm=%s log_seq=%llu "
                  "log_dropped=%llu host_seen=%d errors=%u warnings=%u\n",
-                 DIAG_PROTO, (unsigned long long)++g_heartbeat_seq,
+                 g_wire_proto, (unsigned long long)++g_heartbeat_seq,
                  (unsigned long long)elapsed_ms(), g_boot_stage,
                  g_bound ? (strcmp(state, "configured") == 0 ? "configured" :
                             "bound") : "unbound",
@@ -2253,7 +2391,7 @@ static void acm_send_end(const char *reason, const char *action)
     n = snprintf(line, sizeof(line),
                  "END proto=%d reason=%s action=%s uptime_ms=%llu boot_stage=%s "
                  "errors=%u warnings=%u log_seq=%llu log_dropped=%llu\n",
-                 DIAG_PROTO, reason, action,
+                 g_wire_proto, reason, action,
                  (unsigned long long)elapsed_ms(), g_boot_stage, errors,
                  warnings, (unsigned long long)g_log_seq,
                  (unsigned long long)g_log_dropped);
@@ -2261,10 +2399,42 @@ static void acm_send_end(const char *reason, const char *action)
         acm_proto_send(line, (size_t)n, 1800);
 }
 
+
+static void send_text_command(const char *type, const char *path,
+                              const char *reason)
+{
+    char buf[1500], clean[1500], line[2048];
+    int n = read_text(path, buf, sizeof(buf));
+    int present = n >= 0;
+    size_t i, j = 0;
+    int fn;
+
+    if (n < 0)
+        n = 0;
+    for (i = 0; i < (size_t)n && j + 1u < sizeof(clean); i++) {
+        unsigned char c = (unsigned char)buf[i];
+        if (c == '\r' || c == '\n' || c == '\t')
+            c = ' ';
+        if (c >= 32 && c < 127)
+            clean[j++] = (char)c;
+    }
+    clean[j] = '\0';
+    fn = snprintf(line, sizeof(line),
+                  "%s proto=%d readonly=1 reason=%s source=%s present=%d "
+                  "len=%d text=%s\n",
+                  type, g_wire_proto, reason, path, present, n,
+                  j ? clean : "unavailable");
+    if (fn > 0) {
+        if ((size_t)fn >= sizeof(line))
+            fn = (int)sizeof(line) - 1;
+        acm_proto_send(line, (size_t)fn, 1800);
+    }
+}
+
 static void handle_host_line(char *line)
 {
     size_t n;
-    char out[512];
+    char out[1536];
 
     while (*line == ' ' || *line == '\t')
         line++;
@@ -2281,19 +2451,99 @@ static void handle_host_line(char *line)
         send_status_frame("cmd_status");
     } else if (strcasecmp(line, "SCREEN") == 0) {
         send_screen_frame("cmd_screen");
+    } else if (strcasecmp(line, "UPTIME") == 0) {
+        snprintf(out, sizeof(out),
+                 "UPTIME proto=%d uptime_ms=%llu system_uptime_s=%u\n",
+                 g_wire_proto, (unsigned long long)elapsed_ms(),
+                 system_uptime_s());
+        acm_proto_send(out, strlen(out), 800);
+    } else if (strcasecmp(line, "HEARTBEAT") == 0) {
+        send_heartbeat_frame();
+    } else if (strcasecmp(line, "KERNEL_LOG") == 0) {
+        acm_replay_ring("cmd_kernel_log");
+    } else if (strcasecmp(line, "BOOT_STAGE") == 0) {
+        send_text_command("BOOT_STAGE", P("/proc/begonia_boot_state"), "cmd");
+    } else if (strcasecmp(line, "WATCHDOG") == 0) {
+        char wdt[64], wdtid[64], wdtto[24], wdtleft[24], wdtka[40];
+        snapshot_watchdog(wdt, sizeof(wdt), wdtid, sizeof(wdtid), wdtto,
+                          sizeof(wdtto), wdtleft, sizeof(wdtleft), wdtka,
+                          sizeof(wdtka));
+        snprintf(out, sizeof(out),
+                 "WATCHDOG proto=%d readonly=1 state=%s identity=%s "
+                 "timeout=%s timeleft=%s keepalive=%s\n",
+                 g_wire_proto, wdt, wdtid, wdtto, wdtleft, wdtka);
+        acm_proto_send(out, strlen(out), 800);
+    } else if (strcasecmp(line, "REGULATOR") == 0) {
+        send_text_command("REGULATOR",
+                          P("/sys/kernel/debug/regulator/regulator_summary"),
+                          "cmd");
+    } else if (strcasecmp(line, "BATTERY") == 0) {
+        send_text_command("BATTERY",
+                          P("/sys/class/power_supply/battery/uevent"), "cmd");
+    } else if (strcasecmp(line, "THERMAL") == 0) {
+        send_text_command("THERMAL",
+                          P("/sys/class/thermal/thermal_zone0/temp"), "cmd");
+    } else if (strcasecmp(line, "UFS") == 0) {
+        char ufs[64], ufsdrv[64];
+        snapshot_ufs(ufs, sizeof(ufs), ufsdrv, sizeof(ufsdrv));
+        snprintf(out, sizeof(out),
+                 "UFS proto=%d readonly=1 state=%s driver=%s\n",
+                 g_wire_proto, ufs, ufsdrv);
+        acm_proto_send(out, strlen(out), 800);
+    } else if (strcasecmp(line, "USB") == 0) {
+        char st[1400];
+        build_status_line(st, sizeof(st), "cmd_usb");
+        if (strncmp(st, "STATUS ", 7) == 0)
+            snprintf(out, sizeof(out), "USB %s", st + 7);
+        else
+            snprintf(out, sizeof(out), "%s", st);
+        acm_proto_send(out, strlen(out), 1800);
+    } else if (strcasecmp(line, "RTC") == 0) {
+        send_text_command("RTC", P("/sys/class/rtc/rtc0/since_epoch"), "cmd");
+    } else if (strcasecmp(line, "TOUCH") == 0) {
+        send_text_command("TOUCH", P("/proc/begonia_touch_diag"), "cmd");
+    } else if (strcasecmp(line, "DRIVER_STATUS") == 0) {
+        send_text_command("DRIVER_STATUS", P("/proc/begonia_wakeup_diag"),
+                          "cmd");
+    } else if (strcasecmp(line, "REBOOT_REASON") == 0) {
+        send_text_command("REBOOT_REASON", P("/proc/begonia_boot_state"),
+                          "cmd");
+    } else if (strcasecmp(line, "ERROR") == 0) {
+        unsigned errors = 0, warnings = 0;
+        count_events(&errors, &warnings);
+        snprintf(out, sizeof(out),
+                 "ERROR proto=%d readonly=1 errors=%u warnings=%u bad_cmds=%u\n",
+                 g_wire_proto, errors, warnings, g_bad_cmds);
+        acm_proto_send(out, strlen(out), 800);
+    } else if (strcasecmp(line, "SUMMARY") == 0) {
+        unsigned errors = 0, warnings = 0;
+        count_events(&errors, &warnings);
+        snprintf(out, sizeof(out),
+                 "SUMMARY proto=%d readonly=1 uptime_ms=%llu boot_stage=%s "
+                 "errors=%u warnings=%u log_seq=%llu log_dropped=%llu "
+                 "udc=%s acm=%s\n",
+                 g_wire_proto, (unsigned long long)elapsed_ms(), g_boot_stage,
+                 errors, warnings, (unsigned long long)g_log_seq,
+                 (unsigned long long)g_log_dropped,
+                 g_bound ? g_bound_udc : "none",
+                 g_acm_fd >= 0 ? "open" : "closed");
+        acm_proto_send(out, strlen(out), 1200);
     } else if (strcasecmp(line, "HELLO") == 0) {
         acm_send_hello("cmd_hello");
     } else if (strcasecmp(line, "VERSION") == 0) {
         snprintf(out, sizeof(out),
-                 "VERSION proto=%d version=%s readonly=1\n", DIAG_PROTO,
-                 DIAG_VERSION);
+                 "VERSION proto=%d version=%s readonly=1\n", g_wire_proto,
+                 g_wire_proto == 3 ? DIAG_VERSION_V3 : DIAG_VERSION);
         acm_proto_send(out, strlen(out), 800);
     } else if (strcasecmp(line, "LOGS") == 0) {
         acm_replay_ring("cmd_logs");
     } else if (strcasecmp(line, "HELP") == 0) {
         snprintf(out, sizeof(out),
-                 "HELP proto=%d readonly=1 commands=PING,STATUS,HELLO,VERSION,"
-                 "SCREEN,LOGS,REPORT,HELP\n", DIAG_PROTO);
+                 "HELP proto=%d readonly=1 commands=PING,STATUS,SCREEN,HELLO,"
+                 "VERSION,UPTIME,HEARTBEAT,KERNEL_LOG,BOOT_STAGE,WATCHDOG,"
+                 "REGULATOR,BATTERY,THERMAL,UFS,USB,RTC,TOUCH,DRIVER_STATUS,"
+                 "REBOOT_REASON,ERROR,SUMMARY,LOGS,REPORT,HELP\n",
+                 g_wire_proto);
         acm_proto_send(out, strlen(out), 800);
     } else if (strcasecmp(line, "REPORT") == 0) {
         emit_full_diagnostics("host_request", true);
@@ -2876,7 +3126,7 @@ static void acm_send_filtered_klog(const char *reason)
         int on = snprintf(out, sizeof(out),
                           "KLOG_END proto=%d reason=%s scanned=%u matched=%u "
                           "sent=%u truncated=%d readonly=1\n",
-                          DIAG_PROTO, reason, scanned, matched, sent,
+                          g_wire_proto, reason, scanned, matched, sent,
                           matched > sent ? 1 : 0);
 
         if (on > 0)
@@ -2900,7 +3150,7 @@ static void acm_send_report(const char *reason, size_t len)
         return;
     n = snprintf(line, sizeof(line),
                  "REPORT_BEGIN proto=%d reason=%s bytes=%zu inline=%d\n",
-                 DIAG_PROTO, reason, len, inline_raw ? 1 : 0);
+                 g_wire_proto, reason, len, inline_raw ? 1 : 0);
     if (n > 0)
         acm_proto_send(line, (size_t)n, 1800);
     if (!inline_raw)
@@ -2935,7 +3185,7 @@ static void acm_send_report(const char *reason, size_t len)
     }
     n = snprintf(line, sizeof(line),
                  "REPORT_END proto=%d reason=%s bytes=%zu lines=%u inline=1\n",
-                 DIAG_PROTO, reason, len, lines);
+                 g_wire_proto, reason, len, lines);
     if (n > 0 && g_acm_fd >= 0)
         acm_proto_send(line, (size_t)n, 1800);
 }
@@ -3242,7 +3492,7 @@ int main(int argc, char **argv)
 #endif
     log_line("DIAG_READY proto=%d version=%s readonly=1 boot_stage=%s "
              "host_timeout_s=%u heartbeat_ms=%u",
-             DIAG_PROTO, DIAG_VERSION, g_boot_stage, g_host_timeout_s,
+             g_wire_proto, DIAG_VERSION, g_boot_stage, g_host_timeout_s,
              HEARTBEAT_MS);
     next_hb_ms = mono_ms() + HEARTBEAT_MS;
     last_full_ms = mono_ms();

@@ -7,7 +7,7 @@
 set -eu
 
 BASE=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
-EXP_TREE=e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e
+EXP_TREE=27ab378c93c035a1fc55ed1ef674289a13b1889e
 REMOTE=${KERNEL_REMOTE:-https://android.googlesource.com/kernel/common}
 DEST=${1:-begonia-5.15}
 HERE=$(cd "$(dirname "$0")/.." && pwd)

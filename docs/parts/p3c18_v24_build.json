@@ -1,0 +1,162 @@
+{
+  "schema": "begonia-p3c18-v24-build/v1",
+  "date": "2026-12-21",
+  "generated_utc": "2026-12-21T16:40:00Z",
+  "device_writes_for_v24": 0,
+  "authorization_inherited_from_v22": false,
+  "build_stamp": "20261221_224603",
+  "common_source": {
+    "tree": "27ab378c93c035a1fc55ed1ef674289a13b1889e",
+    "dirty_files_during_build": [
+      "BUILD.bazel"
+    ],
+    "note": "At build time common HEAD was 57c1481ff with only BUILD.bazel dirty; the same content was committed as c132bbecf (tree 27ab378c9), whose tree equals the built working tree. No kernel C/Kconfig change in v24.",
+    "head_at_build": "57c1481ff52791150f3f80986ed15d3de0fd3301",
+    "tree_built": "27ab378c93c035a1fc55ed1ef674289a13b1889e",
+    "committed_after_build": "c132bbecfa5df213ef0dcac441457add2d5e6f47"
+  },
+  "builds": [
+    {
+      "target": "v24-control",
+      "kind": "kernel_clean_build",
+      "suffix": "control",
+      "build_ok": true,
+      "rc": 0,
+      "finished_local": "2026-12-21 22:59:32 +08:00",
+      "elapsed_s": 800.371,
+      "build_log": "logs/p34_v24_control_20261221_224603.out"
+    },
+    {
+      "target": "v24-power",
+      "kind": "kernel_clean_build",
+      "suffix": "power",
+      "build_ok": true,
+      "rc": 0,
+      "finished_local": "2026-12-21 23:12:51 +08:00",
+      "elapsed_s": 792.68,
+      "build_log": "logs/p34_v24_power_20261221_224603.out"
+    },
+    {
+      "target": "v24-usb",
+      "kind": "kernel_clean_build",
+      "suffix": "usb",
+      "build_ok": true,
+      "rc": 0,
+      "finished_local": "2026-12-21 23:26:01 +08:00",
+      "elapsed_s": 781.911,
+      "build_log": "logs/p34_v24_usb_20261221_224603.out"
+    },
+    {
+      "target": "v24-combined",
+      "kind": "kernel_clean_build",
+      "suffix": "combined",
+      "build_ok": true,
+      "rc": 0,
+      "finished_local": "2026-12-21 23:40:33 +08:00",
+      "elapsed_s": 865.075,
+      "build_log": "logs/p34_v24_combined_20261221_224603.out"
+    },
+    {
+      "target": "v24-touch",
+      "kind": "kernel_clean_build",
+      "suffix": "touch",
+      "build_ok": true,
+      "rc": 0,
+      "finished_local": "2026-12-21 23:53:46 +08:00",
+      "elapsed_s": 784.59,
+      "build_log": "logs/p34_v24_touch_20261221_224603.out"
+    }
+  ],
+  "packages": [
+    {
+      "candidate": "control",
+      "filename": "begonia-p3c18-v24-control-boot.img",
+      "size": 16349184,
+      "sha256": "a190f0470b83b0415c0769996d67a333ef53ea3562f4b13497f8479063474b8e",
+      "sha256_recomputed": "a190f0470b83b0415c0769996d67a333ef53ea3562f4b13497f8479063474b8e",
+      "matches_manifest": true,
+      "ramdisk_source": "control"
+    },
+    {
+      "candidate": "android-diag",
+      "filename": "begonia-p3c18-v24-android-diag-boot.img",
+      "size": 17911808,
+      "sha256": "bd2e572d096a532e861f37f54a840b4f0daf0ac1d770909e05ca063d52e1b9ff",
+      "sha256_recomputed": "bd2e572d096a532e861f37f54a840b4f0daf0ac1d770909e05ca063d52e1b9ff",
+      "matches_manifest": true,
+      "ramdisk_source": "stock_ramdisk_plus_control_kernel"
+    },
+    {
+      "candidate": "power",
+      "filename": "begonia-p3c18-v24-power-boot.img",
+      "size": 16357376,
+      "sha256": "f8e67916994b391de96aa809c791cc4c855a0ffebafe7fe2bd038aeeffaba838",
+      "sha256_recomputed": "f8e67916994b391de96aa809c791cc4c855a0ffebafe7fe2bd038aeeffaba838",
+      "matches_manifest": true,
+      "ramdisk_source": "control"
+    },
+    {
+      "candidate": "android-power",
+      "filename": "begonia-p3c18-v24-android-power-boot.img",
+      "size": 17920000,
+      "sha256": "0ff039385cc76e112f8ee8b5d028b465c45beb083fe98528ab28d66aa25e7c3c",
+      "sha256_recomputed": "0ff039385cc76e112f8ee8b5d028b465c45beb083fe98528ab28d66aa25e7c3c",
+      "matches_manifest": true,
+      "ramdisk_source": "stock_ramdisk_plus_power_kernel"
+    },
+    {
+      "candidate": "usb",
+      "filename": "begonia-p3c18-v24-usb-boot.img",
+      "size": 16470016,
+      "sha256": "0696a95e9011d85baf2fd8f817a27d9de7010046f37add53fb67c1b76a3b493a",
+      "sha256_recomputed": "0696a95e9011d85baf2fd8f817a27d9de7010046f37add53fb67c1b76a3b493a",
+      "matches_manifest": true,
+      "ramdisk_source": "usb"
+    },
+    {
+      "candidate": "combined",
+      "filename": "begonia-p3c18-v24-combined-boot.img",
+      "size": 16478208,
+      "sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
+      "sha256_recomputed": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
+      "matches_manifest": true,
+      "ramdisk_source": "combined"
+    },
+    {
+      "candidate": "touch",
+      "filename": "begonia-p3c18-v24-touch-boot.img",
+      "size": 16406528,
+      "sha256": "dd4e6490a43f359af45e630e3f076ddfbe4a21a620f64cd1959bc10e0ebd0caf",
+      "sha256_recomputed": "dd4e6490a43f359af45e630e3f076ddfbe4a21a620f64cd1959bc10e0ebd0caf",
+      "matches_manifest": true,
+      "ramdisk_source": "control"
+    }
+  ],
+  "pack_summary": {
+    "candidates": 7,
+    "pack_rc0": 7,
+    "verify_rc0": 7,
+    "failed": 0,
+    "summary_file": "artifacts/p33_v24_pack_summary.txt"
+  },
+  "verify_profiles": {
+    "control": "PASS",
+    "power": "PASS",
+    "usb": "PASS",
+    "combined": "PASS",
+    "touch": "PASS"
+  },
+  "kconfig_delta": "v24 targets reuse the v23 diag/dashboard/driver/audit fragments and v20/v201 power/usb fragments; no new Kconfig symbol.",
+  "gpu_build_only": {
+    "status": "packaged",
+    "dist": "artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603",
+    "ko_sha256_after": "bbbed5af8a8d4d49e6bbef2fe02182cdf4453569bc65461aa608ca566a648367",
+    "not_for_device": true
+  },
+  "not_built_as_v24_boot": [
+    "v24-gpu-build-only is a compile-only module evidence bundle, not a boot image"
+  ],
+  "ci_full_build": "see section 40 after commit/push; pending at evidence generation",
+  "patch_0062": "patches/0062-build-begonia-add-v24-clean-build-targets-and-frag.patch (only BUILD.bazel, 243 insertions)",
+  "common_patch_series_sha256_canonical": "cd59e63cbc2238eed409c6e39a24daf6186911925e23c942a7067240208e71bf"
+}

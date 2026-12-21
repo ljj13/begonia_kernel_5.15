@@ -10,32 +10,32 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-21 17:15 +08:00，P3-C.17 轮：内核持续运行与 Android 启动授权实验 / 授权门禁 / v23 离线候选 / D 已恢复）
+## 当前状态（截至 2026-12-22 01:05 +08:00，P3-C.18 轮：E 授权收尾 / v24 离线候选 / USB Diagnostic 3.0 / Dashboard 3.0）
 
 | 项 | 状态 |
 |----|------|
-| 授权门禁 | ✅ 脚本级 fail-closed 门禁（授权文档 + 账本 + 预占消耗 + 恢复独立权限）主机测试 30/30 PASS；无绕开门禁路径；授权/账本含真实序列号仅本地保存 |
-| 真机实验 A–E（v22 镜像，每项最多一次） | A `v22-control` 稳定 >330 s（用户屏幕确认；TBOOT→恢复门约 414.6 s），已恢复 stock；B `v22-android-control` 界内约 239.9 s，用户报告无 Android 动画/重启循环，已恢复 stock；C `v22-power` TBOOT→恢复门约 608.6 s，用户报告无 Android 动画/重启循环，已恢复 stock（pstore 损坏 176,410 B，无法解析数值）；D `v22-android-power` 已写入 1 次，host 观察 189.2 s 无 adb/fastboot、等待手动 FASTBOOT 1800 s 超时，用户后手动进 FASTBOOT（报告 600+ 秒），13:26:32 恢复 stock、13:27:47 验证正常（post pstore 空），16:45/17:08 复查仍正常；E `v22-combined` **未执行** |
-| Android 用户态 | **UNVERIFIED**：A–D 无 ADB/干净 Android 日志，不能确认是否越过 32 s 或到达 Keymaster/Zygote/system_server/SurfaceFlinger；仅 B/C 用户确认无 Android 动画、无可见重启循环 |
-| 电池 / RTC / 触摸 / 唤醒 | C 损坏 pstore 可辨 BEGONIA-BAT/Novatek/rtc 片段，电池注册倾向成功但读数不可靠；RTC probe/时间、触摸输入、唤醒诊断真机均 UNVERIFIED |
-| v23 离线候选 | ✅ 4 个 clean kernel 目标（control/power/usb/combined）构建成功；6 个 boot 镜像（v23-control/android/power/android-power/usb/combined）打包与校验全 PASS；**0 次设备写入**，不继承 v22 授权 |
-| v23 驱动进展 | 新增 Novatek 触摸被动诊断 hook + `/proc/begonia_touch_diag`、Dashboard 2.0 `08 TOUCH` 区块、MT6359 电池 NTC 温度换算/health、只读 `/proc/begonia_wakeup_diag`、USB 主机只读 PnP/COM 工具；I2C/MT6360 未启用；GPU 仍 13 个 stub（0 消除）；TEEI/Keymaster 与原生显示未改 |
-| 最新内核代码 | common `57c1481ff52791150f3f80986ed15d3de0fd3301`（tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`），补丁 0001–0061，`kernel/src` 快照 218 个文件 |
-| CI / 交付 | v23 离线构建/验证证据与 §39 报告已提交并推送；CI/full-build 与交付同步记录见 `docs/TASK_REPORT.md` §39.10 |
+| 真机实验 A–E（v22 镜像，每项一次） | **A–E 全部执行并恢复**：A/B/C/D 按 P3-C.17 记录恢复；**E `v22-combined` 2026-12-21 18:43:30.854 TBOOT**，19:49 等待手动 FASTBOOT 超时未再写设备，21:16:51 watcher 检测 FASTBOOT，21:16:55 恢复 stock，21:20:09 验证 4.14.356 `boot_completed=1`/VBS green；5 实验 + 5 恢复账本闭环，v24 0 次写入 |
+| E 路由到 USB/ADC | 干净 5.15 pstore 89,814 B/878 行：PHY power_on 2.397 s、MTU3 probe 2.380 s、UDC 4.256 s、Gadget bound 4.321 s、configured 9.392 s、Windows D6D6+COM8 18:43:45.734/736；RTC 设时 10:43:41 UTC；BAT 4115 mV/-95.160 mA/777‰；touch trim `ff..` 不匹配、无坐标；regulator audit registered=44/consumers=0 |
+| 实时诊断 | **未建立**：旧 collector `first_frame_not_HELLO` 127 次拒绝、accepted=0，无真实 HELLO/无 >180 s 实时流；已实现并离线测试 collector preamble/HELLO challenge/v3 解码与 init B3 协议，v24 未上机 |
+| v24 离线构建 | 5 个内核目标（control/power/usb/combined/touch）BUILD_OK；7 个 boot 候选（+android-diag/android-power）pack+verify PASS；GPU compile-only 包 PASS（重编 ko，13 stub 0 消除）；**v24 0 次设备写入** |
+| 协议/界面 | BEGONIA-DIAG/3 init（只读命令、B3 帧 CRC/seq/session）、collector 修复、独立 Dashboard 3.0（仅 127.0.0.1、只读、SIMULATED/REPLAY 明示）已实现，主机测试通过；未上机验证 |
+| 未实现/缺口 | USB 内核无新增修复；MT6360/I2C 只读 VBUS 未启用；触摸无真实输入；regulator 新 consumer 0；Android 用户态观测未实现（E 无 Android 日志，阶段 UNKNOWN）；pstore 损坏根因未确证/历史 C 未恢复；自动回 FASTBOOT 默认禁用（MTK WDT 不支持区分） |
+| 最新内核代码 | common `c132bbecfa5df213ef0dcac441457add2d5e6f47`（tree `27ab378c93c035a1fc55ed1ef674289a13b1889e`），补丁 0001–0062（0062 仅 v24 BUILD targets，无 kernel C 变更），`kernel/src` 快照 219 文件 |
+| 证据/CI/交付 | `docs/TASK_REPORT.md` §40 与 `docs/parts/p3c18_*.json/csv/log`；D0/CI/full-build/交付记录见 §40.9 |
 
-> 本轮（P3-C.17）严格按授权门禁执行 A–D（各一次写入）；A/B/C/D 均已恢复 stock 4.14.356 `boot_completed=1`（D 恢复门禁清单绑定事故已本地修复，未改配额/实验/镜像）；E 未执行，v23 未刷机。B 线保持冻结；未改 WSL 资源与 Windows 虚拟内存。详细证据、日志、边界与 25 问逐条答复见 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md) §39。
+> 本轮在既有 P3-C.17 A–E 授权内只执行 E 并恢复；未新增真机授权，未修改 bootloader/AVB/分区表/其它分区。B 线保持冻结，未改 WSL/Windows 资源。E 的 pstore 证明 5.15 USB 到 ACM 枚举和部分只读驱动工作，但实时采集、Android 观测、GPU/MT6360/pstore 专项仍未完成；详见 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md) §40（含 23 问逐条答复）。
 
 ---
 
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0061（基于固定上游 base commit 的连续补丁序列）
-kernel/src/       补丁涉及的 214 个文件在 HEAD 的完整快照（便于直接阅读/比对）
+patches/          内核移植补丁 0001–0062（基于固定上游 base commit 的连续补丁序列）
+kernel/src/       补丁涉及的 219 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
 tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、usb_diag_initramfs、
-                  combined_diag_initramfs、usb_diag_collector、battery_test、dash2_test、v201_control_initramfs、example_module）
+                  combined_diag_initramfs、usb_diag_collector、usb_diag_web、battery_test、dash2_test、v201_control_initramfs、example_module）
 configs/          各候选配置片段/最终 .config 的快照
 docs/             TASK_REPORT.md（唯一主报告）+ PROGRESS.md 等历史/阶段文档
 evidence/         离线验证证据（如 p28_diag_verify、本轮 host 测试与镜像验证/符号审计 JSON）

@@ -1,0 +1,42 @@
+{
+  "schema": "begonia-p3c18-v24-artifact-verify/1",
+  "verdict": "PASS",
+  "profile": "usb",
+  "dist": "artifacts/dist_p3c18_v24_usb_20261221_224603",
+  "common_head": "57c1481ff52791150f3f80986ed15d3de0fd3301",
+  "common_tree": "e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e",
+  "checks": {
+    "files_present": true,
+    "config_expected": true,
+    "config_missing": [],
+    "config_absent_experimental_usbdiag_kconfig": true,
+    "embedded_diag_strings": true,
+    "embedded_missing": [],
+    "image_gz_valid": true,
+    "verify_dist_rc": 0,
+    "verify_dist_tail": [
+      "verify_dist: dir=artifacts/dist_p3c18_v24_usb_20261221_224603 files=76 mismatch=0",
+      "VERIFY_DIST_OK"
+    ]
+  },
+  "artifact_sha256": {
+    "Image": "2223e9d9e4e3199359bc2692af2e805c19089d70868a773c0c997678981eafeb",
+    "Image.gz": "c25b2739dfd66ca41f08109471bb699256024fd975b0c48437107bbb0b995b41",
+    "mt6785-begonia.dtb": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+    "System.map": "481ddf39d91b97a45f93ec6cd292f8a48436c9f614deb45e2f2dc184b187ac42",
+    ".config": "31c3dec0ab73de52c1a1698201fbb58ff4599a9b2d5c6dd0abcf4ad17573a6ac",
+    "vmlinux": "3eaa02d071eedf6e301f2cdac04eb9947dbc1cf17887940967c8da590f1c5972",
+    "MANIFEST.txt": "dad4aecc498237e295e05a333d0292f650ab39214ab743918323639eef9e61cd"
+  },
+  "artifact_size": {
+    "Image": 41335296,
+    "Image.gz": 16114509,
+    "mt6785-begonia.dtb": 14486,
+    "System.map": 10885438,
+    ".config": 197342,
+    "vmlinux": 550113720,
+    "MANIFEST.txt": 2825
+  },
+  "device_writes": 0,
+  "note": "Offline artifact verification only; kernel runtime/usb/gpu behavior is not proven."
+}

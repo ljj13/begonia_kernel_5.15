@@ -3,11 +3,13 @@
 All device records below are synthetic.  No test opens a serial port or talks
 to a USB device; the protocol gate test substitutes a fake serial object.
 """
+import base64
 import json
 import os
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -405,6 +407,102 @@ class ProtocolGateTests(unittest.TestCase):
             finally:
                 writer.discard()
 
+    def test_v2_preamble_heartbeat_before_hello_is_held_in_memory_until_accept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                hb = b"HEARTBEAT proto=2 seq=7 uptime_ms=1000 host_seen=0\n"
+                writer.feed(hb)
+                self.assertFalse(writer.accepted)
+                self.assertEqual(list(Path(tmp).rglob("*.jsonl")), [])
+                self.assertEqual(writer.counts["HEARTBEAT"], 1)
+                hello = collector.SELFTEST_FIXTURE.splitlines(keepends=True)[0]
+                writer.feed(hello)
+                self.assertTrue(writer.accepted)
+                summary = writer.finalize("test_eof")
+                self.assertTrue(summary["hello_received"])
+                self.assertEqual(summary["frames_received"], 2)
+                self.assertEqual(writer.counts["HEARTBEAT"], 1)
+            finally:
+                writer.discard()
+
+    def test_unknown_preamble_type_is_rejected_immediately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                with self.assertRaises(collector.IdentityError) as cm:
+                    writer.feed(b"NOT_A_DEVICE_FRAME something\n")
+                self.assertFalse(writer.accepted)
+                self.assertEqual(list(Path(tmp).rglob("*.jsonl")), [])
+            finally:
+                writer.discard()
+
+
+    @staticmethod
+    def _b3(inner, typ, seq, crc_override=None, b64_override=None, length_override=None):
+        raw = inner.encode("utf-8")
+        crc = "%08x" % (zlib.crc32(raw) & 0xffffffff)
+        if crc_override is not None:
+            crc = crc_override
+        plen = str(len(raw)) if length_override is None else str(length_override)
+        enc = base64.b64encode(raw).decode("ascii") if b64_override is None else b64_override
+        return ("B3|3|a1b2c3d4|%d|%d|%s|%s|%s|%s\n" % (seq, 1000 + seq, typ, plen, crc, enc)).encode("ascii")
+
+    def test_v3_framed_hello_and_heartbeat(self):
+        hello_inner = collector.SELFTEST_FIXTURE.splitlines()[0].decode("ascii").replace("proto=2", "proto=3")
+        # A v3 HELLO has proto=3 outside and inside; the outer envelope carries the CRC.
+        hello_outer = hello_inner.replace("proto=3", "proto=3")
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                hb1 = "HEARTBEAT proto=3 seq=1 uptime_ms=1000 host_seen=0"
+                writer.feed(self._b3(hb1, "HEARTBEAT", 1))
+                self.assertFalse(writer.accepted)
+                hello_b3 = self._b3(hello_outer, "HELLO", 2)
+                parsed = collector.parse_protocol_line(hello_b3.decode("ascii").strip())
+                self.assertEqual(parsed["type"], "HELLO")
+                self.assertEqual(parsed["protocol"], 3)
+                self.assertTrue(parsed["v3"]["crc_ok"])
+                writer.feed(hello_b3)
+                self.assertTrue(writer.accepted)
+                # seq 3 is a heartbeat, seq 5 skips seq 4 -> exactly one dropped frame
+                writer.feed(self._b3("HEARTBEAT proto=3 seq=2 uptime_ms=1200 host_seen=1", "HEARTBEAT", 3))
+                writer.feed(self._b3("HEARTBEAT proto=3 seq=3 uptime_ms=1400 host_seen=1", "HEARTBEAT", 5))
+                summary = writer.finalize("test_eof")
+                self.assertEqual(summary["protocol_version"], "3")
+                self.assertEqual(summary["v3_frames"], 4)
+                self.assertEqual(summary["crc_errors"], 0)
+                self.assertEqual(summary["dropped_frames"], 1)
+            finally:
+                writer.discard()
+
+    def test_v3_bad_crc_is_bad_frame_after_accept_and_rejected_before(self):
+        hello_inner = collector.SELFTEST_FIXTURE.splitlines()[0].decode("ascii").replace("proto=2", "proto=3")
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                bad_hello = self._b3(hello_inner, "HELLO", 1, crc_override="00000000")
+                with self.assertRaises(collector.IdentityError) as cm:
+                    writer.feed(bad_hello)
+                self.assertIn("b3_crc_mismatch", str(cm.exception))
+                self.assertFalse(writer.accepted)
+            finally:
+                writer.discard()
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                writer.feed(self._b3(hello_inner, "HELLO", 1))
+                bad = self._b3("HEARTBEAT proto=3 seq=1 uptime_ms=1 host_seen=0", "HEARTBEAT", 2,
+                               b64_override="!!!notbase64!!!")
+                writer.feed(bad)
+                summary = writer.finalize("test_eof")
+                self.assertTrue(writer.accepted)
+                self.assertEqual(summary["crc_errors"], 1)
+                self.assertEqual(summary["bad_frames"], 1)
+                self.assertGreaterEqual(writer.counts["BAD_FRAME"], 1)
+            finally:
+                writer.discard()
+
     def test_accepted_hello_produces_a_real_verified_session_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             writer = collector.SessionWriter(Path(tmp), 1, "COM7", 115200)
@@ -464,7 +562,13 @@ class ProtocolGateTests(unittest.TestCase):
             rejected = run_dir / "rejected_ports.jsonl"
             self.assertTrue(rejected.exists())
             self.assertNotIn("STATUS", rejected.read_text(encoding="utf-8"))
-            self.assertNotIn(b"STATUS", b"".join(data for item in FakeSerial.instances for data in item.written))
+            writes = [data for item in FakeSerial.instances for data in item.written]
+            # The only allowed host->untrusted-port bytes are the read-only
+            # HELLO identity challenge. No STATUS/REPORT command is ever sent
+            # before a valid HELLO is accepted.
+            self.assertTrue(writes)
+            self.assertTrue(all(data == b"HELLO\n" for data in writes))
+            self.assertNotIn(b"STATUS", b"".join(writes))
 
 
 if __name__ == "__main__":

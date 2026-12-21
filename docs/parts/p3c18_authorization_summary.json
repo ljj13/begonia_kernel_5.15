@@ -1,0 +1,192 @@
+{
+  "schema": "begonia-p3c18-authorization-summary/v1",
+  "target_serial": "<redacted; exact serial remains only in local ledger>",
+  "product": "begonia",
+  "authorization_source": "user P3-C.17 authorization 2026-12-21 03:06 +08:00 (five v22 boot experiments A-E, one flash each)",
+  "authorization_digest": "011866b06aaef9ea9b5a24a8d488b116308a1f6b3adbb571d7520d837006b662",
+  "allowed_partition": "boot",
+  "max_experiments": 5,
+  "allowed_experiments": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+  ],
+  "experiments": [
+    {
+      "experiment_id": "A",
+      "filename": "begonia-p3c16-v22-control-boot.img",
+      "sha256": "002fa71ff475b129bb4e30b92d5c3243b17c879f5eb8240a3532c0b3cbd6b1ae",
+      "allowed_flash_count": 1,
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed",
+      "reserved_utc": "2026-12-20T19:34:02+00:00",
+      "flash_result": "success"
+    },
+    {
+      "experiment_id": "B",
+      "filename": "begonia-p3c16-v22-android-control-boot.img",
+      "sha256": "bdbc8f07d404250aa4fc5be0d821eae09f1432bea479f7578393da1a72e1a57b",
+      "allowed_flash_count": 1,
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed",
+      "reserved_utc": "2026-12-20T19:48:24+00:00",
+      "flash_result": "success"
+    },
+    {
+      "experiment_id": "C",
+      "filename": "begonia-p3c16-v22-power-boot.img",
+      "sha256": "c2f2c907ba5b916f3293efa2a90696039de1d9356a59f0275edb1d2038d51ce1",
+      "allowed_flash_count": 1,
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed",
+      "reserved_utc": "2026-12-20T19:54:48+00:00",
+      "flash_result": "success"
+    },
+    {
+      "experiment_id": "D",
+      "filename": "begonia-p3c16-v22-android-power-boot.img",
+      "sha256": "fb6b18399dce750380ea45ccba240571fa32d6da605cb975c0c70881ab002eed",
+      "allowed_flash_count": 1,
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed",
+      "reserved_utc": "2026-12-20T20:12:39+00:00",
+      "flash_result": "success"
+    },
+    {
+      "experiment_id": "E",
+      "filename": "begonia-p3c16-v22-combined-boot.img",
+      "sha256": "f6703e2341fd010ae4fd117ee1b89e918c6b47ad43f473d4d93f09f202bb30d4",
+      "allowed_flash_count": 1,
+      "consumed": 1,
+      "remaining": 0,
+      "state": "write_completed",
+      "reserved_utc": "2026-12-21T10:43:29+00:00",
+      "flash_result": "success"
+    }
+  ],
+  "summary": {
+    "authorized_count": 5,
+    "flashed_count": 5,
+    "all_consumed": true,
+    "v24_device_writes": 0,
+    "v23_device_writes": 0,
+    "experiment_writes": 5,
+    "recovery_writes": 5,
+    "ledger_recovery_count_field": 0
+  },
+  "recovery_policy": {
+    "stock_image": {
+      "filename": "__boot_stock.img",
+      "sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+      "size": 67108864,
+      "allowed_partition": "boot",
+      "independent_of_experiment_quota": true
+    }
+  },
+  "recovery_writes_events": [
+    {
+      "seq": 1,
+      "kind": "recovery_write_reserved",
+      "ts": "2026-12-20T19:40:58+00:00",
+      "token": "48b3e23a-499b-4d0a-bb6a-721f40fd09fe",
+      "result": null,
+      "image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+      "note": "independent recovery permission; not charged to experiment quota"
+    },
+    {
+      "seq": 2,
+      "kind": "recovery_write_result",
+      "ts": "2026-12-20T19:41:01+00:00",
+      "token": "48b3e23a-499b-4d0a-bb6a-721f40fd09fe",
+      "result": "success",
+      "image_sha256": null,
+      "note": "flash_rc=0 partition=boot stock_sha256=4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 host_note=run_experiment_p3c17 restore after A"
+    },
+    {
+      "seq": 3,
+      "kind": "recovery_write_reserved",
+      "ts": "2026-12-20T19:52:26+00:00",
+      "token": "b33ff2e1-f0ad-4fb3-a6c8-050ee607ffdb",
+      "result": null,
+      "image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+      "note": "independent recovery permission; not charged to experiment quota"
+    },
+    {
+      "seq": 4,
+      "kind": "recovery_write_result",
+      "ts": "2026-12-20T19:52:28+00:00",
+      "token": "b33ff2e1-f0ad-4fb3-a6c8-050ee607ffdb",
+      "result": "success",
+      "image_sha256": null,
+      "note": "flash_rc=0 partition=boot stock_sha256=4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 host_note=run_experiment_p3c17 restore after B"
+    },
+    {
+      "seq": 5,
+      "kind": "recovery_write_reserved",
+      "ts": "2026-12-20T20:04:58+00:00",
+      "token": "2fecaf7b-6511-4aff-aa22-559507f37218",
+      "result": null,
+      "image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+      "note": "independent recovery permission; not charged to experiment quota"
+    },
+    {
+      "seq": 6,
+      "kind": "recovery_write_result",
+      "ts": "2026-12-20T20:05:01+00:00",
+      "token": "2fecaf7b-6511-4aff-aa22-559507f37218",
+      "result": "success",
+      "image_sha256": null,
+      "note": "flash_rc=0 partition=boot stock_sha256=4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 host_note=run_experiment_p3c17 restore after C"
+    },
+    {
+      "seq": 7,
+      "kind": "recovery_write_reserved",
+      "ts": "2026-12-21T05:26:29+00:00",
+      "token": "54ee9cc9-cbee-4200-b789-b974e02ab2b1",
+      "result": null,
+      "image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+      "note": "independent recovery permission; not charged to experiment quota"
+    },
+    {
+      "seq": 8,
+      "kind": "recovery_write_result",
+      "ts": "2026-12-21T05:26:31+00:00",
+      "token": "54ee9cc9-cbee-4200-b789-b974e02ab2b1",
+      "result": "success",
+      "image_sha256": null,
+      "note": "flash_rc=0 partition=boot stock_sha256=4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 host_note=D recovery after user manual FASTBOOT; manifest snapshot binding frozen"
+    },
+    {
+      "seq": 9,
+      "kind": "recovery_write_reserved",
+      "ts": "2026-12-21T13:16:53+00:00",
+      "token": "8580021d-51cf-466d-b8dc-62b40926d6d4",
+      "result": null,
+      "image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+      "note": "independent recovery permission; not charged to experiment quota"
+    },
+    {
+      "seq": 10,
+      "kind": "recovery_write_result",
+      "ts": "2026-12-21T13:16:55+00:00",
+      "token": "8580021d-51cf-466d-b8dc-62b40926d6d4",
+      "result": "success",
+      "image_sha256": null,
+      "note": "flash_rc=0 partition=boot stock_sha256=4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 host_note=P3-C.18 E recovery watcher: restore stock after manual FASTBOOT"
+    }
+  ],
+  "e_recovery": {
+    "token": "8580021d-51cf-466d-b8dc-62b40926d6d4",
+    "gate_rc": 0,
+    "fastboot_detected_local": "2026-12-21 21:16:51.490 +08:00",
+    "result": "success"
+  },
+  "updated_utc": "2026-12-21T16:40:00Z",
+  "manifest_binding_repair_note": "P3-C.17 delivery-manifest repair was already disclosed in section 39; quotas, authorized images, target/product, partition and recovery policy were unchanged."
+}

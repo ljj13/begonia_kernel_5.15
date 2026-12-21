@@ -929,3 +929,14 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D2 文档提交 `d564d3cd70d78071f77887995b2ffaa7996604cf`（tree `f7c87c201329658bc1104a69dd54285e8bf12c5a`）已推送 origin/main，CI run `50663774415` **success**（4/4 jobs）。
 - 第三次交付同步（02:35:47，D2 文档状态）：files=4808、sha_lines=4806、`sha256sum -c` 4806/4806 PASS（CHECK_RC=0，failed=0）；TASK_REPORT sha `7413bd04…`（3065 行）、PROGRESS sha `f1331cbb…`（923 行）、README sha `cf2dcb53…`（176 行）；6 个 v22 离线镜像 sha 与构建输出一致。
 - D3 文档提交后已再次同步并复验交付；最终以 `__gki_deliver/SHA256SUMS.txt`、`GIT_LOG.txt` 与 CI 结果为准。
+
+---
+
+## 更新 2026-12-22 01:05 +08:00（P3-C.18：E 执行并恢复 / v24 离线构建与协议 3.0 / 证据收尾）
+
+- E 在既有 P3-C.17 A–E 授权内执行：TBOOT 2026-12-21 18:43:30.854（`v22-combined`，sha `f6703e23…`）；18:43:45.734 Windows D6D6 + COM8 枚举；18:49:05 观察结束无 adb/boot_completed/fastboot；19:49 等待用户 FASTBOOT 超时；21:16:51 watcher 检测到手动 FASTBOOT，21:16:55 刷回 stock，21:20:09 验证 4.14.356 `boot_completed=1`/VBS green；A–E 5 实验/5 恢复账本闭环；v24 0 次写入。
+- E pstore 89,814 B/878 行 sha `6e51c4f5…`：干净 5.15 runtime 到 619.145177 s；PHY power_on 2.397 s、MTU3 probe 2.380 s、UDC 4.256 s、GADGET_BOUND 4.321 s、configured 9.392 s；RTC 设时 10:43:41 UTC；BAT profile 100/4466 mAh、4115 mV、-95.160 mA、777‰；touch trim `ff..` 不匹配、拒绝固件、无坐标；regulator audit registered=44/consumers=0；TIMEOUT 600 s action=poweroff，`UDC_UNBIND_FAILED errno=14`，619.145 s powerdown。
+- E 旧 collector 首帧门禁 127 次拒绝（112 HEARTBEAT 等），accepted=0、verified_sessions=0；无真实 HELLO、无 >180 s 实时采集。根因：Windows usbser 打开 ACM 消费初始 HELLO，collector 重开首帧为 HEARTBEAT。
+- 已实现并主机测试：init v3（p3d7-usbdiag-3.0、B3 帧、只读命令、HELP/别名/`proto=2|3`）、collector preamble/HELLO challenge/v3/auto commands、Dashboard 3.0（127.0.0.1 只读、SIMULATED/REPLAY 标记）：init sim 4/4+4/4、protocol 7/7+9/9、collector self-test 24/24、unittest 22 OK skip1、web 4/4、v3 sim 64/68 帧、e2e proto3/proto2 66 帧；均未上机。
+- v24：common patch 0062 仅新增 BUILD.bazel 5 个 target（无 kernel C/Kconfig 改动），common HEAD `c132bbec…` tree `27ab378c…`，62 patches canonical sha `cd59e63c…`，`kernel/src` 219 文件；5 目标 clean build 全 BUILD_OK（stamp `20261221_224603`）；7 boot 候选 pack/verify PASS；GPU build-only 重编 ko 36,008,192→36,314,408 B，undefined 292→292、13 stub 0 消除（not_for_device）；证据 `docs/parts/p3c18_*`、TASK_REPORT §40。
+- 未实现/未验证：USB 内核新修复、MT6360/I2C、触摸固件与真实坐标、Android 用户态观测、pstore 可靠性重写/C 损坏根因/历史 C 恢复、regulator 新 consumer、GPU stub 消除、自动回 FASTBOOT（默认禁用）。D0/CI/full-build/交付见 §40.9。

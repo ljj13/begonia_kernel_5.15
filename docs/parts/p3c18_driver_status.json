@@ -1,0 +1,110 @@
+{
+  "schema": "begonia-p3c18-driver-status/v1",
+  "date": "2026-12-21",
+  "device_writes_for_v24": 0,
+  "summary": {
+    "usb_phy_power_on_verified": true,
+    "mtu3_probe_verified": true,
+    "udc_registered": true,
+    "udc_name": "musb-hdrc",
+    "gadget_bound": true,
+    "cdc_acm_enumeration_verified": true,
+    "usb_realtime_hello_verified": false,
+    "usb_realtime_gt180s_verified": false,
+    "battery_readonly_probe_verified": true,
+    "battery_independent_accuracy_verified": false,
+    "rtc_registered_rtc0": true,
+    "rtc_time_set_from_rtc_verified": true,
+    "touch_probe_activity_seen": true,
+    "touch_controller_identified": false,
+    "touch_real_coordinates_verified": false,
+    "i2c_mt6360_enabled": false,
+    "mt6360_vbus_verified": false,
+    "regulator_audit_registered_rails": 44,
+    "new_real_regulator_consumers": 0,
+    "gpu_stubs_total": 13,
+    "gpu_stubs_eliminated": 0,
+    "gpu_loaded_on_device": false,
+    "gpu_build_only": true,
+    "native_display_enabled": false,
+    "dashboard_web_3_0_implemented": true
+  },
+  "v24_kernel_source_changes": "No kernel C/Kconfig changes. Only sources/gki/common/BUILD.bazel adds five v24 kernel targets; the v24 build reuses existing v23/v22/v201 fragments and source.",
+  "runtime_evidence": {
+    "battery": {
+      "verified": true,
+      "scope": "read-only at boot in E",
+      "values": {
+        "voltage_mv": 4115,
+        "current_ua": -95160,
+        "charge_full_uah": 4466000,
+        "profile_rows": 100,
+        "anchored_permille": 777,
+        "report_lines": [
+          "BAT05 profile rows=100 charge_full_uah=4466000",
+          "BAT06 voltage_mv=4115",
+          "BAT07 current_ua=-95160",
+          "BAT08 anchored permille=777",
+          "BAT09 power_supply registered name=battery"
+        ]
+      },
+      "limitation": "No independent reference comparison or long-run calibration; NTC temperature not confirmed in E log excerpt. Stock post-recovery read 4.330 V, -274 mA, 37.7 C, capacity 100%, health Good, but that is stock 4.14, not the v22 kernel."
+    },
+    "rtc": {
+      "verified": true,
+      "lines": [
+        "mt6397-rtc mt6359-rtc: registered as rtc0",
+        "setting system clock to 2026-12-21T10:43:41 UTC (1797849821)"
+      ],
+      "note": "Time agrees with host local 18:43:41 +08:00. This is runtime RTC initialization evidence, carried from prior RTC DT normalization work; v24 made no RTC code change."
+    },
+    "touch": {
+      "verified": false,
+      "lines": [
+        "NOVATEK-TOUCH: chip trim id: ff ff ff ff ff ff",
+        "chip id does not match supported NT36672A trim list",
+        "probe continues without a verified controller for diagnostics",
+        "input: NVTCapacitiveTouchScreen as .../input/input0",
+        "refusing firmware download: controller not identified (16.617 s)"
+      ],
+      "note": "Input device registered only; chip_valid=0 and no real touch coordinates. v23 touch_diag/wakeup is offline only and not device-verified."
+    },
+    "mt6360": {
+      "verified": false,
+      "note": "I2C MT6360 MFD/VBUS path not enabled; no source change/verification in this round."
+    },
+    "regulators": {
+      "verified_audit_only": true,
+      "lines": [
+        "BEGONIA-REG: REG00 regulator core initialized registered=44 always_on=1 consumers=0",
+        "REG06 protected regulator skipped ... reason=audit_mode",
+        "REG02 late cleanup ..."
+      ],
+      "note": "No new real consumer was added. Regulator audit remains read-only; no rail was actively disabled."
+    },
+    "gpu": {
+      "verified": false,
+      "compile_only": true,
+      "before_ko_sha256": "8e50db8a932871a1817a50f929dfe5fcd71968590ed2fbcc8a2572427ab3033f",
+      "after_ko_sha256": "bbbed5af8a8d4d49e6bbef2fe02182cdf4453569bc65461aa608ca566a648367",
+      "undefined_symbols_before": 292,
+      "undefined_symbols_after": 292,
+      "stubs_before": 13,
+      "stubs_after": 13,
+      "eliminated": 0,
+      "note": "Rebuilt mali_kbase.ko from kbase_attempt with stub source; 292 undefined symbols identical and the same 13 stubs remain. Not for device."
+    },
+    "usb": {
+      "verified": "See p3c18_usb_stages.json; hardware CDC ACM enumeration verified, realtime collector handshake unverified."
+    }
+  },
+  "v24_artifacts_added": [
+    "tools/usb_diag_web/server.py",
+    "tools/usb_diag_web/README.md",
+    "tools/usb_diag_web/tests/test_dashboard.py",
+    "scripts/verify_v24_artifacts.py",
+    "v24 targets in sources/gki/common/BUILD.bazel",
+    "initramfs v3 streaming/frame/commands in tools/usb_diag_initramfs/init.c and tools/combined_diag_initramfs/init.c",
+    "collector preamble/HELLO/v3/auto in tools/usb_diag_collector/usb_diag_collector.py"
+  ]
+}

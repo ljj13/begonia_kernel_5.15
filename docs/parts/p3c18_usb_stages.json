@@ -1,0 +1,87 @@
+{
+  "schema": "begonia-p3c18-usb-stages/v1",
+  "date": "2026-12-21",
+  "overall_phy_power_on_verified": true,
+  "overall_mtu3_probe_verified": true,
+  "overall_udc_registered_verified": true,
+  "overall_gadget_bound_verified": true,
+  "overall_host_discovery_verified": true,
+  "overall_cdc_acm_enumeration_verified": true,
+  "overall_realtime_hello_received": false,
+  "overall_realtime_frames_accepted": 0,
+  "overall_realtime_gt180s_verified": false,
+  "live_experiment": "E v22-combined, 2026-12-21 18:43:30.854 TBOOT, image f6703e2341fd010ae4fd117ee1b89e918c6b47ad43f473d4d93f09f202bb30d4",
+  "device_evidence": {
+    "phy_power_on": {
+      "verified": true,
+      "uptime_s": 2.396987,
+      "line": "mt6785-usb-phy 11e40000.usbphy0: power_on done"
+    },
+    "mtu3_probe": {
+      "verified": true,
+      "uptime_s": 2.380005,
+      "line": "mtu3 musb-hdrc: dr_mode: 2, is_u3_dr: 0, drd: auto; max_speed: high-speed; irq 322; IP version 0x20170717(U3 IP)"
+    },
+    "udc_registered": {
+      "verified": true,
+      "uptime_s": 4.256135,
+      "line": "UDC_SCAN count=1 names=musb-hdrc; UDC_DEVICE sysfs_link=.../11201000.mtu3_0/udc/musb-hdrc"
+    },
+    "gadget_bound": {
+      "verified": true,
+      "uptime_s": 4.32085,
+      "line": "GADGET_BOUND udc=musb-hdrc function=acm.usb0; UDC value=musb-hdrc written"
+    },
+    "configured": {
+      "verified": true,
+      "uptime_s": 9.392444,
+      "line": "UDC_STATE_CHANGE not attached -> configured; USB_CONFIGURED vid=0x18d1 pid=0xd6d6 config=c.1 function=acm.usb0"
+    },
+    "ttygs0_acm": {
+      "verified": true,
+      "line": "ACM_TTY_READY /dev/ttyGS0; ACM_SERIAL_OPEN fd=6 session=1"
+    },
+    "poweroff": {
+      "uptime_s": 619.145177,
+      "line": "TIMEOUT elapsed_ms=614019 timeout_s=600 action=poweroff; UDC_UNBIND_FAILED errno=14(EFAULT) at 618.754899; reboot: Power down"
+    }
+  },
+  "host_evidence": {
+    "windows_target_present": true,
+    "instance_id": "USB\\VID_18D1&PID_D6D6\\BEGONIA-P3D6-0001",
+    "service": "usbser",
+    "friendly_name": "USB 串行设备 (COM8)",
+    "arrival_local": "2026-12-21T18:43:45.734+08:00",
+    "tboot_to_arrival_s": 14.88,
+    "com8_arrival_local": "2026-12-21T18:43:45.736+08:00",
+    "com_ports_observed": [
+      "COM8"
+    ],
+    "pnp_snapshot_count": 297,
+    "usb_event_records": 32,
+    "events_by_type": {
+      "arrival": 7,
+      "removal": 6,
+      "enum_failure": 0,
+      "baseline_present": 18,
+      "com_arrival": 1,
+      "com_removal": 0
+    },
+    "enum_failure_count": 0,
+    "note": "Collector summary has 297 snapshots / 32 events; a later PNP log line appeared at 18:43:56.998, while the collector recorded arrival at 18:43:45.734. The collector timestamp is used here."
+  },
+  "collector": {
+    "accepted_hello": false,
+    "accepted_frames": 0,
+    "verified_sessions": 0,
+    "old_collector_rejected_lines": 127,
+    "reject_reasons": {
+      "first_frame_not_HELLO": "127 total (112 HEARTBEAT, 2 KLOG, 1 KLOG_END, 7 LOG, 5 REPORT_BEGIN)"
+    },
+    "root_cause": "Windows usbser consumed the initial HELLO when it opened the ACM port for enumeration; the old collector reopened COM8 and required HELLO as its very first frame, so it rejected every subsequent frame (starting with HEARTBEAT).",
+    "fix_implemented": "tools/usb_diag_collector/usb_diag_collector.py: buffered pre-HELLO known frames, active HELLO challenge on open, v3 B3 framing with CRC32/base64, auto protocol commands, manifest protocols_supported, error counters.",
+    "fix_offline_tests": "collector self-test 24/24, unittest 22 tests OK (1 skipped); v3 replay proto3/proto2 66 frames each matched raw.bin.",
+    "live_validation_after_fix": "NOT DONE. E ran with the old collector (v22 image). No v24 or new-device authorization was used."
+  },
+  "conclusion": "The v22-combined E run proves the 5.15 MT6785 USB PHY/MTU3/UDC/gadget/ACM stack enumerated on Windows as D6D6 + COM8. It does not prove application-level realtime acquisition: accepted HELLO/frames = 0 and no >180 s host data. The v3 collector/init fixes are offline-tested only; live v3 USB realtime on device is UNVERIFIED."
+}

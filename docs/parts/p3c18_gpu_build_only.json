@@ -1,0 +1,146 @@
+{
+  "schema": "begonia-p3c18-v24-gpu-build-only/1",
+  "status": "COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE",
+  "not_for_device": true,
+  "included_in_any_v24_image": false,
+  "gpu_behavior_validated": false,
+  "source": "vendor mali-r25p0 midgard (reference source, copied out-of-tree)",
+  "workdir": "/home/Fog/projects/kbase_attempt/midgard",
+  "build_dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603",
+  "ko_path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/mali_kbase.ko",
+  "ko_size_before": 36008192,
+  "ko_sha256_before": "8e50db8a932871a1817a50f929dfe5fcd71968590ed2fbcc8a2572427ab3033f",
+  "ko_size_after": 36314408,
+  "ko_sha256_after": "bbbed5af8a8d4d49e6bbef2fe02182cdf4453569bc65461aa608ca566a648367",
+  "rebuild_time_local": "2026-12-21 23:33:29 +08:00",
+  "rebuild_rc": 0,
+  "rebuild_make_command_summary": "make -C sources/gki/common O=/home/Fog/projects/kbase_attempt/out_p3c18_v24 ... M=/home/Fog/projects/kbase_attempt/midgard CONFIG_MTK_PLATFORM=mt6785 CONFIG_MALI_MIDGARD=m modules -j8",
+  "config_source": "artifacts/dist_p3c18_v24_control_20261221_224603/.config",
+  "undefined_symbols_before": 292,
+  "undefined_symbols_after": 292,
+  "undefined_symbols_identical_names": true,
+  "stub_symbols_before": 13,
+  "stub_symbols_after": 13,
+  "stub_symbols_identical": true,
+  "stub_source": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/mtk_vendor_stubs_5_15.c",
+  "stub_source_sha256": "1bd13f0ab222d88c3cdabb8b4f38b5bac701e3ec336e5c213d07216fefaf5149",
+  "stubs_eliminated": 0,
+  "stubs_remaining": 13,
+  "stub_classification": [
+    {
+      "symbol": "mt_gpufreq_power_control_enable",
+      "class": "vendor GPU power/DVFS control",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "enable GPU power domain; stub is no-op",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mt_gpufreq_power_control_disable",
+      "class": "vendor GPU power/DVFS control",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "disable GPU power domain; stub is no-op",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mt_gpufreq_get_cur_freq",
+      "class": "vendor GPU power/DVFS control",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "current GPU frequency; stub returns 0",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_notify_gpu_power_change",
+      "class": "vendor GPU power/DVFS control",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "power-change notification; stub is no-op",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_register_gpu_power_change",
+      "class": "notifier/GED interface",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "register power-change notifier; stub returns false",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_unregister_gpu_power_change",
+      "class": "notifier/GED interface",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "unregister power-change notifier; stub returns false",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "ged_dvfs_get_last_commit_idx",
+      "class": "notifier/GED interface",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "GED DVFS commit index; stub returns 0",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_init_fp",
+      "class": "GPU PMU hooks",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "PMU init callback slot; stub leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_deinit_fp",
+      "class": "GPU PMU hooks",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "PMU deinit callback slot; stub leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_swapnreset_fp",
+      "class": "GPU PMU hooks",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "PMU swap/reset callback slot; stub leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_swapnreset_stop_fp",
+      "class": "GPU PMU hooks",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "PMU reset-stop callback slot; stub leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_memory_usage_fp",
+      "class": "GPU memory accounting",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "memory-usage callback slot; stub leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_dump_gpu_memory_usage_fp",
+      "class": "GPU memory accounting",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "memory-usage dump callback slot; stub leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    }
+  ],
+  "modpost_unresolved_warning_count": 292,
+  "readme": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/README_NOT_FOR_DEVICE.txt",
+  "logs": [
+    "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/rebuild.log",
+    "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/rebuild_summary.txt",
+    "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/undefined_before.txt",
+    "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/undefined_after.txt",
+    "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/stub_symbols_before.txt",
+    "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/stub_symbols_after.txt"
+  ],
+  "note": "Real recompilation succeeded; unresolved deps and all 13 stubs are unchanged. ko size changed because the freshly prepared O config/link differs from the earlier build. No GPU power/clock/DVFS/rendering was validated; module must not be flashed."
+}

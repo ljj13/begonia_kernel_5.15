@@ -1,0 +1,119 @@
+=== make_usb ===
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/tools/usb_diag_initramfs'
+aarch64-linux-gnu-gcc -O2 -std=gnu11 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Werror -static -no-pie -fno-ident -DUSBDIAG_SIM -o init.sim init.c -static -no-pie -Wl,--build-id=none
+python3 tests/sim_tests.py --qemu "qemu-aarch64-static" --init ./init.sim
+PASS ready_eacm                             exit=0 elapsed=2.03s
+PASS no_udc_error_record                    exit=0 elapsed=1.02s
+PASS late_udc_hot_bind                      exit=0 elapsed=4.05s
+PASS cmdline_validation_and_udc_fallback    exit=0 elapsed=1.03s
+{"suite": "p3d6-usbdiag-qemu-user", "passed": 4, "failed": 0, "tests": [{"name": "ready_eacm", "exit": 0, "elapsed_s": 2.027, "kmsg_lines": 61, "reports": 2}, {"name": "no_udc_error_record", "exit": 0, "elapsed_s": 1.025, "recorded_errors": 1}, {"name": "late_udc_hot_bind", "exit": 0, "elapsed_s": 4.053, "late_bind": true}, {"name": "cmdline_validation_and_udc_fallback", "exit": 0, "elapsed_s": 1.027, "warnings": 6}]}
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/tools/usb_diag_initramfs'
+TEST_RC make_usb=0
+=== make_combined ===
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/tools/combined_diag_initramfs'
+aarch64-linux-gnu-gcc -O2 -std=gnu11 -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Werror -static -no-pie -fno-ident -DUSBDIAG_SIM -o init.sim init.c -static -no-pie -Wl,--build-id=none
+python3 tests/sim_tests.py --qemu "qemu-aarch64-static" --init ./init.sim
+PASS ready_eacm                             exit=0 elapsed=2.03s
+PASS no_udc_error_record                    exit=0 elapsed=1.05s
+PASS late_udc_hot_bind                      exit=0 elapsed=4.03s
+PASS cmdline_validation_and_udc_fallback    exit=0 elapsed=1.09s
+{"suite": "p3d6-usbdiag-qemu-user", "passed": 4, "failed": 0, "tests": [{"name": "ready_eacm", "exit": 0, "elapsed_s": 2.033, "kmsg_lines": 62, "reports": 2}, {"name": "no_udc_error_record", "exit": 0, "elapsed_s": 1.046, "recorded_errors": 1}, {"name": "late_udc_hot_bind", "exit": 0, "elapsed_s": 4.026, "late_bind": true}, {"name": "cmdline_validation_and_udc_fallback", "exit": 0, "elapsed_s": 1.092, "warnings": 6}]}
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/tools/combined_diag_initramfs'
+TEST_RC make_combined=0
+=== usb_protocol ===
+PASS test_protocol_commands           {"frames": 194, "ring_replayed": 52, "heartbeats": 2, "klog_filtered": 4}
+PASS test_disconnect_reconnect        {"sessions": 2, "session2_replay": 59, "session1_log_seq": 52, "session2_log_seq": 59}
+PASS test_host_inactivity             {"ended_after_s": 1.04}
+PASS test_udc_bind_failure            {"bind_failed": true, "errors": 1}
+PASS test_gadget_config_failure       {"config_ok": 0, "errors": 1}
+PASS test_ring_overflow               {"log_seq": 355, "dropped": 99, "replayed": 256, "retained_burst_first_index": 46}
+PASS test_watchdog_revision_compat    {"0037": "0037-keepalive", "0038": "0038-core-diag"}
+{"suite": "p3d6-usbdiag-protocol-v2-qemu-user", "passed": 7, "failed": 0}
+TEST_RC usb_protocol=0
+=== combined_protocol ===
+PASS test_protocol_commands           {"frames": 202, "ring_replayed": 53, "heartbeats": 2, "klog_filtered": 4}
+PASS test_disconnect_reconnect        {"sessions": 2, "session2_replay": 60, "session1_log_seq": 53, "session2_log_seq": 60}
+PASS test_host_inactivity             {"ended_after_s": 1.05}
+PASS test_udc_bind_failure            {"bind_failed": true, "errors": 1}
+PASS test_gadget_config_failure       {"config_ok": 0, "errors": 1}
+PASS test_ring_overflow               {"log_seq": 356, "dropped": 100, "replayed": 256, "retained_burst_first_index": 46}
+PASS test_watchdog_revision_compat    {"0037": "0037-keepalive", "0038": "0038-core-diag"}
+PASS test_screen_boot_state           {"screen_frames": 4, "reasons": ["acm_open", "cmd_screen", "cmd_status", "periodic"]}
+PASS test_screen_fallbacks            {"absent_proc_no_fb": {"fb_ready": "0", "dashboard_ready": "0", "last_stage": "unknown", "last_errno": "0", "wdt_pings": "0", "usb_phy": "UNKNOWN", "mtu3": "UNKNOWN", "udc": "UNKNOWN"}, "deferred_display_with_fb0": {"fb_ready": "1", "dashboard_ready": "0", "last_stage": "init", "last_errno": "0", "usb_phy": "INITIALIZING", "mtu3": "NOT_STARTED", "udc": "NOT_STARTED"}, "fbtest_is_not_dashboard": {"fb_ready": "1", "dashboard_ready": "0", "last_stage": "late", "wdt_pings": "4", "usb_phy": "FAILED", "mtu3": "READY", "udc": "DEFERRED"}}
+{"suite": "p3d9-combined-protocol-v2-qemu-user", "passed": 9, "failed": 0}
+TEST_RC combined_protocol=0
+=== collector_selftest ===
+[2026-12-21T16:23:11.548Z] begonia-usbdiag-collector 1.1.0 replay inputs=4; identity gate active exactly as in live mode
+[2026-12-21T16:23:11.553Z] SESSION_CLOSED session=1 port=REPLAY reason=replay_eof lines=14 events={"END":1,"HEARTBEAT":1,"HELLO":1,"KLOG":1,"LOG":3,"LOG_REPLAY_DONE":1,"PONG":1,"REPORT_BEGIN":1,"REPORT_END":1,"REPORT_RAW":2,"STATUS":1}
+[2026-12-21T16:23:11.554Z] REJECTED port=REPLAY reason=hello_vid_mismatch observed_type=HELLO (no payload retained)
+[2026-12-21T16:23:11.554Z] REJECTED port=REPLAY reason=hello_pid_mismatch observed_type=HELLO (no payload retained)
+[2026-12-21T16:23:11.559Z] SESSION_CLOSED session=4 port=REPLAY reason=replay_eof lines=16 events={"END":1,"HEARTBEAT":1,"HELLO":1,"KLOG":1,"LOG":4,"LOG_REPLAY_DONE":1,"PONG":1,"REPORT_BEGIN":1,"REPORT_END":1,"REPORT_RAW":2,"STATUS":1,"UNPARSED":1}
+[2026-12-21T16:23:11.559Z] REPLAY_DONE accepted=2 rejected=2
+[2026-12-21T16:23:11.559Z] SESSION_STATE device_session=true verified_sessions=2 hello_received=true frames_received=30 rx_bytes=3756 tx_bytes=0
+[2026-12-21T16:23:11.559Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+PASS replay completes with manifest
+PASS two valid HELLO sessions accepted across reconnect
+PASS foreign first frame and wrong PID HELLO both rejected
+PASS rejection reasons exact: ['hello_pid_mismatch', 'hello_vid_mismatch']
+PASS foreign-device payload absent from every output
+PASS accepted session dirs finalized; no partial debris
+PASS raw transport bytes are byte-identical to input (HELLO included)
+PASS event type sequence parsed: HELLO,LOG,LOG,LOG,LOG_REPLAY_DONE,STATUS,HEARTBEAT,KLOG,REPORT_BEGIN,REPORT_RAW,REPORT_RAW,REPORT_END,PONG,END
+PASS STATUS key=value fields intact
+PASS free-form LOG text tail retained verbatim
+PASS KLOG text containing spaces/colon retained
+PASS REPORT_RAW k=v-like content not misparsed
+PASS every event has real UTC host timestamp
+PASS every event has Unix millisecond host timestamp
+PASS CSV carries HELLO/STATUS/HEARTBEAT/END rows
+PASS CSV STATUS columns populated
+PASS human text log includes raw protocol line
+PASS chunked raw evidence base64 round-trip exact
+PASS session summary sha256 matches raw transport
+PASS manifest sha256 matches raw transport
+PASS manifest file hashes recompute for all captured evidence
+PASS malformed line and unterminated tail handled without data loss
+PASS read-only command whitelist accepts STATUS/HELLO/REPORT
+PASS non-whitelisted command rejected before touching any port
+SELFTEST_OK passed=24 failed=0
+TEST_RC collector_selftest=0
+=== collector_unittest ===
+test_near_miss_and_failure_classifications (test_usb_events.ClassificationTests.test_near_miss_and_failure_classifications) ... ok
+test_verified_session_requires_real_hello_and_dominates (test_usb_events.ClassificationTests.test_verified_session_requires_real_hello_and_dominates) ... ok
+test_chinese_unknown_name_and_non_failures (test_usb_events.ErrorCodeAndComTests.test_chinese_unknown_name_and_non_failures) ... ok
+test_com_target_requires_target_parent_not_name (test_usb_events.ErrorCodeAndComTests.test_com_target_requires_target_parent_not_name) ... ok
+test_enum_failure_detection_and_normalization (test_usb_events.ErrorCodeAndComTests.test_enum_failure_detection_and_normalization) ... ok
+test_windows_error_code_mapping (test_usb_events.ErrorCodeAndComTests.test_windows_error_code_mapping) ... ok
+test_baseline_arrival_removal_enum_failure_and_com (test_usb_events.MonitorFileTests.test_baseline_arrival_removal_enum_failure_and_com) ... ok
+test_bounded_jsonl_keeps_newest_records_on_disk (test_usb_events.MonitorFileTests.test_bounded_jsonl_keeps_newest_records_on_disk) ... ok
+test_current_target_com_and_non_target_com_are_distinguished (test_usb_events.MonitorFileTests.test_current_target_com_and_non_target_com_are_distinguished) ... ok
+test_healthy_target_without_target_com_is_enumerated_no_com (test_usb_events.MonitorFileTests.test_healthy_target_without_target_com_is_enumerated_no_com) ... ok
+test_monitor_event_log_obeys_bound (test_usb_events.MonitorFileTests.test_monitor_event_log_obeys_bound) ... ok
+test_accepted_hello_produces_a_real_verified_session_state (test_usb_events.ProtocolGateTests.test_accepted_hello_produces_a_real_verified_session_state) ... ok
+test_collect_never_calls_serial_write_for_foreign_protocol_traffic (test_usb_events.ProtocolGateTests.test_collect_never_calls_serial_write_for_foreign_protocol_traffic) ... skipped 'collect_live is Windows-only in this build'
+test_foreign_hello_cannot_open_gate_or_authorize_writes (test_usb_events.ProtocolGateTests.test_foreign_hello_cannot_open_gate_or_authorize_writes) ... ok
+test_pending_tx_is_not_durable_before_hello_acceptance (test_usb_events.ProtocolGateTests.test_pending_tx_is_not_durable_before_hello_acceptance) ... ok
+test_unknown_preamble_type_is_rejected_immediately (test_usb_events.ProtocolGateTests.test_unknown_preamble_type_is_rejected_immediately) ... ok
+test_v2_preamble_heartbeat_before_hello_is_held_in_memory_until_accept (test_usb_events.ProtocolGateTests.test_v2_preamble_heartbeat_before_hello_is_held_in_memory_until_accept) ... ok
+test_v3_bad_crc_is_bad_frame_after_accept_and_rejected_before (test_usb_events.ProtocolGateTests.test_v3_bad_crc_is_bad_frame_after_accept_and_rejected_before) ... ok
+test_v3_framed_hello_and_heartbeat (test_usb_events.ProtocolGateTests.test_v3_framed_hello_and_heartbeat) ... ok
+test_pnp_hint_is_not_a_protocol_identity_grant (test_usb_events.UsbIdentityTests.test_pnp_hint_is_not_a_protocol_identity_grant) ... ok
+test_raw_vid_pid_and_target_hint (test_usb_events.UsbIdentityTests.test_raw_vid_pid_and_target_hint) ... ok
+test_unrelated_adb_edl_and_spoofed_serial_are_not_target (test_usb_events.UsbIdentityTests.test_unrelated_adb_edl_and_spoofed_serial_are_not_target) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.028s
+
+OK (skipped=1)
+TEST_RC collector_unittest=0
+=== web_unittest ===
+test_missing_directory_has_no_invented_fields (test_dashboard.DashboardTests.test_missing_directory_has_no_invented_fields) ... ok
+test_server_binds_loopback_only_and_serves_readonly_get (test_dashboard.DashboardTests.test_server_binds_loopback_only_and_serves_readonly_get) ... ok
+test_simulated_flag_is_explicit (test_dashboard.DashboardTests.test_simulated_flag_is_explicit) ... ok
+test_snapshot_uses_collector_output_and_marks_live (test_dashboard.DashboardTests.test_snapshot_uses_collector_output_and_marks_live) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.597s
+
+OK
+TEST_RC web_unittest=0

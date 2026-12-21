@@ -1,12 +1,9 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-21 17:15 +08:00）**：本轮 **P3-C.17（Linux 5.15 真机授权实验收尾 + v23 离线开发与文档）**：真机 A/B/C/D 均已恢复 stock 4.14.356 `boot_completed=1`；D（`v22-android-power`）在用户手动进入 FASTBOOT 后，经独立恢复门禁（先修复本地交付清单绑定）于 13:26:32 刷回 stock，13:27:47 验证正常，post pstore 为空；用户手动 FASTBOOT 时报告已运行 600+ 秒（口述，非干净内核日志）；E 未执行（`v22-combined` 仍余 1 次未消耗授权，不自动使用）；v23 4 个内核目标 clean build、6 个候选 boot 镜像打包/校验全 PASS，**v23 0 次设备写入**；详见 §39。
-> - **真机记录**：A `v22-control` 用户屏幕确认稳定 >330 s（TBOOT→恢复门约 414.6 s）；B `v22-android-control` 界内约 239.9 s、无 Android 动画/可见重启循环；C `v22-power` TBOOT→恢复门约 608.6 s、pstore 损坏（176,410 B）无法解析数值；D `v22-android-power` 写入 1 次、host 观察 189.2 s 无 adb/fastboot、等待手动 FASTBOOT 1800 s 超时，用户后于 13:12 左右手动进 FASTBOOT，13:26:32 恢复 stock，post pstore 为空（D 内核 uptime/Android 进度仍无干净日志）；A/B/C/D 均已恢复 stock；E `v22-combined` 未执行。
-> - **授权边界**：A–D 各 1 次写入均在授权门禁内（hash/product/serial/partition 校验）；A/B/C/D 恢复 4 次为独立恢复权限；未改其它分区；v23 不继承 v22 授权；E 未执行、不写 v23；D 恢复前门禁因旧交付清单绑定（`SOURCE_MANIFEST_HASH`）被拒，13:26:27 将当前 P3-C.17 交付清单冻结为本地快照并重算授权摘要（未改实验/配额/镜像/策略，详见 §39.2/§39.3）。
-> - **v23 候选（6 个，离线，全部未刷机）**：
->   - `v23-control`（16,349,184 B，`c3bfd475…`）、`v23-android`（17,911,808 B，`c395f7a2…`）、`v23-power`（16,357,376 B，`b71cb3b7…`）、`v23-android-power`（17,920,000 B，`cf4b76e7…`）、`v23-usb`（16,465,920 B，`1a577d56…`）、`v23-combined`（16,476,160 B，`c69b5738…`）。
-> - **源码与提交**：common HEAD `57c1481ff52791150f3f80986ed15d3de0fd3301`，tree `e9719ba25b020bbcf10cc750d7fd4251c0ecbf0e`，patches 0001–0061（canonical series sha256 `e3229d6aa106354702d4f6038789d06947654f9278555d33b66f3bbb42ae4363`），kernel/src 快照 218 文件；project D0 `e645e21`、D1 `7d4ce2b`、D2 `854046d`、D3 `80eb55de`（D4 为最终文档提交），CI/full-build 全 **success**，交付同步见 §39.10。
-> - **后续**：D 已恢复 stock 并持续正常（16:45 检查 uptime 3:19、17:08 电量 Full/100%）；E 仍为未消耗授权，需另行确认后才执行；v23 驱动（NTC/触摸/wakeup 诊断等）仅离线验证，未真机；MT6360 只读 VBUS / I2C 归一化 / GPU 13 stub / TEEI 仍未解决。
+> **当前状态（2026-12-22 01:05 +08:00）**：本轮 **P3-C.18（E 授权收尾 + v24 离线候选 + USB Diagnostic 3.0 / Dashboard 3.0）**：已按既有 P3-C.17 A–E 授权执行最后的 E（`v22-combined`，TBOOT 2026-12-21 18:43:30.854），观察 330 s 后等待用户手动 FASTBOOT，由 watcher 经恢复门禁于 21:16:55 刷回 stock，21:20:09 验证 4.14.356 `boot_completed=1`/VBS green；5 组实验与 5 组恢复账本闭环，**v24 0 次设备写入**。E 干净 pstore 89,814 B/878 行证明 5.15 USB PHY/MTU3/UDC/Gadget/CDC ACM 直到 Windows D6D6+COM8 枚举成功，RTC 设时与 MT6359 电池只读读数；但旧 collector 首帧门禁拒绝 127 次、实时采集 0 帧，无真实 HELLO/无 >180 s 流。v24：5 个内核目标 clean build 全 BUILD_OK，7 个 boot 候选打包/verify PASS，GPU compile-only 包 PASS（13 stub 0 消除）；新增 patch 0062（仅 BUILD.bazel，无 kernel C 变更），common tree `27ab378c…`。USB v3/collector/Dashboard 3.0 通过主机测试但未上机；Android 观测、pstore 重写、MT6360、自动回 FASTBOOT 等仍未实现（详见 §40）。
+> - **源码身份**：common HEAD `c132bbecfa5df213ef0dcac441457add2d5e6f47`，tree `27ab378c93c035a1fc55ed1ef674289a13b1889e`，patches 0001–0062（canonical series sha `cd59e63c…`），`kernel/src` 快照 219 文件。
+> - **E 真机事实**：主机观察 18:43:04.391→18:49:05.920；D6D6 arrival 18:43:45.734（TBOOT+14.880 s）、COM8 18:43:45.736；无 adb/boot_completed/fastboot；19:49 等待用户 FASTBOOT 超时未写设备；21:16:51 watcher 检测 FASTBOOT，21:16:55 恢复 stock；pstore 为完整 5.15 runtime（到 619.145177 s），包含 USB 全枚举链、RTC、BAT、touch 不匹配、regulator audit、TIMEOUT poweroff 与 `UDC_UNBIND_FAILED errno=14`。
+> - **未完成边界**：E 实时主机采集失败根因已定位为旧 collector 首帧门禁并已修复/离线测试，但 v3 未上机；v24 无 kernel C/Kconfig 修改；USB 内核未新增缺陷修复，MT6360/I2C 未启用，触摸无真实坐标，regulator 新 consumer=0，GPU 消除 stub=0，Android 阶段 UNKNOWN，pstore 损坏根因未确证，`diag.exit=bootloader` 默认禁用。不把离线/模拟结果写成真机验证。
 ---
 
 ## 0. 结论
@@ -3241,3 +3238,140 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 - D 已恢复，设备 stock 正常；E `v22-combined` 仍余 1 次未消耗授权、未执行，需用户明确确认后才可执行；v23 0 次写入。
 - 后续若继续：P3-F.5 TEEI/Keymaster 标准接口兼容、P3-R.6 regulator 消费者、I2C/MT6360 只读 VBUS、GPU 13 个 stub、原生显示与触摸固件/坐标真机验证；需新授权后另行安排实验；B 线保持冻结。
+
+---
+
+## 40. P3-C.18（2026-12-21/22）：E 授权收尾、v24 离线候选、USB Diagnostic 3.0 与 Dashboard 3.0
+
+> **结论先行**：本轮在既有 P3-C.17 A–E 授权内执行了最后的 E（`v22-combined`），并完整恢复 stock；v24 完成 **5 个内核目标 clean build、7 个 boot 候选打包/校验、1 个 GPU compile-only 证据包**，全部离线、**v24 0 次设备写入**。E 的 5.15 pstore 证明 USB PHY/MTU3/UDC/Gadget/CDC ACM 到 Windows COM8 真实工作；但实时采集仍为 0 帧（旧 collector 首帧门禁缺陷），`v3` 协议/collector/Dashboard 修复只在主机离线验证。USB 真驱动新修复、MT6360 只读 VBUS、Android 用户态观测、pstore 可靠性重写、GPU stub 消除、regulator consumers、自动回 FASTBOOT 均**未在本轮实现或未验证**，不以其离线测试冒充真机结果。
+
+### 40.1 本轮最终状态
+
+| 项 | 结果 |
+|---|---|
+| E `v22-combined` 实验 | **已执行**：2026-12-21 18:43:30.854 TBOOT；镜像 sha `f6703e23…`；授权 quota E consumed=1/remaining=0 |
+| E 恢复 | **成功**：用户手动进入 FASTBOOT；21:16:55 刷回 stock；21:20:09 `boot_completed=1`、VBS green、4.14.356；5 组实验/5 组恢复账本闭环 |
+| E 内核日志 | 干净 5.15.216 记录 89,814 B / 878 行，sha `6e51c4f5…`；0→619.145177 s |
+| USB 到 ACM | **真机验证**：PHY power_on 2.396987 s、MTU3 probe 2.380005 s、UDC 4.256135 s、Gadget bound 4.320850 s、configured 9.392444 s；Windows D6D6/COM8 于 TBOOT+14.880 s 出现 |
+| 实时诊断采集 | **未成功**：旧 collector 127 次 `first_frame_not_HELLO` 拒绝，accepted=0；无 HELLO、无 >180 s 实时流 |
+| v24 离线构建 | **5/5 BUILD_OK**（control/power/usb/combined/touch）；7/7 boot 候选 pack+verify PASS；gpu-build-only 独立 PASS；0 次设备写入 |
+| 协议/采集/Web | BEGONIA-DIAG/3、collector 修复、Dashboard 3.0 已实现并主机测试；**未上机** |
+| 自动回 FASTBOOT | **默认禁用**：5.15 `mtk_wdt_restart` 不区分 recovery/bootloader，树内无 MTK reboot-mode；`diag.exit=bootloader` 仅告警 |
+| Android 观测 / pstore 重写 | **未实现**；E 无 Android 用户态日志，阶段只能 UNKNOWN；C 损坏根因未确证 |
+| 驱动/GPU | E 只读验证 battery/RTC 启动；触摸控制器未识别；MT6360/I2C 未启用；13 个 GPU stub 0 消除、仍 compile-only；regulator consumers 0 |
+| common 补丁 | **0001–0062**（新增 0062 仅 BUILD.bazel 243 行）；canonical series sha `cd59e63c…`；tree `27ab378c…` |
+
+### 40.2 E 实验时间线（本地主机时间 +08:00）
+
+| 时间 | 事件 |
+|---|---|
+| 18:43:04.391 | E START，观察窗 330 s |
+| 18:43:18.007 | 主机发起 `adb reboot bootloader` |
+| 18:43:26.925 | fastboot ready；gate 校验 target/product/serial/镜像 hash |
+| 18:43:28.239 | E token 预占成功；18:43:30.266 flash invocation rc0；18:43:30.707 reboot |
+| 18:43:30.854 | TBOOT |
+| 18:43:39.547 | ADB 设备下线 |
+| 18:43:45.734 | Windows USB events 记录 `USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001` 到达（TBOOT+14.880 s） |
+| 18:43:45.736 | COM8 到达（usbser，USB 串行设备） |
+| 18:49:05.920 | 观察结束（334.9 s）：adb=False、boot_completed=False、fastboot=False；未自动进 FASTBOOT |
+| 19:49:06.473 | wrapper 等待用户 FASTBOOT 超时，未写设备 |
+| 21:16:51.490 | watcher 检测到目标设备手动进入 FASTBOOT |
+| 21:16:53.681 | recovery gate 预占（token `8580021d…`）；21:16:55.710 刷入 stock boot rc0；21:16:56.152 reboot |
+| 21:17:19.987 | ADB online；21:17:21.670 第一次 post 检查因 boot_completed 为空/vbs orange 中止（瞬时 UART），未写分区 |
+| 21:20:04.814 | 第二次 post 检查通过：`boot_completed=1`、vbs green、stock 4.14.356 |
+| 21:20:09.313 | 最终状态记录完成，`FINISH_POST DONE restored=True` |
+
+- 授权/账本：`experiment_ledger.json` 中 A–E 均 `consumed=1, remaining=0, state=write_completed`；recoveries 10 条（A–E 各一组）。本轮未新增授权、未改配额、未刷任何 v24/v23。
+- E pstore 采样：post 的 early/root/boot_completed/final 四阶段文件大小与 sha 全部相同 `89,814 B` / `6e51c4f5a95ecf5c626565d4fcc716376bc1dc5c42f4fa025b44101ac38393a5`；baseline 为空。原始文件与完整日志只在本地。
+
+### 40.3 E pstore 关键内核证据（5.15.216 Android 14）
+
+- pstore：`pstore: Registered ramoops` 0.132712 s。
+- USB：`mt6785-usb-phy 11e40000.usbphy0: power_on done` 2.396987；`mtu3 musb-hdrc` probe（irq 322、high-speed、U3 IP 0x20170717）2.380005；`UDC_SCAN count=1 names=musb-hdrc` 4.256135；`GADGET_BOUND udc=musb-hdrc function=acm.usb0` 4.320850；`GADGET_CONFIG_READY` 4.223291；`UDC configured` 9.392444；`USB_CONFIGURED vid=0x18d1 pid=0xd6d6` 9.402931；`ACM_TTY_READY /dev/ttyGS0`。
+- RTC/电池：`mt6397-rtc mt6359-rtc: registered as rtc0` 2.468085；`setting system clock to 2026-12-21T10:43:41 UTC` 2.468877（对应本地 18:43:41）；`BEGONIA-BAT` 注册，`profile rows=100`、`charge_full_uah=4466000`、`voltage_mv=4115`、`current_ua=-95160`、`anchored permille=777`、`power_supply registered name=battery`（2.474–2.483 s）。
+- 触摸：`NOVATEK-TOUCH` 读到 trim id `ff ff ff ff ff ff`，与 NT36672A 支持列表不符，`chip_valid=0`、拒绝固件下载（16.617179 s）；input 设备仅注册，无真实坐标。
+- regulator：audit 模式记录 `registered=44`、`consumers=0`，受保护轨跳过（`reason=audit_mode`），未主动 disable。
+- 结束：`TIMEOUT elapsed_ms=614019 timeout_s=600 action=poweroff` 617.729231；写 UDC 解绑时 `ERROR_EVENT UDC_UNBIND_FAILED ... errno=14(EFAULT)` 618.754899；`POWER_ACTION begin action=poweroff`；`reboot: Power down` 619.145177。
+- Android：无 `init`/Zygote/system_server/SystemUI/Android `boot_completed` 记录；内核/initramfs 可确认到 Gadget/ACM configured 与 poweroff，不能据此断言 Android 启动到达任何用户态阶段。
+
+### 40.4 USB 实时诊断真相与主机采集缺陷
+
+- E 使用 v22 镜像内的旧 collector。Windows usbser 在枚举打开 ACM 时先消费了设备初始 HELLO；collector 重开 COM8 后首帧为 HEARTBEAT，旧 `SessionWriter` 以 `first_frame_not_HELLO` 拒绝。日志共 **127 次拒绝**（112 HEARTBEAT、2 KLOG、1 KLOG_END、7 LOG、5 REPORT_BEGIN），`verified_sessions=0`、`accepted_frames=0`。
+- 设备侧 pstore 只证明 ACM 已 configured、`/dev/ttyGS0` 就绪；**没有真实 HELLO 被主机接受，也没有 >180 s 实时采集**。USB 主机事件 297 snapshots / 32 events（arrival 7、removal 6、enum_failure 0、baseline 18、com_arrival 1），证明 D6D6+COM8 枚举成功，不证明诊断流接收成功。
+- 已修复 collector：pre-HELLO 已知帧内存暂存（上限 4096 帧/4 MiB）、有效 HELLO 后回放、超限/伪 HELLO 立即拒绝；打开端口主动发送 `HELLO\n` challenge（`--no-hello-challenge` 可关）；支持 v3 `B3|3|session|seq|ms|TYPE|len|crc32|b64` 校验与 `BAD_FRAME`；`--commands auto` 握手择 V3/LEGACY；manifest 记录 `protocols_supported`；统计 `crc_errors/bad_frames/dropped_frames`。
+- 已实现 init v3：`p3d7-usbdiag-3.0`、B3 帧（seq/单调时间/session/CRC32/base64）、只读 UPTIME/HEARTBEAT/KERNEL_LOG/BOOT_STAGE/WATCHDOG/REGULATOR/BATTERY/THERMAL/UFS/USB/RTC/TOUCH/DRIVER_STATUS/REBOOT_REASON/ERROR/SUMMARY、HELP 更新、`usbdiag.*`/`diag.*` 别名、`proto=2|3`、`diag.exit=bootloader|poweroff`（bootloader 仅识别并告警，默认 poweroff）。
+- 已实现独立 Dashboard 3.0：`tools/usb_diag_web/server.py` 只监听 127.0.0.1、只读 GET/HEAD（写方法 405）、读取 collector manifest/sessions/events、缺失字段显示 `—`、`--simulated`/`--dump`，页面标记 REPLAY/SIMULATED/NOT LIVE。
+- 上述 v3 修复验证：init sim 4/4 + 4/4、protocol 7/7 + 9/9、collector self-test 24/24、collector unittest 22 tests OK (skipped=1)、web unittest 4/4、`v3_sim_check.py` usb 64 帧/combined 68 帧 CRC 全过、`v3_e2e_check.py` proto3/proto2 各 66 帧 raw.bin 一致。**全部为主机离线测试；v24 未上机。**
+
+### 40.5 v24 离线构建、打包与源码身份
+
+- common HEAD `c132bbecfa5df213ef0dcac441457add2d5e6f47`，tree `27ab378c93c035a1fc55ed1ef674289a13b1889e`；patch 0001–0062，canonical series sha `cd59e63cbc2238eed409c6e39a24daf6186911925e23c942a7067240208e71bf`；`kernel/src` 快照 219 文件（BUILD.bazel 同步更新）。
+- 0062 仅向 `sources/gki/common/BUILD.bazel` 增加 5 个 v24 目标（control/power/usb/combined/touch），复用既有 diag/dash2/v21/v22/v201 配置片段；**无 kernel C/Kconfig 源码改动**。
+- 本地 clean build（stamp `20261221_224603`）：control 800.371 s、power 792.680 s、usb 781.911 s、combined 865.075 s、touch 784.590 s，全 rc0/BUILD_OK；构建时 common HEAD 为 `57c1481ff`，工作树仅 BUILD.bazel 脏，提交后 HEAD/tree 与构建内容一致。
+- 7 个 boot 候选（文件名见 `p3c18_v24_build.json`）：
+
+| 候选 | 大小 (B) | SHA-256 |
+|---|---|---|
+| v24-control | 16,349,184 | `a190f0470b83b0415c0769996d67a333ef53ea3562f4b13497f8479063474b8e` |
+| v24-android-diag | 17,911,808 | `bd2e572d096a532e861f37f54a840b4f0daf0ac1d770909e05ca063d52e1b9ff` |
+| v24-power | 16,357,376 | `f8e67916994b391de96aa809c791cc4c855a0ffebafe7fe2bd038aeeffaba838` |
+| v24-android-power | 17,920,000 | `0ff039385cc76e112f8ee8b5d028b465c45beb083fe98528ab28d66aa25e7c3c` |
+| v24-usb | 16,470,016 | `0696a95e9011d85baf2fd8f817a27d9de7010046f37add53fb67c1b76a3b493a` |
+| v24-combined | 16,478,208 | `4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6` |
+| v24-touch | 16,406,528 | `dd4e6490a43f359af45e630e3f076ddfbe4a21a620f64cd1959bc10e0ebd0caf` |
+
+- 打包/校验：`pack_v24.sh` 7/7 PACK_RC=0、verify_rc=0；`verify_v24_artifacts.py` 对 control/power/usb/combined/touch 全 PASS（`docs/parts/p3c18_v24_verify_*.json/.log`）；android-diag/android-power 保持 stock ramdisk strict identity/compare，PASS。
+- GPU compile-only：`docs/parts/p3c18_gpu_build_only.json`，dist `dist_p3c18_v24_gpu_build_only_20261221_224603`；kbase 重新编译 rc0，ko 36,008,192→36,314,408 B，sha `8e50db8a…`→`bbbed5af…`；undefined 292→292 且逐项相同，13 个 stub 前后相同、0 消除；13 项分类 4+3+4+2（power/DVFS、notifier/GED、PMU hooks、memory accounting）；`not_for_device=true`、`included_in_any_v24_image=false`、`gpu_loaded_on_device=false`。
+
+### 40.6 未实现/未验证项（如实记录）
+
+- **USB 内核真适配/缺陷修复**：E 证明既有 5.15 USB 路径已完成 PHY→MTU3→UDC→Gadget→ACM→Windows 枚举；本轮未发现需要修改的 USB 内核 C 源码，也未新增 USB 内核 C 修复。实时故障定位为 host collector 首帧门禁，已在主机代码修复并测试，未上机验证。
+- **pstore 可靠性专项**：本轮完成 E 二进制 89,814 B 的哈希、阶段一致性与关键事件证据留存；未实现无损采集新代码/多阶段快照重写，未证明 C 176,410 B 损坏根因，未恢复历史 C 日志。
+- **Android 启动可观测性**：未实现新的 Android 用户态来源；E 仅有 kernel/initramfs 日志，Android 阶段必须保持 UNKNOWN。
+- **驱动**：MT6360 只读 VBUS/I2C 未启用；鼠标/触摸控制器未识别；电池仅有 E 启动时单次只读值（4115 mV/-95.160 mA/777‰），无独立精度验证；RTC 为既有 DT 归一化工作在本轮 pstore 中终于得到真机时间设置证据；无新增 regulator consumer。
+- **自动回 FASTBOOT**：代码未实现（见 40.1/回答 12），`diag.exit=bootloader` 仅保留开关与告警，不用于无人值守刷机。
+- **v24-gpu-build-only**：不是 boot 候选，是 compile-only 模块证据包；13 个 stub 未被真实实现替代。
+
+### 40.7 证据文件索引
+
+- `docs/parts/p3c18_experiment_matrix.json/.csv`、`p3c18_reboot_timeline.json`、`p3c18_authorization_summary.json`：A–E 全量授权/执行/恢复/时间线。
+- `docs/parts/p3c18_pstore_analysis.json`：E 二进制与关键事件；A–D 历史结论。
+- `docs/parts/p3c18_usb_stages.json`、`p3c18_driver_status.json`、`p3c18_gpu_build_only.json`。
+- `docs/parts/p3c18_v24_build.json`、`p3c18_v24_verify_*.json/.log`。
+- `docs/parts/p3c18_host_tests.json`、`p3c18_host_tests.log`、`p3c18_v3_check.log`。
+- `docs/parts/p3c18_23_answers.json`：23 问逐条答复（状态字段 yes/no/partial/unverified/pending）。
+
+### 40.8 23 问逐条回答
+
+| # | 问题 | 回答 |
+|---|---|---|
+| 1 | E 是否执行并恢复正常？ | **是**：已授权 `v22-combined` TBOOT，随后 watcher 检测手动 FASTBOOT，刷回 stock 并验证正常；5 次实验/恢复闭环。 |
+| 2 | USB PHY 是否真正上电？ | **是**：pstore `power_on done` 2.396987 s，且 Windows 枚举到目标。 |
+| 3 | MTU3 probe 是否完成？ | **是**：2.380005 s probe，musb-hdrc、irq 322、high-speed。 |
+| 4 | UDC 是否已注册？ | **是**：4.256135 s `UDC_SCAN count=1 names=musb-hdrc`。 |
+| 5 | Gadget 是否已绑定？ | **是**：4.320850 s GADGET_BOUND，9.392444 s configured。 |
+| 6 | Windows 是否发现目标设备？ | **是**：18:43:45.734 D6D6 到达，usbser；enum_failure=0。 |
+| 7 | CDC ACM 是否出现？ | **是**：18:43:45.736 COM8；设备侧 ttyGS0/acm.usb0 configured。 |
+| 8 | 是否收到真实 HELLO？ | **否**：旧 collector 127 次首帧门禁拒绝，accepted HELLO=0；修复未上机。 |
+| 9 | 是否连续采集超过 180 秒？ | **否**：主机接受帧 0；pstore 的 619 s 是内核日志，不是实时采集。 |
+| 10 | pstore 损坏真实原因？ | **未确证**：C 176,410 B 损坏根因未做字节级证明；E 完整记录只说明 pstore 可用，不能归因 C。 |
+| 11 | 历史 C 日志能否恢复？ | **本轮未恢复**：原始文件保留本地，未完成字节级重建。 |
+| 12 | 自动返回 FASTBOOT 是否具备条件？ | **否/默认禁用**：MTK WDT restart 不区分目标，树内无 reboot-mode 驱动；超时仅 poweroff。 |
+| 13 | Android 最远阶段可靠观察？ | **否**：无 Android 用户态日志，阶段 UNKNOWN；可确认到 initramfs/ACM/poweroff。 |
+| 14 | MT6359 数据是否正常？ | **启动单次只读值合理**（4115 mV、-95.160 mA、777‰、profile 100/4466 mAh）；无独立精度校验，倾向可用/未全工况验证。 |
+| 15 | MT6360 VBUS 是否真正实现？ | **否**：I2C/MFD/charger 路径未启用，无本轮源码/真机读数。 |
+| 16 | RTC 是否真正工作？ | **是**：rtc0 registered + system clock 设为 2026-12-21T10:43:41 UTC（与主机时间一致）；属既有工作，v24 未改。 |
+| 17 | 触摸是否收到真实坐标？ | **否**：trim id `ff ff ff ff ff ff` 不匹配、拒绝固件，仅 input 注册，无坐标。 |
+| 18 | GPU 实际消除多少 stub？ | **0**：13 个前后相同；undefined 292→292；重编 ko 仅 compile-only、未入镜像。 |
+| 19 | 新增哪些真实 regulator consumers？ | **0**：audit registered=44/consumers=0，未新增、未关关键轨。 |
+| 20 | v24 完成哪些源码修复？ | **部分/无内核 C 修复**：完成 BUILD 5 targets、init v3、collector 修复、Web Dashboard 3.0、验证/GPU 证据；USB 内核、Android 观测、pstore、MT6360、触摸固件、自动 fastboot 未实现。 |
+| 21 | 哪些候选通过构建及 CI？ | **本地**：5 目标 BUILD_OK、7 boot 候选 verify PASS、GPU 包 PASS、主机测试全过；**GitHub CI/full-build** 见 §40.9。 |
+| 22 | GitHub 与交付目录是否同步？ | 见 §40.9 最终记录；交付同步在最终文档后全量 SHA256 校验。 |
+| 23 | 设备最终是否恢复正常？ | **是**：stock 4.14.356，boot_completed=1，VBS green，ADB online；此后未再写设备。 |
+
+### 40.9 提交 / CI / full-build / 交付记录
+
+- D0（代码 + 证据 + §40 初稿）：`@@D0_SHA@@`（common `c132bbec…`、patch 0062、v24 tools/evidence/docs；未改设备）。
+- GitHub Actions `ci.yml`（D0）：`@@CI_D0@@`。
+- `full-build.yml` 目标与运行：`@@FULLBUILD@@`。
+- 交付同步：`@@DELIVERY@@`。

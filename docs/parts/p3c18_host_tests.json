@@ -1,0 +1,62 @@
+{
+  "schema": "begonia-p3c18-host-tests/v1",
+  "date": "2026-12-22",
+  "generated_utc": "2026-12-21T16:40:00Z",
+  "results": [
+    {
+      "name": "usb_diag_initramfs make test (sim)",
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "name": "combined_diag_initramfs make test (sim)",
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "name": "usb init protocol tests",
+      "passed": 7,
+      "failed": 0
+    },
+    {
+      "name": "combined init protocol tests",
+      "passed": 9,
+      "failed": 0
+    },
+    {
+      "name": "collector self-test",
+      "passed": 24,
+      "failed": 0
+    },
+    {
+      "name": "collector unittest",
+      "passed": 22,
+      "failed": 0,
+      "skipped": 1,
+      "note": "unittest reports 22 tests OK (skipped=1)"
+    },
+    {
+      "name": "web dashboard unittest",
+      "passed": 4,
+      "failed": 0
+    }
+  ],
+  "all_passed": true,
+  "v3_checks": {
+    "usb_sim_frames": 64,
+    "combined_sim_frames": 68,
+    "hello_proto": 3,
+    "hello_version": "p3d7-usbdiag-3.0",
+    "crc_ok": true,
+    "v3_sim_ok": true,
+    "e2e_proto3_frames": 66,
+    "e2e_proto2_frames": 66,
+    "raw_bin_identical": true,
+    "replay_ok": true
+  },
+  "logs_committed": [
+    "docs/parts/p3c18_host_tests.log",
+    "docs/parts/p3c18_v3_check.log"
+  ],
+  "note": "Host tests validate protocol logic/collector/web code only. No device hardware is exercised by these tests."
+}

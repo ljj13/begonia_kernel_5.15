@@ -1,0 +1,22 @@
+===SIM
+stdout  stderr 
+files ['dev/console', 'dev/full', 'dev/kmsg', 'dev/null', 'dev/random', 'dev/ttyGS0', 'dev/ttyS0', 'dev/ttyS1', 'dev/urandom', 'dev/zero', 'proc/cmdline', 'proc/device-tree/compatible', 'proc/version', 'run/usbdiag/status.txt', 'run/usbdiag/usbdiag.log', 'sys/bus/platform/drivers/mt6785-usb-phy/bind', 'sys/bus/platform/drivers/mtu3/bind', 'sys/bus/platform/drivers/mtu3/uevent', 'sys/bus/platform/drivers/mtu3/unbind', 'sys/class/tty/tty0/dev', 'sys/class/tty/ttyGS0/dev', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/current_speed', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/function', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/maximum_speed', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/soft_connect', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/state', 'sys/kernel/config/usb_gadget/g1/UDC', 'sys/kernel/config/usb_gadget/g1/bDeviceClass', 'sys/kernel/config/usb_gadget/g1/bDeviceProtocol', 'sys/kernel/config/usb_gadget/g1/bDeviceSubClass']
+usb_diag_initramfs types {'HELLO': 1, 'LOG': 58, 'LOG_REPLAY_DONE': 1, 'STATUS': 1, 'HEARTBEAT': 1, 'END': 1, 'REPORT_BEGIN': 1} lines 64 proc 0
+b'B3|3|5d77cded|1|5558808|HELLO|209|333d64ff|QkVHT05JQS1ESUFHIEhFTExPIHByb3RvPTMgdmVyc2lvbj1wM2Q3LXVzYmRpYWctMy4wIHNlcmlhbD1CRUdPTklBLVAzRDYtMDAwMSB2aWQ9MHgxOGQxI'
+b'B3|3|5d77cded|2|5558809|LOG|110|b442b4d9|TE9HIHNlcT0xIHVwdGltZV9tcz00IHJpbmc9MSB0ZXh0PUxPR0dJTkdfSU5JVCB2ZXJzaW9uPXAzZDYtdXNiZGlhZy0yLjAgcGlkPTYxMzczNiBrbXNnPW9'
+b'B3|3|5d77cded|3|5558809|LOG|132|ade275bb|TE9HIHNlcT0yIHVwdGltZV9tcz00IHJpbmc9MSB0ZXh0PUJPT1RfQkVHSU4gdmVyc2lvbj1wM2Q2LXVzYmRpYWctMi4wIHBpZD02MTM3MzYgdWlkPTEwMDA'
+b'B3|3|5d77cded|4|5558809|LOG|64|1b901a1b|TE9HIHNlcT0zIHVwdGltZV9tcz05IHJpbmc9MSB0ZXh0PVNUQUdFIG1vdW50IHByb2MgdGFyZ2V0PS9wcm9jCg=='
+usb_diag_initramfs rc= 0 elapsed=2.02 frames= 64 types= {'HELLO': 1, 'LOG': 58, 'LOG_REPLAY_DONE': 1, 'STATUS': 1, 'HEARTBEAT': 1, 'END': 1, 'REPORT_BEGIN': 1}
+stdout  stderr 
+files ['dev/console', 'dev/full', 'dev/kmsg', 'dev/null', 'dev/random', 'dev/ttyGS0', 'dev/ttyS0', 'dev/ttyS1', 'dev/urandom', 'dev/zero', 'proc/cmdline', 'proc/device-tree/compatible', 'proc/version', 'run/usbdiag/status.txt', 'run/usbdiag/usbdiag.log', 'sys/bus/platform/drivers/mt6785-usb-phy/bind', 'sys/bus/platform/drivers/mtu3/bind', 'sys/bus/platform/drivers/mtu3/uevent', 'sys/bus/platform/drivers/mtu3/unbind', 'sys/class/tty/tty0/dev', 'sys/class/tty/ttyGS0/dev', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/current_speed', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/function', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/maximum_speed', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/soft_connect', 'sys/devices/platform/11201000.usb/udc/musb-hdrc/state', 'sys/kernel/config/usb_gadget/g1/UDC', 'sys/kernel/config/usb_gadget/g1/bDeviceClass', 'sys/kernel/config/usb_gadget/g1/bDeviceProtocol', 'sys/kernel/config/usb_gadget/g1/bDeviceSubClass']
+combined_diag_initramfs types {'HELLO': 1, 'LOG': 59, 'LOG_REPLAY_DONE': 1, 'STATUS': 2, 'SCREEN': 2, 'HEARTBEAT': 1, 'END': 1, 'REPORT_BEGIN': 1} lines 68 proc 0
+b'B3|3|5d75fa08|1|5560842|HELLO|262|21439255|QkVHT05JQS1ESUFHIEhFTExPIHByb3RvPTMgdmVyc2lvbj1wM2Q3LXVzYmRpYWctMy4wIHNlcmlhbD1CRUdPTklBLVAzRDYtMDAwMSB2aWQ9MHgxOGQxI'
+b'B3|3|5d75fa08|2|5560842|LOG|110|8bffa1e2|TE9HIHNlcT0xIHVwdGltZV9tcz00IHJpbmc9MSB0ZXh0PUxPR0dJTkdfSU5JVCB2ZXJzaW9uPXAzZDYtdXNiZGlhZy0yLjAgcGlkPTYxMzczOCBrbXNnPW9'
+b'B3|3|5d75fa08|3|5560843|LOG|132|30675cf6|TE9HIHNlcT0yIHVwdGltZV9tcz00IHJpbmc9MSB0ZXh0PUJPT1RfQkVHSU4gdmVyc2lvbj1wM2Q2LXVzYmRpYWctMi4wIHBpZD02MTM3MzggdWlkPTEwMDA'
+b'B3|3|5d75fa08|4|5560843|LOG|144|b49b9e8a|TE9HIHNlcT0zIHVwdGltZV9tcz01IHJpbmc9MSB0ZXh0PVBST0ZJTEUgY29tYmluZWQ9cDNkOS1jb21iaW5lZCBtYXJrZXI9QkVHT05JQS1DT01CSU5FRC0'
+combined_diag_initramfs rc= 0 elapsed=2.03 frames= 68 types= {'HELLO': 1, 'LOG': 59, 'LOG_REPLAY_DONE': 1, 'STATUS': 2, 'SCREEN': 2, 'HEARTBEAT': 1, 'END': 1, 'REPORT_BEGIN': 1}
+V3_SIM_OK
+===E2E
+REPLAY_OK proto=3 frames=66 types=[('END', 1), ('HEARTBEAT', 2), ('HELLO', 1), ('LOG', 59), ('LOG_REPLAY_DONE', 1), ('REPORT_BEGIN', 1), ('STATUS', 1)] manifest_keys=['classification', 'device_session', 'ended_unix_ms', 'ended_utc', 'exit_code', 'exit_reason', 'files', 'mode']
+REPLAY_OK proto=2 frames=66 types=[('END', 1), ('HEARTBEAT', 2), ('HELLO', 1), ('LOG', 59), ('LOG_REPLAY_DONE', 1), ('REPORT_BEGIN', 1), ('STATUS', 1)] manifest_keys=['classification', 'device_session', 'ended_unix_ms', 'ended_utc', 'exit_code', 'exit_reason', 'files', 'mode']
+V3_CHECK_RC=0

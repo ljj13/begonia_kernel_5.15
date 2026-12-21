@@ -1,0 +1,145 @@
+{
+  "schema": "begonia-p3c18-final-answers/v1",
+  "date": "2026-12-22",
+  "target": "P3-C.18",
+  "answers": [
+    {
+      "n": 1,
+      "q": "E 是否执行并恢复正常？",
+      "a": "是。2026-12-21 18:43:30.854 TBOOT 刷入已授权 v22-combined；19:49 前观察 330 s 窗口；21:16:51 watcher 检测到用户手动 FASTBOOT，21:16:55 刷回 stock，21:20:09 验证正常（boot_completed=1、VBS green、4.14.356）。E 配额 consumed=1/remaining=0，5 次实验和 5 次恢复全部账本闭环。",
+      "status": "yes"
+    },
+    {
+      "n": 2,
+      "q": "USB PHY 是否真正上电？",
+      "a": "是。E 的 pstore 在 2.396987 s 有 mt6785-usb-phy power_on done；随后 Windows 枚举到目标，证明 PHY 实际工作。",
+      "status": "yes"
+    },
+    {
+      "n": 3,
+      "q": "MTU3 probe 是否完成？",
+      "a": "是。2.380005 s 起 mtu3 musb-hdrc probe，识别 U3 IP 0x20170717、irq 322、high-speed，创建 musb-hdrc。",
+      "status": "yes"
+    },
+    {
+      "n": 4,
+      "q": "UDC 是否已注册？",
+      "a": "是。4.256135 s UDC_SCAN count=1 names=musb-hdrc，sysfs link 位于 11201000.mtu3_0/udc/musb-hdrc。",
+      "status": "yes"
+    },
+    {
+      "n": 5,
+      "q": "Gadget 是否已绑定？",
+      "a": "是。4.320850 s GADGET_BOUND udc=musb-hdrc function=acm.usb0；9.392444 s 状态变为 configured。",
+      "status": "yes"
+    },
+    {
+      "n": 6,
+      "q": "Windows 是否发现目标设备？",
+      "a": "是。18:43:45.734 发现 USB\\VID_18D1&PID_D6D6\\BEGONIA-P3D6-0001（TBOOT+14.880 s），服务 usbser；采集器 297 snapshots/32 events、enum_failure=0。",
+      "status": "yes"
+    },
+    {
+      "n": 7,
+      "q": "CDC ACM 是否出现？",
+      "a": "是。18:43:45.736 出现 COM8（USB 串行设备），设备侧 /dev/ttyGS0 + acm.usb0 + configured 对应。",
+      "status": "yes"
+    },
+    {
+      "n": 8,
+      "q": "是否收到真实 HELLO？",
+      "a": "没有得到主机验证的真实 HELLO。设备侧确实打开了 ACM 会话并写出数据，但 Windows usbser 先消费了初始 HELLO；旧 collector 重开 COM8 后首帧为 HEARTBEAT，127 次首帧门禁拒绝，accepted HELLO=0。已离线实现并测试 collector 的 preamble/HELLO challenge/v3 修复，但未经设备验证。",
+      "status": "no"
+    },
+    {
+      "n": 9,
+      "q": "是否连续采集超过 180 秒？",
+      "a": "否。E 主机 collector 接受帧数为 0，verified_sessions=0；设备 pstore 显示 USB configured 并持续到 619.145 s，但那是内核日志，不等于主机实时采集。v3 只通过离线回放/单元测试，未上机。",
+      "status": "no"
+    },
+    {
+      "n": 10,
+      "q": "pstore 损坏真实原因是什么？",
+      "a": "未确证。C 的 176,410 B 内容损坏/仅部分可读，根因没有做字节级证明；A/B/D 为空；E 的 89,814 B 记录完整且经历 poweroff+stock 恢复仍保持哈希，说明 pstore 路径本身可用，但不能据此断言 C 的根因。没有把推测写成结论。",
+      "status": "unverified"
+    },
+    {
+      "n": 11,
+      "q": "历史 C 日志能否恢复？",
+      "a": "本轮未恢复。C 的 176,410 B 原始数据保留在本地，但未完成字节级重建，不宣称可恢复/已恢复。",
+      "status": "no"
+    },
+    {
+      "n": 12,
+      "q": "自动返回 FASTBOOT 是否具备实现条件？",
+      "a": "不具备已确认的实现条件，因此保持默认关闭。5.15 drivers/watchdog/mtk_wdt.c 的 mtk_wdt_restart 忽略 action/data 只写 WDT_SWRST 整机复位，树内没有 MTK reboot-mode 驱动；diag.exit=bootloader 仅识别并给 DIAG_EXIT_BOOTLOADER_DISABLED 警告，默认 action=poweroff。E 也在 600 s 超时后 poweroff，而非自动 FASTBOOT。",
+      "status": "no"
+    },
+    {
+      "n": 13,
+      "q": "Android 最远阶段是否能够可靠观察？",
+      "a": "没有进入可验证的 Android 用户态观测。E pstore 只有 kernel 5.15 + initramfs 诊断日志，没有 Android init/Zygote/system_server/SystemUI/boot_completed；Android 阶段必须显示 UNKNOWN。内核/initramfs 侧可确认到 gadget bound/configured/poweroff，但不能外推到 Android。",
+      "status": "no"
+    },
+    {
+      "n": 14,
+      "q": "MT6359 数据是否正常？",
+      "a": "只读数据路径在 E 中确实工作：BAT probe 读取 profile rows=100、voltage_mv=4115、current_ua=-95160、anchored permille=777，并注册 battery power_supply。数值合理，但仅有启动时点单次读数，缺乏独立基准/量程/长期准确性验证，因此“可用”已证实、“全工况正常”未证实。",
+      "status": "partial"
+    },
+    {
+      "n": 15,
+      "q": "MT6360 VBUS 是否真正实现？",
+      "a": "否。未启用 MT6360 I2C/MFD 读取路径，本轮无该驱动源码修改或真机读数。",
+      "status": "no"
+    },
+    {
+      "n": 16,
+      "q": "RTC 是否真正工作？",
+      "a": "是。E kernel log 显示 mt6397-rtc mt6359-rtc registered as rtc0，并把系统时间设为 2026-12-21T10:43:41 UTC，对应主机 18:43:41 +08:00。RTC 是此前实现，v24 未新增 RTC 修改。",
+      "status": "yes"
+    },
+    {
+      "n": 17,
+      "q": "触摸是否收到真实坐标？",
+      "a": "否。Novatek probe 读到 chip trim id ff ff ff ff ff ff，与支持的 NT36672A trim 列表不匹配，chip_valid=0、拒绝固件下载；input 设备仅注册，未验证任何真实触点坐标。",
+      "status": "no"
+    },
+    {
+      "n": 18,
+      "q": "GPU 实际消除多少 stub？",
+      "a": "0 个。13 个 stub 前后相同；mali_kbase.ko 从 36,008,192 B 重编到 36,314,408 B，未解析符号前后都是 292 个且逐项相同。13 项按 power/DVFS 4、notifier/GED 3、PMU 4、memory accounting 2 分类，全部仍为 COMPILE_ONLY_STUB，未入真机镜像。",
+      "status": "no"
+    },
+    {
+      "n": 19,
+      "q": "新增哪些真实 regulator consumers？",
+      "a": "无新增。E 中 regulator audit 记录 registered=44、consumers=0，仍是只读审计/保护模式；没有新增有可靠证据的真实 consumer，也没有主动关闭关键轨。",
+      "status": "no"
+    },
+    {
+      "n": 20,
+      "q": "v24 完成哪些源码修复？",
+      "a": "v24 没有新增内核驱动缺陷修复/源码 C 改动；实际完成的是：(a) common BUILD.bazel 增加 5 个 v24 构建 target；(b) initramfs v3 帧/只读 host 命令/协议识别/退出配置；(c) collector preamble+HELLO challenge+v3 解码+auto commands；(d) 独立本地 Web Dashboard 3.0；(e) v24 验证脚本和 GPU compile-only 重编证据。USB 真驱动、pstore、Android 观测、MT6360、触摸和自动 fastboot 的本轮修复均未实现。",
+      "status": "partial"
+    },
+    {
+      "n": 21,
+      "q": "哪些候选通过构建及 CI？",
+      "a": "离线 clean build：v24-control/power/usb/combined/touch 五个目标全 BUILD_OK/rc=0；离线打包 7 个候选（control/android-diag/power/android-power/usb/combined/touch）全 verify PASS；gpu-build-only 单独打包验证 PASS。主机测试全部通过（见上）。GitHub Actions/full-build 结果在提交推送后更新。",
+      "status": "partial"
+    },
+    {
+      "n": 22,
+      "q": "GitHub 与交付目录是否同步？",
+      "a": "提交、推送、CI 与 Windows 交付目录 SHA256 全量同步在报告收尾阶段执行；最终状态见 §40 收尾记录。",
+      "status": "pending"
+    },
+    {
+      "n": 23,
+      "q": "设备最终是否恢复正常？",
+      "a": "是。E 恢复后 stock kernel 4.14.356-openela-rc1-Suzakukernel-V2、boot_completed=1、verifiedbootstate=green，adb root online；之后未再写入设备。",
+      "status": "yes"
+    }
+  ]
+}

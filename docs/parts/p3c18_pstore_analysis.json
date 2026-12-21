@@ -1,0 +1,138 @@
+{
+  "schema": "begonia-p3c18-pstore-analysis/v1",
+  "date": "2026-12-21",
+  "scope": "A-D evidence reviewed from P3-C.17; E evidence newly captured 2026-12-21. Raw device logs stay local; only hashes/sizes/selected parsed lines are committed.",
+  "records": {
+    "A": {
+      "after_recovery": "empty",
+      "recovery_pstore_files": 0,
+      "interpretation": "No kernel runtime record. Host observation window 330 s ended without adb/boot_completed/fastboot; user reported >330 s stable screen. Kernel uptime and Android stage UNKNOWN."
+    },
+    "B": {
+      "after_recovery": "empty",
+      "interpretation": "No kernel record. Android animation/startup not observed; kernel uptime and Android stage UNKNOWN."
+    },
+    "C": {
+      "after_recovery": "console-ramoops-2 176410 bytes, corrupted/partially readable",
+      "sha256": "not committed; raw file preserved locally only",
+      "interpretation": "Not a clean record. Root cause of the malformed content was NOT established; cannot confirm battery or Android stage from it. It remains an upper-bound-only artifact."
+    },
+    "D": {
+      "after_recovery": "empty (early/root/boot_completed/final no files)",
+      "interpretation": "User reported 600+ s running and entered FASTBOOT manually; no clean kernel record after recovery, so uptime/stage not independently verified."
+    },
+    "E": {
+      "after_recovery": "console-ramoops-2 89814 bytes, 878 lines, intact 5.15 kernel console",
+      "sha256": "6e51c4f5a95ecf5c626565d4fcc716376bc1dc5c42f4fa025b44101ac38393a5",
+      "captured_after": "21:17-21:20 stock recovery, all four stages early/root/boot_completed/final identical sha256",
+      "kernel_uptime_first_s": 0.0,
+      "kernel_uptime_last_s": 619.145177,
+      "kernel_version": "5.15.216-android14-11-maybe-dirty"
+    }
+  },
+  "e_clean_record_events": [
+    {
+      "uptime_s": 0.132712,
+      "event": "pstore: Registered ramoops"
+    },
+    {
+      "uptime_s": 2.396987,
+      "event": "mt6785-usb-phy power_on done"
+    },
+    {
+      "uptime_s": 2.397809,
+      "event": "mtu3 musb-hdrc: irq 322"
+    },
+    {
+      "uptime_s": 2.468085,
+      "event": "mt6397-rtc mt6359-rtc: registered as rtc0"
+    },
+    {
+      "uptime_s": 2.468877,
+      "event": "setting system clock to 2026-12-21T10:43:41 UTC (1797849821)"
+    },
+    {
+      "uptime_s": 2.474005,
+      "event": "BEGONIA-BAT BAT00 driver registered"
+    },
+    {
+      "uptime_s": 2.48006,
+      "event": "BEGONIA-BAT BAT06 ok voltage_mv=4115"
+    },
+    {
+      "uptime_s": 2.481688,
+      "event": "BEGONIA-BAT BAT07 ok current_ua=-95160"
+    },
+    {
+      "uptime_s": 2.482565,
+      "event": "BEGONIA-BAT BAT09 ok power_supply registered name=battery"
+    },
+    {
+      "uptime_s": 2.432,
+      "event": "BEGONIA-DT-COMPAT: USB mtu3 DT normalization (rel_clk->ref_ck, vusb33/va09 supplies, peripheral mode, no extcon, high-speed)"
+    },
+    {
+      "uptime_s": 4.223291,
+      "event": "GADGET_CONFIG_READY vid=0x18d1 pid=0xd6d6 config=c.1 function=acm.usb0"
+    },
+    {
+      "uptime_s": 4.256135,
+      "event": "UDC_SCAN count=1 names=musb-hdrc"
+    },
+    {
+      "uptime_s": 4.353014,
+      "event": "BOOT_COMPLETE bound=1 udc=musb-hdrc ttygs=ttyGS0 errors=0 warnings=1"
+    },
+    {
+      "uptime_s": 4.372473,
+      "event": "DIAG_READY proto=2 version=p3d6-usbdiag-2.0 boot_stage=bound"
+    },
+    {
+      "uptime_s": 4.552199,
+      "event": "android_work: sent uevent USB_STATE=CONNECTED"
+    },
+    {
+      "uptime_s": 4.760539,
+      "event": "android_work: sent uevent USB_STATE=CONFIGURED"
+    },
+    {
+      "uptime_s": 9.392444,
+      "event": "UDC_STATE_CHANGE from=not attached to=configured"
+    },
+    {
+      "uptime_s": 9.402931,
+      "event": "USB_CONFIGURED udc=musb-hdrc vid=0x18d1 pid=0xd6d6 function=acm.usb0"
+    },
+    {
+      "uptime_s": 16.617179,
+      "event": "NOVATEK-TOUCH refusing firmware download: controller not identified"
+    },
+    {
+      "uptime_s": 2.457849,
+      "event": "NOVATEK-TOUCH chip id does not match supported NT36672A trim list"
+    },
+    {
+      "uptime_s": 617.729231,
+      "event": "TIMEOUT elapsed_ms=614019 timeout_s=600 action=poweroff"
+    },
+    {
+      "uptime_s": 618.754899,
+      "event": "ERROR_EVENT UDC_UNBIND_FAILED errno=14(EFAULT) write path=/sys/kernel/config/usb_gadget/g1/UDC failed"
+    },
+    {
+      "uptime_s": 618.78,
+      "event": "POWER_ACTION begin action=poweroff"
+    },
+    {
+      "uptime_s": 619.145177,
+      "event": "reboot: Power down"
+    }
+  ],
+  "findings": [
+    "E produced a clean pstore record surviving the timeout poweroff and stock recovery; pstore capture itself works on 5.15 when the record is valid.",
+    "The observed TIMEOUT used action=poweroff at 600 s, not an automatic bootloader reboot. The host did not observe FASTBOOT until the user manually entered it about 2h33m later.",
+    "E kernel log contains initramfs diagnostics only: no Android init/Zygote/system_server/systemui and no Android boot_completed.",
+    "C corruption root cause is not proven; no byte-level repair was completed. Historical C content was not recovered.",
+    "Pstore capture code in this round performed SHA256/size checks on the finals, but the full binary-lossless host collection rewrite and Android-service cleanup design were not implemented."
+  ]
+}
