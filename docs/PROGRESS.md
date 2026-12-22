@@ -968,3 +968,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 触摸：`nvt_ts_spi.c` 补 `pmx_ts_active/pmx_ts_suspend` pinctrl 选择（patch 0063，+84 行）；MT6360/I2C 未实现；Android bridge 只读工具新增并对 stock 运行（Unobservable=UNKNOWN）。
 - v25：5 内核目标 BUILD_OK（stamp 20261222_125524），5 boot 候选 pack/verify PASS（android-diag `e51d3b06…`、power `1a950a0a…`、android-power `fc2f323f…`、touch `e22c4d71…`、combined `a36cae95…`）；common tree `8b61ac42…`、patch 0001–0063、canonical series sha `5cc43fa2…`；`kernel/src` 217 tracked 文件。
 - E2：独立 auth digest `d2c1feaa…`，ledger E2 `consumed=0/remaining=1/state=authorized`；未获用户明确手动 FASTBOOT 确认，未执行、设备 0 次写入、保持 stock。证据 `docs/parts/p3c19_*.json`、TASK_REPORT §41。
+
+---
+
+## 更新 2026-12-22 20:05 +08:00（P3-C.19 D1：D0 提交、CI、5 个 v25 full-build）
+- D0 `380467d5514616290e010b14d7be6e5ad877f64e`（tree `ad8c063928093ba15352f8456168f85390eb876e`）推送 origin/main；D0 CI run `51042083977` success 4/4，门禁 CLEAN/63 patches/TREE_IDENTICAL，日志 `__wsl/p34/p3c19/ci/ci_51042083977.log`。
+- `full-build.yml` 5/5 success（android_diag `51046260828`、power `51046281268`、android_power `51046300192`、touch `51046324337`、combined `51046346765`；临时分支 `fb-p319-*` 已删除）；共同 base `afaaa030…`、expected/got tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`、patch_count=63、series sha `5cc43fa2bb862e929859cece6d7ff627ccff74802eca7c5599cabe6b2f663a1a`、verify_rc=0、PROVENANCE_OK/BUILD_OK；远端 common_head 与远端 Image sha 见 `docs/parts/p3c19_fullbuild.json`。
+- 远端 Artifact 未下载；full-build 只证明远端构建/验证/打包，不是真机运行。14 问 #13 仍为部分，待最终交付同步。

@@ -185,5 +185,20 @@
     "No proof that pinctrl change fixes controller trim ID",
     "No MT6360/I2C runtime implementation validated"
   ],
-  "repo_kernel_src_files": 217
+  "repo_kernel_src_files": 217,
+  "github_fullbuild": {
+    "json": "docs/parts/p3c19_fullbuild.json",
+    "runs": {
+      "android_diag": 51046260828,
+      "power": 51046281268,
+      "android_power": 51046300192,
+      "touch": 51046324337,
+      "combined": 51046346765
+    },
+    "all_success": true,
+    "remote_common_tree": "8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b",
+    "patch_count": 63,
+    "device_write": false,
+    "note": "Remote full-build only; remote common_head and Image sha256 differ from local offline builds; remote artifacts not downloaded."
+  }
 }

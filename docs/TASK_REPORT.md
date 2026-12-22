@@ -1,9 +1,9 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-22 19:05 +08:00）**：本轮 **P3-C.19（collector 握手审计 + pstore 字节取证 + 触摸 pinctrl + v25 离线候选）**：collector 旧 1.1.0 的 `PurgeComm(0x000C)` 与无 host HELLO challenge 两个缺陷已审计并修复到 1.2.0（有限挑战重试、preamble 暂存回放、v2/v3 CRC、严格身份），Windows/WSL 31+31 测试与 selftest 24/24 通过；pstore C 176,410 B 字节级分析 0 条语法完整内核行、未猜补恢复（E 89,814 B/878 行对照）；Novatek driver 补上 DT `pmx_ts_active/pmx_ts_suspend` 选择；新增只读 Android bridge 工具（对 stock 只读观测）；v25 **5 个内核目标 BUILD_OK、5 个 boot 候选 pack/verify PASS**；common HEAD `3ce62503…` tree `8b61ac42…`、patch 0001–0063（canonical sha `5cc43fa2…`）。**E2 真机实验未执行**（未获得用户明确手动进 FASTBOOT 确认；auth ledger E2 `consumed=0/remaining=1`），本轮设备 **0 次写入**、保持 stock；无 300 s 实时采集、无真机握手、无真机触摸 ID 恢复、无 MT6360/I2C 新硬件实现、无自动回 FASTBOOT、无 regulator 新 consumer；不把离线/模拟写成真机结果。详见 §41（含 14 问逐条答复）。
+> **当前状态（2026-12-22 20:05 +08:00）**：本轮 **P3-C.19（collector 握手审计 + pstore 字节取证 + 触摸 pinctrl + v25 离线候选）**：collector 旧 1.1.0 的 `PurgeComm(0x000C)` 与无 host HELLO challenge 两个缺陷已审计并修复到 1.2.0（有限挑战重试、preamble 暂存回放、v2/v3 CRC、严格身份），Windows/WSL 31+31 测试与 selftest 24/24 通过；pstore C 176,410 B 字节级分析 0 条语法完整内核行、未猜补恢复（E 89,814 B/878 行对照）；Novatek driver 补上 DT `pmx_ts_active/pmx_ts_suspend` 选择；新增只读 Android bridge 工具（对 stock 只读观测）；v25 **5 个内核目标 BUILD_OK、5 个 boot 候选 pack/verify PASS**；common HEAD `3ce62503…` tree `8b61ac42…`、patch 0001–0063（canonical sha `5cc43fa2…`）。**E2 真机实验未执行**（未获得用户明确手动进 FASTBOOT 确认；auth ledger E2 `consumed=0/remaining=1`），本轮设备 **0 次写入**、保持 stock；无 300 s 实时采集、无真机握手、无真机触摸 ID 恢复、无 MT6360/I2C 新硬件实现、无自动回 FASTBOOT、无 regulator 新 consumer；不把离线/模拟写成真机结果。详见 §41（含 14 问逐条答复）。
 > - **源码身份**：common HEAD `3ce625030daa1bf8c5fe28276943cff491576cc9`，tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`，patches 0001–0063（canonical series sha `5cc43fa2bb862e929859cece6d7ff627ccff74802eca7c5599cabe6b2f663a1a`），`kernel/src` 快照 217 个 tracked 文件。
 > - **授权/设备**：E2 auth digest `d2c1feaa…`，E2 未执行（`consumed=0, remaining=1, state=authorized`），等待用户明确确认能在旁手动进 FASTBOOT；设备保持 stock Android 4.14.356，本轮 0 次写入、无待恢复。任何真机操作必须使用新的 p3c19 gate/ledger，不继承历史授权。
-> - **证据/CI/交付**：`docs/TASK_REPORT.md` §41 与 `docs/parts/p3c19_*.json`（v25_build/collector_audit/pstore_forensics/android_bridge/touch_pinctrl/authorization/14_answers）；D0/CI/full-build/交付结果在 §41.11 与最终答复/交付 `SHA256SUMS.txt` 回填。
+> - **证据/CI/交付**：`docs/TASK_REPORT.md` §41 与 `docs/parts/p3c19_*.json`（v25_build/collector_audit/pstore_forensics/android_bridge/touch_pinctrl/authorization/14_answers）；D0/CI/full-build 结果已记录在 §41.11 与 `docs/parts/p3c19_fullbuild.json`；交付同步与最终回填见最终答复/交付 `SHA256SUMS.txt`。
 ---
 
 ## 0. 结论
@@ -3486,9 +3486,20 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | 10 | C 损坏日志是否恢复？ | 否；字节级分析 0 条语法完整内核行，5885 NUL/22822 控制字节/875 高字节，未猜测补全。 |
 | 11 | 自动返回 FASTBOOT 是否有可靠实现？ | 否；未实现，仍默认禁用，不用于无人值守刷机。 |
 | 12 | v25 实际新增功能？ | collector 1.2.0 可靠握手、Novatek pinctrl active/suspend 选择、pstore 字节取证工具、只读 Android bridge、5 个 v25 内核目标与 5 个 boot 候选；MT6360/I2C/自动回 FASTBOOT/Android 内部通道未新增。 |
-| 13 | GitHub 与交付是否同步？ | 待本轮提交/CI/交付回填（见 §41.11 与 `SHA256SUMS.txt`）。 |
+| 13 | GitHub 与交付是否同步？ | 部分：D0 已推送、D0 CI success、5/5 full-build success（§41.11）；交付目录最终同步与全量 SHA256 校验待完成/最终回填。 |
 | 14 | 设备是否恢复正常？ | 是/未改变：本轮 0 次写入，设备保持 stock Android 4.14，无待恢复状态。 |
 
 ### 41.11 提交 / CI / full-build / 交付记录
 
-- D0：@@P3C19_D0@@
+- **D0（源码/工具/证据/报告）**：`380467d5514616290e010b14d7be6e5ad877f64e`（tree `ad8c063928093ba15352f8456168f85390eb876e`，parent `f380f7a4`，24 files +2225/-61，`feat: add P3-C.19 v25 targets, collector 1.2.0 and offline evidence`）已推送 `origin/main`。**CI（D0）**：`.github/workflows/ci.yml` run **`51042083977`**（head `380467d`，main）→ **success（4/4 jobs）**，日志 `__wsl/p34/p3c19/ci/ci_51042083977.log`（154,579 B）；门禁：`SECRET_SCAN: CLEAN`、`patch series: 63 numbered patches`、`kernel/src snapshot: consistent`、`VERDICT: TREE_IDENTICAL`（P3 gate 为 report-only `FINAL_VERDICT: BLOCKED`、`gate_rc=0`，是既有静态 checkout 无运行时证据记录，job 按设计 success）。
+- **full-build（D0，5/5 success）**：`workflow_dispatch` 于临时远端分支 `fb-p319-*`（均指向 D0，成功后已删除）；`lto=thin`、`jobs=4`、base `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`、expected/got common tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`、`patch_count=63`、patch series sha256 `5cc43fa2bb862e929859cece6d7ff627ccff74802eca7c5599cabe6b2f663a1a`、`common_dirty_files=0`、`verify_rc=0`、`PROVENANCE_OK`、`BUILD_OK`。远端 common_head 由 CI 内 `git am` 重放 63 补丁生成，与本地 common HEAD `3ce62503…` 不同但 tree 一致；远端 Image sha256 是 GitHub 构建的独立测量，不能与本地离线 Image 混为同一构建。远端 Artifact（约 329–331 MB/个）未下载，只保留日志/元数据/JSON。汇总 `docs/parts/p3c19_fullbuild.json`（schema `begonia-p3c19-fullbuild/v1`）：
+
+| target | run | ref | remote common_head | remote Image sha256 | elapsed | artifact | verify_rc | logs artifact |
+|---|---|---|---|---|---|---|---|---|
+| v25-android_diag | `51046260828` | `fb-p319-control` | `ea6fd5365787a7dd5da24996c5a9abe53d472947` | `0113b2ee4d7b8aa7ad8b4fb3b11a602a2630707ee4d789e6802792d0ceeebb42` | 768 s | 329,362,999 B | 0 | 18,156 B |
+| v25-power | `51046281268` | `fb-p319-power` | `86e2e3af059d1be0646ad4a21592bf3d62f5a2a8` | `7342213ce7a71fe8c1225b0bcfaad5b0697337597cec253b47dcb194c3467f28` | 754 s | 329,614,109 B | 0 | 18,009 B |
+| v25-android_power | `51046300192` | `fb-p319-androidpower` | `7d62bd6ff0aae0abddb870bb190ac2840592a5b0` | `abf44fa32af5213728f7a69bf6485be6acff6ad81893a6327860eee1c1bc9ca3` | 1173 s | 329,614,239 B | 0 | 19,281 B |
+| v25-touch | `51046324337` | `fb-p319-touch` | `82435cd17bcd7facf9e10a517076778061c145b8` | `b071d1e440c3fb758f0e6d88bdadd4067259b9cd67ff7443146842c0885265d0` | 1067 s | 330,810,959 B | 0 | 18,957 B |
+| v25-combined | `51046346765` | `fb-p319-combined` | `1677e837faee71027dd6813c7e0e8d46a6b6efc4` | `5882dce1ff4d634d3c3e2fa177371a05c71cc4eb9e8b0a7db85dfe2f475314bd` | 766 s | 331,021,237 B | 0 | 18,150 B |
+
+- **D1 文档提交**：本提交仅记录 D0/CI/full-build，并保留交付与最终回答回填；第一次交付同步与 D1 自身 CI 结果在后续文档提交/最终答复中记录。

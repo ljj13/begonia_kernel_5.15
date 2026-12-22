@@ -64,12 +64,22 @@
     {
       "id": "13",
       "question": "GitHub 与交付是否同步？",
-      "answer": "由最终提交/CI/交付回填结果决定（见 §41.9 与 SHA256SUMS）。"
+      "answer": "部分：D0 380467d5 已推送 origin/main，D0 CI 51042083977 success 4/4；5 个 v25 目标 full-build（51046260828/51046281268/51046300192/51046324337/51046346765）全部 success；最终交付目录同步与全量 SHA256 校验待完成，最终回填。"
     },
     {
       "id": "14",
       "question": "设备是否恢复正常？",
       "answer": "本轮 0 次写入；设备保持原 stock Android/4.14，无待恢复状态。"
     }
-  ]
+  ],
+  "status": "partial: D0/CI/full-build recorded; final delivery sync and full SHA256 verification pending",
+  "d0": {
+    "commit": "380467d5514616290e010b14d7be6e5ad877f64e",
+    "tree": "ad8c063928093ba15352f8456168f85390eb876e",
+    "ci_run": 51042083977,
+    "ci_conclusion": "success",
+    "ci_log": "__wsl/p34/p3c19/ci/ci_51042083977.log",
+    "fullbuild": "docs/parts/p3c19_fullbuild.json",
+    "fullbuild_all_success": true
+  }
 }
