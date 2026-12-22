@@ -64,7 +64,7 @@
     {
       "id": "13",
       "question": "GitHub 与交付是否同步？",
-      "answer": "部分：D0 380467d5、D1 308312ae、D2 37827d9c 已推送 origin/main；D0/D1/D2 CI 51042083977/51052615578/51056409646 均 success 4/4；5 个 v25 full-build 全 success；第一次/第二次交付同步完成（files/sha_lines=5483/5481、5484/5482，CHECK_RC=0/failed=0）；最终同步与全量校验待完成并最终回填。"
+      "answer": "部分：D0 380467d5、D1 308312ae、D2 37827d9c、D3 0b9c03d1 已推送 origin/main；D0–D3 CI 51042083977/51052615578/51056409646/51059196940 均 success 4/4；5 个 v25 full-build 全 success；第一/二/三次交付同步完成（files/sha_lines=5483/5481、5484/5482、5485/5483，CHECK_RC=0/failed=0）；D4 提交后的最终同步与 SHA256 全量校验见最终答复与交付目录（docs/parts/p3c19_* 同源）。"
     },
     {
       "id": "14",
@@ -72,7 +72,7 @@
       "answer": "本轮 0 次写入；设备保持原 stock Android/4.14，无待恢复状态。"
     }
   ],
-  "status": "partial: D0/D1/D2 pushed, CI success, full-build 5/5 success, first+second delivery sync verified; final sync pending",
+  "status": "partial: D0-D3 pushed, CI success, full-build 5/5 success, three delivery syncs verified; final D4 sync in final answer",
   "d0": {
     "commit": "380467d5514616290e010b14d7be6e5ad877f64e",
     "tree": "ad8c063928093ba15352f8456168f85390eb876e",
@@ -114,6 +114,23 @@
       "task_report_sha256": "62dbee295bd6a68d28afdd03f7740c20a82d4e1c38a74210d11472de94463047",
       "progress_sha256": "cebe7b744c6034fcf042b6b47c16aafd685191aba550de91d0251fb5b6c1d842",
       "readme_sha256": "cf25b5fe9f2260ec99f43bc81d2e724aad60a49be4180dd6b44a4b2421f4edab"
+    }
+  },
+  "d3": {
+    "commit": "0b9c03d1ab920e55a56bb57c79dffcf4058b35b5",
+    "tree": "92cc8daacb323b06e3fe269b6bde114d9ed7dce2",
+    "ci_run": 51059196940,
+    "ci_conclusion": "success",
+    "ci_log": "__wsl/p34/p3c19/ci/ci_51059196940.log",
+    "ci_log_bytes": 155701,
+    "third_delivery_sync": {
+      "files": 5485,
+      "sha_lines": 5483,
+      "check_rc": 0,
+      "failed": 0,
+      "task_report_sha256": "31968a1fcd25670fa4fc72fcd42cf7c3ce9b62b5f9726831708bd02f1049b2de",
+      "progress_sha256": "00b952e9478e7001960b88026b31f9f3ebd288e95928a115888751fb290f99e8",
+      "readme_sha256": "8aa8286b127efb92197287b7b80e08bb5bbf8b684ad4a4c33851d4f8691d13e1"
     }
   }
 }

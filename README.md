@@ -10,7 +10,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-22 20:40 +08:00，P3-C.19 轮：collector 1.2.0 / pstore 字节取证 / 触摸 pinctrl / v25 离线候选）
+## 当前状态（截至 2026-12-22 20:55 +08:00，P3-C.19 轮：collector 1.2.0 / pstore 字节取证 / 触摸 pinctrl / v25 离线候选）
 
 | 项 | 状态 |
 |----|------|
@@ -22,8 +22,8 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | v25 离线构建 | 5 个内核目标（android_diag/power/android_power/touch/combined）**BUILD_OK**；5 个 boot 候选 pack/verify **PASS**（android-diag 15/15 含 stock ramdisk 字节一致；android-power 另 strict identity PASS）；common tree `8b61ac42…`，patch 0001–0063 |
 | 未实现/未验证 | E2 真机、300 s 实时采集、真机 HELLO、MT6360/I2C/NTC 新读取链路、自动回 FASTBOOT、Android 内部阶段诊断、C 日志恢复、触摸真实 ID/坐标、regulator 新 consumer、GPU stub 消除 |
 | 最新内核代码 | common HEAD `3ce625030daa1bf8c5fe28276943cff491576cc9`，tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`，patch 0001–0063（canonical sha `5cc43fa2…`），`kernel/src` 217 个 tracked 文件 |
-| GitHub/CI | D0 `380467d5…`、D1 `308312ae…`、D2 `37827d9c…` 已推送；D0/D1/D2 `ci.yml` run `51042083977`/`51052615578`/`51056409646` 全 success 4/4（63 patches、TREE_IDENTICAL、SECRET_SCAN CLEAN）；v25 5 目标 full-build run `51046260828`/`51046281268`/`51046300192`/`51046324337`/`51046346765` 全 success（expected tree `8b61ac42…`、63 patches、PROVENANCE_OK/BUILD_OK、verify_rc=0）；临时分支已删除，远端 artifact 未下载 |
-| 证据/CI/交付 | `docs/TASK_REPORT.md` §41、`docs/parts/p3c19_*.json`（含 `p3c19_fullbuild.json`）；D0/D1/D2 提交、CI 与 full-build 已记录 §41.11；第一次/第二次交付同步完成（files/sha_lines=5483/5481、5484/5482，CHECK_RC=0/failed=0）；最终同步与 `SHA256SUMS.txt` 校验待最终回填 |
+| GitHub/CI | D0 `380467d5…`、D1 `308312ae…`、D2 `37827d9c…`、D3 `0b9c03d1…` 已推送；D0–D3 `ci.yml` run `51042083977`/`51052615578`/`51056409646`/`51059196940` 全 success 4/4（63 patches、TREE_IDENTICAL、SECRET_SCAN CLEAN）；v25 5 目标 full-build run `51046260828`/`51046281268`/`51046300192`/`51046324337`/`51046346765` 全 success（expected tree `8b61ac42…`、63 patches、PROVENANCE_OK/BUILD_OK、verify_rc=0）；临时分支已删除，远端 artifact 未下载 |
+| 证据/CI/交付 | `docs/TASK_REPORT.md` §41、`docs/parts/p3c19_*.json`（含 `p3c19_fullbuild.json`）；D0–D3 提交、CI 与 full-build 已记录 §41.11；第一/二/三次交付同步完成（files/sha_lines=5483/5481、5484/5482、5485/5483，CHECK_RC=0/failed=0）；D4 提交后最终同步与 `SHA256SUMS.txt` 校验见最终答复与交付目录 |
 
 > 本轮仅离线开发与只读 stock 检查；未写设备。E2 真机实验仍需用户明确确认手动 FASTBOOT 后才可按 p3c19 gate/ledger 执行一次；不得将其视为已授权执行。B 线 HyperOS 保持冻结，未改 bootloader/AVB/分区/PMIC。
 

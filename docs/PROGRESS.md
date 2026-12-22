@@ -988,3 +988,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-22 20:40 +08:00（P3-C.19 D3：D2 提交/CI 与第二次交付同步）
 - D2 `37827d9c7007e7c75329982f64329a4507b01c31`（tree `752668e80fd67e3af6e279823a6537fa6d437ec1`）推送；D2 CI run `51056409646` success 4/4（CLEAN、63 patches、TREE_IDENTICAL、expected_tree 8b61ac42…，P3 gate report-only BLOCKED rc0），日志 `__wsl/p34/p3c19/ci/ci_51056409646.log` 155,720 B。
 - 第二次交付同步（D2 文档态）：files=5484、sha_lines=5482、CHECK_RC=0/failed=0；v25 5 bootimg SHA 与本地一致；docs sha 见 §41.11；原始序列号扫描新同步子树 0 命中；ci 日志 3 份（D0/D1/D2）。
+
+---
+
+## 更新 2026-12-22 20:55 +08:00（P3-C.19 D4：D3 提交/CI、第三次交付同步与最终文档快照）
+- D3 `0b9c03d1ab920e55a56bb57c79dffcf4058b35b5`（tree `92cc8daacb323b06e3fe269b6bde114d9ed7dce2`）推送；D3 CI run `51059196940` success 4/4（CLEAN、63 patches、TREE_IDENTICAL、expected_tree 8b61ac42…，P3 gate report-only BLOCKED rc0），日志 `__wsl/p34/p3c19/ci/ci_51059196940.log` 155,701 B。
+- 第三次交付同步（D3 文档态）：files=5485、sha_lines=5483、CHECK_RC=0/failed=0；v25 5 bootimg SHA 与本地一致；docs sha 见 §41.11；ci 日志 4 份（D0–D3）；原始序列号扫描新同步子树 0 命中。
+- 首次第三次同步误在 D2 的 WSL 工作树运行（docs 仍为 D2），已 fetch/reset 到 D3 并重跑复验。
