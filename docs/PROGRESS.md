@@ -982,3 +982,9 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D1 `308312ae7f9a04ee8650e29360b768e1f8efc035`（tree `6459b397bcb6df41e1ebdc092c07d51500fe961c`）推送；D1 CI run `51052615578` success 4/4（CLEAN、63 patches、TREE_IDENTICAL、P3 gate report-only BLOCKED rc0），日志 `__wsl/p34/p3c19/ci/ci_51052615578.log`。
 - 第一次交付同步（D1 文档态）：files=5483、sha_lines=5481、CHECK_RC=0/failed=0；v25 5 bootimg SHA 与本地一致；docs sha 见 §41.11；原始序列号扫描新同步子树 0 命中。
 - 更正：`v25-android-diag` 无单独 strict identity JSON（`verify_boot_image` 15/15 含 stock ramdisk 字节一致 PASS）；`v25-android-power` 有 `strict_android_power.json` PASS。已改 §41.6/README。
+
+---
+
+## 更新 2026-12-22 20:40 +08:00（P3-C.19 D3：D2 提交/CI 与第二次交付同步）
+- D2 `37827d9c7007e7c75329982f64329a4507b01c31`（tree `752668e80fd67e3af6e279823a6537fa6d437ec1`）推送；D2 CI run `51056409646` success 4/4（CLEAN、63 patches、TREE_IDENTICAL、expected_tree 8b61ac42…，P3 gate report-only BLOCKED rc0），日志 `__wsl/p34/p3c19/ci/ci_51056409646.log` 155,720 B。
+- 第二次交付同步（D2 文档态）：files=5484、sha_lines=5482、CHECK_RC=0/failed=0；v25 5 bootimg SHA 与本地一致；docs sha 见 §41.11；原始序列号扫描新同步子树 0 命中；ci 日志 3 份（D0/D1/D2）。
