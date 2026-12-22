@@ -1,0 +1,60 @@
+{
+  "schema": "begonia-p3c19-pstore-forensics/1",
+  "corrupted_C": {
+    "schema": "begonia-pstore-byte-forensics/1",
+    "path": "D:\\Project\\REDMI\\__wsl\\p33\\p3c17\\expC\\post\\pstore_early\\console-ramoops-2",
+    "size": 176410,
+    "sha256": "871cd43da94dc06452714151a0c88f9e5a1bcaaa7181c8557918a0a85785ced5",
+    "printable_bytes": 150354,
+    "nul_bytes": 5885,
+    "control_bytes": 22822,
+    "high_bytes": 875,
+    "shannon_entropy_bits_per_byte": 6.2653,
+    "total_lines": 1332,
+    "syntactically_complete_kernel_lines": 0,
+    "lines_with_timestamp_prefix": 1,
+    "marker_ascii_projection_counts": {
+      "Booting Linux": 0,
+      "Linux version": 0,
+      "BEGONIA": 11,
+      "BAT": 6,
+      "NOVATEK": 0,
+      "UDC": 0,
+      "pstore": 0,
+      "ramoops": 0
+    },
+    "sample_ascii_projection": "RUPPL _ YHE-Ba4t ry|POWER_BUPPDX]P@ SAJP91|@OP  WCU PLY_DEAHNOLOGY=Lh))mn|PMSDR SU@PL _ST@PUS(D [  428>3 3 7$U[    T1  BEFH IA)R2 1  Demp /`2o`/begoji _p/t$s-las4_p2obe ta =tia  kpeNAF@)led E2r k=2 Jo #tch diLe oR dAR!ctNry) [   33.6296'1 [",
+    "recovered_complete_line_count": 0,
+    "recovery_conclusion": "no syntactically complete kernel lines; bytes are corrupt and cannot be reconstructed without guessing"
+  },
+  "control_E": {
+    "schema": "begonia-pstore-byte-forensics/1",
+    "path": "D:\\Project\\REDMI\\__wsl\\p33\\p3c17\\expE\\post\\pstore_early\\console-ramoops-2",
+    "size": 89814,
+    "sha256": "6e51c4f5a95ecf5c626565d4fcc716376bc1dc5c42f4fa025b44101ac38393a5",
+    "printable_bytes": 88929,
+    "nul_bytes": 0,
+    "control_bytes": 0,
+    "high_bytes": 0,
+    "shannon_entropy_bits_per_byte": 5.3452,
+    "total_lines": 878,
+    "syntactically_complete_kernel_lines": 878,
+    "lines_with_timestamp_prefix": 878,
+    "marker_ascii_projection_counts": {
+      "Booting Linux": 1,
+      "Linux version": 2,
+      "BEGONIA": 242,
+      "BAT": 24,
+      "NOVATEK": 9,
+      "UDC": 10,
+      "pstore": 3,
+      "ramoops": 9
+    },
+    "sample_ascii_projection": "[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x411fd050] [    0.000000][    T0] Linux version 5.15.216-android14-11-maybe-dirty (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) c",
+    "recovered_complete_line_count": 878,
+    "recovery_conclusion": "complete lines validated"
+  },
+  "conclusion": "C has zero syntactically complete kernel lines; raw bytes are corrupt and no byte-grounded recovery method was found. E remains the good control with 878 complete lines. No missing bytes were guessed.",
+  "recovered_C_lines": 0,
+  "source_files_preserved": true
+}

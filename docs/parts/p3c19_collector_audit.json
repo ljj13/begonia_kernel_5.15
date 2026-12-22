@@ -1,0 +1,27 @@
+{
+  "schema": "begonia-p3c19-collector-audit/1",
+  "version": "1.2.0",
+  "old_version_1_1_0_evidence": {
+    "source_snapshot": "git c3a60a8 collector_at_c3a60a8.py (local audit copy)",
+    "purge_comm": "PurgeComm(self.h, 0x000C) in Win32Serial.__init__ before any handshake",
+    "host_challenge": "none before writer.accepted; only STATUS, HELLO, REPORT after accept",
+    "e_manifest": "127 rejected attempts, first_frame_not_HELLO:HEARTBEAT; 0 host frames sent"
+  },
+  "root_cause": "E collector had two independent defects: unconditional RX purge on open and no host HELLO challenge; usbser suppressing initial HELLO alone was not proven. The E 5.15 log proves device sent HELLO on ACM open.",
+  "fixes": [
+    "no PurgeComm; RX buffer is never cleared on open",
+    "HandshakePolicy with bounded host HELLO challenges and timeout",
+    "preamble stores known frames in bounded memory and replays in order after valid HELLO",
+    "strict device/protocol identity and explicit rejection reasons",
+    "legacy v2 and B3 v3 frame validation with CRC",
+    "IS_WINDOWS constant keeps tests deterministic across Windows/WSL"
+  ],
+  "checks": {
+    "purge_comm_absent": true,
+    "version_1_2_0": true,
+    "windows_unittest": true,
+    "wsl_unittest": true,
+    "selftest": true
+  },
+  "device_validation": "not executed for E2 (authorization unconsumed; user manual FASTBOOT confirmation not received)"
+}

@@ -1,0 +1,75 @@
+{
+  "schema": "begonia-p3c19-14-answers/1",
+  "answers": [
+    {
+      "id": "1",
+      "question": "USB 实时握手是否成功？",
+      "answer": "部分/未真机验证：修复 collector 的 PurgeComm 与主动 HELLO 后，Windows/WSL 31+31 tests、selftest 24/24、v3/v2 本地回放通过；E2 真机实验因未获得用户手动 FASTBOOT 确认未执行，不能宣称真机成功。"
+    },
+    {
+      "id": "2",
+      "question": "是否连续采集 300s 真数据？",
+      "answer": "否。无新真机采集；E 旧实验 0 帧，仅从 pstore 证明内核运行 619.145s 与 ACM 枚举。"
+    },
+    {
+      "id": "3",
+      "question": "Windows 实时 Dashboard 是否可用？",
+      "answer": "本地回放可用（既有 Dashboard 3.0 + v3 replay 测试通过）；本轮未接真机新数据验证。"
+    },
+    {
+      "id": "4",
+      "question": "Linux 5.15 最长真实 uptime？",
+      "answer": "现有最新真机证据仍是 E 的 619.145177s（约 10m19s）；本轮无新 5.15 启动。"
+    },
+    {
+      "id": "5",
+      "question": "Android 实时诊断能力是否实际实现？",
+      "answer": "实现了只读 host bridge（adb getprop/pidof，来源标注，未知为 UNKNOWN）并在 stock 设备读到 boot_completed/keystore2/servicemanager 等；v25 镜像未刷机，Android 内部不可观测阶段仍未解决。"
+    },
+    {
+      "id": "6",
+      "question": "能否定位 Android 启动阶段？",
+      "answer": "部分：对已运行 stock Android，可定位 init property 服务（servicemanager、vold、zygote、keystore2、surfaceflinger、boot_completed）及 pidof system_server；first-stage/分区挂载/APEX/health 等为 UNKNOWN，不能定位卡死点。"
+    },
+    {
+      "id": "7",
+      "question": "触摸全 FF 实际原因？",
+      "answer": "未证实。找到并修复了明确代码缺口：driver 未选择 DT 的 pmx_ts_active/pmx_ts_suspend，而 vendor 会显式选择；v25 三相关内核已编入该改动，但未真机验证触摸 ID 是否恢复。"
+    },
+    {
+      "id": "8",
+      "question": "MT6360 是否已读真实数据？",
+      "answer": "否。未启用 I2C/MT6360 MFD/charger；live DT 缺少标准 compatible/reg 布局，且 5.15 i2c-mt65xx 不匹配 mediatek,i2c；无新读数。"
+    },
+    {
+      "id": "9",
+      "question": "NTC 是否有真实转换依据？",
+      "answer": "代码路径已有 begonia_bat_temp_adc_raw_to_tenths（ADC->mV->NTC表->温度）并曾通过 host 测试；本轮未取得新的真实温度读数，不能宣称真机 NTC 验证。"
+    },
+    {
+      "id": "10",
+      "question": "C 损坏日志是否恢复？",
+      "answer": "否。字节级分析 176,410 B 得 0 个语法完整内核行、5885 NUL、22822 控制字节、875 高字节、熵 6.2653；不猜测补全，原始文件保留。"
+    },
+    {
+      "id": "11",
+      "question": "自动返回 FASTBOOT 是否有可靠实现？",
+      "answer": "否。仍未找到可用的现有平台 reboot-to-bootloader 路径；WDT restart 仅写 WDT_SWRST，因此自动回 Fastboot 保持禁用，本轮未改 bootloader/AVB/分区/PMIC。"
+    },
+    {
+      "id": "12",
+      "question": "v25 实际新增功能？",
+      "answer": "collector 1.2.0 可靠握手（去 PurgeComm/HELLO 挑战/preamble 回放/有限重试）；Novatek pinctrl active/suspend 选择；pstore 字节取证工具；Android 只读 bridge；5 个 v25 核目标/5 个 boot 候选构建并校验通过。未实现 MT6360/I2C 硬件驱动或新 Android 内部通道。"
+    },
+    {
+      "id": "13",
+      "question": "GitHub 与交付是否同步？",
+      "answer": "由最终提交/CI/交付回填结果决定（见 §41.9 与 SHA256SUMS）。"
+    },
+    {
+      "id": "14",
+      "question": "设备是否恢复正常？",
+      "answer": "本轮 0 次写入；设备保持原 stock Android/4.14，无待恢复状态。"
+    }
+  ]
+}

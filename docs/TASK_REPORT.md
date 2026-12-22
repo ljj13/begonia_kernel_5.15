@@ -1,9 +1,9 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-22 01:05 +08:00）**：本轮 **P3-C.18（E 授权收尾 + v24 离线候选 + USB Diagnostic 3.0 / Dashboard 3.0）**：已按既有 P3-C.17 A–E 授权执行最后的 E（`v22-combined`，TBOOT 2026-12-21 18:43:30.854），观察 330 s 后等待用户手动 FASTBOOT，由 watcher 经恢复门禁于 21:16:55 刷回 stock，21:20:09 验证 4.14.356 `boot_completed=1`/VBS green；5 组实验与 5 组恢复账本闭环，**v24 0 次设备写入**。E 干净 pstore 89,814 B/878 行证明 5.15 USB PHY/MTU3/UDC/Gadget/CDC ACM 直到 Windows D6D6+COM8 枚举成功，RTC 设时与 MT6359 电池只读读数；但旧 collector 首帧门禁拒绝 127 次、实时采集 0 帧，无真实 HELLO/无 >180 s 流。v24：5 个内核目标 clean build 全 BUILD_OK，7 个 boot 候选打包/verify PASS，GPU compile-only 包 PASS（13 stub 0 消除）；新增 patch 0062（仅 BUILD.bazel，无 kernel C 变更），common tree `27ab378c…`。USB v3/collector/Dashboard 3.0 通过主机测试但未上机；Android 观测、pstore 重写、MT6360、自动回 FASTBOOT 等仍未实现（详见 §40）。
-> - **源码身份**：common HEAD `c132bbecfa5df213ef0dcac441457add2d5e6f47`，tree `27ab378c93c035a1fc55ed1ef674289a13b1889e`，patches 0001–0062（canonical series sha `cd59e63c…`），`kernel/src` 快照 219 文件。
-> - **E 真机事实**：主机观察 18:43:04.391→18:49:05.920；D6D6 arrival 18:43:45.734（TBOOT+14.880 s）、COM8 18:43:45.736；无 adb/boot_completed/fastboot；19:49 等待用户 FASTBOOT 超时未写设备；21:16:51 watcher 检测 FASTBOOT，21:16:55 恢复 stock；pstore 为完整 5.15 runtime（到 619.145177 s），包含 USB 全枚举链、RTC、BAT、touch 不匹配、regulator audit、TIMEOUT poweroff 与 `UDC_UNBIND_FAILED errno=14`。
-> - **未完成边界**：E 实时主机采集失败根因已定位为旧 collector 首帧门禁并已修复/离线测试，但 v3 未上机；v24 无 kernel C/Kconfig 修改；USB 内核未新增缺陷修复，MT6360/I2C 未启用，触摸无真实坐标，regulator 新 consumer=0，GPU 消除 stub=0，Android 阶段 UNKNOWN，pstore 损坏根因未确证，`diag.exit=bootloader` 默认禁用。不把离线/模拟结果写成真机验证。
+> **当前状态（2026-12-22 19:05 +08:00）**：本轮 **P3-C.19（collector 握手审计 + pstore 字节取证 + 触摸 pinctrl + v25 离线候选）**：collector 旧 1.1.0 的 `PurgeComm(0x000C)` 与无 host HELLO challenge 两个缺陷已审计并修复到 1.2.0（有限挑战重试、preamble 暂存回放、v2/v3 CRC、严格身份），Windows/WSL 31+31 测试与 selftest 24/24 通过；pstore C 176,410 B 字节级分析 0 条语法完整内核行、未猜补恢复（E 89,814 B/878 行对照）；Novatek driver 补上 DT `pmx_ts_active/pmx_ts_suspend` 选择；新增只读 Android bridge 工具（对 stock 只读观测）；v25 **5 个内核目标 BUILD_OK、5 个 boot 候选 pack/verify PASS**；common HEAD `3ce62503…` tree `8b61ac42…`、patch 0001–0063（canonical sha `5cc43fa2…`）。**E2 真机实验未执行**（未获得用户明确手动进 FASTBOOT 确认；auth ledger E2 `consumed=0/remaining=1`），本轮设备 **0 次写入**、保持 stock；无 300 s 实时采集、无真机握手、无真机触摸 ID 恢复、无 MT6360/I2C 新硬件实现、无自动回 FASTBOOT、无 regulator 新 consumer；不把离线/模拟写成真机结果。详见 §41（含 14 问逐条答复）。
+> - **源码身份**：common HEAD `3ce625030daa1bf8c5fe28276943cff491576cc9`，tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`，patches 0001–0063（canonical series sha `5cc43fa2bb862e929859cece6d7ff627ccff74802eca7c5599cabe6b2f663a1a`），`kernel/src` 快照 217 个 tracked 文件。
+> - **授权/设备**：E2 auth digest `d2c1feaa…`，E2 未执行（`consumed=0, remaining=1, state=authorized`），等待用户明确确认能在旁手动进 FASTBOOT；设备保持 stock Android 4.14.356，本轮 0 次写入、无待恢复。任何真机操作必须使用新的 p3c19 gate/ledger，不继承历史授权。
+> - **证据/CI/交付**：`docs/TASK_REPORT.md` §41 与 `docs/parts/p3c19_*.json`（v25_build/collector_audit/pstore_forensics/android_bridge/touch_pinctrl/authorization/14_answers）；D0/CI/full-build/交付结果在 §41.11 与最终答复/交付 `SHA256SUMS.txt` 回填。
 ---
 
 ## 0. 结论
@@ -3392,3 +3392,103 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - **D3 文档提交**：`fc012bbcf074b712e90efb1dceb89e84ac1670e4`（tree `d748121842e03fb809f54ca4fb432a68527c32fb`，parent `a096f5f7`，`docs: record P3-C.18 D2 CI and second delivery sync (D3)`，4 files +11/-5）已推送 origin/main。**CI（D3）**：`ci.yml` run **50868478674**（head `fc012bbc`，main）→ **success（4/4 jobs）**，完成 2026-12-21T18:25:21Z；日志 `__wsl/p34/ci_50868478674.log`（153,792 B）。
 - **第三次交付同步（D3 文档态）**：files=**5313**、sha_lines=**5311**、**CHECK_RC=0、failed=0**；docs sha：TASK_REPORT `8a305e161067ba0ac6dd58d0a2bffc87979f99b984b6dfd8d561e802198a1770`（3392 行）、PROGRESS `7a323b600f256215133b87768a07f2f2a71d5c9a96a2a84c4a59df704ec45c9b`（957 行）、README `48687e44931c567815ac9bd62e953f3404b40c54f81cbfba5aaef6035d039010`（174 行）；交付统计 patches=62、kernel_src=218、scripts=43、bootimg 文件=460、configs=144、docs/parts=125、evidence 条目=113；`fullbuild` 日志=5、`ci` 日志=3（D0→D2 run）；7 个 bootimg SHA 与本地一致。D3 CI 日志 `ci_50868478674.log` 在第三次同步后保存，纳入最终同步。
 - **D4 文档提交（最终文档状态）**：记录 D3 提交/CI 与第三次交付同步，并作为最终交付快照；D4 推送后的 CI 与第四次（最终）交付同步结果记录在最终答复、`__wsl/p34/ci_*.log` 与交付根 `SHA256SUMS.txt`（本提交不再改写文档，避免自引用循环）。
+
+## 41. P3-C.19（2026-12-22）：collector 握手审计、v25 离线候选、pstore 字节取证与触摸 pinctrl
+
+> **结论先行**：本轮完成的是**离线工程**：定位旧 collector 两个独立缺陷并升级到 1.2.0（不再无条件 PurgeComm、主动有限次 HELLO 挑战、preamble 暂存回放、v2/v3 校验）；完成 pstore C 损坏记录的字节级取证（0 条语法完整内核行，未猜测恢复）与 E 对照；找到触摸 IDFF 的一个可验证代码缺口（driver 未选择 DT `pmx_ts_active/pmx_ts_suspend`，而 vendor 显式选择）并补上，编入 v25；实现只读 Android 状态 bridge（对当前 stock 只读验证）；v25 5 个内核目标 clean build BUILD_OK、5 个 boot 候选打包/校验 PASS。**E2 真机实验未执行**：用户尚未明确确认能在旁手动进入 FASTBOOT，授权保持 `consumed=0/remaining=1`，本轮设备 0 次写入。无 300 s 实时采集、无真机握手成功、无真机触摸 ID 恢复、无 MT6360/I2C 硬件实现、无自动档 FASTBOOT、无新 regulator consumer，不把离线/模拟结果写成真机验证。
+
+### 41.1 本轮最终状态
+
+| 项 | 结果 |
+|---|---|
+| 设备 | stock Android 16 / `4.14.356-openela-rc1-Suzakukernel-V2` 在线；本轮 0 次写入；E2 未刷写 |
+| E2 授权 | 已建立独立 p3c19 auth/ledger，digest `d2c1feaa…`，verifier rc0；E2 `consumed=0, remaining=1, state=authorized`；未执行（等待用户明确手动 FASTBOOT 确认） |
+| collector | 1.2.0：无 PurgeComm、HELLO challenge、有限重试、preamble 回放、v2/v3 CRC；Windows/WSL 31+31 tests、selftest 24/24；未上机验证 |
+| pstore | C：176,410 B，0 条语法完整内核行、5885 NUL、22822 控制字节、875 高字节、熵 6.2653；E 对照 89,814 B/878 完整行；C 未恢复、根因未确证 |
+| 触摸 | 补 `nvt_pinctrl_init()`（选 `pmx_ts_active`）及 suspend/resume 状态切换；patch 0063；v25 已编入并通过符号/配置验证；未真机验证，ID/坐标仍未知 |
+| Android bridge | 只读 adb 工具，阶段标来源、不可观测 UNKNOWN；对 stock 读到 boot_completed/keystore2/zygote/vold/system_server pid 等；未在 v25 上运行 |
+| v25 | 5 个内核目标 BUILD_OK；5 个 boot 候选（android-diag/power/android-power/touch/combined）pack/verify PASS；common tree `8b61ac42…`，patch 0063，63 patches；0 次设备写入 |
+| 未实现/未验证 | E2/300 s 实时采集/真机 HELLO、MT6360-I2C-NTC 新读取链路、自动回 FASTBOOT、Android 内部诊断通道（first-stage/挂载/APEX/health HAL 等）、C 数据恢复、触摸真实 ID/坐标、真机 v25 全部运行验证 |
+
+### 41.2 Collector 审计（旧 1.1.0 → 新 1.2.0）
+
+- 旧源码快照（`c3a60a8`）确认：`Win32Serial.__init__` 在 `CreateFileW → GetCommState → SetCommState → SetCommTimeouts` 之后无条件调用 `PurgeComm(self.h, 0x000C)`（PURGE_TXCLEAR|PURGE_RXCLEAR）；旧 `collect_live` 打开后不发任何 HELLO challenge，只有 `writer.accepted` 后才发 `STATUS,HELLO,REPORT`，握手期要求首个非空行必须是合法 HELLO，否则 `IdentityError` 拒绝并重开 COM。
+- E manifest：`frames_sent=0`、127 次 `rejected_attempts`（首帧 `first_frame_not_HELLO:HEARTBEAT`；其余 HEARTBEAT/LOG/REPORT_BEGIN/KLOG 等），`verified_sessions=0`、`frames_received=0`。设备 init 侧（5.15 v2）在 `ACM_SERIAL_OPEN` 发 `acm_open` HELLO，并有 host `HELLO` 命令触发 `cmd_hello`；因此 **usbser 提前消费 HELLO 不是唯一已证原因**，旧 collector 无 challenge、无条件清 RX、首帧门禁三者叠加；不把事故归因为单一因素。
+- collector 1.2.0 已落地到 `tools/usb_diag_collector/usb_diag_collector.py`：移除 `PurgeComm`、打开后主动发 `HELLO\n` challenge（有界重试 3 次/间隔 1.0 s、可 `--no-hello-challenge`）、握手前已知帧进入有界内存（4096 帧/4 MiB）并在合法 HELLO 后按原序回放、命令 `--commands auto` 按握手选择 v3/legacy、v2 legacy 与 v3 `B3|3|session|seq|ms|TYPE|len|crc32|b64` 校验、持久化 `handshake` 与 `rejected_ports` 原因、严格目标 VID/PID/serial/protocol/readonly 身份。`IS_WINDOWS = os.name == "nt"` 使 Windows/WSL 行为一致。
+- 测试：Windows 31 tests OK（2.328 s）+ selftest 24/24；WSL 31 tests OK（1.201 s）+ selftest 24/24；新增覆盖首帧 STATUS/KLOG/HEARTBEAT、半包/多帧粘包、延迟 HELLO、有限重试恢复、重试耗尽拒绝、v3 坏 CRC、preamble 上限、无关串口等。日志见 `docs/parts/p3c19_collector_audit.json` 及本地 `p34/p3c19/collector_*`。**这些是主机离线测试，不是真机握手。**
+
+### 41.3 pstore 字节级取证
+
+- C 损坏件（`console-ramoops-2`，176,410 B，sha `871cd43da94dc06452714151a0c88f9e5a1bcaaa7181c8557918a0a85785ced5`）：可打印 150,354、NUL 5,885、控制字节 22,822、高字节 875、Shannon 熵 6.2653、1332 行、仅 1 行有时间戳前缀、**语法完整内核行 0**；不能证明任何完整内核行，未作补字节恢复。
+- E 对照（`post/pstore_early/console-ramoops-2`，89,814 B，sha `6e51c4f5…`）：878/878 完整行、0 NUL/控制/高字节、熵 5.3452；保留原始参考。
+- 工具 `tools/pstore_forensics/pstore_byte_forensics.py`（不猜字节；只输出 hash/字节统计/标记/语法完整行）；单元测试 2/2 OK（合法行通过、损坏字节不产生完整行）。`p3c19_pstore_forensics.json` 保存摘要；原文件仅在本地。
+
+### 41.4 触摸与 MT6360/I2C 调研
+
+- live DT `ts_novatek` 的 `pinctrl-names` 是 `pmx_ts_active`, `pmx_ts_suspend`（非 `default`），active 状态把 GPIO1/INT、GPIO2/reset 配成有效；vendor 4.14 `nt36xxx` 在 probe 显式 `pinctrl_select_state(active)`，而 mainline `nvt_ts_spi.c` 没有选 active 的代码路径。vendor 的 `reset-tddi` GPIO44 未被 vendor driver 使用；`ts_novatek` 没有 `vddi/avdd` supply（`devm_regulator_get_optional` 返回 ENODEV 跳过），`touch` 节点有 `vtouch-supply` 指向 MT6360 LDO2（always-on）。
+- patch 0063 对 `nvt_ts_spi.c` +84 行：`nvt_pinctrl_init()` 查找/选择 active，probe 在 GPIO 前调用；suspend/resume 选择 suspend/active；不把全 FF 当有效芯片或加入白名单。v25 五个 dist 均含验证字符串；**只证明编译/打包，不证明真机 ID 恢复**。候选有效 ID 仍待用户授权 E2 或后续 v25 实验验证。
+- MT6360：live DT 的 `mt6360_pmu_dts`/`mt6360_pmic_dts`/`mt6360_ldo_dts` 为根节点，无标准 `mediatek,mt6360`/`reg`/I2C 父子布局；`i2c-mt65xx` mainline compatible 列表不含 live 的 `mediatek,i2c`；E pstore 无 MT6360 probe。**本轮不新增 MT6360/I2C 代码，不宣称读 VBUS/NTC 数据。** NTC 纯换算函数已有，但无本轮真实温度读数。
+
+### 41.5 Android 只读 bridge
+
+- `tools/android_diag_bridge/android_diag_bridge.py`：仅只读 adb `getprop`、`uname -r`、`/proc/uptime`、`/proc/1/comm`、`pidof`；每个阶段标 `android_init_property`/`android_process_pidof_host_adb`/`kernel_procfs_host_adb` 或 `UNKNOWN`，不合成。对 stock 设备（只读）实测：init.svc servicemanager/hwservicemanager/vold/zygote/keystore2/surfaceflinger=running，boot_completed=1，system_server pid 1969，SystemUI UNKNOWN；first-stage、挂载、dm-linear、APEX、SELinux、health HAL 等保持 UNKNOWN。测试 2/2 OK；详见 `p3c19_android_bridge.json`。
+
+### 41.6 v25 离线构建、验证与源码身份
+
+- common HEAD `3ce625030daa1bf8c5fe28276943cff491576cc9`，tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`；`patches/0001`–`0063`（canonical series sha `5cc43fa2bb862e929859cece6d7ff627ccff74802eca7c5599cabe6b2f663a1a`）；`kernel/src` 217 个 tracked 文件；patch 0063 包含 touch pinctrl 与 v25 BUILD targets。构建时 common head `c132bbec…` tree `27ab378c…`（dirty=2：nvt_ts_spi.c、BUILD.bazel）；提交后源码 tree `8b61ac42…`。
+- v25 targets：`v25_android_diag`, `v25_power`, `v25_android_power`, `v25_touch`, `v25_combined`。五个 clean build 均 rc0/BUILD_OK（stamp `20261222_125524`）：android_diag 12:55:24–13:06:03，touch 13:06:03–13:16:25，combined 13:16:25–13:27:01，power 13:27:52–13:37:50，android_power 13:37:50–13:47:41。首次 android-power 因错误使用独立构建基线导致 `kernel_equal=false`，修正为与 power 共享 `D_POWER` 后通过；未重编内核，仅修正打包复用。
+
+| 候选 | 大小 (B) | SHA-256 |
+|---|---|---|
+| v25-android-diag | 17,913,856 | `e51d3b06842f25221da540f02f73a1cb2d731f7d7e6ef137ff18644829351b06` |
+| v25-power | 16,357,376 | `1a950a0af21cab5e33b94ce57bbcdb900a6e7ba43ef6a82d583c022c7d1467b6` |
+| v25-android-power | 17,920,000 | `fc2f323fbe1e13c964ece45a6a02cdf5b0ee0d6bb1070287f38e338110a9e99c` |
+| v25-touch | 16,406,528 | `e22c4d71cde1737cae0e42d9ecde94c381c2f20b4a5778ae46e6cf7cc32eb41f` |
+| v25-combined | 16,476,160 | `a36cae950c71b7c7e85726d085c1a3428f27828db5081bae24d19c3fa890899f` |
+
+- 验证：`pack_v25.sh` 5/5 rc0、pack fail=0、verify_rc=0；`verify_v25_artifacts.py` 5 profiles PASS（diag strings、touch pinctrl 字符串 `pmx_ts_active/pmx_ts_suspend/pinctrl active selected`、BASE+power/usb symbols、verify_dist rc0）；android-diag/android-power 使用 stock Android ramdisk strict 校验与 identity 比较均 PASS。**均未刷设备。**
+
+### 41.7 授权与 E2 状态（未执行）
+
+- 独立目录 `__wsl/p34/p3c19/auth`：auth digest `d2c1feaa426c9bc25dc06fe3905ae4720d6031fc4aa87839653ef8d54ad7beda`；唯一 E2 允许镜像 `begonia-p3c18-v24-combined-boot.img`，sha `4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6`（16,478,208 B）；仅 boot 一次写；恢复 stock `D:\Project\REDMI\__boot_stock.img` sha `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`（67,108,864 B）；初始 ledger E2 `allowed=1, consumed=0, remaining=1, state=authorized`。verifier `--action verify` rc0 ok=true。
+- 未执行原因：任务要求用户明确确认能在旁手动进 FASTBOOT；本轮用户消息仅为 work-reminder/继续，未收到该确认。因此没有 `adb reboot bootloader`、没有 gate reserve、没有写 boot、没有恢复刷写；设备未改变。授权工具目录已放 collector 1.2.0（SHA `e432fc4b…`）。后续如获确认，只能按既有 p3c19 runner/gate 执行 E2 一次 + stock 恢复，并重新验证 gate/账本，不继承历史授权。
+
+### 41.8 未实现/未验证项（边界）
+
+- 无 E2 真机握手/300 s 连续采集；无真实 HELLO 被主机接受；无 v25 刷写。
+- 无 MT6360/I2C/NTC 新硬件驱动或真实 VBUS/NTC 温度；无自动回 FASTBOOT 的可用平台路径或实现（保持禁用）；无 Android 内部诊断通道实现；无触摸真实 ID/坐标证明；无 regulator 新 consumer；无 GPU stub 消除；未修复历史 C 数据。
+- `docs/parts/p3c19_*.json` 中任何离线/stock 观测均不构成 v25 运行结论；14 问见 §41.10。
+
+### 41.9 证据文件索引
+
+- `docs/parts/p3c19_v25_build.json`（v25 构建/打包/验证/身份/未声明项）
+- `docs/parts/p3c19_collector_audit.json`（旧 1.1.0 与 1.2.0 审计/测试/边界）
+- `docs/parts/p3c19_pstore_forensics.json`（C 字节统计/E 对照/不可重建结论）
+- `docs/parts/p3c19_android_bridge.json`（只读 stock 观测与 UNKNOWN 策略）
+- `docs/parts/p3c19_touch_pinctrl.json`（pinctrl 依据与未真机验证）
+- `docs/parts/p3c19_authorization.json`（E2 auth/ledger/未执行）
+- `docs/parts/p3c19_14_answers.json`（14 问逐条答复）
+- 本地测试/验证日志：`__wsl/p34/p3c19/`（collector_*、verify_v25_*、v25_build*.log、pstore_*、android_bridge_stock.jsonl、pack 日志）；原始设备日志/序列号仅本地，不随仓库交付原始标识。
+
+### 41.10 14 问逐条回答（最终）
+
+| # | 问题 | 回答 |
+|---|---|---|
+| 1 | USB 实时握手是否成功？ | 部分/未真机验证：collector 1.2.0 已修复并通过 Windows/WSL 31+31 测试与 selftest 24/24、v3/v2 本地回放；E2 未获手动 FASTBOOT 确认未执行，不能宣称真机握手成功。 |
+| 2 | 是否连续采集 300 s 真数据？ | 否；本轮无新真机运行，最新真机证据仍是上一轮 E 的 pstore（非实时采集）。 |
+| 3 | Windows 实时 Dashboard 是否可用？ | 本地只读 Dashboard/回放工具与测试可用；本轮未接新真机数据验证。 |
+| 4 | Linux 5.15 最长真实 uptime？ | 现有最新证据仍为 E 的 619.145177 s（约 10m19s）；本轮无新 5.15 启动。 |
+| 5 | Android 实时诊断能力是否实际实现？ | 部分：实现了只读 host bridge（已对 stock 运行）；未实现设备内 Android 启动诊断通道，也未在 v25 运行。 |
+| 6 | 能否定位 Android 启动阶段？ | 部分：stock 上可读 init property 服务状态、boot_completed、system_server pid；first-stage/挂载/dm-linear/APEX/SELinux/health HAL 等 UNKNOWN。 |
+| 7 | 触摸全 FF 实际原因？ | 未证实。补上缺失的 DT active pinctrl 选择（与 vendor 一致）并编入 v25，但真机 ID/坐标尚未验证。 |
+| 8 | MT6360 是否已读真实数据？ | 否；I2C/MFD/charger 未启用，live DT 布局与 mainline compatible 不匹配，E pstore 无 probe。 |
+| 9 | NTC 是否有真实转换依据？ | 代码已有 NTC 表/ADC 换算纯函数并做过主机测试；本轮无新真实温度读数，不能宣称测得有效 NTC。 |
+| 10 | C 损坏日志是否恢复？ | 否；字节级分析 0 条语法完整内核行，5885 NUL/22822 控制字节/875 高字节，未猜测补全。 |
+| 11 | 自动返回 FASTBOOT 是否有可靠实现？ | 否；未实现，仍默认禁用，不用于无人值守刷机。 |
+| 12 | v25 实际新增功能？ | collector 1.2.0 可靠握手、Novatek pinctrl active/suspend 选择、pstore 字节取证工具、只读 Android bridge、5 个 v25 内核目标与 5 个 boot 候选；MT6360/I2C/自动回 FASTBOOT/Android 内部通道未新增。 |
+| 13 | GitHub 与交付是否同步？ | 待本轮提交/CI/交付回填（见 §41.11 与 `SHA256SUMS.txt`）。 |
+| 14 | 设备是否恢复正常？ | 是/未改变：本轮 0 次写入，设备保持 stock Android 4.14，无待恢复状态。 |
+
+### 41.11 提交 / CI / full-build / 交付记录
+
+- D0：@@P3C19_D0@@

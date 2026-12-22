@@ -28,7 +28,7 @@ import time
 import zlib
 
 TOOL = "begonia-usbdiag-collector"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 MANIFEST_SCHEMA = "begonia-usbdiag-collector-manifest/1"
 SESSION_SCHEMA = "begonia-usbdiag-collector-session/1"
 USB_EVENTS_SCHEMA = "begonia-usbdiag-usb-events/1"
@@ -63,6 +63,8 @@ PREAMBLE_FRAME_TYPES = frozenset(("STATUS", "HEARTBEAT", "LOG", "KLOG",
 MAX_PREAMBLE_FRAMES = 4096
 MAX_PREAMBLE_BYTES = 4 * 1024 * 1024
 HELLO_CHALLENGE = b"HELLO\n"
+DEFAULT_HELLO_RETRIES = 3
+DEFAULT_HELLO_RETRY_INTERVAL = 1.0
 CSV_COLUMNS = [
     "host_time", "host_unix_ms", "host_mono_ms", "session", "port",
     "event_type", "seq", "uptime_ms", "reason", "proto", "version", "kernel",
@@ -246,6 +248,66 @@ def validate_hello(parsed: dict) -> tuple[bool, str]:
     return True, "ok"
 
 
+class HandshakePolicy:
+    """Bounded HELLO challenge schedule for one opened candidate port.
+
+    The collector sends a read-only ``HELLO`` immediately after opening the
+    port, then repeats it at a fixed interval up to ``retries`` additional
+    times.  No retry is sent after acceptance, exhaustion, or timeout.  The
+    policy is pure so the timing contract is testable without a real COM port.
+    """
+    def __init__(self, timeout: float, challenge_enabled: bool = True,
+                 retries: int = DEFAULT_HELLO_RETRIES,
+                 interval: float = DEFAULT_HELLO_RETRY_INTERVAL):
+        self.timeout = max(0.0, float(timeout))
+        self.challenge_enabled = bool(challenge_enabled)
+        self.retries = max(0, int(retries))
+        self.interval = max(0.05, float(interval))
+        self.max_challenges = self.retries + 1 if self.challenge_enabled else 0
+        self.started = None
+        self.next_at = None
+        self.challenges_sent = 0
+
+    def start(self, now: float) -> None:
+        self.started = float(now)
+        self.next_at = self.started if self.challenge_enabled else None
+        self.challenges_sent = 0
+
+    def take_challenge(self, now: float) -> bool:
+        if self.started is None or not self.challenge_enabled:
+            return False
+        if self.challenges_sent >= self.max_challenges:
+            return False
+        now = float(now)
+        if self.next_at is None or now + 1e-9 < self.next_at:
+            return False
+        self.challenges_sent += 1
+        self.next_at = now + self.interval
+        return True
+
+    def expired(self, now: float) -> bool:
+        if self.started is None:
+            return False
+        return float(now) - self.started > self.timeout + 1e-9
+
+    def next_wait(self, now: float) -> float:
+        if self.started is None:
+            return 0.0
+        now = float(now)
+        remaining = max(0.0, self.started + self.timeout - now)
+        if not self.challenge_enabled or self.challenges_sent >= self.max_challenges:
+            return remaining
+        if self.next_at is None:
+            return remaining
+        return min(remaining, max(0.0, self.next_at - now))
+
+    def status(self) -> dict:
+        return {"challenge_enabled": self.challenge_enabled, "timeout_s": self.timeout,
+                "retry_interval_s": self.interval, "retries_configured": self.retries,
+                "max_challenges": self.max_challenges,
+                "challenges_sent": self.challenges_sent}
+
+
 class IdentityError(Exception):
     def __init__(self, reason: str, observed_type: str, raw_len: int = 0):
         super().__init__(reason)
@@ -261,7 +323,9 @@ class SerialAccessError(OSError):
         self.disconnected = disconnected
 
 
-if os.name == "nt":
+IS_WINDOWS = os.name == "nt"
+
+if IS_WINDOWS:
     from ctypes import wintypes
 
     class DCB(ctypes.Structure):
@@ -302,7 +366,6 @@ class Win32Serial:
             "GetCommState": [wintypes.HANDLE, ctypes.POINTER(DCB)],
             "SetCommState": [wintypes.HANDLE, ctypes.POINTER(DCB)],
             "SetCommTimeouts": [wintypes.HANDLE, ctypes.POINTER(COMMTIMEOUTS)],
-            "PurgeComm": [wintypes.HANDLE, wintypes.DWORD],
             "ReadFile": [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
                          ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID],
             "WriteFile": [wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
@@ -340,7 +403,10 @@ class Win32Serial:
             t.WriteTotalTimeoutConstant = 1500
             if not self.k32.SetCommTimeouts(self.h, ctypes.byref(t)):
                 raise self._err("SetCommTimeouts")
-            self.k32.PurgeComm(self.h, 0x000C)  # PURGE_TXCLEAR | PURGE_RXCLEAR
+            # Deliberately NO PurgeComm here.  An unconditional
+            # PURGE_RXCLEAR after open discards bytes that Windows usbser has
+            # already buffered, including the gadget's boot-time HELLO.  The
+            # collector preserves receiver data from the very first read.
         except Exception:
             self.close()
             raise
@@ -1466,8 +1532,46 @@ class SessionWriter:
         self.last_v3_seq = None
         self.end_event: dict | None = None
         self.hello_fields: dict = {}
+        self.hello_challenges = 0
+        self.hello_challenge_bytes = 0
+        self.first_rx_utc: str | None = None
+        self.hello_utc: str | None = None
+        self.preamble_frames = 0
+        self.preamble_bytes = 0
+        self.preamble_types: collections.Counter = collections.Counter()
+        self.preamble_replayed = 0
+        self.handshake_events: list[dict] = []
         self._files = {}
         self._writers = {}
+
+    def note_handshake(self, event: str, **fields) -> dict:
+        rec = {"host_time": utc_now(),
+               "host_mono_ms": round((time.monotonic() - self.t0) * 1000.0, 3),
+               "event": event}
+        rec.update(fields)
+        self.handshake_events.append(rec)
+        return rec
+
+    def note_challenge(self, attempt: int) -> None:
+        self.hello_challenges += 1
+        self.hello_challenge_bytes += len(HELLO_CHALLENGE)
+        self.note_handshake("hello_challenge_sent", attempt=attempt,
+                            bytes=len(HELLO_CHALLENGE), command="HELLO")
+
+    def handshake_status(self) -> dict:
+        return {
+            "hello_received": self.accepted,
+            "first_rx_utc": self.first_rx_utc,
+            "hello_utc": self.hello_utc,
+            "hello_challenges": self.hello_challenges,
+            "hello_challenge_bytes": self.hello_challenge_bytes,
+            "preamble_frames": self.preamble_frames,
+            "preamble_bytes": self.preamble_bytes,
+            "preamble_types": dict(sorted(self.preamble_types.items())),
+            "preamble_replayed": self.preamble_replayed,
+            "preamble_dropped": 0,
+            "events": list(self.handshake_events),
+        }
 
     def _host_fields(self) -> dict:
         return {"host_time": utc_now(), "host_unix_ms": unix_ms(),
@@ -1511,6 +1615,8 @@ class SessionWriter:
     def feed(self, data: bytes) -> None:
         if not data:
             return
+        if self.first_rx_utc is None:
+            self.first_rx_utc = utc_now()
         self._rx_bytes += len(data)
         host = self._host_fields()
         self._raw_chunk("rx", data, host)
@@ -1551,6 +1657,9 @@ class SessionWriter:
                 if (len(self._pending_events) >= MAX_PREAMBLE_FRAMES or
                         len(self._pending_raw) >= MAX_PREAMBLE_BYTES):
                     raise IdentityError("preamble_limit_exceeded", parsed["type"], len(line_bytes))
+                self.preamble_frames += 1
+                self.preamble_bytes += len(line_bytes)
+                self.preamble_types[parsed["type"]] += 1
                 self._emit(parsed, line_bytes, host, terminated)
                 return
             raise IdentityError(reason, parsed["type"], len(line_bytes))
@@ -1559,6 +1668,12 @@ class SessionWriter:
     def _accept(self) -> None:
         self._open()
         self.accepted = True
+        self.hello_utc = utc_now()
+        self.preamble_replayed = len(self._pending_events)
+        self.note_handshake("hello_accepted",
+                            proto=self.hello_fields.get("proto"),
+                            version=self.hello_fields.get("version"),
+                            preamble_frames_replayed=self.preamble_replayed)
         self._flush_chunks(self._pending_chunks)
         self._pending_chunks.clear()
         # Replay any known v2 preamble frames that arrived before HELLO.
@@ -1658,6 +1773,7 @@ class SessionWriter:
             "protocol_version": self.hello_fields.get("proto", PROTO_VERSION),
             "v3_frames": self.v3_frames, "crc_errors": self.crc_errors,
             "bad_frames": self.bad_frames, "dropped_frames": self.dropped_frames,
+            "handshake": self.handshake_status(),
             "event_counts": dict(sorted(self.counts.items())), "files": files,
             "end_frame": self.end_event,
         }
@@ -1721,10 +1837,16 @@ class RunContext:
         self.session_counter += 1
         return SessionWriter(self.out_dir, self.session_counter, port, baud)
 
-    def reject(self, writer: SessionWriter, reason: str, observed_type: str = "", raw_len: int = 0) -> None:
+    def reject(self, writer: SessionWriter, reason: str, observed_type: str = "", raw_len: int = 0,
+               handshake: dict | None = None) -> None:
+        handshake_state = writer.handshake_status()
+        if handshake:
+            handshake_state = dict(handshake_state)
+            handshake_state.update(handshake)
         rec = {"host_time": utc_now(), "host_unix_ms": unix_ms(), "port": writer.port,
                "session_attempt": writer.session_no, "reason": reason,
-               "observed_type": observed_type, "rejected_bytes_not_saved": raw_len}
+               "observed_type": observed_type, "rejected_bytes_not_saved": raw_len,
+               "handshake": handshake_state}
         writer.discard()
         self.rejected.append(rec)
         with open(self.out_dir / "rejected_ports.jsonl", "a", encoding="utf-8", newline="\n") as fh:
@@ -1782,6 +1904,14 @@ class RunContext:
                               "serial_prefix": TARGET_SERIAL_PREFIX, "transport": TARGET_TRANSPORT,
                               "proto": PROTO_VERSION,
                               "protocols_supported": list(SUPPORTED_PROTO_VERSIONS)},
+            "handshake_policy": {
+                "hello_challenge_enabled": not bool(getattr(self.args, "no_hello_challenge", False)),
+                "hello_retries": int(getattr(self.args, "hello_retries", DEFAULT_HELLO_RETRIES)),
+                "hello_retry_interval_s": float(getattr(self.args, "hello_retry_interval",
+                                                        DEFAULT_HELLO_RETRY_INTERVAL)),
+                "handshake_timeout_s": float(getattr(self.args, "handshake_timeout", 4.0)),
+                "rx_purge_on_open": False,
+            },
             "sessions": self.sessions, "rejected_attempts": self.rejected,
             "totals": {"sessions": len(self.sessions), "events": dict(sorted(totals.items())),
                        "accepted_lines": sum(s["line_count"] for s in self.sessions)},
@@ -1809,7 +1939,7 @@ def parse_commands(text: str) -> list[str]:
 
 
 def collect_live(args: argparse.Namespace) -> int:
-    if os.name != "nt":
+    if not IS_WINDOWS:
         print("collect is Windows-only in this build; replay and self-test run everywhere", file=sys.stderr)
         return 2
     auto_commands = args.commands.strip().lower() == "auto"
@@ -1879,17 +2009,13 @@ def collect_live(args: argparse.Namespace) -> int:
                     continue
                 writer = ctx.new_session(port, args.baud)
                 ctx.log("PORT_OPEN port=%s baud=%d pnp=%s awaiting HELLO identity" % (port, args.baud, cand.get("pnp_device_id")))
-                # Active identity challenge: a read-only, whitelisted protocol
-                # command. This makes the collector robust to usbser having
-                # consumed the initial HELLO before our COM handle opened.
-                if not getattr(args, "no_hello_challenge", False):
-                    try:
-                        ser.write(HELLO_CHALLENGE)
-                        writer.record_tx("HELLO")
-                        ctx.log("HELLO_CHALLENGE_SENT port=%s bytes=%d" % (port, len(HELLO_CHALLENGE)))
-                    except (SerialAccessError, OSError) as exc:
-                        ctx.log("HELLO_CHALLENGE_FAILED port=%s error=%s" % (port, exc))
                 opened = time.monotonic()
+                policy = HandshakePolicy(
+                    args.handshake_timeout,
+                    challenge_enabled=not getattr(args, "no_hello_challenge", False),
+                    retries=getattr(args, "hello_retries", DEFAULT_HELLO_RETRIES),
+                    interval=getattr(args, "hello_retry_interval", DEFAULT_HELLO_RETRY_INTERVAL))
+                policy.start(opened)
                 session_reason = "unknown"
                 commands_sent = False
                 identity_rejected = False
@@ -1900,10 +2026,34 @@ def collect_live(args: argparse.Namespace) -> int:
                             session_reason = "duration_reached"
                             break
                         if not writer.accepted:
-                            if now - opened > args.handshake_timeout:
-                                ctx.reject(writer, "handshake_timeout", "", len(writer._pending_raw) + len(writer._buf))
+                            if policy.expired(now):
+                                writer.note_handshake("handshake_timeout",
+                                                      elapsed_ms=round((now - opened) * 1000.0, 3))
+                                ctx.reject(writer, "handshake_timeout", "",
+                                           len(writer._pending_raw) + len(writer._buf),
+                                           handshake=policy.status())
                                 identity_rejected = True
                                 break
+                            if policy.take_challenge(now):
+                                attempt = policy.challenges_sent
+                                try:
+                                    ser.write(HELLO_CHALLENGE)
+                                    writer.record_tx("HELLO")
+                                    writer.note_challenge(attempt)
+                                    ctx.log("HELLO_CHALLENGE_SENT port=%s attempt=%d/%d bytes=%d" %
+                                            (port, attempt, policy.max_challenges, len(HELLO_CHALLENGE)))
+                                except SerialAccessError as exc:
+                                    writer.note_handshake("hello_challenge_failed", attempt=attempt,
+                                                          error=str(exc))
+                                    ctx.log("HELLO_CHALLENGE_FAILED port=%s attempt=%d error=%s" %
+                                            (port, attempt, exc))
+                                    if exc.disconnected:
+                                        raise
+                                except OSError as exc:
+                                    writer.note_handshake("hello_challenge_failed", attempt=attempt,
+                                                          error=str(exc))
+                                    ctx.log("HELLO_CHALLENGE_FAILED port=%s attempt=%d error=%s" %
+                                            (port, attempt, exc))
                         data = ser.read(4096)
                         if data:
                             writer.feed(data)
@@ -1920,8 +2070,11 @@ def collect_live(args: argparse.Namespace) -> int:
                                 commands_sent = True
                                 if hasattr(ctx, "_reconnect_deadline"):
                                     delattr(ctx, "_reconnect_deadline")
-                                ctx.log("HANDSHAKE_OK port=%s serial=%s proto=%s version=%s commands=%s" %
-                                        (port, writer.hello_fields.get("serial"), writer.hello_fields.get("proto"), writer.hello_fields.get("version"), ",".join(send_commands) or "none"))
+                                ctx.log("HANDSHAKE_OK port=%s serial=%s proto=%s version=%s "
+                                        "hello_challenges=%d preamble_replayed=%d commands=%s" %
+                                        (port, writer.hello_fields.get("serial"), writer.hello_fields.get("proto"),
+                                         writer.hello_fields.get("version"), writer.hello_challenges,
+                                         writer.preamble_replayed, ",".join(send_commands) or "none"))
                             if args.max_events and sum(writer.counts.values()) >= args.max_events:
                                 session_reason = "max_events_reached"
                                 break
@@ -1931,18 +2084,16 @@ def collect_live(args: argparse.Namespace) -> int:
                             if writer.end_event is not None:
                                 session_reason = "device_END_frame"
                                 break
-                        elif not writer.accepted and time.monotonic() - opened > args.handshake_timeout:
-                            ctx.reject(writer, "handshake_timeout", "", len(writer._pending_raw) + len(writer._buf))
-                            identity_rejected = True
-                            break
                 except IdentityError as exc:
-                    ctx.reject(writer, exc.reason, exc.observed_type, exc.raw_len)
+                    ctx.reject(writer, exc.reason, exc.observed_type, exc.raw_len,
+                               handshake=policy.status())
                     identity_rejected = True
                 except SerialAccessError as exc:
                     session_reason = "serial_error_disconnected" if exc.disconnected else "serial_error"
                     ctx.log("SERIAL_ERROR port=%s %s" % (port, exc))
                     if not writer.accepted:
-                        ctx.reject(writer, session_reason, "", len(writer._pending_raw))
+                        ctx.reject(writer, session_reason, "", len(writer._pending_raw),
+                                   handshake=policy.status())
                 except KeyboardInterrupt:
                     session_reason = "operator_interrupt"
                     if writer.accepted:
@@ -2195,7 +2346,11 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--port", help="explicit COM port (still gated by strict BEGONIA-DIAG HELLO identity)")
     c.add_argument("--baud", type=int, default=115200, help="CDC ACM line rate requested from Windows (default 115200)")
     c.add_argument("--commands", default=DEFAULT_COMMANDS, help="comma-separated read-only whitelist commands after HELLO, or none (default %s)" % DEFAULT_COMMANDS)
-    c.add_argument("--no-hello-challenge", action="store_true", help="do not send the initial read-only HELLO challenge after opening a candidate port")
+    c.add_argument("--no-hello-challenge", action="store_true", help="do not send read-only HELLO challenges after opening a candidate port")
+    c.add_argument("--hello-retries", type=int, default=DEFAULT_HELLO_RETRIES,
+                   help="additional read-only HELLO challenges before handshake timeout (default %d)" % DEFAULT_HELLO_RETRIES)
+    c.add_argument("--hello-retry-interval", type=float, default=DEFAULT_HELLO_RETRY_INTERVAL,
+                   help="seconds between HELLO challenges (default %.1f)" % DEFAULT_HELLO_RETRY_INTERVAL)
     c.add_argument("--duration", type=float, default=0.0, help="overall seconds to collect; 0 = until END/stop condition")
     c.add_argument("--reconnect", dest="reconnect", action="store_true", default=True, help="rediscover target by VID/PID after an unexpected disconnect (default)")
     c.add_argument("--no-reconnect", dest="reconnect", action="store_false")

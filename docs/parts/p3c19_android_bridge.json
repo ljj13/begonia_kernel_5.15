@@ -1,0 +1,116 @@
+{
+  "schema": "begonia-p3c19-android-bridge/1",
+  "device_state": "stock Android 16 / kernel 4.14.356-openela-rc1-Suzakukernel-V2 (read-only adb)",
+  "observed_utc": "2026-12-22T05:02:31.357442+00:00",
+  "deepest_reliably_observed_stage": "boot_completed",
+  "stages": {
+    "kernel_entry": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "servicemanager": {
+      "status": "running",
+      "source": "android_init_property"
+    },
+    "hwservicemanager": {
+      "status": "running",
+      "source": "android_init_property"
+    },
+    "vold": {
+      "status": "running",
+      "source": "android_init_property"
+    },
+    "zygote": {
+      "status": "running",
+      "source": "android_init_property"
+    },
+    "keystore2": {
+      "status": "running",
+      "source": "android_init_property"
+    },
+    "surfaceflinger": {
+      "status": "running",
+      "source": "android_init_property"
+    },
+    "system_server": {
+      "status": "running",
+      "source": "android_process_pidof_host_adb",
+      "pids": [
+        "1969"
+      ]
+    },
+    "systemui": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "boot_completed": {
+      "status": "complete",
+      "source": "android_init_property"
+    },
+    "android_first_stage_init": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "ufs_gpt": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "metadata_mount": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "super_mount": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "dm_linear": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "vendor_mount": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "product_mount": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "apex_mount": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "selinux_policy_load": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "second_stage_init": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    },
+    "health_hal": {
+      "status": "UNKNOWN",
+      "source": "UNKNOWN"
+    }
+  },
+  "properties": {
+    "sys.boot_completed": "1",
+    "dev.bootcomplete": "1",
+    "ro.boot.bootreason": "HW_reboot",
+    "ro.boot.verifiedbootstate": "green",
+    "ro.build.version.release": "16",
+    "ro.build.version.sdk": "36",
+    "ro.product.device": "begonia",
+    "ro.serialno": "<redacted>",
+    "ro.boot.serialno": "<redacted>",
+    "init.svc.bootanim": "stopped",
+    "init.svc.keystore2": "running",
+    "init.svc.servicemanager": "running",
+    "init.svc.hwservicemanager": "running",
+    "init.svc.vold": "running",
+    "init.svc.zygote": "running",
+    "init.svc.surfaceflinger": "running"
+  },
+  "source_policy": "Android init getprop properties and host-adb pidof are labeled; everything else is UNKNOWN and never fabricated.",
+  "unit_tests": "2/2 OK",
+  "v25_flash_validation": "not performed"
+}

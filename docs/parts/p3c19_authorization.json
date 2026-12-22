@@ -1,0 +1,21 @@
+{
+  "schema": "begonia-p3c19-authorization/1",
+  "experiment": "E2",
+  "image": "begonia-p3c18-v24-combined-boot.img",
+  "image_sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
+  "image_size": 16478208,
+  "authorization_digest": "d2c1feaa426c9bc25dc06fe3905ae4720d6031fc4aa87839653ef8d54ad7beda",
+  "authorization_verify_rc": 0,
+  "ledger": {
+    "E2": {
+      "allowed_flash_count": 1,
+      "consumed": 0,
+      "remaining": 1,
+      "state": "authorized",
+      "events": []
+    }
+  },
+  "user_manual_fastboot_confirmation": false,
+  "device_writes_this_round": 0,
+  "status": "NOT_EXECUTED: explicit confirmation that the user can manually enter FASTBOOT beside the device was not received; authorization remains unconsumed."
+}

@@ -4,6 +4,7 @@ All device records below are synthetic.  No test opens a serial port or talks
 to a USB device; the protocol gate test substitutes a fake serial object.
 """
 import base64
+import inspect
 import json
 import os
 import sys
@@ -520,7 +521,6 @@ class ProtocolGateTests(unittest.TestCase):
             self.assertEqual(state["rx_bytes"], len(hello))
             self.assertEqual(collector.classify_usb_state(base_summary(), [summary]), "verified_session")
 
-    @unittest.skipUnless(os.name == "nt", "collect_live is Windows-only in this build")
     def test_collect_never_calls_serial_write_for_foreign_protocol_traffic(self):
         with tempfile.TemporaryDirectory() as tmp:
             args = collector.build_parser().parse_args([
@@ -546,7 +546,7 @@ class ProtocolGateTests(unittest.TestCase):
                     return len(data)
                 def close(self):
                     self.closed = True
-            with mock.patch.object(collector.os, "name", "nt"), \
+            with mock.patch.object(collector, "IS_WINDOWS", True), \
                  mock.patch.object(collector, "Win32Serial", FakeSerial), \
                  mock.patch.object(collector, "discover_windows_ports", return_value=[candidate]):
                 rc = collector.collect_live(args)
@@ -557,18 +557,251 @@ class ProtocolGateTests(unittest.TestCase):
             self.assertFalse(manifest["device_session"])
             self.assertFalse(manifest["no_usb_event_observed"])
             self.assertGreaterEqual(len(FakeSerial.instances), 1)
-            self.assertEqual([data for item in FakeSerial.instances for data in item.written], [])
+            writes = [data for item in FakeSerial.instances for data in item.written]
+            self.assertEqual(writes, [collector.HELLO_CHALLENGE])
             self.assertTrue(all(item.closed for item in FakeSerial.instances))
             rejected = run_dir / "rejected_ports.jsonl"
             self.assertTrue(rejected.exists())
             self.assertNotIn("STATUS", rejected.read_text(encoding="utf-8"))
-            writes = [data for item in FakeSerial.instances for data in item.written]
             # The only allowed host->untrusted-port bytes are the read-only
             # HELLO identity challenge. No STATUS/REPORT command is ever sent
             # before a valid HELLO is accepted.
-            self.assertTrue(writes)
             self.assertTrue(all(data == b"HELLO\n" for data in writes))
             self.assertNotIn(b"STATUS", b"".join(writes))
+            rejection = json.loads(rejected.read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(rejection["handshake"]["hello_challenges"], 1)
+            self.assertIn("first_frame_not_HELLO", rejection["reason"])
+
+
+class HandshakePolicyTests(unittest.TestCase):
+    def test_bounded_retries_timeout_and_disable(self):
+        p = collector.HandshakePolicy(timeout=4.0, challenge_enabled=True, retries=2, interval=1.0)
+        p.start(10.0)
+        self.assertTrue(p.take_challenge(10.0))
+        self.assertFalse(p.take_challenge(10.5))
+        self.assertTrue(p.take_challenge(11.0))
+        self.assertFalse(p.take_challenge(11.5))
+        self.assertTrue(p.take_challenge(12.0))
+        self.assertFalse(p.take_challenge(13.0))
+        self.assertEqual(p.challenges_sent, 3)
+        self.assertFalse(p.expired(13.9))
+        self.assertTrue(p.expired(14.01))
+        none = collector.HandshakePolicy(timeout=4.0, challenge_enabled=True, retries=0, interval=1.0)
+        none.start(0.0)
+        self.assertTrue(none.take_challenge(0.0))
+        self.assertFalse(none.take_challenge(1.0))
+        disabled = collector.HandshakePolicy(timeout=4.0, challenge_enabled=False, retries=3)
+        disabled.start(0.0)
+        self.assertFalse(disabled.take_challenge(0.0))
+        self.assertEqual(disabled.max_challenges, 0)
+
+    def test_win32serial_has_no_purge_call(self):
+        source = inspect.getsource(collector.Win32Serial)
+        self.assertNotIn(".PurgeComm(", source)
+        self.assertNotIn("0x000C", source)
+
+
+class ReliableHandshakeTests(unittest.TestCase):
+    HELLO = collector.SELFTEST_FIXTURE.splitlines(keepends=True)[0]
+
+    def test_status_klog_heartbeat_preamble_replayed_in_order_after_hello(self):
+        frames = [
+            b"HEARTBEAT proto=2 seq=7 uptime_ms=1000 host_seen=0\n",
+            b"STATUS proto=2 seq=1 reason=acm_open uptime_ms=1010 kernel=sim\n",
+            b"KLOG uptime_ms=1020 reason=periodic text=ping\n",
+        ]
+        for first in frames:
+            with self.subTest(first=first[:12]), tempfile.TemporaryDirectory() as tmp:
+                writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+                try:
+                    writer.feed(first)
+                    self.assertFalse(writer.accepted)
+                    self.assertEqual(list(Path(tmp).rglob("*.jsonl")), [])
+                    writer.record_tx("HELLO")
+                    writer.note_challenge(1)
+                    writer.feed(self.HELLO)
+                    self.assertTrue(writer.accepted)
+                    summary = writer.finalize("test_eof")
+                    events = [json.loads(line)["event"] for line in
+                              (Path(tmp) / "session_001" / "events.jsonl").read_text().splitlines()]
+                    self.assertEqual(events[0], collector.parse_protocol_line(first.decode())["type"])
+                    self.assertEqual(events[-1], "HELLO")
+                    hs = summary["handshake"]
+                    self.assertEqual(hs["preamble_frames"], 1)
+                    self.assertEqual(hs["preamble_replayed"], 1)
+                    self.assertEqual(hs["hello_challenges"], 1)
+                    self.assertEqual(hs["preamble_dropped"], 0)
+                finally:
+                    writer.discard()
+
+    def test_partial_first_frame_then_sticky_frames_and_hello(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                first = b"HEARTBEAT proto=2 seq=1 uptime_ms=10 host_seen=0\n"
+                split = 13
+                writer.feed(first[:split])
+                self.assertFalse(writer.accepted)
+                self.assertEqual(writer.preamble_frames, 0)
+                sticky = (first[split:] +
+                          b"STATUS proto=2 seq=2 uptime_ms=11 host_seen=0\n" +
+                          self.HELLO +
+                          b"HEARTBEAT proto=2 seq=2 uptime_ms=1200 host_seen=1\n")
+                writer.feed(sticky)
+                self.assertTrue(writer.accepted)
+                summary = writer.finalize("test_eof")
+                self.assertEqual(summary["handshake"]["preamble_frames"], 2)
+                self.assertEqual(summary["handshake"]["preamble_replayed"], 2)
+                self.assertEqual(summary["event_counts"]["HELLO"], 1)
+                self.assertEqual(summary["event_counts"]["HEARTBEAT"], 2)
+                self.assertEqual(summary["event_counts"]["STATUS"], 1)
+            finally:
+                writer.discard()
+
+    def test_multiple_preamble_frames_limit_is_bounded_in_memory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                with mock.patch.object(collector, "MAX_PREAMBLE_FRAMES", 3):
+                    for seq in range(3):
+                        writer.feed(("HEARTBEAT proto=2 seq=%d uptime_ms=%d\n" % (seq, seq)).encode())
+                    self.assertEqual(writer.preamble_frames, 3)
+                    with self.assertRaises(collector.IdentityError) as cm:
+                        writer.feed(b"HEARTBEAT proto=2 seq=4 uptime_ms=4\n")
+                    self.assertIn("preamble_limit_exceeded", str(cm.exception))
+                    self.assertFalse(writer.accepted)
+                    self.assertEqual(list(Path(tmp).rglob("*.jsonl")), [])
+            finally:
+                writer.discard()
+
+    def test_challenge_retry_then_delayed_hello_recovers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                policy = collector.HandshakePolicy(4.0, retries=2, interval=1.0)
+                policy.start(0.0)
+                writer.feed(b"HEARTBEAT proto=2 seq=1 uptime_ms=1000 host_seen=0\n")
+                self.assertTrue(policy.take_challenge(0.0))
+                writer.record_tx("HELLO")
+                writer.note_challenge(1)
+                self.assertFalse(policy.take_challenge(0.5))
+                self.assertTrue(policy.take_challenge(1.0))
+                writer.record_tx("HELLO")
+                writer.note_challenge(2)
+                writer.feed(b"STATUS proto=2 seq=1 uptime_ms=1010 host_seen=0\n")
+                self.assertFalse(writer.accepted)
+                writer.feed(self.HELLO)
+                self.assertTrue(writer.accepted)
+                summary = writer.finalize("test_eof")
+                self.assertEqual(summary["handshake"]["hello_challenges"], 2)
+                self.assertEqual(summary["handshake"]["preamble_frames"], 2)
+                self.assertEqual(summary["handshake"]["preamble_replayed"], 2)
+                self.assertEqual(summary["frames_received"], 3)
+            finally:
+                writer.discard()
+
+    def test_heartbeat_only_never_authorizes_and_v3_bad_crc_never_authorizes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = collector.SessionWriter(Path(tmp), 1, "COM8", 115200)
+            try:
+                for seq in range(5):
+                    writer.feed(("HEARTBEAT proto=2 seq=%d uptime_ms=%d\n" % (seq, seq)).encode())
+                self.assertFalse(writer.accepted)
+                self.assertIsNone(writer.finalize("timeout"))
+                self.assertFalse((Path(tmp) / "session_001").exists())
+            finally:
+                writer.discard()
+
+    def _collect_args(self, tmp, duration, extra=(), timeout="0.30"):
+        return collector.build_parser().parse_args([
+            "collect", "--out", str(Path(tmp) / "run"), "--duration", str(duration),
+            "--no-usb-events", "--commands", "none", "--handshake-timeout", timeout,
+            "--hello-retries", "2", "--hello-retry-interval", "0.05", *extra,
+        ])
+
+    def test_collect_live_retries_hello_and_accepts_delayed_device_hello(self):
+        hello = self.HELLO
+        class FakeSerial:
+            instances = []
+            def __init__(self, port, baud):
+                self.port, self.baud, self.written, self.closed = port, baud, [], False
+                self.challenges = 0
+                self.responses = [b"HEARTBEAT proto=2 seq=1 uptime_ms=1000 host_seen=0\n"]
+                FakeSerial.instances.append(self)
+            def read(self, _size):
+                time_ = collector.time
+                time_.sleep(0.01)
+                if self.responses:
+                    return self.responses.pop(0)
+                return b""
+            def write(self, data):
+                self.written.append(bytes(data))
+                if bytes(data) == collector.HELLO_CHALLENGE:
+                    self.challenges += 1
+                    if self.challenges == 2:
+                        self.responses.append(hello)
+                return len(data)
+            def close(self):
+                self.closed = True
+        candidate = {"port": "COM8", "baud": 115200, "source": "pnp", "identity": "pnp-hint", "target": True}
+        with tempfile.TemporaryDirectory() as tmp:
+            args = self._collect_args(tmp, 0.22)
+            with mock.patch.object(collector, "IS_WINDOWS", True), \
+                 mock.patch.object(collector, "Win32Serial", FakeSerial), \
+                 mock.patch.object(collector, "discover_windows_ports", return_value=[candidate]):
+                rc = collector.collect_live(args)
+            manifest = json.loads((Path(args.out) / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(manifest["sessions"]), 1)
+            self.assertTrue(manifest["device_session"])
+            self.assertEqual(manifest["rejected_attempts"], [])
+            self.assertEqual(len(manifest["sessions"][0]["handshake"]["events"]), 3)
+            self.assertEqual(manifest["sessions"][0]["handshake"]["hello_challenges"], 2)
+            self.assertEqual(manifest["sessions"][0]["handshake"]["preamble_replayed"], 1)
+            self.assertEqual([d for i in FakeSerial.instances for d in i.written],
+                             [collector.HELLO_CHALLENGE, collector.HELLO_CHALLENGE])
+            self.assertTrue(all(i.closed for i in FakeSerial.instances))
+
+    def test_collect_live_bounded_challenge_retries_then_timeout_rejects(self):
+        class FakeSerial:
+            instances = []
+            def __init__(self, port, baud):
+                self.written, self.closed = [], False
+                self.sent = False
+                FakeSerial.instances.append(self)
+            def read(self, _size):
+                collector.time.sleep(0.005)
+                if not self.sent:
+                    self.sent = True
+                    return b"HEARTBEAT proto=2 seq=1 uptime_ms=1000 host_seen=0\n"
+                return b""
+            def write(self, data):
+                self.written.append(bytes(data))
+                return len(data)
+            def close(self):
+                self.closed = True
+        candidate = {"port": "COM8", "baud": 115200, "source": "pnp", "identity": "pnp-hint", "target": True}
+        with tempfile.TemporaryDirectory() as tmp:
+            # The observation window outlives the handshake timeout so that the
+            # timeout rejection is reached before the overall duration expires.
+            args = self._collect_args(tmp, 0.45, timeout="0.20")
+            with mock.patch.object(collector, "IS_WINDOWS", True), \
+                 mock.patch.object(collector, "Win32Serial", FakeSerial), \
+                 mock.patch.object(collector, "discover_windows_ports", return_value=[candidate]):
+                rc = collector.collect_live(args)
+            manifest = json.loads((Path(args.out) / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(rc, 0)
+            self.assertFalse(manifest["device_session"])
+            self.assertEqual(manifest["sessions"], [])
+            self.assertEqual(len(manifest["rejected_attempts"]), 1)
+            rejected = manifest["rejected_attempts"][0]
+            self.assertEqual(rejected["reason"], "handshake_timeout")
+            self.assertEqual(rejected["observed_type"], "")
+            self.assertEqual(rejected["handshake"]["hello_challenges"], 3)
+            self.assertEqual(rejected["handshake"]["preamble_frames"], 1)
+            self.assertEqual([d for i in FakeSerial.instances for d in i.written],
+                             [collector.HELLO_CHALLENGE] * 3)
+            self.assertTrue(all(i.closed for i in FakeSerial.instances))
 
 
 if __name__ == "__main__":

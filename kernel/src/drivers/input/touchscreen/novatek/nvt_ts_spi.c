@@ -34,6 +34,7 @@
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/platform_device.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
@@ -157,6 +158,9 @@ struct nvt_ts_data {
 	int irq_gpio;
 	struct regulator *vddi;
 	struct regulator *avdd;
+	struct pinctrl *pinctrl;
+	struct pinctrl_state *pinctrl_active;
+	struct pinctrl_state *pinctrl_suspend;
 
 	u32 swrst_addr;
 	u32 rd_fast_addr;
@@ -1135,6 +1139,80 @@ static int nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
 	return 0;
 }
 
+/*
+ * The live begonia DT names the touch pin states "pmx_ts_active" and
+ * "pmx_ts_suspend", matching the vendor 4.14 driver.  The Linux device core
+ * only selects a "default" pinctrl state automatically, so without this the
+ * reset/irq pins can remain in their bootloader mux and the engineering
+ * reset may never reach the controller.  Keep the lookup optional for
+ * mainline-style nodes that rely on "default".
+ */
+static int nvt_pinctrl_init(struct nvt_ts_data *ts)
+{
+	int ret;
+
+	ts->pinctrl = devm_pinctrl_get(ts->dev);
+	if (IS_ERR(ts->pinctrl)) {
+		ret = PTR_ERR(ts->pinctrl);
+		ts->pinctrl = NULL;
+		if (ret == -ENODEV || ret == -ENOENT)
+			return 0;
+		return ret;
+	}
+
+	ts->pinctrl_active = pinctrl_lookup_state(ts->pinctrl,
+						  "pmx_ts_active");
+	if (IS_ERR(ts->pinctrl_active)) {
+		/* Mainline style DT: the core has already selected "default". */
+		ts->pinctrl_active = NULL;
+		ts->pinctrl_suspend = NULL;
+		return 0;
+	}
+	ts->pinctrl_suspend = pinctrl_lookup_state(ts->pinctrl,
+						   "pmx_ts_suspend");
+	if (IS_ERR(ts->pinctrl_suspend)) {
+		ts->pinctrl_suspend = NULL;
+		return 0;
+	}
+
+	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_active);
+	if (ret) {
+		dev_err(ts->dev,
+			NVT_LOG_PREFIX "pinctrl select pmx_ts_active failed: %d\n",
+			ret);
+		return ret;
+	}
+	dev_info(ts->dev,
+		 NVT_LOG_PREFIX "pinctrl active selected (pmx_ts_active)\n");
+	return 0;
+}
+
+static void nvt_pinctrl_set_suspend(struct nvt_ts_data *ts)
+{
+	int ret;
+
+	if (!ts->pinctrl || !ts->pinctrl_suspend)
+		return;
+	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_suspend);
+	if (ret)
+		dev_warn(ts->dev,
+			 NVT_LOG_PREFIX "pinctrl select pmx_ts_suspend failed: %d\n",
+			 ret);
+}
+
+static void nvt_pinctrl_set_active(struct nvt_ts_data *ts)
+{
+	int ret;
+
+	if (!ts->pinctrl || !ts->pinctrl_active)
+		return;
+	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_active);
+	if (ret)
+		dev_warn(ts->dev,
+			 NVT_LOG_PREFIX "pinctrl select pmx_ts_active failed: %d\n",
+			 ret);
+}
+
 static ssize_t chip_id_show(struct device *dev, struct device_attribute *attr,
 			    char *buf)
 {
@@ -1254,6 +1332,10 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	dev_set_drvdata(dev, ts);
 
 	ret = nvt_parse_dt(ts, np);
+	if (ret)
+		return ret;
+
+	ret = nvt_pinctrl_init(ts);
 	if (ret)
 		return ret;
 
@@ -1503,6 +1585,7 @@ static int nvt_ts_suspend(struct device *dev)
 		input_report_key(ts->input_dev, BTN_TOUCH, false);
 		input_sync(ts->input_dev);
 	}
+	nvt_pinctrl_set_suspend(ts);
 	mutex_unlock(&ts->lock);
 	dev_info(ts->dev, NVT_LOG_PREFIX "suspend complete (deep-sleep ret=%d)\n",
 		 ret);
@@ -1521,6 +1604,7 @@ static int nvt_ts_resume(struct device *dev)
 		return 0;
 	}
 	ts->suspended = false;
+	nvt_pinctrl_set_active(ts);
 	if (ts->fw_wq && (auto_update || ts->fw_loaded)) {
 		ts->fw_loaded = false;
 		queue_delayed_work(ts->fw_wq, &ts->fw_work, 0);

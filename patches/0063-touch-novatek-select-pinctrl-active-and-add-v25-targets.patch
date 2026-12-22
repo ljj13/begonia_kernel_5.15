@@ -1,0 +1,396 @@
+From 3ce625030daa1bf8c5fe28276943cff491576cc9 Mon Sep 17 00:00:00 2001
+From: P3 Driver Port <p3-port@localhost>
+Date: Tue, 22 Dec 2026 18:42:27 +0800
+Subject: [PATCH 63/63] feat: fix Novatek pinctrl active state and add P3-C.19 v25
+ build targets
+
+---
+ BUILD.bazel                                   | 244 ++++++++++++++++++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    |  84 ++++++
+ 2 files changed, 328 insertions(+)
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index c93a650bc..dc981c65e 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -2716,3 +2716,247 @@ copy_to_dist_dir(
+ )
+ # --- END begonia P3-C.18 v24 touch ---
+ # --- END begonia P3-C.18 v24 set ---
++
++
++# --- BEGIN begonia P3-C.19 v25 set ---
++
++# --- BEGIN begonia P3-C.19 v25 android_diag ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v25_android_diag_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v25_android_diag",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v25_android_diag_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v25_android_diag_dist",
++    data = [
++        ":kernel_aarch64_begonia_v25_android_diag",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.19 v25 android_diag ---
++
++# --- BEGIN begonia P3-C.19 v25 power ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v25_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v25_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v25_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v25_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v25_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.19 v25 power ---
++
++# --- BEGIN begonia P3-C.19 v25 android_power ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v25_android_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v25_android_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v25_android_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v25_android_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v25_android_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.19 v25 android_power ---
++
++# --- BEGIN begonia P3-C.19 v25 touch ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v25_touch_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v25_touch",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v25_touch_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v25_touch_dist",
++    data = [
++        ":kernel_aarch64_begonia_v25_touch",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.19 v25 touch ---
++
++# --- BEGIN begonia P3-C.19 v25 combined ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v25_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v25_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v25_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v25_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v25_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.19 v25 combined ---
++# --- END begonia P3-C.19 v25 set ---
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 8b7109465..333c82470 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -34,6 +34,7 @@
+ #include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/of_gpio.h>
++#include <linux/pinctrl/consumer.h>
+ #include <linux/platform_device.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/slab.h>
+@@ -157,6 +158,9 @@ struct nvt_ts_data {
+ 	int irq_gpio;
+ 	struct regulator *vddi;
+ 	struct regulator *avdd;
++	struct pinctrl *pinctrl;
++	struct pinctrl_state *pinctrl_active;
++	struct pinctrl_state *pinctrl_suspend;
+ 
+ 	u32 swrst_addr;
+ 	u32 rd_fast_addr;
+@@ -1135,6 +1139,80 @@ static int nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
+ 	return 0;
+ }
+ 
++/*
++ * The live begonia DT names the touch pin states "pmx_ts_active" and
++ * "pmx_ts_suspend", matching the vendor 4.14 driver.  The Linux device core
++ * only selects a "default" pinctrl state automatically, so without this the
++ * reset/irq pins can remain in their bootloader mux and the engineering
++ * reset may never reach the controller.  Keep the lookup optional for
++ * mainline-style nodes that rely on "default".
++ */
++static int nvt_pinctrl_init(struct nvt_ts_data *ts)
++{
++	int ret;
++
++	ts->pinctrl = devm_pinctrl_get(ts->dev);
++	if (IS_ERR(ts->pinctrl)) {
++		ret = PTR_ERR(ts->pinctrl);
++		ts->pinctrl = NULL;
++		if (ret == -ENODEV || ret == -ENOENT)
++			return 0;
++		return ret;
++	}
++
++	ts->pinctrl_active = pinctrl_lookup_state(ts->pinctrl,
++						  "pmx_ts_active");
++	if (IS_ERR(ts->pinctrl_active)) {
++		/* Mainline style DT: the core has already selected "default". */
++		ts->pinctrl_active = NULL;
++		ts->pinctrl_suspend = NULL;
++		return 0;
++	}
++	ts->pinctrl_suspend = pinctrl_lookup_state(ts->pinctrl,
++						   "pmx_ts_suspend");
++	if (IS_ERR(ts->pinctrl_suspend)) {
++		ts->pinctrl_suspend = NULL;
++		return 0;
++	}
++
++	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_active);
++	if (ret) {
++		dev_err(ts->dev,
++			NVT_LOG_PREFIX "pinctrl select pmx_ts_active failed: %d\n",
++			ret);
++		return ret;
++	}
++	dev_info(ts->dev,
++		 NVT_LOG_PREFIX "pinctrl active selected (pmx_ts_active)\n");
++	return 0;
++}
++
++static void nvt_pinctrl_set_suspend(struct nvt_ts_data *ts)
++{
++	int ret;
++
++	if (!ts->pinctrl || !ts->pinctrl_suspend)
++		return;
++	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_suspend);
++	if (ret)
++		dev_warn(ts->dev,
++			 NVT_LOG_PREFIX "pinctrl select pmx_ts_suspend failed: %d\n",
++			 ret);
++}
++
++static void nvt_pinctrl_set_active(struct nvt_ts_data *ts)
++{
++	int ret;
++
++	if (!ts->pinctrl || !ts->pinctrl_active)
++		return;
++	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_active);
++	if (ret)
++		dev_warn(ts->dev,
++			 NVT_LOG_PREFIX "pinctrl select pmx_ts_active failed: %d\n",
++			 ret);
++}
++
+ static ssize_t chip_id_show(struct device *dev, struct device_attribute *attr,
+ 			    char *buf)
+ {
+@@ -1257,6 +1335,10 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	if (ret)
+ 		return ret;
+ 
++	ret = nvt_pinctrl_init(ts);
++	if (ret)
++		return ret;
++
+ 	if (ts->reset_gpio >= 0) {
+ 		ret = devm_gpio_request_one(dev, ts->reset_gpio,
+ 					    GPIOF_OUT_INIT_LOW, "NVT-tp-rst");
+@@ -1503,6 +1585,7 @@ static int nvt_ts_suspend(struct device *dev)
+ 		input_report_key(ts->input_dev, BTN_TOUCH, false);
+ 		input_sync(ts->input_dev);
+ 	}
++	nvt_pinctrl_set_suspend(ts);
+ 	mutex_unlock(&ts->lock);
+ 	dev_info(ts->dev, NVT_LOG_PREFIX "suspend complete (deep-sleep ret=%d)\n",
+ 		 ret);
+@@ -1521,6 +1604,7 @@ static int nvt_ts_resume(struct device *dev)
+ 		return 0;
+ 	}
+ 	ts->suspended = false;
++	nvt_pinctrl_set_active(ts);
+ 	if (ts->fw_wq && (auto_update || ts->fw_loaded)) {
+ 		ts->fw_loaded = false;
+ 		queue_delayed_work(ts->fw_wq, &ts->fw_work, 0);
+-- 
+2.43.0
+

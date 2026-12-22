@@ -1,0 +1,17 @@
+{
+  "schema": "begonia-p3c19-touch-pinctrl/1",
+  "change": "nvt_pinctrl_init() looks up/selects pmx_ts_active and pmx_ts_suspend; suspend/resume select states",
+  "file": "sources/gki/common/drivers/input/touchscreen/novatek/nvt_ts_spi.c",
+  "patch": "patches/0063-touch-novatek-select-pinctrl-active-and-add-v25-targets.patch",
+  "dt_evidence": {
+    "pinctrl_names": [
+      "pmx_ts_active",
+      "pmx_ts_suspend"
+    ],
+    "pmx_ts_active": "ts_int_active GPIO1 pull-down, ts_reset_active GPIO2 pull-up/output-high",
+    "vendor_reference": "vendor 4.14 nvt driver explicitly calls pinctrl_select_state(); mainline driver did not",
+    "e_pstore": "trim id ff ff ff ff ff ff, no pinctrl log at 2.38-2.46s"
+  },
+  "embedded_strings_verified_in_all_5_v25_dists": true,
+  "runtime_result": "UNVERIFIED (no authorized v25 flash); chip_valid=0 and trim all-FF root cause not yet proven on device"
+}

@@ -10,32 +10,33 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-22 02:28 +08:00，P3-C.18 轮：E 授权收尾 / v24 离线候选 / USB Diagnostic 3.0 / Dashboard 3.0 / D4 定稿）
+## 当前状态（截至 2026-12-22 19:05 +08:00，P3-C.19 轮：collector 1.2.0 / pstore 字节取证 / 触摸 pinctrl / v25 离线候选）
 
 | 项 | 状态 |
 |----|------|
-| 真机实验 A–E（v22 镜像，每项一次） | **A–E 全部执行并恢复**：A/B/C/D 按 P3-C.17 记录恢复；**E `v22-combined` 2026-12-21 18:43:30.854 TBOOT**，19:49 等待手动 FASTBOOT 超时未再写设备，21:16:51 watcher 检测 FASTBOOT，21:16:55 恢复 stock，21:20:09 验证 4.14.356 `boot_completed=1`/VBS green；5 实验 + 5 恢复账本闭环，v24 0 次写入 |
-| E 路由到 USB/ADC | 干净 5.15 pstore 89,814 B/878 行：PHY power_on 2.397 s、MTU3 probe 2.380 s、UDC 4.256 s、Gadget bound 4.321 s、configured 9.392 s、Windows D6D6+COM8 18:43:45.734/736；RTC 设时 10:43:41 UTC；BAT 4115 mV/-95.160 mA/777‰；touch trim `ff..` 不匹配、无坐标；regulator audit registered=44/consumers=0 |
-| 实时诊断 | **未建立**：旧 collector `first_frame_not_HELLO` 127 次拒绝、accepted=0，无真实 HELLO/无 >180 s 实时流；已实现并离线测试 collector preamble/HELLO challenge/v3 解码与 init B3 协议，v24 未上机 |
-| v24 离线构建 | 5 个内核目标（control/power/usb/combined/touch）BUILD_OK；7 个 boot 候选（+android-diag/android-power）pack+verify PASS；GPU compile-only 包 PASS（重编 ko，13 stub 0 消除）；**v24 0 次设备写入** |
-| 协议/界面 | BEGONIA-DIAG/3 init（只读命令、B3 帧 CRC/seq/session）、collector 修复、独立 Dashboard 3.0（仅 127.0.0.1、只读、SIMULATED/REPLAY 明示）已实现，主机测试通过；未上机验证 |
-| 未实现/缺口 | USB 内核无新增修复；MT6360/I2C 只读 VBUS 未启用；触摸无真实输入；regulator 新 consumer 0；Android 用户态观测未实现（E 无 Android 日志，阶段 UNKNOWN）；pstore 损坏根因未确证/历史 C 未恢复；自动回 FASTBOOT 默认禁用（MTK WDT 不支持区分） |
-| 最新内核代码 | common `c132bbecfa5df213ef0dcac441457add2d5e6f47`（tree `27ab378c93c035a1fc55ed1ef674289a13b1889e`），补丁 0001–0062（0062 仅 v24 BUILD targets，无 kernel C 变更），`kernel/src` 快照 219 文件 |
-| 证据/CI/交付 | `docs/TASK_REPORT.md` §40 与 `docs/parts/p3c18_*.json/csv/log`（含 `p3c18_fullbuild.json`）；D0 `d587117c`、D1 `1b394ce1`、D2 `a096f5f7`、D3 `fc012bbc` 已推送，ci.yml run `50858019596`、`50865011990`、`50867238103`、`50868478674` 均 **success（4/4）**；5 个 v24 full-build 全部 **success**、tree `27ab378c…`、verify_rc=0、PROVENANCE_OK、BUILD_OK；三次交付同步均 `CHECK_RC=0`（5310/5308、5312/5310、5313/5311）；D4 最终快照的第四次同步见最终答复与交付 `SHA256SUMS.txt` |
+| 设备与 E2 | stock Android 16 / `4.14.356-openela-rc1-Suzakukernel-V2`；**E2 未执行**（未获用户明确手动 FASTBOOT 确认；auth ledger `consumed=0/remaining=1`），本轮 **0 次设备写入**，无待恢复；E2 仅允许 `v24-combined`（sha `4bed7996…`）一次写 + stock 恢复，不能继承历史授权 |
+| Collector | **1.2.0**：审计确认旧 1.1.0 有无条件 `PurgeComm(0x000C)` 和无 host HELLO challenge；已移除清 RX、主动有限次 HELLO challenge、preamble 暂存回放、v2/v3 校验、`--commands auto`、严格身份；Windows/WSL 31+31 tests、selftest 24/24；未上机验证 |
+| pstore 取证 | C 176,410 B sha `871cd43d…`：0 条语法完整内核行、5885 NUL、22822 控制字节、875 高字节、熵 6.2653，未猜测恢复；E 对照 89,814 B/878 完整行；工具 `tools/pstore_forensics/` |
+| 触摸 / MT6360 | `nvt_ts_spi.c` 补 `pmx_ts_active/pmx_ts_suspend` pinctrl 选择（patch 0063，+84 行）；v25 已编入验证；**真机 ID/坐标未验证**。MT6360/I2C 未实现（live DT 无标准布局、I2C compatible 不匹配）；NTC 无新真实读数 |
+| Android bridge | 只读 adb 工具 `tools/android_diag_bridge/`：阶段带来源标注、不可观测 UNKNOWN；对 stock 读到 boot_completed、zygote、keystore2、vold、system_server pid；未在 v25 运行，未实现 Android 内部启动诊断通道 |
+| v25 离线构建 | 5 个内核目标（android_diag/power/android_power/touch/combined）**BUILD_OK**；5 个 boot 候选 pack/verify **PASS**、android 候选 strict identity PASS；common tree `8b61ac42…`，patch 0001–0063 |
+| 未实现/未验证 | E2 真机、300 s 实时采集、真机 HELLO、MT6360/I2C/NTC 新读取链路、自动回 FASTBOOT、Android 内部阶段诊断、C 日志恢复、触摸真实 ID/坐标、regulator 新 consumer、GPU stub 消除 |
+| 最新内核代码 | common HEAD `3ce625030daa1bf8c5fe28276943cff491576cc9`，tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`，patch 0001–0063（canonical sha `5cc43fa2…`），`kernel/src` 217 个 tracked 文件 |
+| 证据/CI/交付 | `docs/TASK_REPORT.md` §41、`docs/parts/p3c19_*.json`；D0/CI/full-build/交付结果见 §41.11 与 `__gki_deliver/SHA256SUMS.txt`（待最终回填） |
 
-> 本轮在既有 P3-C.17 A–E 授权内只执行 E 并恢复；未新增真机授权，未修改 bootloader/AVB/分区表/其它分区。B 线保持冻结，未改 WSL/Windows 资源。E 的 pstore 证明 5.15 USB 到 ACM 枚举和部分只读驱动工作，但实时采集、Android 观测、GPU/MT6360/pstore 专项仍未完成；详见 [`docs/TASK_REPORT.md`](docs/TASK_REPORT.md) §40（含 23 问逐条答复）。
+> 本轮仅离线开发与只读 stock 检查；未写设备。E2 真机实验仍需用户明确确认手动 FASTBOOT 后才可按 p3c19 gate/ledger 执行一次；不得将其视为已授权执行。B 线 HyperOS 保持冻结，未改 bootloader/AVB/分区/PMIC。
 
 ---
 
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0062（基于固定上游 base commit 的连续补丁序列）
-kernel/src/       补丁涉及的 219 个文件在 HEAD 的完整快照（便于直接阅读/比对）
+patches/          内核移植补丁 0001–0063（基于固定上游 base commit 的连续补丁序列）
+kernel/src/       补丁涉及的 217 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
 tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、usb_diag_initramfs、
-                  combined_diag_initramfs、usb_diag_collector、usb_diag_web、battery_test、dash2_test、v201_control_initramfs、example_module）
+                  combined_diag_initramfs、usb_diag_collector、usb_diag_web、battery_test、dash2_test、v201_control_initramfs、example_module、pstore_forensics、android_diag_bridge）
 configs/          各候选配置片段/最终 .config 的快照
 docs/             TASK_REPORT.md（唯一主报告）+ PROGRESS.md 等历史/阶段文档
 evidence/         离线验证证据（如 p28_diag_verify、本轮 host 测试与镜像验证/符号审计 JSON）
@@ -113,7 +114,9 @@ make -C tools/usb_diag_initramfs sim protocol
 # 综合调试 initramfs（Route A/Boot State/USB + SCREEN 帧）
 make -C tools/combined_diag_initramfs clean all init.sim sim protocol
 # 配套 Windows 采集工具自测
-python tools/usb_diag_collector/collector.py self-test
+python tools/usb_diag_collector/usb_diag_collector.py self-test
+python -m unittest discover -s tools/pstore_forensics/tests
+python -m unittest discover -s tools/android_diag_bridge/tests
 # TEEI 移植对象 host 编译检查
 bash scripts/tee_host_check.sh
 ```
@@ -151,15 +154,24 @@ bash scripts/tee_host_check.sh
 - **v21-usb** = `v21_usb_dist` + USB 诊断 initramfs，16,455,680 B，`6eb4cdbe…`，verify 60/60 PASS
 - **v21-combined** = `v21_combined_dist` + combined 诊断 initramfs，16,465,920 B，`d62b55e2…`，verify 60/60 PASS
 
+### v25 五个离线候选（P3-C.19，未刷写）
+
+- **v25-android-diag** = `v25_android_diag_dist` + stock Android ramdisk（strict identity/比较 PASS），17,913,856 B，`e51d3b06…`
+- **v25-power** = `v25_power_dist` + control initramfs，16,357,376 B，`1a950a0a…`
+- **v25-android-power** = 同 power 内核 + stock Android ramdisk，17,920,000 B，`fc2f323f…`
+- **v25-touch** = `v25_touch_dist` + control initramfs（含 pinctrl active 选择），16,406,528 B，`e22c4d71…`
+- **v25-combined** = `v25_combined_dist` + combined initramfs，16,476,160 B，`a36cae95…`
+
+全部 `pack_v25.sh` + `verify_v25_artifacts.py` PASS；common tree `8b61ac42…`、patch 0001–0063。未真机验证，见 TASK_REPORT §41。
 
 ## 身份
 
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `2c6746b690fdcf6d9b94da99443fc92f07148dd5` |
-| tree hash | `6654c5f0f151c1a2060581938d01e60f9466e8a1` |
-| 补丁 | `patches/0001`–`0059`（60 个补丁，214 个文件快照） |
+| 移植 HEAD（common） | `3ce625030daa1bf8c5fe28276943cff491576cc9`（P3-C.19） |
+| tree hash | `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b` |
+| 补丁 | `patches/0001`–`0063`（63 个补丁；`kernel/src` 217 个 tracked 文件） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 边界与声明

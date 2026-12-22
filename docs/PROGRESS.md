@@ -959,3 +959,12 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-22 02:28 +08:00（P3-C.18 · D4 回填 D3 CI、第三次交付同步并定稿）
 - D3 文档提交 `fc012bbcf074b712e90efb1dceb89e84ac1670e4`（tree `d748121842e03fb809f54ca4fb432a68527c32fb`）已推送；ci.yml run `50868478674`（head `fc012bbc`）success 4/4（2026-12-21T18:25:21Z），日志 `p34/ci_50868478674.log`。
 - 第三次交付同步（D3 文档态）files=5313、sha_lines=5311、CHECK_RC=0、failed=0；docs sha：TASK_REPORT `8a305e16…`（3392 行）、PROGRESS `7a323b60…`（957 行）、README `48687e44…`（174 行）；fullbuild 日志 5、ci 日志 3。D4 为最终文档快照；D4 推送/CI 与第四次最终同步结果见最终答复与交付 SHA256SUMS.txt。
+
+---
+
+## 更新 2026-12-22 19:05 +08:00（P3-C.19：collector 握手审计 / pstore 字节取证 / 触摸 pinctrl / v25 离线候选）
+- collector 旧 1.1.0 审计：`PurgeComm(0x000C)` 无条件清 RX/TX + 无 host HELLO challenge + 首帧 HELLO 门禁；E 127 次拒绝在旧 1.1.0 下可复现；1.2.0 移除 PurgeComm、有限 challenge 重试、preamble 暂存回放、v2/v3 CRC、严格身份；Windows/WSL 31+31 tests、selftest 24/24。未上机。
+- pstore C 176,410 B：0 条语法完整内核行、5885 NUL、22822 控制字节、875 高字节、熵 6.2653；E 89,814 B/878 完整行对照；工具 `tools/pstore_forensics/`，C 未恢复、未猜测补全。
+- 触摸：`nvt_ts_spi.c` 补 `pmx_ts_active/pmx_ts_suspend` pinctrl 选择（patch 0063，+84 行）；MT6360/I2C 未实现；Android bridge 只读工具新增并对 stock 运行（Unobservable=UNKNOWN）。
+- v25：5 内核目标 BUILD_OK（stamp 20261222_125524），5 boot 候选 pack/verify PASS（android-diag `e51d3b06…`、power `1a950a0a…`、android-power `fc2f323f…`、touch `e22c4d71…`、combined `a36cae95…`）；common tree `8b61ac42…`、patch 0001–0063、canonical series sha `5cc43fa2…`；`kernel/src` 217 tracked 文件。
+- E2：独立 auth digest `d2c1feaa…`，ledger E2 `consumed=0/remaining=1/state=authorized`；未获用户明确手动 FASTBOOT 确认，未执行、设备 0 次写入、保持 stock。证据 `docs/parts/p3c19_*.json`、TASK_REPORT §41。

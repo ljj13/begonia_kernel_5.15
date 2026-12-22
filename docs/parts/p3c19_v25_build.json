@@ -1,0 +1,189 @@
+{
+  "schema": "begonia-p3c19-v25-build/1",
+  "round": "P3-C.19",
+  "built_utc": "2026-12-22T05:47:41Z",
+  "common_head_committed": "3ce625030daa1bf8c5fe28276943cff491576cc9",
+  "common_tree_committed": "8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b",
+  "common_head_at_build": "c132bbecfa5df213ef0dcac441457add2d5e6f47",
+  "common_tree_at_build": "27ab378c93c035a1fc55ed1ef674289a13b1889e",
+  "common_dirty_files_at_build": 2,
+  "patch_count": 63,
+  "patch_series_sha256": "5cc43fa2bb862e929859cece6d7ff627ccff74802eca7c5599cabe6b2f663a1a",
+  "base": "afaaa030ccf44c4ee1b97f22b8e463db7257ee7c",
+  "builds": [
+    {
+      "name": "v25-android-diag",
+      "target": "//common:kernel_aarch64_begonia_v25_android_diag_dist",
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_android_diag_20261222_125524",
+      "dist_manifest_files": 77,
+      "image_gz_sha256": "d8f02ae8716b343b88f3c8589af60f6cb39a327d37512810f365a7d890c4c2b7",
+      "image_gz_size": 16059293,
+      "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "config_sha256": "d2da165e7bd82c30d83e9c2fa4244a0aaad1a6fa3c7ce136b6f3f5e3ebf242a8",
+      "boot_image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c19_v25-android-diag/begonia-p3c19-v25-android-diag-boot.img",
+      "boot_image_sha256": "e51d3b06842f25221da540f02f73a1cb2d731f7d7e6ef137ff18644829351b06",
+      "boot_image_size": 17913856,
+      "build_start": "12:55:24",
+      "build_end": "13:06:03",
+      "build_rc": 0,
+      "artifact_verify": "PASS",
+      "artifact_verify_checks": {
+        "files_present": true,
+        "config_expected": true,
+        "config_missing": [],
+        "embedded_diag_strings": true,
+        "embedded_missing": [],
+        "touch_pinctrl_patch_embedded": true,
+        "touch_pinctrl_missing": [],
+        "image_gz_valid": true,
+        "verify_dist_rc": 0,
+        "verify_dist_tail": [
+          "verify_dist: dir=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_android_diag_20261222_125524 files=76 mismatch=0",
+          "VERIFY_DIST_OK"
+        ]
+      }
+    },
+    {
+      "name": "v25-power",
+      "target": "//common:kernel_aarch64_begonia_v25_power_dist",
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_power_20261222_125524",
+      "dist_manifest_files": 77,
+      "image_gz_sha256": "3f4ea5e064a63193fc2676b6a181fa3c068f37f0bd16010dc45ec65c8b3c2340",
+      "image_gz_size": 16064792,
+      "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "config_sha256": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+      "boot_image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c19_v25-power/begonia-p3c19-v25-power-boot.img",
+      "boot_image_sha256": "1a950a0af21cab5e33b94ce57bbcdb900a6e7ba43ef6a82d583c022c7d1467b6",
+      "boot_image_size": 16357376,
+      "build_start": "13:27:52",
+      "build_end": "13:37:50",
+      "build_rc": 0,
+      "artifact_verify": "PASS",
+      "artifact_verify_checks": {
+        "files_present": true,
+        "config_expected": true,
+        "config_missing": [],
+        "embedded_diag_strings": true,
+        "embedded_missing": [],
+        "touch_pinctrl_patch_embedded": true,
+        "touch_pinctrl_missing": [],
+        "image_gz_valid": true,
+        "verify_dist_rc": 0,
+        "verify_dist_tail": [
+          "verify_dist: dir=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_power_20261222_125524 files=76 mismatch=0",
+          "VERIFY_DIST_OK"
+        ]
+      }
+    },
+    {
+      "name": "v25-android-power",
+      "target": "//common:kernel_aarch64_begonia_v25_android_power_dist",
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_android_power_20261222_125524",
+      "dist_manifest_files": 77,
+      "image_gz_sha256": "ab23014ade495744c605ca3816f1a6f89c8b25a949369ff6cf2fb95819e89c35",
+      "image_gz_size": 16065037,
+      "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "config_sha256": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+      "boot_image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c19_v25-android-power/begonia-p3c19-v25-android-power-boot.img",
+      "boot_image_sha256": "fc2f323fbe1e13c964ece45a6a02cdf5b0ee0d6bb1070287f38e338110a9e99c",
+      "boot_image_size": 17920000,
+      "build_start": "13:37:50",
+      "build_end": "13:47:41",
+      "build_rc": 0,
+      "artifact_verify": "PASS",
+      "artifact_verify_checks": {
+        "files_present": true,
+        "config_expected": true,
+        "config_missing": [],
+        "embedded_diag_strings": true,
+        "embedded_missing": [],
+        "touch_pinctrl_patch_embedded": true,
+        "touch_pinctrl_missing": [],
+        "image_gz_valid": true,
+        "verify_dist_rc": 0,
+        "verify_dist_tail": [
+          "verify_dist: dir=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_android_power_20261222_125524 files=76 mismatch=0",
+          "VERIFY_DIST_OK"
+        ]
+      }
+    },
+    {
+      "name": "v25-touch",
+      "target": "//common:kernel_aarch64_begonia_v25_touch_dist",
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_touch_20261222_125524",
+      "dist_manifest_files": 77,
+      "image_gz_sha256": "9aeecfbb9d7b7eba58b71757f10c48a7a622803d85f3c46303ad824973f783b7",
+      "image_gz_size": 16115290,
+      "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "config_sha256": "31c3dec0ab73de52c1a1698201fbb58ff4599a9b2d5c6dd0abcf4ad17573a6ac",
+      "boot_image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c19_v25-touch/begonia-p3c19-v25-touch-boot.img",
+      "boot_image_sha256": "e22c4d71cde1737cae0e42d9ecde94c381c2f20b4a5778ae46e6cf7cc32eb41f",
+      "boot_image_size": 16406528,
+      "build_start": "13:06:03",
+      "build_end": "13:16:25",
+      "build_rc": 0,
+      "artifact_verify": "PASS",
+      "artifact_verify_checks": {
+        "files_present": true,
+        "config_expected": true,
+        "config_missing": [],
+        "embedded_diag_strings": true,
+        "embedded_missing": [],
+        "touch_pinctrl_patch_embedded": true,
+        "touch_pinctrl_missing": [],
+        "image_gz_valid": true,
+        "verify_dist_rc": 0,
+        "verify_dist_tail": [
+          "verify_dist: dir=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_touch_20261222_125524 files=76 mismatch=0",
+          "VERIFY_DIST_OK"
+        ]
+      }
+    },
+    {
+      "name": "v25-combined",
+      "target": "//common:kernel_aarch64_begonia_v25_combined_dist",
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_combined_20261222_125524",
+      "dist_manifest_files": 77,
+      "image_gz_sha256": "d62f1602bac77285daf82747847b669e6d9b7bf8b79ba6d4e06bb4e002cacc1e",
+      "image_gz_size": 16121097,
+      "dtb_sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+      "config_sha256": "49f16c096c12d078c8e64c19f092cd2eff3d372d0b52bea93f22f7833698670b",
+      "boot_image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c19_v25-combined/begonia-p3c19-v25-combined-boot.img",
+      "boot_image_sha256": "a36cae950c71b7c7e85726d085c1a3428f27828db5081bae24d19c3fa890899f",
+      "boot_image_size": 16476160,
+      "build_start": "13:16:25",
+      "build_end": "13:27:01",
+      "build_rc": 0,
+      "artifact_verify": "PASS",
+      "artifact_verify_checks": {
+        "files_present": true,
+        "config_expected": true,
+        "config_missing": [],
+        "embedded_diag_strings": true,
+        "embedded_missing": [],
+        "touch_pinctrl_patch_embedded": true,
+        "touch_pinctrl_missing": [],
+        "image_gz_valid": true,
+        "verify_dist_rc": 0,
+        "verify_dist_tail": [
+          "verify_dist: dir=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c19_v25_combined_20261222_125524 files=76 mismatch=0",
+          "VERIFY_DIST_OK"
+        ]
+      }
+    }
+  ],
+  "pack_summary": "CANDIDATE v25-android-diag verify_rc=0 sha=e51d3b06842f25221da540f02f73a1cb2d731f7d7e6ef137ff18644829351b06 size=17913856\nCANDIDATE v25-power verify_rc=0 sha=1a950a0af21cab5e33b94ce57bbcdb900a6e7ba43ef6a82d583c022c7d1467b6 size=16357376\nCANDIDATE v25-android-power verify_rc=0 sha=fc2f323fbe1e13c964ece45a6a02cdf5b0ee0d6bb1070287f38e338110a9e99c size=17920000\nCANDIDATE v25-touch verify_rc=0 sha=e22c4d71cde1737cae0e42d9ecde94c381c2f20b4a5778ae46e6cf7cc32eb41f size=16406528\nCANDIDATE v25-combined verify_rc=0 sha=a36cae950c71b7c7e85726d085c1a3428f27828db5081bae24d19c3fa890899f size=16476160\n",
+  "pack_fail": 0,
+  "kernel_changes": [
+    "drivers/input/touchscreen/novatek/nvt_ts_spi.c: select pmx_ts_active at probe, suspend/resume states",
+    "BUILD.bazel: five v25 targets"
+  ],
+  "device_writes": 0,
+  "e2_executed": false,
+  "not_claimed": [
+    "No real-device runtime validation of v25 images",
+    "No proof that pinctrl change fixes controller trim ID",
+    "No MT6360/I2C runtime implementation validated"
+  ],
+  "repo_kernel_src_files": 217
+}
