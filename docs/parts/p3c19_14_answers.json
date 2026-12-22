@@ -64,7 +64,7 @@
     {
       "id": "13",
       "question": "GitHub 与交付是否同步？",
-      "answer": "部分：D0 380467d5 已推送 origin/main，D0 CI 51042083977 success 4/4；5 个 v25 目标 full-build（51046260828/51046281268/51046300192/51046324337/51046346765）全部 success；最终交付目录同步与全量 SHA256 校验待完成，最终回填。"
+      "answer": "部分：D0 380467d5、D1 308312ae 已推送 origin/main；D0 CI 51042083977、D1 CI 51052615578 均 success 4/4；5 个 v25 full-build 全 success；第一次交付同步完成（files=5483/sha_lines=5481/CHECK_RC=0/failed=0）；最终同步与全量校验待完成并最终回填。"
     },
     {
       "id": "14",
@@ -72,7 +72,7 @@
       "answer": "本轮 0 次写入；设备保持原 stock Android/4.14，无待恢复状态。"
     }
   ],
-  "status": "partial: D0/CI/full-build recorded; final delivery sync and full SHA256 verification pending",
+  "status": "partial: D0/D1 pushed, CI success, full-build 5/5 success, first delivery sync verified; final sync pending",
   "d0": {
     "commit": "380467d5514616290e010b14d7be6e5ad877f64e",
     "tree": "ad8c063928093ba15352f8456168f85390eb876e",
@@ -81,5 +81,22 @@
     "ci_log": "__wsl/p34/p3c19/ci/ci_51042083977.log",
     "fullbuild": "docs/parts/p3c19_fullbuild.json",
     "fullbuild_all_success": true
+  },
+  "d1": {
+    "commit": "308312ae7f9a04ee8650e29360b768e1f8efc035",
+    "tree": "6459b397bcb6df41e1ebdc092c07d51500fe961c",
+    "ci_run": 51052615578,
+    "ci_conclusion": "success",
+    "ci_log": "__wsl/p34/p3c19/ci/ci_51052615578.log",
+    "ci_log_bytes": 155710,
+    "first_delivery_sync": {
+      "files": 5483,
+      "sha_lines": 5481,
+      "check_rc": 0,
+      "failed": 0,
+      "task_report_sha256": "34b0c53460ffe31cc9610f75cbd067879a231e385718c7313c3812c76df76e4c",
+      "progress_sha256": "7d1ec75f02f10e2b9f89b8f296a2809a06dd1cec3deca70b490c169116bb6ec0",
+      "readme_sha256": "6f7232127b4666ca73e51d1137fd75c234c46a91630e93a8b98c0fffad91309e"
+    }
   }
 }

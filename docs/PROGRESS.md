@@ -975,3 +975,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D0 `380467d5514616290e010b14d7be6e5ad877f64e`（tree `ad8c063928093ba15352f8456168f85390eb876e`）推送 origin/main；D0 CI run `51042083977` success 4/4，门禁 CLEAN/63 patches/TREE_IDENTICAL，日志 `__wsl/p34/p3c19/ci/ci_51042083977.log`。
 - `full-build.yml` 5/5 success（android_diag `51046260828`、power `51046281268`、android_power `51046300192`、touch `51046324337`、combined `51046346765`；临时分支 `fb-p319-*` 已删除）；共同 base `afaaa030…`、expected/got tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`、patch_count=63、series sha `5cc43fa2bb862e929859cece6d7ff627ccff74802eca7c5599cabe6b2f663a1a`、verify_rc=0、PROVENANCE_OK/BUILD_OK；远端 common_head 与远端 Image sha 见 `docs/parts/p3c19_fullbuild.json`。
 - 远端 Artifact 未下载；full-build 只证明远端构建/验证/打包，不是真机运行。14 问 #13 仍为部分，待最终交付同步。
+
+---
+
+## 更新 2026-12-22 20:22 +08:00（P3-C.19 D2：D1 提交/CI、第一次交付同步与校验口径更正）
+- D1 `308312ae7f9a04ee8650e29360b768e1f8efc035`（tree `6459b397bcb6df41e1ebdc092c07d51500fe961c`）推送；D1 CI run `51052615578` success 4/4（CLEAN、63 patches、TREE_IDENTICAL、P3 gate report-only BLOCKED rc0），日志 `__wsl/p34/p3c19/ci/ci_51052615578.log`。
+- 第一次交付同步（D1 文档态）：files=5483、sha_lines=5481、CHECK_RC=0/failed=0；v25 5 bootimg SHA 与本地一致；docs sha 见 §41.11；原始序列号扫描新同步子树 0 命中。
+- 更正：`v25-android-diag` 无单独 strict identity JSON（`verify_boot_image` 15/15 含 stock ramdisk 字节一致 PASS）；`v25-android-power` 有 `strict_android_power.json` PASS。已改 §41.6/README。
