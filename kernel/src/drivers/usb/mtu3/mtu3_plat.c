@@ -201,12 +201,16 @@ vusb33_err:
 
 static void ssusb_rscs_exit(struct ssusb_mtk *ssusb)
 {
+	/* Mirror ssusb_rscs_init(): power down/exit PHYs before clocks and
+	 * supplies, then regulators in reverse enable order.  Disabling clocks
+	 * and supplies while the PHY is still powered violated the init/exit
+	 * order and differed from the suspend/resume path. */
+	ssusb_phy_power_off(ssusb);
+	ssusb_phy_exit(ssusb);
 	clk_bulk_disable_unprepare(BULK_CLKS_CNT, ssusb->clks);
 	if (ssusb->va09)
 		regulator_disable(ssusb->va09);
 	regulator_disable(ssusb->vusb33);
-	ssusb_phy_power_off(ssusb);
-	ssusb_phy_exit(ssusb);
 }
 
 static void ssusb_ip_sw_reset(struct ssusb_mtk *ssusb)

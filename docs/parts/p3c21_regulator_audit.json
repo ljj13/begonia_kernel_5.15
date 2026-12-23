@@ -1,0 +1,174 @@
+{
+  "schema": "begonia-p3c21-regulator-consumer-audit/1",
+  "round": "P3-C.21 P6",
+  "new_real_consumers_added": 0,
+  "reason_no_new_consumer": "No new hardware supply is exposed by the target DTS beyond existing supplies. Declaring a consumer for an already-enabled supply or for a missing DT supply would be fabricated; novatek vddi/avdd are optional and absent in live DT; MT6360 driver is I2C/regmap-only and does not own the PMIC LDOs. Audit of existing consumers found one real ordering defect in MTU3 resource teardown and fixed it.",
+  "consumers": [
+    {
+      "driver": "drivers/usb/mtu3/mtu3_plat.c",
+      "supply": "vusb33",
+      "lookup": "devm_regulator_get(dev,\"vusb33\")",
+      "probe": "drivers/usb/mtu3/mtu3_plat.c:238",
+      "enable_sites": [
+        {
+          "line": 157,
+          "text": "ret = regulator_enable(ssusb->vusb33);"
+        }
+      ],
+      "disable_sites": [
+        {
+          "line": 197,
+          "text": "regulator_disable(ssusb->vusb33);"
+        },
+        {
+          "line": 213,
+          "text": "regulator_disable(ssusb->vusb33);"
+        }
+      ],
+      "enable_count_static": 1,
+      "disable_count_static": 2,
+      "analysis": "one enable in ssusb_rscs_init; two disable sites are disjoint: clks_err/va09_err rollback path and ssusb_rscs_exit; every successful init is paired with one exit disable. Failure after vusb33 enable is rolled back at va09_err/clks_err/phy_init_err labels. No double-disable on one path.",
+      "status": "balanced"
+    },
+    {
+      "driver": "drivers/usb/mtu3/mtu3_plat.c",
+      "supply": "va09",
+      "lookup": "devm_regulator_get(dev,\"va09\") for mt6785 quirk; optional otherwise",
+      "probe": "drivers/usb/mtu3/mtu3_plat.c:249-264",
+      "enable_sites": [
+        {
+          "line": 164,
+          "text": "ret = regulator_enable(ssusb->va09);"
+        }
+      ],
+      "disable_sites": [
+        {
+          "line": 195,
+          "text": "regulator_disable(ssusb->va09);"
+        },
+        {
+          "line": 212,
+          "text": "regulator_disable(ssusb->va09);"
+        }
+      ],
+      "enable_count_static": 1,
+      "disable_count_static": 2,
+      "analysis": "mt6785 quirk requires va09; optional path treats -ENODEV/-ENOENT as absent and stores NULL. Enable failure goes va09_err->vusb33 disable. Successful init paired with exit disable; guarded by ssusb->va09 checks.",
+      "status": "balanced"
+    },
+    {
+      "driver": "drivers/usb/mtu3/mtu3_dr.c",
+      "supply": "vbus",
+      "lookup": "devm_regulator_get(dev,\"vbus\") in get_ssusb_rscs (required lookup, comment says optional)",
+      "enable_sites": [
+        {
+          "line": 115,
+          "text": "ret = regulator_enable(vbus);"
+        }
+      ],
+      "disable_sites": [
+        {
+          "line": 121,
+          "text": "regulator_disable(vbus);"
+        }
+      ],
+      "enable_count_static": 1,
+      "disable_count_static": 1,
+      "analysis": "ssusb_set_vbus(is_on=1) enables and returns error on failure; is_on=0 disables. Callers: ssusb_host_setup ignores return at mtu3_host.c:296; ssusb_host_cleanup disables only if ssusb->is_host at :301-302; other callers in mtu3_dr.c/ debugfs. No new counter added; VBUS consumer is an existing supply. Known gap: host setup does not propagate VBUS enable failure to probe; reported as gap, not newly fabricated.",
+      "status": "existing_consumer_gap_reported"
+    },
+    {
+      "driver": "drivers/input/touchscreen/novatek/nvt_ts_spi.c",
+      "supply": "vddi",
+      "lookup": "devm_regulator_get_optional(ts->dev,\"vddi\")",
+      "enable_sites": [
+        {
+          "line": 1137,
+          "text": "ret = regulator_enable(reg);"
+        }
+      ],
+      "disable_sites": [
+        {
+          "line": 1116,
+          "text": "regulator_disable(reg);"
+        }
+      ],
+      "enable_count_static": 1,
+      "disable_count_static": 1,
+      "analysis": "Optional supplies. Live DT ts_novatek node has no vddi/avdd supply entries, so optional get returns -ENODEV and no regulator consumer is registered; does not pretend to be new. enable failure returns error; devm action disables on probe error and driver removal. No suspend/resume regulator toggling; supply remains on while driver bound.",
+      "status": "optional_absent_in_live_dt"
+    },
+    {
+      "driver": "drivers/input/touchscreen/novatek/nvt_ts_spi.c",
+      "supply": "avdd",
+      "lookup": "devm_regulator_get_optional(ts->dev,\"avdd\")",
+      "enable_sites": [
+        {
+          "line": 1137,
+          "text": "ret = regulator_enable(reg);"
+        }
+      ],
+      "disable_sites": [
+        {
+          "line": 1116,
+          "text": "regulator_disable(reg);"
+        }
+      ],
+      "enable_count_static": 1,
+      "disable_count_static": 1,
+      "analysis": "Same optional helper/action as vddi; absent in live DT, no new consumer.",
+      "status": "optional_absent_in_live_dt"
+    },
+    {
+      "driver": "drivers/power/supply/begonia_mt6360_vbus.c",
+      "supply": "none",
+      "lookup": "I2C/regmap diagnostic VBUS only",
+      "analysis": "File does not call regulator_enable/disable/get; exposing VBUS voltage is not a regulator consumer.",
+      "status": "not_a_regulator_consumer"
+    },
+    {
+      "driver": "drivers/regulator/begonia_regulator_diag.c",
+      "supply": "none",
+      "lookup": "forensic regulator core hooks",
+      "analysis": "Diagnostic hooks only; not a consumer. Does not enable or disable rails outside audit mode.",
+      "status": "diagnostic_not_consumer"
+    }
+  ],
+  "mtu3_exit_order": {
+    "before": [
+      "clk_bulk_disable_unprepare",
+      "if va09 regulator_disable(va09)",
+      "regulator_disable(vusb33)",
+      "ssusb_phy_power_off",
+      "ssusb_phy_exit"
+    ],
+    "after": [
+      "ssusb_phy_power_off",
+      "ssusb_phy_exit",
+      "clk_bulk_disable_unprepare",
+      "if va09 regulator_disable(va09)",
+      "regulator_disable(vusb33)"
+    ],
+    "fix": "reverse of ssusb_rscs_init; matches suspend/resume order (PHY off before clocks; resume clocks before PHY on). Prior teardown disabled clocks/supplies while PHY still active.",
+    "changed_file": "drivers/usb/mtu3/mtu3_plat.c",
+    "sha256_after": "3d9d060107c50723552acfedecb5a36eaee9f33e80b26f89b36d21f5c7bf5368"
+  },
+  "suspend_resume_audit": {
+    "mtu3_suspend": [
+      "wait_for_ip_sleep",
+      "ssusb_phy_power_off",
+      "clk_bulk_disable_unprepare",
+      "ssusb_wakeup_set(true)"
+    ],
+    "mtu3_resume": [
+      "ssusb_wakeup_set(false)",
+      "clk_bulk_prepare_enable",
+      "ssusb_phy_power_on",
+      "resume_ip_and_ports"
+    ],
+    "symmetric": true,
+    "regulators_touched_in_pm": false,
+    "note": "Suspend/resume does not disable vusb33/va09; they stay enabled across system/runtime PM, symmetric. PHY/clocks are off/on in mirrored order. PHY power-on failure path disables clocks."
+  },
+  "device_validation": "No device write/run in P6; static source audit and build only."
+}

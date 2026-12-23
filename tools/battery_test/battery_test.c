@@ -82,10 +82,11 @@ int main(void)
 		CHECK(begonia_bat_temp_adc_raw_to_mv(492, NULL) == -EINVAL, "temp adc null rejected");
 
 		CHECK(begonia_bat_ntc_mv_to_resistance(0, &rohm) == -ERANGE, "ntc mv=0 rejected");
-		CHECK(begonia_bat_ntc_mv_to_resistance(1840, &rohm) == -ERANGE, "ntc mv=rail rejected");
-		CHECK(begonia_bat_ntc_mv_to_resistance(540, &rohm) == 0 && rohm == 9969, "ntc 540mV -> ~9969 ohm");
-		CHECK(begonia_bat_ntc_mv_to_resistance(541, &rohm) == 0 && rohm == 9995, "ntc 541mV -> ~9995 ohm");
-		CHECK(begonia_bat_ntc_mv_to_resistance(1000, &rohm) == 0 && rohm == 28571, "ntc 1000mV -> 28571 ohm");
+		CHECK(begonia_bat_ntc_mv_to_resistance(2800, &rohm) == -ERANGE, "ntc mv=rail rejected");
+		CHECK(begonia_bat_ntc_mv_to_resistance(2799, &rohm) == 0 && rohm == 67176000, "ntc near-rail accepted");
+		CHECK(begonia_bat_ntc_mv_to_resistance(540, &rohm) == 0 && rohm == 5734, "ntc 540mV -> 5734 ohm");
+		CHECK(begonia_bat_ntc_mv_to_resistance(541, &rohm) == 0 && rohm == 5747, "ntc 541mV -> 5747 ohm");
+		CHECK(begonia_bat_ntc_mv_to_resistance(1000, &rohm) == 0 && rohm == 13333, "ntc 1000mV -> 13333 ohm");
 
 		CHECK(begonia_bat_ntc_res_to_temp_tenths(10000, &t10) == 0 && t10 == 250, "ntc 10k -> 25.0C");
 		CHECK(begonia_bat_ntc_res_to_temp_tenths(195652, &t10) == 0 && t10 == -400, "ntc high R -> -40C");
@@ -95,7 +96,8 @@ int main(void)
 		CHECK(begonia_bat_ntc_res_to_temp_tenths(11000, &t10) == 0 && t10 == 225, "ntc 11k interpolation");
 		CHECK(begonia_bat_ntc_res_to_temp_tenths(10000, NULL) == -EINVAL, "ntc null rejected");
 
-		CHECK(begonia_bat_temp_adc_raw_to_tenths(492, &t10) == 0 && t10 == 250, "temp raw492 -> 25.0C");
+		CHECK(begonia_bat_temp_adc_raw_to_mv(750, &mv) == 0 && mv == 823, "temp adc 750 -> 823mV");
+		CHECK(begonia_bat_temp_adc_raw_to_tenths(750, &t10) == 0 && t10 >= 245 && t10 <= 255, "temp raw750 -> 24.5..25.5C");
 		CHECK(begonia_bat_temp_adc_raw_to_tenths(0, &t10) == -ERANGE, "temp raw0 impossible voltage");
 		CHECK(begonia_bat_temp_adc_raw_to_tenths(0xfff, &t10) == -ERANGE, "temp rawfull impossible voltage");
 		CHECK(begonia_bat_temp_adc_raw_to_tenths(492, NULL) == -EINVAL, "temp null rejected");

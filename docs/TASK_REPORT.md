@@ -1,9 +1,15 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-22 20:55 +08:00）**：本轮 **P3-C.19（collector 握手审计 + pstore 字节取证 + 触摸 pinctrl + v25 离线候选）**：collector 旧 1.1.0 的 `PurgeComm(0x000C)` 与无 host HELLO challenge 两个缺陷已审计并修复到 1.2.0（有限挑战重试、preamble 暂存回放、v2/v3 CRC、严格身份），Windows/WSL 31+31 测试与 selftest 24/24 通过；pstore C 176,410 B 字节级分析 0 条语法完整内核行、未猜补恢复（E 89,814 B/878 行对照）；Novatek driver 补上 DT `pmx_ts_active/pmx_ts_suspend` 选择；新增只读 Android bridge 工具（对 stock 只读观测）；v25 **5 个内核目标 BUILD_OK、5 个 boot 候选 pack/verify PASS**；common HEAD `3ce62503…` tree `8b61ac42…`、patch 0001–0063（canonical sha `5cc43fa2…`）。**E2 真机实验未执行**（未获得用户明确手动进 FASTBOOT 确认；auth ledger E2 `consumed=0/remaining=1`），本轮设备 **0 次写入**、保持 stock；无 300 s 实时采集、无真机握手、无真机触摸 ID 恢复、无 MT6360/I2C 新硬件实现、无自动回 FASTBOOT、无 regulator 新 consumer；不把离线/模拟写成真机结果。详见 §41（含 14 问逐条答复）。
-> - **源码身份**：common HEAD `3ce625030daa1bf8c5fe28276943cff491576cc9`，tree `8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b`，patches 0001–0063（canonical series sha `5cc43fa2bb862e929859cece6d7ff627ccff74802eca7c5599cabe6b2f663a1a`），`kernel/src` 快照 217 个 tracked 文件。
-> - **授权/设备**：E2 auth digest `d2c1feaa…`，E2 未执行（`consumed=0, remaining=1, state=authorized`），等待用户明确确认能在旁手动进 FASTBOOT；设备保持 stock Android 4.14.356，本轮 0 次写入、无待恢复。任何真机操作必须使用新的 p3c19 gate/ledger，不继承历史授权。
-> - **证据/CI/交付**：`docs/TASK_REPORT.md` §41 与 `docs/parts/p3c19_*.json`（v25_build/collector_audit/pstore_forensics/android_bridge/touch_pinctrl/authorization/14_answers）；D0/CI/full-build 结果已记录在 §41.11 与 `docs/parts/p3c19_fullbuild.json`；交付同步与最终回填见最终答复/交付 `SHA256SUMS.txt`。
+> **当前状态（2026-12-24 04:30 +08:00）**：本轮 **P3-C.21（I2C/MT6360/NTC 校准/Android 观测/GPU 复核/v28 离线候选）**：P1–P7 离线与 host 验证见 §43。
+> - **I2C**：live DT 10 个 `mediatek,i2c` 控制器经 `begonia_i2c_normalize_fdt()` 归一化，host 全部 PASS；无真机 probe。
+> - **MT6360**：只读 VBUS 驱动（bus5/0x34，4 寄存器，0 写）编译进 power/combined；host 向量 PASS；无真实样本。
+> - **NTC**：旧 1840 mV 常量为错，按 vendor mt6785 BAT_NTC_10 修正为 VBIF28 2800 mV，host 82 PASS；无真机温度。
+> - **Android 观测**：只读 `/proc`/`/sys` 通道编译进 android_diag 等 4 目标（30 个符号），host parser 7 PASS；无真机阶段。
+> - **GPU**：v28 build-only 重编 rc=0，294 未解析名一致、0 modpost undefined warning；4 个 gpufreq/GED DVFS stub 仍 compile-only（此前 9 个已绑定真实 kbase 实现），禁止入真机镜像；新 regulator consumer 0。
+> - **v28**：4 内核目标 + gpu-build-only 完成；4 张 boot 候选 verify PASS；common HEAD `f6d15487…` tree `d6f2ea57…`，patch 0001–0065，`kernel/src` 228 文件。
+> - **设备**：E2 未执行，0 次写入，保持 stock Android 16/`4.14.356`（只读 adb `boot_completed=1`）；自动回 FASTBOOT 仍未实现；B 线冻结。
+> - **证据**：`docs/parts/p3c21_*.json`；host 日志 `P/logs/p3c21_host_*.log`；构建/打包日志在 `P/logs` 与 `__wsl/p34/p3c21/`；GitHub/交付记录见 §43.11 与最终答复。
+
 ---
 
 ## 0. 结论
@@ -3626,3 +3632,127 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - **D1（文档提交：D0/fix/CI、v26 5 个 full-build、19 问）**：`3c31783dc2f4d0fad9cc437670e39954deb9f83a`（tree `2743cec8ced304994bd35c0e36bad6601d284394`，parent `e9da97c94d12f895f70a24dbeb8579e030682b53`，6 files +2154/-23）已推送 `origin/main`；**D1 CI**：run **`51316893881`**（head 3c31783、main）→ **success 4/4**（2026-12-23T11:09:19Z），日志 `__wsl/p34/p3c20/ci/ci_51316893881.log`（156,462 B）；门禁 SECRET_SCAN CLEAN、64 numbered patches、kernel/src snapshot consistent、VERDICT TREE_IDENTICAL（expected_tree `eb1e6112…`）、P3 gate report-only rc=0。临时分支 `fb-p320-*` 已删除。
 - **第一次交付同步（D1 文档态）**：`sync_deliver_p3c20.sh` → `files=5678 sha_lines=5676 CHECK_RC=0 failed=0`；五张 v26 boot 候选 SHA 与构建输出一致（`888471d3…`/`11b79909…`/`4d960ff8…`/`91203a7e…`/`e866191e…`）；docs SHA：TASK_REPORT `e6fa41ce34a0f0b71d07e7896278402f2840dab2dd63293b1db3a7b93c770d49`、PROGRESS `1ccab64a5650ed86ae787f38151d247cd8ec8fd428d71c8db16ece93d69e67a3`、README `5e23149c91d6611a61278f219522fe07ca75ade2df78d7cdb2555d86d3dba546`；新同步子树原始序列号扫描 0 命中；交付含 CI 日志 3 份（D0/fix/D1）与 full-build 成功日志 5 份。
 - **D2（本文档提交）**：回填 D1 提交/CI 与第一次交付同步记录；D2 自身 CI 与第二次最终交付同步记录见最终答复和交付目录 `GIT_LOG.txt`/`SHA256SUMS.txt`（不制造自引用循环）。
+---
+
+## 43. P3-C.21（2026-12-23/24）：I2C 归一化、MT6360 只读 VBUS、NTC 校准修正、Android 观测、GPU 复核与 v28 离线候选
+
+> 轮次边界：本轮仅离线构建、host 测试、只读 stock 检查；**未刷机、未执行 E2、0 次设备写入**。所有 v28 镜像不自动获得真机权限；E2 仍需用户在旁手动进 FASTBOOT 并按新的 gate/ledger 确认后执行一次。
+
+### 43.1 P0 源码/设备事实审计
+
+- 基线与基线身份：上一轮 common `12902dff…` tree `eb1e6112…`（64 patches）；本轮从该树继续修改。设备保持 stock `4.14.356` / Android 16 `OS3.0.305.0.WPLCNXM`，只读 adb `boot_completed=1`、`uptime≈53192 s`；B 线冻结。
+- 只读 live FDT 解编译证据：`__wsl/p34/p3c21/p0/live_fdt.dts`（来自 `__wsl/p17/fdt_live_now.bin`，只读 adb `/sys/firmware/fdt`），关键结论：
+  - I2C：`i2c@11007000`、`11008000`、`11009000`、`1100a000`、`1100b000`、`1100c000`、`1100d000`、`1100e000`、`1100f000`、`11015000` 共 **10** 个节点，compatible 均为 `mediatek,i2c`，`reg` 8 cells（32 B）、`clocks` 4 cells（16 B）、`interrupts` 3 cells（12 B）、`clock-div = 5`；`i2c@1401e000` 仅单窗口且无时钟/中断，`scp_i2c`/`md_i2c` 不匹配。
+  - 触摸：`ts_novatek` 使用 `pinctrl-names = "pmx_ts_active","pmx_ts_suspend"`（非 default），P3-C.19 的 0063 修复已覆盖此点；本轮不再改触摸驱动。历史 E pstore 里握手 ID 全 `FF`，无真实触摸验证。
+  - MT6360：live DT 节点位于根下的 `mt6360_pmu_dts`/`mt6360_pmic_dts`/`mt6360_ldo_dts`（无 compatible/reg），不在 I2C 子节点；`mt6360` 驱动需注意此布局，不能假定已有 `i2c_device_id`。
+  - `mt6360_ldo2`（vtp）：always-on；GPIO 38 vbus、GPIO 41/42 等为控制线。
+- 历史 E pstore（89,814 B / 878 行）：USB 枚举/ACM 工作（`UDC config=9.392s`、`DIAG_READY 4.372s`）；619.145177 s 主动 Power down；HOST 未收到数据是 collector 首帧门禁问题，已在上一轮修复，本轮不做真机重测。
+- NTC：vendor mt6785 `mtk_battery_table.h`（BAT_NTC_10=1，`RBAT_PULL_UP_R=24000`，`RBAT_PULL_UP_VOLT_BY_BIF`→VBIF28 2.8 V）与旧代码 `BEGONIA_BAT_TEMP_PULLUP_MV=1840` 不一致，确认旧常量错误并修正。
+- GPU：上一轮 vendor mali-r25p0 midgard 在 `platform/mtk_platform_common/mtk_vendor_stubs_5_15.c` 中 13 个 hook；P3-C.21 已把其中 9 个改为真实 kbase 实现/真实 provider 绑定（VBUS 无关），剩余 4 个 gpufreq/GED DVFS hook 无 MT6785 provider，仍是 compile-only。`/home/Fog/projects/kbase_attempt/out_p3c18_v24` 为 kbase 外树构建 O 目录；v28 以 v28-power 的 `Module.symvers` 重编。
+
+### 43.2 P1：MT65XX I2C 控制器归一化（`drivers/i2c/busses/i2c-mt65xx.c`）
+
+- 新增 `begonia_i2c_normalize_fdt()`：在驱动 probe 前遍历 live FDT 根节点 `/` 的直接子节点，仅对命中 `begonia_i2c_node_is_candidate()` 的节点生效：`reg` 长度 = 32 字节（8 cells）、基址在 `0x11005000..0x1101b000`、`clock-names`/clocks 长度 = 16 字节（4 cells）、`clock-div` 存在且为 5、`interrupts` 长度 ≥ 12 字节；最多处理 16 个节点；出错回滚整份快照并保持幂等；只改内存中的运行时 DT，不写分区/不倒刷 DTBO。
+- 针对 10 个 live 控制器：`mediatek,i2c` compatible 通过归一化映射到 mainline `i2c-mt65xx` 期望布局（reg 2 cells、clocks/clock-names 4 cells、clock-div 5、interrupts 3 cells 等）；原有非目标节点不动。
+- host 测试日志 `P/logs/p3c21_host_i2c_dt.log`：`PASS positive=2 negative=3 idempotent=1 overflow_rollback=1`。
+- 编译验证：`i2c-mt65xx.o` 进入 v28-i2c/power/combined（`v28-i2c/.config` 带 `CONFIG_I2C_MT65XX=y`、归一化符号在 System.map）；**无真机 probe/ACK 证据**，不宣称 I2C 控制器已在设备上工作。
+
+### 43.3 P2：MT6360 只读 VBUS 驱动（`drivers/power/supply/begonia_mt6360_vbus.c` + `begonia_mt6360_diag.h`）
+
+- 固定绑定 bus 5、7-bit 地址 `0x34`；仅在 I2C 设备匹配 `mt6360` 后 probe（无总线扫描/无 EEPROM 盲读）；只读 4 个寄存器：`0x3e7`（VBUS valid bit4）、`0x327`（USB port state）、`0x34a`（CHG_STATE page0）、`0x300`（DEV_INFO）；**0 次写寄存器**，不启用充电、不改 OTG/电源路径、不注册 thermal/Gauge/LDO。
+- 输出只读通道：`/sys/class/power_supply/begonia-vbus/voltage_now`（mV 标度）与 `online`；读失败显示 UNKNOWN/错误码，不伪造 0/在线。Kconfig `CONFIG_BEGONIA_MT6360_VBUS`；仅 v28-power 与 v28-combined 置 y（v28-i2c/android_diag 不置 y，保持单一特性）。
+- host 测试日志 `P/logs/p3c21_host_mt6360.log`：`PASS vectors=1024 positive=7 negative=4`（验证 bit 解析、寄存器字节序、错误/NACK/超时、边界长度）。`v28-power` System.map 中 22 个 `begonia_mt6360*` 符号。
+- **无真实 MT6360 ACK/电压读数**；live DT 的 MT6360 根节点无 compatible/reg 布局仍可能在设备上阻止 probe；本轮不实现 MFD/charger/电量计，仅报告该缺口。
+
+### 43.4 P3：MT6359 电池 NTC 校准修正（`drivers/power/supply/begonia_battery_calc.h`）
+
+- 修正 `BEGONIA_BAT_TEMP_PULLUP_MV` **1840 → 2800** mV；R_pullup 保持 24000 Ω；公式 `Rntc = Rpu * Vadc / (Vpu - Vadc)`；`Vadc >= Vpu` 或非法 raw 返回 `-EINVAL` 而非钳位；读取 12-bit AUXADC（3600 mV 基准权重）与 vendor `BAT_NTC_10` 表一致。
+- 校准来源：vendor `RBAT_PULL_UP_VOLT_BY_BIF` 选择 VBIF28 2.8 V 额定；运行期 `AUXADC_VBIF` 校准值尚未消费，已作为缺口在代码注释与 JSON 中标注（不宣称精确温度）。
+- `tools/battery_test`（含同内容快照头）测试日志 `P/logs/p3c21_host_battery_ntc.log`：`battery_calc tests: pass=82 fail=0`；覆盖 25/50/85 °C NTC 点、越界/边界/线性化/权重与错误路径。**无真机温度样本**；v28 4 内核目标均包含修正后的 header。
+
+### 43.5 P4/P5：Android 早期启动只读观测与 parser
+
+- 新增 `drivers/soc/mediatek/begonia_android_diag.c`（Kconfig `CONFIG_BEGONIA_ANDROID_DIAG`，默认 y 仅 v28 4 内核目标配置片段中启用）；初始化用 `late_initcall` 注册只读通道：`/proc/begonia_android_diag`、`/sys/kernel/begonia_android_diag/{stage,snapshot,history}`。
+- 可观测阶段固定枚举：`BOOTLOADER, KERNEL, FIRST_STAGE_INIT, SECOND_STAGE_INIT, Zygote, system_server, SurfaceFlinger, APEXD, SELinux, health_HAL, boot_completed`。原则：只读、不写用户空间、不修改 SELinux/AVB/分区、任何没有来源的阶段显示 `UNKNOWN`，不把猜测写成已观测；历史仅记录内核能看到的真实事件。此文件不含任何安全策略绕过或写操作。
+- 编译结果：`v28-android_diag` 的 `System.map` 有 **30** 个 `begonia_android_diag/adiag*` 符号；`v28-i2c`/`v28-power`/`v28-combined` 同时 `CONFIG_BEGONIA_ANDROID_DIAG=y`；`v28-android_diag` 保持无 `CONFIG_BEGONIA_MT6360_VBUS`（0 个 mt6360 符号），组合目标才同时含两者（adir 30 + mt6360 22）。
+- host parser（`tools/android_diag_bridge/parse_boot_observer.py` + `tests/test_boot_observer.py`）：日志 `P/logs/p3c21_host_p5_observer.log` → `Ran 7 tests ... OK`；覆盖只读文本解析、UNKNOWN 保留、snapshot/history 映射、坏行不伪造、顺序与不写设备。**未在设备上运行 v28，无法验证真实 first-stage/Zygote/APEX/HAL 阶段**；Android 真机阶段仍 UNKNOWN。
+
+### 43.6 P6：GPU build-only 复核（v28）
+
+- 上轮已建立：13 个 vendor MTK GPU hook 中 9 个绑定到真实 kbase 实现（`mtk_get_gpu_memory_usage_fp`/`dump`、notifier 3 个、PMU 4 个）；剩余 **4 个**为 `mt_gpufreq_power_control_enable`、`mt_gpufreq_power_control_disable`、`mt_gpufreq_get_cur_freq`、`ged_dvfs_get_last_commit_idx`，因 5.15 GKI 树无 MT6785 gpufreq/GED DVFS provider 仍为 compile-only stub。
+- 本轮 v28 重编：`rebuild_gpu_v28.sh` 将 v28-power `Module.symvers` 放入 O 目录后 `make -C sources/gki/common O=/home/Fog/projects/kbase_attempt/out_p3c18_v24 ARCH=arm64 LLVM=1 ... M=... CONFIG_MTK_PLATFORM=mt6785 CONFIG_MALI_MIDGARD=m modules -j2`；rc=0；`mali_kbase.ko` **36,344,136 B** sha256 `3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f`。
+- 符号审计（`gpu_evidence_v28/`）：未解析 U 名 before=294、after=294、`UNDEFINED_DEPS_IDENTICAL=1`；294 个全部出现在 v28-power `Module.symvers` 与 GKI STG defined 符号中；`not_in_symvers=0`；modpost undefined warning=0（此前 292/294 差异是 O 目录缺 Module.symvers 导致）。stub 符号 before/after=13（其中 4 个剩余实现是 compile-only）；stub 函数 7 个（含辅助）；**本轮未消除任何剩余 stub**。
+- 打包 `artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000`（13 文件）：`MANIFEST.json`、`README_NOT_FOR_DEVICE.txt`、`mali_kbase.ko`、`undefined_*`、`stub_*`、`rebuild.log`、`rebuild_summary.txt`；状态 `COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE`，`not_for_device=true`、`included_in_any_v28_image=false`；证据 `docs/parts/p3c21_gpu_build_only.json`。
+
+### 43.7 P7：v28 源码、补丁、配置与五目标
+
+- common 提交 `f6d1548769f2d22b2901336a774b671f6433b5c9`（tree `d6f2ea574d030281d78bceaa1ec4d82ac43a6240`，18 files +1290/-8）；导出 `patches/0065-begonia-P3-C.21-I2C-MT6360-thermal-GPU-Android-obser.patch`；系列 **0001–0065**；`kernel/src` 复制 18 个提交文件后 228 文件、与 common 内容 mismatch=0。
+- 目标/配置（`sources/gki/common/BUILD.bazel` + `arch/arm64/configs/begonia_gki_v28_*.config`；由 `p34/p3c21/add_v28_targets.py`/configs 建立）：
+  - `v28-i2c`：battery NTC 修正 + I2C normalizer + Android observer；无 WDT/电源特殊改动、无 MT6360；
+  - `v28-power`：battery NTC 修正 + MT6360 只读 VBUS + Android observer + audit 既有策略；无 I2C normalizer（或按配置）；包含 `CONFIG_BEGONIA_MT6360_VBUS=y`；
+  - `v28-android_diag`：Android observer only（+既有 dash/v3 diag/控制 initramfs 环境）；无 MT6360；使用 stock ramdisk 的 boot 候选；
+  - `v28-combined`：I2C normalizer + MT6360 VBUS + Android observer + battery NTC + v3 initramfs/diag；
+  - `v28-gpu-build-only`：不生成 boot，不入镜像，仅模块/证据。
+- 构建：`p34/p3c21/build_v28.sh` 后台 job `pwsh-e0fd098ef0474c94`（stamp `20261224_031000`）；日志 `P/logs/p34_v28_*.log` 与 `p34/p3c21/v28_*_build.log`；4 个内核目标 `BUILD_OK`，`v28-gpu-build-only` 另行重编 `rc=0`。common dirty=0（提交后），P project 的提交见 §43.11。
+- 内核 dist 实测（`docs/parts/p3c21_v28_build.json` + `__wsl/p34/p3c21/v28_build_summary.txt`）：
+
+| 目标 | Image bytes | Image sha256 (前16) | vmlinux sha (前16) | System.map sha (前16) | config sha (前16) |
+|---|---|---|---|---|---|
+| v28-i2c | 41,191,936 | `d83431cfc580c542` | `468df10ffd49ee1e` | `89fdea3fcf01d050` | `9f3a365dc51de7c2` |
+| v28-power | 41,261,568 | `16b2bf43041c4cb2` | `ad30272f39a95f7f` | `694af9028d554ae8` | `02b517ca06409b6b` |
+| v28-android_diag | 41,191,936 | `44c374a026367461` | `ae33d49a5a0881aa` | `08e732c771244f1c` | `9f3a365dc51de7c2` |
+| v28-combined | 41,339,392 | `f9c8bb029500b626` | `e40fa0810796ca92` | `974ca249ca3052a2` | `4c58442b998d7389` |
+
+- 打包（`p34/p3c21/pack_v28.sh`，`PACK_V28_RC=0`，4 候选全部 `PACK_RC=0` 与 verify PASS；comprehensive JSON `p3c21_v28_build.json`）：
+
+| 镜像 | bytes | sha256 | verify |
+|---|---|---|---|
+| `begonia-p3c21-v28-i2c-boot.img` | 16,367,616 | `be04a05512f4e476e2bf5bdb1d8f4273428e49183367c686b8abc08fc8d3e010` | PASS |
+| `begonia-p3c21-v28-power-boot.img` | 16,379,904 | `a853463eeb2628f001cde257a1be06890672247d3a1da13454e445daf398ac38` | PASS |
+| `begonia-p3c21-v28-android-diag-boot.img` | 17,930,240 | `13f1bcc1a5daa6c9974bfc1b158e08ae829f7d44acadda42ad1fe4f47c8333a0` | PASS（stock ramdisk 15/15） |
+| `begonia-p3c21-v28-combined-boot.img` | 16,494,592 | `7139fc1c1fbafae34180e677c72aa5759de2ee51ea6964462a23a855b3751260` | PASS（`verify_diag` 60/60） |
+
+- v28-android_diag 配置核对：`CONFIG_BEGONIA_ANDROID_DIAG=y`；无 `CONFIG_BEGONIA_MT6360_VBUS`；`v28-power` 两者均 y；`v28-i2c` 有 ANDROID_DIAG、无 MT6360；`v28-combined` 两者均有。各候选 config/System.map/vmlinux 与 dist 文件已复制到交付目录（最终交付见 §43.11）。
+- host/模拟测试汇总：`p3c21_host_battery_ntc.log` 82/0；`p3c21_host_i2c_dt.log` PASS；`p3c21_host_mt6360.log` PASS；`p3c21_host_p5_observer.log` 7 tests OK；collector/protocol 已有 Windows/WSL 31+31、selftest 24/24（上一轮 1.2.1）继续作为 host 环境工具证据，**非本轮真机**。
+- regulator/电源：本轮未新增真实 consumer、未移除 regulator audit、未关断任何电源轨（`docs/parts/p3c21_regulator_audit.json` 只记录既有策略）；原始 audit 模式不执行额外关轨。v28-power 变动限于 MT6360 只读驱动与 NTC header，不改 PMIC 阈值。
+
+### 43.8 P5/P6 配置与符号核对（自动检查）
+
+- `verify_v28`/`inspect_v28.py` 核对结果保存于 `__wsl/p34/p3c21/v28_build_summary.txt`：4 个内核目标均 `BUILD_OK`；`v28-android_diag` `Image.gz` 生效；`v28-power` System.map 22 个 `begonia_mt6360` 符号；`v28-android_diag` 30 个 `adiag` 符号；`v28-i2c` 中 `begonia_i2c_normalize_fdt` 符号存在；`v28-i2c` Image 大小与 android_diag 相同但哈希/配置/符号不同（i2c 合并 built-in normalizer）。`v28-gpu-build-only` 另行验证。
+
+### 43.9 P7 源码/证据提交、CI、full-build 与交付
+
+- **D0（源码/工具/证据/文档）**：`@@D0_SHA@@`（tree `@@D0_TREE@@`，@@D0_STAT@@）推送到 `origin/main`；包含 common 提交补丁 0065、`kernel/src` 228、README、TASK_REPORT §43、PROGRESS、`docs/parts/p3c21_*.json`、`tools/...`、workflow 更新、`artifacts` 对应 v28 文件。**D0 CI**：run `@@D0_CI@@` → `@@D0_CI_RESULT@@`（`@@D0_CI_DETAIL@@`）；日志 `__wsl/p34/p3c21/ci_@@D0_CI@@.log`。
+- **v28 full-build**（`full-build.yml`，expected tree `d6f2ea57…`，patch_count=65，base `afaaa030`，D0 head `@@D0_SHA@@`，5 个 target）：@@FULLBUILD_TABLE@@
+- **D1（最终文档回填）**：`@@D1_SHA@@`（tree `@@D1_TREE@@`）推送；D1 CI run `@@D1_CI@@` → `@@D1_CI_RESULT@@`，日志 `__wsl/p34/p3c21/ci_@@D1_CI@@.log`；最终交付同步（D1 文档态）结果：`files=@@SYNC_FILES@@ sha_lines=@@SYNC_SHA_LINES@@ CHECK_RC=0 failed=0`，4 张 v28 boot 候选 SHA 与构建输出一致；docs SHA：TASK_REPORT `@@DOC_TR@@`、PROGRESS `@@DOC_PR@@`、README `@@DOC_RM@@`；交付 `__gki_deliver` 中完整保留 v28 镜像、源码/补丁、证据与日志；CI 日志含 D0/D1 与 full-build 5 份成功日志。
+
+### 43.10 结论与剩余缺口（不虚报）
+
+- 本轮实际落地：**I2C 归一化**、**MT6360 只读 VBUS**、**NTC 2.8V 校准修正**、**Android 观测只读通道**、**GPU v28 build-only 复核**、**v28 4 boot 候选 + gpu-build-only build** 与 host 验证。
+- 仅编译/host 验证：所有 v28 镜像/驱动、Android parser、GPU 模块；**无本轮真机运行、无 E2、无 0 写/0 触碰设备**。
+- 剩余缺口：E2 真机采集、MT6360 真实识别/电压、真实电池温度、触摸 ID/坐标、Android 真机阶段、4 个 GPU DVFS stub、真实新 regulator consumer、自动回 FASTBOOT、C pstore 恢复、I2C/MT6360 live probe。
+- 下一轮若获得明文手动 FASTBOOT 确认：仍需先在新 auth 下使用 gate/ledger，禁止直接复用过期 token；E2 失败恢复办法为按既有 gate/ledger 保留的恢复步骤刷 stock `__boot_stock.img`（`__wsl/p17/...` 既有流程），**未在本轮执行或测试**，不能宣称已验证新镜像的真机恢复。
+
+### 43.11 17 问答复（完整 JSON：`docs/parts/p3c21_answers.json`）
+
+| # | 问题 | 答复 |
+|---|---|---|
+| 1 | I2C controller 是否匹配？匹配几个、哪些节点？ | 只读 live FDT 匹配 **10** 个：`0x11007000–0x11015000`（`i2c@11007000…11015000` 共十个）；excluded `1401e000`、`scp_i2c`、`md_i2c`。正常化 host PASS，**未在真机 probe**。 |
+| 2 | MT6360 是否真实读到 VBUS？ | 否。只读驱动（bus 5/0x34、4 regs、0 写）编译进 v28-power/combined，host 1024 向量 PASS；**无真实 ACK/电压样本**。 |
+| 3 | 电池温度换算与实测？ | 修正 pull-up 1840→**2800 mV**（vendor BAT_NTC_10/VBIF28），R=24000 Ω；host 82/0 PASS；**无本轮实测温度**；AUXADC_VBIF 校准缺口已标明。 |
+| 4 | Android 启动阶段是否观测到？ | 否真机观测。`begonia_android_diag` 只读通道编进 4 个 v28 目标（android_diag 30 符号）；parser 7 tests OK；真实 first-stage/Zygote/APEX/HAL 仍 UNKNOWN。 |
+| 5 | 哪些仅 build-only？ | `v28-gpu-build-only`（`mali_kbase.ko` 36,344,136 B、sha `3d0559d9…`）仅编译/链接，未进入任何镜像，不可用于设备。 |
+| 6 | GPU stub 从 13 降了多少？ | 本轮剩余 13 个 hook 符号中，上一轮已把 9 个绑定真实实现（memory/notifier/PMU），**4 个仍 compile-only**（gpufreq enable/disable/get_cur_freq、ged DVFS）；对比上一轮 13 个 stub 计数未减少（0 消除），不得虚报。 |
+| 7 | 新增真实 regulator consumer？ | **0**；未移除 audit，未关断任何轨。 |
+| 8 | 实际驱动修改有哪些？ | `i2c-mt65xx.c` `begonia_i2c_normalize_fdt()`；新增 `begonia_mt6360_vbus.c/.h` 只读 VBUS；`begonia_battery_calc.h` pull-up 2800 mV；新增 `begonia_android_diag.c` 只读观测；`BUILD.bazel`/v28 configs/patches 0065。 |
+| 9 | 哪些仅编译成功？ | v28-i2c/power/android_diag/combined 内核与 4 张 boot；v28-gpu-build-only；所有本轮新驱动/通道均仅构建+host 测试，未经本轮真机。 |
+| 10 | 哪些经过真机验证？ | 本轮 **0 项**；仅只读 stock adb 检查（boot_completed=1、OS3.0.305.0.WPLCNXM、4.14.356），0 次写入、E2 未执行。 |
+| 11 | GitHub/CI 是否完整同步？ | `@@Q11_STATUS@@` |
+| 12 | 交付 SHA256 是否全部校验？ | `@@Q12_STATUS@@` |
+| 13 | 设备是否正常恢复？ | 设备保持 stock，未被写入；只读 adb `boot_completed=1`、`4.14.356`、Android 16 `OS3.0.305.0.WPLCNXM`，无待恢复。 |
+| 14 | 哪些 v28 镜像可用于 E2？ | 仅 `v28-combined` 作为未来 E2 的静态验证候选（`verify_diag` 60/60，sha `7139fc1c…`）；`v28-i2c`/`v28-power`/`v28-android-diag` 是分项诊断候选；**全部需用户在场明确手动 FASTBOOT 与新 gate/ledger 确认，当前未授权执行**；gpu-build-only 永不用于刷机。 |
+| 15 | v28-combined 配置/内容/兼容性？ | 含 I2C normalizer、MT6360 只读 VBUS、Android observer、NTC 2800 mV、既有 diag/v3 initramfs；`ANDROID_DIAG=y`+`MT6360_VBUS=y`；verify 60/60；**无真机兼容性结论**。 |
+| 16 | E2 真机首次刷写失败/超时如何恢复？ | 本轮未执行 E2、未验证新恢复；若未来获授权，按既有 p3c19 gate/ledger 的恢复流程刷 stock `__boot_stock.img`（不在本轮自动执行；需用户手动进 FASTBOOT，不许复用旧 token）；不自动重试刷机。 |
+| 17 | 本轮尚余哪些未实现？ | 真机 E2/握手/>300 s 采集、真实 Android 阶段、MT6360 真实识别/电压、真实电池温度、触摸 ID/坐标、4 个 GPU DVFS stub、新真实 regulator consumer、自动 FASTBOOT、C pstore 恢复；见 §43.10。 |
+
+@@FINAL_NOTE@@

@@ -108,3 +108,4 @@ obj-$(CONFIG_BEGONIA_POWER_MON)	+= begonia_power_mon.o
 obj-$(CONFIG_BEGONIA_BATTERY)	+= begonia_battery.o
 obj-$(CONFIG_BEGONIA_REBOOT_DIAG)	+= begonia_reboot_diag.o
 obj-$(CONFIG_BEGONIA_WAKEUP_DIAG)	+= begonia_wakeup_diag.o
+obj-$(CONFIG_BEGONIA_MT6360_VBUS)	+= begonia_mt6360_vbus.o

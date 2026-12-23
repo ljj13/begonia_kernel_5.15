@@ -1,0 +1,147 @@
+{
+  "schema": "begonia-p3c21-v28-build/1",
+  "round": "P3-C.21",
+  "common_head": "f6d1548769f2d22b2901336a774b671f6433b5c9",
+  "common_tree": "d6f2ea574d030281d78bceaa1ec4d82ac43a6240",
+  "common_dirty": 0,
+  "project_head": "db148cb160099cc84e8a15a43682d2637b0ac384",
+  "patches": 65,
+  "note": "images were built from the working-tree content that was committed unchanged as f6d1548 (tree d6f2ea5); project_head is the parent commit of this evidence commit",
+  "image_label": "v28",
+  "status": "BUILD_OK",
+  "kernel_release": "5.15.216-begonia-v20.1",
+  "dists": {
+    "i2c": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_i2c_20261224_031000",
+      "build_ok": true,
+      "Image": {
+        "size": 41191936,
+        "sha256": "d83431cfc580c54221c98144ca71ca00d99b15ff45c45fe0f1da93d5d6b664f7"
+      },
+      "Image_gz": {
+        "size": 16075138,
+        "sha256": "9f47a0da6ddd6727b7e3972a3dad411e653057266772c76c25c5e8b6e7ea63d0"
+      },
+      "vmlinux": {
+        "size": 548330768,
+        "sha256": "468df10ffd49ee1ec1ccba3c23f8e6dff7ce7f308be6fae6a47598142738cb7b"
+      },
+      "System_map": {
+        "size": 10857881,
+        "sha256": "89fdea3fcf01d0509484916b99834ca2f49c1bf6be2a5929a9d0f989eb368dd1"
+      },
+      "config": {
+        "size": 197259,
+        "sha256": "9f3a365dc51de7c2863f0da936dcdfca6b759286ca2e1c0855634f4f0afe6df2"
+      },
+      "manifest": {}
+    },
+    "power": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_power_20261224_031000",
+      "build_ok": true,
+      "Image": {
+        "size": 41261568,
+        "sha256": "16b2bf43041c4cb20df585d63a4cdededb0536cc331d8a57d252ceb3db706274"
+      },
+      "Image_gz": {
+        "size": 16087090,
+        "sha256": "385b6575fd72214012e7c78f7c0c760df8fcac3c87059dd4218015777da0731c"
+      },
+      "vmlinux": {
+        "size": 548855832,
+        "sha256": "ad30272f39a95f7f57909f9e9e7e1c01f05f875aeba93dd6d49e13e790c581c6"
+      },
+      "System_map": {
+        "size": 10864020,
+        "sha256": "694af9028d554ae83b28d218689fdccb416d9ed4138ae0a5801b09b3b94d4b2a"
+      },
+      "config": {
+        "size": 197226,
+        "sha256": "02b517ca06409b6b480fb92bb6f69f290a076c4431001a4fcc17f4877b105534"
+      },
+      "manifest": {}
+    },
+    "android_diag": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_android_diag_20261224_031000",
+      "build_ok": true,
+      "Image": {
+        "size": 41191936,
+        "sha256": "44c374a02636746145fced730fe169f165f2785d86a33b26238b098faf1be952"
+      },
+      "Image_gz": {
+        "size": 16075336,
+        "sha256": "727046ffe44a82ccbe90c7ffd4a4dad70da5eefaab6bec0a19fd16902e2241a8"
+      },
+      "vmlinux": {
+        "size": 548331000,
+        "sha256": "ae33d49a5a0881aab36cc6ee0311b0c60a7c43d72c841f307ee051b4db106944"
+      },
+      "System_map": {
+        "size": 10858118,
+        "sha256": "08e732c771244f1c9c5fa22b0fd4fe80c4438bc7e442828c98ec48a8839e4d69"
+      },
+      "config": {
+        "size": 197259,
+        "sha256": "9f3a365dc51de7c2863f0da936dcdfca6b759286ca2e1c0855634f4f0afe6df2"
+      },
+      "manifest": {}
+    },
+    "combined": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_combined_20261224_031000",
+      "build_ok": true,
+      "Image": {
+        "size": 41339392,
+        "sha256": "f9c8bb029500b62693bd9e8a221ad27c51dc08cf856d388d2b886596cb6d4ac8"
+      },
+      "Image_gz": {
+        "size": 16139173,
+        "sha256": "ae5f3064a4c1a96c5ed6fb47b0d34f8a3214f2128a9686e7f859248ee87b685a"
+      },
+      "vmlinux": {
+        "size": 551221192,
+        "sha256": "e40fa0810796ca9233c0491dfde5182f5743a990682348a7d51c833766a3e922"
+      },
+      "System_map": {
+        "size": 10901023,
+        "sha256": "974ca249ca3052a27a64e0a4d2de19245da6ff6e750dd35671d5f29801d837da"
+      },
+      "config": {
+        "size": 197357,
+        "sha256": "4c58442b998d738909a3d51e4916ad01da99221c09af0368faa499c1ca572af6"
+      },
+      "manifest": {}
+    }
+  },
+  "boot_images": {
+    "i2c": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c21_v28-i2c/begonia-p3c21-v28-i2c-boot.img",
+      "exists": true,
+      "size": 16367616,
+      "sha256": "be04a05512f4e476e2bf5bdb1d8f4273428e49183367c686b8abc08fc8d3e010"
+    },
+    "power": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c21_v28-power/begonia-p3c21-v28-power-boot.img",
+      "exists": true,
+      "size": 16379904,
+      "sha256": "a853463eeb2628f001cde257a1be06890672247d3a1da13454e445daf398ac38"
+    },
+    "android_diag": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c21_v28-android-diag/begonia-p3c21-v28-android-diag-boot.img",
+      "exists": true,
+      "size": 17930240,
+      "sha256": "13f1bcc1a5daa6c9974bfc1b158e08ae829f7d44acadda42ad1fe4f47c8333a0"
+    },
+    "combined": {
+      "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c21_v28-combined/begonia-p3c21-v28-combined-boot.img",
+      "exists": true,
+      "size": 16494592,
+      "sha256": "7139fc1c1fbafae34180e677c72aa5759de2ee51ea6964462a23a855b3751260"
+    }
+  },
+  "host_tests": {
+    "battery_ntc": "cc -O2 -g -std=gnu11 -Wall -Wextra -Werror -Ishim -I. -o battery_test battery_test.c -lm\n./battery_test\nbattery_calc tests: pass=82 fail=0",
+    "i2c_dt": "P3C21_I2C_HOST_TEST PASS positive=2 negative=3 idempotent=1 overflow_rollback=1",
+    "mt6360": "P3C21_MT6360_HOST_TEST PASS vectors=1024 positive=7 negative=4",
+    "p5_observer": "test_getprop_parser (test_android_diag_bridge.BridgeParseTests.test_getprop_parser) ... ok\ntest_unknown_stages_are_not_fabricated (test_android_diag_bridge.BridgeParseTests.test_unknown_stages_are_not_fabricated) ... ok\ntest_empty_or_missing_is_unknown_not_success (test_boot_observer.BootObserverTests.test_empty_or_missing_is_unknown_not_success) ... ok\ntest_exec_mount_and_never_ready (test_boot_observer.BootObserverTests.test_exec_mount_and_never_ready) ... ok\ntest_malformed_line_does_not_invent_event (test_boot_observer.BootObserverTests.test_malformed_line_does_not_invent_event) ... ok\ntest_meta_probe_failure_is_not_hidden (test_boot_observer.BootObserverTests.test_meta_probe_failure_is_not_hidden) ... ok\ntest_second_stage_by_system_path (test_boot_observer.BootObserverTests.test_second_stage_by_system_path) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK"
+  }
+}

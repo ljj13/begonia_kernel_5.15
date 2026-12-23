@@ -158,4 +158,14 @@ config BEGONIA_BOOT_STATE
 	  that no driver reported remain UNVERIFIED.  Enabled automatically
 	  by the boot diagnostic and framebuffer dashboard targets.
 
+config BEGONIA_ANDROID_DIAG
+	bool "Begonia Android independent early boot observer (P3-C.21 P5)"
+	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES
+	help
+	  Register sched_process_exec, sched_process_exit and a path_mount
+	  kretprobe.  Record raw kernel-observed exec/exit/mount results in a
+	  512-entry ring, expose read-only /proc/begonia_android_diag and
+	  dump a bounded snapshot to printk at 30 s and 180 s.  Exec events are
+	  never treated as service-ready evidence; missing events stay UNKNOWN.
+
 endmenu

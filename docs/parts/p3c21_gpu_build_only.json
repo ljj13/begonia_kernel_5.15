@@ -1,0 +1,161 @@
+{
+  "schema": "begonia-p3c21-v28-gpu-build-only/1",
+  "round": "P3-C.21",
+  "target": "v28-gpu-build-only",
+  "status": "COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE",
+  "not_for_device": true,
+  "included_in_any_v28_image": false,
+  "gpu_behavior_validated": false,
+  "source": "vendor mali-r25p0 midgard out-of-tree /home/Fog/projects/kbase_attempt/midgard",
+  "ko_path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000/mali_kbase.ko",
+  "ko_size_before": 36344136,
+  "ko_sha256_before": "3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f",
+  "ko_sha256_after": "3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f",
+  "ko_size_after": 36344136,
+  "rebuild_rc": 0,
+  "rebuild_utc": "2026-12-23T20:22:02Z..20:22:16Z",
+  "rebuild_command": "make -C sources/gki/common O=/home/Fog/projects/kbase_attempt/out_p3c18_v24 ARCH=arm64 LLVM=1 ... M=/home/Fog/projects/kbase_attempt/midgard CONFIG_MTK_PLATFORM=mt6785 CONFIG_MALI_MIDGARD=m modules -j2 (Module.symvers refreshed from dist_p3c21_v28_power_20261224_031000)",
+  "undefined_symbols_before": 294,
+  "undefined_symbols_after": 294,
+  "undefined_deps_identical": true,
+  "undefined_classification": {
+    "total": 294,
+    "exported_in_v28_power_Module_symvers": 294,
+    "not_in_Module_symvers": 0,
+    "in_KMI_STG_defined_symbols": 294,
+    "vendor_private_dependency": 0,
+    "missing_provider": 0,
+    "kmi_defined_symbol_universe": 7032,
+    "module_symvers_path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_power_20261224_031000/Module.symvers"
+  },
+  "modpost_unresolved_warning_count_final": 0,
+  "stub_symbols_before": 13,
+  "stub_symbols_after": 13,
+  "stubs_eliminated_in_earlier_v27_bind": 9,
+  "stubs_remaining": 4,
+  "stub_classification": [
+    {
+      "symbol": "mtk_get_gpu_memory_usage_fp",
+      "class": "A memory accounting",
+      "before": "zero pointer stub",
+      "after": "REAL_PROVIDER_BOUND",
+      "detail": "bound to mtk_kbase_report_gpu_memory_usage in mtk_platform_common.c; vendor reference drivers/misc/mediatek/gpu/hal/mtk_gpu_utility.c:25-32 exports pointer for runtime memory-usage query",
+      "caller": "kbase platform/mtk_platform_common.h:41; mtk_kbase_report_gpu_memory_usage",
+      "remaining": false
+    },
+    {
+      "symbol": "mtk_dump_gpu_memory_usage_fp",
+      "class": "A memory accounting",
+      "before": "NULL pointer stub",
+      "after": "REAL_PROVIDER_BOUND",
+      "detail": "bound to mtk_kbase_dump_gpu_memory_usage in mtk_platform_common.c; vendor reference mtk_gpu_utility.c:415-421",
+      "caller": "kbase platform/mtk_platform_common.h:47",
+      "remaining": false
+    },
+    {
+      "symbol": "mtk_register_gpu_power_change",
+      "class": "B notifier/GED",
+      "before": "returns false",
+      "after": "REAL_LIST_IMPLEMENTATION",
+      "detail": "list_head + mutex notifier registry with duplicate-name/argument rejection and kzalloc; vendor reference mtk_gpu_utility.c:690-711",
+      "caller": "mtk_mfg_counter.c:745",
+      "remaining": false
+    },
+    {
+      "symbol": "mtk_unregister_gpu_power_change",
+      "class": "B notifier/GED",
+      "before": "returns false",
+      "after": "REAL_LIST_IMPLEMENTATION",
+      "detail": "list_del + kfree under mutex; vendor reference mtk_gpu_utility.c:713-737",
+      "caller": "mtk_mfg_counter.c:753",
+      "remaining": false
+    },
+    {
+      "symbol": "mtk_notify_gpu_power_change",
+      "class": "B notifier/GED",
+      "before": "no-op",
+      "after": "REAL_NOTIFY_IMPLEMENTATION",
+      "detail": "walks registered callbacks with power_on argument under mutex; caller in kbase config lines 167/197",
+      "caller": "platform/mt6785/mali_kbase_config_mt6785.c:167,197",
+      "remaining": false
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_init_fp",
+      "class": "C PMU",
+      "before": "zero pointer stub",
+      "after": "REAL_PROVIDER_BOUND",
+      "detail": "bound to mali_get_gpu_pmu_init (mtk_mfg_counter.c); vendor reference mtk_gpu_utility.c:650-656",
+      "remaining": false
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_deinit_fp",
+      "class": "C PMU",
+      "before": "zero pointer stub",
+      "after": "REAL_PROVIDER_BOUND",
+      "detail": "bound to mali_get_gpu_pmu_deinit; vendor reference mtk_gpu_utility.c:756-762",
+      "remaining": false
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_swapnreset_fp",
+      "class": "C PMU",
+      "before": "zero pointer stub",
+      "after": "REAL_PROVIDER_BOUND",
+      "detail": "bound to mali_get_gpu_pmu_swapnreset; vendor reference mtk_gpu_utility.c:663-669",
+      "remaining": false
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_swapnreset_stop_fp",
+      "class": "C PMU",
+      "before": "zero pointer stub",
+      "after": "REAL_PROVIDER_BOUND",
+      "detail": "bound to mali_get_gpu_pmu_swapnreset_stop; vendor reference mtk_gpu_utility.c:767-773",
+      "remaining": false
+    },
+    {
+      "symbol": "mt_gpufreq_power_control_enable",
+      "class": "D power/DVFS",
+      "before": "no-op",
+      "after": "COMPILE_ONLY_STUB_REMAINS",
+      "detail": "vendor implementation drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq_core.c:437; enables GPU CG/MTCMOS/buck rails. kbase calls at platform/mt6785/mali_kbase_config_mt6785.c:128. Side effect: GPU power-on sequencing; cannot be faked. No mt6785 gpufreq provider exists in 5.15 tree.",
+      "caller": "status->power_on/off callback in mt6785 kbase config",
+      "remaining": true
+    },
+    {
+      "symbol": "mt_gpufreq_power_control_disable",
+      "class": "D power/DVFS",
+      "before": "no-op",
+      "after": "COMPILE_ONLY_STUB_REMAINS",
+      "detail": "vendor implementation mtk_gpufreq_core.c:555; disables GPU CG/MTCMOS/buck. kbase call at mti_kbase_config_mt6785.c:229. Side effect: GPU power-off sequencing; cannot be faked.",
+      "caller": "status->power_off callback in mt6785 kbase config",
+      "remaining": true
+    },
+    {
+      "symbol": "mt_gpufreq_get_cur_freq",
+      "class": "D power/DVFS",
+      "before": "returns 0",
+      "after": "COMPILE_ONLY_STUB_REMAINS",
+      "detail": "vendor mtk_gpufreq provider absent; kbase mtk_mfg_counter.c:515 uses it for GPU frequency sampling. Returning 0 keeps telemetry compile-only, not a real frequency.",
+      "caller": "mtk_mfg_counter.c:515 (mfg counter sampling)",
+      "remaining": true
+    },
+    {
+      "symbol": "ged_dvfs_get_last_commit_idx",
+      "class": "D power/DVFS",
+      "before": "returns 0",
+      "after": "COMPILE_ONLY_STUB_REMAINS",
+      "detail": "vendor implementation is in MTK GED/DVFS (ged_dvfs.c); 5.15 tree has no ged_dvfs provider. kbase mtk_platform_common.c:501 returns it as last DVFS commit index.",
+      "caller": "mtk_platform_common.c:501 (GPU DVFS status)",
+      "remaining": true
+    }
+  ],
+  "stub_source_path": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c",
+  "stub_source_sha256_after": "c084cf7224b1ecc0b88aa04d924331204032f770911b8a1576b0190e39489e91",
+  "remaining_blocker": "4 MT6785 mtk_gpufreq/GED DVFS hooks (mt_gpufreq_power_control_enable/disable, mt_gpufreq_get_cur_freq, ged_dvfs_get_last_commit_idx) remain compile-only; no real MTCMOS/clock/DVFS provider. Not for device.",
+  "verification": [
+    "kbase make modules rc=0",
+    "nm undefined before/after identical 294 names",
+    "13 stub symbols remain; 9 earlier bindings to real kbase implementations kept",
+    "modpost undefined warnings: 0"
+  ],
+  "note": "v28 build-only refresh; not included in any v28 boot image; no hardware runtime validation."
+}

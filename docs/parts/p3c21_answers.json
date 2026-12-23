@@ -1,0 +1,93 @@
+{
+  "schema": "begonia-p3c21-17-answers/1",
+  "round": "P3-C.21",
+  "device_writes": 0,
+  "e2_executed": false,
+  "answers": [
+    {
+      "id": 1,
+      "question": "I2C controller 是否匹配？匹配几个、哪些节点？",
+      "answer": "只读 live FDT 匹配 10 个控制器：i2c@11007000、11008000、11009000、1100a000、1100b000、1100c000、1100d000、1100e000、1100f000、11015000；i2c@1401e000 与 scp_i2c/md_i2c 不匹配。begonia_i2c_normalize_fdt() host 测试 PASS；未在真机上 probe。"
+    },
+    {
+      "id": 2,
+      "question": "MT6360 是否真实读到 VBUS？",
+      "answer": "否。仅实现并构建了只读 MT6360 VBUS 驱动（bus5/0x34，只读 0x3e7/0x327/0x34a/0x300，0 写；入 v28-power/v28-combined），host 1024 向量 PASS；本轮没有真实 ACK/电压样本。"
+    },
+    {
+      "id": 3,
+      "question": "电池温度换算与实测？",
+      "answer": "修正 vendor mt6785 BAT_NTC_10 的 pull-up：旧 1840 mV 错误，新 VBIF28 nominal 2800 mV、R=24000 Ω；host battery_calc tests pass=82 fail=0；无本轮真机温度样本；AUXADC_VBIF 运行期校准未接入，已记为缺口。"
+    },
+    {
+      "id": 4,
+      "question": "Android 启动阶段是否观测到？",
+      "answer": "没有真机观测。新增 begonia_android_diag.c 只读 /proc 与 /sys 通道，编入 v28-android_diag/i2c/power/combined（android_diag System.map 30 个符号）；host parser 7 tests OK；真实 first-stage/Zygote/APEX/HAL 阶段仍 UNKNOWN。"
+    },
+    {
+      "id": 5,
+      "question": "哪些仅 build-only？",
+      "answer": "v28-gpu-build-only（mali_kbase.ko 36,344,136 B，sha256 3d0559d9…）仅为编译链接产物，不进入任何 v28 boot 镜像，不可刷入设备。"
+    },
+    {
+      "id": 6,
+      "question": "GPU stub 从 13 降了多少？",
+      "answer": "剩余 stub hook 数仍为 13（本轮 0 消除）；v27 已把其中 9 个绑定到真实 kbase 实现/真实 provider；剩余 4 个为 mt_gpufreq_power_control_enable/disable、mt_gpufreq_get_cur_freq、ged_dvfs_get_last_commit_idx，因无 MT6785 gpufreq/GED provider 仍 compile-only。v28 重编 294 未解析名前后一致、0 modpost undefined warning。"
+    },
+    {
+      "id": 7,
+      "question": "新增真实 regulator consumer？",
+      "answer": "0 个；regulator audit 未移除，本轮未关断任何电源轨。"
+    },
+    {
+      "id": 8,
+      "question": "实际驱动修改有哪些？",
+      "answer": "drivers/i2c/busses/i2c-mt65xx.c 新增 begonia_i2c_normalize_fdt()；新增 drivers/power/supply/begonia_mt6360_vbus.c 与 begonia_mt6360_diag.h 只读 VBUS；drivers/power/supply/begonia_battery_calc.h pull-up 1840→2800 mV；新增 drivers/soc/mediatek/begonia_android_diag.c 只读观测通道；BUILD.bazel、Kconfig/Makefile、v28 configs、patches/0065。"
+    },
+    {
+      "id": 9,
+      "question": "哪些仅编译成功？",
+      "answer": "v28-i2c/v28-power/v28-android_diag/v28-combined 内核目标与 4 张 boot 镜像，以及 v28-gpu-build-only 模块；所有本轮新驱动/通道仅完成离线 clean build、host 测试与镜像结构验证，未经本轮真机运行。"
+    },
+    {
+      "id": 10,
+      "question": "哪些经过真机验证？",
+      "answer": "本轮 0 项真机实验；仅只读 stock adb 检查（4.14.356、Android16 OS3.0.305.0.WPLCNXM、boot_completed=1、uptime≈53192s）。E2 未执行，0 次设备写入，无待恢复。"
+    },
+    {
+      "id": 11,
+      "question": "GitHub/CI 是否完整同步？",
+      "answer": "待 D0 推送后回填"
+    },
+    {
+      "id": 12,
+      "question": "交付 SHA256 是否全部校验？",
+      "answer": "待最终交付同步后回填"
+    },
+    {
+      "id": 13,
+      "question": "设备是否正常恢复？",
+      "answer": "设备保持 stock 未被写入；只读 adb boot_completed=1、Android16 OS3.0.305.0.WPLCNXM、4.14.356，无待恢复。"
+    },
+    {
+      "id": 14,
+      "question": "哪些 v28 镜像可用于 E2？",
+      "answer": "仅 v28-combined（sha256 7139fc1c…，verify_diag 60/60）作为未来 E2 的静态验证候选；v28-i2c/power/android-diag 为分项诊断候选；全部必须由用户在场明确手动 FASTBOOT 并按新 gate/ledger 确认后执行一次，本轮未授权；gpu-build-only 永不用于刷机。"
+    },
+    {
+      "id": 15,
+      "question": "v28-combined 配置/内容/兼容性？",
+      "answer": "含 I2C normalizer、MT6360 只读 VBUS、Android 只读观测、NTC 2800mV 修正与既有 diag/v3 initramfs；CONFIG_BEGONIA_ANDROID_DIAG=y 与 CONFIG_BEGONIA_MT6360_VBUS=y；verify_diag 60/60；无真机兼容性结论。"
+    },
+    {
+      "id": 16,
+      "question": "E2 真机首次刷写失败/超时如何恢复？",
+      "answer": "本轮未执行 E2，也未验证新镜像的真机恢复；若未来获得授权，只能沿用既有 p3c19 gate/ledger 的保留恢复流程刷 stock __boot_stock.img（需用户手动进 FASTBOOT，不许复用旧 token）；不自动重试刷机。"
+    },
+    {
+      "id": 17,
+      "question": "本轮尚余哪些未实现？",
+      "answer": "真机 E2/握手/>300s 采集、真实 Android 阶段、MT6360 真实 ACK/电压、真实电池温度、触摸 ID/坐标、4 个 GPU DVFS stub、新真实 regulator consumer、自动回 FASTBOOT、C pstore 恢复；I2C/MT6360 live probe 均未在真机验证。"
+    }
+  ]
+}

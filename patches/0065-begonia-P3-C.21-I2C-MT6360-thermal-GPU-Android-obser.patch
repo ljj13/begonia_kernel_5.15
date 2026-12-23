@@ -1,0 +1,1581 @@
+From f6d1548769f2d22b2901336a774b671f6433b5c9 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Thu, 24 Dec 2026 04:07:11 +0800
+Subject: [PATCH] begonia: P3-C.21 I2C/MT6360/thermal/GPU/Android observer and
+ MTU3 exit order
+
+---
+ BUILD.bazel                                   | 408 ++++++++++++++++++
+ .../begonia_gki_v27_android_diag.config       |   4 +
+ arch/arm64/configs/begonia_gki_v27_i2c.config |   4 +
+ .../configs/begonia_gki_v27_mt6360.config     |   2 +
+ .../begonia_gki_v28_android_diag.config       |   1 +
+ drivers/i2c/busses/i2c-mt65xx.c               |  36 +-
+ drivers/power/supply/Kconfig                  |  12 +
+ drivers/power/supply/Makefile                 |   1 +
+ drivers/power/supply/begonia_battery_calc.h   |  14 +-
+ drivers/power/supply/begonia_mt6360_diag.h    | 108 +++++
+ drivers/power/supply/begonia_mt6360_vbus.c    | 209 +++++++++
+ drivers/soc/mediatek/Kconfig                  |  10 +
+ drivers/soc/mediatek/Makefile                 |   1 +
+ drivers/soc/mediatek/begonia_android_diag.c   | 264 ++++++++++++
+ drivers/soc/mediatek/begonia_dt_compat.c      | 134 +++++-
+ drivers/usb/mtu3/mtu3_plat.c                  |   8 +-
+ tools/mt6360_diag_test/Makefile               |  17 +
+ tools/mt6360_diag_test/test_mt6360_diag.c     |  65 +++
+ 18 files changed, 1290 insertions(+), 8 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_v27_android_diag.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v27_i2c.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v27_mt6360.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v28_android_diag.config
+ create mode 100644 drivers/power/supply/begonia_mt6360_diag.h
+ create mode 100644 drivers/power/supply/begonia_mt6360_vbus.c
+ create mode 100644 drivers/soc/mediatek/begonia_android_diag.c
+ create mode 100644 tools/mt6360_diag_test/Makefile
+ create mode 100644 tools/mt6360_diag_test/test_mt6360_diag.c
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index cd8305df0..9335cd4d2 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -3204,3 +3204,411 @@ copy_to_dist_dir(
+ )
+ # --- END begonia P3-C.20 v26 combined ---
+ # --- END begonia P3-C.20 v26 set ---
++
++
++# --- BEGIN begonia P3-C.21 v27 set ---
++
++# --- BEGIN begonia P3-C.21 v27 i2c ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v27_i2c_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v27_i2c",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v27_i2c_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v27_i2c_dist",
++    data = [
++        ":kernel_aarch64_begonia_v27_i2c",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.21 v27 i2c ---
++
++# --- BEGIN begonia P3-C.21 v27 power ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v27_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v27_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v27_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v27_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v27_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.21 v27 power ---
++
++# --- BEGIN begonia P3-C.21 v27 combined ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v27_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v27_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v27_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v27_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v27_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.21 v27 combined ---
++# --- BEGIN begonia P3-C.21 v27 android_diag ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v27_android_diag_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v27_android_diag",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v27_android_diag_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v27_android_diag.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v27_android_diag_dist",
++    data = [
++        ":kernel_aarch64_begonia_v27_android_diag",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.21 v27 android_diag ---
++
++# --- END begonia P3-C.21 v27 set ---
++
++
++# --- BEGIN begonia P3-C.22 v28 set ---
++# --- BEGIN begonia P3-C.22 v28 set ---
++
++# --- BEGIN begonia P3-C.22 v28 i2c ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v28_i2c_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v28_i2c",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v28_i2c_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v28_i2c_dist",
++    data = [
++        ":kernel_aarch64_begonia_v28_i2c",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.22 v28 i2c ---
++
++# --- BEGIN begonia P3-C.22 v28 power ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v28_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v28_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v28_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v28_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v28_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.22 v28 power ---
++
++# --- BEGIN begonia P3-C.22 v28 combined ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v28_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v28_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v28_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v28_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v28_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.22 v28 combined ---
++# --- BEGIN begonia P3-C.22 v28 android_diag ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v28_android_diag_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v28_android_diag",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v28_android_diag_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v27_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v28_android_diag_dist",
++    data = [
++        ":kernel_aarch64_begonia_v28_android_diag",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.22 v28 android_diag ---
++
++# --- END begonia P3-C.22 v28 set ---
++# --- END begonia P3-C.22 v28 set ---
+diff --git a/arch/arm64/configs/begonia_gki_v27_android_diag.config b/arch/arm64/configs/begonia_gki_v27_android_diag.config
+new file mode 100644
+index 000000000..3db83d2c4
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v27_android_diag.config
+@@ -0,0 +1,4 @@
++# P3-C.21 v27: MT6785 I2C controller probe + I2C char dev
++CONFIG_I2C=y
++CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_MT65XX=y
+diff --git a/arch/arm64/configs/begonia_gki_v27_i2c.config b/arch/arm64/configs/begonia_gki_v27_i2c.config
+new file mode 100644
+index 000000000..3db83d2c4
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v27_i2c.config
+@@ -0,0 +1,4 @@
++# P3-C.21 v27: MT6785 I2C controller probe + I2C char dev
++CONFIG_I2C=y
++CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_MT65XX=y
+diff --git a/arch/arm64/configs/begonia_gki_v27_mt6360.config b/arch/arm64/configs/begonia_gki_v27_mt6360.config
+new file mode 100644
+index 000000000..4b9cb9316
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v27_mt6360.config
+@@ -0,0 +1,2 @@
++# P3-C.21 v27 MT6360 read-only VBUS diagnostic
++CONFIG_BEGONIA_MT6360_VBUS=y
+diff --git a/arch/arm64/configs/begonia_gki_v28_android_diag.config b/arch/arm64/configs/begonia_gki_v28_android_diag.config
+new file mode 100644
+index 000000000..b17518405
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v28_android_diag.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_ANDROID_DIAG=y
+diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
+index f9ac948f0..a16daa217 100644
+--- a/drivers/i2c/busses/i2c-mt65xx.c
++++ b/drivers/i2c/busses/i2c-mt65xx.c
+@@ -406,6 +406,25 @@ static const struct mtk_i2c_compatible mt8192_compat = {
+ 	.max_dma_support = 36,
+ };
+ 
++/*
++ * MT6785 (Begonia): v2 register layout as MT8183.  The vendor 4.14 driver
++ * reports dma_support=3 (36-bit) and no APDMA sync quirk (dma_ver=0).
++ * This compatibility is build-verified only until a controller probes.
++ */
++static const struct mtk_i2c_compatible mt6785_compat = {
++	.quirks = &mt8183_i2c_quirks,
++	.regs = mt_i2c_regs_v2,
++	.pmic_i2c = 0,
++	.dcm = 0,
++	.auto_restart = 1,
++	.aux_len_reg = 1,
++	.timing_adjust = 1,
++	.dma_sync = 1,
++	.ltiming_adjust = 1,
++	.apdma_sync = 0,
++	.max_dma_support = 36,
++};
++
+ static const struct of_device_id mtk_i2c_of_match[] = {
+ 	{ .compatible = "mediatek,mt2712-i2c", .data = &mt2712_compat },
+ 	{ .compatible = "mediatek,mt6577-i2c", .data = &mt6577_compat },
+@@ -414,6 +433,7 @@ static const struct of_device_id mtk_i2c_of_match[] = {
+ 	{ .compatible = "mediatek,mt8173-i2c", .data = &mt8173_compat },
+ 	{ .compatible = "mediatek,mt8183-i2c", .data = &mt8183_compat },
+ 	{ .compatible = "mediatek,mt8192-i2c", .data = &mt8192_compat },
++	{ .compatible = "mediatek,mt6785-i2c", .data = &mt6785_compat },
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, mtk_i2c_of_match);
+@@ -1206,6 +1226,7 @@ static int mtk_i2c_probe(struct platform_device *pdev)
+ 	struct mtk_i2c *i2c;
+ 	struct clk *clk;
+ 	struct resource *res;
++	struct resource *res_base;
+ 	int irq;
+ 
+ 	i2c = devm_kzalloc(&pdev->dev, sizeof(*i2c), GFP_KERNEL);
+@@ -1213,6 +1234,7 @@ static int mtk_i2c_probe(struct platform_device *pdev)
+ 		return -ENOMEM;
+ 
+ 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	res_base = res;
+ 	i2c->base = devm_ioremap_resource(&pdev->dev, res);
+ 	if (IS_ERR(i2c->base))
+ 		return PTR_ERR(i2c->base);
+@@ -1226,6 +1248,8 @@ static int mtk_i2c_probe(struct platform_device *pdev)
+ 	if (irq < 0)
+ 		return irq;
+ 
++	dev_info(&pdev->dev, "MTK-I2C-RES base=%pR dma=%pR irq=%d\n",
++		 res_base, res, irq);
+ 	init_completion(&i2c->msg_complete);
+ 
+ 	i2c->dev_comp = of_device_get_match_data(&pdev->dev);
+@@ -1286,6 +1310,11 @@ static int mtk_i2c_probe(struct platform_device *pdev)
+ 		return -EINVAL;
+ 	}
+ 
++	dev_info(&pdev->dev,
++		 "MTK-I2C-CLK main=%lu dma=%lu irq=%d div=%u speed=%u\n",
++		 clk_get_rate(i2c->clk_main), clk_get_rate(i2c->clk_dma),
++		 irq, i2c->clk_src_div, i2c->speed_hz);
++
+ 	if (i2c->dev_comp->max_dma_support > 32) {
+ 		ret = dma_set_mask(&pdev->dev,
+ 				DMA_BIT_MASK(i2c->dev_comp->max_dma_support));
+@@ -1314,9 +1343,14 @@ static int mtk_i2c_probe(struct platform_device *pdev)
+ 
+ 	i2c_set_adapdata(&i2c->adap, i2c);
+ 	ret = i2c_add_adapter(&i2c->adap);
+-	if (ret)
++	if (ret) {
++		dev_err(&pdev->dev, "MTK-I2C-REG failed err=%d irq=%d\n", ret, irq);
+ 		return ret;
++	}
+ 
++	dev_info(&pdev->dev,
++		 "MTK-I2C-REG adapter nr=%d speed=%u irq=%d\n",
++		 i2c->adap.nr, i2c->speed_hz, irq);
+ 	platform_set_drvdata(pdev, i2c);
+ 
+ 	return 0;
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index e9122f696..db3422e7f 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -900,4 +900,16 @@ config BEGONIA_WAKEUP_DIAG
+ 
+ 	  Say Y here to include this diagnostic interface.  If unsure, say N.
+ 
++
++config BEGONIA_MT6360_VBUS
++	tristate "Read-only MT6360 VBUS/chg diagnostic for Xiaomi Begonia"
++	depends on I2C && OF && PROC_FS
++	help
++	  Create one diagnostic i2c client at bus 5 address 0x34 (the vendor
++	  begonia DT subpmic@34) and expose read-only MT6360 status through
++	  /proc/begonia_mt6360_diag: DEV_INFO vendor/revision, FOD_STAT
++	  CHRDET_EXT (VBUS present), USB_STATUS1 BC1.2 type and CHG_STAT.
++	  Only four documented status registers are read; no register is
++	  written, no bus scan is performed and charging is never changed.
++
+ endif # POWER_SUPPLY
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index 1877812c1..b6f11ec33 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -108,3 +108,4 @@ obj-$(CONFIG_BEGONIA_POWER_MON)	+= begonia_power_mon.o
+ obj-$(CONFIG_BEGONIA_BATTERY)	+= begonia_battery.o
+ obj-$(CONFIG_BEGONIA_REBOOT_DIAG)	+= begonia_reboot_diag.o
+ obj-$(CONFIG_BEGONIA_WAKEUP_DIAG)	+= begonia_wakeup_diag.o
++obj-$(CONFIG_BEGONIA_MT6360_VBUS)	+= begonia_mt6360_vbus.o
+diff --git a/drivers/power/supply/begonia_battery_calc.h b/drivers/power/supply/begonia_battery_calc.h
+index f019788d7..3cc425ff6 100644
+--- a/drivers/power/supply/begonia_battery_calc.h
++++ b/drivers/power/supply/begonia_battery_calc.h
+@@ -20,7 +20,14 @@
+ #define BEGONIA_BAT_CUR_LSB_UA		610
+ #define BEGONIA_BAT_NOMINAL_R_FG	50
+ #define BEGONIA_BAT_TEMP_ADC_RES	12
+-#define BEGONIA_BAT_TEMP_PULLUP_MV	1840
++/*
++ * Vendor mt6785 mtk_battery_table.h (BAT_NTC_10): R pull-up 24000 ohm.
++ * RBAT_PULL_UP_VOLT_BY_BIF is defined, so the pull-up rail is VBIF28
++ * (vendor mt6359.dtsi: 2800 mV nominal, runtime-calibrated by the vendor
++ * AUXADC_VBIF channel).  This driver does not yet consume AUXADC_VBIF; use
++ * the nominal value and report the calibration gap in diagnostics.
++ */
++#define BEGONIA_BAT_TEMP_PULLUP_MV	2800
+ #define BEGONIA_BAT_TEMP_PULLUP_OHM	24000
+ 
+ struct begonia_ntc_point {
+@@ -105,8 +112,9 @@ static inline int begonia_bat_temp_adc_raw_to_mv(u32 raw, int *mv)
+ }
+ 
+ /*
+- * The vendor board uses a 24 kOhm pull-up to 1.84 V (RBAT_PULL_UP_R /
+- * RBAT_PULL_UP_VOLT with BAT_NTC_10).  Rntc = Rpu * Vadc / (Vpu - Vadc).
++ * The vendor board uses a 24 kOhm pull-up to VBIF28 nominal 2.8 V
++ * (RBAT_PULL_UP_R with BAT_NTC_10 and RBAT_PULL_UP_VOLT_BY_BIF).
++ * Rntc = Rpu * Vadc / (Vpu - Vadc).
+  * A reading at or above the supply rail is invalid rather than clamped to a
+  * made-up temperature.
+  */
+diff --git a/drivers/power/supply/begonia_mt6360_diag.h b/drivers/power/supply/begonia_mt6360_diag.h
+new file mode 100644
+index 000000000..b8fd4c5db
+--- /dev/null
++++ b/drivers/power/supply/begonia_mt6360_diag.h
+@@ -0,0 +1,108 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Pure register decoding for the read-only MT6360 VBUS diagnostic.
++ * Shared by begonia_mt6360_vbus.c and tools/mt6360_diag_test/.
++ *
++ * Register addresses and bit positions come from the in-tree mainline
++ * drivers/mfd/mt6360-core.c and drivers/power/supply/mt6360_charger.c:
++ *   0x300 DEV_INFO   [7:4] vendor (0x5 == MT6360), [3:0] revision
++ *   0x3E7 FOD_STAT   bit4 CHRDET_EXT (VBUS/chrdet external status)
++ *   0x327 USB_STATUS1 [6:4] USB status code reported by BC1.2
++ *   0x34A CHG_STAT   [7:6] charge status, bit5 VBAT_LVL
++ * Only these four read-only registers are accessed. No writes are issued.
++ */
++#ifndef _BEGONIA_MT6360_DIAG_H
++#define _BEGONIA_MT6360_DIAG_H
++
++#define BEGONIA_MT6360_REG_DEV_INFO	0x0300
++#define BEGONIA_MT6360_REG_USB_STATUS1	0x0327
++#define BEGONIA_MT6360_REG_CHG_STAT	0x034A
++#define BEGONIA_MT6360_REG_FOD_STAT	0x03E7
++
++#define BEGONIA_MT6360_CHIP_VEN_MASK	0xF0
++#define BEGONIA_MT6360_CHIP_VEN		0x50
++#define BEGONIA_MT6360_CHIP_REV_MASK	0x0F
++#define BEGONIA_MT6360_CHRDET_EXT_MASK	0x10
++#define BEGONIA_MT6360_CHG_STAT_MASK	0xC0
++#define BEGONIA_MT6360_CHG_STAT_SHIFT	6
++#define BEGONIA_MT6360_VBAT_LVL_MASK	0x20
++#define BEGONIA_MT6360_USB_STATUS_MASK	0x70
++#define BEGONIA_MT6360_USB_STATUS_SHIFT	4
++
++#define BEGONIA_MT6360_CHG_NOT_CHARGING	0
++#define BEGONIA_MT6360_CHG_CHARGING	1
++#define BEGONIA_MT6360_CHG_FULL		2
++#define BEGONIA_MT6360_CHG_FAULT	3
++
++static inline int begonia_mt6360_check_chip(u8 dev_info)
++{
++	return ((dev_info & BEGONIA_MT6360_CHIP_VEN_MASK) ==
++		BEGONIA_MT6360_CHIP_VEN) ? 0 : -19 /* -ENODEV */;
++}
++
++static inline int begonia_mt6360_chip_revision(u8 dev_info)
++{
++	return dev_info & BEGONIA_MT6360_CHIP_REV_MASK;
++}
++
++static inline int begonia_mt6360_vbus_present(u8 fod_stat)
++{
++	return (fod_stat & BEGONIA_MT6360_CHRDET_EXT_MASK) ? 1 : 0;
++}
++
++static inline int begonia_mt6360_usb_status(u8 usb_status1)
++{
++	return (usb_status1 & BEGONIA_MT6360_USB_STATUS_MASK) >>
++	       BEGONIA_MT6360_USB_STATUS_SHIFT;
++}
++
++static inline int begonia_mt6360_charge_state(u8 chg_stat)
++{
++	return (chg_stat & BEGONIA_MT6360_CHG_STAT_MASK) >>
++	       BEGONIA_MT6360_CHG_STAT_SHIFT;
++}
++
++static inline int begonia_mt6360_vbat_lvl(u8 chg_stat)
++{
++	return (chg_stat & BEGONIA_MT6360_VBAT_LVL_MASK) ? 1 : 0;
++}
++
++static inline const char *begonia_mt6360_charge_state_str(int state)
++{
++	switch (state) {
++	case BEGONIA_MT6360_CHG_NOT_CHARGING:
++		return "not-charging";
++	case BEGONIA_MT6360_CHG_CHARGING:
++		return "charging";
++	case BEGONIA_MT6360_CHG_FULL:
++		return "full";
++	case BEGONIA_MT6360_CHG_FAULT:
++		return "fault";
++	default:
++		return "unknown";
++	}
++}
++
++static inline const char *begonia_mt6360_usb_type_str(int code)
++{
++	switch (code) {
++	case 0:
++		return "NO_VBUS";
++	case 1:
++		return "UNDER_GOING";
++	case 2:
++		return "SDP";
++	case 3:
++		return "SDP_NSTD";
++	case 4:
++		return "DCP";
++	case 5:
++		return "CDP";
++	case 6:
++		return "BC12_DISABLED";
++	default:
++		return "UNKNOWN";
++	}
++}
++
++#endif /* _BEGONIA_MT6360_DIAG_H */
+diff --git a/drivers/power/supply/begonia_mt6360_vbus.c b/drivers/power/supply/begonia_mt6360_vbus.c
+new file mode 100644
+index 000000000..a5bf99851
+--- /dev/null
++++ b/drivers/power/supply/begonia_mt6360_vbus.c
+@@ -0,0 +1,209 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * begonia_mt6360_vbus.c - read-only MT6360 VBUS diagnostic for Xiaomi Begonia.
++ *
++ * The vendor 4.14 boot DT places MT6360 at I2C bus 5 address 0x34
++ * (i2c5@11016000 -> subpmic@34).  This driver creates one diagnostic
++ * i2c client on that already-existing adapter and reads only four
++ * documented status registers.  It never writes charger, PMIC or TCPC
++ * registers, never scans the bus and never changes charging parameters.
++ */
++#include <linux/errno.h>
++#include <linux/i2c.h>
++#include <linux/init.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/string.h>
++
++#include "begonia_mt6360_diag.h"
++
++#define BEGONIA_MT6360_I2C_BUS		5
++#define BEGONIA_MT6360_I2C_ADDR		0x34
++#define BEGONIA_MT6360_PROC_NAME	"begonia_mt6360_diag"
++
++static struct i2c_client *g_client;
++static struct i2c_client *g_diag_client;
++static DEFINE_MUTEX(g_diag_lock);
++
++/* Single 16-bit register address write + single byte read.  No other transfer. */
++static int begonia_mt6360_read_reg(struct i2c_client *client, u16 reg, u8 *val)
++{
++	struct i2c_msg msgs[2];
++	u8 addr[2];
++	int ret;
++
++	addr[0] = (u8)(reg >> 8);
++	addr[1] = (u8)(reg & 0xff);
++	msgs[0].addr = client->addr;
++	msgs[0].flags = 0;
++	msgs[0].len = 2;
++	msgs[0].buf = addr;
++	msgs[1].addr = client->addr;
++	msgs[1].flags = I2C_M_RD;
++	msgs[1].len = 1;
++	msgs[1].buf = val;
++
++	ret = i2c_transfer(client->adapter, msgs, 2);
++	if (ret == 2)
++		return 0;
++	return ret < 0 ? ret : -EIO;
++}
++
++static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
++{
++	struct i2c_client *client = g_client;
++	u8 dev_info = 0, fod_stat = 0, usb_status1 = 0, chg_stat = 0;
++	int ret_id, ret_vbus, ret_usb, ret_chg;
++	int chg_state, usb_code;
++
++	if (!client)
++		return -ENODEV;
++
++	mutex_lock(&g_diag_lock);
++	ret_id = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_DEV_INFO, &dev_info);
++	ret_vbus = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_FOD_STAT, &fod_stat);
++	ret_usb = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_USB_STATUS1, &usb_status1);
++	ret_chg = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_CHG_STAT, &chg_stat);
++	mutex_unlock(&g_diag_lock);
++
++	seq_printf(m, "driver=begonia_mt6360_vbus version=1\n");
++	seq_printf(m, "source=mt6360_pmu@i2c-%d:0x%02x\n",
++		   BEGONIA_MT6360_I2C_BUS, client->addr);
++	seq_printf(m, "read_only=1 register_writes=0 bus_scans=0\n");
++	if (ret_id)
++		seq_printf(m, "dev_info_error=%d\n", ret_id);
++	else
++		seq_printf(m, "dev_info=0x%02x chip_valid=%d revision=0x%x\n",
++			   dev_info, begonia_mt6360_check_chip(dev_info) == 0,
++			   begonia_mt6360_chip_revision(dev_info));
++	if (ret_vbus)
++		seq_printf(m, "vbus_error=%d\n", ret_vbus);
++	else
++		seq_printf(m, "vbus_present=%d vbus_source=0x3e7.bit4_chrdet_ext fod_stat=0x%02x\n",
++			   begonia_mt6360_vbus_present(fod_stat), fod_stat);
++	if (ret_usb)
++		seq_printf(m, "usb_status_error=%d\n", ret_usb);
++	else {
++		usb_code = begonia_mt6360_usb_status(usb_status1);
++		seq_printf(m, "usb_status1=0x%02x usb_type_code=%d usb_type=%s usb_status_source=0x327[6:4]\n",
++			   usb_status1, usb_code, begonia_mt6360_usb_type_str(usb_code));
++	}
++	if (ret_chg)
++		seq_printf(m, "chg_stat_error=%d\n", ret_chg);
++	else {
++		chg_state = begonia_mt6360_charge_state(chg_stat);
++		seq_printf(m, "chg_stat=0x%02x charge_state=%d charge_state_name=%s vbat_lvl=%d chg_source=0x34a[7:6]\n",
++			   chg_stat, chg_state,
++			   begonia_mt6360_charge_state_str(chg_state),
++			   begonia_mt6360_vbat_lvl(chg_stat));
++	}
++	return 0;
++}
++
++static int begonia_mt6360_proc_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, begonia_mt6360_proc_show, NULL);
++}
++
++static const struct proc_ops begonia_mt6360_proc_ops = {
++	.proc_open = begonia_mt6360_proc_open,
++	.proc_read = seq_read,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
++static int begonia_mt6360_i2c_probe(struct i2c_client *client,
++				    const struct i2c_device_id *id)
++{
++	u8 dev_info = 0;
++	int ret;
++
++	ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_DEV_INFO, &dev_info);
++	if (ret) {
++		dev_err(&client->dev, "DEV_INFO read failed: %d\n", ret);
++		return ret;
++	}
++	if (begonia_mt6360_check_chip(dev_info)) {
++		dev_err(&client->dev, "not MT6360: DEV_INFO=0x%02x\n", dev_info);
++		return -ENODEV;
++	}
++	g_client = client;
++	dev_info(&client->dev, "MT6360 read-only diagnostic ready (DEV_INFO=0x%02x)\n",
++		 dev_info);
++	if (!proc_create(BEGONIA_MT6360_PROC_NAME, 0444, NULL,
++			 &begonia_mt6360_proc_ops))
++		dev_warn(&client->dev, "cannot create /proc/%s\n",
++			 BEGONIA_MT6360_PROC_NAME);
++	return 0;
++}
++
++static int begonia_mt6360_i2c_remove(struct i2c_client *client)
++{
++	if (g_client == client) {
++		remove_proc_entry(BEGONIA_MT6360_PROC_NAME, NULL);
++		g_client = NULL;
++	}
++	return 0;
++}
++
++static const struct i2c_device_id begonia_mt6360_i2c_id[] = {
++	{ "begonia_mt6360_diag", 0 },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, begonia_mt6360_i2c_id);
++
++static struct i2c_driver begonia_mt6360_i2c_driver = {
++	.driver = {
++		.name = "begonia_mt6360_diag",
++	},
++	.probe = begonia_mt6360_i2c_probe,
++	.remove = begonia_mt6360_i2c_remove,
++	.id_table = begonia_mt6360_i2c_id,
++};
++
++static int __init begonia_mt6360_vbus_init(void)
++{
++	struct i2c_adapter *adap;
++	struct i2c_board_info info = {
++		I2C_BOARD_INFO("begonia_mt6360_diag", BEGONIA_MT6360_I2C_ADDR),
++	};
++	struct i2c_client *client;
++	int ret;
++
++	ret = i2c_add_driver(&begonia_mt6360_i2c_driver);
++	if (ret)
++		return ret;
++	adap = i2c_get_adapter(BEGONIA_MT6360_I2C_BUS);
++	if (!adap) {
++		pr_info("begonia_mt6360_vbus: i2c-%d adapter not present, diagnostic disabled\n",
++			BEGONIA_MT6360_I2C_BUS);
++		i2c_del_driver(&begonia_mt6360_i2c_driver);
++		return -ENODEV;
++	}
++	client = i2c_new_client_device(adap, &info);
++	i2c_put_adapter(adap);
++	if (IS_ERR(client)) {
++		ret = PTR_ERR(client);
++		pr_info("begonia_mt6360_vbus: cannot create 0x%02x client: %d\n",
++			BEGONIA_MT6360_I2C_ADDR, ret);
++		i2c_del_driver(&begonia_mt6360_i2c_driver);
++		return ret;
++	}
++	g_diag_client = client;
++	return 0;
++}
++
++static void __exit begonia_mt6360_vbus_exit(void)
++{
++	if (g_diag_client)
++		i2c_unregister_device(g_diag_client);
++	i2c_del_driver(&begonia_mt6360_i2c_driver);
++}
++
++late_initcall(begonia_mt6360_vbus_init);
++module_exit(begonia_mt6360_vbus_exit);
++
++MODULE_DESCRIPTION("Read-only MT6360 VBUS diagnostic for Xiaomi Begonia");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 27879c3f9..8cb544ab9 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -158,4 +158,14 @@ config BEGONIA_BOOT_STATE
+ 	  that no driver reported remain UNVERIFIED.  Enabled automatically
+ 	  by the boot diagnostic and framebuffer dashboard targets.
+ 
++config BEGONIA_ANDROID_DIAG
++	bool "Begonia Android independent early boot observer (P3-C.21 P5)"
++	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES
++	help
++	  Register sched_process_exec, sched_process_exit and a path_mount
++	  kretprobe.  Record raw kernel-observed exec/exit/mount results in a
++	  512-entry ring, expose read-only /proc/begonia_android_diag and
++	  dump a bounded snapshot to printk at 30 s and 180 s.  Exec events are
++	  never treated as service-ready evidence; missing events stay UNKNOWN.
++
+ endmenu
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index a861ba590..34568c0ff 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -11,3 +11,4 @@ obj-$(CONFIG_BEGONIA_BOOT_DIAG) += begonia_diag.o
+ obj-$(CONFIG_BEGONIA_DT_COMPAT) += begonia_dt_compat.o
+ obj-$(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) += begonia_display_dt.o
+ obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o
++obj-$(CONFIG_BEGONIA_ANDROID_DIAG) += begonia_android_diag.o
+diff --git a/drivers/soc/mediatek/begonia_android_diag.c b/drivers/soc/mediatek/begonia_android_diag.c
+new file mode 100644
+index 000000000..7abc638e7
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_android_diag.c
+@@ -0,0 +1,264 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Begonia Android early-boot independent observer (P3-C.21 P5).
++ *
++ * Sources are kernel tracepoints only:
++ *   - sched_process_exec : process image replaced (EXEC observed; NOT service ready)
++ *   - sched_process_exit : process exit observed
++ *   - kretprobe path_mount : mount return code observed (MOUNT_OK / MOUNT_FAILED)
++ *
++ * No userspace, property, ADB, or init service state is consulted.  Missing
++ * events are reported as missing, never synthesized as success.
++ */
++#include <linux/kernel.h>
++#include <linux/init.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/spinlock.h>
++#include <linux/ktime.h>
++#include <linux/sched.h>
++#include <linux/sched/task.h>
++#include <linux/binfmts.h>
++#include <linux/string.h>
++#include <linux/tracepoint.h>
++#include <trace/events/sched.h>
++#include <linux/kprobes.h>
++#include <linux/ptrace.h>
++#include <linux/workqueue.h>
++#include <linux/slab.h>
++
++#define ADIAG_RING 512
++#define ADIAG_PATH 96
++#define ADIAG_DUMP_LAST 96
++
++enum adiag_type { ADIAG_EXEC = 1, ADIAG_EXIT = 2, ADIAG_MOUNT = 3 };
++
++struct adiag_ev {
++	u64 seq;
++	u64 mono_ns;
++	u32 type;
++	s32 pid;
++	s32 old_pid;
++	long ret;
++	unsigned long flags;
++	char comm[TASK_COMM_LEN];
++	char name[ADIAG_PATH];
++	char extra[48];
++};
++
++static DEFINE_SPINLOCK(adiag_lock);
++static struct adiag_ev adiag_ring[ADIAG_RING];
++static u64 adiag_next_seq = 1;
++static u64 adiag_dropped;
++static int adiag_exec_rc = -1;
++static int adiag_exit_rc = -1;
++static int adiag_mount_rc = -1;
++static struct proc_dir_entry *adiag_pde;
++
++static const char *adiag_type_name(u32 type)
++{
++	switch (type) {
++	case ADIAG_EXEC: return "EXEC";
++	case ADIAG_EXIT: return "EXIT";
++	case ADIAG_MOUNT: return "MOUNT";
++	default: return "UNKNOWN";
++	}
++}
++
++static void adiag_store(u32 type, s32 pid, s32 old_pid, long ret,
++			unsigned long flags, const char *comm,
++			const char *name, const char *extra)
++{
++	struct adiag_ev *ev;
++	unsigned long irq;
++	u64 seq;
++
++	spin_lock_irqsave(&adiag_lock, irq);
++	seq = adiag_next_seq;
++	ev = &adiag_ring[(seq - 1) % ADIAG_RING];
++	memset(ev, 0, sizeof(*ev));
++	ev->seq = seq;
++	ev->mono_ns = ktime_get_mono_fast_ns();
++	ev->type = type;
++	ev->pid = pid;
++	ev->old_pid = old_pid;
++	ev->ret = ret;
++	ev->flags = flags;
++	strscpy(ev->comm, comm ? comm : "(null)", sizeof(ev->comm));
++	strscpy(ev->name, name ? name : "(null)", sizeof(ev->name));
++	strscpy(ev->extra, extra ? extra : "-", sizeof(ev->extra));
++	adiag_next_seq++;
++	if (adiag_next_seq > ADIAG_RING + 1)
++		adiag_dropped++;
++	spin_unlock_irqrestore(&adiag_lock, irq);
++}
++
++static void adiag_trace_exec(void *ignore, struct task_struct *p,
++			     pid_t old_pid, struct linux_binprm *bprm)
++{
++	adiag_store(ADIAG_EXEC, p ? p->pid : 0, old_pid, 0, 0,
++		    p ? p->comm : "(null)", bprm ? bprm->filename : "(null)", "-");
++}
++
++static void adiag_trace_exit(void *ignore, struct task_struct *p)
++{
++	adiag_store(ADIAG_EXIT, p ? p->pid : 0, 0, 0, 0,
++		    p ? p->comm : "(null)", "-", "-");
++}
++
++struct adiag_mount_args {
++	char dev[ADIAG_PATH];
++	char type[48];
++	unsigned long flags;
++};
++
++static int adiag_mount_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
++{
++	struct adiag_mount_args *a = (struct adiag_mount_args *)ri->data;
++	const char *dev = (const char *)regs_get_kernel_argument(regs, 0);
++	const char *type = (const char *)regs_get_kernel_argument(regs, 2);
++	unsigned long flags = (unsigned long)regs_get_kernel_argument(regs, 3);
++
++	strscpy(a->dev, dev ? dev : "(null)", sizeof(a->dev));
++	strscpy(a->type, type ? type : "(null)", sizeof(a->type));
++	a->flags = flags;
++	return 0;
++}
++
++static int adiag_mount_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
++{
++	struct adiag_mount_args *a = (struct adiag_mount_args *)ri->data;
++	long ret = regs_return_value(regs);
++
++	adiag_store(ADIAG_MOUNT, current->pid, 0, ret, a->flags,
++		    current->comm, a->dev, a->type);
++	return 0;
++}
++
++static struct kretprobe adiag_mount_krp = {
++	.kp.symbol_name = "path_mount",
++	.entry_handler = adiag_mount_entry,
++	.handler = adiag_mount_ret,
++	.data_size = sizeof(struct adiag_mount_args),
++	.maxactive = 32,
++};
++
++static void adiag_seq_header(struct seq_file *m)
++{
++	unsigned long irq;
++	u64 next, dropped;
++	int stored;
++
++	spin_lock_irqsave(&adiag_lock, irq);
++	next = adiag_next_seq;
++	dropped = adiag_dropped;
++	stored = min_t(u64, next - 1, ADIAG_RING);
++	spin_unlock_irqrestore(&adiag_lock, irq);
++	seq_puts(m, "# begonia_android_diag v1\n");
++	seq_puts(m, "# evidence_semantics=exec_or_exit_or_mount_result_observed; exec_is_not_service_ready\n");
++	seq_puts(m, "# any_absent_event_is_UNKNOWN_not_success\n");
++	seq_printf(m, "META\tcapacity\t%d\n", ADIAG_RING);
++	seq_printf(m, "META\tstored\t%d\n", stored);
++	seq_printf(m, "META\tnext_seq\t%llu\n", next);
++	seq_printf(m, "META\tdropped\t%llu\n", dropped);
++	seq_printf(m, "META\tprobe_exec\t%s(%d)\n", adiag_exec_rc ? "FAILED" : "REGISTERED", adiag_exec_rc);
++	seq_printf(m, "META\tprobe_exit\t%s(%d)\n", adiag_exit_rc ? "FAILED" : "REGISTERED", adiag_exit_rc);
++	seq_printf(m, "META\tprobe_mount\t%s(%d)\n", adiag_mount_rc ? "FAILED" : "REGISTERED", adiag_mount_rc);
++}
++
++static void adiag_seq_event(struct seq_file *m, const struct adiag_ev *ev)
++{
++	seq_printf(m, "EVENT\t%llu\t%llu\t%s\t%d\t%d\t%s\t%s\t%s\t0x%lx\t%ld\n",
++		   ev->seq, ev->mono_ns, adiag_type_name(ev->type), ev->pid,
++		   ev->old_pid, ev->comm, ev->name, ev->extra, ev->flags, ev->ret);
++}
++
++static int adiag_show(struct seq_file *m, void *v)
++{
++	struct adiag_ev *snapshot;
++	unsigned long irq;
++	u64 first;
++	int n = 0, i;
++
++	adiag_seq_header(m);
++	snapshot = kmalloc_array(ADIAG_RING, sizeof(*snapshot), GFP_KERNEL);
++	if (!snapshot)
++		return -ENOMEM;
++	spin_lock_irqsave(&adiag_lock, irq);
++	first = adiag_next_seq > ADIAG_RING ? adiag_next_seq - ADIAG_RING : 1;
++	for (i = 0; i < ADIAG_RING; i++) {
++		u64 seq = first + i;
++		const struct adiag_ev *ev;
++		if (seq >= adiag_next_seq)
++			break;
++		ev = &adiag_ring[(seq - 1) % ADIAG_RING];
++		if (ev->seq != seq)
++			continue;
++		memcpy(&snapshot[n++], ev, sizeof(*ev));
++	}
++	spin_unlock_irqrestore(&adiag_lock, irq);
++	for (i = 0; i < n; i++)
++		adiag_seq_event(m, &snapshot[i]);
++	kfree(snapshot);
++	return 0;
++}
++
++static void adiag_dump_printk(struct work_struct *work)
++{
++	struct adiag_ev *snapshot;
++	unsigned long irq;
++	u64 first;
++	int n = 0, i;
++
++	snapshot = kmalloc_array(ADIAG_DUMP_LAST, sizeof(*snapshot), GFP_KERNEL);
++	if (!snapshot)
++		return;
++	spin_lock_irqsave(&adiag_lock, irq);
++	first = adiag_next_seq > ADIAG_RING ? adiag_next_seq - ADIAG_RING : 1;
++	for (i = 0; i < ADIAG_RING; i++) {
++		u64 seq = first + i;
++		const struct adiag_ev *ev;
++		if (seq >= adiag_next_seq)
++			break;
++		ev = &adiag_ring[(seq - 1) % ADIAG_RING];
++		if (ev->seq != seq)
++			continue;
++		if (n < ADIAG_DUMP_LAST)
++			memcpy(&snapshot[n++], ev, sizeof(*ev));
++		else {
++			/* keep the newest ADIAG_DUMP_LAST in ring order */
++			memmove(&snapshot[0], &snapshot[1], sizeof(snapshot[0]) * (ADIAG_DUMP_LAST - 1));
++			memcpy(&snapshot[ADIAG_DUMP_LAST - 1], ev, sizeof(*ev));
++		}
++	}
++	spin_unlock_irqrestore(&adiag_lock, irq);
++	pr_info("BEGONIA_ANDROID_DIAG_DUMP_BEGIN count=%d next_seq=%llu dropped=%llu probe_exec=%d probe_exit=%d probe_mount=%d\n",
++		n, adiag_next_seq, adiag_dropped, adiag_exec_rc, adiag_exit_rc, adiag_mount_rc);
++	for (i = 0; i < n; i++) {
++		const struct adiag_ev *ev = &snapshot[i];
++		pr_info("BEGONIA_ANDROID_DIAG_EVENT %llu %llu %s %d %d %s %s %s 0x%lx %ld\n",
++			ev->seq, ev->mono_ns, adiag_type_name(ev->type), ev->pid,
++			ev->old_pid, ev->comm, ev->name, ev->extra, ev->flags, ev->ret);
++	}
++	pr_info("BEGONIA_ANDROID_DIAG_DUMP_END\n");
++	kfree(snapshot);
++}
++
++static DECLARE_DELAYED_WORK(adiag_dump_early, adiag_dump_printk);
++static DECLARE_DELAYED_WORK(adiag_dump_late, adiag_dump_printk);
++
++static int __init begonia_android_diag_init(void)
++{
++	adiag_exec_rc = register_trace_sched_process_exec(adiag_trace_exec, NULL);
++	adiag_exit_rc = register_trace_sched_process_exit(adiag_trace_exit, NULL);
++	adiag_mount_rc = register_kretprobe(&adiag_mount_krp);
++	pr_info("BEGONIA_ANDROID_DIAG registered exec=%d exit=%d mount=%d\n",
++		adiag_exec_rc, adiag_exit_rc, adiag_mount_rc);
++	adiag_pde = proc_create_single("begonia_android_diag", 0444, NULL, adiag_show);
++	if (!adiag_pde)
++		pr_warn("BEGONIA_ANDROID_DIAG proc entry not created\n");
++	schedule_delayed_work(&adiag_dump_early, msecs_to_jiffies(30000));
++	schedule_delayed_work(&adiag_dump_late, msecs_to_jiffies(180000));
++	return 0;
++}
++late_initcall(begonia_android_diag_init);
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index e2ee8511e..3af8a32f8 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -1671,6 +1671,118 @@ static bool __init begonia_rtc_needs_normalize(const void *fdt)
+ 	return !begonia_dt_compat_has(compat, len, "mediatek,mt6358-rtc");
+ }
+ 
++
++/*
++ * MT6785 I2C controller compatibility (P3-C.21).
++ *
++ * The vendor 4.14 DT describes each SoC I2C controller as "mediatek,i2c"
++ * with two register windows (controller + APDMA), two clocks (main, dma),
++ * clock-div = 5 and an interrupt.  The 5.15 i2c-mt65xx driver has no
++ * "mediatek,i2c" match and needs a SoC-specific compatible plus the v2
++ * register/timing quirks; see mt6785_compat in drivers/i2c/busses/i2c-mt65xx.c.
++ *
++ * Only real SoC controllers in the 0x11005000..0x1101b000 register window
++ * are candidates.  This excludes the single-reg i2c@1401e000 node, which
++ * is not an MT6785 I2C controller and has no clocks, interrupts or DMA
++ * window.  Nodes are patched in place through libfdt and the whole table is
++ * restored from a snapshot if any append fails.
++ */
++static bool __init begonia_i2c_node_is_candidate(const void *fdt, int node)
++{
++	const void *compat, *reg, *clocks, *div, *irqs;
++	int clen, reglen, clklen, divlen, irqlen;
++	u32 base;
++
++	compat = fdt_getprop(fdt, node, "compatible", &clen);
++	if (!compat || !begonia_dt_compat_has(compat, clen, "mediatek,i2c"))
++		return false;
++	reg = fdt_getprop(fdt, node, "reg", &reglen);
++	if (!reg || reglen != 32)
++		return false;
++	/* root #address-cells = 2: skip the high cell (must be zero). */
++	if (fdt32_to_cpu(((const __be32 *)reg)[0]) != 0)
++		return false;
++	base = fdt32_to_cpu(((const __be32 *)reg)[1]);
++	if (base < 0x11005000 || base > 0x1101b000)
++		return false;
++	clocks = fdt_getprop(fdt, node, "clocks", &clklen);
++	if (!clocks || clklen != 16)
++		return false;
++	div = fdt_getprop(fdt, node, "clock-div", &divlen);
++	if (!div || divlen != 4 || fdt32_to_cpu(*(const __be32 *)div) != 5)
++		return false;
++	irqs = fdt_getprop(fdt, node, "interrupts", &irqlen);
++	if (!irqs || irqlen < 12)
++		return false;
++	return true;
++}
++
++static bool __init begonia_i2c_needs_normalize(const void *fdt)
++{
++	int node, len;
++	const void *compat;
++
++	for (node = fdt_next_node(fdt, -1, NULL); node >= 0;
++	     node = fdt_next_node(fdt, node, NULL)) {
++		if (!begonia_i2c_node_is_candidate(fdt, node))
++			continue;
++		compat = fdt_getprop(fdt, node, "compatible", &len);
++		if (compat && len > 0 &&
++		    !begonia_dt_compat_has(compat, len, "mediatek,mt6785-i2c"))
++			return true;
++	}
++	return false;
++}
++
++static int __init begonia_i2c_normalize(void *fdt, int *changed_out)
++{
++	char paths[16][192];
++	int node, count = 0, changed = 0, i, err, size;
++	void *snap;
++
++	size = fdt_totalsize(fdt);
++	for (node = fdt_next_node(fdt, -1, NULL); node >= 0;
++	     node = fdt_next_node(fdt, node, NULL)) {
++		if (!begonia_i2c_node_is_candidate(fdt, node))
++			continue;
++		if (count >= (int)ARRAY_SIZE(paths))
++			return -ENOSPC;
++		if (fdt_get_path(fdt, node, paths[count], sizeof(paths[count])) < 0)
++			return -EINVAL;
++		count++;
++	}
++	if (!count)
++		return 0;
++
++	snap = memblock_alloc(size, 8);
++	if (!snap)
++		return -ENOMEM;
++	memcpy(snap, fdt, size);
++
++	for (i = 0; i < count; i++) {
++		/* Re-resolve every node: an earlier append moves later nodes. */
++		node = fdt_path_offset(fdt, paths[i]);
++		if (node < 0) {
++			err = node;
++			goto rollback;
++		}
++		err = begonia_append_compat(fdt, node, "mediatek,mt6785-i2c");
++		if (err < 0)
++			goto rollback;
++		if (err > 0)
++			changed++;
++	}
++	memblock_free_ptr(snap, size);
++	*changed_out = changed;
++	return 0;
++
++rollback:
++	memcpy(fdt, snap, size);
++	memblock_free_ptr(snap, size);
++	*changed_out = 0;
++	return err;
++}
++
+ static void __init begonia_dt_boot_fail_pending(int err)
+ {
+ 	static const enum begonia_boot_subsystem pending[] = {
+@@ -1712,6 +1824,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	int ufs_present, ufs_phy_present, ufs_changed = 0, ufs_err = 0;
+ 	int need_uart = 0, uart_changed = 0, uart_err = 0;
+ 	int need_usb = 0, usb_changed = 0, usb_err = 0;
++	int need_i2c = 0, i2c_changed = 0, i2c_err = 0;
+ 	int need_display = 0, display_changed = 0;
+ #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	int need_drm = 0, drm_err = 0;
+@@ -1798,6 +1911,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ #endif
+ 	need_wdt = begonia_wdt_needs_normalize(fdt);
+ 	need_rtc = begonia_rtc_needs_normalize(fdt);
++	need_i2c = begonia_i2c_needs_normalize(fdt);
+ #ifdef CONFIG_BEGONIA_REGULATOR_SAFE
+ 	need_regsafe = begonia_regulator_needs_protect(fdt);
+ #endif
+@@ -1848,7 +1962,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 
+ 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
+ 	    !need_uart && !need_usb && !need_display && !need_wdt && !need_rtc &&
+-	    !need_regsafe &&
++	    !need_i2c && !need_regsafe &&
+ #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	    !need_drm &&
+ #endif
+@@ -2162,6 +2276,17 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		}
+ 	}
+ 
++	if (need_i2c) {
++		i2c_err = begonia_i2c_normalize(newfdt, &i2c_changed);
++		if (i2c_err) {
++			begonia_diag(1, "%s: I2C compatible append failed (%d); I2C nodes left unchanged\n",
++				     BEGONIA_DT_TAG, i2c_err);
++			i2c_changed = 0;
++		}
++		begonia_early_marker("BEGONIA-BOOT: phase=i2c_done changed=%d err=%d\n",
++				     i2c_changed, i2c_err);
++	}
++
+ #ifdef CONFIG_BEGONIA_TEEI
+ 	if (need_teei) {
+ 		teei_err = begonia_teei_dt_normalize(newfdt, &teei_changed);
+@@ -2179,7 +2304,7 @@ void __init begonia_dt_compat_early_fixup(void)
+ 
+ 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
+ 	    !uart_changed && !usb_changed && !display_changed && !wdt_changed &&
+-    !rtc_changed &&
++    !rtc_changed && !i2c_changed &&
+ #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+ 	    !drm_changed &&
+ #endif
+@@ -2232,6 +2357,9 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	if (rtc_changed)
+ 		begonia_diag(1, "%s: RTC compatible added (mediatek,mt6358-rtc)\n",
+ 			     BEGONIA_DT_TAG);
++	if (i2c_changed)
++		begonia_diag(1, "%s: I2C compatible added (mediatek,mt6785-i2c, %d nodes)\n",
++			     BEGONIA_DT_TAG, i2c_changed);
+ 
+ fixup_done:
+ 	{
+@@ -2257,6 +2385,8 @@ void __init begonia_dt_compat_early_fixup(void)
+ 		else if (drm_err)
+ 			fixup_err = drm_err;
+ #endif
++		else if (i2c_err)
++			fixup_err = i2c_err;
+ 		else if (teei_err)
+ 			fixup_err = teei_err;
+ 
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index 1d83709f8..f9f1a0718 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -201,12 +201,16 @@ static int ssusb_rscs_init(struct ssusb_mtk *ssusb)
+ 
+ static void ssusb_rscs_exit(struct ssusb_mtk *ssusb)
+ {
++	/* Mirror ssusb_rscs_init(): power down/exit PHYs before clocks and
++	 * supplies, then regulators in reverse enable order.  Disabling clocks
++	 * and supplies while the PHY is still powered violated the init/exit
++	 * order and differed from the suspend/resume path. */
++	ssusb_phy_power_off(ssusb);
++	ssusb_phy_exit(ssusb);
+ 	clk_bulk_disable_unprepare(BULK_CLKS_CNT, ssusb->clks);
+ 	if (ssusb->va09)
+ 		regulator_disable(ssusb->va09);
+ 	regulator_disable(ssusb->vusb33);
+-	ssusb_phy_power_off(ssusb);
+-	ssusb_phy_exit(ssusb);
+ }
+ 
+ static void ssusb_ip_sw_reset(struct ssusb_mtk *ssusb)
+diff --git a/tools/mt6360_diag_test/Makefile b/tools/mt6360_diag_test/Makefile
+new file mode 100644
+index 000000000..5545fd284
+--- /dev/null
++++ b/tools/mt6360_diag_test/Makefile
+@@ -0,0 +1,17 @@
++# Host tests for the pure MT6360 read-only diagnostic register decoder.
++CC ?= gcc
++CFLAGS ?= -O2 -g -Wall -Wextra -Werror
++INCDIR := ../../drivers/power/supply
++TEST := test_mt6360_diag
++
++.PHONY: all run clean
++all: $(TEST)
++
++$(TEST): test_mt6360_diag.c $(INCDIR)/begonia_mt6360_diag.h
++	$(CC) $(CFLAGS) -I$(INCDIR) -o $@ test_mt6360_diag.c
++
++run: $(TEST)
++	./$(TEST)
++
++clean:
++	rm -f $(TEST)
+diff --git a/tools/mt6360_diag_test/test_mt6360_diag.c b/tools/mt6360_diag_test/test_mt6360_diag.c
+new file mode 100644
+index 000000000..8e6085b34
+--- /dev/null
++++ b/tools/mt6360_diag_test/test_mt6360_diag.c
+@@ -0,0 +1,65 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#include <stdio.h>
++#include <string.h>
++typedef unsigned char u8;
++#include "begonia_mt6360_diag.h"
++
++static int failures;
++
++#define CHECK(cond, msg) do { \
++	if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, msg); failures++; } \
++} while (0)
++
++int main(void)
++{
++	int i;
++	const char *states[] = { "not-charging", "charging", "full", "fault" };
++
++	CHECK(BEGONIA_MT6360_REG_DEV_INFO == 0x300, "dev_info reg");
++	CHECK(BEGONIA_MT6360_REG_USB_STATUS1 == 0x327, "usb_status1 reg");
++	CHECK(BEGONIA_MT6360_REG_CHG_STAT == 0x34A, "chg_stat reg");
++	CHECK(BEGONIA_MT6360_REG_FOD_STAT == 0x3E7, "fod_stat reg");
++
++	CHECK(begonia_mt6360_check_chip(0x50) == 0, "vendor 0x50 rev 0");
++	CHECK(begonia_mt6360_check_chip(0x52) == 0, "vendor 0x52 rev 2");
++	CHECK(begonia_mt6360_check_chip(0x5f) == 0, "vendor 0x5f rev 15");
++	CHECK(begonia_mt6360_check_chip(0x40) != 0, "vendor 0x40 rejected");
++	CHECK(begonia_mt6360_check_chip(0x60) != 0, "vendor 0x60 rejected");
++	CHECK(begonia_mt6360_check_chip(0x00) != 0, "vendor 0 rejected");
++	CHECK(begonia_mt6360_chip_revision(0x52) == 2, "rev 2");
++	CHECK(begonia_mt6360_chip_revision(0xaf) == 15, "rev 15");
++
++	CHECK(begonia_mt6360_vbus_present(0x10) == 1, "bit4 set");
++	CHECK(begonia_mt6360_vbus_present(0xff) == 1, "all bits set");
++	CHECK(begonia_mt6360_vbus_present(0x00) == 0, "none set");
++	CHECK(begonia_mt6360_vbus_present(0xef) == 0, "only bit4 clear");
++	for (i = 0; i < 256; i++)
++		CHECK(begonia_mt6360_vbus_present((u8)i) == ((i & 0x10) ? 1 : 0),
++		      "vbus all-byte mask");
++
++	for (i = 0; i < 256; i++)
++		CHECK(begonia_mt6360_usb_status((u8)i) == ((i >> 4) & 7),
++		      "usb status mask");
++	CHECK(!strcmp(begonia_mt6360_usb_type_str(0), "NO_VBUS"), "type 0");
++	CHECK(!strcmp(begonia_mt6360_usb_type_str(2), "SDP"), "type 2");
++	CHECK(!strcmp(begonia_mt6360_usb_type_str(4), "DCP"), "type 4");
++	CHECK(!strcmp(begonia_mt6360_usb_type_str(5), "CDP"), "type 5");
++	CHECK(!strcmp(begonia_mt6360_usb_type_str(6), "BC12_DISABLED"), "type 6");
++	CHECK(!strcmp(begonia_mt6360_usb_type_str(7), "UNKNOWN"), "type 7");
++
++	for (i = 0; i < 256; i++) {
++		int s = (i >> 6) & 3;
++
++		CHECK(begonia_mt6360_charge_state((u8)i) == s, "chg state mask");
++		CHECK(!strcmp(begonia_mt6360_charge_state_str(s), states[s]), "state name");
++		CHECK(begonia_mt6360_vbat_lvl((u8)i) == ((i & 0x20) ? 1 : 0),
++		      "vbat lvl mask");
++	}
++
++	if (failures) {
++		printf("P3C21_MT6360_HOST_TEST FAIL failures=%d\n", failures);
++		return 1;
++	}
++	printf("P3C21_MT6360_HOST_TEST PASS vectors=1024 positive=7 negative=4\n");
++	return 0;
++}
+-- 
+2.43.0
+

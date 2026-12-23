@@ -1671,6 +1671,118 @@ static bool __init begonia_rtc_needs_normalize(const void *fdt)
 	return !begonia_dt_compat_has(compat, len, "mediatek,mt6358-rtc");
 }
 
+
+/*
+ * MT6785 I2C controller compatibility (P3-C.21).
+ *
+ * The vendor 4.14 DT describes each SoC I2C controller as "mediatek,i2c"
+ * with two register windows (controller + APDMA), two clocks (main, dma),
+ * clock-div = 5 and an interrupt.  The 5.15 i2c-mt65xx driver has no
+ * "mediatek,i2c" match and needs a SoC-specific compatible plus the v2
+ * register/timing quirks; see mt6785_compat in drivers/i2c/busses/i2c-mt65xx.c.
+ *
+ * Only real SoC controllers in the 0x11005000..0x1101b000 register window
+ * are candidates.  This excludes the single-reg i2c@1401e000 node, which
+ * is not an MT6785 I2C controller and has no clocks, interrupts or DMA
+ * window.  Nodes are patched in place through libfdt and the whole table is
+ * restored from a snapshot if any append fails.
+ */
+static bool __init begonia_i2c_node_is_candidate(const void *fdt, int node)
+{
+	const void *compat, *reg, *clocks, *div, *irqs;
+	int clen, reglen, clklen, divlen, irqlen;
+	u32 base;
+
+	compat = fdt_getprop(fdt, node, "compatible", &clen);
+	if (!compat || !begonia_dt_compat_has(compat, clen, "mediatek,i2c"))
+		return false;
+	reg = fdt_getprop(fdt, node, "reg", &reglen);
+	if (!reg || reglen != 32)
+		return false;
+	/* root #address-cells = 2: skip the high cell (must be zero). */
+	if (fdt32_to_cpu(((const __be32 *)reg)[0]) != 0)
+		return false;
+	base = fdt32_to_cpu(((const __be32 *)reg)[1]);
+	if (base < 0x11005000 || base > 0x1101b000)
+		return false;
+	clocks = fdt_getprop(fdt, node, "clocks", &clklen);
+	if (!clocks || clklen != 16)
+		return false;
+	div = fdt_getprop(fdt, node, "clock-div", &divlen);
+	if (!div || divlen != 4 || fdt32_to_cpu(*(const __be32 *)div) != 5)
+		return false;
+	irqs = fdt_getprop(fdt, node, "interrupts", &irqlen);
+	if (!irqs || irqlen < 12)
+		return false;
+	return true;
+}
+
+static bool __init begonia_i2c_needs_normalize(const void *fdt)
+{
+	int node, len;
+	const void *compat;
+
+	for (node = fdt_next_node(fdt, -1, NULL); node >= 0;
+	     node = fdt_next_node(fdt, node, NULL)) {
+		if (!begonia_i2c_node_is_candidate(fdt, node))
+			continue;
+		compat = fdt_getprop(fdt, node, "compatible", &len);
+		if (compat && len > 0 &&
+		    !begonia_dt_compat_has(compat, len, "mediatek,mt6785-i2c"))
+			return true;
+	}
+	return false;
+}
+
+static int __init begonia_i2c_normalize(void *fdt, int *changed_out)
+{
+	char paths[16][192];
+	int node, count = 0, changed = 0, i, err, size;
+	void *snap;
+
+	size = fdt_totalsize(fdt);
+	for (node = fdt_next_node(fdt, -1, NULL); node >= 0;
+	     node = fdt_next_node(fdt, node, NULL)) {
+		if (!begonia_i2c_node_is_candidate(fdt, node))
+			continue;
+		if (count >= (int)ARRAY_SIZE(paths))
+			return -ENOSPC;
+		if (fdt_get_path(fdt, node, paths[count], sizeof(paths[count])) < 0)
+			return -EINVAL;
+		count++;
+	}
+	if (!count)
+		return 0;
+
+	snap = memblock_alloc(size, 8);
+	if (!snap)
+		return -ENOMEM;
+	memcpy(snap, fdt, size);
+
+	for (i = 0; i < count; i++) {
+		/* Re-resolve every node: an earlier append moves later nodes. */
+		node = fdt_path_offset(fdt, paths[i]);
+		if (node < 0) {
+			err = node;
+			goto rollback;
+		}
+		err = begonia_append_compat(fdt, node, "mediatek,mt6785-i2c");
+		if (err < 0)
+			goto rollback;
+		if (err > 0)
+			changed++;
+	}
+	memblock_free_ptr(snap, size);
+	*changed_out = changed;
+	return 0;
+
+rollback:
+	memcpy(fdt, snap, size);
+	memblock_free_ptr(snap, size);
+	*changed_out = 0;
+	return err;
+}
+
 static void __init begonia_dt_boot_fail_pending(int err)
 {
 	static const enum begonia_boot_subsystem pending[] = {
@@ -1712,6 +1824,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	int ufs_present, ufs_phy_present, ufs_changed = 0, ufs_err = 0;
 	int need_uart = 0, uart_changed = 0, uart_err = 0;
 	int need_usb = 0, usb_changed = 0, usb_err = 0;
+	int need_i2c = 0, i2c_changed = 0, i2c_err = 0;
 	int need_display = 0, display_changed = 0;
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	int need_drm = 0, drm_err = 0;
@@ -1798,6 +1911,7 @@ void __init begonia_dt_compat_early_fixup(void)
 #endif
 	need_wdt = begonia_wdt_needs_normalize(fdt);
 	need_rtc = begonia_rtc_needs_normalize(fdt);
+	need_i2c = begonia_i2c_needs_normalize(fdt);
 #ifdef CONFIG_BEGONIA_REGULATOR_SAFE
 	need_regsafe = begonia_regulator_needs_protect(fdt);
 #endif
@@ -1848,7 +1962,7 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
 	    !need_uart && !need_usb && !need_display && !need_wdt && !need_rtc &&
-	    !need_regsafe &&
+	    !need_i2c && !need_regsafe &&
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	    !need_drm &&
 #endif
@@ -2162,6 +2276,17 @@ void __init begonia_dt_compat_early_fixup(void)
 		}
 	}
 
+	if (need_i2c) {
+		i2c_err = begonia_i2c_normalize(newfdt, &i2c_changed);
+		if (i2c_err) {
+			begonia_diag(1, "%s: I2C compatible append failed (%d); I2C nodes left unchanged\n",
+				     BEGONIA_DT_TAG, i2c_err);
+			i2c_changed = 0;
+		}
+		begonia_early_marker("BEGONIA-BOOT: phase=i2c_done changed=%d err=%d\n",
+				     i2c_changed, i2c_err);
+	}
+
 #ifdef CONFIG_BEGONIA_TEEI
 	if (need_teei) {
 		teei_err = begonia_teei_dt_normalize(newfdt, &teei_changed);
@@ -2179,7 +2304,7 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
 	    !uart_changed && !usb_changed && !display_changed && !wdt_changed &&
-    !rtc_changed &&
+    !rtc_changed && !i2c_changed &&
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	    !drm_changed &&
 #endif
@@ -2232,6 +2357,9 @@ void __init begonia_dt_compat_early_fixup(void)
 	if (rtc_changed)
 		begonia_diag(1, "%s: RTC compatible added (mediatek,mt6358-rtc)\n",
 			     BEGONIA_DT_TAG);
+	if (i2c_changed)
+		begonia_diag(1, "%s: I2C compatible added (mediatek,mt6785-i2c, %d nodes)\n",
+			     BEGONIA_DT_TAG, i2c_changed);
 
 fixup_done:
 	{
@@ -2257,6 +2385,8 @@ fixup_done:
 		else if (drm_err)
 			fixup_err = drm_err;
 #endif
+		else if (i2c_err)
+			fixup_err = i2c_err;
 		else if (teei_err)
 			fixup_err = teei_err;
 

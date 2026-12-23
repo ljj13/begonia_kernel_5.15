@@ -1,0 +1,39 @@
+{
+  "schema": "begonia-p3c21-ntc-thermal/1",
+  "round": "P3-C.21",
+  "finding": "P0 audit found BEGONIA_BAT_TEMP_PULLUP_MV=1840 in begonia_battery_calc.h was wrong for mt6785 BAT_NTC_10",
+  "vendor_reference": {
+    "file": "vendor 4.14 mtk_battery_table.h / mt6359.dtsi",
+    "BAT_NTC_10": 1,
+    "RBAT_PULL_UP_R": 24000,
+    "RBAT_PULL_UP_VOLT": 2800,
+    "RBAT_PULL_UP_VOLT_BY_BIF": true,
+    "VBIF28_mV": 2800
+  },
+  "old": {
+    "pullup_mv": 1840,
+    "pullup_ohm": 24000,
+    "status": "wrong source constant, removed"
+  },
+  "new": {
+    "pullup_mv": 2800,
+    "pullup_ohm": 24000,
+    "status": "matches vendor VBIF28 nominal; AUXADC_VBIF runtime calibration not yet consumed and reported as gap"
+  },
+  "formula": "Rntc = Rpu * Vadc / (Vpu - Vadc); invalid at or above supply rail (returns error, not clamped)",
+  "files": [
+    "drivers/power/supply/begonia_battery_calc.h",
+    "tools/battery_test/begonia_battery_calc.h",
+    "tools/battery_test/battery_test.c"
+  ],
+  "host_test_log": "/home/Fog/projects/begonia-gki-5.15/logs/p3c21_host_battery_ntc.log",
+  "host_test_result": "cc -O2 -g -std=gnu11 -Wall -Wextra -Werror -Ishim -I. -o battery_test battery_test.c -lm\n./battery_test\nbattery_calc tests: pass=82 fail=0",
+  "compiled_into": [
+    "v28-i2c",
+    "v28-power",
+    "v28-android_diag",
+    "v28-combined"
+  ],
+  "no_real_sample": true,
+  "notes": "No device thermal read this round; only code correction and host vector test. No charger/thermal subsystem registrations."
+}

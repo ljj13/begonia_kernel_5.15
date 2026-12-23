@@ -1,0 +1,59 @@
+{
+  "schema": "begonia-p3c21-i2c-dt/1",
+  "round": "P3-C.21",
+  "live_dt_source": "__wsl/p17/fdt_live_now.bin",
+  "live_fdt_dts": "__wsl/p34/p3c21/p0/live_fdt.dts",
+  "i2c_controllers_live": 10,
+  "base_range": [
+    "0x11007000",
+    "0x11015000"
+  ],
+  "all_matching_nodes": [
+    "i2c@11007000",
+    "i2c@11008000",
+    "i2c@11009000",
+    "i2c@1100a000",
+    "i2c@1100b000",
+    "i2c@1100c000",
+    "i2c@1100d000",
+    "i2c@1100e000",
+    "i2c@1100f000",
+    "i2c@11015000"
+  ],
+  "other_nodes_not_matched": [
+    "i2c@1401e000",
+    "scp_i2c",
+    "md_i2c"
+  ],
+  "live_compatible": "mediatek,i2c",
+  "live_properties": {
+    "reg_len_cells": 8,
+    "reg_bytes": 32,
+    "clocks_cells": 4,
+    "clocks_bytes": 16,
+    "interrupts_cells": 3,
+    "interrupts_bytes": 12,
+    "clock-div": 5
+  },
+  "match_criteria": {
+    "reg_len": 32,
+    "base_min": "0x11005000",
+    "base_max": "0x1101b000",
+    "clock_names_len": 16,
+    "clock_div": 5,
+    "irq_len_min": 12
+  },
+  "normalizer": {
+    "file": "drivers/i2c/busses/i2c-mt65xx.c",
+    "max_paths": 16,
+    "snapshot_rollback_on_error": true,
+    "idempotent": true
+  },
+  "source_base": "afaaa030ccf44c4ee1b97f22b8e463db7257ee7c",
+  "commit": "f6d1548769f2d22b2901336a774b671f6433b5c9",
+  "kernel_compile": "i2c-mt65xx.o compiled into v28 i2c/power/combined; probe unverified on hardware",
+  "host_test_log": "/home/Fog/projects/begonia-gki-5.15/logs/p3c21_host_i2c_dt.log",
+  "host_test_result": "P3C21_I2C_HOST_TEST PASS positive=2 negative=3 idempotent=1 overflow_rollback=1",
+  "live_verification": "read-only adb: /sys/firmware/fdt hash recorded in P0; no device write; no new live log this round",
+  "not_done": "No hardware probe/runtime read of MT6360; no vendor dtbo edits; no boot partition write"
+}

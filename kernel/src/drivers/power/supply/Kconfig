@@ -900,4 +900,16 @@ config BEGONIA_WAKEUP_DIAG
 
 	  Say Y here to include this diagnostic interface.  If unsure, say N.
 
+
+config BEGONIA_MT6360_VBUS
+	tristate "Read-only MT6360 VBUS/chg diagnostic for Xiaomi Begonia"
+	depends on I2C && OF && PROC_FS
+	help
+	  Create one diagnostic i2c client at bus 5 address 0x34 (the vendor
+	  begonia DT subpmic@34) and expose read-only MT6360 status through
+	  /proc/begonia_mt6360_diag: DEV_INFO vendor/revision, FOD_STAT
+	  CHRDET_EXT (VBUS present), USB_STATUS1 BC1.2 type and CHG_STAT.
+	  Only four documented status registers are read; no register is
+	  written, no bus scan is performed and charging is never changed.
+
 endif # POWER_SUPPLY

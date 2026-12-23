@@ -20,7 +20,14 @@
 #define BEGONIA_BAT_CUR_LSB_UA		610
 #define BEGONIA_BAT_NOMINAL_R_FG	50
 #define BEGONIA_BAT_TEMP_ADC_RES	12
-#define BEGONIA_BAT_TEMP_PULLUP_MV	1840
+/*
+ * Vendor mt6785 mtk_battery_table.h (BAT_NTC_10): R pull-up 24000 ohm.
+ * RBAT_PULL_UP_VOLT_BY_BIF is defined, so the pull-up rail is VBIF28
+ * (vendor mt6359.dtsi: 2800 mV nominal, runtime-calibrated by the vendor
+ * AUXADC_VBIF channel).  This driver does not yet consume AUXADC_VBIF; use
+ * the nominal value and report the calibration gap in diagnostics.
+ */
+#define BEGONIA_BAT_TEMP_PULLUP_MV	2800
 #define BEGONIA_BAT_TEMP_PULLUP_OHM	24000
 
 struct begonia_ntc_point {
@@ -105,8 +112,9 @@ static inline int begonia_bat_temp_adc_raw_to_mv(u32 raw, int *mv)
 }
 
 /*
- * The vendor board uses a 24 kOhm pull-up to 1.84 V (RBAT_PULL_UP_R /
- * RBAT_PULL_UP_VOLT with BAT_NTC_10).  Rntc = Rpu * Vadc / (Vpu - Vadc).
+ * The vendor board uses a 24 kOhm pull-up to VBIF28 nominal 2.8 V
+ * (RBAT_PULL_UP_R with BAT_NTC_10 and RBAT_PULL_UP_VOLT_BY_BIF).
+ * Rntc = Rpu * Vadc / (Vpu - Vadc).
  * A reading at or above the supply rail is invalid rather than clamped to a
  * made-up temperature.
  */

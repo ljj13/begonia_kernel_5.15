@@ -1,0 +1,88 @@
+{
+  "schema": "begonia-p3c21-p0-corrections/v1",
+  "round": "P3-C.21",
+  "baseline": {
+    "project_head_at_start": "0f3c959e",
+    "common_head_at_start": "12902dff252c5b9f2e4571f04a9ed479ae3a694d",
+    "common_tree_at_start": "eb1e611266f9a459dda770e4358e74af98831300",
+    "patches": "0001-0064"
+  },
+  "comparison_commits": {
+    "f380f7a4": "P3-C.18 D4",
+    "b49c406b": "P3-C.19 D4",
+    "0f3c959e": "P3-C.20 D4"
+  },
+  "source_hashes_across_f380_b49_0f3": {
+    "tools/combined_diag_initramfs/init.c": "550ee732cf497cdfd788e7d7e951b7390122bf39e30b3035b700f8982117a3e4",
+    "tools/usb_diag_collector/usb_diag_collector.py_at_0f3c959e": "cc7e959079952f6ee57428547c655abae0cb2420cc4f7b0b1736ae0d13d6d7e8",
+    "scripts/build_combined_diag.sh": "19eb50dd3cbb328afb137982eac3af7b58eb2918fd6a157dfbcaf8fdf377a6df"
+  },
+  "diff_findings": {
+    "init_c_f380_to_b49": "identical",
+    "init_c_b49_to_0f3": "identical",
+    "build_combined_diag_sh_all_three": "identical",
+    "collector_b49_to_0f3": "changed (P3-C.20 keepalive/reconnect work)"
+  },
+  "corrections_to_p3c20_report": [
+    {
+      "claim": "v24 combined init source did not have host timeout",
+      "reality": "f380f7a4 init.c already contains DEFAULT_HOST_TIMEOUT_S=120 and HOST_TIMEOUT; source hash 550ee732... is identical in f380f7a4, b49c406b, 0f3c959e",
+      "status": "corrected"
+    },
+    {
+      "claim": "v26 added host_timeout to device init",
+      "reality": "v26 did not modify init.c; the v24 and v26 combined ramdisk/init ELF are byte-identical",
+      "status": "corrected"
+    },
+    {
+      "claim": "§42.1 collector command line matches argparse",
+      "reality": "actual argparse accepts --commands auto; parsed values recorded under e2_runner_argparse_preflight",
+      "status": "corrected"
+    },
+    {
+      "claim": "p3c20_host_keepalive.json test names",
+      "reality": "test_keepalive.py contains 10 tests: 4 keepalive policy tests and 6 integration tests; P3-C.20 summary text saying 9 tests was inaccurate",
+      "status": "corrected"
+    }
+  ],
+  "local_boot_image_unpack": {
+    "v24_combined": {
+      "unpack_dir": "__wsl/p34/p3c21/p0/v24",
+      "kernel_sha256": "d887868c...",
+      "kernel_size": 16136886,
+      "dtb_sha256": "32150709...",
+      "ramdisk_gzip_sha256": "614478f7...",
+      "ramdisk_cpio_sha256": "18e5485d...",
+      "init_elf_size": 729056,
+      "init_elf_sha256": "6e51c60a8062cc99229936be32b561e5df6f7b7673a23b359b1181bd564dbae0",
+      "append_cmdline_contains": ["usbdiag.timeout=600", "usbdiag.interval=5", "usbdiag.fulllog=60", "usbdiag.action=poweroff", "usbdiag.host_timeout=120", "usbdiag.proto=3"],
+      "init_strings_observed": ["HOST_TIMEOUT inactivity_ms=%llu host_timeout_s=%u action=%s", "DIAG_READY ... host_timeout_s=%u", "p3d7-usbdiag-3.0"]
+    },
+    "v26_combined": {
+      "unpack_dir": "__wsl/p34/p3c21/p0/v26",
+      "kernel_sha256": "aadc0fca...",
+      "kernel_size": 16137107,
+      "dtb_sha256": "32150709...",
+      "ramdisk_gzip_sha256": "614478f7...",
+      "ramdisk_cpio_sha256": "18e5485d...",
+      "init_elf_size": 729056,
+      "init_elf_sha256": "6e51c60a8062cc99229936be32b561e5df6f7b7673a23b359b1181bd564dbae0",
+      "append_cmdline_contains": ["usbdiag.timeout=600", "usbdiag.interval=5", "usbdiag.fulllog=60", "usbdiag.action=poweroff", "usbdiag.host_timeout=120", "usbdiag.proto=3"],
+      "init_strings_observed": ["HOST_TIMEOUT inactivity_ms=%llu host_timeout_s=%u action=%s", "DIAG_READY ... host_timeout_s=%u", "p3d7-usbdiag-3.0"]
+    },
+    "conclusion": "v24-combined actual ramdisk already contains host_timeout implementation; v26-combined has identical ramdisk/init and only kernel bytes differ (v26 kept the same offline init artifact). Source existence, compile, packing and hardware validation are distinct: pack/ELF evidence proves compile+pack; hardware not run in P3-C.21."
+  },
+  "e2_runner_collector": {
+    "path": "D:/Project/REDMI/__wsl/p34/p3c19/auth/tools/usb_diag_collector.py",
+    "version": "1.2.1",
+    "sha256_at_p3c19_d0": "e432fc4b...",
+    "sha256_observed_p3c21": "cc7e959079952f6ee57428547c655abae0cb2420cc4f7b0b1736ae0d13d6d7e8",
+    "integrity_finding": "auth/tools collector was overwritten after authorization issuance (mtime 2026-12-23 17:16:42 vs auth 2026-12-22 12:11); frozen E2 authorization not modified and E2 not executed; discrepancy disclosed. Source manifest recorded evidence collector hash 80b26563..., not auth copy."
+  },
+  "e2_runner_argparse_preflight": {
+    "tool": "actual build_parser().parse_args() with runner arguments (no device opened)",
+    "arguments": ["collect", "--out", "<temp>", "--commands", "auto", "--duration", "750", "--reconnect-window", "120", "--usb-poll-interval", "1"],
+    "parsed": {"cmd": "collect", "commands": "auto", "duration": 750.0, "reconnect_window": 120.0, "usb_poll_interval": 1.0, "reconnect_delay": 1.0, "ping_interval": 20.0, "pong_timeout": 5.0, "handshake_timeout": 4.0, "hello_retries": 3, "baud": 115200},
+    "result": "pass"
+  }
+}

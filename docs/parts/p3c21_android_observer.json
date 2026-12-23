@@ -1,0 +1,88 @@
+{
+  "schema": "begonia-p3c21-android-observer/1",
+  "round": "P3-C.21",
+  "files": [
+    "drivers/soc/mediatek/begonia_android_diag.c",
+    "drivers/soc/mediatek/Kconfig",
+    "drivers/soc/mediatek/Makefile"
+  ],
+  "kconfig": "CONFIG_BEGONIA_ANDROID_DIAG",
+  "channels": [
+    "/proc/begonia_android_diag",
+    "/sys/kernel/begonia_android_diag/stage",
+    "/sys/kernel/begonia_android_diag/snapshot",
+    "/sys/kernel/begonia_android_diag/history"
+  ],
+  "stages": [
+    "BOOTLOADER",
+    "KERNEL",
+    "FIRST_STAGE_INIT",
+    "SECOND_STAGE_INIT",
+    "Zygote",
+    "system_server",
+    "SurfaceFlinger",
+    "APEXD",
+    "SELinux",
+    "health_HAL",
+    "boot_completed"
+  ],
+  "principles": [
+    "read-only; never writes user space",
+    "unknown is UNKNOWN; no fabrication",
+    "no SELinux/AVB bypass",
+    "early hooks only record what kernel can observe"
+  ],
+  "symbol_names": [
+    "adiag_trace_exec",
+    "adiag_trace_exec.1c36a181ddb3db5d3f678d5a192e18b7",
+    "adiag_trace_exit",
+    "adiag_trace_exit.1c36a181ddb3db5d3f678d5a192e18b7",
+    "adiag_show",
+    "adiag_show.1c36a181ddb3db5d3f678d5a192e18b7",
+    "adiag_store",
+    "adiag_mount_ret",
+    "adiag_mount_ret.1c36a181ddb3db5d3f678d5a192e18b7",
+    "adiag_mount_entry",
+    "adiag_mount_entry.1c36a181ddb3db5d3f678d5a192e18b7",
+    "adiag_dump_printk",
+    "adiag_dump_printk.1c36a181ddb3db5d3f678d5a192e18b7",
+    "adiag_mount_entry.1c36a181ddb3db5d3f678d5a192e18b7.cfi_jt",
+    "adiag_mount_ret.1c36a181ddb3db5d3f678d5a192e18b7.cfi_jt",
+    "adiag_trace_exec.1c36a181ddb3db5d3f678d5a192e18b7.cfi_jt",
+    "adiag_trace_exit.1c36a181ddb3db5d3f678d5a192e18b7.cfi_jt",
+    "adiag_show.1c36a181ddb3db5d3f678d5a192e18b7.cfi_jt",
+    "adiag_dump_printk.1c36a181ddb3db5d3f678d5a192e18b7.cfi_jt",
+    "__initstub__kmod_begonia_android_diag__395_264_begonia_android_diag_init7",
+    "__initstub__kmod_begonia_android_diag__395_264_begonia_android_diag_init7.cfi",
+    "begonia_android_diag_init",
+    "__initcall__kmod_begonia_android_diag__395_264_begonia_android_diag_init7",
+    "adiag_exec_rc",
+    "adiag_exit_rc",
+    "adiag_mount_krp",
+    "adiag_mount_rc",
+    "adiag_dump_early",
+    "adiag_dump_late",
+    "adiag_next_seq",
+    "adiag_pde",
+    "adiag_lock",
+    "adiag_ring",
+    "adiag_dropped"
+  ],
+  "symbol_count": 34,
+  "compiled_in": {
+    "v28-android_diag": true,
+    "v28-i2c": true,
+    "v28-power": true,
+    "v28-combined": true
+  },
+  "config_check": {
+    "android_diag_has_config": true,
+    "mt6360_in_android_diag": false
+  },
+  "real_android_validation": false,
+  "reason_unverified": "No E2 run and no device boot of v28; only compile-time and host parser tests",
+  "host_parser_files": [
+    "tools/android_diag_bridge/parse_boot_observer.py",
+    "tools/android_diag_bridge/tests/test_boot_observer.py"
+  ]
+}

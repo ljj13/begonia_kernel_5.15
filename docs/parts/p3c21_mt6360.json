@@ -1,0 +1,53 @@
+{
+  "schema": "begonia-p3c21-mt6360/1",
+  "round": "P3-C.21",
+  "driver": "drivers/power/supply/begonia_mt6360_vbus.c",
+  "header": "drivers/power/supply/begonia_mt6360_diag.h",
+  "i2c_bus_fixed": 5,
+  "i2c_addr_7bit": "0x34",
+  "model": "MT6360 PMIC (MT6360VBUS only)",
+  "read_only": true,
+  "register_writes": 0,
+  "bus_scan": false,
+  "probe_on_i2c_device_id": true,
+  "registers": [
+    {
+      "name": "VBUS_VALID",
+      "reg": "0x3e7",
+      "mask": "0x10",
+      "meaning": "VBUS present (bit4)"
+    },
+    {
+      "name": "USB_STAT",
+      "reg": "0x327",
+      "mask": "0x07",
+      "meaning": "USB port state / attached / suspend"
+    },
+    {
+      "name": "CHG_STAT",
+      "reg": "0x34a",
+      "mask": null,
+      "meaning": "charging state/page0"
+    },
+    {
+      "name": "DEV_INFO",
+      "reg": "0x300",
+      "mask": null,
+      "meaning": "chip revision"
+    }
+  ],
+  "channels": [
+    "/sys/class/power_supply/begonia-vbus/voltage_now",
+    "/sys/class/power_supply/begonia-vbus/online"
+  ],
+  "host_test_log": "/home/Fog/projects/begonia-gki-5.15/logs/p3c21_host_mt6360.log",
+  "host_test_result": "P3C21_MT6360_HOST_TEST PASS vectors=1024 positive=7 negative=4",
+  "configs": {
+    "v28-android_diag": "CONFIG_BEGONIA_MT6360_VBUS not set",
+    "v28-power": "CONFIG_BEGONIA_MT6360_VBUS=y",
+    "v28-combined": "CONFIG_BEGONIA_MT6360_VBUS=y"
+  },
+  "v28_symbols_in_power": 22,
+  "kernel_compile": "suspend/resume guards and register read paths compiled; probe not run on device",
+  "unverified": "No real MT6360 ACK/voltage_now sample this round; no MT6360 charger/LDO/IBUS/IBAT/ADC; no I2C bus 5 probe evidence"
+}

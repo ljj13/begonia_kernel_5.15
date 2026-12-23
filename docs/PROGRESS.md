@@ -1009,3 +1009,11 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-23 19:24 +08:00（P3-C.20 D2：D1 提交/CI、第一次交付同步）
 - D1 `3c31783dc2f4d0fad9cc437670e39954deb9f83a`（tree `2743cec8ced304994bd35c0e36bad6601d284394`）已推送 origin/main；D1 CI run `51316893881` success 4/4（2026-12-23T11:09:19Z；SECRET_SCAN CLEAN、64 patches、TREE_IDENTICAL expected tree `eb1e6112…`、P3 gate report-only rc0），日志 `__wsl/p34/p3c20/ci/ci_51316893881.log`（156,462 B）。
 - 第一次交付同步（D1 文档态）：`__wsl/p34/p3c20/sync_deliver_p3c20.sh` → `files=5678 sha_lines=5676 CHECK_RC=0 failed=0`；五张 v26 boot 候选 SHA 与本地一致；docs SHA：TASK_REPORT `e6fa41ce…`、PROGRESS `1ccab64a…`、README `5e23149c…`；原始序列号扫描新同步子树 0 命中；交付含 3 份 CI 日志与 5 份成功 full-build 日志。D2 自身 CI/第二次最终同步见最终答复。
+
+
+---
+
+## 更新 2026-12-24 04:30 +08:00（P3-C.21：I2C 归一化、MT6360 只读、NTC 2.8V 修正、Android 观测、v28 候选）
+- common `f6d1548769f2d22b2901336a774b671f6433b5c9` tree `d6f2ea574d030281d78bceaa1ec4d82ac43a6240`，patch 0001–0065，`kernel/src` 228 文件；CI/full-build EXPECTED_TREE 与 patch count 已更新。
+- v28-i2c/power/android_diag/combined + v28-gpu-build-only：BUILD_OK；4 boot 候选 pack/verify PASS（i2c `be04a055…`、power `a853463e…`、android-diag `13f1bcc1…`、combined `7139fc1c…`）；host 测试：battery NTC 82/0、I2C 归一化 PASS、MT6360 1024 向量 PASS、P5 observer 7 tests OK。
+- 新增只读 I2C 归一化/MT6360 VBUS/Android 观测通道；NTC 修正 1840→2800 mV；GPU build-only：294 未解析名一致、0 warning、4 个 gpufreq/GED stub 仍未实现；0 新 regulator consumer；E2 未执行、0 设备写入。D0/CI/full-build/final 记录见 §43.11 与交付 `SHA256SUMS.txt`。
