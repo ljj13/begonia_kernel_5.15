@@ -10,7 +10,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-23 19:00 +08:00，P3-C.20 轮：collector 1.2.1 / 触摸复位诊断 / v26 离线候选）
+## 当前状态（截至 2026-12-23 19:24 +08:00，P3-C.20 轮：collector 1.2.1 / 触摸复位诊断 / v26 离线候选）
 
 | 项 | 状态 |
 |----|------|
@@ -23,7 +23,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | GPU / regulator | mali_kbase.ko build-only 重编：13 个 stub 未减少（0 消除）、292 个未解析名一致、`COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE=1`，不得入真机镜像；0 个新真实 regulator consumer，audit 未移除 |
 | v26 离线构建 | 5 个内核目标 `android_diag/power/android_power/touch/combined` **BUILD_OK**；5 张 boot 候选 pack/verify **PASS**；common HEAD `12902dff…`、tree `eb1e6112…`、patch 0001–0064、`kernel/src` 217 tracked 文件 |
 | 未实现/未验证 | E2 真机、真机 HELLO/LIVE/>300 s 采集、Android 设备内早期阶段、MT65XX I2C/MT6360/NTC、真实触摸 ID/坐标、GPU stub 消除、新 regulator consumer、C pstore 恢复 |
-| GitHub/CI | D0 `e3e1c0ee…`、修复 `e9da97c9…` 已推送；D0 CI run `51307189670` success、修复 CI run `51308613745` success（4/4，64 patches、TREE_IDENTICAL、SECRET_SCAN CLEAN）；v26 五个 full-build run `51308740197`/`51308749865`/`51308757138`/`51308763998`/`51308771347` 全 success；临时分支已删除；D1 文档与最终交付同步见最终答复/`SHA256SUMS.txt` |
+| GitHub/CI | D0 `e3e1c0ee…`、修复 `e9da97c9…` 已推送；D0 CI run `51307189670` success、修复 CI run `51308613745` success（4/4，64 patches、TREE_IDENTICAL、SECRET_SCAN CLEAN）；v26 五个 full-build run `51308740197`/`51308749865`/`51308757138`/`51308763998`/`51308771347` 全 success；临时分支已删除；D1 文档 `3c31783d…`（tree `2743cec8…`）已推送，CI run `51316893881` success 4/4（日志 156,462 B）；第一次交付同步 files=5678/sha_lines=5676、`CHECK_RC=0 failed=0`，五镜像 SHA 与构建输出一致；D2 回填与最终同步见最终答复/`SHA256SUMS.txt` |
 | 证据/报告 | 唯一总报告 `docs/TASK_REPORT.md` §42；`docs/parts/p3c20_{v26_build,fullbuild,gpu_build_only,host_keepalive,19_answers}.json`；host 日志与 full-build/CI 下载日志在 `__wsl/p34/p3c20/` |
 
 > 本轮仅离线构建、host/模拟验证与只读 stock 检查；所有 v26 候选不自动获得真机写入权限。E2 仍需在场明确手动 FASTBOOT 确认后按 p3c19 gate/ledger 执行一次，当前未消耗。

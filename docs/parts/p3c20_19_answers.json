@@ -94,7 +94,7 @@
     {
       "n": 18,
       "question": "GitHub 及交付是否完整同步？",
-      "answer": "D0 `e3e1c0ee…`、修复 `e9da97c9…` 已推送；D0 CI run 51307189670 success，修复 CI run 51308613745 success，v26 五个 full-build run 全部 success（§42.11）。D1 文档提交与最终交付同步、SHA256 校验在本提交推送后执行，结果记录于最终答复和交付目录 `SHA256SUMS.txt`；本行不虚报尚未完成的最终同步。"
+      "answer": "D0 `e3e1c0ee…`、修复 `e9da97c9…`、D1 `3c31783d…` 均已推送；D0 CI `51307189670` success、修复 CI `51308613745` success、D1 CI `51316893881` success（均 4/4，SECRET_SCAN CLEAN、64 patches、TREE_IDENTICAL expected_tree `eb1e6112…`、gate report-only rc0）；v26 五个 full-build 全部 success（§42.11）。第一次交付同步 files=5678、sha_lines=5676、CHECK_RC=0 failed=0，五张 boot 候选 SHA 与构建输出一致，新同步子树原始序列号扫描 0 命中；D2 回填提交与第二次最终交付同步记录见最终答复及交付目录 `SHA256SUMS.txt`。"
     },
     {
       "n": 19,

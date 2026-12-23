@@ -1003,3 +1003,9 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - common `12902dff252c5b9f2e4571f04a9ed479ae3a694d` tree `eb1e611266f9a459dda770e4358e74af98831300`、patch 0001–0064（canonical sha `f3319b5e7b10281459fd6824580f9846312a4218a0c32fccce6e2665fbb15710`）；v26 五目标 BUILD_OK，五张 boot 候选 pack/verify PASS（hashes 见 TASK_REPORT §42.7）。
 - v26 full-build 5/5 success：android_diag `51308740197`、power `51308749865`、android_power `51308757138`、touch `51308763998`、combined `51308771347`（均为 e9da97c head、64 patches、tree eb1e6112、verify_rc=0、PROVENANCE_OK/BUILD_OK）；临时分支已删除。
 - 本轮 E2 未执行、设备 0 写入；只读 adb 确认 boot_completed=1 stock Android 16。P2/MT65XX I2C/MT6360/NTC 未实现；GPU 13 stubs 未减（build-only 不得入真机）；0 新 regulator consumers。D1 文档提交、D1 CI 与最终交付目录同步见最终答复/交付 SHA256SUMS。
+
+---
+
+## 更新 2026-12-23 19:24 +08:00（P3-C.20 D2：D1 提交/CI、第一次交付同步）
+- D1 `3c31783dc2f4d0fad9cc437670e39954deb9f83a`（tree `2743cec8ced304994bd35c0e36bad6601d284394`）已推送 origin/main；D1 CI run `51316893881` success 4/4（2026-12-23T11:09:19Z；SECRET_SCAN CLEAN、64 patches、TREE_IDENTICAL expected tree `eb1e6112…`、P3 gate report-only rc0），日志 `__wsl/p34/p3c20/ci/ci_51316893881.log`（156,462 B）。
+- 第一次交付同步（D1 文档态）：`__wsl/p34/p3c20/sync_deliver_p3c20.sh` → `files=5678 sha_lines=5676 CHECK_RC=0 failed=0`；五张 v26 boot 候选 SHA 与本地一致；docs SHA：TASK_REPORT `e6fa41ce…`、PROGRESS `1ccab64a…`、README `5e23149c…`；原始序列号扫描新同步子树 0 命中；交付含 3 份 CI 日志与 5 份成功 full-build 日志。D2 自身 CI/第二次最终同步见最终答复。
