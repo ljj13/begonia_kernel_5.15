@@ -1,0 +1,78 @@
+{
+  "schema": "begonia-p3c20-host-keepalive/1",
+  "generated_utc": "2026-12-23T09:46:00Z",
+  "collector_path": "tools/usb_diag_collector/usb_diag_collector.py",
+  "collector_version": "1.2.1",
+  "collector_sha256": "cc7e959079952f6ee57428547c655abae0cb2420cc4f7b0b1736ae0d13d6d7e8",
+  "collector_bytes": 134764,
+  "collector_diff_sha256": "cc7e959079952f6e",
+  "readme_path": "tools/usb_diag_collector/README.md",
+  "readme_sha256": "0661dffe0f27598534eede77b03f238b40eec33c8c51df0ff54eb429ea87c4a8",
+  "behavior": {
+    "trigger": "after accepted HELLO, every ping_interval_s (default 20.0 s)",
+    "keepalive_command": "PING\\n",
+    "expected_reply": "PONG with same session/time",
+    "pong_timeout_s": 5.0,
+    "late_pong_resets_timeout": false,
+    "unsolicited_or_wrong_session_pong": "counted invalid",
+    "disabled_flag": "--no-keepalive",
+    "reconnect": "new policy and fresh HELLO handshake",
+    "other_writes": "none; PING is the only default keepalive write"
+  },
+  "kernel_init_contract": {
+    "handler": "PING -> PONG; existing read-only host command, no file write",
+    "files": [
+      "tools/usb_diag_initramfs/init.c",
+      "tools/combined_diag_initramfs/init.c"
+    ]
+  },
+  "logs": {
+    "windows_unittest": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c20/windows_unittest.log",
+      "sha256": "a541c45a7f0ffd15efa86c7caf253c0121f11c59e6bd013b5a2f3fe3184e424a",
+      "bytes": 19303,
+      "summary": [
+        "Ran 40 tests in 3.681s",
+        "OK"
+      ]
+    },
+    "wsl_unittest": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c20/wsl_unittest.log",
+      "sha256": "a6153a2f8d74f77b79c00bcb324d5f9ebcd6deebe7997688e748230fb37a2a61",
+      "bytes": 19135,
+      "summary": [
+        "Ran 40 tests in 1.153s",
+        "OK"
+      ]
+    },
+    "windows_selftest": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c20/windows_selftest.log",
+      "sha256": "f571714772cfa9a7933c985aed6035b983586e61cf799013b36242b9ba44a382",
+      "bytes": 2608,
+      "summary": [
+        "SELFTEST_OK passed=24 failed=0"
+      ]
+    },
+    "wsl_selftest": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c20/wsl_selftest.log",
+      "sha256": "1e04685b0c0f18ed4f2799548e452824db1a2afcb54e591c46a4630c91f61fb5",
+      "bytes": 2575,
+      "summary": [
+        "SELFTEST_OK passed=24 failed=0"
+      ]
+    }
+  },
+  "simulated_time_checks": [
+    "test_keepalive_380s_survives",
+    "test_keepalive_silent_device_timeout",
+    "test_keepalive_late_pong_does_not_reset_timeout",
+    "test_keepalive_unsolicited_pong_counted",
+    "test_keepalive_write_failure_stops",
+    "test_reconnect_starts_fresh_keepalive"
+  ],
+  "conclusion": "Host keepalive 1.2.1 passed 40/40 unit tests in Windows and WSL and selftest 24/24 on both; virtual-time 380 s case passes. No real-device 300 s capture was run (no new device authorization).",
+  "limitations": [
+    "No Windows real COM port test with v26 kernel was run",
+    "No device write occurred in P3-C.20"
+  ]
+}

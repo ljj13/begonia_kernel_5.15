@@ -176,6 +176,7 @@ struct nvt_ts_data {
 
 	u8 chip_id[6];
 	bool chip_id_valid;
+	unsigned int id_attempts;
 	u16 project_id;
 	u8 fw_ver;
 	u8 fw_type;
@@ -785,6 +786,7 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
 	int ret;
 
 	for (attempt = 0; attempt < 5; attempt++) {
+		ts->id_attempts = attempt + 1;
 		ret = nvt_bootloader_reset_locked(ts);
 		if (ret) {
 			dev_err(ts->dev,
@@ -806,6 +808,8 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
 		dev_info(ts->dev,
 			 NVT_LOG_PREFIX "chip trim id: %02x %02x %02x %02x %02x %02x\n",
 			 buf[1], buf[2], buf[3], buf[4], buf[5], buf[6]);
+		begonia_touch_diag_set_chip_id(buf + 1, false,
+					       ts->id_attempts, -ENODEV);
 		for (entry = 0;
 		     entry < ARRAY_SIZE(nvt_nt36672a_ids); entry++) {
 			bool match = true;
@@ -821,6 +825,8 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
 				continue;
 			memcpy(ts->chip_id, buf + 1, sizeof(ts->chip_id));
 			ts->chip_id_valid = true;
+			begonia_touch_diag_set_chip_id(ts->chip_id, true,
+						       ts->id_attempts, 0);
 			dev_info(ts->dev,
 				 NVT_LOG_PREFIX "identified Novatek NT36672A-family controller (trim entry %d, hw_crc=1)\n",
 				 entry);
@@ -830,6 +836,8 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
 			NVT_LOG_PREFIX "chip id does not match supported NT36672A trim list\n");
 		return -ENODEV;
 	}
+	begonia_touch_diag_set_chip_id(ts->chip_id, false,
+				       ts->id_attempts, ret ?: -ENODEV);
 	return ret ?: -ENODEV;
 }
 
@@ -1328,6 +1336,8 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	ts->irq_masked = true;
 	ts->irq_gpio = -ENOENT;
 	ts->reset_gpio = -ENOENT;
+	ts->id_attempts = 0;
+	memset(ts->chip_id, 0, sizeof(ts->chip_id));
 	mutex_init(&ts->lock);
 	dev_set_drvdata(dev, ts);
 
@@ -1384,6 +1394,11 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	ret = nvt_get_regulator(ts, "avdd", &ts->avdd);
 	if (ret)
 		return ret;
+	begonia_touch_diag_set_board(ts->reset_gpio, ts->irq_gpio,
+				     ts->pinctrl_active != NULL,
+				     ts->pinctrl_suspend != NULL,
+				     ts->vddi != NULL, ts->avdd != NULL,
+				     ts->reset_gpio >= 0, ts->irq_gpio >= 0);
 
 	ts->tx_buf = devm_kmalloc(dev, NVT_XFER_BUF_LEN, GFP_KERNEL);
 	ts->rx_buf = devm_kmalloc(dev, NVT_XFER_BUF_LEN, GFP_KERNEL);
@@ -1410,10 +1425,16 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		 spi->mode, spi->bits_per_word, spi->max_speed_hz);
 
 	/*
-	 * Vendor sequence: engineering reset (0x5A to ENG_RST_ADDR) before
-	 * releasing TP_RESX high.  The vendor driver ignores a failed write;
-	 * keep that best-effort behaviour and still issue the hardware reset.
+	 * Vendor sequence: keep TP_RESX low for at least 5 ms, send the
+	 * engineering reset (0x5A to ENG_RST_ADDR), then release TP_RESX
+	 * high and wait 10 ms before the first SPI ID read.  The vendor
+	 * driver ignores a failed engineering-reset write; keep that
+	 * best-effort behaviour and still issue the hardware reset.
 	 */
+	if (ts->reset_gpio >= 0) {
+		gpio_set_value_cansleep(ts->reset_gpio, 0);
+		mdelay(5);
+	}
 	mutex_lock(&ts->lock);
 	ret = nvt_eng_reset_locked(ts);
 	mutex_unlock(&ts->lock);

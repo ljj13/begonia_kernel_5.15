@@ -28,7 +28,7 @@ import time
 import zlib
 
 TOOL = "begonia-usbdiag-collector"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 MANIFEST_SCHEMA = "begonia-usbdiag-collector-manifest/1"
 SESSION_SCHEMA = "begonia-usbdiag-collector-session/1"
 USB_EVENTS_SCHEMA = "begonia-usbdiag-usb-events/1"
@@ -49,8 +49,8 @@ WHITELIST = ("PING", "STATUS", "HELLO", "VERSION", "LOGS", "REPORT", "HELP",
              "WATCHDOG", "REGULATOR", "BATTERY", "THERMAL", "UFS", "USB",
              "RTC", "TOUCH", "DRIVER_STATUS", "REBOOT_REASON", "ERROR",
              "SUMMARY")
-LEGACY_DEFAULT_COMMANDS = "STATUS,HELLO,REPORT"
-V3_DEFAULT_COMMANDS = ("HELLO,VERSION,UPTIME,HEARTBEAT,BOOT_STAGE,USB,UFS,"
+LEGACY_DEFAULT_COMMANDS = "STATUS,REPORT"
+V3_DEFAULT_COMMANDS = ("VERSION,UPTIME,HEARTBEAT,BOOT_STAGE,USB,UFS,"
                        "WATCHDOG,BATTERY,REGULATOR,THERMAL,RTC,TOUCH,"
                        "DRIVER_STATUS,REBOOT_REASON,ERROR,SUMMARY")
 DEFAULT_COMMANDS = "auto"
@@ -65,6 +65,9 @@ MAX_PREAMBLE_BYTES = 4 * 1024 * 1024
 HELLO_CHALLENGE = b"HELLO\n"
 DEFAULT_HELLO_RETRIES = 3
 DEFAULT_HELLO_RETRY_INTERVAL = 1.0
+DEFAULT_PING_INTERVAL = 20.0
+DEFAULT_PONG_TIMEOUT = 5.0
+PING_COMMAND = b"PING\n"
 CSV_COLUMNS = [
     "host_time", "host_unix_ms", "host_mono_ms", "session", "port",
     "event_type", "seq", "uptime_ms", "reason", "proto", "version", "kernel",
@@ -1502,6 +1505,123 @@ def classify_usb_state(usb_summary: dict, sessions=None) -> str:
     return "no_usb_event_seen"
 
 
+class KeepalivePolicy:
+    """Host keepalive scheduler for one already-authenticated CDC session.
+
+    After HELLO acceptance, before and independently of device traffic, emit a
+    single read-only ``PING`` on the same already-open COM session every
+    ``interval`` seconds on the monotonic clock.  It never sends HELLO again,
+    never reopens the port, and a reconnect always creates a new policy after
+    a fresh HELLO identity check.  This class is pure timing/accounting so it
+    can be verified with a virtual clock.
+    """
+    SCHEMA = "begonia-usbdiag-keepalive/1"
+
+    def __init__(self, interval: float = DEFAULT_PING_INTERVAL,
+                 pong_timeout: float = DEFAULT_PONG_TIMEOUT,
+                 enabled: bool = True):
+        self.interval = max(0.05, float(interval))
+        self.pong_timeout = max(0.05, float(pong_timeout))
+        self.enabled = bool(enabled)
+        self.started = None
+        self.next_ping_at = None
+        self.pings_sent = 0
+        self.ping_write_failures = 0
+        self.pongs_received = 0
+        self.pongs_ok = 0
+        self.pongs_late = 0
+        self.unsolicited_pongs = 0
+        self.pong_timeouts = 0
+        self.last_ping_at = None
+        self.pending_ping_at = None
+        self.last_rtt_ms = None
+        self.max_rtt_ms = None
+        self._rtt_total_ms = 0.0
+        self.last_pong_ok_at = None
+
+    def start(self, now: float) -> None:
+        self.started = float(now)
+        # First keepalive PING is due one full interval after HELLO acceptance.
+        self.next_ping_at = (self.started + self.interval) if self.enabled else None
+
+    def take_ping(self, now: float) -> bool:
+        if self.started is None or not self.enabled:
+            return False
+        now = float(now)
+        if self.next_ping_at is None or now + 1e-9 < self.next_ping_at:
+            return False
+        self.pings_sent += 1
+        self.last_ping_at = now
+        self.pending_ping_at = now
+        # Monotonic fixed-rate schedule, but never burst a backlog: after a
+        # paused process we send one PING now and schedule the next +interval.
+        self.next_ping_at = now + self.interval
+        return True
+
+    def expire_pong(self, now: float) -> bool:
+        if self.pending_ping_at is None:
+            return False
+        now = float(now)
+        if now - self.pending_ping_at <= self.pong_timeout + 1e-9:
+            return False
+        self.pending_ping_at = None
+        self.pong_timeouts += 1
+        return True
+
+    def on_pong(self, now: float) -> tuple[str, float | None]:
+        self.pongs_received += 1
+        now = float(now)
+        if self.last_ping_at is None:
+            self.unsolicited_pongs += 1
+            return "unsolicited", None
+        rtt = round(max(0.0, (now - self.last_ping_at) * 1000.0), 3)
+        if (self.pending_ping_at is not None and
+                now - self.pending_ping_at <= self.pong_timeout + 1e-9):
+            self.pending_ping_at = None
+            self.pongs_ok += 1
+            self.last_rtt_ms = rtt
+            self._rtt_total_ms += rtt
+            if self.max_rtt_ms is None or rtt > self.max_rtt_ms:
+                self.max_rtt_ms = rtt
+            self.last_pong_ok_at = now
+            return "ok", rtt
+        self.pongs_late += 1
+        self.last_rtt_ms = rtt
+        return "late", rtt
+
+    def on_ping_write_failed(self) -> None:
+        self.ping_write_failures += 1
+        self.pending_ping_at = None
+        self.last_ping_at = None
+
+    def status(self) -> dict:
+        avg = round(self._rtt_total_ms / self.pongs_ok, 3) if self.pongs_ok else None
+        return {
+            "schema": self.SCHEMA,
+            "enabled": self.enabled,
+            "command": "PING",
+            "interval_s": self.interval,
+            "pong_timeout_s": self.pong_timeout,
+            "started_mono_s": self.started,
+            "last_pong_ok_mono_s": self.last_pong_ok_at,
+            "last_pong_ok_since_start_ms": (
+                round((self.last_pong_ok_at - self.started) * 1000.0, 3)
+                if self.last_pong_ok_at is not None and self.started is not None else None),
+            "last_ping_mono_s": self.last_ping_at,
+            "pending_ping": self.pending_ping_at is not None,
+            "pings_sent": self.pings_sent,
+            "ping_write_failures": self.ping_write_failures,
+            "pongs_received": self.pongs_received,
+            "pongs_ok": self.pongs_ok,
+            "pongs_late": self.pongs_late,
+            "unsolicited_pongs": self.unsolicited_pongs,
+            "pong_timeouts": self.pong_timeouts,
+            "last_rtt_ms": self.last_rtt_ms,
+            "max_rtt_ms": self.max_rtt_ms,
+            "avg_rtt_ms": avg,
+        }
+
+
 class SessionWriter:
     """Per-connection evidence writer. Data is not persisted until HELLO validates."""
     def __init__(self, run_root: Path, session_no: int, port: str, baud: int):
@@ -1543,6 +1663,22 @@ class SessionWriter:
         self.handshake_events: list[dict] = []
         self._files = {}
         self._writers = {}
+        self.keepalive = None
+        self.keepalive_last_pong_ok_utc: str | None = None
+        self.last_rx_mono: float | None = None
+        self.max_rx_gap_ms: float | None = None
+
+    def note_keepalive(self, event: str, **fields) -> dict:
+        """Append one host-side keepalive accounting record (never device noise)."""
+        rec = {"host_time": utc_now(),
+               "host_mono_ms": round((time.monotonic() - self.t0) * 1000.0, 3),
+               "event": event}
+        rec.update(fields)
+        fh = self._files.get("keepalive")
+        if fh is not None and not fh.closed:
+            fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
+            fh.flush()
+        return rec
 
     def note_handshake(self, event: str, **fields) -> dict:
         rec = {"host_time": utc_now(),
@@ -1584,6 +1720,7 @@ class SessionWriter:
         self._files["chunks"] = open(self.tmp_dir / "raw_chunks.jsonl", "w", encoding="utf-8", newline="\n")
         self._files["events"] = open(self.tmp_dir / "events.jsonl", "w", encoding="utf-8", newline="\n")
         self._files["diag"] = open(self.tmp_dir / "diagnostics.log", "w", encoding="utf-8", newline="\n")
+        self._files["keepalive"] = open(self.tmp_dir / "keepalive.jsonl", "w", encoding="utf-8", newline="\n")
         csv_fh = open(self.tmp_dir / "status.csv", "w", encoding="utf-8", newline="")
         self._files["csv"] = csv_fh
         self._writers["csv"] = csv.writer(csv_fh, lineterminator="\n")
@@ -1617,6 +1754,12 @@ class SessionWriter:
             return
         if self.first_rx_utc is None:
             self.first_rx_utc = utc_now()
+        now_mono = time.monotonic()
+        if self.last_rx_mono is not None:
+            gap_ms = round((now_mono - self.last_rx_mono) * 1000.0, 3)
+            if self.max_rx_gap_ms is None or gap_ms > self.max_rx_gap_ms:
+                self.max_rx_gap_ms = gap_ms
+        self.last_rx_mono = now_mono
         self._rx_bytes += len(data)
         host = self._host_fields()
         self._raw_chunk("rx", data, host)
@@ -1685,6 +1828,15 @@ class SessionWriter:
     def _emit(self, parsed: dict, line_bytes: bytes, host: dict, terminated: bool) -> None:
         self._line_no += 1
         self.counts[parsed["type"]] += 1
+        if self.accepted and parsed["type"] == "PONG" and self.keepalive is not None:
+            outcome, rtt = self.keepalive.on_pong(time.monotonic())
+            if outcome == "ok":
+                self.keepalive_last_pong_ok_utc = utc_now()
+                self.note_keepalive("pong_ok", rtt_ms=rtt, pings_ok=self.keepalive.pongs_ok)
+            elif outcome == "late":
+                self.note_keepalive("pong_late", rtt_ms=rtt, timeouts_total=self.keepalive.pong_timeouts)
+            else:
+                self.note_keepalive("pong_unsolicited", pongs_received=self.keepalive.pongs_received)
         if parsed["type"] == "BAD_FRAME":
             self.crc_errors += 1
             self.bad_frames += 1
@@ -1742,6 +1894,17 @@ class SessionWriter:
             self._writers["csv"].writerow([row[c] for c in CSV_COLUMNS])
             self._files["csv"].flush()
 
+    def keepalive_status(self) -> dict:
+        if self.keepalive is None:
+            return {"schema": KeepalivePolicy.SCHEMA, "enabled": False,
+                    "applicable": False, "reason": "no_live_keepalive_policy_attached"}
+        st = self.keepalive.status()
+        st["applicable"] = True
+        st["last_pong_ok_utc"] = self.keepalive_last_pong_ok_utc
+        st["max_rx_gap_ms"] = self.max_rx_gap_ms
+        st["reauthenticate_on_reconnect"] = True
+        return st
+
     def finalize(self, close_reason: str) -> dict | None:
         if not self.accepted:
             self.discard()
@@ -1752,13 +1915,13 @@ class SessionWriter:
             self._buf.clear()
             self._on_line(line_bytes, False)
         self._files["raw"].flush()
-        for key in ("chunks", "events", "diag", "csv"):
+        for key in ("chunks", "events", "diag", "csv", "keepalive"):
             self._files[key].flush()
             self._files[key].close()
         self._files["raw"].close()
         ended_utc, ended_ms = utc_now(), unix_ms()
         files = {}
-        for name in ("raw.bin", "raw_chunks.jsonl", "events.jsonl", "status.csv", "diagnostics.log"):
+        for name in ("raw.bin", "raw_chunks.jsonl", "events.jsonl", "status.csv", "diagnostics.log", "keepalive.jsonl"):
             p = self.tmp_dir / name
             files[name] = {"bytes": p.stat().st_size, "sha256": sha256_file(p)}
         summary = {
@@ -1774,6 +1937,7 @@ class SessionWriter:
             "v3_frames": self.v3_frames, "crc_errors": self.crc_errors,
             "bad_frames": self.bad_frames, "dropped_frames": self.dropped_frames,
             "handshake": self.handshake_status(),
+            "keepalive": self.keepalive_status(),
             "event_counts": dict(sorted(self.counts.items())), "files": files,
             "end_frame": self.end_event,
         }
@@ -1904,6 +2068,15 @@ class RunContext:
                               "serial_prefix": TARGET_SERIAL_PREFIX, "transport": TARGET_TRANSPORT,
                               "proto": PROTO_VERSION,
                               "protocols_supported": list(SUPPORTED_PROTO_VERSIONS)},
+            "keepalive_policy": {
+                "enabled": not bool(getattr(self.args, "no_keepalive", False)),
+                "command": "PING",
+                "interval_s": float(getattr(self.args, "ping_interval", DEFAULT_PING_INTERVAL)),
+                "pong_timeout_s": float(getattr(self.args, "pong_timeout", DEFAULT_PONG_TIMEOUT)),
+                "same_open_com_session": True,
+                "reauthenticate_on_reconnect": True,
+                "hello_after_acceptance": False,
+            },
             "handshake_policy": {
                 "hello_challenge_enabled": not bool(getattr(self.args, "no_hello_challenge", False)),
                 "hello_retries": int(getattr(self.args, "hello_retries", DEFAULT_HELLO_RETRIES)),
@@ -2016,6 +2189,10 @@ def collect_live(args: argparse.Namespace) -> int:
                     retries=getattr(args, "hello_retries", DEFAULT_HELLO_RETRIES),
                     interval=getattr(args, "hello_retry_interval", DEFAULT_HELLO_RETRY_INTERVAL))
                 policy.start(opened)
+                keepalive = KeepalivePolicy(
+                    interval=getattr(args, "ping_interval", DEFAULT_PING_INTERVAL),
+                    pong_timeout=getattr(args, "pong_timeout", DEFAULT_PONG_TIMEOUT),
+                    enabled=not getattr(args, "no_keepalive", False))
                 session_reason = "unknown"
                 commands_sent = False
                 identity_rejected = False
@@ -2054,6 +2231,35 @@ def collect_live(args: argparse.Namespace) -> int:
                                                           error=str(exc))
                                     ctx.log("HELLO_CHALLENGE_FAILED port=%s attempt=%d error=%s" %
                                             (port, attempt, exc))
+                        if writer.accepted and keepalive.started is not None:
+                            if keepalive.expire_pong(now):
+                                writer.note_keepalive("pong_timeout",
+                                                      pong_timeout_s=keepalive.pong_timeout,
+                                                      timeouts_total=keepalive.pong_timeouts)
+                                ctx.log("KEEPALIVE_PONG_TIMEOUT port=%s timeouts=%d" %
+                                        (port, keepalive.pong_timeouts))
+                            if keepalive.take_ping(now):
+                                try:
+                                    ser.write(PING_COMMAND)
+                                except SerialAccessError as exc:
+                                    keepalive.on_ping_write_failed()
+                                    writer.note_keepalive("ping_write_failed", error=str(exc),
+                                                          failures_total=keepalive.ping_write_failures)
+                                    ctx.log("KEEPALIVE_PING_FAILED port=%s error=%s" % (port, exc))
+                                    if exc.disconnected:
+                                        raise
+                                except OSError as exc:
+                                    keepalive.on_ping_write_failed()
+                                    writer.note_keepalive("ping_write_failed", error=str(exc),
+                                                          failures_total=keepalive.ping_write_failures)
+                                    ctx.log("KEEPALIVE_PING_FAILED port=%s error=%s" % (port, exc))
+                                else:
+                                    writer.record_tx("PING")
+                                    writer.note_keepalive("ping_sent", ping_index=keepalive.pings_sent,
+                                                          interval_s=keepalive.interval,
+                                                          pong_timeout_s=keepalive.pong_timeout)
+                                    ctx.log("KEEPALIVE_PING port=%s index=%d interval_s=%.3f" %
+                                            (port, keepalive.pings_sent, keepalive.interval))
                         data = ser.read(4096)
                         if data:
                             writer.feed(data)
@@ -2068,13 +2274,18 @@ def collect_live(args: argparse.Namespace) -> int:
                                     ser.write((cmd + "\n").encode("ascii"))
                                     writer.record_tx(cmd)
                                 commands_sent = True
+                                keepalive.start(time.monotonic())
+                                writer.keepalive = keepalive
                                 if hasattr(ctx, "_reconnect_deadline"):
                                     delattr(ctx, "_reconnect_deadline")
                                 ctx.log("HANDSHAKE_OK port=%s serial=%s proto=%s version=%s "
-                                        "hello_challenges=%d preamble_replayed=%d commands=%s" %
+                                        "hello_challenges=%d preamble_replayed=%d commands=%s "
+                                        "keepalive=%s ping_interval_s=%.3f pong_timeout_s=%.3f" %
                                         (port, writer.hello_fields.get("serial"), writer.hello_fields.get("proto"),
                                          writer.hello_fields.get("version"), writer.hello_challenges,
-                                         writer.preamble_replayed, ",".join(send_commands) or "none"))
+                                         writer.preamble_replayed, ",".join(send_commands) or "none",
+                                         "PING" if keepalive.enabled else "disabled",
+                                         keepalive.interval, keepalive.pong_timeout))
                             if args.max_events and sum(writer.counts.values()) >= args.max_events:
                                 session_reason = "max_events_reached"
                                 break
@@ -2351,6 +2562,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="additional read-only HELLO challenges before handshake timeout (default %d)" % DEFAULT_HELLO_RETRIES)
     c.add_argument("--hello-retry-interval", type=float, default=DEFAULT_HELLO_RETRY_INTERVAL,
                    help="seconds between HELLO challenges (default %.1f)" % DEFAULT_HELLO_RETRY_INTERVAL)
+    c.add_argument("--ping-interval", type=float, default=DEFAULT_PING_INTERVAL, metavar="SECONDS",
+                   help="after HELLO acceptance send PING on the same open COM session every N monotonic seconds (default %.1f)" % DEFAULT_PING_INTERVAL)
+    c.add_argument("--pong-timeout", type=float, default=DEFAULT_PONG_TIMEOUT, metavar="SECONDS",
+                   help="seconds to wait for PONG before recording a keepalive timeout (default %.1f)" % DEFAULT_PONG_TIMEOUT)
+    c.add_argument("--no-keepalive", action="store_true",
+                   help="disable post-handshake PING keepalive (diagnostic negative control only; handshake and identity gate stay active)")
     c.add_argument("--duration", type=float, default=0.0, help="overall seconds to collect; 0 = until END/stop condition")
     c.add_argument("--reconnect", dest="reconnect", action="store_true", default=True, help="rediscover target by VID/PID after an unexpected disconnect (default)")
     c.add_argument("--no-reconnect", dest="reconnect", action="store_false")

@@ -77,6 +77,41 @@ void begonia_touch_diag_set_firmware(const char *name, int rc)
 }
 EXPORT_SYMBOL_GPL(begonia_touch_diag_set_firmware);
 
+void begonia_touch_diag_set_board(int reset_gpio, int irq_gpio,
+				   bool pinctrl_active, bool pinctrl_suspend,
+				   bool vddi, bool avdd,
+				   bool reset_claimed, bool irq_claimed)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.info.reset_gpio = reset_gpio;
+	btd.info.irq_gpio = irq_gpio;
+	btd.info.pinctrl_active_selected = pinctrl_active;
+	btd.info.pinctrl_suspend_available = pinctrl_suspend;
+	btd.info.vddi_present = vddi;
+	btd.info.avdd_present = avdd;
+	btd.info.reset_gpio_claimed = reset_claimed;
+	btd.info.irq_gpio_claimed = irq_claimed;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_board);
+
+void begonia_touch_diag_set_chip_id(const u8 id[6], bool valid,
+				    unsigned int attempts, int rc)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	if (id)
+		memcpy(btd.info.chip_id, id, sizeof(btd.info.chip_id));
+	btd.info.chip_id_valid = valid;
+	btd.info.id_attempts = attempts;
+	btd.info.chip_id_rc = rc;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_chip_id);
+
 void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
 {
 	unsigned long flags;
@@ -261,6 +296,26 @@ static int btd_show(struct seq_file *m, void *v)
 			   info.fw_loaded ? "loaded" : "not loaded",
 			   info.firmware[0] ? info.firmware : "no name",
 			   info.fw_rc);
+	seq_printf(m, "board: reset_gpio=%d claimed=%s irq_gpio=%d claimed=%s\n",
+		   info.reset_gpio, info.reset_gpio_claimed ? "yes" : "no",
+		   info.irq_gpio, info.irq_gpio_claimed ? "yes" : "no");
+	seq_printf(m, "power: pinctrl_active=%s pinctrl_suspend=%s vddi=%s avdd=%s\n",
+		   info.pinctrl_active_selected ? "selected" : "not_selected",
+		   info.pinctrl_suspend_available ? "available" : "absent",
+		   info.vddi_present ? "present" : "absent",
+		   info.avdd_present ? "present" : "absent");
+	if (info.chip_id_valid)
+		seq_printf(m, "chip_id: %02X%02X%02X%02X%02X%02X valid=yes attempts=%u rc=%d\n",
+			   info.chip_id[0], info.chip_id[1], info.chip_id[2],
+			   info.chip_id[3], info.chip_id[4], info.chip_id[5],
+			   info.id_attempts, info.chip_id_rc);
+	else if (info.id_attempts)
+		seq_printf(m, "chip_id: %02X%02X%02X%02X%02X%02X valid=no attempts=%u rc=%d\n",
+			   info.chip_id[0], info.chip_id[1], info.chip_id[2],
+			   info.chip_id[3], info.chip_id[4], info.chip_id[5],
+			   info.id_attempts, info.chip_id_rc);
+	else
+		seq_puts(m, "chip_id: not_read\n");
 	seq_printf(m, "touch: %s points=%u events=%u down=%u up=%u\n",
 		   info.touching ? "DOWN" : "UP", info.point_count,
 		   info.event_count, info.down_count, info.up_count);

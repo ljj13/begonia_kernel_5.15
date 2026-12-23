@@ -1,0 +1,476 @@
+From 12902dff252c5b9f2e4571f04a9ed479ae3a694d Mon Sep 17 00:00:00 2001
+From: builder <builder@localhost>
+Date: Wed, 23 Dec 2026 18:01:16 +0800
+Subject: [PATCH] feat: extend touch board/reset diagnostics and add v26
+ targets
+
+---
+ BUILD.bazel                                   | 244 ++++++++++++++++++
+ .../input/touchscreen/begonia_touch_diag.c    |  55 ++++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    |  27 +-
+ include/linux/begonia_touch_diag.h            |  24 ++
+ 4 files changed, 347 insertions(+), 3 deletions(-)
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index dc981c65e..cd8305df0 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -2960,3 +2960,247 @@ copy_to_dist_dir(
+ )
+ # --- END begonia P3-C.19 v25 combined ---
+ # --- END begonia P3-C.19 v25 set ---
++
++
++# --- BEGIN begonia P3-C.20 v26 set ---
++
++# --- BEGIN begonia P3-C.20 v26 android_diag ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v26_android_diag_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v26_android_diag",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v26_android_diag_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v26_android_diag_dist",
++    data = [
++        ":kernel_aarch64_begonia_v26_android_diag",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.20 v26 android_diag ---
++
++# --- BEGIN begonia P3-C.20 v26 power ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v26_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v26_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v26_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v26_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v26_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.20 v26 power ---
++
++# --- BEGIN begonia P3-C.20 v26 android_power ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v26_android_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v26_android_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v26_android_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v26_android_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v26_android_power",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.20 v26 android_power ---
++
++# --- BEGIN begonia P3-C.20 v26 touch ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v26_touch_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v26_touch",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v26_touch_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v26_touch_dist",
++    data = [
++        ":kernel_aarch64_begonia_v26_touch",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.20 v26 touch ---
++
++# --- BEGIN begonia P3-C.20 v26 combined ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v26_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v26_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v26_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v26_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v26_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.20 v26 combined ---
++# --- END begonia P3-C.20 v26 set ---
+diff --git a/drivers/input/touchscreen/begonia_touch_diag.c b/drivers/input/touchscreen/begonia_touch_diag.c
+index 825064947..b1d434412 100644
+--- a/drivers/input/touchscreen/begonia_touch_diag.c
++++ b/drivers/input/touchscreen/begonia_touch_diag.c
+@@ -77,6 +77,41 @@ void begonia_touch_diag_set_firmware(const char *name, int rc)
+ }
+ EXPORT_SYMBOL_GPL(begonia_touch_diag_set_firmware);
+ 
++void begonia_touch_diag_set_board(int reset_gpio, int irq_gpio,
++				   bool pinctrl_active, bool pinctrl_suspend,
++				   bool vddi, bool avdd,
++				   bool reset_claimed, bool irq_claimed)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	btd.info.reset_gpio = reset_gpio;
++	btd.info.irq_gpio = irq_gpio;
++	btd.info.pinctrl_active_selected = pinctrl_active;
++	btd.info.pinctrl_suspend_available = pinctrl_suspend;
++	btd.info.vddi_present = vddi;
++	btd.info.avdd_present = avdd;
++	btd.info.reset_gpio_claimed = reset_claimed;
++	btd.info.irq_gpio_claimed = irq_claimed;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_board);
++
++void begonia_touch_diag_set_chip_id(const u8 id[6], bool valid,
++				    unsigned int attempts, int rc)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	if (id)
++		memcpy(btd.info.chip_id, id, sizeof(btd.info.chip_id));
++	btd.info.chip_id_valid = valid;
++	btd.info.id_attempts = attempts;
++	btd.info.chip_id_rc = rc;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_chip_id);
++
+ void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
+ {
+ 	unsigned long flags;
+@@ -261,6 +296,26 @@ static int btd_show(struct seq_file *m, void *v)
+ 			   info.fw_loaded ? "loaded" : "not loaded",
+ 			   info.firmware[0] ? info.firmware : "no name",
+ 			   info.fw_rc);
++	seq_printf(m, "board: reset_gpio=%d claimed=%s irq_gpio=%d claimed=%s\n",
++		   info.reset_gpio, info.reset_gpio_claimed ? "yes" : "no",
++		   info.irq_gpio, info.irq_gpio_claimed ? "yes" : "no");
++	seq_printf(m, "power: pinctrl_active=%s pinctrl_suspend=%s vddi=%s avdd=%s\n",
++		   info.pinctrl_active_selected ? "selected" : "not_selected",
++		   info.pinctrl_suspend_available ? "available" : "absent",
++		   info.vddi_present ? "present" : "absent",
++		   info.avdd_present ? "present" : "absent");
++	if (info.chip_id_valid)
++		seq_printf(m, "chip_id: %02X%02X%02X%02X%02X%02X valid=yes attempts=%u rc=%d\n",
++			   info.chip_id[0], info.chip_id[1], info.chip_id[2],
++			   info.chip_id[3], info.chip_id[4], info.chip_id[5],
++			   info.id_attempts, info.chip_id_rc);
++	else if (info.id_attempts)
++		seq_printf(m, "chip_id: %02X%02X%02X%02X%02X%02X valid=no attempts=%u rc=%d\n",
++			   info.chip_id[0], info.chip_id[1], info.chip_id[2],
++			   info.chip_id[3], info.chip_id[4], info.chip_id[5],
++			   info.id_attempts, info.chip_id_rc);
++	else
++		seq_puts(m, "chip_id: not_read\n");
+ 	seq_printf(m, "touch: %s points=%u events=%u down=%u up=%u\n",
+ 		   info.touching ? "DOWN" : "UP", info.point_count,
+ 		   info.event_count, info.down_count, info.up_count);
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 333c82470..7fb7ce3bb 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -176,6 +176,7 @@ struct nvt_ts_data {
+ 
+ 	u8 chip_id[6];
+ 	bool chip_id_valid;
++	unsigned int id_attempts;
+ 	u16 project_id;
+ 	u8 fw_ver;
+ 	u8 fw_type;
+@@ -785,6 +786,7 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
+ 	int ret;
+ 
+ 	for (attempt = 0; attempt < 5; attempt++) {
++		ts->id_attempts = attempt + 1;
+ 		ret = nvt_bootloader_reset_locked(ts);
+ 		if (ret) {
+ 			dev_err(ts->dev,
+@@ -806,6 +808,8 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
+ 		dev_info(ts->dev,
+ 			 NVT_LOG_PREFIX "chip trim id: %02x %02x %02x %02x %02x %02x\n",
+ 			 buf[1], buf[2], buf[3], buf[4], buf[5], buf[6]);
++		begonia_touch_diag_set_chip_id(buf + 1, false,
++					       ts->id_attempts, -ENODEV);
+ 		for (entry = 0;
+ 		     entry < ARRAY_SIZE(nvt_nt36672a_ids); entry++) {
+ 			bool match = true;
+@@ -821,6 +825,8 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
+ 				continue;
+ 			memcpy(ts->chip_id, buf + 1, sizeof(ts->chip_id));
+ 			ts->chip_id_valid = true;
++			begonia_touch_diag_set_chip_id(ts->chip_id, true,
++						       ts->id_attempts, 0);
+ 			dev_info(ts->dev,
+ 				 NVT_LOG_PREFIX "identified Novatek NT36672A-family controller (trim entry %d, hw_crc=1)\n",
+ 				 entry);
+@@ -830,6 +836,8 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
+ 			NVT_LOG_PREFIX "chip id does not match supported NT36672A trim list\n");
+ 		return -ENODEV;
+ 	}
++	begonia_touch_diag_set_chip_id(ts->chip_id, false,
++				       ts->id_attempts, ret ?: -ENODEV);
+ 	return ret ?: -ENODEV;
+ }
+ 
+@@ -1328,6 +1336,8 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	ts->irq_masked = true;
+ 	ts->irq_gpio = -ENOENT;
+ 	ts->reset_gpio = -ENOENT;
++	ts->id_attempts = 0;
++	memset(ts->chip_id, 0, sizeof(ts->chip_id));
+ 	mutex_init(&ts->lock);
+ 	dev_set_drvdata(dev, ts);
+ 
+@@ -1384,6 +1394,11 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	ret = nvt_get_regulator(ts, "avdd", &ts->avdd);
+ 	if (ret)
+ 		return ret;
++	begonia_touch_diag_set_board(ts->reset_gpio, ts->irq_gpio,
++				     ts->pinctrl_active != NULL,
++				     ts->pinctrl_suspend != NULL,
++				     ts->vddi != NULL, ts->avdd != NULL,
++				     ts->reset_gpio >= 0, ts->irq_gpio >= 0);
+ 
+ 	ts->tx_buf = devm_kmalloc(dev, NVT_XFER_BUF_LEN, GFP_KERNEL);
+ 	ts->rx_buf = devm_kmalloc(dev, NVT_XFER_BUF_LEN, GFP_KERNEL);
+@@ -1410,10 +1425,16 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 		 spi->mode, spi->bits_per_word, spi->max_speed_hz);
+ 
+ 	/*
+-	 * Vendor sequence: engineering reset (0x5A to ENG_RST_ADDR) before
+-	 * releasing TP_RESX high.  The vendor driver ignores a failed write;
+-	 * keep that best-effort behaviour and still issue the hardware reset.
++	 * Vendor sequence: keep TP_RESX low for at least 5 ms, send the
++	 * engineering reset (0x5A to ENG_RST_ADDR), then release TP_RESX
++	 * high and wait 10 ms before the first SPI ID read.  The vendor
++	 * driver ignores a failed engineering-reset write; keep that
++	 * best-effort behaviour and still issue the hardware reset.
+ 	 */
++	if (ts->reset_gpio >= 0) {
++		gpio_set_value_cansleep(ts->reset_gpio, 0);
++		mdelay(5);
++	}
+ 	mutex_lock(&ts->lock);
+ 	ret = nvt_eng_reset_locked(ts);
+ 	mutex_unlock(&ts->lock);
+diff --git a/include/linux/begonia_touch_diag.h b/include/linux/begonia_touch_diag.h
+index e7e144230..2ac7c12b1 100644
+--- a/include/linux/begonia_touch_diag.h
++++ b/include/linux/begonia_touch_diag.h
+@@ -22,6 +22,18 @@ struct begonia_touch_diag_info {
+ 	bool have_coord;
+ 	bool fw_tried;
+ 	bool fw_loaded;
++	bool reset_gpio_claimed;
++	bool irq_gpio_claimed;
++	bool pinctrl_active_selected;
++	bool pinctrl_suspend_available;
++	bool vddi_present;
++	bool avdd_present;
++	bool chip_id_valid;
++	int reset_gpio;
++	int irq_gpio;
++	int chip_id_rc;
++	unsigned int id_attempts;
++	u8 chip_id[6];
+ 	int driver_rc;
+ 	int handler_rc;
+ 	int fw_rc;
+@@ -41,11 +53,23 @@ struct begonia_touch_diag_info {
+ #ifdef CONFIG_BEGONIA_TOUCH_DIAG
+ void begonia_touch_diag_set_driver(const char *name, int rc, bool registered);
+ void begonia_touch_diag_set_firmware(const char *name, int rc);
++void begonia_touch_diag_set_board(int reset_gpio, int irq_gpio,
++				   bool pinctrl_active, bool pinctrl_suspend,
++				   bool vddi, bool avdd,
++				   bool reset_claimed, bool irq_claimed);
++void begonia_touch_diag_set_chip_id(const u8 id[6], bool valid,
++				    unsigned int attempts, int rc);
+ void begonia_touch_diag_get(struct begonia_touch_diag_info *info);
+ #else
+ static inline void begonia_touch_diag_set_driver(const char *name, int rc,
+ 						 bool registered) { }
+ static inline void begonia_touch_diag_set_firmware(const char *name, int rc) { }
++static inline void begonia_touch_diag_set_board(int reset_gpio, int irq_gpio,
++						 bool pinctrl_active, bool pinctrl_suspend,
++						 bool vddi, bool avdd,
++						 bool reset_claimed, bool irq_claimed) { }
++static inline void begonia_touch_diag_set_chip_id(const u8 id[6], bool valid,
++						  unsigned int attempts, int rc) { }
+ static inline void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
+ {
+ 	memset(info, 0, sizeof(*info));
+-- 
+2.43.0
+

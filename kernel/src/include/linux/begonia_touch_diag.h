@@ -22,6 +22,18 @@ struct begonia_touch_diag_info {
 	bool have_coord;
 	bool fw_tried;
 	bool fw_loaded;
+	bool reset_gpio_claimed;
+	bool irq_gpio_claimed;
+	bool pinctrl_active_selected;
+	bool pinctrl_suspend_available;
+	bool vddi_present;
+	bool avdd_present;
+	bool chip_id_valid;
+	int reset_gpio;
+	int irq_gpio;
+	int chip_id_rc;
+	unsigned int id_attempts;
+	u8 chip_id[6];
 	int driver_rc;
 	int handler_rc;
 	int fw_rc;
@@ -41,11 +53,23 @@ struct begonia_touch_diag_info {
 #ifdef CONFIG_BEGONIA_TOUCH_DIAG
 void begonia_touch_diag_set_driver(const char *name, int rc, bool registered);
 void begonia_touch_diag_set_firmware(const char *name, int rc);
+void begonia_touch_diag_set_board(int reset_gpio, int irq_gpio,
+				   bool pinctrl_active, bool pinctrl_suspend,
+				   bool vddi, bool avdd,
+				   bool reset_claimed, bool irq_claimed);
+void begonia_touch_diag_set_chip_id(const u8 id[6], bool valid,
+				    unsigned int attempts, int rc);
 void begonia_touch_diag_get(struct begonia_touch_diag_info *info);
 #else
 static inline void begonia_touch_diag_set_driver(const char *name, int rc,
 						 bool registered) { }
 static inline void begonia_touch_diag_set_firmware(const char *name, int rc) { }
+static inline void begonia_touch_diag_set_board(int reset_gpio, int irq_gpio,
+						 bool pinctrl_active, bool pinctrl_suspend,
+						 bool vddi, bool avdd,
+						 bool reset_claimed, bool irq_claimed) { }
+static inline void begonia_touch_diag_set_chip_id(const u8 id[6], bool valid,
+						  unsigned int attempts, int rc) { }
 static inline void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
 {
 	memset(info, 0, sizeof(*info));

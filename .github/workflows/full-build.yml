@@ -52,7 +52,7 @@ permissions:
 
 env:
   BASE_COMMIT: afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
-  EXPECTED_TREE: 8b61ac42a4dd8f7e8a5079aa29a5ef6c290b9a2b
+  EXPECTED_TREE: eb1e611266f9a459dda770e4358e74af98831300
 
 jobs:
   # ---------------------------------------------------------------- 资源探测

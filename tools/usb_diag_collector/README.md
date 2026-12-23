@@ -205,3 +205,32 @@ It covers target/unrelated filtering, error-code mapping, classifications,
 bounded logs, monitor health, and zero protocol writes for non-target traffic.
 Unavailable WMI produces a recorded `failed` monitor (`monitor_unavailable`),
 not a silent negative result.
+
+## Keepalive 1.2.1 (P3-C.20)
+
+1.2.0 cleared the host challenge timer correctly, but after the handshake it
+sent its default command list only once.  With `usbdiag.host_timeout=120` and
+`usbdiag.timeout=600` the kernel therefore saw no host RX after the greeting
+and powered off before the 300 s capture could finish.  Version 1.2.1 adds an
+active, bounded keepalive that uses the existing read-only `PING` command:
+
+- After an accepted `HELLO`, `collect` sends `PING\n` every `--ping-interval`
+  seconds (default 20.0) and waits up to `--pong-timeout` seconds (default 5.0)
+  for a `PONG` carrying the same session/time.  A late PONG is recorded but
+  does not reset the timeout; an unsolicited or wrong-session PONG is counted
+  as invalid.  `--no-keepalive` disables the feature for negative tests.
+- Each PING/PONG/timeout is written to `keepalive.jsonl`; the session summary
+  and manifest carry `pings_sent`, `pong_timeouts`, `pongs_ok`, `pongs_late`,
+  `unsolicited_pongs`, RTT min/max/avg and `max_rx_gap_ms`.
+- A new session after disconnect or replug starts a fresh policy and a fresh
+  HELLO handshake.  The policy never writes anything except the whitelisted
+  `PING\n` and never changes bytes already captured.
+- V3 default commands no longer include `HELLO` (`VERSION,STATUS,REPORT,...`);
+  legacy default commands are `STATUS,REPORT`.  `HELLO` remains accepted from
+  the device at any time for identity and session continuity.
+- Tests: `python -m unittest discover -s tools/usb_diag_collector/tests -p
+  "test_*.py"` (40 tests, including virtual-time 380 s keepalive, silent
+  device, late/unsolicited PONG, write failure, two reconnect sessions).
+
+Artifact: `tools/usb_diag_collector/usb_diag_collector.py` version 1.2.1,
+SHA-256 recorded in `docs/parts/p3c20_host_keepalive.json`.

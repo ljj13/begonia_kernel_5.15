@@ -1,0 +1,136 @@
+{
+  "schema": "begonia-p3c20-v26-gpu-build-only/1",
+  "status": "COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE",
+  "not_for_device": true,
+  "included_in_any_v26_image": false,
+  "gpu_behavior_validated": false,
+  "source": "vendor mali-r25p0 midgard out-of-tree",
+  "workdir": "/home/Fog/projects/kbase_attempt/midgard",
+  "build_dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_gpu_build_only_20261223_173315",
+  "ko_path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_gpu_build_only_20261223_173315/mali_kbase.ko",
+  "ko_size_before": 36314408,
+  "ko_size_after": 36314408,
+  "ko_sha256_before": "bbbed5af8a8d4d49e6bbef2fe02182cdf4453569bc65461aa608ca566a648367",
+  "ko_sha256_after": "bbbed5af8a8d4d49e6bbef2fe02182cdf4453569bc65461aa608ca566a648367",
+  "make_rebuild_utc": "2026-12-23T09:44:28Z..09:44:45Z",
+  "rebuild_rc": 0,
+  "rebuild_command_summary": "make -C sources/gki/common O=/home/Fog/projects/kbase_attempt/out_p3c18_v24 ... M=.../midgard CONFIG_MTK_PLATFORM=mt6785 CONFIG_MALI_MIDGARD=m modules -j2",
+  "config_note": "reused prepared v24-control O tree; touch diag changes do not touch kbase headers or stubs",
+  "undefined_symbols_before": 292,
+  "undefined_symbols_after": 292,
+  "undefined_symbols_identical_names": true,
+  "stub_symbols_before": 13,
+  "stub_symbols_after": 13,
+  "stub_symbols_identical": true,
+  "stub_source_sha256": "1bd13f0ab222d88c3cdabb8b4f38b5bac701e3ec336e5c213d07216fefaf5149",
+  "stubs_eliminated": 0,
+  "stubs_remaining": 13,
+  "stub_classification": [
+    {
+      "symbol": "mt_gpufreq_power_control_enable",
+      "class": "vendor GPU power/DVFS control",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "enable GPU power domain; no-op",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mt_gpufreq_power_control_disable",
+      "class": "vendor GPU power/DVFS control",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "disable GPU power domain; no-op",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mt_gpufreq_get_cur_freq",
+      "class": "vendor GPU power/DVFS control",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "current frequency; returns 0",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_notify_gpu_power_change",
+      "class": "vendor GPU power/DVFS control",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "power-change notification; no-op",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_register_gpu_power_change",
+      "class": "notifier/GED interface",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "register notifier; returns false",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_unregister_gpu_power_change",
+      "class": "notifier/GED interface",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "unregister notifier; returns false",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "ged_dvfs_get_last_commit_idx",
+      "class": "notifier/GED interface",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "commit index; returns 0",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_init_fp",
+      "class": "GPU PMU hooks",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "callback slot; leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_deinit_fp",
+      "class": "GPU PMU hooks",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "callback slot; leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_swapnreset_fp",
+      "class": "GPU PMU hooks",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "callback slot; leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_pmu_swapnreset_stop_fp",
+      "class": "GPU PMU hooks",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "callback slot; leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_get_gpu_memory_usage_fp",
+      "class": "GPU memory accounting",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "callback slot; leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    },
+    {
+      "symbol": "mtk_dump_gpu_memory_usage_fp",
+      "class": "GPU memory accounting",
+      "status": "COMPILE_ONLY_STUB",
+      "remaining": true,
+      "detail": "callback slot; leaves pointer NULL",
+      "real_vendor_source_absent_in_5_15_gki_tree": true
+    }
+  ],
+  "modpost_unresolved_warning_count": 292,
+  "note": "make modules rc=0 completed the relink; module is byte-identical to the v24 build. No stub was removed and no GPU runtime behavior was tested; not for any device image."
+}
