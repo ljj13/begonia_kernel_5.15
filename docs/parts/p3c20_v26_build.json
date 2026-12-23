@@ -1,0 +1,1490 @@
+{
+  "schema": "begonia-p3c20-v26-build/1",
+  "generated_local": "2026-12-23",
+  "common_head": "12902dff252c5b9f2e4571f04a9ed479ae3a694d",
+  "common_tree": "eb1e611266f9a459dda770e4358e74af98831300",
+  "project_head": "e9da97c94d12f895f70a24dbeb8579e030682b53",
+  "patch_count": 64,
+  "patch_series_sha256": "f3319b5e7b10281459fd6824580f9846312a4218a0c32fccce6e2665fbb15710",
+  "stamp": "20261223_173315",
+  "builds": {
+    "android_diag": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_android_diag_20261223_173315",
+      "rc": 0,
+      "end_time_local": "17:43:53",
+      "build_ok": true,
+      "Image": {
+        "sha256": "10f7f32e562feec4d4848e40f1dad9b9f0e2dca22d99c135bda2c8f159fee925",
+        "size": 41191936
+      },
+      "Image.gz": {
+        "sha256": "cbd535a3629600846ea54c4b479451564b0a6513126eb674df6a21bdf845976a",
+        "size": 16061780
+      },
+      "mt6785-begonia.dtb": {
+        "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "size": 14486
+      },
+      "System.map": {
+        "sha256": "9df74ef9ebcb6c4ae239f099fb484e2496f20077a44667ab6d8a4adaef0424fe",
+        "size": 10849666
+      },
+      ".config": {
+        "sha256": "d2da165e7bd82c30d83e9c2fa4244a0aaad1a6fa3c7ce136b6f3f5e3ebf242a8",
+        "size": 197211
+      },
+      "vmlinux": {
+        "sha256": "1c47d030e916ac19b388ac4220cd59bea3db5394e98ab4b937ae10daf5a84afd",
+        "size": 547754384
+      },
+      "vs_v25": {
+        "Image": {
+          "v25": "42faf5c9cbfd46393b4673ca759c0e40e2c724df09bf5f85ede33de9d246a5be",
+          "v26": "10f7f32e562feec4d4848e40f1dad9b9f0e2dca22d99c135bda2c8f159fee925",
+          "changed": true
+        },
+        "Image.gz": {
+          "v25": "d8f02ae8716b343b88f3c8589af60f6cb39a327d37512810f365a7d890c4c2b7",
+          "v26": "cbd535a3629600846ea54c4b479451564b0a6513126eb674df6a21bdf845976a",
+          "changed": true
+        },
+        ".config": {
+          "v25": "d2da165e7bd82c30d83e9c2fa4244a0aaad1a6fa3c7ce136b6f3f5e3ebf242a8",
+          "v26": "d2da165e7bd82c30d83e9c2fa4244a0aaad1a6fa3c7ce136b6f3f5e3ebf242a8",
+          "changed": false
+        },
+        "mt6785-begonia.dtb": {
+          "v25": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "v26": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "changed": false
+        },
+        "System.map": {
+          "v25": "8fb121ef35d9d6788e2a7ad74a2aa3073796ef4206f3cb84bdacfa23d3009533",
+          "v26": "9df74ef9ebcb6c4ae239f099fb484e2496f20077a44667ab6d8a4adaef0424fe",
+          "changed": true
+        }
+      }
+    },
+    "power": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_power_20261223_173315",
+      "rc": 0,
+      "end_time_local": "17:54:18",
+      "build_ok": true,
+      "Image": {
+        "sha256": "ca5e921ee1690b3e8ba2e2b11fddd0ff64ebf1c6ebcd09f375ead4bc1f2807b6",
+        "size": 41191936
+      },
+      "Image.gz": {
+        "sha256": "ec135bec2ee0dd800a158606bf12cd3dec81611d4158c966afe30dba7b25124e",
+        "size": 16065509
+      },
+      "mt6785-begonia.dtb": {
+        "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "size": 14486
+      },
+      "System.map": {
+        "sha256": "65d3f3c1b8d6d1a68aef004967e4598db5db05a927001836331b7f787fd97aba",
+        "size": 10854088
+      },
+      ".config": {
+        "sha256": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+        "size": 197189
+      },
+      "vmlinux": {
+        "sha256": "af1d52553259817ceb54980133a2bc55699a34ea01d98be8f4d794a1b9d80305",
+        "size": 548150360
+      },
+      "vs_v25": {
+        "Image": {
+          "v25": "3325989cd52c31715c330b2bf083db82efe55d877b354bb21660bb4d6695d18b",
+          "v26": "ca5e921ee1690b3e8ba2e2b11fddd0ff64ebf1c6ebcd09f375ead4bc1f2807b6",
+          "changed": true
+        },
+        "Image.gz": {
+          "v25": "3f4ea5e064a63193fc2676b6a181fa3c068f37f0bd16010dc45ec65c8b3c2340",
+          "v26": "ec135bec2ee0dd800a158606bf12cd3dec81611d4158c966afe30dba7b25124e",
+          "changed": true
+        },
+        ".config": {
+          "v25": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+          "v26": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+          "changed": false
+        },
+        "mt6785-begonia.dtb": {
+          "v25": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "v26": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "changed": false
+        },
+        "System.map": {
+          "v25": "f832459d19864453c42f25287e603892ddc404c3f4a01fce52fc6462317f6881",
+          "v26": "65d3f3c1b8d6d1a68aef004967e4598db5db05a927001836331b7f787fd97aba",
+          "changed": true
+        }
+      }
+    },
+    "android_power": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_android_power_20261223_173315",
+      "rc": 0,
+      "end_time_local": "18:05:06",
+      "build_ok": true,
+      "Image": {
+        "sha256": "eeb85508e2e5c520609f18ddb87974f4cb5a6fc30671ad715731161c71e840ee",
+        "size": 41191936
+      },
+      "Image.gz": {
+        "sha256": "254bb621d4599f1e696ccde70619d7b8aef84fb024f3b5abb032428539ff5350",
+        "size": 16066304
+      },
+      "mt6785-begonia.dtb": {
+        "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "size": 14486
+      },
+      "System.map": {
+        "sha256": "6add01b07fd20e1430e1de8baeea8ff1536ffb4c52e7cad72ea7dedd03916510",
+        "size": 10854176
+      },
+      ".config": {
+        "sha256": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+        "size": 197189
+      },
+      "vmlinux": {
+        "sha256": "67fd4fb5cfa9dc8792a6faee762cf27cbbb78709f3a4c906bdbcfefb3103e9f1",
+        "size": 548150448
+      },
+      "vs_v25": {
+        "Image": {
+          "v25": "35b19419549086dfb14613b73e80cb5a51b37fae7e859fe7235707dfe3f0e6dd",
+          "v26": "eeb85508e2e5c520609f18ddb87974f4cb5a6fc30671ad715731161c71e840ee",
+          "changed": true
+        },
+        "Image.gz": {
+          "v25": "ab23014ade495744c605ca3816f1a6f89c8b25a949369ff6cf2fb95819e89c35",
+          "v26": "254bb621d4599f1e696ccde70619d7b8aef84fb024f3b5abb032428539ff5350",
+          "changed": true
+        },
+        ".config": {
+          "v25": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+          "v26": "baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166",
+          "changed": false
+        },
+        "mt6785-begonia.dtb": {
+          "v25": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "v26": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "changed": false
+        },
+        "System.map": {
+          "v25": "7db6d2046d9dd814063ab9acaa0ebf2c5ce74a3846138d156ee8eb0cf8bf08ff",
+          "v26": "6add01b07fd20e1430e1de8baeea8ff1536ffb4c52e7cad72ea7dedd03916510",
+          "changed": true
+        }
+      }
+    },
+    "touch": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_touch_20261223_173315",
+      "rc": 0,
+      "end_time_local": "18:15:27",
+      "build_ok": true,
+      "Image": {
+        "sha256": "76a4b41825ef304af6b2e44479709e219124d28057b5dc824846c70fc88526e1",
+        "size": 41335296
+      },
+      "Image.gz": {
+        "sha256": "48663eddd65cdce50e8d1647bff5b5b4fb12740ca875d98c928648f9bda2ceff",
+        "size": 16114755
+      },
+      "mt6785-begonia.dtb": {
+        "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "size": 14486
+      },
+      "System.map": {
+        "sha256": "a6b34ca28c8df97d02fe0e2fcee12b773ad2218979cbdda3cbf512faadf0cd3a",
+        "size": 10886474
+      },
+      ".config": {
+        "sha256": "31c3dec0ab73de52c1a1698201fbb58ff4599a9b2d5c6dd0abcf4ad17573a6ac",
+        "size": 197342
+      },
+      "vmlinux": {
+        "sha256": "ee717d7fc898ff640d373a166c08f32c1dd6791547de1bbe90e3dcb488c9537b",
+        "size": 550119576
+      },
+      "vs_v25": {
+        "Image": {
+          "v25": "12f883938d54deb684997536e44cfb7835285c2c1536de53298cc9367fff0af8",
+          "v26": "76a4b41825ef304af6b2e44479709e219124d28057b5dc824846c70fc88526e1",
+          "changed": true
+        },
+        "Image.gz": {
+          "v25": "9aeecfbb9d7b7eba58b71757f10c48a7a622803d85f3c46303ad824973f783b7",
+          "v26": "48663eddd65cdce50e8d1647bff5b5b4fb12740ca875d98c928648f9bda2ceff",
+          "changed": true
+        },
+        ".config": {
+          "v25": "31c3dec0ab73de52c1a1698201fbb58ff4599a9b2d5c6dd0abcf4ad17573a6ac",
+          "v26": "31c3dec0ab73de52c1a1698201fbb58ff4599a9b2d5c6dd0abcf4ad17573a6ac",
+          "changed": false
+        },
+        "mt6785-begonia.dtb": {
+          "v25": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "v26": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "changed": false
+        },
+        "System.map": {
+          "v25": "df2560a0b6b93fa80ba3eff5fc6dd0d2bd207bcf3a6f4e203868721624388545",
+          "v26": "a6b34ca28c8df97d02fe0e2fcee12b773ad2218979cbdda3cbf512faadf0cd3a",
+          "changed": true
+        }
+      }
+    },
+    "combined": {
+      "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_combined_20261223_173315",
+      "rc": 0,
+      "end_time_local": "18:25:55",
+      "build_ok": true,
+      "Image": {
+        "sha256": "1fef6d0772c2db72270949e42907ef6809713615a77b8e1f67386cf4ee7567a1",
+        "size": 41339392
+      },
+      "Image.gz": {
+        "sha256": "ca1de9bcb7a9b0f49ba690d76bb53ff762a54d6bc77abe0856371fac484fb0ff",
+        "size": 16122621
+      },
+      "mt6785-begonia.dtb": {
+        "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+        "size": 14486
+      },
+      "System.map": {
+        "sha256": "2ae49b0d5070790ccb5db6c1e40ddd6c999e1a87fba3c78a990c7f04ebdf9253",
+        "size": 10890848
+      },
+      ".config": {
+        "sha256": "49f16c096c12d078c8e64c19f092cd2eff3d372d0b52bea93f22f7833698670b",
+        "size": 197320
+      },
+      "vmlinux": {
+        "sha256": "78712178dced45f2533a018832d3d1c06cbb3a25d0f8e82fc295fac18ef8d396",
+        "size": 550519664
+      },
+      "vs_v25": {
+        "Image": {
+          "v25": "db77ab9749edd8a17ebf464453d2f3b0d39cee41a8bcf1af6cf84b11c57c2706",
+          "v26": "1fef6d0772c2db72270949e42907ef6809713615a77b8e1f67386cf4ee7567a1",
+          "changed": true
+        },
+        "Image.gz": {
+          "v25": "d62f1602bac77285daf82747847b669e6d9b7bf8b79ba6d4e06bb4e002cacc1e",
+          "v26": "ca1de9bcb7a9b0f49ba690d76bb53ff762a54d6bc77abe0856371fac484fb0ff",
+          "changed": true
+        },
+        ".config": {
+          "v25": "49f16c096c12d078c8e64c19f092cd2eff3d372d0b52bea93f22f7833698670b",
+          "v26": "49f16c096c12d078c8e64c19f092cd2eff3d372d0b52bea93f22f7833698670b",
+          "changed": false
+        },
+        "mt6785-begonia.dtb": {
+          "v25": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "v26": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4",
+          "changed": false
+        },
+        "System.map": {
+          "v25": "703c1366b5297c711b0cfbaa45474a8a589846b41a90b8e23389cd7e718e4b80",
+          "v26": "2ae49b0d5070790ccb5db6c1e40ddd6c999e1a87fba3c78a990c7f04ebdf9253",
+          "changed": true
+        }
+      }
+    }
+  },
+  "boot_candidates": {
+    "v26-android-diag": {
+      "dir": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-diag",
+      "tag": "p3c20_v26_android_diag",
+      "profile": "control",
+      "image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-diag/begonia-p3c20-v26-android-diag-boot.img",
+      "image_sha256": "888471d374d94d0d5f8c0a02c6eb05f24dc772dcd30faf9c925189ac15f665c9",
+      "image_size": 17915904,
+      "verify_json": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-diag/verify_p3c20_v26_android_diag.json",
+      "verify_verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+      "verify_checks": [
+        {
+          "check": "magic_ANDROID",
+          "result": "PASS"
+        },
+        {
+          "check": "header_version_2",
+          "result": "PASS",
+          "hv": 2
+        },
+        {
+          "check": "page_size_2048",
+          "result": "PASS",
+          "page": 2048
+        },
+        {
+          "check": "kernel_is_gzip",
+          "result": "PASS",
+          "head": "1f8b0800"
+        },
+        {
+          "check": "kernel_prefix_matches_image_gz",
+          "result": "PASS",
+          "prefix_bytes": 16061780
+        },
+        {
+          "check": "kernel_trailing_is_board_dtb",
+          "result": "PASS",
+          "trail_bytes": 14486
+        },
+        {
+          "check": "dtb_segment_declared",
+          "result": "PASS",
+          "dtb_size": 14486,
+          "file_dtb": 14486
+        },
+        {
+          "check": "dtb_segment_matches_board_dtb",
+          "result": "PASS",
+          "dtb_sha": "32150709d151547c51eea3d5654042b0"
+        },
+        {
+          "check": "dtb_addr_matches_stock",
+          "result": "PASS",
+          "ours": "0x4bc80000",
+          "stock": "0x4bc80000"
+        },
+        {
+          "check": "dtb_offset_page_aligned",
+          "result": "PASS",
+          "offset": 17899520
+        },
+        {
+          "check": "ramdisk_matches_stock_payload",
+          "result": "PASS",
+          "ramdisk_bytes": 1819262,
+          "ramdisk_sha": "4ccef73958fe3fd21b029efaa95a215e"
+        },
+        {
+          "check": "tail_is_zero_padding",
+          "result": "PASS",
+          "tail_bytes": 1898
+        },
+        {
+          "check": "no_avb_footer",
+          "result": "PASS",
+          "note": "AVB footer absent"
+        },
+        {
+          "check": "fits_partition_64MiB",
+          "result": "PASS",
+          "margin": 49192960
+        },
+        {
+          "check": "stock_layout_same_shape",
+          "result": "PASS",
+          "stock_kernel_start": 2048,
+          "stock_ramdisk_start": 19474432,
+          "stock_dtb_start": 21295104
+        }
+      ],
+      "strict_android_power_json": null,
+      "manifest": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-diag/manifest_p3c20_v26_android_diag.txt",
+      "manifest_text": "image=begonia-p3c20-v26-android-diag-boot.img\nsha256=888471d374d94d0d5f8c0a02c6eb05f24dc772dcd30faf9c925189ac15f665c9\nsize=17915904\ndist=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_android_diag_20261223_173315\nramdisk=\nramdisk_sha256=\ninit=\ninit_sha256=\nappend_cmdline=ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540\nbuilt_at_utc=2026-12-23T10:27:11Z\nkernel_commit=12902dff252c5b9f2e4571f04a9ed479ae3a694d\nkernel_tree=eb1e611266f9a459dda770e4358e74af98831300\nproject_head=e9da97c94d12f895f70a24dbeb8579e030682b53\ndist_Image_sha256=10f7f32e562feec4d4848e40f1dad9b9f0e2dca22d99c135bda2c8f159fee925\ndist_Image.gz_sha256=cbd535a3629600846ea54c4b479451564b0a6513126eb674df6a21bdf845976a\ndist_mt6785-begonia.dtb_sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4\ndist_System.map_sha256=9df74ef9ebcb6c4ae239f099fb484e2496f20077a44667ab6d8a4adaef0424fe\ndist_.config_sha256=d2da165e7bd82c30d83e9c2fa4244a0aaad1a6fa3c7ce136b6f3f5e3ebf242a8\ndist_vmlinux_sha256=1c47d030e916ac19b388ac4220cd59bea3db5394e98ab4b937ae10daf5a84afd\n",
+      "sha256sums_match": true,
+      "sha256sums_lines": 5,
+      "pack_record": {
+        "verify_rc": 0,
+        "sha": "888471d374d94d0d5f8c0a02c6eb05f24dc772dcd30faf9c925189ac15f665c9",
+        "size": 17915904
+      }
+    },
+    "v26-power": {
+      "dir": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-power",
+      "tag": "p3c20_v26_power",
+      "profile": "power",
+      "image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-power/begonia-p3c20-v26-power-boot.img",
+      "image_sha256": "11b79909d8f3be31b2e8a2415601c8c11bd28e1185c68dabccddee28ffabbeb5",
+      "image_size": 16357376,
+      "verify_json": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-power/verify_diag_p3c20_v26_power.json",
+      "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+      "verify_checks": [
+        {
+          "name": "magic_ANDROID",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "header_version_2",
+          "result": "PASS",
+          "detail": 2
+        },
+        {
+          "name": "page_size_2048",
+          "result": "PASS",
+          "detail": 2048
+        },
+        {
+          "name": "header_size_1660",
+          "result": "PASS",
+          "detail": 1660
+        },
+        {
+          "name": "header_zero_padding",
+          "result": "PASS",
+          "detail": "bytes[1660:2048] all zero"
+        },
+        {
+          "name": "second_payload_absent",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "recovery_dtbo_absent",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "extra_cmdline_empty",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "name_matches_stock",
+          "result": "PASS",
+          "detail": "''"
+        },
+        {
+          "name": "geometry_matches_stock_6_of_6",
+          "result": "PASS",
+          "detail": "page_size=0x800 header_version=0x2 kernel_addr=0x40080000 ramdisk_addr=0x47c80000 tags_addr=0x4bc80000 dtb_addr=0x4bc80000"
+        },
+        {
+          "name": "os_version_matches_stock",
+          "result": "PASS",
+          "detail": "0x2000019b"
+        },
+        {
+          "name": "file_length_equals_declared_end",
+          "result": "PASS",
+          "detail": "bytes=16357376 declared_end=16357376"
+        },
+        {
+          "name": "all_inter_payload_padding_zero",
+          "result": "PASS",
+          "detail": "kernel/ramdisk/dtb tail padding"
+        },
+        {
+          "name": "fits_partition_64MiB",
+          "result": "PASS",
+          "detail": "bytes=16357376 margin=50751488"
+        },
+        {
+          "name": "no_avb_footer",
+          "result": "PASS",
+          "detail": "AVBf absent from final 64 bytes"
+        },
+        {
+          "name": "kernel_segment_is_gz_plus_dtb",
+          "result": "PASS",
+          "detail": "gzip=16065509 dtb=14486 sum=16079995 segment=16079995"
+        },
+        {
+          "name": "dtb_segment_matches_board_dtb",
+          "result": "PASS",
+          "detail": "bytes=14486 sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+        },
+        {
+          "name": "ramdisk_segment_matches_expected_initramfs",
+          "result": "PASS",
+          "detail": "bytes=257244 sha256=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+        },
+        {
+          "name": "ramdisk_sha256_matches_expected_built_file",
+          "result": "PASS",
+          "detail": "embedded=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a built_file=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+        },
+        {
+          "name": "ramdisk_sha256_matches_declared_expected_sha256",
+          "result": "PASS",
+          "detail": "embedded=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a declared=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+        },
+        {
+          "name": "ramdisk_segment_is_not_stock_ramdisk",
+          "result": "PASS",
+          "detail": "diagnostic profile requires a non-stock ramdisk"
+        },
+        {
+          "name": "header_id_matches_v2_sha1",
+          "result": "PASS",
+          "detail": "6fcaa319bc1f3f7b1c16ea9e7dfdb5543da322ce"
+        },
+        {
+          "name": "kernel_gzip_crc_ok",
+          "result": "PASS",
+          "detail": "decompressed=41191936"
+        },
+        {
+          "name": "decompressed_kernel_is_ARM64_Image",
+          "result": "PASS",
+          "detail": "magic@56=41524d64"
+        },
+        {
+          "name": "decompressed_kernel_equals_raw_artifact",
+          "result": "PASS",
+          "detail": "raw_bytes=41191936 raw_sha256=ca5e921ee1690b3e8ba2e2b11fddd0ff64ebf1c6ebcd09f375ead4bc1f2807b6"
+        },
+        {
+          "name": "kernel_payload_decompresses_to_ARM64_Image",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "dtb_is_FDT",
+          "result": "PASS",
+          "detail": "0xd00dfeed"
+        },
+        {
+          "name": "dtb_totalsize_matches_segment",
+          "result": "PASS",
+          "detail": 14486
+        },
+        {
+          "name": "ramdisk_gzip_crc_ok",
+          "result": "PASS",
+          "detail": "cpio_bytes=600064"
+        },
+        {
+          "name": "ramdisk_gzip_mtime_zero",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_newc_magic",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_trailer_and_zero_block_padding",
+          "result": "PASS",
+          "detail": "archive=600064 bytes; trailer ends at 599768"
+        },
+        {
+          "name": "cpio_names_unique",
+          "result": "PASS",
+          "detail": "records=16"
+        },
+        {
+          "name": "cpio_names_relative_and_safe",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_exact_expected_member_set",
+          "result": "PASS",
+          "detail": "members=15 expected=15"
+        },
+        {
+          "name": "cpio_all_owned_by_root_mtime_zero_checksum_zero",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_directories_are_0755",
+          "result": "PASS",
+          "detail": "directories=6"
+        },
+        {
+          "name": "cpio_init_is_regular_0755_exact_binary",
+          "result": "PASS",
+          "detail": "bytes=597856 sha256=12fb4c0fe6554aee97625039c50d4c220a0f85dd4611a76cd96bfe5d3717b5b8"
+        },
+        {
+          "name": "cpio_static_char_nodes_exact_types_modes_rdev",
+          "result": "PASS",
+          "detail": "dev/console=5:1/0600 dev/null=1:3/0666 dev/zero=1:5/0666 dev/full=1:7/0666 dev/random=1:8/0666 dev/urandom=1:9/0666 dev/kmsg=1:11/0600 dev/ttyS0=4:64/0600 dev/ttyS1=4:65/0600"
+        },
+        {
+          "name": "ramdisk_contains_no_shared_libraries_or_modules",
+          "result": "PASS",
+          "detail": "only init + directories + character devices"
+        },
+        {
+          "name": "init_elf64_little_endian_AArch64",
+          "result": "PASS",
+          "detail": "EM_AARCH64=183"
+        },
+        {
+          "name": "init_elf_ET_EXEC_non_PIE",
+          "result": "PASS",
+          "detail": "e_type=2 entry=0x400bc0"
+        },
+        {
+          "name": "init_elf_no_PT_INTERP",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_no_PT_DYNAMIC",
+          "result": "PASS",
+          "detail": "PT_LOAD count=2"
+        },
+        {
+          "name": "init_elf_no_PT_LOAD_without_executable_code",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_entry_inside_executable_PT_LOAD",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_GNU_STACK_non_executable",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_in_cpio_identical_to_expected_binary",
+          "result": "PASS",
+          "detail": "embedded init == expected built production ELF"
+        },
+        {
+          "name": "init_binary_is_production_build",
+          "result": "PASS",
+          "detail": "production marker present; simulation marker absent"
+        },
+        {
+          "name": "init_binary_contains_profile_identity",
+          "result": "PASS",
+          "detail": "version=p3e8-v201-control-1.0 identity_markers=['BEGONIA-V201', 'begonia_dash2_usb', 'begonia_boot_state', 'v201.timeout', 'v201.milestones', 'MILESTONE']"
+        },
+        {
+          "name": "init_binary_contains_runtime_option_names",
+          "result": "PASS",
+          "detail": "runtime option/ready/poweroff identity strings present"
+        },
+        {
+          "name": "ldd_not_a_dynamic_executable",
+          "result": "PASS",
+          "detail": "'not a dynamic executable'"
+        },
+        {
+          "name": "cmdline_matches_stock_plus_declared_append",
+          "result": "PASS",
+          "detail": "len=332"
+        },
+        {
+          "name": "cmdline_fits_BOOT_ARGS_SIZE_minus_1",
+          "result": "PASS",
+          "detail": "bytes=332 limit=511"
+        },
+        {
+          "name": "cmdline_enables_unratelimited_devkmsg",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cmdline_has_required_diagnostic_boot_contract",
+          "result": "PASS",
+          "detail": "missing=none"
+        },
+        {
+          "name": "cmdline_has_no_forbidden_debug_shell_tokens",
+          "result": "PASS",
+          "detail": "forbidden=none"
+        }
+      ],
+      "strict_android_power_json": null,
+      "manifest": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-power/manifest_p3c20_v26_power.txt",
+      "manifest_text": "image=begonia-p3c20-v26-power-boot.img\nsha256=11b79909d8f3be31b2e8a2415601c8c11bd28e1185c68dabccddee28ffabbeb5\nsize=16357376\ndist=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_power_20261223_173315\nramdisk=/home/Fog/projects/begonia-gki-5.15/artifacts/p3e8_v201_initramfs/control/initramfs.cpio.gz\nramdisk_sha256=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a\ninit=/home/Fog/projects/begonia-gki-5.15/artifacts/p3e8_v201_initramfs/control/init\ninit_sha256=12fb4c0fe6554aee97625039c50d4c220a0f85dd4611a76cd96bfe5d3717b5b8\nappend_cmdline=ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540\nbuilt_at_utc=2026-12-23T10:27:15Z\nkernel_commit=12902dff252c5b9f2e4571f04a9ed479ae3a694d\nkernel_tree=eb1e611266f9a459dda770e4358e74af98831300\nproject_head=e9da97c94d12f895f70a24dbeb8579e030682b53\ndist_Image_sha256=ca5e921ee1690b3e8ba2e2b11fddd0ff64ebf1c6ebcd09f375ead4bc1f2807b6\ndist_Image.gz_sha256=ec135bec2ee0dd800a158606bf12cd3dec81611d4158c966afe30dba7b25124e\ndist_mt6785-begonia.dtb_sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4\ndist_System.map_sha256=65d3f3c1b8d6d1a68aef004967e4598db5db05a927001836331b7f787fd97aba\ndist_.config_sha256=baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166\ndist_vmlinux_sha256=af1d52553259817ceb54980133a2bc55699a34ea01d98be8f4d794a1b9d80305\n",
+      "sha256sums_match": true,
+      "sha256sums_lines": 5,
+      "pack_record": {
+        "verify_rc": 0,
+        "sha": "11b79909d8f3be31b2e8a2415601c8c11bd28e1185c68dabccddee28ffabbeb5",
+        "size": 16357376
+      }
+    },
+    "v26-android-power": {
+      "dir": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-power",
+      "tag": "p3c20_v26_android_power",
+      "profile": "power",
+      "image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-power/begonia-p3c20-v26-android-power-boot.img",
+      "image_sha256": "4d960ff8edfb1238baf182bd09d21d06655cd0eda3ead240d10aecc2cb1d7549",
+      "image_size": 17920000,
+      "verify_json": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-power/verify_p3c20_v26_android_power.json",
+      "verify_verdict": "BOOT_IMAGE_STRUCTURE_PASS",
+      "verify_checks": [
+        {
+          "check": "magic_ANDROID",
+          "result": "PASS"
+        },
+        {
+          "check": "header_version_2",
+          "result": "PASS",
+          "hv": 2
+        },
+        {
+          "check": "page_size_2048",
+          "result": "PASS",
+          "page": 2048
+        },
+        {
+          "check": "kernel_is_gzip",
+          "result": "PASS",
+          "head": "1f8b0800"
+        },
+        {
+          "check": "kernel_prefix_matches_image_gz",
+          "result": "PASS",
+          "prefix_bytes": 16065509
+        },
+        {
+          "check": "kernel_trailing_is_board_dtb",
+          "result": "PASS",
+          "trail_bytes": 14486
+        },
+        {
+          "check": "dtb_segment_declared",
+          "result": "PASS",
+          "dtb_size": 14486,
+          "file_dtb": 14486
+        },
+        {
+          "check": "dtb_segment_matches_board_dtb",
+          "result": "PASS",
+          "dtb_sha": "32150709d151547c51eea3d5654042b0"
+        },
+        {
+          "check": "dtb_addr_matches_stock",
+          "result": "PASS",
+          "ours": "0x4bc80000",
+          "stock": "0x4bc80000"
+        },
+        {
+          "check": "dtb_offset_page_aligned",
+          "result": "PASS",
+          "offset": 17903616
+        },
+        {
+          "check": "ramdisk_matches_stock_payload",
+          "result": "PASS",
+          "ramdisk_bytes": 1819262,
+          "ramdisk_sha": "4ccef73958fe3fd21b029efaa95a215e"
+        },
+        {
+          "check": "tail_is_zero_padding",
+          "result": "PASS",
+          "tail_bytes": 1898
+        },
+        {
+          "check": "no_avb_footer",
+          "result": "PASS",
+          "note": "AVB footer absent"
+        },
+        {
+          "check": "fits_partition_64MiB",
+          "result": "PASS",
+          "margin": 49188864
+        },
+        {
+          "check": "stock_layout_same_shape",
+          "result": "PASS",
+          "stock_kernel_start": 2048,
+          "stock_ramdisk_start": 19474432,
+          "stock_dtb_start": 21295104
+        }
+      ],
+      "strict_android_power_json": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-power/strict_android_power.json",
+      "manifest": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-android-power/manifest_p3c20_v26_android_power.txt",
+      "manifest_text": "image=begonia-p3c20-v26-android-power-boot.img\nsha256=4d960ff8edfb1238baf182bd09d21d06655cd0eda3ead240d10aecc2cb1d7549\nsize=17920000\ndist=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_power_20261223_173315\nramdisk=\nramdisk_sha256=\ninit=\ninit_sha256=\nappend_cmdline=ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540\nbuilt_at_utc=2026-12-23T10:27:22Z\nkernel_commit=12902dff252c5b9f2e4571f04a9ed479ae3a694d\nkernel_tree=eb1e611266f9a459dda770e4358e74af98831300\nproject_head=e9da97c94d12f895f70a24dbeb8579e030682b53\ndist_Image_sha256=ca5e921ee1690b3e8ba2e2b11fddd0ff64ebf1c6ebcd09f375ead4bc1f2807b6\ndist_Image.gz_sha256=ec135bec2ee0dd800a158606bf12cd3dec81611d4158c966afe30dba7b25124e\ndist_mt6785-begonia.dtb_sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4\ndist_System.map_sha256=65d3f3c1b8d6d1a68aef004967e4598db5db05a927001836331b7f787fd97aba\ndist_.config_sha256=baa7ebc810f5ed9759b2f0958ddfa929438fcebb986f2ccc2a24240bad1c9166\ndist_vmlinux_sha256=af1d52553259817ceb54980133a2bc55699a34ea01d98be8f4d794a1b9d80305\n",
+      "sha256sums_match": true,
+      "sha256sums_lines": 6,
+      "pack_record": {
+        "verify_rc": 0,
+        "sha": "4d960ff8edfb1238baf182bd09d21d06655cd0eda3ead240d10aecc2cb1d7549",
+        "size": 17920000
+      }
+    },
+    "v26-touch": {
+      "dir": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-touch",
+      "tag": "p3c20_v26_touch",
+      "profile": "control",
+      "image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-touch/begonia-p3c20-v26-touch-boot.img",
+      "image_sha256": "91203a7e8a943d623db75c7d35ffb39e2965b231b3b0977b04d13370ee84a925",
+      "image_size": 16406528,
+      "verify_json": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-touch/verify_diag_p3c20_v26_touch.json",
+      "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+      "verify_checks": [
+        {
+          "name": "magic_ANDROID",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "header_version_2",
+          "result": "PASS",
+          "detail": 2
+        },
+        {
+          "name": "page_size_2048",
+          "result": "PASS",
+          "detail": 2048
+        },
+        {
+          "name": "header_size_1660",
+          "result": "PASS",
+          "detail": 1660
+        },
+        {
+          "name": "header_zero_padding",
+          "result": "PASS",
+          "detail": "bytes[1660:2048] all zero"
+        },
+        {
+          "name": "second_payload_absent",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "recovery_dtbo_absent",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "extra_cmdline_empty",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "name_matches_stock",
+          "result": "PASS",
+          "detail": "''"
+        },
+        {
+          "name": "geometry_matches_stock_6_of_6",
+          "result": "PASS",
+          "detail": "page_size=0x800 header_version=0x2 kernel_addr=0x40080000 ramdisk_addr=0x47c80000 tags_addr=0x4bc80000 dtb_addr=0x4bc80000"
+        },
+        {
+          "name": "os_version_matches_stock",
+          "result": "PASS",
+          "detail": "0x2000019b"
+        },
+        {
+          "name": "file_length_equals_declared_end",
+          "result": "PASS",
+          "detail": "bytes=16406528 declared_end=16406528"
+        },
+        {
+          "name": "all_inter_payload_padding_zero",
+          "result": "PASS",
+          "detail": "kernel/ramdisk/dtb tail padding"
+        },
+        {
+          "name": "fits_partition_64MiB",
+          "result": "PASS",
+          "detail": "bytes=16406528 margin=50702336"
+        },
+        {
+          "name": "no_avb_footer",
+          "result": "PASS",
+          "detail": "AVBf absent from final 64 bytes"
+        },
+        {
+          "name": "kernel_segment_is_gz_plus_dtb",
+          "result": "PASS",
+          "detail": "gzip=16114755 dtb=14486 sum=16129241 segment=16129241"
+        },
+        {
+          "name": "dtb_segment_matches_board_dtb",
+          "result": "PASS",
+          "detail": "bytes=14486 sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+        },
+        {
+          "name": "ramdisk_segment_matches_expected_initramfs",
+          "result": "PASS",
+          "detail": "bytes=257244 sha256=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+        },
+        {
+          "name": "ramdisk_sha256_matches_expected_built_file",
+          "result": "PASS",
+          "detail": "embedded=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a built_file=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+        },
+        {
+          "name": "ramdisk_sha256_matches_declared_expected_sha256",
+          "result": "PASS",
+          "detail": "embedded=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a declared=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a"
+        },
+        {
+          "name": "ramdisk_segment_is_not_stock_ramdisk",
+          "result": "PASS",
+          "detail": "diagnostic profile requires a non-stock ramdisk"
+        },
+        {
+          "name": "header_id_matches_v2_sha1",
+          "result": "PASS",
+          "detail": "2621a3b8efed1c9ee8763fcf4edbb7b25c3ea351"
+        },
+        {
+          "name": "kernel_gzip_crc_ok",
+          "result": "PASS",
+          "detail": "decompressed=41335296"
+        },
+        {
+          "name": "decompressed_kernel_is_ARM64_Image",
+          "result": "PASS",
+          "detail": "magic@56=41524d64"
+        },
+        {
+          "name": "decompressed_kernel_equals_raw_artifact",
+          "result": "PASS",
+          "detail": "raw_bytes=41335296 raw_sha256=76a4b41825ef304af6b2e44479709e219124d28057b5dc824846c70fc88526e1"
+        },
+        {
+          "name": "kernel_payload_decompresses_to_ARM64_Image",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "dtb_is_FDT",
+          "result": "PASS",
+          "detail": "0xd00dfeed"
+        },
+        {
+          "name": "dtb_totalsize_matches_segment",
+          "result": "PASS",
+          "detail": 14486
+        },
+        {
+          "name": "ramdisk_gzip_crc_ok",
+          "result": "PASS",
+          "detail": "cpio_bytes=600064"
+        },
+        {
+          "name": "ramdisk_gzip_mtime_zero",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_newc_magic",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_trailer_and_zero_block_padding",
+          "result": "PASS",
+          "detail": "archive=600064 bytes; trailer ends at 599768"
+        },
+        {
+          "name": "cpio_names_unique",
+          "result": "PASS",
+          "detail": "records=16"
+        },
+        {
+          "name": "cpio_names_relative_and_safe",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_exact_expected_member_set",
+          "result": "PASS",
+          "detail": "members=15 expected=15"
+        },
+        {
+          "name": "cpio_all_owned_by_root_mtime_zero_checksum_zero",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_directories_are_0755",
+          "result": "PASS",
+          "detail": "directories=6"
+        },
+        {
+          "name": "cpio_init_is_regular_0755_exact_binary",
+          "result": "PASS",
+          "detail": "bytes=597856 sha256=12fb4c0fe6554aee97625039c50d4c220a0f85dd4611a76cd96bfe5d3717b5b8"
+        },
+        {
+          "name": "cpio_static_char_nodes_exact_types_modes_rdev",
+          "result": "PASS",
+          "detail": "dev/console=5:1/0600 dev/null=1:3/0666 dev/zero=1:5/0666 dev/full=1:7/0666 dev/random=1:8/0666 dev/urandom=1:9/0666 dev/kmsg=1:11/0600 dev/ttyS0=4:64/0600 dev/ttyS1=4:65/0600"
+        },
+        {
+          "name": "ramdisk_contains_no_shared_libraries_or_modules",
+          "result": "PASS",
+          "detail": "only init + directories + character devices"
+        },
+        {
+          "name": "init_elf64_little_endian_AArch64",
+          "result": "PASS",
+          "detail": "EM_AARCH64=183"
+        },
+        {
+          "name": "init_elf_ET_EXEC_non_PIE",
+          "result": "PASS",
+          "detail": "e_type=2 entry=0x400bc0"
+        },
+        {
+          "name": "init_elf_no_PT_INTERP",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_no_PT_DYNAMIC",
+          "result": "PASS",
+          "detail": "PT_LOAD count=2"
+        },
+        {
+          "name": "init_elf_no_PT_LOAD_without_executable_code",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_entry_inside_executable_PT_LOAD",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_GNU_STACK_non_executable",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_in_cpio_identical_to_expected_binary",
+          "result": "PASS",
+          "detail": "embedded init == expected built production ELF"
+        },
+        {
+          "name": "init_binary_is_production_build",
+          "result": "PASS",
+          "detail": "production marker present; simulation marker absent"
+        },
+        {
+          "name": "init_binary_contains_profile_identity",
+          "result": "PASS",
+          "detail": "version=p3e8-v201-control-1.0 identity_markers=['BEGONIA-V201', 'begonia_dash2_usb', 'begonia_boot_state', 'v201.timeout', 'v201.milestones', 'MILESTONE']"
+        },
+        {
+          "name": "init_binary_contains_runtime_option_names",
+          "result": "PASS",
+          "detail": "runtime option/ready/poweroff identity strings present"
+        },
+        {
+          "name": "ldd_not_a_dynamic_executable",
+          "result": "PASS",
+          "detail": "'not a dynamic executable'"
+        },
+        {
+          "name": "cmdline_matches_stock_plus_declared_append",
+          "result": "PASS",
+          "detail": "len=332"
+        },
+        {
+          "name": "cmdline_fits_BOOT_ARGS_SIZE_minus_1",
+          "result": "PASS",
+          "detail": "bytes=332 limit=511"
+        },
+        {
+          "name": "cmdline_enables_unratelimited_devkmsg",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cmdline_has_required_diagnostic_boot_contract",
+          "result": "PASS",
+          "detail": "missing=none"
+        },
+        {
+          "name": "cmdline_has_no_forbidden_debug_shell_tokens",
+          "result": "PASS",
+          "detail": "forbidden=none"
+        }
+      ],
+      "strict_android_power_json": null,
+      "manifest": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-touch/manifest_p3c20_v26_touch.txt",
+      "manifest_text": "image=begonia-p3c20-v26-touch-boot.img\nsha256=91203a7e8a943d623db75c7d35ffb39e2965b231b3b0977b04d13370ee84a925\nsize=16406528\ndist=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_touch_20261223_173315\nramdisk=/home/Fog/projects/begonia-gki-5.15/artifacts/p3e8_v201_initramfs/control/initramfs.cpio.gz\nramdisk_sha256=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a\ninit=/home/Fog/projects/begonia-gki-5.15/artifacts/p3e8_v201_initramfs/control/init\ninit_sha256=12fb4c0fe6554aee97625039c50d4c220a0f85dd4611a76cd96bfe5d3717b5b8\nappend_cmdline=ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540\nbuilt_at_utc=2026-12-23T10:27:26Z\nkernel_commit=12902dff252c5b9f2e4571f04a9ed479ae3a694d\nkernel_tree=eb1e611266f9a459dda770e4358e74af98831300\nproject_head=e9da97c94d12f895f70a24dbeb8579e030682b53\ndist_Image_sha256=76a4b41825ef304af6b2e44479709e219124d28057b5dc824846c70fc88526e1\ndist_Image.gz_sha256=48663eddd65cdce50e8d1647bff5b5b4fb12740ca875d98c928648f9bda2ceff\ndist_mt6785-begonia.dtb_sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4\ndist_System.map_sha256=a6b34ca28c8df97d02fe0e2fcee12b773ad2218979cbdda3cbf512faadf0cd3a\ndist_.config_sha256=31c3dec0ab73de52c1a1698201fbb58ff4599a9b2d5c6dd0abcf4ad17573a6ac\ndist_vmlinux_sha256=ee717d7fc898ff640d373a166c08f32c1dd6791547de1bbe90e3dcb488c9537b\n",
+      "sha256sums_match": true,
+      "sha256sums_lines": 5,
+      "pack_record": {
+        "verify_rc": 0,
+        "sha": "91203a7e8a943d623db75c7d35ffb39e2965b231b3b0977b04d13370ee84a925",
+        "size": 16406528
+      }
+    },
+    "v26-combined": {
+      "dir": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-combined",
+      "tag": "p3c20_v26_combined",
+      "profile": "combined",
+      "image": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-combined/begonia-p3c20-v26-combined-boot.img",
+      "image_sha256": "e866191e7fbe0a0f0792fda809f91f5f8ab27787d14a31533762dda8e6ee9235",
+      "image_size": 16478208,
+      "verify_json": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-combined/verify_diag_p3c20_v26_combined.json",
+      "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+      "verify_checks": [
+        {
+          "name": "magic_ANDROID",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "header_version_2",
+          "result": "PASS",
+          "detail": 2
+        },
+        {
+          "name": "page_size_2048",
+          "result": "PASS",
+          "detail": 2048
+        },
+        {
+          "name": "header_size_1660",
+          "result": "PASS",
+          "detail": 1660
+        },
+        {
+          "name": "header_zero_padding",
+          "result": "PASS",
+          "detail": "bytes[1660:2048] all zero"
+        },
+        {
+          "name": "second_payload_absent",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "recovery_dtbo_absent",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "extra_cmdline_empty",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "name_matches_stock",
+          "result": "PASS",
+          "detail": "''"
+        },
+        {
+          "name": "geometry_matches_stock_6_of_6",
+          "result": "PASS",
+          "detail": "page_size=0x800 header_version=0x2 kernel_addr=0x40080000 ramdisk_addr=0x47c80000 tags_addr=0x4bc80000 dtb_addr=0x4bc80000"
+        },
+        {
+          "name": "os_version_matches_stock",
+          "result": "PASS",
+          "detail": "0x2000019b"
+        },
+        {
+          "name": "file_length_equals_declared_end",
+          "result": "PASS",
+          "detail": "bytes=16478208 declared_end=16478208"
+        },
+        {
+          "name": "all_inter_payload_padding_zero",
+          "result": "PASS",
+          "detail": "kernel/ramdisk/dtb tail padding"
+        },
+        {
+          "name": "fits_partition_64MiB",
+          "result": "PASS",
+          "detail": "bytes=16478208 margin=50630656"
+        },
+        {
+          "name": "no_avb_footer",
+          "result": "PASS",
+          "detail": "AVBf absent from final 64 bytes"
+        },
+        {
+          "name": "kernel_segment_is_gz_plus_dtb",
+          "result": "PASS",
+          "detail": "gzip=16122621 dtb=14486 sum=16137107 segment=16137107"
+        },
+        {
+          "name": "dtb_segment_matches_board_dtb",
+          "result": "PASS",
+          "detail": "bytes=14486 sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+        },
+        {
+          "name": "ramdisk_segment_matches_expected_initramfs",
+          "result": "PASS",
+          "detail": "bytes=320762 sha256=614478f7e431c51d34184534a5684e3b284e504b91c0c667fe9cbe9973add208"
+        },
+        {
+          "name": "ramdisk_sha256_matches_expected_built_file",
+          "result": "PASS",
+          "detail": "embedded=614478f7e431c51d34184534a5684e3b284e504b91c0c667fe9cbe9973add208 built_file=614478f7e431c51d34184534a5684e3b284e504b91c0c667fe9cbe9973add208"
+        },
+        {
+          "name": "ramdisk_sha256_matches_declared_expected_sha256",
+          "result": "PASS",
+          "detail": "embedded=614478f7e431c51d34184534a5684e3b284e504b91c0c667fe9cbe9973add208 declared=614478f7e431c51d34184534a5684e3b284e504b91c0c667fe9cbe9973add208"
+        },
+        {
+          "name": "ramdisk_segment_is_not_stock_ramdisk",
+          "result": "PASS",
+          "detail": "diagnostic profile requires a non-stock ramdisk"
+        },
+        {
+          "name": "header_id_matches_v2_sha1",
+          "result": "PASS",
+          "detail": "de624279452ab046214e81962f9e299a520dd66a"
+        },
+        {
+          "name": "kernel_gzip_crc_ok",
+          "result": "PASS",
+          "detail": "decompressed=41339392"
+        },
+        {
+          "name": "decompressed_kernel_is_ARM64_Image",
+          "result": "PASS",
+          "detail": "magic@56=41524d64"
+        },
+        {
+          "name": "decompressed_kernel_equals_raw_artifact",
+          "result": "PASS",
+          "detail": "raw_bytes=41339392 raw_sha256=1fef6d0772c2db72270949e42907ef6809713615a77b8e1f67386cf4ee7567a1"
+        },
+        {
+          "name": "kernel_payload_decompresses_to_ARM64_Image",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "dtb_is_FDT",
+          "result": "PASS",
+          "detail": "0xd00dfeed"
+        },
+        {
+          "name": "dtb_totalsize_matches_segment",
+          "result": "PASS",
+          "detail": 14486
+        },
+        {
+          "name": "ramdisk_gzip_crc_ok",
+          "result": "PASS",
+          "detail": "cpio_bytes=731136"
+        },
+        {
+          "name": "ramdisk_gzip_mtime_zero",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_newc_magic",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_trailer_and_zero_block_padding",
+          "result": "PASS",
+          "detail": "archive=731136 bytes; trailer ends at 731092"
+        },
+        {
+          "name": "cpio_names_unique",
+          "result": "PASS",
+          "detail": "records=17"
+        },
+        {
+          "name": "cpio_names_relative_and_safe",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_exact_expected_member_set",
+          "result": "PASS",
+          "detail": "members=16 expected=16"
+        },
+        {
+          "name": "cpio_all_owned_by_root_mtime_zero_checksum_zero",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cpio_directories_are_0755",
+          "result": "PASS",
+          "detail": "directories=6"
+        },
+        {
+          "name": "cpio_init_is_regular_0755_exact_binary",
+          "result": "PASS",
+          "detail": "bytes=729056 sha256=6e51c60a8062cc99229936be32b561e5df6f7b7673a23b359b1181bd564dbae0"
+        },
+        {
+          "name": "cpio_static_char_nodes_exact_types_modes_rdev",
+          "result": "PASS",
+          "detail": "dev/console=5:1/0600 dev/null=1:3/0666 dev/zero=1:5/0666 dev/full=1:7/0666 dev/random=1:8/0666 dev/urandom=1:9/0666 dev/kmsg=1:11/0600 dev/ttyS0=4:64/0600 dev/ttyS1=4:65/0600"
+        },
+        {
+          "name": "ramdisk_contains_no_shared_libraries_or_modules",
+          "result": "PASS",
+          "detail": "only init + directories + character devices"
+        },
+        {
+          "name": "init_elf64_little_endian_AArch64",
+          "result": "PASS",
+          "detail": "EM_AARCH64=183"
+        },
+        {
+          "name": "init_elf_ET_EXEC_non_PIE",
+          "result": "PASS",
+          "detail": "e_type=2 entry=0x402d00"
+        },
+        {
+          "name": "init_elf_no_PT_INTERP",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_no_PT_DYNAMIC",
+          "result": "PASS",
+          "detail": "PT_LOAD count=2"
+        },
+        {
+          "name": "init_elf_no_PT_LOAD_without_executable_code",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_entry_inside_executable_PT_LOAD",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_elf_GNU_STACK_non_executable",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "init_in_cpio_identical_to_expected_binary",
+          "result": "PASS",
+          "detail": "embedded init == expected built production ELF"
+        },
+        {
+          "name": "init_binary_is_production_build",
+          "result": "PASS",
+          "detail": "production marker present; simulation marker absent"
+        },
+        {
+          "name": "init_binary_contains_profile_identity",
+          "result": "PASS",
+          "detail": "version=p3d6-usbdiag-2.0 serial=BEGONIA-P3D6-0001 proto=BEGONIA-DIAG readonly_marker=readonly=1 extra_profile_markers=['p3d9-combined', 'BEGONIA-COMBINED-0001', 'SCREEN type=screen', 'dashboard_ready=']"
+        },
+        {
+          "name": "init_binary_contains_runtime_option_names",
+          "result": "PASS",
+          "detail": "runtime option/ready/poweroff identity strings present"
+        },
+        {
+          "name": "ldd_not_a_dynamic_executable",
+          "result": "PASS",
+          "detail": "'not a dynamic executable'"
+        },
+        {
+          "name": "cmdline_matches_stock_plus_declared_append",
+          "result": "PASS",
+          "detail": "len=372"
+        },
+        {
+          "name": "cmdline_fits_BOOT_ARGS_SIZE_minus_1",
+          "result": "PASS",
+          "detail": "bytes=372 limit=511"
+        },
+        {
+          "name": "cmdline_enables_unratelimited_devkmsg",
+          "result": "PASS",
+          "detail": ""
+        },
+        {
+          "name": "cmdline_has_required_diagnostic_boot_contract",
+          "result": "PASS",
+          "detail": "missing=none"
+        },
+        {
+          "name": "cmdline_has_no_forbidden_debug_shell_tokens",
+          "result": "PASS",
+          "detail": "forbidden=none"
+        },
+        {
+          "name": "cmdline_usbdiag_action_is_auto_poweroff_only",
+          "result": "PASS",
+          "detail": "actions=['usbdiag.action=poweroff']"
+        },
+        {
+          "name": "qemu_user_sim_suite_all_passed",
+          "result": "PASS",
+          "detail": "passed=4 failed=0 tests=4"
+        },
+        {
+          "name": "qemu_protocol_suite_all_passed",
+          "result": "PASS",
+          "detail": "passed=9 failed=0 tests=9"
+        }
+      ],
+      "strict_android_power_json": null,
+      "manifest": "/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c20_v26-combined/manifest_p3c20_v26_combined.txt",
+      "manifest_text": "image=begonia-p3c20-v26-combined-boot.img\nsha256=e866191e7fbe0a0f0792fda809f91f5f8ab27787d14a31533762dda8e6ee9235\nsize=16478208\ndist=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_combined_20261223_173315\nramdisk=/home/Fog/projects/begonia-gki-5.15/artifacts/p3e8_v201_initramfs/combined/initramfs.cpio.gz\nramdisk_sha256=614478f7e431c51d34184534a5684e3b284e504b91c0c667fe9cbe9973add208\ninit=/home/Fog/projects/begonia-gki-5.15/artifacts/p3e8_v201_initramfs/combined/init\ninit_sha256=6e51c60a8062cc99229936be32b561e5df6f7b7673a23b359b1181bd564dbae0\nappend_cmdline=ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120 usbdiag.proto=3\nbuilt_at_utc=2026-12-23T10:27:30Z\nkernel_commit=12902dff252c5b9f2e4571f04a9ed479ae3a694d\nkernel_tree=eb1e611266f9a459dda770e4358e74af98831300\nproject_head=e9da97c94d12f895f70a24dbeb8579e030682b53\ndist_Image_sha256=1fef6d0772c2db72270949e42907ef6809713615a77b8e1f67386cf4ee7567a1\ndist_Image.gz_sha256=ca1de9bcb7a9b0f49ba690d76bb53ff762a54d6bc77abe0856371fac484fb0ff\ndist_mt6785-begonia.dtb_sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4\ndist_System.map_sha256=2ae49b0d5070790ccb5db6c1e40ddd6c999e1a87fba3c78a990c7f04ebdf9253\ndist_.config_sha256=49f16c096c12d078c8e64c19f092cd2eff3d372d0b52bea93f22f7833698670b\ndist_vmlinux_sha256=78712178dced45f2533a018832d3d1c06cbb3a25d0f8e82fc295fac18ef8d396\n",
+      "sha256sums_match": true,
+      "sha256sums_lines": 7,
+      "pack_record": {
+        "verify_rc": 0,
+        "sha": "e866191e7fbe0a0f0792fda809f91f5f8ab27787d14a31533762dda8e6ee9235",
+        "size": 16478208
+      }
+    }
+  },
+  "pack_summary": "/home/Fog/projects/begonia-gki-5.15/artifacts/p33_v26_pack_summary.txt",
+  "pack_summary_text": "CANDIDATE v26-android-diag verify_rc=0 sha=888471d374d94d0d5f8c0a02c6eb05f24dc772dcd30faf9c925189ac15f665c9 size=17915904\nCANDIDATE v26-power verify_rc=0 sha=11b79909d8f3be31b2e8a2415601c8c11bd28e1185c68dabccddee28ffabbeb5 size=16357376\nCANDIDATE v26-android-power verify_rc=0 sha=4d960ff8edfb1238baf182bd09d21d06655cd0eda3ead240d10aecc2cb1d7549 size=17920000\nCANDIDATE v26-touch verify_rc=0 sha=91203a7e8a943d623db75c7d35ffb39e2965b231b3b0977b04d13370ee84a925 size=16406528\nCANDIDATE v26-combined verify_rc=0 sha=e866191e7fbe0a0f0792fda809f91f5f8ab27787d14a31533762dda8e6ee9235 size=16478208\n",
+  "pack_ok": true,
+  "gpu_build_only": {
+    "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c20_v26_gpu_build_only_20261223_173315",
+    "ko_sha256": "bbbed5af8a8d4d49e6bbef2fe02182cdf4453569bc65461aa608ca566a648367",
+    "ko_size": 36314408,
+    "undefined_symbols": 292,
+    "stubs_remaining": 13,
+    "not_for_device": true,
+    "included_in_any_v26_image": false
+  },
+  "host_keepalive": {
+    "collector_version": "1.2.1",
+    "collector_sha256": "cc7e959079952f6ee57428547c655abae0cb2420cc4f7b0b1736ae0d13d6d7e8",
+    "logs": {
+      "windows_unittest": [
+        "Ran 40 tests in 3.681s",
+        "OK"
+      ],
+      "wsl_unittest": [
+        "Ran 40 tests in 1.153s",
+        "OK"
+      ],
+      "windows_selftest": [
+        "SELFTEST_OK passed=24 failed=0"
+      ],
+      "wsl_selftest": [
+        "SELFTEST_OK passed=24 failed=0"
+      ]
+    },
+    "simulated_time_checks": [
+      "test_keepalive_380s_survives",
+      "test_keepalive_silent_device_timeout",
+      "test_keepalive_late_pong_does_not_reset_timeout",
+      "test_keepalive_unsolicited_pong_counted",
+      "test_keepalive_write_failure_stops",
+      "test_reconnect_starts_fresh_keepalive"
+    ]
+  },
+  "device_experiments": {
+    "E2_executed": false,
+    "device_writes": 0,
+    "device_state": "stock 4.14.356; untouched offline round",
+    "authorization_consumed": 0,
+    "remaining": 1
+  },
+  "limitations": [
+    "No real-device test of v26 or collector 1.2.1",
+    "No MT6360/I2C/battery new driver, no new regulator consumer, no GPU stub removal",
+    "No Android early-userspace observability implementation",
+    "No automatic FASTBOOT exit"
+  ]
+}

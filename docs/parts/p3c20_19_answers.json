@@ -1,0 +1,111 @@
+{
+  "schema": "begonia-p3c20-19-answers/v1",
+  "generated_local": "2026-12-23",
+  "project_head": "e9da97c94d12f895f70a24dbeb8579e030682b53",
+  "common_head": "12902dff252c5b9f2e4571f04a9ed479ae3a694d",
+  "common_tree": "eb1e611266f9a459dda770e4358e74af98831300",
+  "patch_count": 64,
+  "answers": [
+    {
+      "n": 1,
+      "question": "是否确认 host_timeout 缺陷？",
+      "answer": "已确认（离线）：P3-C.19 的旧 combined init 仅有总超时 600 s 与首帧 host 门禁，没有宿主静默看门狗，旧镜像 cmdline 也缺少 usbdiag.host_timeout。P3-C.20 的 v26 在 init 中加入 host_timeout=120 s 的宿主静默检测并编入镜像/模拟测试；尚未真机复现。"
+    },
+    {
+      "n": 2,
+      "question": "保活修复是否能持续超过 300 秒？",
+      "answer": "仅在离线模拟/回放中通过：collector 1.2.1 的 380 s 虚拟窗口 keepalive/断连用例、v3/v2 回放与模拟测试全部通过；本轮无真机 >300 s 连续采集（E2 未执行），不能宣称真机通过。"
+    },
+    {
+      "n": 3,
+      "question": "E2 是否实际执行？",
+      "answer": "否。p3c19 auth digest d2c1feaa…、ledger state=authorized、consumed=0/remaining=1；未运行 gate/reserve/刷写，唯一允许镜像 v24-combined（4bed7996…）未写设备，等待在场手动 FASTBOOT 确认。"
+    },
+    {
+      "n": 4,
+      "question": "真机 HELLO 是否成功？",
+      "answer": "否（本轮无真机运行、无真机协议会话）。本地 QEMU/模拟与回放显示 B3/v3 HELLO 及 v2 兼容路径可用。"
+    },
+    {
+      "n": 5,
+      "question": "真机连续有效采集时间？",
+      "answer": "0 s（本轮无真机采集）。历史最新实时证据仍是 P3-C.17 E 的 pstore 运行 619.145177 s（不是实时采集，也不是本轮结果）。"
+    },
+    {
+      "n": 6,
+      "question": "实际接收帧数与丢帧数？",
+      "answer": "真机 0 帧/0 丢帧（无真机会话）。离线回放 proto=3 与 proto=2 各 66 帧一致；collector Windows/WSL 各 40 tests、selftest 24/24、模拟 380 s 测试通过，均为 host 验证。"
+    },
+    {
+      "n": 7,
+      "question": "Dashboard 是否真正使用 LIVE 数据？",
+      "answer": "否。本轮没有真机实时数据；只保留只读本地 Web/回放/模拟显示（SIMULATED/REPLAY/NOT LIVE 标识），未接新真机会话。"
+    },
+    {
+      "n": 8,
+      "question": "Android 启动阶段是否具备独立观测能力？",
+      "answer": "否。本轮未实现设备内早期 Android 观测通道；仅沿用 P3-C.19 host `tools/android_diag_bridge` 对 stock 的只读属性读取（boot_completed、zygote、keystore2、vold、system_server pid），first-stage/initramfs/SELinux/APEX/health HAL 仍 UNKNOWN。"
+    },
+    {
+      "n": 9,
+      "question": "是否取得真实触摸芯片 ID？",
+      "answer": "否。未上机运行 v26-touch；只完成诊断字段扩展与复位时序代码修改、离线编译与打包验证。真实 ID、坐标、触摸事件均未验证。"
+    },
+    {
+      "n": 10,
+      "question": "MT65XX I2C 是否完成驱动接入？",
+      "answer": "否。未实现/未改 I2C 驱动；勘察确认 live DT 使用 `mediatek,i2c` 而当前 mainline i2c-mt65xx compatible 不匹配，I2C controller 在历史 E pstore 无 probe。"
+    },
+    {
+      "n": 11,
+      "question": "MT6360 是否具备真实只读识别路径？",
+      "answer": "否。未实现 MT6360 MFD/charger/LDO 新读取路径；live DT 的 mt6360 节点为/root 无 compatible 布局，历史 E pstore 无 probe；本轮无真实识别/读数。"
+    },
+    {
+      "n": 12,
+      "question": "电池温度是否有真实换算依据？",
+      "answer": "仅源码/既有权重与 NTC 换算函数和主机测试作为依据；本轮无新真机温度样本，未新增 MT6360/I2C/NTC 真实读数链；不能把历史或模拟值当作本轮实测。"
+    },
+    {
+      "n": 13,
+      "question": "GPU stub 从 13 个减少到多少？",
+      "answer": "仍为 13 个，未减少（0 个消除）。mali_kbase.ko 重建前后 292 个未解析名称、13 个 stub 与 stub 源哈希一致，产物标记 COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE=1、仅 build-only，禁止进入真机镜像。"
+    },
+    {
+      "n": 14,
+      "question": "新增多少真实 regulator consumers？",
+      "answer": "0 个。未新增 consumer、未移除 audit、未逐轨断电；v26 各候选保留现有 regulator audit 配置，仅离线构建。"
+    },
+    {
+      "n": 15,
+      "question": "v26 有哪些实际驱动修改？",
+      "answer": "common `12902dff…`/patch 0064：`begonia_touch_diag` 扩 board/chip_id 字段与 /proc 输出；Novatek 探针先拉低 reset GPIO ≥5 ms 再发工程复位并在释放后 10 ms 读 ID（工程复位仍为 vendor best-effort），并记录识别尝试/错误码；BUILD.bazel 追加 v26 targets。collector 1.2.1 与 Android bridge 属用户态工具。未新增 MT6360/I2C/GPU stub/新 regulator 驱动。"
+    },
+    {
+      "n": 16,
+      "question": "哪些仅为编译成功？",
+      "answer": "v26 的 android-diag/power/android-power/touch/combined 五个内核目标与五张 boot 镜像仅完成离线构建/打包/结构验证；GPU build-only 仅编译；collector、协议与模拟均为 host 测试；无一经真机运行。"
+    },
+    {
+      "n": 17,
+      "question": "哪些经过真机验证？",
+      "answer": "本轮 P3-C.20 无真机实验（E2 未执行、0 次写入）。历史真机证据（如 P3-C.17 E 的 USB/ACM 枚举、pstore；stock 只读检查）只能证明当时旧镜像/stock，不等于 v26 验证。E2 授权未消耗。"
+    },
+    {
+      "n": 18,
+      "question": "GitHub 及交付是否完整同步？",
+      "answer": "D0 `e3e1c0ee…`、修复 `e9da97c9…` 已推送；D0 CI run 51307189670 success，修复 CI run 51308613745 success，v26 五个 full-build run 全部 success（§42.11）。D1 文档提交与最终交付同步、SHA256 校验在本提交推送后执行，结果记录于最终答复和交付目录 `SHA256SUMS.txt`；本行不虚报尚未完成的最终同步。"
+    },
+    {
+      "n": 19,
+      "question": "设备是否恢复正常？",
+      "answer": "是/未改变：本轮 0 次设备写入，E2 未执行；只读 adb 确认目标设备（序列号仅本地）boot_completed=1、Android 16（OS3.0.305.0.WPLCNXM，stock 4.14.356 内核未改）。无待恢复状态，B 线 HyperOS 保持冻结。"
+    }
+  ],
+  "limits": [
+    "E2 not executed; zero device writes in P3-C.20; no v26 runtime validation.",
+    "P2 Android early-stage in-kernel observation not implemented; only P3-C.19 host read-only adb bridge.",
+    "P4 MT65XX I2C/MT6360/NTC read path not implemented/verified; P6 zero new regulator consumers.",
+    "GPU 13 stubs remain; compile-only module must not enter a device image."
+  ]
+}

@@ -995,3 +995,11 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D3 `0b9c03d1ab920e55a56bb57c79dffcf4058b35b5`（tree `92cc8daacb323b06e3fe269b6bde114d9ed7dce2`）推送；D3 CI run `51059196940` success 4/4（CLEAN、63 patches、TREE_IDENTICAL、expected_tree 8b61ac42…，P3 gate report-only BLOCKED rc0），日志 `__wsl/p34/p3c19/ci/ci_51059196940.log` 155,701 B。
 - 第三次交付同步（D3 文档态）：files=5485、sha_lines=5483、CHECK_RC=0/failed=0；v25 5 bootimg SHA 与本地一致；docs sha 见 §41.11；ci 日志 4 份（D0–D3）；原始序列号扫描新同步子树 0 命中。
 - 首次第三次同步误在 D2 的 WSL 工作树运行（docs 仍为 D2），已 fetch/reset 到 D3 并重跑复验。
+
+---
+
+## 更新 2026-12-23 19:00 +08:00（P3-C.20 D1：collector 1.2.1、触摸复位诊断、v26 离线候选与 full-build）
+- D0 `e3e1c0eedc811b96af8c0fe6bc9e6dc73a258d11`（collector 1.2.1/keepalive 测试、patch 0064、v26 targets、GPU/host evidence）推送，D0 CI run `51307189670` success 4/4；修复提交 `e9da97c94d12f895f70a24dbeb8579e030682b53`（full-build 64 patch 修正）CI run `51308613745` success 4/4；首次 5 个 full-build 因硬编码 63 失败（已留日志并修复）。
+- common `12902dff252c5b9f2e4571f04a9ed479ae3a694d` tree `eb1e611266f9a459dda770e4358e74af98831300`、patch 0001–0064（canonical sha `f3319b5e7b10281459fd6824580f9846312a4218a0c32fccce6e2665fbb15710`）；v26 五目标 BUILD_OK，五张 boot 候选 pack/verify PASS（hashes 见 TASK_REPORT §42.7）。
+- v26 full-build 5/5 success：android_diag `51308740197`、power `51308749865`、android_power `51308757138`、touch `51308763998`、combined `51308771347`（均为 e9da97c head、64 patches、tree eb1e6112、verify_rc=0、PROVENANCE_OK/BUILD_OK）；临时分支已删除。
+- 本轮 E2 未执行、设备 0 写入；只读 adb 确认 boot_completed=1 stock Android 16。P2/MT65XX I2C/MT6360/NTC 未实现；GPU 13 stubs 未减（build-only 不得入真机）；0 新 regulator consumers。D1 文档提交、D1 CI 与最终交付目录同步见最终答复/交付 SHA256SUMS。

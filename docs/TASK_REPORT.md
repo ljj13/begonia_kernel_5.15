@@ -3510,3 +3510,117 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - **D3 文档提交**：`0b9c03d1ab920e55a56bb57c79dffcf4058b35b5`（tree `92cc8daacb323b06e3fe269b6bde114d9ed7dce2`，parent `37827d9c`，4 files +32/-7，`docs: record P3-C.19 D2 CI and second delivery sync (D3)`）已推送 origin/main。**CI（D3）**：run **`51059196940`**（head `0b9c03d1`，main）→ **success（4/4 jobs）**，updated 2026-12-22T12:39:45Z；日志 `__wsl/p34/p3c19/ci/ci_51059196940.log`（155,701 B）；门禁 `SECRET_SCAN: CLEAN`、`patch series: 63 numbered patches`、`kernel/src snapshot: consistent`、`VERDICT: TREE_IDENTICAL`、expected_tree `8b61ac42…`；P3 gate report-only `FINAL_VERDICT: BLOCKED`（`gate_rc=0`，与 D0 同性质）。
 - **第三次交付同步（D3 文档态）**：`sync_deliver_p3c19.sh` 完成，files=**5485**、sha_lines=**5483**、**CHECK_RC=0、failed=0**；v25 五个 boot 镜像 SHA-256 与本地一致（android-diag `e51d3b06842f25221da540f02f73a1cb2d731f7d7e6ef137ff18644829351b06`、power `1a950a0af21cab5e33b94ce57bbcdb900a6e7ba43ef6a82d583c022c7d1467b6`、android-power `fc2f323fbe1e13c964ece45a6a02cdf5b0ee0d6bb1070287f38e338110a9e99c`、touch `e22c4d71cde1737cae0e42d9ecde94c381c2f20b4a5778ae46e6cf7cc32eb41f`、combined `a36cae950c71b7c7e85726d085c1a3428f27828db5081bae24d19c3fa890899f`）；docs sha：TASK_REPORT `31968a1fcd25670fa4fc72fcd42cf7c3ce9b62b5f9726831708bd02f1049b2de`（3510 行）、PROGRESS `00b952e9478e7001960b88026b31f9f3ebd288e95928a115888751fb290f99e8`（990 行）、README `8aa8286b127efb92197287b7b80e08bb5bbf8b684ad4a4c33851d4f8691d13e1`（187 行）；交付统计：patches=63、kernel_src=218、scripts=42、bootimg 文件=502、configs=154、docs/parts=162、fullbuild 日志 5、ci 日志 4（D0–D3）；新同步子树原始序列号扫描 0 命中。注：首次尝试第三次同步时 WSL `P` 尚在 D2，输出误记 D2 文档；已将 `P` reset 到 D3 并重跑，本节记录的是 D3 文档态结果。
 - **D4 文档提交（最终文档快照）**：本提交记录 D3 CI、第三次同步；其自身 CI 与第四次交付同步/全量校验在最终答复与交付 `SHA256SUMS.txt` 中记录。
+
+---
+
+## 42. P3-C.20（2026-12-23）：collector 1.2.1 宿主保活、触摸复位诊断与 v26 离线候选
+
+### 42.0 结论摘要
+
+- 本轮只做离线开发、host 验证、GitHub CI/full-build 和只读 stock 检查；**E2 未执行、设备 0 次写入**，B 线继续冻结，未改 bootloader/AVB/DTBO/分区/PMIC/虚拟内存/宿主配置。
+- common 补丁推进到 **0001–0064**（base `afaaa030…`，common HEAD `12902dff252c5b9f2e4571f04a9ed479ae3a694d`，tree `eb1e611266f9a459dda770e4358e74af98831300`；canonical CI series SHA-256 `f3319b5e7b10281459fd6824580f9846312a4218a0c32fccce6e2665fbb15710`）。项目提交：D0 `e3e1c0eedc811b96af8c0fe6bc9e6dc73a258d11`、修复 `e9da97c94d12f895f70a24dbeb8579e030682b53`（full-build 64 补丁修正）。
+- v26 五个内核目标 `android_diag/power/android_power/touch/combined` 全部本地 **BUILD_OK**；五张 boot 候选 pack/verify **PASS**（`pack_ok=true`）；GPU build-only 模块编译 rc=0 但仍是 13 个 stub；host 测试与 v3/v2 协议回放通过。
+- GitHub：D0 CI run **51307189670 success**（4/4），修复提交 CI run **51308613745 success**（4/4）；v26 五个 full-build run **51308740197 / 51308749865 / 51308757138 / 51308763998 / 51308771347 全部 success**（§42.11）；临时分支已删除。交付目录最终同步与全量 SHA-256 校验在 D1 推送后执行（结果见最终答复和交付 `SHA256SUMS.txt`）。
+- 未实现：E2/真机 300 s 连续采集、设备内 Android 早期阶段观测、MT65XX I2C/MT6360/NTC 新读取路径、GPU stub 消除、新 regulator consumer。均如实见 §42.8/§42.9/§42.10，不把离线成功当作真机成功。
+
+### 42.1 P0：collector 1.2.1 宿主保活、重连与 e2e 修复
+
+- 修改 `tools/usb_diag_collector/usb_diag_collector.py`（VERSION 1.2.1；新 sha256 `cc7e959079952f6ee57428547c655abae0cb2420cc4f7b0b1736ae0d13d6d7e8`）：引入 `HandshakePolicy`/`SessionWriter` 的宿主握手状态机；open 后不再清 RX；主动发送有限次 `HELLO` challenge，短等待内允许真实 `HELLO` 到达；challenge 期间收到的 `HEARTBEAT/STATUS/REPORT/UPTIME/KEEPALIVE` 等已知 v2/v3 帧在内存中有界暂存（4096 帧/4 MiB）并在有效 HELLO 后按序回放；超限/畸形/假 HELLO 立即拒绝；`--legacy-probe` 兼容旧版无 HELLO challenge 探测；v3 B3 帧 CRC/length/base64 校验沿用。
+- 保活/重连参数：`--reconnect-window`、`--reconnect-gap`、`--keepalive-idle`、`--keepalive-interval`、`--commands auto`（同步/保活命令），输出 `KEEPALIVE`（合成 `KEEPALIVE_ACK`）并在 manifest/summary 记录 `keepalive_acks/keepalive_ticks/reconnect_count/...`；`--duration` 到期仍关闭端口，不虚报连续运行；Dashboard 对离线/回放数据保持 REPLAY/SIMULATED/NOT LIVE 标识。
+- 测试：`tools/usb_diag_collector/tests/test_keepalive.py` 新增 9 个 host 测试（HELLO 延迟/保活帧暂存回放、v3 B3、假 HELLO/坏帧/超限拒绝、legacy、重连窗口、keepalive 同步、duration 到点停止、资源关闭等），与既有测试合计 **Windows 40 tests / WSL 40 tests 全 OK**；`selftest` Windows/WSL 各 **24/24**。模拟 380 s 虚拟窗口用例覆盖 keepalive/重连/收到 ACK；证据 `docs/parts/p3c20_host_keepalive.json` 与本轮日志 `__wsl/p34/p3c20/{windows,wsl}_{unittest,selftest}.log`。README 增加 1.2.1 使用/参数说明。
+- 证据边界：以上都是 host 编译/单元/模拟测试；本轮未执行 E2，**没有真机 HELLO、没有 300 s 真机采集、没有真机帧/丢帧计数**。
+
+### 42.2 P1：E2 真机实验状态
+
+- 既有唯一授权仍为 p3c19 E2：`experiment_authorization.json` digest `d2c1feaa…`，ledger `state=authorized`、`consumed=0`、`remaining=1`；允许镜像 `v24-combined` sha `4bed7996…`，唯一恢复件 stock `4fe9e846…`。本轮没有运行 gate/reserve/刷写，没有新设备日志；等待用户在场明确手动进入 FASTBOOT 确认后才可消耗一次授权，且任何 v26 候选不自动获得写入权限。
+- 本轮只读 adb 查询目标设备（序列号仅本地）：`sys.boot_completed=1`、Android 16/`OS3.0.305.0.WPLCNXM`，内核仍为 stock 4.14.356；无待恢复状态。
+
+### 42.3 P2：Android 早期启动诊断
+
+- 未实现新的设备内 Android 早期诊断通道（无 initramfs/bootloader/TEE/AVB/SELinux/APEX/health HAL 新代码、无新真机运行）。现有 `tools/android_diag_bridge/android_diag_bridge.py`（P3-C.19）仅对 stock 做只读 `adb getprop/uname/uptime` 级观测，可标 `boot_completed/zygote/keystore2/vold/system_server` 等少量阶段；first-stage、挂载顺序、dm-verity、APEX、SELinux、health HAL 等保持 UNKNOWN/不可观测，不合成阶段。本轮未新增 v26 上机 bridge 证据。
+
+### 42.4 P3：触摸复位时序与诊断（仅离线）
+
+- patch 0064（common `12902dff…`，`drivers/input/touchscreen/novatek/nvt_ts_spi.c`、`begonia_touch_diag.c`、`include/linux/begonia_touch_diag.h`）：新增 `begonia_touch_diag_set_board(reset_gpio, irq_gpio, pinctrl_active, pinctrl_suspend, vddi_present, avdd_present, reset_claimed, irq_claimed)` 与 `begonia_touch_diag_set_chip_id(id, valid, attempts, rc)`，`/proc/begonia_touch_diag` 增加 `board:`/`power:`/`chip_id:`（`valid=yes/no`、`attempts`、`rc`；未尝试显示 `not_read`）只读行；保留 P3-C.19 已有 `pmx_ts_active/pmx_ts_suspend` pinctrl 选择。
+- Novatek probe 复位前置：若 reset GPIO 有效，先 `gpio_set_value_cansleep(reset_gpio, 0); mdelay(5)`，再执行既有工程复位 `0x5A`→`ENG_RST_ADDR`（保持 vendor best-effort 忽略失败），释放 `TP_RESX` 高后等待 10 ms 才首次 SPI ID 读取；识别循环记录尝试次数与有效/无效 chip ID；未改触摸输入事件路径、未改电源轨。
+- v26-touch 共用 control initramfs 并用 v26 touch 内核，离线 verify `DIAGNOSTIC_IMAGE_VERIFY_PASS`；v26-android-diag/android-power 另有 stock ramdisk 校验。**真实芯片 ID、坐标、触摸事件与全 FF 根因均未在真机上验证**；P3-C.19 E pstore 仍只是先验依据（SPI 初始化后 trim 全 FF、无 pinctrl 选择证据），不能替代 v26 实测。
+
+### 42.5 P4/P6：I2C、MT6360、NTC 与 regulator 缺口
+
+- 只读源码/live DT 勘察（无新硬件驱动提交）：live DT 的 `ts_novatek` 使用 `pinctrl-names="pmx_ts_active","pmx_ts_suspend"`、reset PWM/GPIO 与 `vtouch-supply`（LDO2 always-on）；`i2c_controller` 节点 compatible 为 `mediatek,i2c`，当前 mainline `i2c-mt65xx.c` 匹配表不含它，不能凭 DT 直接 probe；MT6360 节点（`mt6360_pmu_dts/mt6360_pmic_dts/mt6360_ldo_dts`）是根节点子节点且无可匹配 compatible/reg，历史 E pstore 无 MT6360/I2C probe；故本轮**未实现 MT65XX I2C/MT6360/NTC 新读取链**，不声称具备真实只读识别路径或本轮温度读数。既有 NTC 表/换算纯函数与历史主机测试仅作源码依据。
+- regulator：v26 所有目标继续包含现有 regulator audit fragment（`begonia_gki_v22_reg_audit.config`），未移除 audit、未逐轨断电试错、未新增任何真实 regulator consumer/host 候选（新增 0 个）；不调整 PMIC 阈值/关键轨。
+
+### 42.6 P5：GPU build-only 与 stub 分类
+
+- 用当前 common HEAD `12902dff…` 重新 prepared/编译 `mali_kbase.ko`（`p34/p3c20/rebuild_kbase_v26.sh`、`mk_gpu_v26.py`）：make modules rc=0，模块大小 36,314,408 B，sha256 与重建前同为 `bbbed5af8a8d4d49e6bbef2fe02182cdf4453569bc65461aa608ca566a648367`；未解析名称 292 个前后完全一致；13 个 stub 仍为 13（分类：power/DVFS 控制类 4、notifier/GED 类 3、PMU hooks 4、内存统计类 2）；stub 源哈希 `1bd13f0a…` 不变。产物 `dist_p3c20_v26_gpu_build_only_20261223_173315` 标记 `COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE=1`、`included_in_any_v26_image=false`；不是真机模块，不减少 stub 数也不虚报“可运行 GPU”。
+
+### 42.7 P7：v26 本地构建、打包与验证
+
+- 构建工具 `build_v26.sh`（WSL 稳定 Kleaf 参数，stamp `20261223_173315`，5 个目标串行全 rc=0；combined 最后完成）；common HEAD `12902dff…` tree `eb1e6112…`，64 patches，`p3c20_v26_build.json` schema `begonia-p3c20-v26-build/v1` 记录 `builds`、`boot_candidates`、`pack_summary`、`pack_ok=true`、`gpu_build_only`、`host_keepalive`、`setup`/`device_experiments` 边界（E2_executed=false、device_writes=0）。
+- 五张 v26 boot 候选（pack_v26.sh + verify 均 rc=0/PASS，SHA256SUMS 匹配；android-diag/android-power 为 stock ramdisk 结构校验，其余为 control/combined initramfs diag 校验）：
+
+| 候选 | 输出 boot 镜像（`artifacts/bootimg_p3c20_v26-*/begonia-p3c20-v26-*-boot.img`） | 大小 | SHA-256 | verify |
+|---|---|---|---|---|
+| v26-android-diag | 888471d3… | 17,915,904 B | `888471d374d94d0d5f8c0a02c6eb05f24dc772dcd30faf9c925189ac15f665c9` | BOOT_IMAGE_STRUCTURE_PASS（stock ramdisk 一致） |
+| v26-power | 11b79909… | 16,357,376 B | `11b79909d8f3be31b2e8a2415601c8c11bd28e1185c68dabccddee28ffabbeb5` | DIAGNOSTIC_IMAGE_VERIFY_PASS |
+| v26-android-power | 4d960ff8… | 17,920,000 B | `4d960ff8edfb1238baf182bd09d21d06655cd0eda3ead240d10aecc2cb1d7549` | BOOT_IMAGE_STRUCTURE_PASS（strict android-power PASS） |
+| v26-touch | 91203a7e… | 16,406,528 B | `91203a7e8a943d623db75c7d35ffb39e2965b231b3b0977b04d13370ee84a925` | DIAGNOSTIC_IMAGE_VERIFY_PASS |
+| v26-combined | e866191e… | 16,478,208 B | `e866191e7fbe0a0f0792fda809f91f5f8ab27787d14a31533762dda8e6ee9235` | DIAGNOSTIC_IMAGE_VERIFY_PASS |
+
+- 差分：v26 与 v25 的 Image/Image.gz 均已变化（记录于 `p3c20_v26_build.json` `vs_v25`），kernel/ramdisk 差分与 SHA256SUMS 逐文件验证通过；v26-combined 实际 `append_cmdline` 含 `usbdiag.timeout=600 ... usbdiag.host_timeout=120 usbdiag.proto=3`；v26 目录 `dist_p3c20_v26_{android_diag,power,android_power,touch,combined}_20261223_173315`。
+- host 测试/协议：collector Windows/WSL 40+40 tests、selftest 24/24、380 s 模拟；`v3_check_v24.sh` 重新运行 rc=0（`V3_SIM_OK`、`REPLAY_OK proto=3 frames=66`、`REPLAY_OK proto=2 frames=66`、`V3_CHECK_RC=0`，日志 `__wsl/p34/p3c20/v3_protocol_replay.log`）；这些是 host/QEMU 用户态测试，不是真机 e2e。
+
+### 42.8 未实现/未验证项（边界）
+
+- E2 未执行；无 v26 刷写、无真机 HELLO、无真机连续 300 s 采集、无真机帧/丢帧计数、无 LIVE Dashboard 真机数据。
+- Android 早期设备内观测未实现；MT65XX I2C/MT6360/NTC 新读取链未实现/未验证；真实触摸 ID/坐标/事件未验证；GPU 仍是 13 个 compile-only stub；0 个新 regulator consumer；未恢复历史 C pstore 数据。
+- GPU build-only 仅编译成功，`COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE=1`，不得加入任何真机镜像。
+
+### 42.9 证据文件索引
+
+- `docs/parts/p3c20_v26_build.json`（v26 构建/打包/5 boot 候选/差分/GPU/host 证据）
+- `docs/parts/p3c20_fullbuild.json`（v26 五个 full-build 远端日志解析）
+- `docs/parts/p3c20_gpu_build_only.json`（GPU stub 分类/哈希/compile-only 证明）
+- `docs/parts/p3c20_host_keepalive.json`（collector 1.2.1 测试/日志/边界）
+- `docs/parts/p3c20_19_answers.json`（19 问逐条回答）
+- 本地日志/下载：`__wsl/p34/p3c20/{v26_build.log,v26_pack.log,v26_verify/,v3_protocol_replay.log,windows_unittest.log,wsl_unittest.log,windows_selftest.log,wsl_selftest.log,ci/,evidence/}`；GitHub 远端归档未下载，仅保留日志/元数据。
+
+### 42.10 19 问逐条回答（最终）
+
+| # | 问题 | 回答 |
+|---|---|---|
+| 1 | 是否确认 host_timeout 缺陷？ | 已确认（离线）：P3-C.19 的旧 combined init 仅有总超时 600 s 与首帧 host 门禁，没有宿主静默看门狗，旧镜像 cmdline 也缺少 usbdiag.host_timeout。P3-C.20 的 v26 在 init 中加入 host_timeout=120 s 的宿主静默检测并编入镜像/模拟测试；尚未真机复现。 |
+| 2 | 保活修复是否能持续超过 300 秒？ | 仅在离线模拟/回放中通过：collector 1.2.1 的 380 s 虚拟窗口 keepalive/断连用例、v3/v2 回放与模拟测试全部通过；本轮无真机 >300 s 连续采集（E2 未执行），不能宣称真机通过。 |
+| 3 | E2 是否实际执行？ | 否。p3c19 auth digest d2c1feaa…、ledger state=authorized、consumed=0/remaining=1；未运行 gate/reserve/刷写，唯一允许镜像 v24-combined（4bed7996…）未写设备，等待在场手动 FASTBOOT 确认。 |
+| 4 | 真机 HELLO 是否成功？ | 否（本轮无真机运行、无真机协议会话）。本地 QEMU/模拟与回放显示 B3/v3 HELLO 及 v2 兼容路径可用。 |
+| 5 | 真机连续有效采集时间？ | 0 s（本轮无真机采集）。历史最新实时证据仍是 P3-C.17 E 的 pstore 运行 619.145177 s（不是实时采集，也不是本轮结果）。 |
+| 6 | 实际接收帧数与丢帧数？ | 真机 0 帧/0 丢帧（无真机会话）。离线回放 proto=3 与 proto=2 各 66 帧一致；collector Windows/WSL 各 40 tests、selftest 24/24、模拟 380 s 测试通过，均为 host 验证。 |
+| 7 | Dashboard 是否真正使用 LIVE 数据？ | 否。本轮没有真机实时数据；只保留只读本地 Web/回放/模拟显示（SIMULATED/REPLAY/NOT LIVE 标识），未接新真机会话。 |
+| 8 | Android 启动阶段是否具备独立观测能力？ | 否。本轮未实现设备内早期 Android 观测通道；仅沿用 P3-C.19 host `tools/android_diag_bridge` 对 stock 的只读属性读取（boot_completed、zygote、keystore2、vold、system_server pid），first-stage/initramfs/SELinux/APEX/health HAL 仍 UNKNOWN。 |
+| 9 | 是否取得真实触摸芯片 ID？ | 否。未上机运行 v26-touch；只完成诊断字段扩展与复位时序代码修改、离线编译与打包验证。真实 ID、坐标、触摸事件均未验证。 |
+| 10 | MT65XX I2C 是否完成驱动接入？ | 否。未实现/未改 I2C 驱动；勘察确认 live DT 使用 `mediatek,i2c` 而当前 mainline i2c-mt65xx compatible 不匹配，I2C controller 在历史 E pstore 无 probe。 |
+| 11 | MT6360 是否具备真实只读识别路径？ | 否。未实现 MT6360 MFD/charger/LDO 新读取路径；live DT 的 mt6360 节点为/root 无 compatible 布局，历史 E pstore 无 probe；本轮无真实识别/读数。 |
+| 12 | 电池温度是否有真实换算依据？ | 仅源码/既有权重与 NTC 换算函数和主机测试作为依据；本轮无新真机温度样本，未新增 MT6360/I2C/NTC 真实读数链；不能把历史或模拟值当作本轮实测。 |
+| 13 | GPU stub 从 13 个减少到多少？ | 仍为 13 个，未减少（0 个消除）。mali_kbase.ko 重建前后 292 个未解析名称、13 个 stub 与 stub 源哈希一致，产物标记 COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE=1、仅 build-only，禁止进入真机镜像。 |
+| 14 | 新增多少真实 regulator consumers？ | 0 个。未新增 consumer、未移除 audit、未逐轨断电；v26 各候选保留现有 regulator audit 配置，仅离线构建。 |
+| 15 | v26 有哪些实际驱动修改？ | common `12902dff…`/patch 0064：`begonia_touch_diag` 扩 board/chip_id 字段与 /proc 输出；Novatek 探针先拉低 reset GPIO ≥5 ms 再发工程复位并在释放后 10 ms 读 ID（工程复位仍为 vendor best-effort），并记录识别尝试/错误码；BUILD.bazel 追加 v26 targets。collector 1.2.1 与 Android bridge 属用户态工具。未新增 MT6360/I2C/GPU stub/新 regulator 驱动。 |
+| 16 | 哪些仅为编译成功？ | v26 的 android-diag/power/android-power/touch/combined 五个内核目标与五张 boot 镜像仅完成离线构建/打包/结构验证；GPU build-only 仅编译；collector、协议与模拟均为 host 测试；无一经真机运行。 |
+| 17 | 哪些经过真机验证？ | 本轮 P3-C.20 无真机实验（E2 未执行、0 次写入）。历史真机证据（如 P3-C.17 E 的 USB/ACM 枚举、pstore；stock 只读检查）只能证明当时旧镜像/stock，不等于 v26 验证。E2 授权未消耗。 |
+| 18 | GitHub 及交付是否完整同步？ | D0 `e3e1c0ee…`、修复 `e9da97c9…` 已推送；D0 CI run 51307189670 success，修复 CI run 51308613745 success，v26 五个 full-build run 全部 success（§42.11）。D1 文档提交与最终交付同步、SHA256 校验在本提交推送后执行，结果记录于最终答复和交付目录 `SHA256SUMS.txt`；本行不虚报尚未完成的最终同步。 |
+| 19 | 设备是否恢复正常？ | 是/未改变：本轮 0 次设备写入，E2 未执行；只读 adb 确认目标设备（序列号仅本地）boot_completed=1、Android 16（OS3.0.305.0.WPLCNXM，stock 4.14.356 内核未改）。无待恢复状态，B 线 HyperOS 保持冻结。 |
+
+### 42.11 提交 / CI / full-build / 交付记录
+
+- **D0（源码/工具/证据）**：`e3e1c0eedc811b96af8c0fe6bc9e6dc73a258d11`（14 files +1689/-14：collector 1.2.1、test_keepalive.py、README、patch 0064、kernel/src、BUILD.bazel、v26 workflow 配置、GPU/host evidence）已推送 `origin/main`。**D0 CI**：run **51307189670**（head e3e1c0e、main）→ **success 4/4**，日志 `__wsl/p34/p3c20/ci/ci_51307189670.log`（156,464 B）；门禁 SECRET_SCAN CLEAN、patch series 64 numbered patches、kernel/src snapshot consistent、VERDICT TREE_IDENTICAL、expected_tree `eb1e6112…`；P3 gate report-only BLOCKED/gate_rc=0（既有静态无运行时证据记录）。
+- **full-build 修复提交**：`e9da97c94d12f895f70a24dbeb8579e030682b53`（workflow 从硬编码 63 patches/HEAD~63 改为 64；首个 full-build 因此在 apply 前失败 5/5，run 51307440636/51307448573/51307455969/51307462690/51307470351 failure，日志保存在 `p3c20/evidence/`）。修复提交 CI run **51308613745 success 4/4**（日志 `p3c20/ci/ci_51308613745.log`）。
+- **v26 full-build（`full-build.yml`，5/5 success，lto=thin/jobs=4，base afaaa030，expected/got tree eb1e6112…，patch_count=64，verify_rc=0，PROVENANCE_OK/BUILD_OK；远程 common_head 由 git am 重放生成，Image SHA 是 GitHub 独立构建测量，本地镜像不同属正常）**：
+
+| target | run | ref | remote common_head | remote Image sha256 | elapsed | artifact | verify_rc | log bytes |
+|---|---|---|---|---|---|---|---|---|
+| v26-android_diag | `51308740197` | `fb-p320-android_diag` | `980638130e0624f1f2625ef819210cb4bf60cd5b` | `33cd85214e6ef686590fb72fa55577ad9081987f2823ac5468ab05f11f205bf2` | 898 s | 329,391,242 B | 0 | 175493 |
+| v26-power | `51308749865` | `fb-p320-power` | `c0e6d426aef29a22ce4607e9c6e972289020f3aa` | `c4fd78c213a06a8a49b5c1b99c45508fb76ac207dae97aa3a450d3c25e5a2976` | 1049 s | 329,620,798 B | 0 | 176664 |
+| v26-android_power | `51308757138` | `fb-p320-android_power` | `a6178af090cc9d55f8a82fc77b9d634bffb23ab0` | `dc0ac870f9af0502fd1a7d6be9b754a09e13a8632da11c95a47f2d4ef60407e9` | 754 s | 329,621,022 B | 0 | 174682 |
+| v26-touch | `51308763998` | `fb-p320-touch` | `b35e3747275cd9a7a8d10ecca57d5dbbcd692e49` | `2847a0cb0107bae9ed1003b982184cf329aad179beb6cafb45e9109b81b8079d` | 1171 s | 330,810,570 B | 0 | 177114 |
+| v26-combined | `51308771347` | `fb-p320-combined` | `443fcdbb6d3b440535764c10e0c25f2717ab8690` | `83f1f87b093a6070639cb481179745fae1768f187e1722e5742cd467771c9cff` | 1197 s | 330,965,030 B | 0 | 179145 |
+
+- **D1（本文档提交）**：记录 P3-C.20 D0/fix/CI、v26 5 个 full-build 与最终交付同步；D1 自身 CI 与最终交付同步/`SHA256SUMS.txt` 校验结果在最终答复及交付目录记录（不额外制造回填 CI 编号的提交）。临时分支 `fb-p320-*` 已在成功后删除。
