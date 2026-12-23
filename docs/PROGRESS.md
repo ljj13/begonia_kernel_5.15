@@ -1017,3 +1017,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - common `f6d1548769f2d22b2901336a774b671f6433b5c9` tree `d6f2ea574d030281d78bceaa1ec4d82ac43a6240`，patch 0001–0065，`kernel/src` 228 文件；CI/full-build EXPECTED_TREE 与 patch count 已更新。
 - v28-i2c/power/android_diag/combined + v28-gpu-build-only：BUILD_OK；4 boot 候选 pack/verify PASS（i2c `be04a055…`、power `a853463e…`、android-diag `13f1bcc1…`、combined `7139fc1c…`）；host 测试：battery NTC 82/0、I2C 归一化 PASS、MT6360 1024 向量 PASS、P5 observer 7 tests OK。
 - 新增只读 I2C 归一化/MT6360 VBUS/Android 观测通道；NTC 修正 1840→2800 mV；GPU build-only：294 未解析名一致、0 warning、4 个 gpufreq/GED stub 仍未实现；0 新 regulator consumer；E2 未执行、0 设备写入。D0/CI/full-build/final 记录见 §43.11 与交付 `SHA256SUMS.txt`。
+
+---
+
+## 更新 2026-12-24 05:03 +08:00（P3-C.21 D1：D0/CI/full-build 回填、provenance 修正、最终文档准备）
+- D0 `8a60bf31f394738c102d18b9e3656f075206a402` tree `d149923c4537616257b222661d05474bb5ff2f6a` 推送；D0 CI `51432743948` success 4/4；4 个 v28 full-build 全部 success（i2c `51433072446` 759s、power `51433085913` 900s、android_diag `51433098272` 895s、combined `51433109992` 964s；65 patches、remote common_tree d6f2ea57…、verify_rc=0、PROVENANCE_OK/BUILD_OK，均 78 文件）；临时分支删除；JSON `docs/parts/p3c21_fullbuild.json`。
+- provenance 表述修正：v28 本地构建日志为 common base `12902dff…` + dirty 17 files，随后同内容提交为 `f6d1548`（tree `d6f2ea5`）；证据 JSON 记录 `build_source_base_head`/`build_source_dirty_files`/`build_log_sha256`/`manifest_sha256`，不再写 dirty=0。
+- D1 提交/CI/交付同步/D2 回填见最终答复与 §43.9。本轮 E2 仍未执行、设备 0 写入、保持 stock。

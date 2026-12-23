@@ -1,12 +1,12 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-24 04:30 +08:00）**：本轮 **P3-C.21（I2C/MT6360/NTC 校准/Android 观测/GPU 复核/v28 离线候选）**：P1–P7 离线与 host 验证见 §43。
+> **当前状态（2026-12-24 05:03 +08:00）**：本轮 **P3-C.21（I2C/MT6360/NTC 校准/Android 观测/GPU 复核/v28 离线候选）**：P1–P7 离线与 host 验证见 §43。
 > - **I2C**：live DT 10 个 `mediatek,i2c` 控制器经 `begonia_i2c_normalize_fdt()` 归一化，host 全部 PASS；无真机 probe。
 > - **MT6360**：只读 VBUS 驱动（bus5/0x34，4 寄存器，0 写）编译进 power/combined；host 向量 PASS；无真实样本。
 > - **NTC**：旧 1840 mV 常量为错，按 vendor mt6785 BAT_NTC_10 修正为 VBIF28 2800 mV，host 82 PASS；无真机温度。
 > - **Android 观测**：只读 `/proc`/`/sys` 通道编译进 android_diag 等 4 目标（30 个符号），host parser 7 PASS；无真机阶段。
 > - **GPU**：v28 build-only 重编 rc=0，294 未解析名一致、0 modpost undefined warning；4 个 gpufreq/GED DVFS stub 仍 compile-only（此前 9 个已绑定真实 kbase 实现），禁止入真机镜像；新 regulator consumer 0。
-> - **v28**：4 内核目标 + gpu-build-only 完成；4 张 boot 候选 verify PASS；common HEAD `f6d15487…` tree `d6f2ea57…`，patch 0001–0065，`kernel/src` 228 文件。
+> - **v28**：4 内核目标 + gpu-build-only 完成；4 张 boot 候选 verify PASS；本地构建源为 common 基线 `12902dff…` + 17 个脏/新文件，构建内容原样提交为 `f6d15487…` tree `d6f2ea57…`，patch 0001–0065，`kernel/src` 228 文件。
 > - **设备**：E2 未执行，0 次写入，保持 stock Android 16/`4.14.356`（只读 adb `boot_completed=1`）；自动回 FASTBOOT 仍未实现；B 线冻结。
 > - **证据**：`docs/parts/p3c21_*.json`；host 日志 `P/logs/p3c21_host_*.log`；构建/打包日志在 `P/logs` 与 `__wsl/p34/p3c21/`；GitHub/交付记录见 §43.11 与最终答复。
 
@@ -3686,14 +3686,14 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 ### 43.7 P7：v28 源码、补丁、配置与五目标
 
-- common 提交 `f6d1548769f2d22b2901336a774b671f6433b5c9`（tree `d6f2ea574d030281d78bceaa1ec4d82ac43a6240`，18 files +1290/-8）；导出 `patches/0065-begonia-P3-C.21-I2C-MT6360-thermal-GPU-Android-obser.patch`；系列 **0001–0065**；`kernel/src` 复制 18 个提交文件后 228 文件、与 common 内容 mismatch=0。
+- common 提交 `f6d1548769f2d22b2901336a774b671f6433b5c9`（tree `d6f2ea574d030281d78bceaa1ec4d82ac43a6240`，18 files +1290/-8）；注意：本地 v28 构建发生在该提交之前，构建日志记录基线 `12902dff…` + dirty 17 files（见 `p3c21_v28_build.json`），随后这 17 个脏/新文件内容未改动地原样提交为 `f6d1548`（tree `d6f2ea5`），提交后 common dirty=0；provenance 以内容/树身份等价，不把构建日志的 dirty=17 伪写成 dirty=0。导出 `patches/0065-begonia-P3-C.21-I2C-MT6360-thermal-GPU-Android-obser.patch`；系列 **0001–0065**；`kernel/src` 复制 18 个提交文件后 228 文件、与 common 内容 mismatch=0。
 - 目标/配置（`sources/gki/common/BUILD.bazel` + `arch/arm64/configs/begonia_gki_v28_*.config`；由 `p34/p3c21/add_v28_targets.py`/configs 建立）：
   - `v28-i2c`：battery NTC 修正 + I2C normalizer + Android observer；无 WDT/电源特殊改动、无 MT6360；
   - `v28-power`：battery NTC 修正 + MT6360 只读 VBUS + Android observer + audit 既有策略；无 I2C normalizer（或按配置）；包含 `CONFIG_BEGONIA_MT6360_VBUS=y`；
   - `v28-android_diag`：Android observer only（+既有 dash/v3 diag/控制 initramfs 环境）；无 MT6360；使用 stock ramdisk 的 boot 候选；
   - `v28-combined`：I2C normalizer + MT6360 VBUS + Android observer + battery NTC + v3 initramfs/diag；
   - `v28-gpu-build-only`：不生成 boot，不入镜像，仅模块/证据。
-- 构建：`p34/p3c21/build_v28.sh` 后台 job `pwsh-e0fd098ef0474c94`（stamp `20261224_031000`）；日志 `P/logs/p34_v28_*.log` 与 `p34/p3c21/v28_*_build.log`；4 个内核目标 `BUILD_OK`，`v28-gpu-build-only` 另行重编 `rc=0`。common dirty=0（提交后），P project 的提交见 §43.11。
+- 构建：`p34/p3c21/build_v28.sh` 后台 job `pwsh-e0fd098ef0474c94`（stamp `20261224_031000`）；日志 `P/logs/p34_v28_*.log` 与 `p34/p3c21/v28_*_build.log`；4 个内核目标 `BUILD_OK`，`v28-gpu-build-only` 另行重编 `rc=0`。构建日志记录 common HEAD `12902dff…`、dirty 17 files（提交前工作树）；这些修改原样形成 common 提交 `f6d1548`（tree `d6f2ea5`），提交后 common dirty=0；证据 `p3c21_v28_build.json` 的 `build_source_base_head`/`build_source_dirty_files` 如实记录。P project 的提交见 §43.11。
 - 内核 dist 实测（`docs/parts/p3c21_v28_build.json` + `__wsl/p34/p3c21/v28_build_summary.txt`）：
 
 | 目标 | Image bytes | Image sha256 (前16) | vmlinux sha (前16) | System.map sha (前16) | config sha (前16) |
@@ -3722,9 +3722,18 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 ### 43.9 P7 源码/证据提交、CI、full-build 与交付
 
-- **D0（源码/工具/证据/文档）**：`@@D0_SHA@@`（tree `@@D0_TREE@@`，@@D0_STAT@@）推送到 `origin/main`；包含 common 提交补丁 0065、`kernel/src` 228、README、TASK_REPORT §43、PROGRESS、`docs/parts/p3c21_*.json`、`tools/...`、workflow 更新、`artifacts` 对应 v28 文件。**D0 CI**：run `@@D0_CI@@` → `@@D0_CI_RESULT@@`（`@@D0_CI_DETAIL@@`）；日志 `__wsl/p34/p3c21/ci_@@D0_CI@@.log`。
-- **v28 full-build**（`full-build.yml`，expected tree `d6f2ea57…`，patch_count=65，base `afaaa030`，D0 head `@@D0_SHA@@`，5 个 target）：@@FULLBUILD_TABLE@@
-- **D1（最终文档回填）**：`@@D1_SHA@@`（tree `@@D1_TREE@@`）推送；D1 CI run `@@D1_CI@@` → `@@D1_CI_RESULT@@`，日志 `__wsl/p34/p3c21/ci_@@D1_CI@@.log`；最终交付同步（D1 文档态）结果：`files=@@SYNC_FILES@@ sha_lines=@@SYNC_SHA_LINES@@ CHECK_RC=0 failed=0`，4 张 v28 boot 候选 SHA 与构建输出一致；docs SHA：TASK_REPORT `@@DOC_TR@@`、PROGRESS `@@DOC_PR@@`、README `@@DOC_RM@@`；交付 `__gki_deliver` 中完整保留 v28 镜像、源码/补丁、证据与日志；CI 日志含 D0/D1 与 full-build 5 份成功日志。
+- **D0（源码/工具/证据/文档）**：`8a60bf31f394738c102d18b9e3656f075206a402`（tree `d149923c4537616257b222661d05474bb5ff2f6a`，42 files +5715/-40）推送到 `origin/main`；包含 common 提交补丁 0065、`kernel/src` 228、README、TASK_REPORT §43、PROGRESS、`docs/parts/p3c21_*.json`、`tools/...`、workflow 更新、`artifacts` 对应 v28 文件。**D0 CI**：run `51432743948` → **success 4/4**（`source identity & patch reproduction:success, dts build & kconfig checks:success, source provenance & sha256 manifest:success, P3 gate (static report):success`；updated `2026-12-23T20:40:55Z`；`SECRET_SCAN CLEAN`、`patch count: 65`、`kernel/src snapshot: consistent`、`VERDICT: TREE_IDENTICAL` expected tree `d6f2ea57…`、P3 gate report-only `FINAL_VERDICT: BLOCKED` 是静态门禁无真机证据的预期输出且 job success）；日志 `__wsl/p34/p3c21/ci_d0_51432743948.log`（157,272 B）。
+- **v28 full-build**（`full-build.yml`，expected tree `d6f2ea57…`，patch_count=65，base `afaaa030`，D0 head `8a60bf31…`，4 个 target；临时分支 `fb-p321-{i2c,power,android_diag,combined}` 已删除；证据 `docs/parts/p3c21_fullbuild.json` 与 `__wsl/p34/p3c21/evidence/{run_*.json,artifacts_*.json,<target>_<run>.log}`）：
+
+| target | run | conclusion | ref | remote common_head | remote common_tree | patches | remote Image sha256 | elapsed | 主产物字节 | dist 文件/字节 | verify_rc | PROVENANCE_OK / BUILD_OK |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| i2c | `51433072446` | success | `fb-p321-i2c` | `f642c09bdd996816ac42c323ba368eb85076a3c5` | `d6f2ea574d030281d78bceaa1ec4d82ac43a6240` | 65 | `1dd006370f6c434ab287ad938a4f8c2c0f9dc4647c690546b3f93d98a2f49139` | 759 s | 329629044 | 78 / 650750688 | 0 | True / True |
+| power | `51433085913` | success | `fb-p321-power` | `dde1286399903d3d802b475e84371d004f299c6c` | `d6f2ea574d030281d78bceaa1ec4d82ac43a6240` | 65 | `dbb7c515883e743a0af78b04682baf3677dcc3a44b06d298ffcf9a8b98b2b7a4` | 900 s | 330127903 | 78 / 651304976 | 0 | True / True |
+| android_diag | `51433098272` | success | `fb-p321-android_diag` | `6ec7fff85d3be5b4da46d82103e9972c3dfe9686` | `d6f2ea574d030281d78bceaa1ec4d82ac43a6240` | 65 | `08ebfe6e49f273bada8a6dea17c55d67b7dbeb231ae5b297458124f4f6967c7b` | 895 s | 329628979 | 78 / 650750725 | 0 | True / True |
+| combined | `51433109992` | success | `fb-p321-combined` | `4abc7dc3411a9291089e1d705081652ee528397b` | `d6f2ea574d030281d78bceaa1ec4d82ac43a6240` | 65 | `a486cfc96acca74252027df0dc2b49232a8183448fa4beaedb036c9a690cfedd` | 964 s | 331210503 | 78 / 653974336 | 0 | True / True |
+
+- 远程日志核对：4 个 run 均 `conclusion=success`，`PROVENANCE_OK:`、`BUILD_OK`，`verify_rc=0`，dist 均 78 文件；`common_tree` 全部等于预期 `d6f2ea574d030281d78bceaa1ec4d82ac43a6240`（与本地 common 提交 `f6d1548` tree 相同），`patch_count=65`；远程 `common_head` 由 `git am` 生成各不相同（见上表），与本地 `f6d1548` 属同一树内容；远程 Image 哈希为 GitHub-hosted 独立构建结果，与本地离线 Image 哈希不同属预期（编译器环境/路径差异），非同源身份判据以 tree 等值为准。主产物字节为主 artifact 上传大小；`dist_file_count/dist_bytes` 为 provenance 记录。gpu-build-only 是外树本地目标，不派发 GitHub full-build。
+- **D1（最终文档回填）**：本提交完成 D0/CI/full-build 与 provenance 文字修正回填；D1 自身 SHA/tree、CI run 结果、D1 文档态最终交付同步统计与 D2 记录见最终答复（后续 D2 提交回填）。
 
 ### 43.10 结论与剩余缺口（不虚报）
 

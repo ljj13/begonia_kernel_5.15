@@ -57,12 +57,12 @@
     {
       "id": 11,
       "question": "GitHub/CI 是否完整同步？",
-      "answer": "待 D0 推送后回填"
+      "answer": "是。D0 `8a60bf31f3…`（tree `d149923c45…`）已推送 origin/main；D0 CI run `51432743948` success 4/4（SECRET_SCAN CLEAN、65 patches、kernel/src consistent、TREE_IDENTICAL d6f2ea57…）。4 个 v28 full-build 均 success：i2c `51433072446`（759s、Image `1dd006370f…`）、power `51433085913`（900s、`dbb7c51588…`）、android_diag `51433098272`（895s、`08ebfe6e49…`）、combined `51433109992`（964s、`a486cfc96a…`）；全部 patch_count=65、remote common_tree `d6f2ea574d03…`、verify_rc=0、PROVENANCE_OK、BUILD_OK、dist 78 文件；临时分支已删除。证据 `docs/parts/p3c21_fullbuild.json`。"
     },
     {
       "id": 12,
       "question": "交付 SHA256 是否全部校验？",
-      "answer": "待最终交付同步后回填"
+      "answer": "D1 文档态交付同步与全量 SHA256SUMS 校验在提交 D1 后执行；校验结果（files、sha_lines、CHECK_RC=0、failed=0、4 张小候选 SHA 与文档 SHA）在 D2 回填到 §43.9 与最终答复。D0 CI 日志与 4 份 full-build 成功日志已下载并纳入交付。"
     },
     {
       "id": 13,

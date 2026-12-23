@@ -1,9 +1,9 @@
 {
   "schema": "begonia-p3c21-v28-build/1",
   "round": "P3-C.21",
-  "common_head": "f6d1548769f2d22b2901336a774b671f6433b5c9",
+  "common_head": "12902dff252c5b9f2e4571f04a9ed479ae3a694d",
   "common_tree": "d6f2ea574d030281d78bceaa1ec4d82ac43a6240",
-  "common_dirty": 0,
+  "common_dirty": 17,
   "project_head": "db148cb160099cc84e8a15a43682d2637b0ac384",
   "patches": 65,
   "note": "images were built from the working-tree content that was committed unchanged as f6d1548 (tree d6f2ea5); project_head is the parent commit of this evidence commit",
@@ -34,7 +34,13 @@
         "size": 197259,
         "sha256": "9f3a365dc51de7c2863f0da936dcdfca6b759286ca2e1c0855634f4f0afe6df2"
       },
-      "manifest": {}
+      "manifest": {},
+      "build_log": "/mnt/d/Project/REDMI/__wsl/p34/p3c21/v28_i2c_build.log",
+      "build_log_sha256": "d96145d37f579b791dfdb5c33ff481035536145fe17dea88e539056012fef9b5",
+      "build_source_base_head": "12902dff252c5b9f2e4571f04a9ed479ae3a694d",
+      "build_source_dirty_files": 17,
+      "manifest_sha256": "bae4e071916581820daf569cee20434f58e20672adaea5d7a3a8d8ace3cf845f",
+      "dist_file_count": 77
     },
     "power": {
       "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_power_20261224_031000",
@@ -59,7 +65,13 @@
         "size": 197226,
         "sha256": "02b517ca06409b6b480fb92bb6f69f290a076c4431001a4fcc17f4877b105534"
       },
-      "manifest": {}
+      "manifest": {},
+      "build_log": "/mnt/d/Project/REDMI/__wsl/p34/p3c21/v28_power_build.log",
+      "build_log_sha256": "deab064171ff7b09c15d3e087dc60e6cd4aaa3c3b762aee429341183940a73a0",
+      "build_source_base_head": "12902dff252c5b9f2e4571f04a9ed479ae3a694d",
+      "build_source_dirty_files": 17,
+      "manifest_sha256": "d8c2174c971fb02f7eab2671372b2a92ce1b63cb088bc8f33b757bf59d37b2ad",
+      "dist_file_count": 77
     },
     "android_diag": {
       "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_android_diag_20261224_031000",
@@ -84,7 +96,13 @@
         "size": 197259,
         "sha256": "9f3a365dc51de7c2863f0da936dcdfca6b759286ca2e1c0855634f4f0afe6df2"
       },
-      "manifest": {}
+      "manifest": {},
+      "build_log": "/mnt/d/Project/REDMI/__wsl/p34/p3c21/v28_android_diag_build.log",
+      "build_log_sha256": "2e26152c82208c82fde9d71ed1f68c1179c51ccdb039a18cb8fb1d39a89f5cc9",
+      "build_source_base_head": "12902dff252c5b9f2e4571f04a9ed479ae3a694d",
+      "build_source_dirty_files": 17,
+      "manifest_sha256": "acc28b19207b18fd47a1b3049d642149df2217e5c660bd4b5e058b4e2bf51881",
+      "dist_file_count": 77
     },
     "combined": {
       "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_combined_20261224_031000",
@@ -109,7 +127,13 @@
         "size": 197357,
         "sha256": "4c58442b998d738909a3d51e4916ad01da99221c09af0368faa499c1ca572af6"
       },
-      "manifest": {}
+      "manifest": {},
+      "build_log": "/mnt/d/Project/REDMI/__wsl/p34/p3c21/v28_combined_build.log",
+      "build_log_sha256": "80b382eeb010dbfda89317d6f2b2d4093d11d642bfd3fdc63e73e50b0f2ff05c",
+      "build_source_base_head": "12902dff252c5b9f2e4571f04a9ed479ae3a694d",
+      "build_source_dirty_files": 17,
+      "manifest_sha256": "178d687d14ef89e68d5a020e91c8e5c1a2f2bc813f8672399315cfc42f44edd2",
+      "dist_file_count": 77
     }
   },
   "boot_images": {
@@ -143,5 +167,8 @@
     "i2c_dt": "P3C21_I2C_HOST_TEST PASS positive=2 negative=3 idempotent=1 overflow_rollback=1",
     "mt6360": "P3C21_MT6360_HOST_TEST PASS vectors=1024 positive=7 negative=4",
     "p5_observer": "test_getprop_parser (test_android_diag_bridge.BridgeParseTests.test_getprop_parser) ... ok\ntest_unknown_stages_are_not_fabricated (test_android_diag_bridge.BridgeParseTests.test_unknown_stages_are_not_fabricated) ... ok\ntest_empty_or_missing_is_unknown_not_success (test_boot_observer.BootObserverTests.test_empty_or_missing_is_unknown_not_success) ... ok\ntest_exec_mount_and_never_ready (test_boot_observer.BootObserverTests.test_exec_mount_and_never_ready) ... ok\ntest_malformed_line_does_not_invent_event (test_boot_observer.BootObserverTests.test_malformed_line_does_not_invent_event) ... ok\ntest_meta_probe_failure_is_not_hidden (test_boot_observer.BootObserverTests.test_meta_probe_failure_is_not_hidden) ... ok\ntest_second_stage_by_system_path (test_boot_observer.BootObserverTests.test_second_stage_by_system_path) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK"
-  }
+  },
+  "built_tree_committed_as_head": "f6d1548769f2d22b2901336a774b671f6433b5c9",
+  "built_tree_committed_as_tree": "d6f2ea574d030281d78bceaa1ec4d82ac43a6240",
+  "provenance_note": "Local v28 builds ran 2026-12-24 03:10-03:56 +08 from the working tree on base 12902dff with 17 dirty/new files; those exact contents were then committed unchanged as f6d1548 (tree d6f2ea5), after which common dirty=0. Therefore build logs record base 12902dff/dirty 17; provenance equivalence is content-based via later commit f6d1548 and verified tree identity in CI/full-build."
 }
