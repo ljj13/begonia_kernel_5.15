@@ -10,7 +10,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-24 05:03 +08:00，P3-C.21 轮：I2C 归一化 / MT6360 只读 VBUS / NTC 校准修正 / Android 观测 / v28 离线候选）
+## 当前状态（截至 2026-12-24 05:10 +08:00，P3-C.21 轮：I2C 归一化 / MT6360 只读 VBUS / NTC 校准修正 / Android 观测 / v28 离线候选）
 
 | 项 | 状态 |
 |----|------|
@@ -22,7 +22,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | GPU / regulator | `v28-gpu-build-only`：以 v28-power `Module.symvers` 重编 `mali_kbase.ko`，rc=0；294 未解析名 before/after 一致且全部在 v28-power symvers/KMI；0 条 modpost undefined warning；13 个 stub hook 符号仍在（v27 中已把 9 个绑定到真实 kbase 实现，**4 个 gpufreq/GED DVFS 仍 compile-only**）；`COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE=1`，未进入任何 boot 镜像；新真实 regulator consumer = **0**，audit 未移除 |
 | v28 离线构建 | 4 个内核目标 `i2c/power/android_diag/combined` + `gpu-build-only` **BUILD_OK**；4 张 boot 候选 pack/verify **PASS**（v28-combined `verify_diag` 60/60）；构建时 common 基线 `12902dff…` + 17 个脏文件（构建内容原样提交为 `f6d15487…`/tree `d6f2ea57…`）、patch 0001–0065、`kernel/src` 228 tracked 文件 |
 | 未实现/未验证 | E2 真机、真机握手/>300 s 采集、真机 Android 阶段、MT6360 实测、真实电池温度、真实触摸 ID/坐标、4 个 GPU DVFS stub、新 regulator consumer、自动回 FASTBOOT、C pstore 恢复 |
-| GitHub/CI | D0 `8a60bf31f3…`（tree `d149923c45…`）已推送 `origin/main`；D0 CI run `51432743948` **success 4/4**（2026-12-23T20:40:55Z；patch_count=65、kernel/src consistent、`TREE_IDENTICAL` expected tree `d6f2ea57…`、P3 static gate report-only rc0）。4 个 v28 full-build 全部 **success**：i2c `51433072446`（759s）、power `51433085913`（900s）、android_diag `51433098272`（895s）、combined `51433109992`（964s），均 patch_count=65、`TREE_IDENTICAL` d6f2ea57…、`verify_rc=0`、`PROVENANCE_OK`、`BUILD_OK`；证据 `docs/parts/p3c21_fullbuild.json`，临时分支已删除。D1 最终文档提交/CI 与最终交付全量 SHA256 校验见 `docs/TASK_REPORT.md` §43.9（D2 回填）与最终答复 |
+| GitHub/CI | D0 `8a60bf31f3…`（tree `d149923c45…`）已推送 `origin/main`；D0 CI run `51432743948` **success 4/4**（2026-12-23T20:40:55Z；patch_count=65、kernel/src consistent、`TREE_IDENTICAL` expected tree `d6f2ea57…`、P3 static gate report-only rc0）。4 个 v28 full-build 全部 **success**：i2c `51433072446`（759s）、power `51433085913`（900s）、android_diag `51433098272`（895s）、combined `51433109992`（964s），均 patch_count=65、`TREE_IDENTICAL` d6f2ea57…、`verify_rc=0`、`PROVENANCE_OK`、`BUILD_OK`；临时分支已删除；证据 `docs/parts/p3c21_fullbuild.json`。D1 最终文档提交 `bb0ca225fe…`（tree `df6f3f99d7…`）已推送，D1 CI run `51437638806` **success 4/4**（2026-12-23T21:06:39Z）；D1 文档态交付同步 `files=5860 sha_lines=5858 CHECK_RC=0 failed=0`，4 张 v28 boot 候选 SHA256 与构建输出一致，docs SHA：TASK_REPORT `1729c1c9d4…`、PROGRESS `02bc91d91f…`、README `0e339e41ca…`；D2 最终记录提交 `见最终答复`、D2 CI 与 D2 文档态最终交付同步结果见最终答复 |
 | 证据/报告 | 唯一总报告 `docs/TASK_REPORT.md` §43；`docs/parts/p3c21_{i2c_dt,mt6360,ntc_thermal,android_observer,p5_observer,v28_build,gpu_build_only,answers}.json`；host 日志在 `__wsl/p34/p3c21/` 与 `P/logs/p3c21_host_*.log` |
 
 > 本轮仅离线构建、host/模拟验证与只读 stock 检查；所有 v28 候选不自动获得真机写入权限。E2 仍需在场明确手动 FASTBOOT 确认后按 p3c19 gate/ledger 执行一次，当前未消耗。

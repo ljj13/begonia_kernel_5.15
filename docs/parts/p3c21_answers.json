@@ -57,12 +57,12 @@
     {
       "id": 11,
       "question": "GitHub/CI 是否完整同步？",
-      "answer": "是。D0 `8a60bf31f3…`（tree `d149923c45…`）已推送 origin/main；D0 CI run `51432743948` success 4/4（SECRET_SCAN CLEAN、65 patches、kernel/src consistent、TREE_IDENTICAL d6f2ea57…）。4 个 v28 full-build 均 success：i2c `51433072446`（759s、Image `1dd006370f…`）、power `51433085913`（900s、`dbb7c51588…`）、android_diag `51433098272`（895s、`08ebfe6e49…`）、combined `51433109992`（964s、`a486cfc96a…`）；全部 patch_count=65、remote common_tree `d6f2ea574d03…`、verify_rc=0、PROVENANCE_OK、BUILD_OK、dist 78 文件；临时分支已删除。证据 `docs/parts/p3c21_fullbuild.json`。"
+      "answer": "是。D0 `8a60bf31f3…`（tree `d149923c45…`）推送 origin/main，D0 CI run `51432743948` success 4/4；4 个 v28 full-build 全部 success（i2c `51433072446` 759s、Image `1dd006370f…`；power `51433085913` 900s、`dbb7c51588…`；android_diag `51433098272` 895s、`08ebfe6e49…`；combined `51433109992` 964s、`a486cfc96a…`）；均 patch_count=65、remote common_tree `d6f2ea574d03…`、verify_rc=0、PROVENANCE_OK、BUILD_OK、dist 78 文件；临时分支删除；证据 `docs/parts/p3c21_fullbuild.json`。D1 最终文档 `bb0ca225fe…`（tree `df6f3f99d7…`）推送，D1 CI run `51437638806` success 4/4（secret scan ok: none、65 patches、kernel/src consistent、TREE_IDENTICAL、P3 static gate report-only rc0）；D2 最终记录提交/CI/最终交付结果见最终答复。"
     },
     {
       "id": 12,
       "question": "交付 SHA256 是否全部校验？",
-      "answer": "D1 文档态交付同步与全量 SHA256SUMS 校验在提交 D1 后执行；校验结果（files、sha_lines、CHECK_RC=0、failed=0、4 张小候选 SHA 与文档 SHA）在 D2 回填到 §43.9 与最终答复。D0 CI 日志与 4 份 full-build 成功日志已下载并纳入交付。"
+      "answer": "D1 文档态交付同步（`sync_deliver_p3c21.sh`）已全量校验通过：`files=5860 sha_lines=5858 CHECK_RC=0 failed=0`；4 张 v28 boot 候选 SHA256 与构建输出一致（i2c `be04a05512f4e476e2bf5bdb1d8f4273428e49183367c686b8abc08fc8d3e010`、power `a853463eeb2628f001cde257a1be06890672247d3a1da13454e445daf398ac38`、android-diag `13f1bcc1a5daa6c9974bfc1b158e08ae829f7d44acadda42ad1fe4f47c8333a0`、combined `7139fc1c1fbafae34180e677c72aa5759de2ee51ea6964462a23a855b3751260`）；docs SHA：TASK_REPORT `1729c1c9d4584441fe4928f6b11fa2f98d5ef443a67bb9a695a976f0a6a589ab`、PROGRESS `02bc91d91f809c1837c424f99bc73c0bd4004198554a594175ce7d7a645afcff`、README `0e339e41cac5416f00979afef412243556baf5b0cd1ef37d823b943398b46308`；交付含 D0/D1 CI 日志、4 份 full-build 成功日志、v28 镜像/源码/补丁/证据/日志；新同步子树原始序列号扫描 0 命中。D2 文档态最终交付同步结果见最终答复。"
     },
     {
       "id": 13,

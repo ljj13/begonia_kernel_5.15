@@ -1024,3 +1024,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D0 `8a60bf31f394738c102d18b9e3656f075206a402` tree `d149923c4537616257b222661d05474bb5ff2f6a` 推送；D0 CI `51432743948` success 4/4；4 个 v28 full-build 全部 success（i2c `51433072446` 759s、power `51433085913` 900s、android_diag `51433098272` 895s、combined `51433109992` 964s；65 patches、remote common_tree d6f2ea57…、verify_rc=0、PROVENANCE_OK/BUILD_OK，均 78 文件）；临时分支删除；JSON `docs/parts/p3c21_fullbuild.json`。
 - provenance 表述修正：v28 本地构建日志为 common base `12902dff…` + dirty 17 files，随后同内容提交为 `f6d1548`（tree `d6f2ea5`）；证据 JSON 记录 `build_source_base_head`/`build_source_dirty_files`/`build_log_sha256`/`manifest_sha256`，不再写 dirty=0。
 - D1 提交/CI/交付同步/D2 回填见最终答复与 §43.9。本轮 E2 仍未执行、设备 0 写入、保持 stock。
+
+---
+
+## 更新 2026-12-24 05:10 +08:00（P3-C.21 D2：D1 提交/CI、交付同步、最终记录）
+- D1 `bb0ca225fe034f659d38eeb533b3cb7b3af74ba1`（tree `df6f3f99d722a2e00e46057c5678805f18d5a01b`）推送 origin/main；D1 CI `51437638806` success 4/4（2026-12-23T21:06:39Z）；日志 `__wsl/p34/p3c21/ci_d1_51437638806.log`（156,132 B）。
+- D1 文档态交付同步：`files=5860 sha_lines=5858 CHECK_RC=0 failed=0`；4 张 v28 boot SHA 与构建输出一致；docs SHA：TASK_REPORT `1729c1c9d4584441…`、PROGRESS `02bc91d91f809c18…`、README `0e339e41cac5416f…`；交付含 D0/D1 CI 日志与 4 份 full-build 成功日志；原始序列号扫描 0 命中。
+- D2 为最终记录提交（仅回填 D1 SHA/CI/同步结果）；D2 自身提交 SHA、CI run 与 D2 文档态最终交付同步校验结果见最终答复。E2 未执行、0 设备写入、stock 正常。

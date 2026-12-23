@@ -1,6 +1,6 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-24 05:03 +08:00）**：本轮 **P3-C.21（I2C/MT6360/NTC 校准/Android 观测/GPU 复核/v28 离线候选）**：P1–P7 离线与 host 验证见 §43。
+> **当前状态（2026-12-24 05:10 +08:00）**：本轮 **P3-C.21（I2C/MT6360/NTC 校准/Android 观测/GPU 复核/v28 离线候选）**：P1–P7 离线与 host 验证见 §43。
 > - **I2C**：live DT 10 个 `mediatek,i2c` 控制器经 `begonia_i2c_normalize_fdt()` 归一化，host 全部 PASS；无真机 probe。
 > - **MT6360**：只读 VBUS 驱动（bus5/0x34，4 寄存器，0 写）编译进 power/combined；host 向量 PASS；无真实样本。
 > - **NTC**：旧 1840 mV 常量为错，按 vendor mt6785 BAT_NTC_10 修正为 VBIF28 2800 mV，host 82 PASS；无真机温度。
@@ -3733,7 +3733,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | combined | `51433109992` | success | `fb-p321-combined` | `4abc7dc3411a9291089e1d705081652ee528397b` | `d6f2ea574d030281d78bceaa1ec4d82ac43a6240` | 65 | `a486cfc96acca74252027df0dc2b49232a8183448fa4beaedb036c9a690cfedd` | 964 s | 331210503 | 78 / 653974336 | 0 | True / True |
 
 - 远程日志核对：4 个 run 均 `conclusion=success`，`PROVENANCE_OK:`、`BUILD_OK`，`verify_rc=0`，dist 均 78 文件；`common_tree` 全部等于预期 `d6f2ea574d030281d78bceaa1ec4d82ac43a6240`（与本地 common 提交 `f6d1548` tree 相同），`patch_count=65`；远程 `common_head` 由 `git am` 生成各不相同（见上表），与本地 `f6d1548` 属同一树内容；远程 Image 哈希为 GitHub-hosted 独立构建结果，与本地离线 Image 哈希不同属预期（编译器环境/路径差异），非同源身份判据以 tree 等值为准。主产物字节为主 artifact 上传大小；`dist_file_count/dist_bytes` 为 provenance 记录。gpu-build-only 是外树本地目标，不派发 GitHub full-build。
-- **D1（最终文档回填）**：本提交完成 D0/CI/full-build 与 provenance 文字修正回填；D1 自身 SHA/tree、CI run 结果、D1 文档态最终交付同步统计与 D2 记录见最终答复（后续 D2 提交回填）。
+- **D1（最终文档回填）**：`bb0ca225fe034f659d38eeb533b3cb7b3af74ba1`（tree `df6f3f99d722a2e00e46057c5678805f18d5a01b`）推送到 `origin/main`（包含 D0/CI/full-build 回填、provenance 文字修正与 `p3c21_fullbuild.json`）；**D1 CI** run `51437638806` → **success 4/4**（updated `2026-12-23T21:06:39Z`；secret/binary hygiene `ok: none`、`patch count: 65`、`kernel/src snapshot: consistent`、`VERDICT: TREE_IDENTICAL`、P3 static gate report-only rc0）；日志 `__wsl/p34/p3c21/ci_d1_51437638806.log`（156,132 B）。**D1 文档态交付同步**（`sync_deliver_p3c21.sh`）：`files=5860 sha_lines=5858 CHECK_RC=0 failed=0`；4 张 v28 boot 候选 SHA 与构建输出一致（i2c `be04a05512…`、power `a853463eeb…`、android-diag `13f1bcc1a5…`、combined `7139fc1c1f…`）；docs SHA：TASK_REPORT `1729c1c9d4584441fe4928f6b11fa2f98d5ef443a67bb9a695a976f0a6a589ab`、PROGRESS `02bc91d91f809c1837c424f99bc73c0bd4004198554a594175ce7d7a645afcff`、README `0e339e41cac5416f00979afef412243556baf5b0cd1ef37d823b943398b46308`；交付 `__gki_deliver` 含 v28 镜像、源码/补丁/证据/日志、D0/D1 CI 日志与 4 份 full-build 成功日志；新同步子树原始序列号扫描 0 命中。**D2 最终记录提交、D2 CI run 与 D2 文档态最终交付同步校验结果见最终答复**（D2 提交只更新 D1 上述结果记录，不再自引用 D2 自身 SHA/CI）。
 
 ### 43.10 结论与剩余缺口（不虚报）
 
