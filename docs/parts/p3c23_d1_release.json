@@ -1,0 +1,73 @@
+{
+  "schema": "begonia-p3c23-d1-release/1",
+  "recorded_at_utc": "2026-12-24T12:28:00Z",
+  "d1_commit": "4fc7e48551b7f6fc6df5e8de0c576b0c89686216",
+  "d1_tree": "7e2bf00740a3d98b698d501f626194553739140a",
+  "d1_parent": "b3e1242021ffc4b5661a4fa80f0cbfe7446b97a5",
+  "d1_files_changed": 8,
+  "d1_insertions": 252,
+  "d1_deletions": 15,
+  "ci": {
+    "run_id": 51584307196,
+    "workflow": "ci.yml",
+    "head_sha": "4fc7e48551b7f6fc6df5e8de0c576b0c89686216",
+    "status": "completed",
+    "conclusion": "success",
+    "updated_at_utc": "2026-12-24T12:26:36Z",
+    "jobs": {
+      "source identity & patch reproduction": "success",
+      "source provenance & sha256 manifest": "success",
+      "dts build & kconfig checks": "success",
+      "P3 gate (static report)": "success"
+    },
+    "gates": {
+      "SECRET_SCAN": "CLEAN",
+      "patch_count": 69,
+      "tree_verdict": "TREE_IDENTICAL",
+      "kernel_src_snapshot": "consistent",
+      "DTS_CHECK": "PASS",
+      "CONFIG_CHECK": "PASS",
+      "P3_criteria_counts": "PASS=0 FAIL=0 UNVERIFIED=8 total=8",
+      "P3_operational_ready": "NOT_READY",
+      "P3_final_verdict": "BLOCKED",
+      "P3_gate_note": "report-only; job success only means report generation succeeded; UNVERIFIED is never counted as PASS"
+    },
+    "log": "ci_51584307196.log",
+    "log_bytes": 160558,
+    "log_sha256": "f4b80ce011d007d1289e3b1e13882a8f5a2e24aeb01c38ed6647db3c5104b9e9"
+  },
+  "delivery_sync": {
+    "first_sync_at_d1_docs_state": {
+      "files": 6339,
+      "sha_lines": 6337,
+      "check_rc": 0,
+      "failed": 0,
+      "sha256sum": "SHA256SUMS.txt",
+      "deliver_check_log": "__wsl/p34/p3c23/deliver_check.log"
+    },
+    "docs_sha256": {
+      "docs/TASK_REPORT.md": "b60185e8693d6e180bc9939e07311a1aefb14e092d1a1e9624d2d145ff989ca1",
+      "docs/PROGRESS.md": "ad35946abf58f5d954b7f44cb506d314522c375ef0085a775eaa395ad58fc733",
+      "docs/README.md": "71f9c35950125a4866d2a8a7d21932847e7e56fc1ce797fd83570474e98c046e"
+    },
+    "boot_sha256": {
+      "bootimg/begonia-p3c23-v241-combined-boot.img": "44e0627938da378d30857a7ac34488b52f9fa259d436fb7dba449763a3c2bf9e",
+      "bootimg/begonia-p3c23-v29-combined-boot.img": "217783bdfd53373908a139b75436a3ff5627a0db5a4ea41ad7e92b88ade23cca",
+      "bootimg/begonia-p3c23-v29-android-diag-boot.img": "e653435266d2ba98b2b94a6d693fb7fb15774df76dccfe6228d7390218dc9666"
+    },
+    "stats": {
+      "patches": 69,
+      "kernel_src_files": 229,
+      "scripts": 43,
+      "bootimg_files": 599,
+      "configs_files": 177,
+      "docparts": 168,
+      "evidence_p3c23_files": 117,
+      "ci_logs": 3,
+      "fullbuild_logs": 2
+    },
+    "note": "First delivery sync after D1 docs push; final D2 verification reported in final answer and SHA256SUMS.txt."
+  },
+  "note": "D1 CI success does not imply hardware/runtime validation; all P3-C.23 changes remain offline-only, no device writes.",
+  "d2_note": "p3c23_d1_release.json was written after D1 commit and is committed in D2 together with D1 CI/sync records."
+}

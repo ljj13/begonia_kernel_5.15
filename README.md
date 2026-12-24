@@ -10,12 +10,12 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-24 20:25 +08:00，P3-C.23 轮：E2 根因修复、三候选离线构建、Collector 1.3.0、Dashboard 3.0、GPU 审计；设备未操作）
+## 当前状态（截至 2026-12-24 20:36 +08:00，P3-C.23 轮：E2 根因修复、三候选离线构建、Collector 1.3.0、Dashboard 3.0、GPU 审计；设备未操作）
 
 | 项 | 状态 |
 |----|------|
 | 范围与安全边界 | 本轮只做离线源码、构建、host 测试、GitHub/CI/full-build 与交付同步；**任何设备写入/重启/实验均未执行**，E2 额度仍耗尽且未补/未复用；B 线冻结 |
-| 基线→轮末 | project `7e8a2389…`（D2）→ `b3e12420…`（D0 修复提交，D1 记录见 §45.9）；common `f6d15487…`/tree `d6f2ea57…`（65 补丁）→ `8a39d638…`/tree `e68319c6…`（69 补丁，+2 个 root 提交用于工具/构建目标）；`kernel/src` 229 文件快照 |
+| 基线→轮末 | project `7e8a2389…`（P3-C.22 D2）→ `b3e12420…`（D0 修复提交）→ `4fc7e485…`（D1 文档提交，D2 见 §45.9）；common `f6d15487…`/tree `d6f2ea57…`（65 补丁）→ `8a39d638…`/tree `e68319c6…`（69 补丁，+2 个 root 提交用于工具/构建目标）；`kernel/src` 229 文件快照 |
 | P0 根因修复 | `begonia_touch_diag.c` 的 `btd_proc_open` 去掉 `__init`（保留 `btd_init` 的 `__init`）；旧 v24/v28 产物 ELF/System.map 检出 `.init.text`（FAIL），新 v24.1/v29 产物全部 `.text`（PASS）；独立 patch 0066 |
 | v24.1-combined（A） | 隔离 worktree 仅 cherry-pick P0，保留 E2 镜像原配置/DTB/ramdisk/命令/协议；镜像 16,476,160 B SHA256 `44e06279…c2bf9e`；verify_diag 60/60；**未上机** |
 | v29-combined（B） | 基于 v28 主线 + P0/P4/P5；含 I2C normalizer、MT6360 只读 VBUS、Android observer、NTC 2800 mV、RTC、Novatek touch、regulator audit、USB v3；diag initramfs 新增只读 `ANDROID` 流式命令；镜像 16,498,688 B SHA256 `217783bd…e23cca`；verify_diag 60/60；**未上机** |
@@ -26,7 +26,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | P6 GPU build-only | 13 hook 中 9 真实本地实现/绑定、4 compile-only stub 保留；kbase 294 undefined 全匹配真实 vmlinux、真实缺失 0、无 unresolved hook/modpost warning；不伪造频率/供电/DVFS、不进任何镜像；audit JSON+报告入 `docs/parts/` |
 | 交付物共享 | `docs/TASK_REPORT.md` §45（唯一主报告）+ `docs/PROGRESS.md`；`docs/parts/p3c23_*.json`（候选、P0、P4、P5、P2/P3、GPU、host tests、回归）；三张 Dashboard PNG 与原始测试日志在 `__wsl/p34/p3c23/`；GitHub 发布/full-build/交付同步见 §45.9 |
 | 未达成/后续 | 无新授权不得真机刷写；v29 所有驱动/观测仅离线验证；v29-android-diag 无 ADB 下无独立实时导出；GPU probe DTS 阻塞未解；v29-i2c/power 未作为本轮独立交付镜像；下一轮 E3 首选 v24.1-combined（唯一 P0 变量）待新授权 |
-| 发布/CI/full-build | D0 `4cbc934c` + 修复 `b3e12420` 已推送；D0 CI `51579112004` success 4/4；full-build 2/2 success：v29-combined `51579329895`（common `176ce5e4…`）、v29-android-diag `51579348830`（common `8995c69a…`），均 69 补丁/tree `e68319c6…`/verify_rc=0/PROVENANCE_OK；D1 文档提交/CI/首次同步见 §45.9 |
+| 发布/CI/full-build | D0 `4cbc934c` + 修复 `b3e12420`、D1 `4fc7e485` 已推送；D0 CI `51579112004`、D1 CI `51584307196` 均 success 4/4；full-build 2/2 success：v29-combined `51579329895`（common `176ce5e4…`）、v29-android-diag `51579348830`（common `8995c69a…`），均 69 补丁/tree `e68319c6…`/verify_rc=0/PROVENANCE_OK；首次交付同步 `files=6339 sha_lines=6337 CHECK_RC=0 failed=0`，3 个 bootimg SHA 与本地一致；D2 最终记录提交的 CI/最终同步见最终答复与 §45.9 |
 
 ---
 

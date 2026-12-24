@@ -51,7 +51,7 @@
     "reason": "scripts/fetch_base.sh and scripts/ci_full_provenance.sh still hard-coded expected tree d6f2ea57...; got e68319c6... -> TREE_MISMATCH; fixed in b3e1242",
     "log": "ci_51578070444_failed.log"
   },
-  "delivery_sync": "pending D1 record; initial sync after D1 docs push, final verification in D2/final response",
+  "delivery_sync": "first sync after D1 docs state: files=6339 sha_lines=6337 CHECK_RC=0 failed=0; final D2 sync verification reported in final answer and delivery SHA256SUMS.txt",
   "fullbuild": {
     "workflow": ".github/workflows/full-build.yml",
     "dispatch_head": "b3e1242021ffc4b5661a4fa80f0cbfe7446b97a5",

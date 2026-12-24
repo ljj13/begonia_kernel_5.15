@@ -1067,3 +1067,8 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - full-build 2/2 success（基于 b3e12420）：v29-combined run `51579329895`（common `176ce5e4…`，Image.gz `56668379…`，999 s，artifact 331,332,216 B）；v29-android-diag run `51579348830`（common `8995c69a…`，Image.gz `0e2b2c19…`，863 s，artifact 329,656,583 B）；均 69 补丁、tree `e68319c6…`、`BUILD_OK`、`verify_rc=0`、`PROVENANCE_OK`、78 文件；临时分支已删除。`docs/parts/p3c23_fullbuild.json` 已写入并解析 all_success=true。
 - v24.1 配置补证：`extract-ikconfig` 从 v24/v24.1 vmlinux 提取内嵌配置各 7248 行字节一致（SHA256 `49f16c09…`），DTB 相同；`p3c23_p1_candidates.json` 更新 config_equal=true/来源/哈希，修复 README 中旧 `expected tree/64 补丁/217 文件/P3-C.20` 身份行与 PROGRESS 误写 232 文件→229。
 - D1 文档提交、CI 与首次交付同步记录将在推送后回填（D2 最终）。本轮仍零设备写入/重启/实验；E2 额度耗尽不重试，B 线冻结。
+
+## 更新 2026-12-24 20:36 +08:00（P3-C.23 D1 CI 与首次交付同步）
+- D1 提交 `4fc7e48551b7f6fc6df5e8de0c576b0c89686216`（tree `7e2bf00740a3d98b698d501f626194553739140a`，8 files +252/-15）已推送 origin/main；D1 CI run `51584307196` success 4/4（updated `2026-12-24T12:26:36Z`；`SECRET_SCAN CLEAN`、patch count 69、`TREE_IDENTICAL`、`kernel/src snapshot consistent`、DTS/Kconfig PASS；P3 gate report-only NOT_READY PASS=0 FAIL=0 UNVERIFIED=8，gate_rc=0）；日志 `ci_51584307196.log` 160,558 B。
+- 首次交付同步（D1 文档态）：`files=6339 sha_lines=6337 CHECK_RC=0 failed=0`；docs SHA：TASK_REPORT `b60185e8…`（3981 行）、PROGRESS `ad35946a…`（1069 行）、README `71f9c359…`（190 行）；3 个新 boot 候选 SHA 与本地一致：v24.1-combined `44e06279…`、v29-combined `217783bd…`、v29-android-diag `e6534352…`；交付统计 patches=69、kernel_src=229、scripts=43、bootimg=599、configs=177、docs/parts=168、evidence/p3c23=117（CI 日志 3、full-build 日志 2）。`p3c23_d1_release.json` 入交付并将在 D2 纳入仓库。
+- D2 最终记录提交（本文档）回填 D1 CI/首次同步与最终交付校验；D2 自身 SHA/CI 与最终同步校验结果见最终答复。零设备写入/重启/实验不变，B 线冻结。
