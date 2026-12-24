@@ -10,7 +10,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-24 16:40 +08:00，P3-C.22 轮：E2 真机实验已执行、异常恢复 stock 成功、根因定位）
+## 当前状态（截至 2026-12-24 17:03 +08:00，P3-C.22 轮：E2 真机实验已执行、异常恢复 stock 成功、根因定位）
 
 | 项 | 状态 |
 |----|------|
@@ -20,6 +20,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | 恢复 | 15:47:49.367 恢复 watcher 检测到目标 FASTBOOT；15:47:50.997 `reserve-recovery` rc=0（独立 token `31f5959c-6a61-406b-9d54-25018c66f83a`）；15:47:52.974 刷 `__boot_stock.img` 一次 flash_rc=0，record success、reboot rc=0。15:53–16:18 首次只读验证等待 ADB 超时（1500.1 s，无写入、非恢复失败）；16:21:01 用户手动开机后 ADB 上线，16:22:12–16:22:19 第二次只读验证 `verify_rc=0`、`adb_online=True`、`boot_completed=1`、`root_ready=True`（`su id uid=0`）、VBS green、`ro.boot.bootreason=PMIC_cold_reboot`、uptime 约 2054 s（与 15:47:53 刷机重启时间相符） |
 | 修复状态 | 根因修复方向：去掉 `btd_proc_open` 的 `__init`，并审计全部 proc_ops 回调均不得位于 `.init.text`；**本轮未应用、未构建、未刷写**，需新候选构建/host 验证及新授权后才可再考虑真机。E2 额度已耗尽，不重试 |
 | 证据/报告 | 唯一总报告 `docs/TASK_REPORT.md` §44；`docs/parts/p3c22_e2_authorization.json`、`p3c22_e2_collector.json`、`p3c22_e2_collector_sessions.csv`、`p3c22_e2_execution.json`、`p3c22_e2_timeline.csv`；原始日志/pstore/collector 会话在 `__wsl/p34/p3c22/real/expE2/`，交付副本与哈希见 §44.6 与交付 `SHA256SUMS.txt` |
+| 发布（D0） | 提交 `6bc3e6c30020cc8a252f4efb15bdf7191d84ecd5`（tree `2de56d5866f741c58880ca822fe9343218a6c962`）已推送 origin/main；D0 CI `51548954702` success 4/4（`SECRET_SCAN CLEAN`、65 patches、`TREE_IDENTICAL`、DTS/Kconfig PASS；P3 gate report-only `PASS=0 FAIL=2 UNVERIFIED=14` / `BLOCKED`）；D0 文档态交付同步 `files=5897 sha_lines=5895 CHECK_RC=0 failed=0`；记录见 §44.8 与 `docs/parts/p3c22_d0_release.json` |
 | 后续约束 | 新授权前不得向目标再刷任何镜像（含 v24–v28 任何候选、gpu-build-only）；B 线 HyperOS 冻结；E2 未达成项：420 s 窗口、≥300 s 连续数据、PING/PONG 双向与 RTT、实验镜像下 ADB、Android 用户态阶段实测 |
 
 ---

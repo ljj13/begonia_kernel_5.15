@@ -1,0 +1,88 @@
+{
+  "schema": "begonia-p3c22-release/v1",
+  "round": "P3-C.22",
+  "generated_at_local": "2026-12-24T17:03:00+08:00",
+  "d0": {
+    "commit": "6bc3e6c30020cc8a252f4efb15bdf7191d84ecd5",
+    "tree": "2de56d5866f741c58880ca822fe9343218a6c962",
+    "subject": "docs(p3c22): record E2 execution, panic root cause and recovery verification",
+    "files_changed": 8,
+    "insertions": 1016,
+    "deletions": 14
+  },
+  "ci": {
+    "workflow": "ci.yml",
+    "run_id": 51548954702,
+    "head_sha": "6bc3e6c30020cc8a252f4efb15bdf7191d84ecd5",
+    "status": "completed",
+    "conclusion": "success",
+    "updated_at_utc": "2026-12-24T08:50:43Z",
+    "jobs": [
+      {
+        "name": "source identity & patch reproduction",
+        "conclusion": "success"
+      },
+      {
+        "name": "dts build & kconfig checks",
+        "conclusion": "success"
+      },
+      {
+        "name": "source provenance & sha256 manifest",
+        "conclusion": "success"
+      },
+      {
+        "name": "P3 gate (static report)",
+        "conclusion": "success"
+      }
+    ],
+    "log": "evidence/p3c22_e2/ci_51548954702.log",
+    "log_size_bytes": 156146,
+    "log_sha256": "921acc7173da51dba581452aea808ce94190dc8c02da7d0e73daa18c22da72d9",
+    "gates": {
+      "secret_scan": "CLEAN",
+      "patch_count": 65,
+      "tree_rebuild": "TREE_IDENTICAL",
+      "kernel_snapshot": "CONSISTENT",
+      "dts_check": "PASS",
+      "kconfig_check": "PASS",
+      "p3_gate_report_only": {
+        "criteria": {
+          "PASS": 0,
+          "FAIL": 2,
+          "UNVERIFIED": 14,
+          "total": 16
+        },
+        "operational_ready": "NOT_READY",
+        "final_verdict": "BLOCKED",
+        "note": "report-only job succeeded; UNVERIFIED is never counted as PASS and no hardware runtime validation is claimed by this gate"
+      }
+    }
+  },
+  "delivery_sync_d0_docs": {
+    "files": 5897,
+    "sha_lines": 5895,
+    "check_rc": 0,
+    "failed": 0,
+    "docs_sha256": {
+      "docs/TASK_REPORT.md": "9559a9883729c4cacce10c1fb88a2e1a6f52458c93cab5efa88a67ed75dcf13d",
+      "docs/PROGRESS.md": "af3d01648825a59051cb37219a4808545650084f71bacb595cc84e89910e6e34",
+      "docs/README.md": "0939121d57c998937daa1c2d2867103a059310d77dd4bc528b11de5218bb8c76",
+      "docs/parts/p3c22_e2_execution.json": "40b26383a557a6437604a1c68aac1f8696d190e6daa105c155f0b55db4c70f04",
+      "docs/parts/p3c22_e2_authorization.json": "c63948c530b5d87f5dc8c97e2aae2d8227b47029b5ba390ab082b70de8e6f825",
+      "docs/parts/p3c22_e2_collector.json": "8c85c15a5b616d52502d8c3b5d1b962d229c3cf73b78a180d9b9e7c4d83fcdb1",
+      "docs/parts/p3c22_e2_timeline.csv": "bcd4188f609d452b49aeea23725a5207fc03cf7696f7b38c7e2fdf15e87ebfee",
+      "docs/parts/p3c22_e2_collector_sessions.csv": "371f7fd4aabacd536a1b86abd1eadebc220e2e9b84e86ca791698496759d13f4"
+    },
+    "evidence_sha256": {
+      "evidence/p3c22_e2/ci_51548954702.log": "921acc7173da51dba581452aea808ce94190dc8c02da7d0e73daa18c22da72d9",
+      "evidence/p3c22_e2/p3c22_post_recovery_console-ramoops-2": "cc5bccc78ea5e61da0d6377431ceeae566ca742810723ed78eab5b5c52e0efc4",
+      "evidence/p3c22_e2/p3c22_post_recovery_dmesg-ramoops-0.enc.z": "5fafb3da281aba9b46336ba962fe95780a1bef7eb2f48ca00ce3433b676933d5"
+    },
+    "note": "D0-docs-state delivery sync; final D1-docs-state delivery sync hashes are reported in the final answer and delivery SHA256SUMS.txt"
+  },
+  "open_items": [
+    "root-cause fix (remove __init from btd_proc_open and audit all proc_ops callbacks) not applied/built/flashed in P3-C.22",
+    "E2 quota consumed/remaining=0; no further device write without new authorization",
+    "420 s observation, >=300 s continuous data, PING/PONG bidirectional RTT, ADB under experimental image, Android userspace stages not achieved in E2"
+  ]
+}

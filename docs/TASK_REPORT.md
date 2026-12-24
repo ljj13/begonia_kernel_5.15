@@ -3869,3 +3869,10 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - 未达成：420 s 观察窗口未跑完（异常于 15:46:12 人工终止）；无 ≥300 s 连续数据；无 PING/PONG 双向实测与 RTT；无 ADB 在实验镜像下的枚举；无 Android 用户态阶段实测；`/proc/begonia_touch_diag` panic 修复尚未构建/刷写验证。
 - 已达成：E2 单次实验写入且 proto3 真机握手/遥测/HEARTBEAT 成功接收 12 会话；异常原因由恢复后 pstore 定位到 `btd_proc_open` `__init` 误标；恢复 gate 独立写入 stock 成功，恢复后只读验证 `boot_completed=1`/stock 4.14.356/VBS green/root 成功。
 - 后续：先修复 `btd_proc_open` 的 `__init` 并重编、host/静态验证后再申请新授权；在获得新授权前不得向目标再刷任何镜像（含本实验镜像、v25/v26/v27/v28 候选）。B 线继续冻结。
+
+### 44.8 GitHub 发布与交付同步（D0）
+
+- D0 提交：`6bc3e6c30020cc8a252f4efb15bdf7191d84ecd5`（tree `2de56d5866f741c58880ca822fe9343218a6c962`，`docs(p3c22): record E2 execution, panic root cause and recovery verification`，8 files / +1016 / -14），已推送 `origin/main`；Windows 仓库 `D:\Project\REDMI\repo` main 已 fast-forward 到 D0。
+- D0 CI：`ci.yml` run `51548954702`，对 head `6bc3e6c3…` 全部 4/4 job success，updated `2026-12-24T08:50:43Z`。日志 `evidence/p3c22_e2/ci_51548954702.log`（156,146 B，SHA256 `921acc7173da51dba581452aea808ce94190dc8c02da7d0e73daa18c22da72d9`）。门禁输出：`SECRET_SCAN: CLEAN`、`patch count: 65`、`Rebuild tree from pinned base + patches VERDICT: TREE_IDENTICAL`、`KERNEL SNAPSHOT: CONSISTENT`（provenance job）、`DTS_CHECK: PASS`、`CONFIG_CHECK: PASS`；P3 gate 为 report-only：criteria `PASS=0 FAIL=2 UNVERIFIED=14 total=16`、`OPERATIONAL_READY: NOT_READY`、`FINAL_VERDICT: BLOCKED`，该 job 成功不代表硬件运行通过（UNVERIFIED 永不计 PASS）。
+- D0 文档态交付同步：`files=5897 sha_lines=5895 CHECK_RC=0 failed=0`；交付 `docs/TASK_REPORT.md` SHA256 `9559a9883729c4cacce10c1fb88a2e1a6f52458c93cab5efa88a67ed75dcf13d`、`docs/PROGRESS.md` `af3d01648825a59051cb37219a4808545650084f71bacb595cc84e89910e6e34`、`docs/README.md` `0939121d57c998937daa1c2d2867103a059310d77dd4bc528b11de5218bb8c76`；本轮新增 `evidence/p3c22_e2/` 含全部 E2 报告 JSON/CSV、原始/辅助日志、恢复后 pstore 原始字节、Collector 会话以及 CI 日志；交付 `SHA256SUMS.txt` 全量 `sha256sum -c` 无 FAILED。
+- 机器可读发布记录：`docs/parts/p3c22_d0_release.json`。
