@@ -1,0 +1,273 @@
+{
+  "schema": "begonia-p3c24-proc-lifecycle/1",
+  "checks": [],
+  "source": {
+    "tree": "sources/gki/common",
+    "files_scanned": [
+      "drivers/input/touchscreen/begonia_touch_diag.c",
+      "drivers/power/supply/begonia_battery.c",
+      "drivers/power/supply/begonia_mt6360_vbus.c",
+      "drivers/power/supply/begonia_power_mon.c",
+      "drivers/power/supply/begonia_reboot_diag.c",
+      "drivers/power/supply/begonia_wakeup_diag.c"
+    ],
+    "proc_ops": {
+      "btd_proc_ops": "drivers/input/touchscreen/begonia_touch_diag.c",
+      "begonia_mt6360_proc_ops": "drivers/power/supply/begonia_mt6360_vbus.c",
+      "bwd_proc_ops": "drivers/power/supply/begonia_wakeup_diag.c"
+    },
+    "callbacks_defined_here": {
+      "btd_proc_open": {
+        "file": "drivers/input/touchscreen/begonia_touch_diag.c",
+        "proc_ops": "btd_proc_ops",
+        "field": "proc_open",
+        "symbol": "btd_proc_open",
+        "quals": "int"
+      },
+      "seq_read": {
+        "file": "drivers/power/supply/begonia_wakeup_diag.c",
+        "proc_ops": "bwd_proc_ops",
+        "field": "proc_read",
+        "symbol": "seq_read"
+      },
+      "seq_lseek": {
+        "file": "drivers/power/supply/begonia_wakeup_diag.c",
+        "proc_ops": "bwd_proc_ops",
+        "field": "proc_lseek",
+        "symbol": "seq_lseek"
+      },
+      "single_release": {
+        "file": "drivers/power/supply/begonia_wakeup_diag.c",
+        "proc_ops": "bwd_proc_ops",
+        "field": "proc_release",
+        "symbol": "single_release"
+      },
+      "begonia_mt6360_proc_open": {
+        "file": "drivers/power/supply/begonia_mt6360_vbus.c",
+        "proc_ops": "begonia_mt6360_proc_ops",
+        "field": "proc_open",
+        "symbol": "begonia_mt6360_proc_open",
+        "quals": "int"
+      },
+      "bwd_proc_open": {
+        "file": "drivers/power/supply/begonia_wakeup_diag.c",
+        "proc_ops": "bwd_proc_ops",
+        "field": "proc_open",
+        "symbol": "bwd_proc_open",
+        "quals": "int"
+      }
+    },
+    "required_funcs": [
+      "btd_proc_open",
+      "bwd_proc_open"
+    ],
+    "required_objects": [
+      "btd_proc_ops",
+      "bwd_proc_ops"
+    ],
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "selftest": {
+    "verdict": "PASS",
+    "errors": [],
+    "cases": {
+      "positive": {
+        "vmlinux": "/tmp/begonia_proc_lifecycle_begjthst/positive.o",
+        "system_map": "/tmp/begonia_proc_lifecycle_begjthst/positive.map",
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0x0",
+            "size": 16,
+            "type": "FUNC",
+            "bind": "GLOBAL",
+            "section": ".text",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x40",
+            "section_flags": "AX",
+            "system_map_addr_hex": "0x0",
+            "system_map_type": "T"
+          },
+          {
+            "name": "bwd_proc_open",
+            "value_hex": "0x20",
+            "size": 16,
+            "type": "FUNC",
+            "bind": "GLOBAL",
+            "section": ".text",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x40",
+            "section_flags": "AX",
+            "system_map_addr_hex": "0x20",
+            "system_map_type": "T"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0x0",
+            "size": 8,
+            "type": "OBJECT",
+            "bind": "GLOBAL",
+            "section": ".data",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x10",
+            "section_flags": "WA",
+            "system_map_addr_hex": "0x0",
+            "system_map_type": "T"
+          },
+          {
+            "name": "bwd_proc_ops",
+            "value_hex": "0x8",
+            "size": 8,
+            "type": "OBJECT",
+            "bind": "GLOBAL",
+            "section": ".data",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x10",
+            "section_flags": "WA",
+            "system_map_addr_hex": "0x8",
+            "system_map_type": "T"
+          }
+        ],
+        "init_sections_checked": [],
+        "errors": [],
+        "verdict": "PASS"
+      },
+      "neg_btd": {
+        "vmlinux": "/tmp/begonia_proc_lifecycle_begjthst/neg_btd.o",
+        "system_map": "/tmp/begonia_proc_lifecycle_begjthst/neg_btd.map",
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0x0",
+            "size": 16,
+            "type": "FUNC",
+            "bind": "GLOBAL",
+            "section": ".init.text",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x10",
+            "section_flags": "AX",
+            "system_map_addr_hex": "0x0",
+            "system_map_type": "T"
+          },
+          {
+            "name": "bwd_proc_open",
+            "value_hex": "0x10",
+            "size": 16,
+            "type": "FUNC",
+            "bind": "GLOBAL",
+            "section": ".text",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x30",
+            "section_flags": "AX",
+            "system_map_addr_hex": "0x10",
+            "system_map_type": "T"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0x0",
+            "size": 8,
+            "type": "OBJECT",
+            "bind": "GLOBAL",
+            "section": ".data",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x10",
+            "section_flags": "WA",
+            "system_map_addr_hex": "0x0",
+            "system_map_type": "T"
+          },
+          {
+            "name": "bwd_proc_ops",
+            "value_hex": "0x8",
+            "size": 8,
+            "type": "OBJECT",
+            "bind": "GLOBAL",
+            "section": ".data",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x10",
+            "section_flags": "WA",
+            "system_map_addr_hex": "0x8",
+            "system_map_type": "T"
+          }
+        ],
+        "init_sections_checked": [
+          ".init.text"
+        ],
+        "errors": [
+          "ELF: btd_proc_open is in init/exit section .init.text (value 0x0)",
+          "System.map: btd_proc_open addr 0x0 falls inside .init.text"
+        ],
+        "verdict": "FAIL"
+      },
+      "neg_bwd": {
+        "vmlinux": "/tmp/begonia_proc_lifecycle_begjthst/neg_bwd.o",
+        "system_map": "/tmp/begonia_proc_lifecycle_begjthst/neg_bwd.map",
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0x0",
+            "size": 16,
+            "type": "FUNC",
+            "bind": "GLOBAL",
+            "section": ".text",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x30",
+            "section_flags": "AX",
+            "system_map_addr_hex": "0x0",
+            "system_map_type": "T"
+          },
+          {
+            "name": "bwd_proc_open",
+            "value_hex": "0x0",
+            "size": 16,
+            "type": "FUNC",
+            "bind": "GLOBAL",
+            "section": ".init.text",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x10",
+            "section_flags": "AX",
+            "system_map_addr_hex": "0x0",
+            "system_map_type": "T"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0x0",
+            "size": 8,
+            "type": "OBJECT",
+            "bind": "GLOBAL",
+            "section": ".data",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x10",
+            "section_flags": "WA",
+            "system_map_addr_hex": "0x0",
+            "system_map_type": "T"
+          },
+          {
+            "name": "bwd_proc_ops",
+            "value_hex": "0x8",
+            "size": 8,
+            "type": "OBJECT",
+            "bind": "GLOBAL",
+            "section": ".data",
+            "section_addr_hex": "0x0",
+            "section_size_hex": "0x10",
+            "section_flags": "WA",
+            "system_map_addr_hex": "0x8",
+            "system_map_type": "T"
+          }
+        ],
+        "init_sections_checked": [
+          ".init.text"
+        ],
+        "errors": [
+          "ELF: bwd_proc_open is in init/exit section .init.text (value 0x0)",
+          "System.map: btd_proc_open addr 0x0 falls inside .init.text",
+          "System.map: bwd_proc_open addr 0x0 falls inside .init.text"
+        ],
+        "verdict": "FAIL"
+      }
+    }
+  },
+  "errors": [],
+  "verdict": "PASS"
+}

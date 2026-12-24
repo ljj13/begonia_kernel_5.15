@@ -1072,3 +1072,10 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D1 提交 `4fc7e48551b7f6fc6df5e8de0c576b0c89686216`（tree `7e2bf00740a3d98b698d501f626194553739140a`，8 files +252/-15）已推送 origin/main；D1 CI run `51584307196` success 4/4（updated `2026-12-24T12:26:36Z`；`SECRET_SCAN CLEAN`、patch count 69、`TREE_IDENTICAL`、`kernel/src snapshot consistent`、DTS/Kconfig PASS；P3 gate report-only NOT_READY PASS=0 FAIL=0 UNVERIFIED=8，gate_rc=0）；日志 `ci_51584307196.log` 160,558 B。
 - 首次交付同步（D1 文档态）：`files=6339 sha_lines=6337 CHECK_RC=0 failed=0`；docs SHA：TASK_REPORT `b60185e8…`（3981 行）、PROGRESS `ad35946a…`（1069 行）、README `71f9c359…`（190 行）；3 个新 boot 候选 SHA 与本地一致：v24.1-combined `44e06279…`、v29-combined `217783bd…`、v29-android-diag `e6534352…`；交付统计 patches=69、kernel_src=229、scripts=43、bootimg=599、configs=177、docs/parts=168、evidence/p3c23=117（CI 日志 3、full-build 日志 2）。`p3c23_d1_release.json` 入交付并将在 D2 纳入仓库。
 - D2 最终记录提交（本文档）回填 D1 CI/首次同步与最终交付校验；D2 自身 SHA/CI 与最终同步校验结果见最终答复。零设备写入/重启/实验不变，B 线冻结。
+
+## 更新 2026-12-25 01:20 +08:00（P3-C.24 D0）
+- E3（v24.1-combined，`44e06279…`）单次写入成功；5.15.216 起内核 + USB CDC ACM 枚举，Collector 1.3.0 采集 21 个有效会话/1203 帧/403,052 B/最长 9.842s；18.046s `bwd_proc_open` IABT → 18.504s panic 循环重启；422.1s 后结束。E3 ledger consumed=1/remaining=0。
+- pstore `console-ramoops-2` 59,990 B sha `20debc50…`：fault VA `0xffffffe20814d964` = v24.1 `bwd_proc_open` 链接地址 `0xffffffc00a0cd964` + KASLR slide `0x21fe080000`；`begonia_wakeup_diag.c:169` 仍 `static int __init`。E2 btd 修复有效，第二处同类回调是新根因。
+- 修复：`bwd_proc_open` 移除 `__init`（common `12b58a1c6`），`check_begonia_proc_lifecycle.py` 全回归 PASS；v24.2 目标 `d4d76508b`（71 补丁，tree `90286141…`）；离线 boot 16,478,208 B sha `e6fe44f0…`，verify_diag 60/60；未上机。
+- 恢复：23:58:27 写回 stock 成功，23:59:47 `boot_completed=1`、4.14.356 Suzaku、VBS green、bootreason `PMIC_cold_reboot`、Charging 4.234 V/100%/35.6°C、USB online 4668 mV；之后无设备写入。
+- 文档：TASK_REPORT §46 + README 当前状态 + p3c24 证据入 `docs/parts/`；发布/CI/交付记录见 §46.8 与最终答复。

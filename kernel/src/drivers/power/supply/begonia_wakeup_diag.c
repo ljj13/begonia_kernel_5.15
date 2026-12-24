@@ -166,7 +166,7 @@ static int bwd_show(struct seq_file *m, void *v)
 	return 0;
 }
 
-static int __init bwd_proc_open(struct inode *inode, struct file *file)
+static int bwd_proc_open(struct inode *inode, struct file *file)
 {
 	return single_open(file, bwd_show, NULL);
 }

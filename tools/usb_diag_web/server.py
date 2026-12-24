@@ -527,14 +527,25 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     manifest = _read_json(root / "manifest.json")
     status = _read_json(root / "live_status.json")
     summary_doc = _read_json(root / "usb_event_summary.json")
-    mode = str(manifest.get("mode") or "") if manifest else ""
-    tool = str(manifest.get("tool") or "") if manifest else ""
-    collector_version = str(manifest.get("version") or "") if manifest else ""
+    # A live collector 1.3 publishes live_status.json every ~0.5s and writes
+    # manifest.json only when it shuts down. Treat a schema-valid heartbeat as
+    # live provenance too; archived captures without a fresh unfinalised
+    # heartbeat stay STALE/DISCONNECTED below.
+    status_provenance = bool(
+        isinstance(status, dict)
+        and status.get("schema") == "begonia-usbdiag-live-status/1"
+        and str(status.get("tool") or "") in ("usb_diag_collector", "begonia-usbdiag-collector")
+    )
+    mf = manifest if isinstance(manifest, dict) else {}
+    st = status if isinstance(status, dict) else {}
+    mode = str(mf.get("mode") or (st.get("mode") if status_provenance else "") or "") if (mf or status_provenance) else ""
+    tool = str(mf.get("tool") or (st.get("tool") if status_provenance else "") or "") if (mf or status_provenance) else ""
+    collector_version = str(mf.get("version") or (st.get("version") if status_provenance else "") or "") if (mf or status_provenance) else ""
 
-    live_provenance = bool(manifest) and (
+    live_provenance = status_provenance or (bool(manifest) and (
         status is not None or mode in ("collect", "collect-live", "live", "collector", "replay", "simulated", "simulation", "synthetic")
         or tool in ("usb_diag_collector", "begonia-usbdiag-collector")
-    )
+    ))
     sim_flag = bool(simulation) or mode in ("simulated", "simulation", "synthetic") or bool(manifest and (manifest.get("simulated") is True or manifest.get("synthetic") is True))
     replay_flag = bool(replay) or mode == "replay" or bool(manifest and (manifest.get("replay") is True or manifest.get("replay_of") is not None))
     auto_replay = False

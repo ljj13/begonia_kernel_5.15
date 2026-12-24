@@ -1,0 +1,118 @@
+{
+  "schema": "begonia-p3c24-v242-candidate/1",
+  "dist_stamp": "20261225_003053",
+  "dist_dir": "artifacts/dist_p3c24_v242_combined_20261225_003053",
+  "common_commit": "d4d76508bbb19711aca93034078d9592d0965a0a",
+  "fix_commit": "12b58a1c69a5597e71cd517b9451b54b3fc3bdb6",
+  "build": {
+    "rc": 0,
+    "verdict": "BUILD_OK",
+    "dirty_files": 0,
+    "log": "D:\\Project\\REDMI\\__wsl\\p34\\p3c24\\v242_combined_build.log",
+    "log_sha256": "cea6c315702245fad9d1b3b741aa66fa0ab4d1d645c8f30c3e2d8180e9d643a3",
+    "summary": "v24.2 combined RC=0 STAMP=20261225_003053\n-rwxr-xr-x 1 Fog Fog     23425 Dec 25 00:42 r8153_ecm.ko\n-rwxr-xr-x 1 Fog Fog    281729 Dec 25 00:42 rfcomm.ko\n-rwxr-xr-x 1 Fog Fog     77769 Dec 25 00:42 rfkill.ko\n-rwxr-xr-x 1 Fog Fog     48529 Dec 25 00:42 rtl8150.ko\n-rwxr-xr-x 1 Fog Fog     42041 Dec 25 00:42 slcan.ko\n-rwxr-xr-x 1 Fog Fog     24873 Dec 25 00:42 slhc.ko\n-rwxr-xr-x 1 Fog Fog    911665 Dec 25 00:42 tipc.ko\n-rwxr-xr-x 1 Fog Fog    130793 Dec 25 00:42 usbnet.ko\n-rwxr-xr-x 1 Fog Fog    152545 Dec 25 00:42 usbserial.ko\n-rwxr-xr-x 1 Fog Fog     22929 Dec 25 00:42 vcan.ko\n-rwxr-xr-x 1 Fog Fog 550526120 Dec 25 00:42 vmlinux\n-rwxr-xr-x 1 Fog Fog    886718 Dec 25 00:42 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78145 Dec 25 00:42 zram.ko\n-rwxr-xr-x 1 Fog Fog     84681 Dec 25 00:42 zsmalloc.ko\nBUILD_OK\n"
+  },
+  "patches": {
+    "0069_btd": "patches/0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+    "0070_bwd": "patches/0070-power-supply-begonia_wakeup_diag-fix-bwd_proc_open-proc.patch",
+    "0071_target": "patches/0071-build-add-begonia-P3-C.24-v24.2-combined-offline-target.patch"
+  },
+  "proc_lifecycle": {
+    "schema": "begonia-p3c24-proc-lifecycle/1",
+    "checks": [],
+    "elf": {
+      "vmlinux": "artifacts/dist_p3c24_v242_combined_20261225_003053/vmlinux",
+      "system_map": "artifacts/dist_p3c24_v242_combined_20261225_003053/System.map",
+      "symbols": [
+        {
+          "name": "btd_proc_open",
+          "value_hex": "0xffffffc008b655b0",
+          "size": 44,
+          "type": "FUNC",
+          "bind": "LOCAL",
+          "section": ".text",
+          "section_addr_hex": "0xffffffc008010000",
+          "section_size_hex": "0x1106820",
+          "section_flags": "WAXo",
+          "system_map_addr_hex": "0xffffffc008b655b0",
+          "system_map_type": "t"
+        },
+        {
+          "name": "bwd_proc_open",
+          "value_hex": "0xffffffc008be72b0",
+          "size": 44,
+          "type": "FUNC",
+          "bind": "LOCAL",
+          "section": ".text",
+          "section_addr_hex": "0xffffffc008010000",
+          "section_size_hex": "0x1106820",
+          "section_flags": "WAXo",
+          "system_map_addr_hex": "0xffffffc008be72b0",
+          "system_map_type": "t"
+        },
+        {
+          "name": "btd_proc_ops",
+          "value_hex": "0xffffffc0099590c8",
+          "size": 96,
+          "type": "OBJECT",
+          "bind": "LOCAL",
+          "section": ".rodata",
+          "section_addr_hex": "0xffffffc009120000",
+          "section_size_hex": "0x98e516",
+          "section_flags": "WAMS",
+          "system_map_addr_hex": "0xffffffc0099590c8",
+          "system_map_type": "d"
+        },
+        {
+          "name": "bwd_proc_ops",
+          "value_hex": "0xffffffc00996c0d8",
+          "size": 96,
+          "type": "OBJECT",
+          "bind": "LOCAL",
+          "section": ".rodata",
+          "section_addr_hex": "0xffffffc009120000",
+          "section_size_hex": "0x98e516",
+          "section_flags": "WAMS",
+          "system_map_addr_hex": "0xffffffc00996c0d8",
+          "system_map_type": "d"
+        }
+      ],
+      "init_sections_checked": [
+        ".exit.text",
+        ".init.data",
+        ".init.text"
+      ],
+      "errors": [],
+      "verdict": "PASS"
+    },
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "symbols": {
+    "btd_proc_open": {
+      "address": "0xffffffc008b655b0",
+      "section": ".text",
+      "size": 44,
+      "type": "FUNC"
+    },
+    "bwd_proc_open": {
+      "address": "0xffffffc008be72b0",
+      "section": ".text",
+      "size": 44,
+      "type": "FUNC"
+    }
+  },
+  "boot_image": {
+    "local_bootimg_manifest": "artifacts/bootimg_p3c24_v242_combined/manifest_p3c24_v242_combined.txt",
+    "sha256": "e6fe44f045a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
+    "size": 16478208,
+    "verify_diag_rc": 0,
+    "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+    "verify_passed": 60,
+    "verify_total": 60,
+    "verify_failed": 0,
+    "device_write": false,
+    "flashed": false
+  },
+  "conclusion": "v24.2-combined is built/verified offline only; it is not flashed and no new device authorization exists. Device must remain on stock."
+}

@@ -1,0 +1,81 @@
+{
+  "schema": "begonia-p3c24-proc-lifecycle/1",
+  "checks": [],
+  "elf": {
+    "vmlinux": "artifacts/dist_p3c18_v24_combined_20261221_224603/vmlinux",
+    "system_map": "artifacts/dist_p3c18_v24_combined_20261221_224603/System.map",
+    "symbols": [
+      {
+        "name": "btd_proc_open",
+        "value_hex": "0xffffffc00a0cccc4",
+        "size": 44,
+        "type": "FUNC",
+        "bind": "LOCAL",
+        "section": ".init.text",
+        "section_addr_hex": "0xffffffc00a080000",
+        "section_size_hex": "0x63ba8",
+        "section_flags": "AX",
+        "system_map_addr_hex": "0xffffffc00a0cccc4",
+        "system_map_type": "t"
+      },
+      {
+        "name": "bwd_proc_open",
+        "value_hex": "0xffffffc00a0cd990",
+        "size": 44,
+        "type": "FUNC",
+        "bind": "LOCAL",
+        "section": ".init.text",
+        "section_addr_hex": "0xffffffc00a080000",
+        "section_size_hex": "0x63ba8",
+        "section_flags": "AX",
+        "system_map_addr_hex": "0xffffffc00a0cd990",
+        "system_map_type": "t"
+      },
+      {
+        "name": "btd_proc_ops",
+        "value_hex": "0xffffffc009958e88",
+        "size": 96,
+        "type": "OBJECT",
+        "bind": "LOCAL",
+        "section": ".rodata",
+        "section_addr_hex": "0xffffffc009120000",
+        "section_size_hex": "0x98e2d6",
+        "section_flags": "WAMS",
+        "system_map_addr_hex": "0xffffffc009958e88",
+        "system_map_type": "d"
+      },
+      {
+        "name": "bwd_proc_ops",
+        "value_hex": "0xffffffc00996be98",
+        "size": 96,
+        "type": "OBJECT",
+        "bind": "LOCAL",
+        "section": ".rodata",
+        "section_addr_hex": "0xffffffc009120000",
+        "section_size_hex": "0x98e2d6",
+        "section_flags": "WAMS",
+        "system_map_addr_hex": "0xffffffc00996be98",
+        "system_map_type": "d"
+      }
+    ],
+    "init_sections_checked": [
+      ".exit.text",
+      ".init.data",
+      ".init.text"
+    ],
+    "errors": [
+      "ELF: btd_proc_open is in init/exit section .init.text (value 0xffffffc00a0cccc4)",
+      "ELF: bwd_proc_open is in init/exit section .init.text (value 0xffffffc00a0cd990)",
+      "System.map: btd_proc_open addr 0xffffffc00a0cccc4 falls inside .init.text",
+      "System.map: bwd_proc_open addr 0xffffffc00a0cd990 falls inside .init.text"
+    ],
+    "verdict": "FAIL"
+  },
+  "errors": [
+    "elf: ELF: btd_proc_open is in init/exit section .init.text (value 0xffffffc00a0cccc4)",
+    "elf: ELF: bwd_proc_open is in init/exit section .init.text (value 0xffffffc00a0cd990)",
+    "elf: System.map: btd_proc_open addr 0xffffffc00a0cccc4 falls inside .init.text",
+    "elf: System.map: bwd_proc_open addr 0xffffffc00a0cd990 falls inside .init.text"
+  ],
+  "verdict": "FAIL"
+}

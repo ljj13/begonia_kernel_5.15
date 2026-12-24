@@ -1,0 +1,26 @@
+From 12b58a1c69a5597e71cd517b9451b54b3fc3bdb6 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 25 Dec 2026 00:22:22 +0800
+Subject: [PATCH] power: supply: begonia_wakeup_diag: fix bwd_proc_open proc
+ callback lifetime (P3-C.24)
+
+---
+ drivers/power/supply/begonia_wakeup_diag.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/begonia_wakeup_diag.c b/drivers/power/supply/begonia_wakeup_diag.c
+index bafec9267..b86caaca4 100644
+--- a/drivers/power/supply/begonia_wakeup_diag.c
++++ b/drivers/power/supply/begonia_wakeup_diag.c
+@@ -166,7 +166,7 @@ static int bwd_show(struct seq_file *m, void *v)
+ 	return 0;
+ }
+ 
+-static int __init bwd_proc_open(struct inode *inode, struct file *file)
++static int bwd_proc_open(struct inode *inode, struct file *file)
+ {
+ 	return single_open(file, bwd_show, NULL);
+ }
+-- 
+2.43.0
+

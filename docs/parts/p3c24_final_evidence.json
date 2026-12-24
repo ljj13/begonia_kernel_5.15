@@ -1,0 +1,173 @@
+{
+  "schema": "begonia-p3c24-final-evidence/1",
+  "authorized_image": {
+    "path": "D:\\Project\\REDMI\\__gki_deliver\\bootimg\\begonia-p3c23-v241-combined-boot.img",
+    "sha256": "44e0627938da378d30857a7ac34488b52f9fa259d436fb7dba449763a3c2bf9e",
+    "size": 16476160
+  },
+  "experiment": {
+    "id": "E3",
+    "written_once": true,
+    "result": "abnormal_bootloop_bwd_proc_open_second_proc_open_panic",
+    "boot_uptime_at_panic_s": 18.513783,
+    "console_fault_s": 18.046439,
+    "collector_max_kernel_uptime_s": 23.544,
+    "accepted_sessions": 21,
+    "rejected_attempts": 35,
+    "sum_active_duration_s": 202.702,
+    "max_session_duration_s": 9.842,
+    "avg_session_duration_s": 9.652,
+    "frames_received": 1203,
+    "rx_bytes": 403052,
+    "tx_bytes": 2289,
+    "crc_errors": 1,
+    "bad_frames": 1,
+    "dropped_frames": 11,
+    "pings_sent": 0,
+    "pongs": 0,
+    "rtt_ms": [],
+    "touch_responses": 336,
+    "touch_diagnostic_read_ok": true,
+    "touch_hardware_points": 0,
+    "touch_controller_identified": false,
+    "commands": {
+      "BATTERY": {
+        "response": 21
+      },
+      "BOOT_STAGE": {
+        "response": 21
+      },
+      "DRIVER_STATUS": {
+        "cancelled_disconnect": 21
+      },
+      "ERROR": {
+        "not_sent": 21
+      },
+      "HEARTBEAT": {
+        "response": 21
+      },
+      "REBOOT_REASON": {
+        "not_sent": 21
+      },
+      "REGULATOR": {
+        "response": 21
+      },
+      "RTC": {
+        "response": 21
+      },
+      "SUMMARY": {
+        "not_sent": 21
+      },
+      "THERMAL": {
+        "response": 21
+      },
+      "TOUCH": {
+        "response": 21
+      },
+      "UFS": {
+        "response": 21
+      },
+      "UPTIME": {
+        "response": 21
+      },
+      "USB": {
+        "response": 21
+      },
+      "VERSION": {
+        "response": 21
+      },
+      "WATCHDOG": {
+        "response": 21
+      }
+    },
+    "events": {
+      "HEARTBEAT": 229,
+      "HELLO": 21,
+      "VERSION": 21,
+      "UPTIME": 21,
+      "LOG": 60,
+      "STATUS": 42,
+      "SCREEN": 42,
+      "BOOT_STAGE": 21,
+      "USB": 21,
+      "UFS": 21,
+      "WATCHDOG": 21,
+      "RTC": 21,
+      "REGULATOR": 21,
+      "BATTERY": 21,
+      "THERMAL": 21,
+      "TOUCH": 21,
+      "REPORT_BEGIN": 6,
+      "KLOG": 565,
+      "KLOG_END": 6,
+      "BAD_FRAME": 1
+    },
+    "battery_first": {
+      "session": 3,
+      "host_time": "2026-12-24T15:47:59.787Z",
+      "POWER_SUPPLY_NAME": "battery",
+      "POWER_SUPPLY_TYPE": "Battery",
+      "POWER_SUPPLY_PRESENT": "1",
+      "POWER_SUPPLY_TECHNOLOGY": "Li-ion",
+      "POWER_SUPPLY_STATUS": "Discharging",
+      "POWER_SUPPLY_VOLTAGE_NOW": "4127000",
+      "POWER_SUPPLY_CURRENT_NOW": "-94550",
+      "POWER_SUPPLY_CURRENT_AVG": "-94550",
+      "POWER_SUPPLY_TEMP": "161",
+      "POWER_SUPPLY_CHARGE_COUNTER": "3519208",
+      "POWER_SUPPLY_CAPACITY": "78",
+      "POWER_SUPPLY_CHARGE_FULL_DESIGN": "4466000",
+      "POWER_SUPPLY_HEALTH": "Good"
+    },
+    "battery_last": {
+      "session": 56,
+      "host_time": "2026-12-24T15:58:15.577Z",
+      "POWER_SUPPLY_NAME": "battery",
+      "POWER_SUPPLY_TYPE": "Battery",
+      "POWER_SUPPLY_PRESENT": "1",
+      "POWER_SUPPLY_TECHNOLOGY": "Li-ion",
+      "POWER_SUPPLY_STATUS": "Discharging",
+      "POWER_SUPPLY_VOLTAGE_NOW": "4120000",
+      "POWER_SUPPLY_CURRENT_NOW": "-123830",
+      "POWER_SUPPLY_CURRENT_AVG": "-123830",
+      "POWER_SUPPLY_TEMP": "191",
+      "POWER_SUPPLY_CHARGE_COUNTER": "3492412",
+      "POWER_SUPPLY_CAPACITY": "78",
+      "POWER_SUPPLY_CHARGE_FULL_DESIGN": "4466000",
+      "POWER_SUPPLY_HEALTH": "Good"
+    },
+    "commands_executed_successfully": 252,
+    "commands_total_slots": 336,
+    "timeouts": 0,
+    "device_reboot_sessions": {
+      "device_reboot": 21
+    }
+  },
+  "recovery": {
+    "restored_stock": true,
+    "kernel": "4.14.356-openela-rc1-Suzakukernel-V2",
+    "adb_online": true,
+    "boot_completed": true,
+    "vbs": "green",
+    "bootreason": "PMIC_cold_reboot",
+    "battery_temp_c": 35.6,
+    "battery_voltage_mv": 4234,
+    "battery_capacity": 100,
+    "battery_status": "Charging"
+  },
+  "v24_2_offline": {
+    "boot_image_sha256": "e6fe44f045a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
+    "size": 16478208,
+    "proc_lifecycle_verdict": "PASS",
+    "verify_diag": "60/60"
+  },
+  "gates": {
+    "written_to_device": [
+      "E3 v24.1-combined once",
+      "stock recovery once"
+    ],
+    "no_further_writes": true,
+    "v24.2_flashed": false,
+    "b_line": "frozen"
+  }
+}

@@ -1,14 +1,13 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-24 05:10 +08:00）**：本轮 **P3-C.21（I2C/MT6360/NTC 校准/Android 观测/GPU 复核/v28 离线候选）**：P1–P7 离线与 host 验证见 §43。
-> - **I2C**：live DT 10 个 `mediatek,i2c` 控制器经 `begonia_i2c_normalize_fdt()` 归一化，host 全部 PASS；无真机 probe。
-> - **MT6360**：只读 VBUS 驱动（bus5/0x34，4 寄存器，0 写）编译进 power/combined；host 向量 PASS；无真实样本。
-> - **NTC**：旧 1840 mV 常量为错，按 vendor mt6785 BAT_NTC_10 修正为 VBIF28 2800 mV，host 82 PASS；无真机温度。
-> - **Android 观测**：只读 `/proc`/`/sys` 通道编译进 android_diag 等 4 目标（30 个符号），host parser 7 PASS；无真机阶段。
-> - **GPU**：v28 build-only 重编 rc=0，294 未解析名一致、0 modpost undefined warning；4 个 gpufreq/GED DVFS stub 仍 compile-only（此前 9 个已绑定真实 kbase 实现），禁止入真机镜像；新 regulator consumer 0。
-> - **v28**：4 内核目标 + gpu-build-only 完成；4 张 boot 候选 verify PASS；本地构建源为 common 基线 `12902dff…` + 17 个脏/新文件，构建内容原样提交为 `f6d15487…` tree `d6f2ea57…`，patch 0001–0065，`kernel/src` 228 文件。
-> - **设备**：E2 未执行，0 次写入，保持 stock Android 16/`4.14.356`（只读 adb `boot_completed=1`）；自动回 FASTBOOT 仍未实现；B 线冻结。
-> - **证据**：`docs/parts/p3c21_*.json`；host 日志 `P/logs/p3c21_host_*.log`；构建/打包日志在 `P/logs` 与 `__wsl/p34/p3c21/`；GitHub/交付记录见 §43.11 与最终答复。
+> **当前状态（2026-12-25 01:20 +08:00）**：本轮 **P3-C.24（E3 单次真机实验：v24.1-combined；第二处 bwd_proc_open 生命周期缺陷定位；v24.2 离线修复）**。完整证据与 17 问答复见 §46。
+> - **E3 授权**：用户 2026-12-24 23:14 正式授权单次实验与恢复；目标仅唯一 begonia 设备；实验写入 1 次、恢复写入 1 次，E3 ledger consumed=1/remaining=0，恢复成功，之后零设备写入。
+> - **E3 实际结果**：实验 boot `44e06279…` 写入成功；5.15.216 正常起内核并完成 USB/CDC-ACM 枚举（COM8），Collector 1.3.0 取得 21 个有效会话/1203 帧/403,052 B；但 18.046s `bwd_proc_open+0x0/0x2c` IABT、18.504s Fatal exception panic，循环重启；单会话最长 9.842s，无 300s 连续、无真实 PING/PONG/RTT，16 命令仅 12 条 response（DRIVER_STATUS 被断连取消，ERROR/REBOOT_REASON/SUMMARY 未发送）；触摸控制器 trim 全 FF 未识别。
+> - **根因**：E2 的 `btd_proc_open` 修复有效（E3 未再撞它）；E3 故障 VA `0xffffffe20814d964` = v24.1 `bwd_proc_open` 链接地址 `0xffffffc00a0cd964` + KASLR slide `0x21fe080000`；源码 `begonia_wakeup_diag.c:169` 仍为 `static int __init` 被放 `.init.text`，initmem 释放后 PID 1 open proc 触发 panic。
+> - **离线修复**：common `12b58a1c6` 去掉 `bwd_proc_open` 的 `__init`，`check_begonia_proc_lifecycle.py` selftest+source+v24/v24.1 负样本+v24.2 正样本 PASS；v24.2 目标 `d4d76508b`/tree `90286141…`（71 补丁）；`v24.2-combined` boot 16,478,208 B sha `e6fe44f0…`，verify_diag 60/60；**未上机**。
+> - **Collector/Dashboard**：真实 E3 归档；修复 Dashboard 3.0 对 Collector 1.3.0 `live_status.json` provenance 识别，20 tests OK，真实 Chrome LIVE 截图 `dashboard_live_E3.png`。
+> - **恢复**：stock `4.14.356-openela-rc1-Suzakukernel-V2`，`boot_completed=1`，VBS green，bootreason `PMIC_cold_reboot`，充电 100%/35.6°C，USB online 4668 mV。
+> - **发布**：D0/D1/D2 提交与 CI、full-build、交付同步结果见 §46.8 与最终答复。
 
 ---
 
@@ -3982,3 +3981,80 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 15. **仍阻塞/未达成**：设备 E2 额度耗尽、无新授权不能真机验证；v29 Android 早期阶段无真机实测；MT6360 实际绑定/VBUS 物理值未测；v29-android-diag 无 ADB 下无独立实时导出；GPU 4 stub/DTS 阻塞仍未解；Collector 真机 LIVE 未测；v29-i2c/power 独立镜像未作为本轮交付构建。
 16. **GitHub/CI/交付**：D0 提交 `4cbc934c` + 修复 `b3e12420`、D1 文档提交 `4fc7e485` 已推送 `origin/main`；D0 CI `51579112004`、D1 CI `51584307196` 均 success 4/4；full-build `51579329895`/`51579348830` 2/2 success（69 补丁、tree `e68319c6…`、verify_rc=0、PROVENANCE_OK、临时分支已删除）；首次交付同步 `files=6339 sha_lines=6337 CHECK_RC=0 failed=0`（§45.9）。D2 最终记录提交的 CI 与 D2 文档态最终交付同步全量校验结果见最终答复和交付 `SHA256SUMS.txt`；本轮所有候选与驱动均未上机。
 17. **下一轮 E3 最佳镜像**：若获新授权，优先 **v24.1-combined**（与 E2 镜像唯一变量为 P0 回调生命周期修复、保留 v3 diag/Dashboard 通道，适合验证 E2 的 12 会话异常是否消失并完成 420 s/300 s 连续数据目标）；v29-combined 用于功能验证（I2C/MT6360/Android 等多项变更，变量较多）；v29-android-diag 用于 Android 阶段观测专项。最终选择须由下一轮明确授权确定，本轮不写设备。
+
+---
+
+## 46. P3-C.24 / P3-D.12：E3 单次真机实验（v24.1-combined）、bwd_proc_open 第二处 proc_open 生命周期缺陷定位与 v24.2 离线修复
+
+### 46.1 授权、边界与结果摘要
+
+- 用户于 2026-12-24 23:14 +08:00 正式授权 P3-C.24 E3 单次真机实验及对应恢复：目标设备 Redmi Note 8 Pro / begonia / MT6785 唯一目标（原始序列号及未脱敏日志仅保存在本地，本报告与交付不写入原始标识）；实验镜像 `D:\Project\REDMI\__gki_deliver\bootimg\begonia-p3c23-v241-combined-boot.img`（16,476,160 B，SHA256 `44e0627938da378d30857a7ac34488b52f9fa259d436fb7dba449763a3c2bf9e`）；恢复镜像 `D:\Project\REDMI\__boot_stock.img`（67,108,864 B，SHA256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`）。允许实验 boot 写入一次、恢复 boot 写入一次；创建独立 E3 账本，不复用 E2 token，不自动重试实验刷写，不刷 v29 或其他候选，不操作其他设备/分区。
+- 执行结果：**实验镜像写入一次成功，设备进入 5.15.216 并完成 USB 枚举/HELLO/短会话采集；但 E3 在 18.046s 发生第二次同类 proc_open 生命周期 panic（`bwd_proc_open`），系统未能正常稳定启动，观察 422.1s 后主动结束并等待用户手动 FASTBOOT；用户进入 FASTBOOT 后恢复件自动写回一次成功，恢复 stock 并验证通过。** 此后未再执行任何设备写入。
+- 结论：E2 的 `btd_proc_open` 缺陷已由 v24.1 消除（该符号在 `.text`，E3 故障不是它）；但同一驱动框架中 `drivers/power/supply/begonia_wakeup_diag.c` 的 `bwd_proc_open` 仍带 `__init`，是第二处同类缺陷，E3 因它无法完成 300s 连续采集。已离线修复并构建 v24.2-combined（两处回调均在 `.text`，verify 60/60），但**v24.2 未刷入设备**。
+
+### 46.2 实验前预检与授权账本
+
+- adb 目标身份/stock 状态正常；离线与 fastboot 只读预检确认解锁、boot 分区大小、电量 4214 mV、`btd_proc_open` 位于 `.text`（v24.1 ELF）、Collector 1.3.0、Dashboard 3.0、recovery watcher 就绪、实验前 pstore/bootreason/电池/系统状态已保存，E3 使用独立目录 `__wsl/p34/p3c24/real/expE3/`。
+- E3 独立授权：`auth/experiment_authorization.json`（schema `begonia-experiment-authorization/v1`，max_experiments=1，E3 镜像 SHA256/大小/恢复件绑定）与新账本 `auth/experiment_ledger.json`。实验写入 token `fd27f8f8-c0bf-4dbc-9115-845367d46312`，23:47:30.681 写入 `boot` 一次（flash_rc=0，Sending 16090 KB OKAY），23:47:30.880 record success，state=write_completed；**E3 consumed=1 remaining=0**。恢复写入使用独立 recovery token `584d7f35-ea2e-4f99-b88c-b093fd78b9ee`，23:58:27.846 写回 stock 一次（flash_rc=0），未占用/恢复实验额度。E2 token 未复用。
+- 预检记录：`evidence/fastboot_preflight.txt`、`real/expE3/pre/`、`real/expE3/tboot.txt`、`evidence/p3c24_authorization_evidence.json`（仅本地保存，含原始账本/标识）。TBOOT 23:47:31.095。
+
+### 46.3 E3 实际运行结果（USB / Collector / Dashboard）
+
+- USB：设备 5.15 启动后 MTU3 USB PHY/UDC/Gadget 绑定成功，Windows 枚举 `VID_18D1&PID_D6D6` CDC ACM（COM8，诊断串口 `BEGONIA-P3D6-0001`）；首个 PnP ADD 23:47:47.110（TBOOT+14.3s）。但内核约 18–23s 周期 panic 重启，22 个有效/被拒尝试持续循环重枚举。
+- Collector：`--preset full --ping-interval 20 --pong-timeout 5 --command-timeout 3 --stage-interval 2 --duration 840 --reconnect-window 120 --usb-poll-interval 1`，未传 `--commands auto`，未启用 `--no-keepalive`，采集器覆盖 23:47:18.979Z–00:00:19.081Z。实际 `accepted_sessions=21`，`rejected_attempts=35`（`LOG_REPLAY_DONE` 11、`KLOG_END` 6、`SCREEN` 5、`UNPARSED` 4、`b3_base64_invalid` 9）；**单会话最长有效时长 9.842s、平均 9.652s，21 个有效会话累计 202.702s，但没有一个会话达到 300s/420s**；21 次关闭均为 `device_reboot`。
+- 帧与完整性：received `1203` 帧 / `403,052` 字节；host sent `294` 帧 / `2,289` 字节；`crc_errors=1`、`bad_frames=1`、`dropped_frames=11`、命令超时 `0`；事件计数与 manifest totals 一致（HELLO 21、HEARTBEAT 229、KLOG 565、KLOG_END 6、LOG 60、REPORT_BEGIN 6、BOOT_STAGE 21、USB 21、UFS 21、WATCHDOG 21、RTC 21、REGULATOR 21、BATTERY 21、THERMAL 21、TOUCH 21、BAD_FRAME 1 等）。首次有效会话 S3 23:47:53.117–23:48:02.753（COM8）；最后 S56 23:58:08.800–23:58:18.860。
+- 命令执行：每会话 16 个命令槽（12 个在断连前返回 response：VERSION/UPTIME/HEARTBEAT/BOOT_STAGE/TOUCH/BATTERY/THERMAL/RTC/REGULATOR/UFS/WATCHDOG/USB；`DRIVER_STATUS` 21 次 `cancelled_disconnect`；`ERROR`、`REBOOT_REASON`、`SUMMARY` 21 次 `not_sent`），合计 336 槽 = 252 response + 21 cancelled + 63 not_sent。`REGULATOR` 响应 `present=0 unavailable`；`TOUCH` 21/21 响应 `driver: none driver_bound: yes input_registered: yes connected=yes firmware: not requested yet touch: UP points=0 events=0 down=0 up=0 position: none trail:`；`nvt_ts_vendor` 在 2.459s 读到 trim 全 FF，打印 `refusing firmware download: controller not identified`，因此触摸诊断接口可读但未识别到实际触摸芯片、无坐标/触摸事件（`touch_hardware_points_total=0`）。
+- PING/PONG 与 RTT：`pings_sent=0`、`pongs_ok=0`、`rtt_ms=[]`——第一次真实 PING/PONG 未取得，RTT 均值/最大无样本。原因：每个会话约 9.5–9.8s 后被设备重启断连，未达到/未完成 keepalive 往返。
+- 时间/uptime：Collector 报告的最大设备 `uptime_ms=23544 ms`（S39 HEARTBEAT，约 23.544s）；E3 pstore console 内核时间戳的最大值为 18.513783s（panic 18.504152s），两者计时基准不同，报告中分别记录，不混用为连续运行时长。
+- Dashboard：本机 `http://127.0.0.1:8792/` 运行 Dashboard 3.0，修复 `status_provenance` 对 Collector 1.3.0 `live_status.json`（`begonia-usbdiag-live-status/1` + tool `begonia-usbdiag-collector`）识别后，Chrome 实拍 LIVE 截图保存为 `evidence/dashboard_live_E3.png`（872,165 B，SHA256 `e27ef343721901e922e1fbcd8ea5a9545e8fe9b8f8ba5317823e51d0e9519e99`）；只读 HTTP 127.0.0.1，无 POST/PUT/DELETE。实验结束后 Dashboard 进程已停止。
+- 电池/供电（E3 内核 `BATTERY` 实际遥测）：首样本 23:47:59.787（S3）`Discharging`、4,127,000 µV、-94,550 µA、`capacity=78%`、`temp=161`（16.1°C）、`health=Good`、charge_counter 3,519,208；末样本 23:58:15.577（S56）`Discharging`、4,120,000 µV、-123,830 µA、`capacity=78%`、`temp=191`（19.1°C）、`health=Good`、charge_counter 3,492,412；共 21 个电池样本。USB gadget 在 E3 期间供电但不改变电池 `Discharging` 状态（此内核未接管充电驱动）。
+
+### 46.4 E3 pstore 取证与第二处根因（bwd_proc_open）
+
+- 恢复 stock 后尽早提取 pstore：`console-ramoops-2` 59,990 B，SHA256 `20debc50c227ed3f48b024358669fbbee07f8c219d5b34e358f74ea30c9c1f73`（early/root/boot_completed 三次一致），`dmesg-ramoops-0.enc.z` 2,854 B SHA256 `07df85fea1188ae5d4a40a29af72ac8a565d0070c9c3bd98ee921f90167ac2a0`（加密未解密，不作证据）；`pmsg-ramoops` 未取得；bootreason `PMIC_cold_reboot`。
+- Console 解码含字节损坏（UTF-8 replace 计数在 `e3_pstore_analysis.json`），但以下关键行可互证：18.046439s `Unable to handle kernel paging request at virtual address ffffffe20814d964`；ESR `0x0000000086000007`，`EC=0x21 IABT`；`pc : bwd_proc_open+0x0/0x2c`；调用栈经 `do_dentry_open`/`vfs_open`/`path_openat`/`do_filp_open`/`do_sys_openat2`/`__arm64_sys_openat`/`el0_svc`；18.504152s `Kernel panic - not syncing: OoPs: Fatal exception`；`Kernel Offset: 0x21fe080000 from 0xffffffc008000000`；console 最大时间戳 18.513783s；PID 1 `init` 打开 `/proc/begonia_wakeup_diag`。
+- 与 v24.1-combined System.map 交叉计算：`bwd_proc_open` 链接地址 `0xffffffc00a0cd964`，加 KASLR slide `0x21fe080000` = `0xffffffe20814d964`，与 fault VA 精确匹配（`kaslr_match=true`）。源码 `drivers/power/supply/begonia_wakeup_diag.c:169` 声明 `static int __init bwd_proc_open(...)`，因此被链接进 `.init.text`；initmem 释放后 PID1 打开 proc 文件时取指 IABT → Oops → panic → 实验镜像留在 boot 分区导致循环重启。
+- E2 vs E3：E2 在约 13.98s/14.13s `pc btd_proc_open+0x0/0x2c`（btd 旧在 `.init.text`）；E3 中 `btd_proc_open` 已在 `.text`，故原 E2 崩溃点未再出现，但第二个回退同类错误 `bwd_proc_open` 在 18.046s 崩溃。这证明 P0 修复只覆盖了第一个 callback，不是修复无效，也说明必须对整个 `proc_ops` 面做生命周期审计。
+- 机器可读：`docs/parts/p3c24_e3_pstore_analysis.json`（含文件哈希、fault VA、slide、link+slide=VA、调用栈、E2/E3 对比）。
+
+### 46.5 离线修复、全面回归与 v24.2-combined 候选
+
+- 修复：`drivers/power/supply/begonia_wakeup_diag.c` 的 `bwd_proc_open` 移除 `__init`（保留依赖初始化函数合理 `__init`）；common 修复提交 `12b58a1c69a5597e71cd517b9451b54b3fc3bdb6`（tree `ff93c116d04bd381be4e4623a5e277899ad9e0e1`），导出 patch `0070-power-supply-begonia_wakeup_diag-fix-bwd_proc_open-proc.patch`。新增 v24.2 目标提交 `d4d76508bbb19711aca93034078d9592d0965a0a`（tree `90286141d0cc6046faa8b77d6432f39ab1adebb5`），patch 0071；common 工作树 dirty=0。
+- 回归脚本 `scripts/check_begonia_proc_lifecycle.py`：源码扫描 begonia 源码中全部 `struct proc_ops` 回调与必需的 `btd_proc_open`/`bwd_proc_open`，拒 `__init/__exit/__ref/...` 与 init/exit section 属性；ELF/System.map 双判据验证回调位于非 init 的可执行区；`--selftest` 用 gcc 正/负 fixture。结果：selftest+源码 PASS；旧 v24 FAIL（btd 0xffffffc00a0cccc4、bwd 0xffffffc00a0cd990 在 `.init.text`）；旧 v24.1 FAIL（bwd 0xffffffc00a0cd964 在 `.init.text`）；新 v24.2 PASS（`btd_proc_open` 0xffffffc008b655b0、`bwd_proc_open` 0xffffffc008be72b0，均 `.text`/FUNC/44B）；`v24.2` 的 `bwd_show` 也在 `.text`（0xffffffc008be72dc，636B）。
+- 离线构建：`artifacts/dist_p3c24_v242_combined_20261225_003053`，`BUILD_OK`、`rc=0`、common HEAD `d4d76508…`、dirty 0。离线打包 `artifacts/bootimg_p3c24_v242_combined/begonia-p3c24-v242-combined-boot.img`：16,478,208 B，SHA256 `e6fe44f045a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；`verify_diag rc=0`、`DIAGNOSTIC_IMAGE_VERIFY_PASS 60/60 failed=0`（ramdisk/init 与 v24.1 相同配置、同一诊断协议）。
+- **v24.2-combined 是离线候选，未上机、未刷写，不能用 E3 或任何现有额度继续实验。**
+- 工具证据：Collector 1.3.0 在 E3 产生 21 个 verified session、35 个 rejected attempt、336 命令槽，逐会话/逐命令明细为 `docs/parts/p3c24_e3_{sessions,commands}.csv` 与 `p3c24_e3_collector_analysis.json`；Dashboard 3.0 `live_status` provenance 修复和新增 5 个测试（`tools/usb_diag_web/tests/test_live_status_provenance.py`，WSL `unittest discover` 20 tests OK）已入仓；真实 LIVE 截图见 46.3。
+
+### 46.6 恢复与最终设备状态
+
+- 23:58:24 用户手动进入 FASTBOOT；gate 校验目标身份与 stock SHA 后 23:58:27.846 写回 `__boot_stock.img` 一次（flash_rc=0），23:58:28 `GATE_OK`、`TBOOT recovery`；23:59:47 `STOCK_RESTORED=True product=begonia boot_completed=1 verifiedbootstate=green`，内核 `4.14.356-openela-rc1-Suzakukernel-V2`。实验与恢复各一次写入，E3 账本 state=write_completed，remaining=0；恢复后无待恢复状态，未再写设备。
+- 恢复后只读状态（23:59:45–47）：ADB online；`boot_completed=1`；`bootreason=PMIC_cold_reboot`；VBS green；uptime 67.86/283.52（两套时间）；电池 `status=Charging`、`present=1`、`voltage_now=4,234,000 µV`、`current_now=-252,600 µA`、`temp=356`（35.6°C）、`capacity=100%`、`health=Good`；USB `present=1 online=1 voltage_now=4668 mV`、AC online=0。恢复后无新 panic；设备保持 stock。
+
+### 46.7 本轮测试/验证汇总与未达成项
+
+- 通过/完成：E3 单次写入与独立授权账本；Collector 21 会话真实采集/事件计数/命令明细；pstore KASLR 互证；`check_begonia_proc_lifecycle.py` selftest+源码+v24/v24.1 负样本+v24.2 正样本；v24.2 离线构建+打包+verify_diag 60/60；Dashboard provenance 20 测试与真实 LIVE 截图；stock 恢复与只读验证；GitHub 提交/CI/交付同步。
+- 未达成：E3 未正常稳定运行超过 panic 时间；原 btd 修复已生效但第二处 bwd panic 新出现；未取得真实触摸芯片信息/坐标；未执行完 16 条诊断命令（仅 12 条成功返回，DRIVER_STATUS/ERROR/REBOOT_REASON/SUMMARY 未完成）；无真实 PING/PONG/RTT；无 300s 连续会话（最长 9.842s）；v24.2 尚未上机；v29 及所有其他候选未运行；不得继续写设备，B 线冻结。
+
+### 46.8 GitHub 发布、CI 与交付同步
+
+- 源码/工具/证据/报告提交：common 修复 `12b58a1`、目标 `d4d7650` 已存入 common 仓库；project 提交记录、D0/D1 CI run、交付同步校验结果与最终数字在最终答复及 `docs/parts/p3c24_d0_release.json` 中报告（不在首版正文制造自引用）。交付物包含：patches 0001–0071、更新后的 `kernel/src/BUILD.bazel` 与 `kernel/src/drivers/power/supply/begonia_wakeup_diag.c`、scripts/check_begonia_proc_lifecycle.py、tools/usb_diag_web 修复/测试、`docs/parts/p3c24_*` 机器可读证据、v24.2-combined 离线 boot 镜像与校验/打包日志；原始设备标识与未脱敏日志不入交付。
+
+### 46.9 最终 17 问答复
+
+1. **E3 是否正常启动？** 未正常稳定启动。5.15.216 内核启动、USB PHY/MTU3/UDC/Gadget/CDC ACM 枚举、HELLO 与 21 个短会话在硬件上真实发生，但 18.046s `bwd_proc_open` 缺页 IABT → 18.504s panic，随后循环重启；422.1s 观察结束时未见稳定 ADB/boot_completed。
+2. **原 `btd_proc_open` panic 是否消失？** 是。v24.1 的 `btd_proc_open` 已在 `.text`（0xffffffc008b651f4），E3 pstore 故障符号是 `bwd_proc_open`，未再出现 btd 回调故障；但第二处同名类缺陷 `bwd_proc_open` 导致新 panic。
+3. **TOUCH 命令是否返回有效响应？** 是。21/21 会话返回有效响应：`driver: none driver_bound: yes input_registered: yes handler registered connected=yes firmware: not requested yet touch: UP points=0 events=0 down=0 up=0 position: none trail:`。
+4. **是否取得实际触摸芯片信息？** 否。`nvt_ts_vendor` 在 2.459s 读到 trim 全 FF 并打印 `refusing firmware download: controller not identified`；无 chip id/固件/坐标；诊断接口可读不等于触摸硬件正常（points=0、events=0）。
+5. **是否执行完全部诊断命令？** 否。每会话 16 槽中 12 条 response（VERSION/UPTIME/HEARTBEAT/BOOT_STAGE/TOUCH/BATTERY/THERMAL/RTC/REGULATOR/UFS/WATCHDOG/USB 各 21 次）；`DRIVER_STATUS` 21 次被断连取消（cancelled_disconnect）；`ERROR`/`REBOOT_REASON`/`SUMMARY` 各 21 次未发送（not_sent）。
+6. **是否第一次取得真实 PING/PONG？** 否。`pings_sent=0`、`pongs_ok=0`，21 个会话均在约 9.5–9.8s 后因设备重启断连，无一次真实 PING/PONG。
+7. **平均、最大 RTT？** 无样本（0 个 PING/PONG），不能给出数值。
+8. **实际连续采集多少秒？** 单会话最长有效采集 9.842s（另一统计：最短 9.239s、平均 9.652s）；21 个有效会话累计 202.702s，但不能累计凑成 300s，且无会话达到 300s/420s。
+9. **最长内核 uptime？** Collector 设备上报最大 `uptime_ms=23544 ms`（约 23.544s，S39 HEARTBEAT）；E3 pstore 内核 console 最大时间戳 18.513783s、panic 18.504152s。两者计时基准不同，诚实报告两者，不声称达到 300s 或稳定运行。
+10. **是否出现重启或重新枚举？** 是。21 个有效会话关闭类别均为 `device_reboot`，另有 35 个被拒尝试；PnP/COM8 周期性移除与重新枚举，实验观察 422.1s 内持续循环；usb_collector 观察到 21 个会话后 reconnect_window 超时退出（00:00:19Z）。
+11. **实际接收多少帧、多少字节？** 1203 帧、403,052 字节；host 发送 294 帧、2,289 字节。
+12. **CRC、丢帧及超时数量？** `crc_errors=1`、`bad_frames=1`、`dropped_frames=11`；命令超时 `0`；被拒尝试 35（含 9 个 b3_base64_invalid、11 个 LOG_REPLAY_DONE 等）；21 次断连。
+13. **Dashboard LIVE 是否正常？** 是（修复后）。发现并修复 1.3.0 `live_status.json` provenance 识别问题后，本机 127.0.0.1:8792 显示 LIVE 实时数据并保存真实 Chrome 截图 `dashboard_live_E3.png`（SHA256 `e27ef343…9e99`）；Dashboard 服务已停止。LIVE 指诊断通道数据，不代表内核稳定。
+14. **当前真实电池与供电数据？** E3 内核实测：首末 21 个样本均 Discharging，4.127→4.120 V、-94.55→-123.83 mA、容量 78%、温度 16.1→19.1°C、health Good；恢复后 stock 当前只读：Charging、4.234 V、current_now -252.6 mA、100%、35.6°C、health Good、USB present/online、USB 4668 mV、AC offline。
+15. **是否发现新的内核错误？** 是。`bwd_proc_open+0x0/0x2c` 在 18.046439s 访问 `0xffffffe20814d964`（v24.1 链接地址 0xffffffc00a0cd964 + KASLR slide 0x21fe080000），IABT/Oops，18.504152s Fatal exception panic；源码 `begonia_wakeup_diag.c:169` 仍为 `static int __init`。另有 Novatek 触摸控制器未识别 error（非 panic）。
+16. **是否适合进入 v29-combined 实验？** 不适合直接进入。E3 已耗尽且不得重试；v29 候选构建于本次修复之前，未包含 `bwd_proc_open` 生命周期修复，必须先审计/修复/重建并重新验证，且任何新真机实验需新授权；在 v24.2 经新授权验证前不应进入 v29-combined。
+17. **是否已恢复正常系统？** 是。stock recovery 写入一次成功，ADB online，Linux 4.14.356-openela-rc1-Suzakukernel-V2，`boot_completed=1`，VBS green，bootreason `PMIC_cold_reboot`，电池充电 100%/35.6°C 正常，USB online 4668 mV；之后无任何设备写入。

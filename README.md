@@ -10,33 +10,29 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-24 20:36 +08:00，P3-C.23 轮：E2 根因修复、三候选离线构建、Collector 1.3.0、Dashboard 3.0、GPU 审计；设备未操作）
+## 当前状态（截至 2026-12-25 01:20 +08:00，P3-C.24 轮：E3 单次实验（v24.1-combined）异常定位第二处 bwd_proc_open 生命周期缺陷、v24.2 离线修复；设备已恢复 stock）
 
 | 项 | 状态 |
 |----|------|
-| 范围与安全边界 | 本轮只做离线源码、构建、host 测试、GitHub/CI/full-build 与交付同步；**任何设备写入/重启/实验均未执行**，E2 额度仍耗尽且未补/未复用；B 线冻结 |
-| 基线→轮末 | project `7e8a2389…`（P3-C.22 D2）→ `b3e12420…`（D0 修复提交）→ `4fc7e485…`（D1 文档提交，D2 见 §45.9）；common `f6d15487…`/tree `d6f2ea57…`（65 补丁）→ `8a39d638…`/tree `e68319c6…`（69 补丁，+2 个 root 提交用于工具/构建目标）；`kernel/src` 229 文件快照 |
-| P0 根因修复 | `begonia_touch_diag.c` 的 `btd_proc_open` 去掉 `__init`（保留 `btd_init` 的 `__init`）；旧 v24/v28 产物 ELF/System.map 检出 `.init.text`（FAIL），新 v24.1/v29 产物全部 `.text`（PASS）；独立 patch 0066 |
-| v24.1-combined（A） | 隔离 worktree 仅 cherry-pick P0，保留 E2 镜像原配置/DTB/ramdisk/命令/协议；镜像 16,476,160 B SHA256 `44e06279…c2bf9e`；verify_diag 60/60；**未上机** |
-| v29-combined（B） | 基于 v28 主线 + P0/P4/P5；含 I2C normalizer、MT6360 只读 VBUS、Android observer、NTC 2800 mV、RTC、Novatek touch、regulator audit、USB v3；diag initramfs 新增只读 `ANDROID` 流式命令；镜像 16,498,688 B SHA256 `217783bd…e23cca`；verify_diag 60/60；**未上机** |
-| v29-android-diag（C） | 同批 common `8a39d638…`；`CONFIG_BEGONIA_ANDROID_DIAG=y`、无 `MT6360_VBUS`；使用 stock Android ramdisk；镜像 17,930,240 B SHA256 `e6534352…dc9666`；结构验证 15/15；**未上机** |
-| Collector 1.3.0 / Dashboard 3.0 | 有序单飞行队列、逐命令耗时/结果/超时分类、真实连续会话时长、分阶段预设、v2+v3、20 s PING/5 s PONG keepalive、`live_status.json`；Dashboard 仅 127.0.0.1，LIVE/REPLAY/SIMULATED/STALE/DISCONNECTED、里程碑、日志/时间线/异常/来源、缺失显示未记录；host 测试 66 + 15 OK；真实 E2 归档 12 会话/266 帧/0 CRC/11 重连回放，612 s SIMULATED 全部里程碑，3 张真实浏览器截图；**真机 LIVE 未测** |
-| P4 MT6360 | 只读四寄存器 `0x300/0x3E7/0x327/0x34A`，i2c5 alias 动态 adapter + 0x34 7-bit，有界 250 ms×80 重试，不写 PMIC/不碰充电校准；只读 `begonia-vbus` + 始终存在的 `/proc/begonia_mt6360_diag`；source contract 52 checks；patch 0067；**无真机 VBUS 读数** |
-| P5 Android observer | 真实生产者 `sched_process_exec`/`sched_process_exit`/`kretprobe:path_mount`；只导出 `/proc/begonia_android_diag`（旧 sysfs 描述已更正）；阶段为 host 启发式标记（`exec_observed/mount_ok`），无 producer 阶段 UNKNOWN；v14–v16 历史 console 回归 PASS（v16 second-stage 缺失保持 UNKNOWN）；12 tests OK；patch 0068；**无真机阶段实测** |
-| P6 GPU build-only | 13 hook 中 9 真实本地实现/绑定、4 compile-only stub 保留；kbase 294 undefined 全匹配真实 vmlinux、真实缺失 0、无 unresolved hook/modpost warning；不伪造频率/供电/DVFS、不进任何镜像；audit JSON+报告入 `docs/parts/` |
-| 交付物共享 | `docs/TASK_REPORT.md` §45（唯一主报告）+ `docs/PROGRESS.md`；`docs/parts/p3c23_*.json`（候选、P0、P4、P5、P2/P3、GPU、host tests、回归）；三张 Dashboard PNG 与原始测试日志在 `__wsl/p34/p3c23/`；GitHub 发布/full-build/交付同步见 §45.9 |
-| 未达成/后续 | 无新授权不得真机刷写；v29 所有驱动/观测仅离线验证；v29-android-diag 无 ADB 下无独立实时导出；GPU probe DTS 阻塞未解；v29-i2c/power 未作为本轮独立交付镜像；下一轮 E3 首选 v24.1-combined（唯一 P0 变量）待新授权 |
-| 发布/CI/full-build | D0 `4cbc934c` + 修复 `b3e12420`、D1 `4fc7e485` 已推送；D0 CI `51579112004`、D1 CI `51584307196` 均 success 4/4；full-build 2/2 success：v29-combined `51579329895`（common `176ce5e4…`）、v29-android-diag `51579348830`（common `8995c69a…`），均 69 补丁/tree `e68319c6…`/verify_rc=0/PROVENANCE_OK；首次交付同步 `files=6339 sha_lines=6337 CHECK_RC=0 failed=0`，3 个 bootimg SHA 与本地一致；D2 最终记录提交的 CI/最终同步见最终答复与 §45.9 |
+| 范围与安全边界 | **E3 仅实验 boot 写入 1 次、恢复 stock 写入 1 次，其余设备写入/重启 0 次**；E3 额度耗尽（remaining=0），不自动重试；v24.2 与其他候选未上机；B 线冻结 |
+| 基线→轮末 | project `02ec8d9…`（P3-C.23 D2）→ 本轮 D0/D1/D2（见 §46.8）；common `8a39d638…`/tree `e68319c6…`（69 补丁）→ `12b58a1c6…`（bwd 修复）→ `d4d76508b…`/tree `90286141…`（71 补丁，`kernel/src` 228 文件） |
+| E3 实验（v24.1-combined） | 镜像 16,476,160 B SHA256 `44e06279…c2bf9e`；23:47:30 写入一次成功；5.15.216 起内核、USB PHY/MTU3/UDC/Gadget/CDC ACM 枚举、COM8；Collector 1.3.0 21 个有效会话/1203 帧/403,052 B/单会话最长 9.842s；**18.046s `bwd_proc_open+0x0/0x2c` IABT → 18.504s panic 循环重启**，无 300s 连续、无 PING/PONG、16 命令仅 12 条 response；观察 422.1s 后结束 |
+| E2 根因修复有效性 | v24.1 的 `btd_proc_open` 已在 `.text`（0xffffffc008b651f4）；E3 未再出现 btd 故障，但第二处同类 `bwd_proc_open`（`begonia_wakeup_diag.c:169`）仍为 `static int __init` 在 `.init.text`，VA `0xffffffc00a0cd964` + KASLR slide `0x21fe080000` = fault VA `0xffffffe20814d964`（精确匹配） |
+| 离线修复与回归 | `bwd_proc_open` 去掉 `__init`（common `12b58a1c6…`）；`scripts/check_begonia_proc_lifecycle.py` selftest+source PASS，v24/v24.1 负样本 FAIL，v24.2 正样本 PASS（btd/bwd/bwd_show 均 `.text`）；patch 0070/0071 |
+| v24.2-combined（离线） | common `d4d76508b…`/tree `90286141…`；boot 16,478,208 B SHA256 `e6fe44f045a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；verify_diag 60/60；**未上机** |
+| Collector / Dashboard | E3 真实采集：21 sessions、35 rejected attempts、`crc_errors=1`、`bad_frames=1`、`dropped_frames=11`、命令超时 0；21 次断连为 `device_reboot`，DRIVER_STATUS 21 次 cancelled_disconnect，ERROR/REBOOT_REASON/SUMMARY 各 21 次 not_sent；修复 Dashboard 3.0 对 Collector 1.3.0 `live_status.json` provenance；20 tests OK；真实 Chrome LIVE 截图 `docs/parts/p3c24_dashboard_live_E3.png` |
+| 电池/触摸/恢复 | E3 内核 BATTERY 21 样本 Discharging 4.127→4.120 V、-94.55→-123.83 mA、78%、16.1→19.1°C、Good；触摸 trim 全 FF `refusing firmware download: controller not identified`、points/events=0、无坐标；恢复后半写：23:58:27 写回 stock 成功，23:59:47 `boot_completed=1`、4.14.356 Suzaku、VBS green、bootreason `PMIC_cold_reboot`、Charging 4.234 V/-252.6 mA/100%/35.6°C、USB online 4668 mV |
+| 交付物共享 | `docs/TASK_REPORT.md` §46（唯一主报告 + 最终 17 问答复）+ `docs/PROGRESS.md`；`docs/parts/p3c24_*` JSON/CSV/PNG；报告/证据/交付校验以 GitHub、CI 与最终答复为准 |
+| 未达成/后续 | E3 未稳定启动；触摸未识别；无真实 PING/PONG/RTT；Collector/Dashboard 有真实数据但无 300s 连续会话；v24.2 未上机；v29 等旧候选未含 bwd 修复，不得直接进入；任何新真机实验需新授权；已恢复 stock 且不再写设备 |
 
----
 
 ---
 
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0069（基于固定上游 base commit 的连续补丁序列）
-kernel/src/       补丁涉及的 229 个文件在 HEAD 的完整快照（便于直接阅读/比对）
+patches/          内核移植补丁 0001–0071（基于固定上游 base commit 的连续补丁序列）
+kernel/src/       补丁涉及的 228 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
 tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、usb_diag_initramfs、
@@ -53,7 +49,7 @@ identities/       base/head commit、tree hash、provenance、SHA-256 清单等�
 ```bash
 # 拉取固定 base commit（浅克隆）并依次应用 patches/*.patch，最后校验 tree hash
 bash scripts/fetch_base.sh /tmp/begonia-5.15
-# 期望：EXPECTED_TREE = e68319c6586c30edc9a1df942e7553890f27e6e6，TREE_IDENTICAL
+# 期望：EXPECTED_TREE = 90286141d0cc6046faa8b77d6432f39ab1adebb5，TREE_IDENTICAL
 ```
 
 CI 的 `identity` 作业每次提交都会执行同一校验。
@@ -173,9 +169,9 @@ bash scripts/tee_host_check.sh
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `8a39d63884f81d4246f71b62c914b726c9ddb347`（P3-C.23 v29） |
-| tree hash | `e68319c6586c30edc9a1df942e7553890f27e6e6` |
-| 补丁 | `patches/0001`–`0069`（69 个补丁；canonical series sha256 `12163eec…`；`kernel/src` 229 个 tracked 文件） |
+| 移植 HEAD（common） | `d4d76508bbb19711aca93034078d9592d0965a0a`（P3-C.24 v24.2-combined） |
+| tree hash | `90286141d0cc6046faa8b77d6432f39ab1adebb5` |
+| 补丁 | `patches/0001`–`0071`（71 个补丁；canonical series sha256 `751f0462…`；`kernel/src` 228 个 tracked 文件） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 边界与声明

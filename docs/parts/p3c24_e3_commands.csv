@@ -1,0 +1,337 @@
+﻿session,index,command,stage,sent,received,result,elapsed_ms,sent_utc,response_event,detail
+3,1,VERSION,minimal,True,True,response,242.076,2026-12-24T15:47:53.250Z,VERSION,
+3,2,UPTIME,minimal,True,True,response,248.31,2026-12-24T15:47:53.493Z,UPTIME,
+3,3,HEARTBEAT,minimal,True,True,response,248.503,2026-12-24T15:47:53.742Z,HEARTBEAT,
+3,4,BOOT_STAGE,minimal,True,True,response,249.36,2026-12-24T15:47:53.993Z,BOOT_STAGE,
+3,5,USB,system,True,True,response,186.188,2026-12-24T15:47:56.302Z,USB,
+3,6,UFS,system,True,True,response,247.386,2026-12-24T15:47:56.488Z,UFS,
+3,7,WATCHDOG,system,True,True,response,244.758,2026-12-24T15:47:56.736Z,WATCHDOG,
+3,8,RTC,system,True,True,response,307.383,2026-12-24T15:47:56.981Z,RTC,
+3,9,REGULATOR,system,True,True,response,247.535,2026-12-24T15:47:57.290Z,REGULATOR,
+3,10,BATTERY,power,True,True,response,250.94,2026-12-24T15:47:59.537Z,BATTERY,
+3,11,THERMAL,power,True,True,response,191.974,2026-12-24T15:47:59.789Z,THERMAL,
+3,12,TOUCH,touch,True,True,response,249.3,2026-12-24T15:48:02.027Z,TOUCH,
+3,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,474.002,2026-12-24T15:48:02.278Z,,session closed before response: serial_error_disconnected
+3,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+3,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+3,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+7,1,VERSION,minimal,True,True,response,241.638,2026-12-24T15:48:28.408Z,VERSION,
+7,2,UPTIME,minimal,True,True,response,247.189,2026-12-24T15:48:28.651Z,UPTIME,
+7,3,HEARTBEAT,minimal,True,True,response,248.77,2026-12-24T15:48:28.899Z,HEARTBEAT,
+7,4,BOOT_STAGE,minimal,True,True,response,249.213,2026-12-24T15:48:29.149Z,BOOT_STAGE,
+7,5,USB,system,True,True,response,249.735,2026-12-24T15:48:31.399Z,USB,
+7,6,UFS,system,True,True,response,246.068,2026-12-24T15:48:31.649Z,UFS,
+7,7,WATCHDOG,system,True,True,response,250.195,2026-12-24T15:48:31.895Z,WATCHDOG,
+7,8,RTC,system,True,True,response,248.561,2026-12-24T15:48:32.146Z,RTC,
+7,9,REGULATOR,system,True,True,response,246.39,2026-12-24T15:48:32.396Z,REGULATOR,
+7,10,BATTERY,power,True,True,response,187.009,2026-12-24T15:48:34.698Z,BATTERY,
+7,11,THERMAL,power,True,True,response,497.767,2026-12-24T15:48:34.886Z,THERMAL,
+7,12,TOUCH,touch,True,True,response,248.377,2026-12-24T15:48:37.386Z,TOUCH,
+7,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,512.591,2026-12-24T15:48:37.637Z,,session closed before response: serial_error_disconnected
+7,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+7,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+7,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+10,1,VERSION,minimal,True,True,response,194.754,2026-12-24T15:49:00.491Z,VERSION,
+10,2,UPTIME,minimal,True,True,response,251.8,2026-12-24T15:49:00.687Z,UPTIME,
+10,3,HEARTBEAT,minimal,True,True,response,249.15,2026-12-24T15:49:00.939Z,HEARTBEAT,
+10,4,BOOT_STAGE,minimal,True,True,response,247.075,2026-12-24T15:49:01.189Z,BOOT_STAGE,
+10,5,USB,system,True,True,response,188.958,2026-12-24T15:49:03.493Z,USB,
+10,6,UFS,system,True,True,response,246.069,2026-12-24T15:49:03.683Z,UFS,
+10,7,WATCHDOG,system,True,True,response,248.738,2026-12-24T15:49:03.930Z,WATCHDOG,
+10,8,RTC,system,True,True,response,250.157,2026-12-24T15:49:04.180Z,RTC,
+10,9,REGULATOR,system,True,True,response,251.92,2026-12-24T15:49:04.431Z,REGULATOR,
+10,10,BATTERY,power,True,True,response,186.309,2026-12-24T15:49:06.733Z,BATTERY,
+10,11,THERMAL,power,True,True,response,249.949,2026-12-24T15:49:06.920Z,THERMAL,
+10,12,TOUCH,touch,True,True,response,186.713,2026-12-24T15:49:09.227Z,TOUCH,
+10,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,799.591,2026-12-24T15:49:09.414Z,,session closed before response: serial_error_disconnected
+10,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+10,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+10,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+13,1,VERSION,minimal,True,True,response,68.208,2026-12-24T15:49:32.281Z,VERSION,
+13,2,UPTIME,minimal,True,True,response,245.161,2026-12-24T15:49:32.352Z,UPTIME,
+13,3,HEARTBEAT,minimal,True,True,response,248.899,2026-12-24T15:49:32.597Z,HEARTBEAT,
+13,4,BOOT_STAGE,minimal,True,True,response,247.819,2026-12-24T15:49:32.847Z,BOOT_STAGE,
+13,5,USB,system,True,True,response,252.897,2026-12-24T15:49:35.096Z,USB,
+13,6,UFS,system,True,True,response,251.908,2026-12-24T15:49:35.349Z,UFS,
+13,7,WATCHDOG,system,True,True,response,246.962,2026-12-24T15:49:35.602Z,WATCHDOG,
+13,8,RTC,system,True,True,response,249.229,2026-12-24T15:49:35.849Z,RTC,
+13,9,REGULATOR,system,True,True,response,248.425,2026-12-24T15:49:36.099Z,REGULATOR,
+13,10,BATTERY,power,True,True,response,247.938,2026-12-24T15:49:38.392Z,BATTERY,
+13,11,THERMAL,power,True,True,response,250.247,2026-12-24T15:49:38.640Z,THERMAL,
+13,12,TOUCH,touch,True,True,response,187.9,2026-12-24T15:49:40.944Z,TOUCH,
+13,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,762.121,2026-12-24T15:49:41.133Z,,session closed before response: serial_error_disconnected
+13,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+13,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+13,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+14,1,VERSION,minimal,True,True,response,246.214,2026-12-24T15:49:57.556Z,VERSION,
+14,2,UPTIME,minimal,True,True,response,246.068,2026-12-24T15:49:57.803Z,UPTIME,
+14,3,HEARTBEAT,minimal,True,True,response,247.79,2026-12-24T15:49:58.050Z,HEARTBEAT,
+14,4,BOOT_STAGE,minimal,True,True,response,245.828,2026-12-24T15:49:58.298Z,BOOT_STAGE,
+14,5,USB,system,True,True,response,189.673,2026-12-24T15:50:00.586Z,USB,
+14,6,UFS,system,True,True,response,250.513,2026-12-24T15:50:00.776Z,UFS,
+14,7,WATCHDOG,system,True,True,response,250.541,2026-12-24T15:50:01.027Z,WATCHDOG,
+14,8,RTC,system,True,True,response,248.985,2026-12-24T15:50:01.278Z,RTC,
+14,9,REGULATOR,system,True,True,response,250.535,2026-12-24T15:50:01.528Z,REGULATOR,
+14,10,BATTERY,power,True,True,response,187.155,2026-12-24T15:50:03.839Z,BATTERY,
+14,11,THERMAL,power,True,True,response,308.279,2026-12-24T15:50:04.027Z,THERMAL,
+14,12,TOUCH,touch,True,True,response,189.907,2026-12-24T15:50:06.391Z,TOUCH,
+14,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,453.93,2026-12-24T15:50:06.581Z,,session closed before response: serial_error_disconnected
+14,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+14,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+14,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+15,1,VERSION,minimal,True,True,response,242.051,2026-12-24T15:50:22.733Z,VERSION,
+15,2,UPTIME,minimal,True,True,response,248.958,2026-12-24T15:50:22.976Z,UPTIME,
+15,3,HEARTBEAT,minimal,True,True,response,246.473,2026-12-24T15:50:23.227Z,HEARTBEAT,
+15,4,BOOT_STAGE,minimal,True,True,response,247.888,2026-12-24T15:50:23.474Z,BOOT_STAGE,
+15,5,USB,system,True,True,response,187.341,2026-12-24T15:50:25.752Z,USB,
+15,6,UFS,system,True,True,response,248.259,2026-12-24T15:50:25.940Z,UFS,
+15,7,WATCHDOG,system,True,True,response,248.231,2026-12-24T15:50:26.189Z,WATCHDOG,
+15,8,RTC,system,True,True,response,247.912,2026-12-24T15:50:26.437Z,RTC,
+15,9,REGULATOR,system,True,True,response,245.773,2026-12-24T15:50:26.686Z,REGULATOR,
+15,10,BATTERY,power,True,True,response,247.645,2026-12-24T15:50:28.933Z,BATTERY,
+15,11,THERMAL,power,True,True,response,76.936,2026-12-24T15:50:29.182Z,THERMAL,
+15,12,TOUCH,touch,True,True,response,438.942,2026-12-24T15:50:31.320Z,TOUCH,
+15,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,497.586,2026-12-24T15:50:31.760Z,,session closed before response: serial_error_disconnected
+15,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+15,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+15,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+18,1,VERSION,minimal,True,True,response,241.349,2026-12-24T15:50:54.383Z,VERSION,
+18,2,UPTIME,minimal,True,True,response,247.23,2026-12-24T15:50:54.625Z,UPTIME,
+18,3,HEARTBEAT,minimal,True,True,response,248.82,2026-12-24T15:50:54.873Z,HEARTBEAT,
+18,4,BOOT_STAGE,minimal,True,True,response,248.946,2026-12-24T15:50:55.123Z,BOOT_STAGE,
+18,5,USB,system,True,True,response,189.753,2026-12-24T15:50:57.433Z,USB,
+18,6,UFS,system,True,True,response,250.446,2026-12-24T15:50:57.624Z,UFS,
+18,7,WATCHDOG,system,True,True,response,249.992,2026-12-24T15:50:57.875Z,WATCHDOG,
+18,8,RTC,system,True,True,response,249.894,2026-12-24T15:50:58.125Z,RTC,
+18,9,REGULATOR,system,True,True,response,249.051,2026-12-24T15:50:58.376Z,REGULATOR,
+18,10,BATTERY,power,True,True,response,252.072,2026-12-24T15:51:00.670Z,BATTERY,
+18,11,THERMAL,power,True,True,response,247.857,2026-12-24T15:51:00.923Z,THERMAL,
+18,12,TOUCH,touch,True,True,response,186.456,2026-12-24T15:51:03.229Z,TOUCH,
+18,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,759.23,2026-12-24T15:51:03.416Z,,session closed before response: serial_error_disconnected
+18,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+18,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+18,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+22,1,VERSION,minimal,True,True,response,130.381,2026-12-24T15:51:29.976Z,VERSION,
+22,2,UPTIME,minimal,True,True,response,249.596,2026-12-24T15:51:30.106Z,UPTIME,
+22,3,HEARTBEAT,minimal,True,True,response,305.537,2026-12-24T15:51:30.357Z,HEARTBEAT,
+22,4,BOOT_STAGE,minimal,True,True,response,248.142,2026-12-24T15:51:30.663Z,BOOT_STAGE,
+22,5,USB,system,True,True,response,186.796,2026-12-24T15:51:32.964Z,USB,
+22,6,UFS,system,True,True,response,247.094,2026-12-24T15:51:33.151Z,UFS,
+22,7,WATCHDOG,system,True,True,response,247.319,2026-12-24T15:51:33.399Z,WATCHDOG,
+22,8,RTC,system,True,True,response,248.733,2026-12-24T15:51:33.648Z,RTC,
+22,9,REGULATOR,system,True,True,response,245.836,2026-12-24T15:51:33.897Z,REGULATOR,
+22,10,BATTERY,power,True,True,response,130.754,2026-12-24T15:51:36.204Z,BATTERY,
+22,11,THERMAL,power,True,True,response,288.7,2026-12-24T15:51:36.335Z,THERMAL,
+22,12,TOUCH,touch,True,True,response,250.175,2026-12-24T15:51:38.625Z,TOUCH,
+22,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,511.84,2026-12-24T15:51:38.876Z,,session closed before response: serial_error_disconnected
+22,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+22,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+22,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+25,1,VERSION,minimal,True,True,response,304.446,2026-12-24T15:52:01.517Z,VERSION,
+25,2,UPTIME,minimal,True,True,response,248.239,2026-12-24T15:52:01.822Z,UPTIME,
+25,3,HEARTBEAT,minimal,True,True,response,245.0,2026-12-24T15:52:02.072Z,HEARTBEAT,
+25,4,BOOT_STAGE,minimal,True,True,response,248.866,2026-12-24T15:52:02.317Z,BOOT_STAGE,
+25,5,USB,system,True,True,response,187.007,2026-12-24T15:52:04.618Z,USB,
+25,6,UFS,system,True,True,response,265.502,2026-12-24T15:52:04.805Z,UFS,
+25,7,WATCHDOG,system,True,True,response,247.813,2026-12-24T15:52:05.072Z,WATCHDOG,
+25,8,RTC,system,True,True,response,251.693,2026-12-24T15:52:05.321Z,RTC,
+25,9,REGULATOR,system,True,True,response,248.3,2026-12-24T15:52:05.573Z,REGULATOR,
+25,10,BATTERY,power,True,True,response,189.437,2026-12-24T15:52:07.882Z,BATTERY,
+25,11,THERMAL,power,True,True,response,250.131,2026-12-24T15:52:08.072Z,THERMAL,
+25,12,TOUCH,touch,True,True,response,186.288,2026-12-24T15:52:10.382Z,TOUCH,
+25,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,754.582,2026-12-24T15:52:10.568Z,,session closed before response: serial_error_disconnected
+25,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+25,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+25,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+28,1,VERSION,minimal,True,True,response,244.099,2026-12-24T15:52:33.507Z,VERSION,
+28,2,UPTIME,minimal,True,True,response,248.821,2026-12-24T15:52:33.752Z,UPTIME,
+28,3,HEARTBEAT,minimal,True,True,response,248.305,2026-12-24T15:52:34.001Z,HEARTBEAT,
+28,4,BOOT_STAGE,minimal,True,True,response,248.816,2026-12-24T15:52:34.250Z,BOOT_STAGE,
+28,5,USB,system,True,True,response,249.037,2026-12-24T15:52:36.506Z,USB,
+28,6,UFS,system,True,True,response,249.894,2026-12-24T15:52:36.756Z,UFS,
+28,7,WATCHDOG,system,True,True,response,245.813,2026-12-24T15:52:37.007Z,WATCHDOG,
+28,8,RTC,system,True,True,response,249.816,2026-12-24T15:52:37.253Z,RTC,
+28,9,REGULATOR,system,True,True,response,250.551,2026-12-24T15:52:37.503Z,REGULATOR,
+28,10,BATTERY,power,True,True,response,249.403,2026-12-24T15:52:39.802Z,BATTERY,
+28,11,THERMAL,power,True,True,response,249.256,2026-12-24T15:52:40.052Z,THERMAL,
+28,12,TOUCH,touch,True,True,response,188.249,2026-12-24T15:52:42.363Z,TOUCH,
+28,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,752.822,2026-12-24T15:52:42.552Z,,session closed before response: serial_error_disconnected
+28,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+28,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+28,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+31,1,VERSION,minimal,True,True,response,259.901,2026-12-24T15:53:05.426Z,VERSION,
+31,2,UPTIME,minimal,True,True,response,251.003,2026-12-24T15:53:05.686Z,UPTIME,
+31,3,HEARTBEAT,minimal,True,True,response,251.227,2026-12-24T15:53:05.938Z,HEARTBEAT,
+31,4,BOOT_STAGE,minimal,True,True,response,250.795,2026-12-24T15:53:06.190Z,BOOT_STAGE,
+31,5,USB,system,True,True,response,187.398,2026-12-24T15:53:08.500Z,USB,
+31,6,UFS,system,True,True,response,248.485,2026-12-24T15:53:08.688Z,UFS,
+31,7,WATCHDOG,system,True,True,response,249.38,2026-12-24T15:53:08.937Z,WATCHDOG,
+31,8,RTC,system,True,True,response,248.607,2026-12-24T15:53:09.188Z,RTC,
+31,9,REGULATOR,system,True,True,response,249.004,2026-12-24T15:53:09.437Z,REGULATOR,
+31,10,BATTERY,power,True,True,response,251.476,2026-12-24T15:53:11.737Z,BATTERY,
+31,11,THERMAL,power,True,True,response,247.028,2026-12-24T15:53:11.989Z,THERMAL,
+31,12,TOUCH,touch,True,True,response,248.919,2026-12-24T15:53:14.243Z,TOUCH,
+31,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,770.965,2026-12-24T15:53:14.493Z,,session closed before response: serial_error_disconnected
+31,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+31,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+31,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+32,1,VERSION,minimal,True,True,response,244.748,2026-12-24T15:53:30.954Z,VERSION,
+32,2,UPTIME,minimal,True,True,response,247.152,2026-12-24T15:53:31.200Z,UPTIME,
+32,3,HEARTBEAT,minimal,True,True,response,245.694,2026-12-24T15:53:31.448Z,HEARTBEAT,
+32,4,BOOT_STAGE,minimal,True,True,response,245.358,2026-12-24T15:53:31.695Z,BOOT_STAGE,
+32,5,USB,system,True,True,response,188.123,2026-12-24T15:53:33.952Z,USB,
+32,6,UFS,system,True,True,response,248.966,2026-12-24T15:53:34.140Z,UFS,
+32,7,WATCHDOG,system,True,True,response,250.21,2026-12-24T15:53:34.390Z,WATCHDOG,
+32,8,RTC,system,True,True,response,249.939,2026-12-24T15:53:34.641Z,RTC,
+32,9,REGULATOR,system,True,True,response,247.529,2026-12-24T15:53:34.891Z,REGULATOR,
+32,10,BATTERY,power,True,True,response,186.076,2026-12-24T15:53:37.200Z,BATTERY,
+32,11,THERMAL,power,True,True,response,63.535,2026-12-24T15:53:37.387Z,THERMAL,
+32,12,TOUCH,touch,True,True,response,187.034,2026-12-24T15:53:39.511Z,TOUCH,
+32,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,490.732,2026-12-24T15:53:39.699Z,,session closed before response: serial_error_disconnected
+32,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+32,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+32,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+35,1,VERSION,minimal,True,True,response,240.151,2026-12-24T15:54:02.345Z,VERSION,
+35,2,UPTIME,minimal,True,True,response,249.707,2026-12-24T15:54:02.585Z,UPTIME,
+35,3,HEARTBEAT,minimal,True,True,response,250.671,2026-12-24T15:54:02.836Z,HEARTBEAT,
+35,4,BOOT_STAGE,minimal,True,True,response,251.808,2026-12-24T15:54:03.087Z,BOOT_STAGE,
+35,5,USB,system,True,True,response,247.157,2026-12-24T15:54:05.339Z,USB,
+35,6,UFS,system,True,True,response,250.048,2026-12-24T15:54:05.587Z,UFS,
+35,7,WATCHDOG,system,True,True,response,247.962,2026-12-24T15:54:05.838Z,WATCHDOG,
+35,8,RTC,system,True,True,response,250.113,2026-12-24T15:54:06.087Z,RTC,
+35,9,REGULATOR,system,True,True,response,246.997,2026-12-24T15:54:06.338Z,REGULATOR,
+35,10,BATTERY,power,True,True,response,251.178,2026-12-24T15:54:08.591Z,BATTERY,
+35,11,THERMAL,power,True,True,response,251.202,2026-12-24T15:54:08.843Z,THERMAL,
+35,12,TOUCH,touch,True,True,response,187.386,2026-12-24T15:54:11.154Z,TOUCH,
+35,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,466.554,2026-12-24T15:54:11.342Z,,session closed before response: serial_error_disconnected
+35,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+35,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+35,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+39,1,VERSION,minimal,True,True,response,196.006,2026-12-24T15:54:37.501Z,VERSION,
+39,2,UPTIME,minimal,True,True,response,250.659,2026-12-24T15:54:37.698Z,UPTIME,
+39,3,HEARTBEAT,minimal,True,True,response,247.461,2026-12-24T15:54:37.949Z,HEARTBEAT,
+39,4,BOOT_STAGE,minimal,True,True,response,247.149,2026-12-24T15:54:38.198Z,BOOT_STAGE,
+39,5,USB,system,True,True,response,250.226,2026-12-24T15:54:40.446Z,USB,
+39,6,UFS,system,True,True,response,249.479,2026-12-24T15:54:40.697Z,UFS,
+39,7,WATCHDOG,system,True,True,response,248.072,2026-12-24T15:54:40.948Z,WATCHDOG,
+39,8,RTC,system,True,True,response,252.167,2026-12-24T15:54:41.197Z,RTC,
+39,9,REGULATOR,system,True,True,response,249.523,2026-12-24T15:54:41.450Z,REGULATOR,
+39,10,BATTERY,power,True,True,response,188.139,2026-12-24T15:54:43.758Z,BATTERY,
+39,11,THERMAL,power,True,True,response,247.997,2026-12-24T15:54:43.947Z,THERMAL,
+39,12,TOUCH,touch,True,True,response,187.109,2026-12-24T15:54:46.252Z,TOUCH,
+39,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,832.549,2026-12-24T15:54:46.440Z,,session closed before response: serial_error_disconnected
+39,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+39,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+39,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+42,1,VERSION,minimal,True,True,response,255.257,2026-12-24T15:55:09.146Z,VERSION,
+42,2,UPTIME,minimal,True,True,response,249.295,2026-12-24T15:55:09.403Z,UPTIME,
+42,3,HEARTBEAT,minimal,True,True,response,247.69,2026-12-24T15:55:09.653Z,HEARTBEAT,
+42,4,BOOT_STAGE,minimal,True,True,response,247.109,2026-12-24T15:55:09.901Z,BOOT_STAGE,
+42,5,USB,system,True,True,response,197.073,2026-12-24T15:55:12.201Z,USB,
+42,6,UFS,system,True,True,response,249.425,2026-12-24T15:55:12.399Z,UFS,
+42,7,WATCHDOG,system,True,True,response,245.062,2026-12-24T15:55:12.648Z,WATCHDOG,
+42,8,RTC,system,True,True,response,251.895,2026-12-24T15:55:12.894Z,RTC,
+42,9,REGULATOR,system,True,True,response,249.908,2026-12-24T15:55:13.146Z,REGULATOR,
+42,10,BATTERY,power,True,True,response,247.9,2026-12-24T15:55:15.398Z,BATTERY,
+42,11,THERMAL,power,True,True,response,249.403,2026-12-24T15:55:15.646Z,THERMAL,
+42,12,TOUCH,touch,True,True,response,194.563,2026-12-24T15:55:17.953Z,TOUCH,
+42,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,805.091,2026-12-24T15:55:18.149Z,,session closed before response: serial_error_disconnected
+42,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+42,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+42,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+46,1,VERSION,minimal,True,True,response,243.77,2026-12-24T15:55:44.647Z,VERSION,
+46,2,UPTIME,minimal,True,True,response,248.303,2026-12-24T15:55:44.891Z,UPTIME,
+46,3,HEARTBEAT,minimal,True,True,response,250.537,2026-12-24T15:55:45.140Z,HEARTBEAT,
+46,4,BOOT_STAGE,minimal,True,True,response,253.691,2026-12-24T15:55:45.391Z,BOOT_STAGE,
+46,5,USB,system,True,True,response,249.479,2026-12-24T15:55:47.656Z,USB,
+46,6,UFS,system,True,True,response,249.908,2026-12-24T15:55:47.906Z,UFS,
+46,7,WATCHDOG,system,True,True,response,246.868,2026-12-24T15:55:48.156Z,WATCHDOG,
+46,8,RTC,system,True,True,response,248.04,2026-12-24T15:55:48.404Z,RTC,
+46,9,REGULATOR,system,True,True,response,249.966,2026-12-24T15:55:48.652Z,REGULATOR,
+46,10,BATTERY,power,True,True,response,135.86,2026-12-24T15:55:50.959Z,BATTERY,
+46,11,THERMAL,power,True,True,response,552.849,2026-12-24T15:55:51.095Z,THERMAL,
+46,12,TOUCH,touch,True,True,response,186.345,2026-12-24T15:55:53.709Z,TOUCH,
+46,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,498.568,2026-12-24T15:55:53.896Z,,session closed before response: serial_error_disconnected
+46,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+46,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+46,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+47,1,VERSION,minimal,True,True,response,196.205,2026-12-24T15:56:10.060Z,VERSION,
+47,2,UPTIME,minimal,True,True,response,250.41,2026-12-24T15:56:10.257Z,UPTIME,
+47,3,HEARTBEAT,minimal,True,True,response,250.36,2026-12-24T15:56:10.509Z,HEARTBEAT,
+47,4,BOOT_STAGE,minimal,True,True,response,249.485,2026-12-24T15:56:10.760Z,BOOT_STAGE,
+47,5,USB,system,True,True,response,186.318,2026-12-24T15:56:13.048Z,USB,
+47,6,UFS,system,True,True,response,249.798,2026-12-24T15:56:13.234Z,UFS,
+47,7,WATCHDOG,system,True,True,response,250.689,2026-12-24T15:56:13.485Z,WATCHDOG,
+47,8,RTC,system,True,True,response,248.055,2026-12-24T15:56:13.736Z,RTC,
+47,9,REGULATOR,system,True,True,response,251.318,2026-12-24T15:56:13.985Z,REGULATOR,
+47,10,BATTERY,power,True,True,response,250.743,2026-12-24T15:56:16.242Z,BATTERY,
+47,11,THERMAL,power,True,True,response,1.727,2026-12-24T15:56:16.494Z,THERMAL,
+47,12,TOUCH,touch,True,True,response,249.127,2026-12-24T15:56:18.552Z,TOUCH,
+47,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,773.52,2026-12-24T15:56:18.802Z,,session closed before response: serial_error_disconnected
+47,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+47,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+47,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+51,1,VERSION,minimal,True,True,response,193.925,2026-12-24T15:56:45.549Z,VERSION,
+51,2,UPTIME,minimal,True,True,response,261.148,2026-12-24T15:56:45.744Z,UPTIME,
+51,3,HEARTBEAT,minimal,True,True,response,252.689,2026-12-24T15:56:46.006Z,HEARTBEAT,
+51,4,BOOT_STAGE,minimal,True,True,response,250.879,2026-12-24T15:56:46.260Z,BOOT_STAGE,
+51,5,USB,system,True,True,response,186.956,2026-12-24T15:56:48.568Z,USB,
+51,6,UFS,system,True,True,response,249.223,2026-12-24T15:56:48.755Z,UFS,
+51,7,WATCHDOG,system,True,True,response,248.981,2026-12-24T15:56:49.005Z,WATCHDOG,
+51,8,RTC,system,True,True,response,248.195,2026-12-24T15:56:49.255Z,RTC,
+51,9,REGULATOR,system,True,True,response,248.962,2026-12-24T15:56:49.504Z,REGULATOR,
+51,10,BATTERY,power,True,True,response,248.415,2026-12-24T15:56:51.755Z,BATTERY,
+51,11,THERMAL,power,True,True,response,248.659,2026-12-24T15:56:52.004Z,THERMAL,
+51,12,TOUCH,touch,True,True,response,189.405,2026-12-24T15:56:54.314Z,TOUCH,
+51,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,511.433,2026-12-24T15:56:54.504Z,,session closed before response: serial_error_disconnected
+51,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+51,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+51,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+54,1,VERSION,minimal,True,True,response,256.072,2026-12-24T15:57:17.460Z,VERSION,
+54,2,UPTIME,minimal,True,True,response,252.032,2026-12-24T15:57:17.717Z,UPTIME,
+54,3,HEARTBEAT,minimal,True,True,response,248.959,2026-12-24T15:57:17.969Z,HEARTBEAT,
+54,4,BOOT_STAGE,minimal,True,True,response,250.221,2026-12-24T15:57:18.219Z,BOOT_STAGE,
+54,5,USB,system,True,True,response,186.295,2026-12-24T15:57:20.522Z,USB,
+54,6,UFS,system,True,True,response,263.095,2026-12-24T15:57:20.709Z,UFS,
+54,7,WATCHDOG,system,True,True,response,248.813,2026-12-24T15:57:20.973Z,WATCHDOG,
+54,8,RTC,system,True,True,response,248.056,2026-12-24T15:57:21.222Z,RTC,
+54,9,REGULATOR,system,True,True,response,248.414,2026-12-24T15:57:21.471Z,REGULATOR,
+54,10,BATTERY,power,True,True,response,184.729,2026-12-24T15:57:23.777Z,BATTERY,
+54,11,THERMAL,power,True,True,response,247.441,2026-12-24T15:57:23.963Z,THERMAL,
+54,12,TOUCH,touch,True,True,response,186.689,2026-12-24T15:57:26.265Z,TOUCH,
+54,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,799.807,2026-12-24T15:57:26.453Z,,session closed before response: serial_error_disconnected
+54,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+54,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+54,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+55,1,VERSION,minimal,True,True,response,257.493,2026-12-24T15:57:43.123Z,VERSION,
+55,2,UPTIME,minimal,True,True,response,250.831,2026-12-24T15:57:43.381Z,UPTIME,
+55,3,HEARTBEAT,minimal,True,True,response,264.721,2026-12-24T15:57:43.634Z,HEARTBEAT,
+55,4,BOOT_STAGE,minimal,True,True,response,250.477,2026-12-24T15:57:43.899Z,BOOT_STAGE,
+55,5,USB,system,True,True,response,126.388,2026-12-24T15:57:46.206Z,USB,
+55,6,UFS,system,True,True,response,245.984,2026-12-24T15:57:46.332Z,UFS,
+55,7,WATCHDOG,system,True,True,response,249.185,2026-12-24T15:57:46.579Z,WATCHDOG,
+55,8,RTC,system,True,True,response,247.852,2026-12-24T15:57:46.829Z,RTC,
+55,9,REGULATOR,system,True,True,response,247.357,2026-12-24T15:57:47.077Z,REGULATOR,
+55,10,BATTERY,power,True,True,response,247.2,2026-12-24T15:57:49.382Z,BATTERY,
+55,11,THERMAL,power,True,True,response,260.562,2026-12-24T15:57:49.630Z,THERMAL,
+55,12,TOUCH,touch,True,True,response,249.03,2026-12-24T15:57:51.896Z,TOUCH,
+55,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,768.423,2026-12-24T15:57:52.146Z,,session closed before response: serial_error_disconnected
+55,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+55,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+55,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+56,1,VERSION,minimal,True,True,response,258.371,2026-12-24T15:58:09.065Z,VERSION,
+56,2,UPTIME,minimal,True,True,response,199.68,2026-12-24T15:58:09.325Z,UPTIME,
+56,3,HEARTBEAT,minimal,True,True,response,249.244,2026-12-24T15:58:09.526Z,HEARTBEAT,
+56,4,BOOT_STAGE,minimal,True,True,response,250.53,2026-12-24T15:58:09.776Z,BOOT_STAGE,
+56,5,USB,system,True,True,response,189.75,2026-12-24T15:58:12.086Z,USB,
+56,6,UFS,system,True,True,response,247.074,2026-12-24T15:58:12.276Z,UFS,
+56,7,WATCHDOG,system,True,True,response,246.864,2026-12-24T15:58:12.524Z,WATCHDOG,
+56,8,RTC,system,True,True,response,249.621,2026-12-24T15:58:12.772Z,RTC,
+56,9,REGULATOR,system,True,True,response,247.495,2026-12-24T15:58:13.022Z,REGULATOR,
+56,10,BATTERY,power,True,True,response,248.491,2026-12-24T15:58:15.329Z,BATTERY,
+56,11,THERMAL,power,True,True,response,250.841,2026-12-24T15:58:15.578Z,THERMAL,
+56,12,TOUCH,touch,True,True,response,189.352,2026-12-24T15:58:17.884Z,TOUCH,
+56,13,DRIVER_STATUS,touch,True,False,cancelled_disconnect,785.47,2026-12-24T15:58:18.074Z,,session closed before response: serial_error_disconnected
+56,14,REBOOT_REASON,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+56,15,ERROR,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected
+56,16,SUMMARY,extras,False,False,not_sent,,,,session closed before command was sent: serial_error_disconnected

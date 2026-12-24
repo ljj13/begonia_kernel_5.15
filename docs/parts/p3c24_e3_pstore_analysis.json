@@ -1,0 +1,109 @@
+{
+  "schema": "begonia-p3c24-e3-pstore-analysis/1",
+  "files": {
+    "console_ramoops_2": {
+      "path": "D:\\Project\\REDMI\\__wsl\\p34\\p3c24\\real\\expE3\\post\\pstore_boot_completed\\console-ramoops-2",
+      "size": 59990,
+      "sha256": "20debc50c227ed3f48b024358669fbbee07f8c219d5b34e358f74ea30c9c1f73"
+    },
+    "dmesg_ramoops_0_enc_z": {
+      "path": "D:\\Project\\REDMI\\__wsl\\p34\\p3c24\\real\\expE3\\post\\pstore_boot_completed\\dmesg-ramoops-0.enc.z",
+      "size": 2854,
+      "sha256": "07df85fea1188ae5d4a40a29af72ac8a565d0070c9c3bd98ee921f90167ac2a0"
+    }
+  },
+  "console_decode": {
+    "bytes": 59990,
+    "lines": 699,
+    "replacement_chars": 90,
+    "decode": "utf-8-replace",
+    "raw_utf8_valid": false
+  },
+  "kernel": {
+    "version_line": "Linux version 5.15.216-android14-11-maybe-dirty (build-user@bqild-host) (Android (\u00110\u001087095, *pgo, +bolt, +lto, -mlgo, besed on r407747c) #lanG versioj 17&0.2 (https://android.googlesoqrce*com/tkolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3`2362), LLD 17,0.2) #1 SMP PREEMPT Thu Jan 1 00:00:00 UT\u0001 19'0",
+    "arch": "arm64",
+    "starts_at_kernel_t0": true
+  },
+  "fault": {
+    "fault_va": "0xffffffe20814d964",
+    "fault_line": "[    T1] Unqble to `andle kernel pagiog reqqest ap virtual address ffffffe20814d964",
+    "pc_line": "[   18.203707][    T1] pc : bwd_proc_open+0x0/0x2c",
+    "symbol": "bwd_proc_open",
+    "symbol_offset": 0,
+    "size": "0x2c",
+    "ec": "0x21 IABT",
+    "esr": "0x0000000086000007",
+    "panic_line": "Kernel panic - not syncing: OoPs: Fatal exception",
+    "call_trace": [
+      "[   18.203707][    T1] pc : bwd_proc_open+0x0/0x2c",
+      "[   18*213770][    T1] lp : proc_reg_opel+0x148/0x284",
+      "[   18\u000e35\u0015961][    T\u0011M  do_dentry_opdn+0x2C4/0x4fc",
+      "[    T1]  vfs_open+0x2c/0x38",
+      "[   18.376486][    T1]  path_op\u0005nat+0xbd0/0xdc0",
+      "[   18.385178][    T1]  do_filp_open+0xac/0x158",
+      "[   18.394842][    T1]  do_sys_openat2+0x90/0x2a0",
+      "[   18.423850][    T1]  el0_svc_comlon.llrm.17613357346794067405+0xb4/0xf0",
+      "[  \u00001�.443201][    T1]  el0_svc+0x2c/0xa4"
+    ],
+    "max_kernel_timestamp_s": 18.513783,
+    "first_fault_timestamp_s": 18.046439,
+    "panic_timestamp_s": 18.504152,
+    "kernel_offset_slide": "0x21fe080000",
+    "link_base": "0xffffffc008000000",
+    "linked_symbol_address": "0xffffffc00a0cd964",
+    "linked_symbol_plus_slide": "0xffffffe20814d964",
+    "kaslr_match": true
+  },
+  "root_cause": {
+    "source_file": "drivers/power/supply/begonia_wakeup_diag.c",
+    "line": 169,
+    "old_declaration": "static int __init bwd_proc_open(struct inode *inode, struct file *file)",
+    "why": "proc_reg_open() in procfs calls proc_ops->proc_open; __init code is freed after initmem teardown, so opening /proc/begonia_wakeup_diag in PID1 after free causes instruction abort at freed address -> Oops -> panic.",
+    "fix_commit": "12b58a1c69a5597e71cd517b9451b54b3fc3bdb6",
+    "fix_patch": "patches/0070-power-supply-begonia_wakeup_diag-fix-bwd_proc_open-proc.patch",
+    "regression_script": "scripts/check_begonia_proc_lifecycle.py",
+    "v24_1_state": "bwd_proc_open at 0xffffffc00a0cd964 in .init.text (FAIL)",
+    "v24_2_state": "bwd_proc_open in .text (PASS); btd_proc_open in .text (PASS)"
+  },
+  "comparison_e2_e3": {
+    "e2_execution_json": "D:\\Project\\REDMI\\__wsl\\p34\\p3c22\\evidence\\p3c22_e2_execution.json",
+    "e2_execution_json_sha256": "40b26383a557a6437604a1c68aac1f8696d190e6daa105c155f0b55db4c70f04",
+    "e2_console": {
+      "name": "root_console-ramoops-2",
+      "bytes": 59650,
+      "sha256": "cc5bccc78ea5e61da0d6377431ceeae566ca742810723ed78eab5b5c52e0efc4",
+      "note": "Persisted 5.15.216-android14-11-maybe-dirty boot/panic console from experiment boot (BEGONIA-DIAG-v5, USBDIAG gadget, panic at 14.4s). Some ring bytes are corrupted; UTF-8 replace decode used only for reading, raw bytes hash preserved."
+    },
+    "e2_panic_analysis": {
+      "kernel": "5.15.216-android14-11-maybe-dirty #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970 (clang 17.0.2, LLD 17.0.2)",
+      "key_events": [
+        "0.000000 Linux 5.15.216 boot",
+        "4.551564 USBDIAG DIAG_READY proto=3",
+        "10.497462 BEGONIA-VDT-DIAG ping at 10489 ms",
+        "13.983648 Unable to handle kernel paging request at virtual address ...",
+        "14.087066 Internal error: Oops ... [#1] PREEMPT SMP",
+        "14.135913 pc : btd_proc_open+0x0/0x2c ; lr : proc_reg_open+0x148/0x284",
+        "14.434652 Kernel panic - not syncing: Fatal exception"
+      ],
+      "root_cause": "btd_proc_open is declared static int __init in drivers/input/touchscreen/begonia_touch_diag.c:333 and therefore linked in .init.text at virtual address ffffffc00a0cccc4 (artifacts/dist_p3c18_v24_combined_20261221_224603/System.map line 176872, symbol btd_proc_open; size 0x2c). PID1 /init opens /proc/begonia_touch_diag at ~13.98s, after init memory has been freed; proc_reg_open calls btd_proc_open and faults with instruction abort (IABT) on the reused/freed page -> Oops -> kernel panic. Boot partition still contained the experiment image, so target kept rebooting (observed repeated USB/CDC enumeration every ~20s) until stock boot was restored.",
+      "fix_direction": "Remove __init from btd_proc_open (and ensure all proc_ops callbacks are non-init). NOT applied, built, or flashed in P3-C.22; needs a fresh build/host verification and a new authorization before any E2 retry.",
+      "confidence": "High: call trace pc btd_proc_open+0x0/0x2c, lr proc_reg_open+0x148/0x284, faulting virtual address suffix ...0cccc4 matches System.map btd_proc_open address ffffffc00a0cccc4; console text had byte corruption so address/PC were cross-checked against System.map and source."
+    },
+    "e2_fault_symbol": "btd_proc_open",
+    "e2_fault_offset": "0x0/0x2c",
+    "e2_panic_approx_s": 14.434652,
+    "e3_fault_symbol": "bwd_proc_open",
+    "e3_fault_offset": "0x0/0x2c",
+    "e3_panic_s": 18.504152,
+    "conclusion": "E2 crashed in btd_proc_open; in E3 btd_proc_open is in .text and no longer faults, but a second proc_open callback bwd_proc_open remained in .init.text and crashed at 18.046s, panic at 18.504s."
+  },
+  "timeline_boot_uptime_s": {
+    "fault": 18.046439,
+    "panic": 18.504152,
+    "last_console": 18.513783
+  },
+  "notes": [
+    "console contains UART/parser substitution corruption; fault VA, pc, trace, panic, Kernel Offset lines are mutually consistent",
+    "dmesg-ramoops-0.enc.z encrypted; not decrypted"
+  ]
+}

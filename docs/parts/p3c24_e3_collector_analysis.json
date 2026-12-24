@@ -1,0 +1,2738 @@
+{
+  "schema": "begonia-p3c24-e3-collector-analysis/1",
+  "run_dir": "D:\\Project\\REDMI\\__wsl\\p34\\p3c24\\real\\expE3",
+  "collector_tool": "begonia-usbdiag-collector",
+  "collector_version": "1.3.0",
+  "collector_mode": "collect-live",
+  "started_utc": "2026-12-24T15:47:18.979Z",
+  "ended_utc": "2026-12-24T16:00:19.081Z",
+  "exit_reason": "reconnect_window_expired",
+  "classification": "verified_session",
+  "device_session": true,
+  "session_state": {
+    "verified_session": true,
+    "verified_sessions": 21,
+    "hello_received": true,
+    "frames_received": 1203,
+    "rx_bytes": 403052,
+    "frames_sent": 294,
+    "tx_bytes": 2289,
+    "session_count": 21,
+    "sessions": [
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 32,
+        "rx_bytes": 12746,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "59",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 30,
+        "rx_bytes": 12146,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 30,
+        "rx_bytes": 12134,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11526,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "54",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 130,
+        "rx_bytes": 38034,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "54",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 120,
+        "rx_bytes": 35986,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11526,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "59",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11530,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11526,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11526,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11526,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "54",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 131,
+        "rx_bytes": 38328,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11526,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "59",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 29,
+        "rx_bytes": 11842,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 29,
+        "rx_bytes": 11834,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "59",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 29,
+        "rx_bytes": 11838,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "54",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 130,
+        "rx_bytes": 38034,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "59",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11534,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "58",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 28,
+        "rx_bytes": 11526,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "54",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 130,
+        "rx_bytes": 38038,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      },
+      {
+        "session_dir": null,
+        "identity": {
+          "proto": "3",
+          "version": "p3d7-usbdiag-3.0",
+          "serial": "BEGONIA-P3D6-0001",
+          "vid": "0x18d1",
+          "pid": "0xd6d6",
+          "profile": "p3d9-combined",
+          "combined": "BEGONIA-COMBINED-0001",
+          "transport": "cdc-acm",
+          "readonly": "1",
+          "reason": "cmd_hello",
+          "session": "1",
+          "log_seq": "54",
+          "log_oldest": "1",
+          "log_dropped": "0",
+          "log_ring_max": "256"
+        },
+        "hello_received": true,
+        "frames_received": 131,
+        "rx_bytes": 38346,
+        "frames_sent": 14,
+        "tx_bytes": 109,
+        "start_utc": null,
+        "end_utc": null
+      }
+    ]
+  },
+  "manifest_totals": {
+    "sessions": 21,
+    "events": {
+      "BAD_FRAME": 1,
+      "BATTERY": 21,
+      "BOOT_STAGE": 21,
+      "HEARTBEAT": 229,
+      "HELLO": 21,
+      "KLOG": 565,
+      "KLOG_END": 6,
+      "LOG": 60,
+      "REGULATOR": 21,
+      "REPORT_BEGIN": 6,
+      "RTC": 21,
+      "SCREEN": 42,
+      "STATUS": 42,
+      "THERMAL": 21,
+      "TOUCH": 21,
+      "UFS": 21,
+      "UPTIME": 21,
+      "USB": 21,
+      "VERSION": 21,
+      "WATCHDOG": 21
+    },
+    "accepted_lines": 1203,
+    "active_duration_s": 202.702,
+    "disconnect_classes": {
+      "device_reboot": 21
+    }
+  },
+  "analysis": {
+    "accepted_sessions": 21,
+    "rejected_attempts": 35,
+    "rejection_reasons": {
+      "first_frame_not_HELLO:LOG_REPLAY_DONE": 11,
+      "first_frame_not_HELLO:KLOG_END": 6,
+      "first_frame_not_HELLO:SCREEN": 5,
+      "first_frame_not_HELLO:UNPARSED": 4,
+      "b3_base64_invalid": 9
+    },
+    "sum_frames_received": 1203,
+    "sum_rx_bytes": 403052,
+    "sum_tx_bytes": 2289,
+    "sum_active_duration_s": 202.702,
+    "max_session_active_duration_s": 9.842,
+    "min_session_active_duration_s": 9.239,
+    "avg_session_active_duration_s": 9.652,
+    "sum_crc_errors": 1,
+    "sum_bad_frames": 1,
+    "sum_dropped_frames": 11,
+    "pings_sent_total": 0,
+    "pongs_ok_total": 0,
+    "last_rtt_ms_non_null": [],
+    "command_summary": {
+      "response": 252,
+      "sent_true": 273,
+      "received_true": 252,
+      "cancelled_disconnect": 21,
+      "not_sent": 63,
+      "not_sent_true": 63
+    },
+    "commands_total": 336,
+    "command_results_by_name": {
+      "BATTERY": {
+        "response": 21
+      },
+      "BOOT_STAGE": {
+        "response": 21
+      },
+      "DRIVER_STATUS": {
+        "cancelled_disconnect": 21
+      },
+      "ERROR": {
+        "not_sent": 21
+      },
+      "HEARTBEAT": {
+        "response": 21
+      },
+      "REBOOT_REASON": {
+        "not_sent": 21
+      },
+      "REGULATOR": {
+        "response": 21
+      },
+      "RTC": {
+        "response": 21
+      },
+      "SUMMARY": {
+        "not_sent": 21
+      },
+      "THERMAL": {
+        "response": 21
+      },
+      "TOUCH": {
+        "response": 21
+      },
+      "UFS": {
+        "response": 21
+      },
+      "UPTIME": {
+        "response": 21
+      },
+      "USB": {
+        "response": 21
+      },
+      "VERSION": {
+        "response": 21
+      },
+      "WATCHDOG": {
+        "response": 21
+      }
+    },
+    "close_reasons": {
+      "serial_error_disconnected": 21
+    },
+    "disconnect_classes": {
+      "device_reboot": 21
+    },
+    "event_counts_from_events": {
+      "HEARTBEAT": 229,
+      "HELLO": 21,
+      "VERSION": 21,
+      "UPTIME": 21,
+      "LOG": 60,
+      "STATUS": 42,
+      "SCREEN": 42,
+      "BOOT_STAGE": 21,
+      "USB": 21,
+      "UFS": 21,
+      "WATCHDOG": 21,
+      "RTC": 21,
+      "REGULATOR": 21,
+      "BATTERY": 21,
+      "THERMAL": 21,
+      "TOUCH": 21,
+      "REPORT_BEGIN": 6,
+      "KLOG": 565,
+      "KLOG_END": 6,
+      "BAD_FRAME": 1
+    },
+    "session_event_counts": {
+      "HEARTBEAT": 229,
+      "HELLO": 21,
+      "VERSION": 21,
+      "UPTIME": 21,
+      "LOG": 60,
+      "STATUS": 42,
+      "SCREEN": 42,
+      "BOOT_STAGE": 21,
+      "USB": 21,
+      "UFS": 21,
+      "WATCHDOG": 21,
+      "RTC": 21,
+      "REGULATOR": 21,
+      "BATTERY": 21,
+      "THERMAL": 21,
+      "TOUCH": 21,
+      "REPORT_BEGIN": 6,
+      "KLOG": 565,
+      "KLOG_END": 6,
+      "BAD_FRAME": 1
+    },
+    "stale_events_before_hello": 29,
+    "stale_events_before_hello_by_type": {
+      "HEARTBEAT": 29
+    },
+    "max_kernel_uptime_ms": 23544.0,
+    "max_kernel_uptime_s": 23.544,
+    "max_uptime_points": [
+      {
+        "session": 39,
+        "event": "HEARTBEAT",
+        "uptime_ms": 23544.0,
+        "host_time": "2026-12-24T15:54:46.439Z",
+        "fields": {
+          "proto": "3",
+          "seq": "21",
+          "uptime_ms": "23544",
+          "boot_stage": "configured",
+          "usb": "configured",
+          "udc_state": "configured",
+          "ufs": "bound",
+          "watchdog": "bound",
+          "drm": "present",
+          "log_seq": "61",
+          "log_dropped": "0",
+          "host_seen": "1",
+          "errors": "0",
+          "warnings": "1"
+        }
+      }
+    ],
+    "session_start_to_next_start_s": [
+      25.529,
+      22.002,
+      21.925,
+      15.585,
+      15.628,
+      22.057,
+      25.543,
+      22.055,
+      22.113,
+      21.982,
+      15.486,
+      22.076,
+      25.549,
+      21.8,
+      25.487,
+      15.536,
+      25.746,
+      22.33,
+      15.608,
+      15.885
+    ],
+    "touch_variants": {
+      "driver: none driver_bound: yes (rc=0) input_registered: yes handler: registered (rc=0) connected=yes firmware: not requested yet touch: UP points=0 events=0 down=0 up=0 position: none trail:": 21
+    },
+    "touch_events_total": 21,
+    "touch_hardware_points_total": 0,
+    "identity_variants": {
+      "proto=3": 21,
+      "version=p3d7-usbdiag-3.0": 21,
+      "profile=p3d9-combined": 21,
+      "vid=0x18d1": 21,
+      "pid=0xd6d6": 21,
+      "serial=BEGONIA-P3D6-0001": 21
+    },
+    "battery_first": {
+      "session": 3,
+      "host_time": "2026-12-24T15:47:59.787Z",
+      "POWER_SUPPLY_NAME": "battery",
+      "POWER_SUPPLY_TYPE": "Battery",
+      "POWER_SUPPLY_PRESENT": "1",
+      "POWER_SUPPLY_TECHNOLOGY": "Li-ion",
+      "POWER_SUPPLY_STATUS": "Discharging",
+      "POWER_SUPPLY_VOLTAGE_NOW": "4127000",
+      "POWER_SUPPLY_CURRENT_NOW": "-94550",
+      "POWER_SUPPLY_CURRENT_AVG": "-94550",
+      "POWER_SUPPLY_TEMP": "161",
+      "POWER_SUPPLY_CHARGE_COUNTER": "3519208",
+      "POWER_SUPPLY_CAPACITY": "78",
+      "POWER_SUPPLY_CHARGE_FULL_DESIGN": "4466000",
+      "POWER_SUPPLY_HEALTH": "Good"
+    },
+    "battery_last": {
+      "session": 56,
+      "host_time": "2026-12-24T15:58:15.577Z",
+      "POWER_SUPPLY_NAME": "battery",
+      "POWER_SUPPLY_TYPE": "Battery",
+      "POWER_SUPPLY_PRESENT": "1",
+      "POWER_SUPPLY_TECHNOLOGY": "Li-ion",
+      "POWER_SUPPLY_STATUS": "Discharging",
+      "POWER_SUPPLY_VOLTAGE_NOW": "4120000",
+      "POWER_SUPPLY_CURRENT_NOW": "-123830",
+      "POWER_SUPPLY_CURRENT_AVG": "-123830",
+      "POWER_SUPPLY_TEMP": "191",
+      "POWER_SUPPLY_CHARGE_COUNTER": "3492412",
+      "POWER_SUPPLY_CAPACITY": "78",
+      "POWER_SUPPLY_CHARGE_FULL_DESIGN": "4466000",
+      "POWER_SUPPLY_HEALTH": "Good"
+    },
+    "battery_samples": 21,
+    "status_last_selected": {
+      "kernel": "5.15.216-android14-11-maybe-dirty",
+      "udc": "musb-hdrc",
+      "udc_state": "configured",
+      "speed": "high-speed",
+      "usb": "configured",
+      "ufs": "bound",
+      "watchdog": "bound",
+      "drm": "present",
+      "drm_driver": "simple-framebuffer",
+      "drm_connectors": "1/1",
+      "ttygs": "ttyGS0",
+      "acm": "open",
+      "acm_open": null,
+      "boot_stage": "configured",
+      "errors": "0",
+      "warnings": "1"
+    },
+    "error_warning_samples": {
+      "errors": [],
+      "warnings": [
+        {
+          "session": 3,
+          "uptime_ms": "6766",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "7766",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "8766",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "9766",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "10766",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "10766",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "11784",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "12784",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "13784",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "14784",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "16034",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "17034",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "18034",
+          "count": 1
+        },
+        {
+          "session": 3,
+          "uptime_ms": "19034",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "13355",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "14355",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "15355",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "15356",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "16356",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "17356",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "18356",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "19357",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "20357",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "21363",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "22363",
+          "count": 1
+        },
+        {
+          "session": 7,
+          "uptime_ms": "23363",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "8882",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "9882",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "10882",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "11868",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "12119",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "13119",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "14119",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "15119",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "16369",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "17369",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "18369",
+          "count": 1
+        },
+        {
+          "session": 10,
+          "uptime_ms": "19369",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "10947",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "11614",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "12114",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "13114",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "14115",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "15115",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "16365",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "17366",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "18366",
+          "count": 1
+        },
+        {
+          "session": 13,
+          "uptime_ms": "19366",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "3097",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "4097",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "5097",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "5347",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "7054",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "8054",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "9054",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "10054",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "11055",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "12117",
+          "count": 1
+        },
+        {
+          "session": 14,
+          "uptime_ms": "13117",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "3084",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "4084",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "5084",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "5334",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "7039",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "8039",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "9039",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "10039",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "11040",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "12104",
+          "count": 1
+        },
+        {
+          "session": 15,
+          "uptime_ms": "13104",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "11368",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "11868",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "12368",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "13368",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "14369",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "15369",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "16618",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "17619",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "18619",
+          "count": 1
+        },
+        {
+          "session": 18,
+          "uptime_ms": "19619",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "15118",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "15368",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "16368",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "17368",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "18368",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "19368",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "20368",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "21375",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "22376",
+          "count": 1
+        },
+        {
+          "session": 22,
+          "uptime_ms": "23376",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "11027",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "11865",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "12116",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "13116",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "14116",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "15117",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "16365",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "17365",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "18365",
+          "count": 1
+        },
+        {
+          "session": 25,
+          "uptime_ms": "19365",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "11017",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "11868",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "12118",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "13119",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "14119",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "15119",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "16369",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "17369",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "18369",
+          "count": 1
+        },
+        {
+          "session": 28,
+          "uptime_ms": "19369",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "10923",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "11872",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "12123",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "13123",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "14123",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "15123",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "16372",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "17372",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "18372",
+          "count": 1
+        },
+        {
+          "session": 31,
+          "uptime_ms": "19372",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "2095",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "3095",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "4095",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "5095",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "5345",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "7054",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "8054",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "9054",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "10054",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "11055",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "12116",
+          "count": 1
+        },
+        {
+          "session": 32,
+          "uptime_ms": "13116",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "11014",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "11850",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "12101",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "13101",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "14101",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "15102",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "16349",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "17349",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "18349",
+          "count": 1
+        },
+        {
+          "session": 35,
+          "uptime_ms": "19349",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "14293",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "15293",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "15294",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "16297",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "17297",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "18298",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "19298",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "20298",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "21544",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "22544",
+          "count": 1
+        },
+        {
+          "session": 39,
+          "uptime_ms": "23544",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "10840",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "11620",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "11870",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "12870",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "13870",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "14870",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "15870",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "16870",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "17870",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "18870",
+          "count": 1
+        },
+        {
+          "session": 42,
+          "uptime_ms": "19870",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "14126",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "15126",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "15376",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "16376",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "17376",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "18376",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "19376",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "20376",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "21381",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "22381",
+          "count": 1
+        },
+        {
+          "session": 46,
+          "uptime_ms": "23381",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "3096",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "4096",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "5096",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "5346",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "7051",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "8051",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "9052",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "10052",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "11053",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "12117",
+          "count": 1
+        },
+        {
+          "session": 47,
+          "uptime_ms": "13117",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "15351",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "15601",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "16352",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "17352",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "18352",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "19353",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "20353",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "21359",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "22359",
+          "count": 1
+        },
+        {
+          "session": 51,
+          "uptime_ms": "23359",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "11019",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "11887",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "12137",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "13137",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "14137",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "15137",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "16386",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "17386",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "18386",
+          "count": 1
+        },
+        {
+          "session": 54,
+          "uptime_ms": "19386",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "3080",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "4080",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "5080",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "5580",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "7039",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "8040",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "9040",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "10040",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "11040",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "12100",
+          "count": 1
+        },
+        {
+          "session": 55,
+          "uptime_ms": "13100",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "3100",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "4100",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "5100",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "5850",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "7056",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "8056",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "9056",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "10057",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "11057",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "12121",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "13121",
+          "count": 1
+        },
+        {
+          "session": 56,
+          "uptime_ms": "14121",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "session_rows": [
+    {
+      "session": 3,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:47:53.117Z",
+      "ended_utc": "2026-12-24T15:48:02.753Z",
+      "duration_s": 9.636,
+      "active_duration_s": 9.506,
+      "frames_received": 32,
+      "v3_frames": 32,
+      "rx_bytes": 12746,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 32,
+      "max_uptime_ms": 19034.0,
+      "min_uptime_ms": 6766.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 7,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:48:28.282Z",
+      "ended_utc": "2026-12-24T15:48:38.151Z",
+      "duration_s": 9.869,
+      "active_duration_s": 9.746,
+      "frames_received": 30,
+      "v3_frames": 30,
+      "rx_bytes": 12146,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 30,
+      "max_uptime_ms": 23363.0,
+      "min_uptime_ms": 13355.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 10,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:49:00.153Z",
+      "ended_utc": "2026-12-24T15:49:10.215Z",
+      "duration_s": 10.062,
+      "active_duration_s": 9.732,
+      "frames_received": 30,
+      "v3_frames": 30,
+      "rx_bytes": 12134,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 30,
+      "max_uptime_ms": 19369.0,
+      "min_uptime_ms": 8882.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 13,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:49:32.140Z",
+      "ended_utc": "2026-12-24T15:49:41.896Z",
+      "duration_s": 9.756,
+      "active_duration_s": 9.617,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11526,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 19366.0,
+      "min_uptime_ms": 10947.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 14,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:49:57.481Z",
+      "ended_utc": "2026-12-24T15:50:07.035Z",
+      "duration_s": 9.554,
+      "active_duration_s": 9.482,
+      "frames_received": 130,
+      "v3_frames": 130,
+      "rx_bytes": 38034,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 130,
+      "max_uptime_ms": 13117.0,
+      "min_uptime_ms": 3097.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 15,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:50:22.663Z",
+      "ended_utc": "2026-12-24T15:50:32.259Z",
+      "duration_s": 9.596,
+      "active_duration_s": 9.529,
+      "frames_received": 120,
+      "v3_frames": 119,
+      "rx_bytes": 35986,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 1,
+      "bad_frames": 1,
+      "dropped_frames": 11,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 120,
+      "max_uptime_ms": 13104.0,
+      "min_uptime_ms": 3084.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 18,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:50:54.316Z",
+      "ended_utc": "2026-12-24T15:51:04.176Z",
+      "duration_s": 9.86,
+      "active_duration_s": 9.797,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11526,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 19619.0,
+      "min_uptime_ms": 11114.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 22,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:51:29.719Z",
+      "ended_utc": "2026-12-24T15:51:39.389Z",
+      "duration_s": 9.67,
+      "active_duration_s": 9.416,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11530,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 23376.0,
+      "min_uptime_ms": 15118.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 25,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:52:01.444Z",
+      "ended_utc": "2026-12-24T15:52:11.324Z",
+      "duration_s": 9.88,
+      "active_duration_s": 9.809,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11526,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 19365.0,
+      "min_uptime_ms": 11027.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 28,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:52:33.437Z",
+      "ended_utc": "2026-12-24T15:52:43.306Z",
+      "duration_s": 9.869,
+      "active_duration_s": 9.802,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11526,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 19369.0,
+      "min_uptime_ms": 11017.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 31,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:53:05.288Z",
+      "ended_utc": "2026-12-24T15:53:15.265Z",
+      "duration_s": 9.977,
+      "active_duration_s": 9.842,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11526,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 19372.0,
+      "min_uptime_ms": 10923.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 32,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:53:30.751Z",
+      "ended_utc": "2026-12-24T15:53:40.190Z",
+      "duration_s": 9.439,
+      "active_duration_s": 9.239,
+      "frames_received": 131,
+      "v3_frames": 131,
+      "rx_bytes": 38328,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 131,
+      "max_uptime_ms": 13116.0,
+      "min_uptime_ms": 2095.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 35,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:54:02.266Z",
+      "ended_utc": "2026-12-24T15:54:11.810Z",
+      "duration_s": 9.544,
+      "active_duration_s": 9.468,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11526,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 19349.0,
+      "min_uptime_ms": 11014.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 39,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:54:37.359Z",
+      "ended_utc": "2026-12-24T15:54:47.273Z",
+      "duration_s": 9.914,
+      "active_duration_s": 9.775,
+      "frames_received": 29,
+      "v3_frames": 29,
+      "rx_bytes": 11842,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 29,
+      "max_uptime_ms": 23544.0,
+      "min_uptime_ms": 14293.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 42,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:55:09.073Z",
+      "ended_utc": "2026-12-24T15:55:18.955Z",
+      "duration_s": 9.882,
+      "active_duration_s": 9.812,
+      "frames_received": 29,
+      "v3_frames": 29,
+      "rx_bytes": 11834,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 29,
+      "max_uptime_ms": 19870.0,
+      "min_uptime_ms": 10840.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 46,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:55:44.442Z",
+      "ended_utc": "2026-12-24T15:55:54.396Z",
+      "duration_s": 9.954,
+      "active_duration_s": 9.751,
+      "frames_received": 29,
+      "v3_frames": 29,
+      "rx_bytes": 11838,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 29,
+      "max_uptime_ms": 23381.0,
+      "min_uptime_ms": 14126.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 47,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:56:09.932Z",
+      "ended_utc": "2026-12-24T15:56:19.577Z",
+      "duration_s": 9.645,
+      "active_duration_s": 9.52,
+      "frames_received": 130,
+      "v3_frames": 130,
+      "rx_bytes": 38034,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 130,
+      "max_uptime_ms": 13117.0,
+      "min_uptime_ms": 3096.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 51,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:56:45.323Z",
+      "ended_utc": "2026-12-24T15:56:55.016Z",
+      "duration_s": 9.693,
+      "active_duration_s": 9.469,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11534,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 23359.0,
+      "min_uptime_ms": 15351.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 54,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:57:17.346Z",
+      "ended_utc": "2026-12-24T15:57:27.253Z",
+      "duration_s": 9.907,
+      "active_duration_s": 9.797,
+      "frames_received": 28,
+      "v3_frames": 28,
+      "rx_bytes": 11526,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 28,
+      "max_uptime_ms": 19386.0,
+      "min_uptime_ms": 11019.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 55,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:57:42.861Z",
+      "ended_utc": "2026-12-24T15:57:52.915Z",
+      "duration_s": 10.054,
+      "active_duration_s": 9.795,
+      "frames_received": 130,
+      "v3_frames": 130,
+      "rx_bytes": 38038,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 130,
+      "max_uptime_ms": 13100.0,
+      "min_uptime_ms": 3080.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    },
+    {
+      "session": 56,
+      "port": "COM8",
+      "started_utc": "2026-12-24T15:58:08.800Z",
+      "ended_utc": "2026-12-24T15:58:18.860Z",
+      "duration_s": 10.06,
+      "active_duration_s": 9.798,
+      "frames_received": 131,
+      "v3_frames": 131,
+      "rx_bytes": 38346,
+      "tx_bytes": 109,
+      "frames_sent": 14,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "dropped_frames": 0,
+      "close_reason": "serial_error_disconnected",
+      "disconnect_class": "device_reboot",
+      "events": 131,
+      "max_uptime_ms": 14121.0,
+      "min_uptime_ms": 3100.0,
+      "hello_received": true,
+      "protocol_version": "3",
+      "pings_sent": 0,
+      "pongs_ok": 0,
+      "last_rtt_ms": null,
+      "commands_sent": 13,
+      "commands_responded": 12,
+      "commands_timed_out": 0,
+      "commands_not_sent": 3,
+      "commands_cancelled": 1,
+      "last_successful_command": "TOUCH",
+      "last_successful_stage": "touch",
+      "state": "disconnected"
+    }
+  ]
+}
