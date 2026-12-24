@@ -4047,6 +4047,12 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - 同步前交叉校验发现 §46.5/README/证据 JSON 中 v24.2 boot SHA256 写成 `e6fe44f045a3…`，与本地镜像/打包 `SHA256SUMS` 实际 `e6fe44f065a3…` 不符；已全局更正为 **`e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`**（16,478,208 B）；D1 文档与证据重同步。
 - 首次交付同步（D0 文档态、修正前）`files=6387 sha_lines=6385 CHECK_RC=0 failed=0`，因上述快照/哈希修正被 D1 同步取代；D1 文档态同步结果记入 §46.8.2。
 
+### 46.8.2 D1 提交、CI 与 D1 文档态交付同步
+
+- D1 提交：`20133eee481fc8c5eb4d0e85a718f6dbb2e83843`（tree `5a104e2f27c3b7d6ed4100e2211fb50b9f621a3b`），已推送 `origin/main`；修复 `kernel/src/BUILD.bazel` 快照（与 common HEAD 一致）、更正 v24.2 SHA256 为 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`，并记录 D0 CI/快照修正。
+- D1 CI：run `51637386116`，success 4/4（updated 2026-12-24T17:48:52Z）；日志 `p34/p3c24/ci_51637386116.log`。复验 `TREE_IDENTICAL`、71 补丁、`SECRET_SCAN: CLEAN`、无 `MISMATCH kernel/src`（D1 日志检查）。P3 静态门禁仍报告-only。
+- D1 文档态交付同步：`files=6388 sha_lines=6386 CHECK_RC=0 failed=0`；docs SHA256：TASK_REPORT=2c3b4c36…; PROGRESS=6390af69…; README=90421725…; candidate=cecf2319…；交付 boot `begonia-p3c24-v242-combined-boot.img` SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a` 与本地一致；`patches=71`、`kernel/src=228`、`bootimg` 含历史+v24.2、`evidence/p3c24` 含 sanitized 证据与 CI 日志。
+
 ### 46.9 最终 17 问答复
 
 1. **E3 是否正常启动？** 未正常稳定启动。5.15.216 内核启动、USB PHY/MTU3/UDC/Gadget/CDC ACM 枚举、HELLO 与 21 个短会话在硬件上真实发生，但 18.046s `bwd_proc_open` 缺页 IABT → 18.504s panic，随后循环重启；422.1s 观察结束时未见稳定 ADB/boot_completed。
