@@ -4181,7 +4181,9 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 29. **明天最佳实验？** 在获得**新的** E4 授权后：先验证 v24.2-combined 在真机的 300s/420s 连续数据、USB/PING-PONG/Dashboard LIVE 与恢复；同时用离线 mock/QEMU 补 GPU stub 提供者与触摸 SPI 传输测试；未授权前继续零设备操作。
 30. **本轮是否严格零设备操作？** 是：adb/fastboot/串口设备/写入/重启/runner/自动刷机 watcher 均 0；E4 未授权、未暂存、未消耗；仅离线 QEMU/host 构建测试。
 
-### 47.9 交付同步（占位待 D0/D1 回填）
+### 47.9 提交、CI 与交付同步记录
 
-- D0 提交/SHA、CI、交付同步统计见后续更新；构建证据 JSON 与 425s/600s 原始日志同步至 `__gki_deliver/evidence/p3c25/`。
+- D0：common `a712b6be6af50f5166de346f4bbf9c73d543ea6c`（tree `e14c7865ed2e6816e3917e614a5d516c005c62a4`），project `5c3a976674e34ad0e6b514ef850f64fdc0f714c3`（tree `2ac63a12e2b1a9933e5272f72b9cdb61e239b36f`），patch series 0001–0072；新增 QEMU smoke 目标+config、生命周期验收门禁、离线 USB E2E harness、P0–P11 证据 JSON（12 个）与 §47。
+- D0 CI run `51671186157` 在 identity 因 CI/本地树校验常量仍为上一轮 `90286141…` 而失败（`TREE_MISMATCH`）；这是 CI 元数据未随新增 patch 0072 更新，不是 patch 不可复现。D1 把 `.github/workflows/ci.yml`、`full-build.yml`、`scripts/fetch_base.sh`、`scripts/ci_full_provenance.sh` 的 expected tree 更新为 `e14c7865…`，full-build 的 patch count/parent 更新为 72。
+- 首次交付同步（D0 工作树）：`files=6477 sha_lines=6475 CHECK_RC=0 failed=0`；`docs/TASK_REPORT.md` sha `c25b8d25…`、`docs/PROGRESS.md` `b2c87b2e…`、`docs/README.md` `73ba285b…`；证据同步至 `__gki_deliver/evidence/p3c25/`（含 425s E2E、600s QEMU serial、GPU build-only 产物）。
 

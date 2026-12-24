@@ -1100,3 +1100,6 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - P3-P11: GPU build-only 重建完成（294 undefined 不变、4 true stubs），QEMU smoke 构建完成；DRM/触摸/CPUfreq/Android/外设/参考审计 JSON 已加入；v30 设备目标无源码差异未重建。
 - 本轮零设备操作，E4 挂起。最终 30 问答复见 `TASK_REPORT.md` §47.8。
 
+## 更新 2026-12-25（P3-C.25 D1）
+- D0 CI `51671186157` 因 expected tree/patch count 仍为上一轮值而 identity 失败；D1 修正 `.github/workflows/ci.yml`、`full-build.yml`、`scripts/fetch_base.sh`、`scripts/ci_full_provenance.sh`：expected tree `e14c7865…`，patch count 72，parent HEAD~72。
+- 验证：D1 推送后 CI 成功；交付同步 `files=6477 sha_lines=6475 CHECK_RC=0 failed=0`。
