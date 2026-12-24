@@ -53,7 +53,8 @@
     "v29_android_diag_verify": "BOOT_IMAGE_STRUCTURE_PASS passed=15/15",
     "v241_combined_verify_diag": "DIAGNOSTIC_IMAGE_VERIFY_PASS passed=60/60 failed=0",
     "combined_init_sim": "4 passed 0 failed",
-    "combined_init_protocol": "9 passed 0 failed"
+    "combined_init_protocol": "9 passed 0 failed",
+    "mt6360_host_decoder": "P3C21_MT6360_HOST_TEST PASS vectors=1024 positive=7 negative=4"
   },
   "artifacts": {
     "collector_tests": {
@@ -79,6 +80,11 @@
       "exists": true,
       "size_bytes": 17617,
       "sha256": "6e4623d7d04f383f0ade5a76b04e1d093b204285e1875a915e3a57c9fb72b655"
+    },
+    "mt6360_host_decoder_log": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/p4_host_tests.log",
+      "size_bytes": 247,
+      "sha256": "2d46b28d4d6b67f69f41ab9b84b02a841709527088d7004528ea5f13a6b67418"
     }
   }
 }

@@ -301,8 +301,10 @@
     }
   },
   "v24_vs_v241": {
-    "config_equal": false,
-    "dtb_equal": true
+    "config_equal": true,
+    "dtb_equal": true,
+    "config_source": "embedded CONFIG_IKCONFIG extracted from vmlinux using scripts/extract-ikconfig (7248 lines each, byte-identical)",
+    "embedded_config_sha256": "49f16c096c12d078c8e64c19f092cd2eff3d372d0b52bea93f22f7833698670b"
   },
   "p0_elf_checks": {
     "neg_v24_combined": {

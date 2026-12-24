@@ -45,8 +45,13 @@
     "sha256": "faaa2e22408a474ea528afc31c4e6a91842e04872ea35d5ed3fcc60319409516"
   },
   "host_checks": {
-    "mt6360_source_contract": "SOURCE_CONTRACT_OK checks=52",
-    "host_decoder_and_mock_tests": "see p3c23 p4 logs"
+    "mt6360_host_decoder": "P3C21_MT6360_HOST_TEST PASS vectors=1024 positive=7 negative=4",
+    "source_contract": "SOURCE_CONTRACT_OK checks=52",
+    "log": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/p4_host_tests.log",
+      "size_bytes": 247,
+      "sha256": "2d46b28d4d6b67f69f41ab9b84b02a841709527088d7004528ea5f13a6b67418"
+    }
   },
   "source_commit": "68f2de38c",
   "patch_0067": {

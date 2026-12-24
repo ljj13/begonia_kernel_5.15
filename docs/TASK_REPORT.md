@@ -3947,14 +3947,25 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 ### 45.9 GitHub 发布、CI/full-build 与交付同步
 
-- D0 提交、D0 CI、文档态交付同步与 D1 记录待实际执行后回填；机器可读发布记录为 `docs/parts/p3c23_d0_release.json` 与 `docs/parts/p3c23_d1_release.json`。
+- **D0（源码/工具/证据/报告）**：首次提交 `4cbc934c7a92cca8385fc8d7fe4eca69923f0fe4`（tree `a0aae068308eef26989e42e97435ebb7f0df6878`，40 files）已推送 `origin/main`；首次 D0 CI run `51578070444` 因 `scripts/fetch_base.sh`、`scripts/ci_full_provenance.sh` 仍硬编码旧 expected tree `d6f2ea57…` 在 30–46 s 内失败（`got e683…`、`TREE_MISMATCH`）。修复提交 **`b3e1242021ffc4b5661a4fa80f0cbfe7446b97a5`**（tree `8bf31f33ef68a4dc1c8693c8f64c21bd475f32e5` 见下方机器记录；2 files）已推送。
+- **D0 CI**：run **`51579112004`**（head `b3e12420`，main）→ **success 4/4**，updated `2026-12-24T11:54:14Z`；日志 `ci_51579112004.log`（160,551 B）；失败日志 `ci_51578070444_failed.log`。门禁：`SECRET_SCAN: CLEAN`、patch count `69`（numbered 69）、`VERDICT: TREE_IDENTICAL`（DTS/Kconfig/source provenance 两处）、`kernel/src snapshot: consistent`、`DTS_CHECK: PASS`、`CONFIG_CHECK: PASS`；P3 gate report-only `PASS=0 FAIL=2 UNVERIFIED=14 total=16`、`FINAL_VERDICT: BLOCKED`（静态无运行时证据的既有状态，job success 仅表示报告生成成功）。
+- **full-build（2/2 success，均为 b3e12420 派发；common tree `e68319c6586c30edc9a1df942e7553890f27e6e6`、69 patches、LTO=thin、JOBS=4）**：
+
+| 目标 | run id / ref | common HEAD | Image.gz SHA256 | provenance image_sha256 | elapsed | artifact bytes | verify_rc / PROVENANCE_OK |
+|---|---|---|---|---|---|---|---|
+| v29-combined | `51579329895` / `fb-p323-v29-combined` | `176ce5e4b9773ed99a1000bc4d3e4683cdc513e2` | `56668379f9a5aa9ff6a4fca44bc46e34dedd6237d5d9c18e5f130aaa9a720525` | `01f976620c4f43d8155cc534958d58758844ad157394230f1db18143b3b2988d` | 999 s | 331,332,216 | 0 / true |
+| v29-android-diag | `51579348830` / `fb-p323-v29-android-diag` | `8995c69a2d27a32df09a9e929dfbc40d1f0b75b2` | `0e2b2c195eb84700b15e4d797cd4f9ff517f220d9eb6c6272de80e10842c09ae` | `5af3c6b7a538f700d69ff44a916961a417d1cfd52cc0f4e5fc5e28e632d7171c` | 863 s | 329,656,583 | 0 / true |
+
+- full-build 两者 `BUILD_OK`、`kernel_release=5.15.216`、`dist_file_count=78`、`dist_bytes=654,047,405 / 650,750,873`、`PROVENANCE_OK`；日志 `fullbuild_51579329895.log`（179,485 B）、`fullbuild_51579348830.log`（176,749 B）与 `_meta.json`/`_artifacts.json` 在交付 `evidence/p3c23/`；成功临时分支已删除。机器可读 `docs/parts/p3c23_fullbuild.json`。
+- **v24.1 配置核对补证**：v24.1 dist 无 `.config` 副本；`sources/gki/common/scripts/extract-ikconfig` 从 v24-combined 与 v24.1-combined 的 vmlinux 提取内嵌 `CONFIG_IKCONFIG` 配置，各 7248 行且字节完全一致（SHA256 `49f16c096c12d078c8e64c19f092cd2eff3d372d0b52bea93f22f7833698670b`），DTB 同哈希；已写入 `p3c23_p1_candidates.json` 的 `v24_vs_v241.config_equal=true`、`config_source`、`embedded_config_sha256`。
+- **D1 文档提交、CI 与首次交付同步**：在 D1 实际推送后记录；机器可读发布记录 `docs/parts/p3c23_d0_release.json`、`p3c23_fullbuild.json`、`p3c23_d1_release.json`（D1 写入）。
 
 ### 45.10 最终 17 问答复
 
 1. **根因修复**：移除 `btd_proc_open` 的 `__init`（保留 `btd_init` 合理 `__init`），回调生命周期覆盖 proc 打开全程；源码检查与 ELF/System.map 回归通过。
 2. **ELF section 证据**：旧 v24-combined `btd_proc_open` 0xffffffc00a0cccc4/`.init.text`；旧 v28-combined 0xffffffc00a0cd350/`.init.text`；新 v24.1 0xffffffc008b651f4/`.text`、v29-combined 0xffffffc008b65de4/`.text`；全量 ELF 检查在 `p3c23_p0_btd_lifecycle.json`。
 3. **旧产物识别**：`check_btd_lifecycle.py` 对 v24/v28 旧 dist 均 FAIL 并指出 `.init.text`；对新 v24.1/v29 均 PASS。结果确定性来自 ELF section + System.map 地址区间双判据。
-4. **v24.1 是否真正只改 P0**：v24.1-combined 基于 v24-combined 源 `c132bbecf` 仅 cherry-pick `9938b9acd`；v24 与 v24.1 的 `.config`、DTB 哈希相同（`v24_vs_v241.config_equal=true`，v24.1 dist 无 `.config` 副本时按构建 manifest 记录；DTB 同哈希）；无 v29 功能混入。镜像与校验见 §45.3。
+4. **v24.1 是否真正只改 P0**：v24.1-combined 基于 v24-combined 源 `c132bbecf` 仅 cherry-pick `9938b9acd`；v24 与 v24.1 的 `.config`、DTB 哈希相同（`v24_vs_v241.config_equal=true`：v24.1 dist 无 `.config` 副本，由 vmlinux 内嵌 IKCONFIG 经 `scripts/extract-ikconfig` 提取，两份各 7248 行、SHA256 `49f16c09…` 完全一致；DTB 同哈希）；无 v29 功能混入。镜像与校验见 §45.3。
 5. **v29 是否保留全部既有功能**：v29-combined 配置含 `CONFIG_BEGONIA_ANDROID_DIAG=y`、`CONFIG_BEGONIA_MT6360_VBUS=y`、I2C normalizer、NTC、RTC、touch、regulator audit、USB v3 diag；源码基于 v28 主线 + P0/P4/P5；全部细节与 hashes 见 `p3c23_p1_candidates.json`。
 6. **E2 12 会话回放**：12 sessions / 266 frames / 0 CRC errors / 11 reconnects / COM8，Dashboard 标 REPLAY、source.live=false；体现的是历史短会话数据，不伪造成长会话 LIVE。见 §45.4 与 `p3c23_p2_p3_tools.json`。
 7. **最后成功/无响应命令**：真实 E2 回放中 Collector 1.2.1 归档无命令明细/耗时，Dashboard 显示“未记录/不可用”；SIMULATED 612 s fixture 最后成功命令 `SUMMARY`，PING/PONG 30/30、RTT 12.4 ms。Collector 1.3.0 代码已实现逐命令结果与超时分类并通过 66 host tests，但无本轮真机命令实测。
@@ -3966,5 +3977,5 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 13. **GPU 真实剩余依赖**：kbase 294 undefined 全匹配 vmlinux Module.symvers、真实缺失 0、无 unresolved hook、无 modpost warning；4 个 compile-only stub 保留，9 个 hook 为真实本地实现/绑定；build-only 不进镜像。
 14. **已实现但未上机**：v24.1-combined、v29-combined、v29-android-diag 三张候选镜像；Collector 1.3.0；Dashboard 3.0；MT6360 只读 VBUS 驱动 v2；Android observer 语义修正与 ANDROID USB 命令；GPU build-only 审计。全部只离线构建/host 验证。
 15. **仍阻塞/未达成**：设备 E2 额度耗尽、无新授权不能真机验证；v29 Android 早期阶段无真机实测；MT6360 实际绑定/VBUS 物理值未测；v29-android-diag 无 ADB 下无独立实时导出；GPU 4 stub/DTS 阻塞仍未解；Collector 真机 LIVE 未测；v29-i2c/power 独立镜像未作为本轮交付构建。
-16. **GitHub/CI/交付**：见 §45.9 与 `docs/parts/p3c23_d0_release.json` / `p3c23_d1_release.json`；D0 代码+报告提交及 CI、文档态交付同步、D1 回填记录与最终交付校验结果均以实际运行结果为准。
+16. **GitHub/CI/交付**：D0 提交 `4cbc934c` + 修复 `b3e12420` 已推送；D0 CI `51579112004` success 4/4，full-build `51579329895`/`51579348830` 2/2 success（69 补丁、tree `e68319c6…`、verify_rc=0、PROVENANCE_OK）；D1 文档提交/CI/首次同步与最终校验在后续实际执行后回填（§45.9）；尚未完成项不提前标为完成。
 17. **下一轮 E3 最佳镜像**：若获新授权，优先 **v24.1-combined**（与 E2 镜像唯一变量为 P0 回调生命周期修复、保留 v3 diag/Dashboard 通道，适合验证 E2 的 12 会话异常是否消失并完成 420 s/300 s 连续数据目标）；v29-combined 用于功能验证（I2C/MT6360/Android 等多项变更，变量较多）；v29-android-diag 用于 Android 阶段观测专项。最终选择须由下一轮明确授权确定，本轮不写设备。
