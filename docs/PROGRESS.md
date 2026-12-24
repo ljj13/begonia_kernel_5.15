@@ -1103,3 +1103,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-25（P3-C.25 D1）
 - D0 CI `51671186157` 因 expected tree/patch count 仍为上一轮值而 identity 失败；D1 修正 `.github/workflows/ci.yml`、`full-build.yml`、`scripts/fetch_base.sh`、`scripts/ci_full_provenance.sh`：expected tree `e14c7865…`，patch count 72，parent HEAD~72。
 - 验证：D1 推送后 CI 成功；交付同步 `files=6477 sha_lines=6475 CHECK_RC=0 failed=0`。
+
+## 更新 2026-12-25（P3-C.25 D2）
+- D1 `e546792` push → CI `51673422519` success 4/4；identity/provenance 均 `TREE_IDENTICAL`、`kernel/src snapshot: consistent`、`patch count: 72`、`SECRET_SCAN: CLEAN`。
+- D1 工作树交付同步：`files=6479 sha_lines=6477 CHECK_RC=0 failed=0`。D2 仅记录 D1 CI 与同步哈希，不再改代码。
