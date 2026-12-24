@@ -1088,3 +1088,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-25（P3-C.24 D2）
 - D1 提交 `20133eee481fc8c5eb4d0e85a718f6dbb2e83843` tree `5a104e2f27c3b7d6ed4100e2211fb50b9f621a3b` 已推送；D1 CI `51637386116` success 4/4（updated 2026-12-24T17:48:52Z），日志 `p34/p3c24/ci_51637386116.log`；修正后 kernel/src 一致、`TREE_IDENTICAL`、`SECRET_SCAN: CLEAN`、71 补丁。
 - D1 文档态交付同步：files=6388 sha_lines=6386 CHECK_RC=0 failed=0；docs SHA：TASK_REPORT=2c3b4c36…; PROGRESS=6390af69…; README=90421725…; candidate=cecf2319…；交付 boot v24.2 SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a` 与本地一致。
+
+## 更新 2026-12-25（P3-C.24 D3）
+- D2 提交 `e1981395f1f80d2f1ffb26fb08130cd0a4e7d1fa` tree `84f67e38cd5063e9a32553e0d431dd379308cce6` 已推送；D2 CI `51639009249` success 4/4（updated 2026-12-24T17:59:26Z），日志 `p34/p3c24/ci_51639009249.log`。
+- D2 文档态最终交付同步：files=6389 sha_lines=6387 CHECK_RC=0 failed=0；docs SHA：TASK_REPORT=ab3cd6ad…; PROGRESS=8eb7314c…; README=d6bf6acb…; candidate=cecf2319…；D3 记录最终 CI/同步，结果见最终答复。

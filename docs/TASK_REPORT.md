@@ -4053,6 +4053,12 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - D1 CI：run `51637386116`，success 4/4（updated 2026-12-24T17:48:52Z）；日志 `p34/p3c24/ci_51637386116.log`。复验 `TREE_IDENTICAL`、71 补丁、`SECRET_SCAN: CLEAN`、无 `MISMATCH kernel/src`（D1 日志检查）。P3 静态门禁仍报告-only。
 - D1 文档态交付同步：`files=6388 sha_lines=6386 CHECK_RC=0 failed=0`；docs SHA256：TASK_REPORT=2c3b4c36…; PROGRESS=6390af69…; README=90421725…; candidate=cecf2319…；交付 boot `begonia-p3c24-v242-combined-boot.img` SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a` 与本地一致；`patches=71`、`kernel/src=228`、`bootimg` 含历史+v24.2、`evidence/p3c24` 含 sanitized 证据与 CI 日志。
 
+### 46.8.3 D2 提交、CI 与最终交付同步
+
+- D2 提交：`e1981395f1f80d2f1ffb26fb08130cd0a4e7d1fa`（tree `84f67e38cd5063e9a32553e0d431dd379308cce6`），已推送 `origin/main`；记录 D1 CI/同步与最终校验数字。
+- D2 CI：run `51639009249`，success 4/4（updated 2026-12-24T17:59:26Z）；日志 `p34/p3c24/ci_51639009249.log`；`TREE_IDENTICAL`、71 补丁、`SECRET_SCAN: CLEAN`、kernel/src 一致。
+- 最终交付同步（D2 文档态）：`files=6389 sha_lines=6387 CHECK_RC=0 failed=0`；docs SHA256：TASK_REPORT=ab3cd6ad…; PROGRESS=8eb7314c…; README=d6bf6acb…; candidate=cecf2319…；交付 boot `begonia-p3c24-v242-combined-boot.img` SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；`sha256sum -c SHA256SUMS.txt` 全部 OK；D3 仅记录 D2 数据与最终 CI/同步，最终数字见答复。
+
 ### 46.9 最终 17 问答复
 
 1. **E3 是否正常启动？** 未正常稳定启动。5.15.216 内核启动、USB PHY/MTU3/UDC/Gadget/CDC ACM 枚举、HELLO 与 21 个短会话在硬件上真实发生，但 18.046s `bwd_proc_open` 缺页 IABT → 18.504s panic，随后循环重启；422.1s 观察结束时未见稳定 ADB/boot_completed。

@@ -23,7 +23,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | Collector / Dashboard | E3 真实采集：21 sessions、35 rejected attempts、`crc_errors=1`、`bad_frames=1`、`dropped_frames=11`、命令超时 0；21 次断连为 `device_reboot`，DRIVER_STATUS 21 次 cancelled_disconnect，ERROR/REBOOT_REASON/SUMMARY 各 21 次 not_sent；修复 Dashboard 3.0 对 Collector 1.3.0 `live_status.json` provenance；20 tests OK；真实 Chrome LIVE 截图 `docs/parts/p3c24_dashboard_live_E3.png` |
 | 电池/触摸/恢复 | E3 内核 BATTERY 21 样本 Discharging 4.127→4.120 V、-94.55→-123.83 mA、78%、16.1→19.1°C、Good；触摸 trim 全 FF `refusing firmware download: controller not identified`、points/events=0、无坐标；恢复后半写：23:58:27 写回 stock 成功，23:59:47 `boot_completed=1`、4.14.356 Suzaku、VBS green、bootreason `PMIC_cold_reboot`、Charging 4.234 V/-252.6 mA/100%/35.6°C、USB online 4668 mV |
 | 交付物共享 | `docs/TASK_REPORT.md` §46（唯一主报告 + 最终 17 问答复）+ `docs/PROGRESS.md`；`docs/parts/p3c24_*` JSON/CSV/PNG；报告/证据/交付校验以 GitHub、CI 与最终答复为准 |
-| 发布/CI/交付同步 | D0 `183976dc…`（27 files +5663/-42）；D1 `20133eee…`（修正 kernel/src 快照与 v24.2 SHA256）；D0 CI `51633896571`、D1 CI `51637386116` 均 success 4/4（后者 `TREE_IDENTICAL`/`SECRET_SCAN: CLEAN`/`patch count: 71`/快照 consistent）；D1 文档态交付同步 `files=6388 sha_lines=6386 CHECK_RC=0 failed=0`；D2（本记录）CI/同步见 §46.8.3 与最终答复 |
+| 发布/CI/交付同步 | D0 `183976dc…`、D1 `20133eee…`、D2 已推送；D0 CI `51633896571`、D1 CI `51637386116` 均 success 4/4；D1 文档态同步 `files=6388 sha_lines=6386 CHECK_RC=0 failed=0`；D2 CI 与最终交付同步见 §46.8.3 与最终答复 |
 | 未达成/后续 | E3 未稳定启动；触摸未识别；无真实 PING/PONG/RTT；Collector/Dashboard 有真实数据但无 300s 连续会话；v24.2 未上机；v29 等旧候选未含 bwd 修复，不得直接进入；任何新真机实验需新授权；已恢复 stock 且不再写设备 |
 
 
