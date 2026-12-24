@@ -1,0 +1,43 @@
+{
+  "schema": "begonia-p3c25-p1-qemu-system-smoke/1",
+  "round": "P3-C.25",
+  "status": "QEMU_SYSTEM_SMOKE_PASS",
+  "not_real_device": true,
+  "device_verified": false,
+  "qemu_only": true,
+  "evidence_tier": "QEMU_SYSTEM",
+  "qemu_version": "qemu-system-aarch64 8.2.2 (Debian 1:8.2.2+ds-0+deb12u1) from /home/Fog/qemu-local/root",
+  "machine": "virt",
+  "cpu": "cortex-a57",
+  "smp": 2,
+  "memory_mb": 2048,
+  "kernel_image": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c25_v30_qemu_smoke_20261225_0332/Image",
+  "kernel_image_sha256": "b91fee4ebaab1ca412a20cd8a1623999faf294a1dfa63d46a4bc78ba57ab22e9",
+  "initramfs": "/home/Fog/projects/begonia-gki-5.15/artifacts/p3c25_qemu_smoke_initramfs/initramfs.cpio.gz",
+  "initramfs_sha256": "e3d1f4d2f12628eff8b0cedf7b545bea8fc79c33cf91b9375467a802e9e5f9fd",
+  "kernel_release": "5.15.216-android14-11-maybe-dirty",
+  "requested_duration_s": 600,
+  "actual_elapsed_ms": 600240,
+  "uptime_cs_at_end": 60551,
+  "serial_log": "/home/Fog/projects/begonia-gki-5.15/artifacts/p3c25_qemu_smoke_run_600s/serial.log",
+  "serial_log_bytes": 44076,
+  "serial_log_sha256": "b6c7e2ddf82cc66885b1992b23f51ccc55a94bbd267f8d8871ef1ef13e0fd8b3",
+  "console_summary_sha256": "4cecf6e883265baef206f1ff2e2c8ec69e2fd7469f1b31f9429c30586da2ce51",
+  "checks": {
+    "linux_banner_5_15_216": true,
+    "qemu_smoke_end_pass": true,
+    "still_alive_after_duration": true,
+    "proc_begonia_boot_state_read_late": true,
+    "proc_begonia_wakeup_diag_read_late": true,
+    "proc_begonia_touch_diag_read_late": true,
+    "power_down_clean": true
+  },
+  "all_checks_pass": true,
+  "interpretation": "Real 5.15 source kernel booted on ARM64 virt with smoke initramfs; reachable procfs interfaces read after initmem free; smoke self-test ended PASS. Does not validate Begonia hardware drivers; those remain NOT VERIFIED on device.",
+  "limitations": [
+    "Virt machine uses PSCI/PL011/virtio, not MT6785 clocks/pinctrl/PMIC/GPU/display/touch hardware",
+    "No real-device flash/run in P3-C.25 (E4 suspended)",
+    "Kernel log profile is qemu smoke fragment, not a Begonia device candidate"
+  ],
+  "generated_utc": "2026-12-24T21:11:49Z"
+}

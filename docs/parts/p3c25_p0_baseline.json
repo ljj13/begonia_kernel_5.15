@@ -1,0 +1,163 @@
+{
+  "schema": "begonia-p3c25-p0-baseline/1",
+  "round": "P3-C.25",
+  "status": "BASELINE_FROZEN_OFFLINE_ONLY",
+  "generated_utc": "2026-12-24T21:19:07Z",
+  "project_head": "99afb39d287ad98310394301a00e0351b79c510e",
+  "project_tree": "a4d388388ed0c294ac461003ae55fd6a3d1c0716",
+  "project_branch": "main",
+  "common_head": "d4d76508bbb19711aca93034078d9592d0965a0a",
+  "common_tree": "90286141d0cc6046faa8b77d6432f39ab1adebb5",
+  "common_status": "M BUILD.bazel\n?? arch/arm64/configs/begonia_gki_v30_qemu.config",
+  "project_status": "?? docs/parts/p3c25_gpu_build_only.json\n?? docs/parts/p3c25_p1_qemu.json\n?? docs/parts/p3c25_p2_e2e.json\n?? tools/usb_diag_e2e/",
+  "patch_count": 71,
+  "v24_2_candidate": {
+    "schema": "begonia-p3c24-v242-candidate/1",
+    "dist_stamp": "20261225_003053",
+    "dist_dir": "artifacts/dist_p3c24_v242_combined_20261225_003053",
+    "common_commit": "d4d76508bbb19711aca93034078d9592d0965a0a",
+    "fix_commit": "12b58a1c69a5597e71cd517b9451b54b3fc3bdb6",
+    "build": {
+      "rc": 0,
+      "verdict": "BUILD_OK",
+      "dirty_files": 0,
+      "log": "D:\\Project\\REDMI\\__wsl\\p34\\p3c24\\v242_combined_build.log",
+      "log_sha256": "cea6c315702245fad9d1b3b741aa66fa0ab4d1d645c8f30c3e2d8180e9d643a3",
+      "summary": "v24.2 combined RC=0 STAMP=20261225_003053\n-rwxr-xr-x 1 Fog Fog     23425 Dec 25 00:42 r8153_ecm.ko\n-rwxr-xr-x 1 Fog Fog    281729 Dec 25 00:42 rfcomm.ko\n-rwxr-xr-x 1 Fog Fog     77769 Dec 25 00:42 rfkill.ko\n-rwxr-xr-x 1 Fog Fog     48529 Dec 25 00:42 rtl8150.ko\n-rwxr-xr-x 1 Fog Fog     42041 Dec 25 00:42 slcan.ko\n-rwxr-xr-x 1 Fog Fog     24873 Dec 25 00:42 slhc.ko\n-rwxr-xr-x 1 Fog Fog    911665 Dec 25 00:42 tipc.ko\n-rwxr-xr-x 1 Fog Fog    130793 Dec 25 00:42 usbnet.ko\n-rwxr-xr-x 1 Fog Fog    152545 Dec 25 00:42 usbserial.ko\n-rwxr-xr-x 1 Fog Fog     22929 Dec 25 00:42 vcan.ko\n-rwxr-xr-x 1 Fog Fog 550526120 Dec 25 00:42 vmlinux\n-rwxr-xr-x 1 Fog Fog    886718 Dec 25 00:42 vmlinux.symvers\n-rwxr-xr-x 1 Fog Fog     78145 Dec 25 00:42 zram.ko\n-rwxr-xr-x 1 Fog Fog     84681 Dec 25 00:42 zsmalloc.ko\nBUILD_OK\n"
+    },
+    "patches": {
+      "0069_btd": "patches/0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+      "0070_bwd": "patches/0070-power-supply-begonia_wakeup_diag-fix-bwd_proc_open-proc.patch",
+      "0071_target": "patches/0071-build-add-begonia-P3-C.24-v24.2-combined-offline-target.patch"
+    },
+    "proc_lifecycle": {
+      "schema": "begonia-p3c24-proc-lifecycle/1",
+      "checks": [],
+      "elf": {
+        "vmlinux": "artifacts/dist_p3c24_v242_combined_20261225_003053/vmlinux",
+        "system_map": "artifacts/dist_p3c24_v242_combined_20261225_003053/System.map",
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0xffffffc008b655b0",
+            "size": 44,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x1106820",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b655b0",
+            "system_map_type": "t"
+          },
+          {
+            "name": "bwd_proc_open",
+            "value_hex": "0xffffffc008be72b0",
+            "size": 44,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x1106820",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008be72b0",
+            "system_map_type": "t"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0xffffffc0099590c8",
+            "size": 96,
+            "type": "OBJECT",
+            "bind": "LOCAL",
+            "section": ".rodata",
+            "section_addr_hex": "0xffffffc009120000",
+            "section_size_hex": "0x98e516",
+            "section_flags": "WAMS",
+            "system_map_addr_hex": "0xffffffc0099590c8",
+            "system_map_type": "d"
+          },
+          {
+            "name": "bwd_proc_ops",
+            "value_hex": "0xffffffc00996c0d8",
+            "size": 96,
+            "type": "OBJECT",
+            "bind": "LOCAL",
+            "section": ".rodata",
+            "section_addr_hex": "0xffffffc009120000",
+            "section_size_hex": "0x98e516",
+            "section_flags": "WAMS",
+            "system_map_addr_hex": "0xffffffc00996c0d8",
+            "system_map_type": "d"
+          }
+        ],
+        "init_sections_checked": [
+          ".exit.text",
+          ".init.data",
+          ".init.text"
+        ],
+        "errors": [],
+        "verdict": "PASS"
+      },
+      "errors": [],
+      "verdict": "PASS"
+    },
+    "symbols": {
+      "btd_proc_open": {
+        "address": "0xffffffc008b655b0",
+        "section": ".text",
+        "size": 44,
+        "type": "FUNC"
+      },
+      "bwd_proc_open": {
+        "address": "0xffffffc008be72b0",
+        "section": ".text",
+        "size": 44,
+        "type": "FUNC"
+      }
+    },
+    "boot_image": {
+      "local_bootimg_manifest": "artifacts/bootimg_p3c24_v242_combined/manifest_p3c24_v242_combined.txt",
+      "sha256": "e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
+      "size": 16478208,
+      "verify_diag_rc": 0,
+      "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",
+      "verify_passed": 60,
+      "verify_total": 60,
+      "verify_failed": 0,
+      "device_write": false,
+      "flashed": false
+    },
+    "conclusion": "v24.2-combined is built/verified offline only; it is not flashed and no new device authorization exists. Device must remain on stock."
+  },
+  "single_variable_proof": {
+    "baseline": "v24.1-combined",
+    "candidate": "v24.2-combined",
+    "changed_source": [
+      "begonia_touch_diag.c: btd_proc_open __init removed",
+      "begonia_wakeup_diag.c: bwd_proc_open/bwd_show __init removed"
+    ],
+    "kept_constant": [
+      "common defconfig fragments",
+      "ramdisk/initramfs (same byte-identical combined initramfs)",
+      "DTB",
+      "cmdline",
+      "USB/diag protocol",
+      "driver set"
+    ],
+    "evidence": "docs/parts/p3c24_proc_lifecycle_v241_elf.json, p3c24_proc_lifecycle_v242_elf.json, p3c24_final_evidence.json"
+  },
+  "acceptance": {
+    "proc_lifecycle_checker": "scripts/check_begonia_proc_lifecycle.py",
+    "integrated_in_build_acceptance": true,
+    "negative_controls": "docs/parts/p3c24_proc_lifecycle_v24_elf.json and v241_elf.json FAIL; selftest PASS"
+  },
+  "safety": {
+    "real_device_ops_in_round": 0,
+    "e4_status": "SUSPENDED_NOT_AUTHORIZED_NOT_STAGED",
+    "device_serial": ""
+  },
+  "preserved_evidence": [
+    "docs/parts/p3c24_e3_*",
+    "docs/parts/p3c24_dashboard_live_E3.png"
+  ]
+}

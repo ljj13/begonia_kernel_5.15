@@ -1,0 +1,45 @@
+{
+  "schema": "begonia-p3c25-p6-power-audit/1",
+  "round": "P3-C.25",
+  "status": "HOST_TESTS_PASS_NOMINAL_VBIF28_CALIBRATION_GAP_REMAINS",
+  "evidence_tier": "HOST_UNIT_TEST_AND_SOURCE_AUDIT",
+  "battery_calc": {
+    "source": "drivers/power/supply/begonia_battery_calc.h",
+    "pullup_mv": 2800,
+    "pullup_ohm": 24000,
+    "ntc_points": 21,
+    "vendor_mt6785_table_match": "yes (mtk_battery_table.h BAT_NTC_10, 21 points, same resistance/temperature values)",
+    "host_test_output": "make: Entering directory '/home/Fog/projects/begonia-gki-5.15/tools/battery_test'\n./battery_test\nbattery_calc tests: pass=82 fail=0\nmake: Leaving directory '/home/Fog/projects/begonia-gki-5.15/tools/battery_test'",
+    "host_test_pass": 82,
+    "host_test_fail": 0,
+    "adc_formula": "raw*5*1800/2 >> 12 mV",
+    "ntc_formula": "Rntc = Rpu*Vadc/(Vpu-Vadc); piecewise linear interpolation"
+  },
+  "vbif28_calibration": {
+    "status": "GAP",
+    "current": "nominal 2800 mV used; AUXADC_VBIF runtime calibration not consumed",
+    "impact": "temperature error near/beyond NTC rail endpoints if real VBIF differs",
+    "required_next": "read MT6359 AUXADC_VBIF calibration words from efuse/nvmem and apply to divisor; needs vendor register map + hardware validation"
+  },
+  "mt6360_vbus": {
+    "source": "drivers/power/supply/begonia_mt6360_vbus.c",
+    "readonly": true,
+    "i2c_bus": "adapter 5 (hardcoded i2c_get_adapter(5))",
+    "address": "0x34",
+    "reads": 4,
+    "register_writes": 0,
+    "power_supply": "begonia-vbus read-only",
+    "format": [
+      "VOLTAGE_NOW",
+      "ONLINE",
+      "PRESENT"
+    ],
+    "gap": "adapter number/address hardcoded; real chip ID/revision/VBUS presence not validated on device"
+  },
+  "thermal": {
+    "config_MTK_THERMAL": "y",
+    "status": "RESEARCHED"
+  },
+  "new_code_this_round": [],
+  "v30_power_target_built": false
+}

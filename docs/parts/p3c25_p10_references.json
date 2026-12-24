@@ -1,0 +1,35 @@
+{
+  "schema": "begonia-p3c25-p10-references/1",
+  "round": "P3-C.25",
+  "status": "REFERENCE_LIST_AND_LOCAL_VENDOR_TREE_AUDITED",
+  "evidence_tier": "REFERENCE_AUDIT",
+  "external_references": [
+    {
+      "name": "mt6785-mainline/linux",
+      "url": "https://gitlab.nura.eco/mt6785-mainline/linux",
+      "use": "upstream-style MT6785 drivers/DT/registers; license preserved; not copied blindly"
+    },
+    {
+      "name": "kalpakprod/mt6785-linux",
+      "url": "https://github.com/kalpakprod/mt6785-linux",
+      "use": "Rosemary-class MT6785 reference; board power/panel/GPIO differs from Begonia"
+    },
+    {
+      "name": "Suzaku 4.14 Xiaomi kernel",
+      "use": "vendor 4.14 behavior reference (battery NTC, touch pinctrl, MT6360, USB, display)"
+    },
+    {
+      "name": "Dinolek / Rosemary references",
+      "use": "cross-check only"
+    }
+  ],
+  "local_reference": {
+    "path": "sources/ref/begonia-dev_14.0",
+    "verified_evidence": [
+      "drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/mtk_battery_table.h BAT_NTC_10 table matches begonia_battery_calc.h (21 points)",
+      "drivers/misc/mediatek/base/power/mt6771/mtk_gpufreq_core.c shows real mt_gpufreq functions exist only in vendor tree; 5.15 has no equivalent consumer",
+      "touch vendor 4.14 uses pinctrl states pmx_ts_active/pmx_ts_suspend and optional vddi/avdd"
+    ]
+  },
+  "rule": "Compared definitions only; no vendor file copied into 5.15 tree in this round. Power/panel/GPIO differences between Rosemary and Begonia kept explicit."
+}

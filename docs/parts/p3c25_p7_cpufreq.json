@@ -1,0 +1,29 @@
+{
+  "schema": "begonia-p3c25-p7-cpufreq-audit/1",
+  "round": "P3-C.25",
+  "status": "NOT_IMPLEMENTED_GAPS_DOCUMENTED",
+  "evidence_tier": "STATIC_CONFIG_AUDIT",
+  "current_workarounds_kept": {
+    "clk_ignore_unused": true,
+    "cpuidle.off": 1,
+    "regulator_audit": true,
+    "cmdline_source": "p34/p3c24/stage/pack_v242.sh DIAG_APPEND"
+  },
+  "observed_config": {
+    "CONFIG_CPU_FREQ": "y",
+    "default_governor": "schedutil"
+  },
+  "findings": [
+    "No MT6785 CPUFreq/CPUFreq driver consumer in 5.15 tree (grep mt6785 under drivers/cpufreq empty).",
+    "CPUidle deeper states, A76/A55 OPP/DVFSRC, VPROC/VSRAM/CCI/SCP/SSPM/MCUPM coupling and PSCI idle/timer broadcast not validated in this round.",
+    "No fixed-frequency fake consumer, no arbitrary OPP, no unsafe rail-off was added."
+  ],
+  "v30_cpufreq_build_only_built": false,
+  "workaround_removal_prerequisites": [
+    "Per-CPU OPP/DVFS table from MT6785 vendor/DT and real regulator consumers for VPROC/VSRAM/CCI/SCP",
+    "CPUidle PSCI states and timer broadcast validated on hardware",
+    "Glitch-free clock/power sequence evidence and suspend/resume validation",
+    "Cannot remove clk_ignore_unused or cpuidle.off=1 until above pass on authorized hardware"
+  ],
+  "new_code_this_round": []
+}

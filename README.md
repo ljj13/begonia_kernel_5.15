@@ -10,6 +10,8 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
+> **P3-C.25 当前离线冲刺（2026-12-25）**：真实 5.15.216 源码 QEMU ARM64 virt 系统模式 600s 启动 PASS；离线 PTY/QEMU_USER USB 诊断 E2E 425s + Dashboard LIVE PASS；GPU build-only（4 个真实遗留 stub）已重建；其他领域审计与缺口见 `docs/TASK_REPORT.md` §47。**本轮零真机操作，E4 仍挂起；最新设备候选仍是冻结的 v24.2-combined。**
+
 ## 当前状态（截至 2026-12-25 01:20 +08:00，P3-C.24 轮：E3 单次实验（v24.1-combined）异常定位第二处 bwd_proc_open 生命周期缺陷、v24.2 离线修复；设备已恢复 stock）
 
 | 项 | 状态 |

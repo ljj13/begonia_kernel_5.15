@@ -1,0 +1,51 @@
+{
+  "schema": "begonia-p3c25-p9-later-hardware/1",
+  "round": "P3-C.25",
+  "status": "RESEARCH_ONLY_NO_NEW_DRIVERS",
+  "evidence_tier": "RESEARCH_TABLE",
+  "items": [
+    {
+      "area": "Wi-Fi CONNAC/gen4m",
+      "status": "RESEARCHED",
+      "gap": "no firmware/DT/GPIO/clk/regulator/HAL binding implemented or verified",
+      "device_verified": false
+    },
+    {
+      "area": "Bluetooth",
+      "status": "RESEARCHED",
+      "gap": "no BT transport/power/firmware sequence verified",
+      "device_verified": false
+    },
+    {
+      "area": "Audio AFE/ASoC/amp",
+      "status": "RESEARCHED",
+      "gap": "no MT6785 AFE/ADSP/amp widgets or DAPM routes verified",
+      "device_verified": false
+    },
+    {
+      "area": "Fingerprint",
+      "status": "RESEARCHED",
+      "gap": "SPI/I2C transport, power/reset, firmware protocol not validated",
+      "device_verified": false
+    },
+    {
+      "area": "Vibrator / flashlight / sensors / SensorHub",
+      "status": "RESEARCHED",
+      "gap": "no real consumers/regulators/SCP channels verified",
+      "device_verified": false
+    },
+    {
+      "area": "Camera metadata/imgsensor",
+      "status": "RESEARCHED",
+      "gap": "no imgsensor/mtk-camera drivers ported; metadata ABI unverified",
+      "device_verified": false
+    },
+    {
+      "area": "Modem/ECCCI",
+      "status": "RESEARCHED",
+      "gap": "modem firmware/ECCCI/CCCI channel not brought up in 5.15",
+      "device_verified": false
+    }
+  ],
+  "rule_applied": "No new driver was added without register/DT/power evidence; all remain blocked for hardware bring-up."
+}

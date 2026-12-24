@@ -129,6 +129,21 @@ say "--- peaks: RSS total ${PEAK_MEM} KB (~$((PEAK_MEM/1024)) MiB), procs ${PEAK
 say "--- samples: $MEMSAMPLER ---"
 say "--- out size: $(du -sh "$GKI/out" 2>/dev/null | awk '{print $1}') ---"
 if [ "$RC" -eq 0 ]; then
+  # P3-C.25 P0: every device build must pass the proc callback lifetime check
+  # (btd_proc_open/bwd_proc_open must not live in .init.text).  The JSON is
+  # written before finalize_dist so it is covered by MANIFEST.txt.
+  say "--- P3-C.25 proc lifecycle acceptance ---"
+  python3 "$WS/scripts/check_begonia_proc_lifecycle.py" --dist "$DIST" \
+      --json "$DIST/proc_lifecycle_acceptance.json" 2>&1 | tee -a "$LOG"
+  LRC=${PIPESTATUS[0]}
+  if [ "$LRC" -ne 0 ]; then
+    say "PROC_LIFECYCLE_ACCEPTANCE_FAIL rc=$LRC"
+    RC=4
+  else
+    say "PROC_LIFECYCLE_ACCEPTANCE_PASS"
+  fi
+fi
+if [ "$RC" -eq 0 ]; then
   KBNAME="${TARGET##*:}"; KBNAME="${KBNAME%_dist}"
   bash "$WS/scripts/finalize_dist.sh" "$DIST" "$KBNAME" 2>&1 | tee -a "$LOG"
 fi

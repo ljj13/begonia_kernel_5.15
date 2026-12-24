@@ -1,0 +1,62 @@
+{
+  "schema": "begonia-p3c25-p4-drm-audit/1",
+  "round": "P3-C.25",
+  "status": "RESEARCHED_NOT_IMPLEMENTED_NOT_BUILT",
+  "evidence_tier": "STATIC_SOURCE_AUDIT",
+  "not_for_device": true,
+  "included_in_any_v30_image": false,
+  "native_drm_build_only_built": false,
+  "route_a_safe_display": {
+    "status": "KEPT",
+    "description": "fbdev/simpledrm + existing boot UI/display paths retained; native DRM disabled in all device candidates",
+    "config_v242": "CONFIG_DRM_MEDIATEK is not set; CONFIG_DRM_PANFROST is not set"
+  },
+  "route_b_native_drm": {
+    "status": "NOT_IMPLEMENTED",
+    "reason": "No MT6785 DISPSYS/MMSYS binding or MIPI DSI0/DPHY hardware-validated driver exists in 5.15 tree. Mainline drivers/gpu/drm/mediatek is for older SoCs (mtk_disp_ovl/rdma/drv/dsi exist) but no mt6785 compatible/register map. Writing guessed clocks/voltages/reset/MIPI sequences would be unsafe."
+  },
+  "component_matrix": [
+    {
+      "component": "MMSYS",
+      "required": "MT6785 reg map, clocks, reset, GCE-CMDQ",
+      "status": "RESEARCHED",
+      "evidence": "vendor/upstream only; no code change"
+    },
+    {
+      "component": "DISPSYS",
+      "required": "OVL0/RDMA0/COLOR/DITHER/WDMA/DPI",
+      "status": "RESEARCHED",
+      "gap": "MT6785 dispatch compat and register offsets not verified"
+    },
+    {
+      "component": "MUTEX / GCE-CMDQ",
+      "required": "display mutex and command queue",
+      "status": "RESEARCHED",
+      "gap": "no real MT6785 binding"
+    },
+    {
+      "component": "DSI0 / MIPI D-PHY",
+      "required": "DSI PLL 1106 MHz vs 1035.7 Mbps data-rate contract",
+      "status": "RESEARCHED",
+      "gap": "vendor vs mainline PLL formula unverified; no register programming"
+    },
+    {
+      "component": "SMI / LARB / IOMMU",
+      "required": "display port SMI/LARB and IOMMU faults",
+      "status": "RESEARCHED",
+      "gap": "no validated MT6785 IOMMU/SMI binding in 5.15"
+    },
+    {
+      "component": "Panels LM36273/LM36274",
+      "required": "panel driver + DSI mode + regulator/GPIO sequence",
+      "status": "RESEARCHED",
+      "gap": "not confirmed on device; do not guess reset polarity/voltages"
+    }
+  ],
+  "what_would_be_needed": [
+    "Vendor 4.14 register dumps + downstream MT6785 disp source audit",
+    "DTS nodes/clocks/interconnects matching MT6785",
+    "Offline compile-only target separate from device images",
+    "Hardware E4/E5 validation on authorized device only"
+  ]
+}

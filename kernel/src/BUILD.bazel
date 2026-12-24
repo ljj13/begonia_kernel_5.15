@@ -3867,3 +3867,38 @@ copy_to_dist_dir(
     flat = True,
 )
 # --- END begonia P3-C.24 v24.2 combined minimal-fix ---
+
+# --- BEGIN begonia P3-C.25 v30 qemu smoke ---
+# Offline-only QEMU ARM64 virt boot smoke target. Never flashed to a phone.
+kernel_build(
+    name = "kernel_aarch64_begonia_v30_qemu_smoke",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_v24_2_combined_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
+        "arch/arm64/configs/begonia_gki_v30_qemu.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_v30_qemu_smoke_dist",
+    data = [
+        ":kernel_aarch64_begonia_v30_qemu_smoke",
+    ],
+    flat = True,
+)
+# --- END begonia P3-C.25 v30 qemu smoke ---

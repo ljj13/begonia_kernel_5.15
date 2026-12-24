@@ -4078,3 +4078,110 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 15. **是否发现新的内核错误？** 是。`bwd_proc_open+0x0/0x2c` 在 18.046439s 访问 `0xffffffe20814d964`（v24.1 链接地址 0xffffffc00a0cd964 + KASLR slide 0x21fe080000），IABT/Oops，18.504152s Fatal exception panic；源码 `begonia_wakeup_diag.c:169` 仍为 `static int __init`。另有 Novatek 触摸控制器未识别 error（非 panic）。
 16. **是否适合进入 v29-combined 实验？** 不适合直接进入。E3 已耗尽且不得重试；v29 候选构建于本次修复之前，未包含 `bwd_proc_open` 生命周期修复，必须先审计/修复/重建并重新验证，且任何新真机实验需新授权；在 v24.2 经新授权验证前不应进入 v29-combined。
 17. **是否已恢复正常系统？** 是。stock recovery 写入一次成功，ADB online，Linux 4.14.356-openela-rc1-Suzakukernel-V2，`boot_completed=1`，VBS green，bootreason `PMIC_cold_reboot`，电池充电 100%/35.6°C 正常，USB online 4668 mV；之后无任何设备写入。
+
+---
+
+## 47. P3-C.25 离线冲刺：真实 QEMU 5.15、离线 USB 诊断 E2E、GPU/KMS/电源/触摸审计（零设备操作）
+
+### 47.1 范围与安全
+
+- **本轮真机操作为 0**：未执行 adb/fastboot/重启/写入/打开串口/runner/自动刷机 watcher，未创建或消耗任何 E4 授权/额度；E4 仍为未授权/未暂存/未执行。B 线 HyperOS 冻结。
+- 唯一构建/测试都在 WSL/本机离线完成：真实 5.15 源码 + QEMU ARM64 virt 系统模式、QEMU user-mode + PTY 的 USB E2E、GPU vendor kbase 的 build-only 重建、host 单元测试与静态源码审计。
+- 新证据位于 `docs/parts/p3c25_*.json`，详细原始日志/镜像在交付 `evidence/p3c25/`。
+
+### 47.2 P0 基线保护与构建验收门禁
+
+- 基线 project `99afb39d…` / common `d4d76508…`，v24.2-combined 镜像 SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a` 保持冻结；证据 `docs/parts/p3c25_p0_baseline.json`。
+- **新增代码**：`scripts/build_device.sh` 在任何设备构建 `RC=0` 后、`finalize_dist.sh` 前调用 `scripts/check_begonia_proc_lifecycle.py --dist "$DIST" --json "$DIST/proc_lifecycle_acceptance.json"`；失败把 `RC=4` 并打印 `PROC_LIFECYCLE_ACCEPTANCE_FAIL`，成功才 `PROC_LIFECYCLE_ACCEPTANCE_PASS`。JSON 进入 `MANIFEST.txt`，全部后续 Bazel 设备目标与 GitHub full-build 自动继承该门禁。未更改 CFI/SCS/LTO/警告/安全编译选项。
+- 正反回归（`docs/parts/p3c25_proc_lifecycle*.json`）：`--selftest` PASS（positive PASS, neg_btd FAIL, neg_bwd FAIL）；现行 source PASS；v24.2-combined dist PASS；历史旧 v24 dist 精确报 `btd_proc_open`/`bwd_proc_open` 位于 `.init.text` 且 System.map 落入 init 区，返回 FAIL。结果证明门禁能拦住 E3 同型缺陷。
+- v24.2 相对 v24.1 的严格单变量：v24.1 仅 `btd_proc_open` 在 `.text`，v24.2 仅把 `bwd_proc_open`/`bwd_show` 生命周期修复提交（`12b58a1c…`），未改 defconfig、DTB、ramdisk、cmdline、驱动集、USB/诊断协议；仅修复 2 个回调的 `__init` 限定；详见 `p3c24_v242_candidate.json`、`p3c24_proc_lifecycle_v241_elf.json`/`v242_elf.json`。
+
+### 47.3 P1 真实 5.15 源码的 QEMU ARM64 virt 系统模式启动 — PASS
+
+- 新增 `arch/arm64/configs/begonia_gki_v30_qemu.config`（仅 virt 必需：PL011 serial、virtio MMIO/console、initrd/tmpfs、PSCI/power reset；不改 Begonia 板级配置），新增 `kernel_aarch64_begonia_v30_qemu_smoke[_dist]` 目标，产物 `artifacts/dist_p3c25_v30_qemu_smoke_20261225_0332/Image` SHA256 `b91fee4ebaab1ca412a20cd8a1623999faf294a1dfa63d46a4bc78ba57ab22e9`。
+- `tools/qemu_smoke_initramfs/{init.c,mk_initramfs.py,qtest.c}` 为真实 `/init` 冒烟程序；`scripts/qemu_smoke_p3c25.sh` 为可重复 runner。QEMU 8.2.2 `qemu-system-aarch64 -machine virt -cpu cortex-a57 -smp 2 -m 2048 -nic none -nographic -monitor none -no-reboot -kernel Image -initrd initramfs.cpio.gz -append "console=ttyAMA0 earlycon=pl011,0x09000000 rdinit=/init qemu_smoke.duration=600 panic=-1"`。
+- 实测（`docs/parts/p3c25_p1_qemu.json`，serial.log 44,076 B SHA256 `b6c7e2dd…`）：内核 `Linux version 5.15.216-android14-11-maybe-dirty` 真实启动；5.15 源码、initcall、initmem free、PID1 `/init` 全部执行；无 panic/IABT；约 600s 请求、实际 `600240 ms`；结束 `QEMU_SMOKE_END status=PASS failures=0 duration_s=600 uptime_cs=60551`；关机 `reboot: Power down`。
+- 共享诊断接口在 QEMU 中真实可读：`/proc/begonia_boot_state` 晚期 1844 B PASS，`/proc/begonia_wakeup_diag` 晚期 351 B PASS，`/proc/begonia_touch_diag` 晚期 341 B PASS；均含 begonia marker。这些是 `QEMU_SYSTEM`，不等于 MT6785 硬件验证。
+
+### 47.4 P2 离线 USB 诊断端到端 — PTY 仿真 425s + Dashboard LIVE
+
+- 新增 `tools/usb_diag_e2e/offline_e2e.py`：把真实设备侧 C `tools/combined_diag_initramfs/init.sim`（`make sim`，AArch64 static）在 `qemu-aarch64-static` 用户态运行，通过 fake sysfs `/dev/ttyGS0` 桥接 POSIX PTY（raw 模式、1..23 字节分块 + 2ms 延迟），生产 Collector `SessionWriter/CommandQueue/KeepalivePolicy/RunContext` 原样处理。输出明确标注 `QEMU_USER`/`PTY_SIMULATION`，`real_device=false`，`usb_hardware=false`。
+- 证据 `docs/parts/p3c25_p2_e2e.json`：短测（18s，注入 1 个坏帧 + 重连）PASS：104 帧、27,117 B、1 CRC error/1 bad frame，16/16 命令回应、0 超时，1 PING/PONG（RTT 149.599 ms），第二会话重连后 49 帧、16/16 命令、1 PING/PONG；长测（**425.017s 实时**、ping 间隔 10s、pong 超时 5s）PASS：792 帧、273,879 B、v3_frames=790、HELLO 2、HEARTBEAT 418、PONG 42（42/42 OK、0 timeout、0 write failure、RTT avg 148.754 ms / max 265.059 ms），16/16 命令回应；`SCREEN/STATUS 86` 次，DRIVER_STATUS/TOUCH/BATTERY/THERMAL/RTC/REGULATOR/UFS/WATCHDOG/USB/ERROR/REBOOT_REASON/SUMMARY 均有应答；无命令超时。长测超过 420s 目标，但仅证明离线 PTY 仿真，不证明真实 USB 硬件。
+- Dashboard LIVE（30s 实测）：`tools/usb_diag_web/server.py --out /tmp/p3c25_e2e_live/run --port 8795` 只监听 127.0.0.1；12 次轮询状态均为 `LIVE`，frames 51→69→81→87→92→95→97→102→104→110→112→117 单调增长，telemetry `udc_state=configured`；结束转 STALE。结果在 `p3c25_p2_e2e.json` 的 `dashboard` 字段及 `p35/e2e_live/dashboard_poll.jsonl`。
+- 回归：Collector `python3 -m unittest discover -s tools/usb_diag_collector/tests` **66 tests OK**；Dashboard 测试 **20 tests OK**；`offline_e2e.py` py_compile OK。
+- **未证明**：真实 QEMU_SYSTEM 下的 USB/UDC、真实 Windows usbser/COM8、真实 PING/PONG（E4 仍被挂起）。这些保持 BLOCKED，不将离线结果冒充真机。
+
+### 47.5 实现/审计分域结果（P3–P10）
+
+| 领域 | 层级/状态 | 本轮实际内容 | 缺口（不夸大） |
+|---|---|---|---|
+| P3 GPU | COMPILED / BUILD_ONLY | `v30-gpu-build-only` 重建：`mali_kbase.ko` 36,344,136 B SHA256 `3d0559d9…0912f`（与 v28 一致，可复现）；294 未解析符号前后一致、modpost unresolved 0；13 hooks 中 9 为真实/绑定 provider（3 个 list notifier 真实现 + 6 个 PMU/memory kbase 真实 provider），**真 stub 仍 4 个**。见 `p3c25_gpu_build_only.json` | 无 MT6785 gpufreq/MTCMOS/OPP/GED 实现；4 个编译占位 stub 不可上机；GPU 无硬件行为验证 |
+| P4 native DRM/KMS | RESEARCHED / NOT_BUILT | 维护 Route A（fbdev/simpledrm，v24.2 `.config` 中 `CONFIG_DRM_MEDIATEK`/`PANFROST` 均未开）；输出 MMSYS/DISPSYS/MUTEX/OVL/RDMA/COLOR/DITHER/DSI/DPHY/SMI/LARB/IOMMU/GCE-CMDQ/面板组件缺口表，DSI PLL 1106 vs 1035.7 Mbps 未验证，不写猜测寄存器/电压/复位极性。见 `p3c25_p4_drm.json` | 无 native DRM 代码修改、无 v30-native-drm-build-only、无真机显示验证 |
+| P5 Novatek touch | STATIC_AUDIT / EXISTING_FIXES | 确认现有驱动含真实 `pmx_ts_active/pmx_ts_suspend` pinctrl、复位前选择 active、vddi/avdd 可选 regulator、`chip_id_valid` 拒绝固件下载；E3 全 FF 时正确拒绝并不加载固件。见 `p3c25_p5_touch.json` | 未新增 mock SPI transport 单元测试；未新增/猜测 reset/电源时序代码；v30-touch 未重建；触摸硬件根因未证实 |
+| P6 电池/电源 | HOST_TESTED | `begonia_battery_calc.h` NTC 21 点与 vendor mt6785 `BAT_NTC_10` 表一致；上拉 2800 mV/24 kΩ、12-bit ratio 5/2；`tools/battery_test` 82 pass/0 fail。MT6360 VBUS 只读 4 寄存器、0 写；见 `p3c25_p6_power.json` | AUXADC_VBIF 运行时校准未接，仍用 nominal 2800 mV；MT6360 硬件读值/real CHIP ID/VBUS 未验证；v30-power 未重建 |
+| P7 CPUFreq/CPUidle | NOT_IMPLEMENTED | 保留 `clk_ignore_unused`, `cpuidle.off=1` 与 regulator audit；列出移除前所需真实 OPP/电源域/CPUidle 证据；见 `p3c25_p7_cpufreq.json` | 无 MT6785 CPUFreq/CPUidle 实现，无 v30-cpufreq-build-only |
+| P8 Android observe | STATIC_AUDIT / EXISTING | 现有真实 `sched_process_exec/exit` + path_mount kretprobe observer；明确 EXEC 不等于 service ready、无事件记 UNKNOWN；见 `p3c25_p8_android.json` | SERVICE_REGISTERED/SERVICE_READY 无法由内核 tracepoint 单独确认；未做 HAL/TEE/ION/dmabuf/vendor ABI 新代码；v30-android-diag 未重建 |
+| P9 后期外设 | RESEARCHED | Wi-Fi/BT/Audio/Fingerprint/Vibrator/Flashlight/Sensors/Camera/Modem 逐项登记缺口；无盲目新增 | 无新增驱动/编译目标/设备验证 |
+| P10 参考仓库 | REFERENCE_AUDIT | 登记 mt6785-mainline、kalpakprod、Suzaku 4.14、Dinolek/Rosemary 与本地 `sources/ref/begonia-dev_14.0` 对照结论；本 round 未复制 vendor 代码。见 `p3c25_p10_references.json` | 未新增参考实现代码 |
+
+### 47.6 P11 v30 构建矩阵
+
+- 已构建并验证：`v30-qemu-smoke`（dist `dist_p3c25_v30_qemu_smoke_20261225_0332`，Image SHA256 `b91fee4e…`）与 `v30-gpu-build-only`（dist `dist_p3c25_v30_gpu_build_only_20261225_031000`，13 文件含 MANIFEST/SHA256SUMS/前后符号报告）。
+- 未重建：`v30-combined`、`v30-android-diag`、`v30-power`、`v30-touch`——本轮这些路径**没有经过验证的源码改动**（仅保留既有 v24.2 基线代码），按“只重新构建确有实质改动的目标”不重复构建；不存在新的 v30 设备候选镜像。`v30-native-drm-build-only`、`v30-cpufreq-build-only` 未实现未构建。详见 `docs/parts/p3c25_p11_build_matrix.json`。
+- 最新设备候选仍是冻结的 `v24.2-combined`（`e6fe44f0…`），其 E3 根因已在离线修复验证，但 v24.2 尚未上机；E4 不授权不执行。
+
+### 47.7 进度表（P0–P12）
+
+| 项 | 状态 | 证据/说明 |
+|---|---|---|
+| P0 基线 | HOST_TESTED（验收脚本已实现+正反回归） | `p3c25_p0_baseline.json`、`p3c25_proc_lifecycle*`；v24.2 冻结 |
+| P1 QEMU 真实 5.15 | QEMU_VERIFIED（600s PASS）；非 DEVICE | `p3c25_p1_qemu.json` |
+| P2 离线 USB E2E | QEMU_USER/PTY_SIMULATION VERIFIED（425s+LIVE）；非 DEVICE | `p3c25_p2_e2e.json` |
+| P3 GPU | COMPILED/BUILD_ONLY；FUNCTIONAL BLOCKED（4 stubs） | `p3c25_gpu_build_only.json` |
+| P4 native DRM | RESEARCHED；NOT_IMPLEMENTED | `p3c25_p4_drm.json` |
+| P5 touch | STATIC_AUDIT/EXISTING_FIXES；hardware BLOCKED | `p3c25_p5_touch.json` |
+| P6 power | HOST_TESTED（82/0）；VBIF28 calibration gap | `p3c25_p6_power.json` |
+| P7 CPUFreq/CPUidle | NOT_IMPLEMENTED | `p3c25_p7_cpufreq.json` |
+| P8 Android early observe | STATIC_AUDIT/EXISTING；limited semantics | `p3c25_p8_android.json` |
+| P9 later peripherals | RESEARCHED only | `p3c25_p9_later_hardware.json` |
+| P10 references | REFERENCE_AUDIT | `p3c25_p10_references.json` |
+| P11 v30 builds | 2 built (qemu-smoke + gpu-build-only)；others not rebuilt/no source diff | `p3c25_p11_build_matrix.json` |
+| P12 report/delivery | 本节 + JSON/日志 + sync SHA256 | `docs/TASK_REPORT.md` §47 |
+
+### 47.8 最终 30 问答复
+
+1. **v24.2 是否严格单变量？** 是：相对 v24.1 仅修复 `bwd_proc_open`/`bwd_show` 的 `__init` 生命周期（`12b58a1c…`）；defconfig、DTB、ramdisk、cmdline、协议、驱动集未变；v24.1/v24.2 ELF 符号证据见 `p3c24_proc_lifecycle_v241_elf.json`/`v242_elf.json`。
+2. **生命周期修复是否有效？** 离线 ELF 已确认 v24.2 的 `btd_proc_open`、`bwd_proc_open`、`bwd_show` 均在 `.text`，selftest/source/v24.2 PASS，旧 v24 FAIL；**尚未真机验证**（E4 挂起）。
+3. **真实 5.15 内核是否在 QEMU 启动？** 是，QEMU ARM64 virt system-mode 启动真实 `5.15.216-android14-11-maybe-dirty`，PID1 `/init` 执行，`QEMU_SMOKE_END status=PASS failures=0`。
+4. **QEMU 最长连续运行？** 600s 请求、serial 记录实际 `600240 ms`，结束时 uptime_cs=60551，约 605.5s，PASS，无 panic。
+5. **post-initmem 回归是否覆盖？** 是，晚期（约 605s）读取 `/proc/begonia_boot_state` 1844B、`/proc/begonia_wakeup_diag` 351B、`/proc/begonia_touch_diag` 341B 均 PASS；QEMU 不是原生 MT6785 initmem 布局，仍属仿真证据。
+6. **USB 诊断 E2E 是否通过？** 离线 PTY 仿真通过：16/16 命令、PING/PONG、CRC 注入检测、重连第二会话、425s 收 792 帧/273,879B；**不是 USB 硬件验证**。
+7. **420s 实时离线是否达到？** 是，425.017s 实时 PTY 会话 PASS，42/42 PONG、0 timeout、HEARTBEAT 418、16/16 命令；真实设备仍待 E4。
+8. **GPU 真实 stub 数？** 4 个编译占位 stub（`mt_gpufreq_power_control_enable/disable`、`mt_gpufreq_get_cur_freq`、`ged_dvfs_get_last_commit_idx`）；9 个 hooks 已有真实/绑定实现。`13 stub` 只是跟踪符号总数，不可误报为 13 个未实现。
+9. **是否得到真实 GPU 频率？** 否。未实现 `mt_gpufreq_get_cur_freq`，无硬件 DVFS/OPP 或 mfg_sel 实时频率读取；无假固定频率。
+10. **GPU PD/OPP 是否实现？** 否，仍为编译占位；未做 MTCMOS/DVFSRC/VPROC 控制，未上机。
+11. **native DRM 实现了哪些组件？** 无代码实现；仅完成 MMSYS/DISPSYS/MUTEX/OVL/RDMA/COLOR/DITHER/DSI0/DPHY/SMI/LARB/IOMMU/GCE-CMDQ/面板缺口审计。
+12. **SMI/LARB/IOMMU/GCE 是否有代码？** 无，未实现未编译；仅研究记录。
+13. **LM36273/74 是否确认？** 未确认；未猜电压/复位极性，未上机。
+14. **CSOT/Tianma 是否区分/验证？** 未验证；E3 触摸全 FF，面板/触摸 vendor 选择无新证据。
+15. **消除触摸 FF 的根因是否确定？** 否。已有芯片 ID 门禁与 pinctrl/regulator 代码保持；E3 `chip_valid=0`、拒载固件；未新增猜测性时序，mock SPI 测试未实现。
+16. **MT6360 只读接口是否实现？** 现有只读驱动（adapter 5、addr 0x34、4 次寄存器读、0 写、read-only `begonia-vbus`）保留；host 静态审计通过；硬件 CHIP ID/VBUS 读值未验证。
+17. **NTC/VBIF28 链路是否真实校准？** NTC 21 点表与上拉 2800mV/24kΩ 与 vendor 一致，82 host tests pass；AUXADC_VBIF 运行时校准仍未接，仍是 nominal 校准缺口。
+18. **新增真实 regulator consumers？** 本轮 0 个；未新增。
+19. **CPUfreq/CPUidle 新产物？** 无实现、无构建；保留 `clk_ignore_unused`/`cpuidle.off=1`/regulator audit。
+20. **移除 workaround 前置条件？** 文档列出真实 per-CPU OPP/DVFS/电源域/CPUidle PSCI/timer broadcast/硬件验证等；在满足前不移除。
+21. **无 ADB 时 Android 早期阶段能观测到哪一步？** 现有内核 observer 只有 EXEC/EXIT/MOUNT 事件，不能证明 SERVICE_READY；无设备新日志，未扩展 readiness。
+22. **ION/dmabuf/vendor ABI 是否实现？** 无新增；未验证。
+23. **新增 Wi-Fi/Audio 等编译对象？** 0 个，P9 仅研究。
+24. **新增/修改驱动代码行数？** 本轮未修改 GPU/DRM/触摸/PMIC 驱动源；新增代码为 `scripts/build_device.sh` 验收门禁（约 15 行）、`tools/usb_diag_e2e/offline_e2e.py`、`tools/qemu_smoke_initramfs/*`、`scripts/qemu_smoke_p3c25.sh` 与 qemu defconfig fragment；不改任何现有驱动源。
+25. **哪些仅文档/静态审计？** P4 DRM、P5 触摸、P7 CPUFreq、P8 Android、P9 外设、P10 参考；P6 额外有 host 测试；P3 有 build-only 编译。
+26. **完全构建的目标？** 本轮 `v30-qemu-smoke`（Kleaf dist）和 `v30-gpu-build-only`（kbase modules + 打包）构建完成；v30-combined/android-diag/power/touch 未重建，因无已验证源码差异。
+27. **GitHub full-build 目标？** 本轮未新增/未 dispatch 新的 v30 full-build；仅最终文档/代码推送与 CI 验证。v24.2 冻结；不将 build-only GPU 加入设备镜像。
+28. **需要继续决策的项？** GPU 4 stubs 的 MT6785 gpufreq/GED 真实 provider 需继续 vendor 源与硬件验证；native DRM vs Route A；触摸 FF 根因；MT6360 电源/充电边界；P7 CPUidle/DVFS 架构；P8 Android/TEE 边界。未越权决策或上机。
+29. **明天最佳实验？** 在获得**新的** E4 授权后：先验证 v24.2-combined 在真机的 300s/420s 连续数据、USB/PING-PONG/Dashboard LIVE 与恢复；同时用离线 mock/QEMU 补 GPU stub 提供者与触摸 SPI 传输测试；未授权前继续零设备操作。
+30. **本轮是否严格零设备操作？** 是：adb/fastboot/串口设备/写入/重启/runner/自动刷机 watcher 均 0；E4 未授权、未暂存、未消耗；仅离线 QEMU/host 构建测试。
+
+### 47.9 交付同步（占位待 D0/D1 回填）
+
+- D0 提交/SHA、CI、交付同步统计见后续更新；构建证据 JSON 与 425s/600s 原始日志同步至 `__gki_deliver/evidence/p3c25/`。
+

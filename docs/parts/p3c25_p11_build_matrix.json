@@ -1,0 +1,66 @@
+{
+  "schema": "begonia-p3c25-p11-build-matrix/1",
+  "round": "P3-C.25",
+  "generated_utc": "2026-12-24T21:20:53Z",
+  "rule": "Only targets with substantive verified changes were (re)built. No source change to combined/android-diag/power/touch device candidates => v24.2 frozen candidate remains latest; v30 device candidates not rebuilt.",
+  "targets": [
+    {
+      "target": "v30-qemu-smoke",
+      "built": true,
+      "status": "BUILT_QEMU_SYSTEM_PASS",
+      "dist": "artifacts/dist_p3c25_v30_qemu_smoke_20261225_0332",
+      "image_sha256": "b91fee4ebaab1ca412a20cd8a1623999faf294a1dfa63d46a4bc78ba57ab22e9",
+      "artifact_role": "QEMU_SYSTEM_OFFLINE_ONLY_NOT_DEVICE"
+    },
+    {
+      "target": "v30-gpu-build-only",
+      "built": true,
+      "status": "BUILT_WITH_4_REMAINING_STUBS_NOT_FOR_DEVICE",
+      "dist": "artifacts/dist_p3c25_v30_gpu_build_only_20261225_031000",
+      "ko_sha256": "3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f",
+      "artifact_role": "BUILD_ONLY_NOT_IN_ANY_IMAGE"
+    },
+    {
+      "target": "v30-combined",
+      "built": false,
+      "status": "NOT_REBUILT_NO_SOURCE_DIFF_FROM_V24.2",
+      "reason": "No new source changes in this round; rebuild would duplicate v24.2"
+    },
+    {
+      "target": "v30-android-diag",
+      "built": false,
+      "status": "NOT_REBUILT_NO_SOURCE_DIFF",
+      "reason": "P8 found existing real observer but no new implementation"
+    },
+    {
+      "target": "v30-power",
+      "built": false,
+      "status": "NOT_REBUILT_NO_SOURCE_DIFF",
+      "reason": "P6 host tests pass; VBIF28 calibration gap remains, no code change"
+    },
+    {
+      "target": "v30-touch",
+      "built": false,
+      "status": "NOT_REBUILT_NO_SOURCE_DIFF",
+      "reason": "P5 existing pinctrl/regulator fixes kept; mock tests not implemented"
+    },
+    {
+      "target": "v30-native-drm-build-only",
+      "built": false,
+      "status": "NOT_BUILT_NOT_IMPLEMENTED",
+      "reason": "P4 research only"
+    },
+    {
+      "target": "v30-cpufreq-build-only",
+      "built": false,
+      "status": "NOT_BUILT_NOT_IMPLEMENTED",
+      "reason": "P7 research only"
+    }
+  ],
+  "latest_device_candidate": {
+    "name": "v24.2-combined",
+    "image_sha256": "e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
+    "frozen": true,
+    "device_status": "E3_FAILED_BOOT_LOOP_ROOT_CAUSE_IDENTIFIED_OFFLINE_FIX_ONLY_NOT_RUN_ON_DEVICE"
+  }
+}

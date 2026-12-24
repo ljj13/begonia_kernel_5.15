@@ -1,0 +1,33 @@
+{
+  "schema": "begonia-p3c25-p5-touch-audit/1",
+  "round": "P3-C.25",
+  "status": "EXISTING_REAL_PINCTRL_REGULATOR_FIXES_KEPT_MOCK_TEST_NOT_IMPLEMENTED",
+  "evidence_tier": "STATIC_SOURCE_AUDIT_AND_PRIOR_E3",
+  "source": "sources/gki/common/drivers/input/touchscreen/novatek/nvt_ts_spi.c",
+  "already_implemented_in_tree": [
+    "pinctrl lookup for pmx_ts_active/pmx_ts_suspend",
+    "pinctrl_select_state(active) before reset",
+    "optional vddi/avdd regulator enable with devm action",
+    "chip_id_valid gate before firmware download (refusing firmware download: controller not identified, -ENODEV)",
+    "SPI max_speed_hz clamp + spi_setup",
+    "software/reset GPIO sequencing",
+    "read-only /proc/begonia_touch_diag"
+  ],
+  "static_checks": {
+    "pinctrl_states_named": "pmx_ts_active, pmx_ts_suspend",
+    "pinctrl_selected_at_probe": "pmx_ts_active",
+    "regulators_optional": [
+      "vddi",
+      "avdd"
+    ],
+    "firmware_requires_valid_chip_id": true,
+    "all_gpio_reset_uses_sleepable": true
+  },
+  "new_code_this_round": [],
+  "missing_deliverables": [
+    "Mock SPI transport unit tests (good ID/all FF/00/partial/timeout/bad page/not ready) NOT implemented",
+    "v30-touch target NOT rebuilt (no source change)",
+    "Hardware validation BLOCKED by E4 suspension"
+  ],
+  "why_no_change": "E3 observed trim all-FF, zero touches, chip_valid=0; driver correctly refused firmware. Root cause remains unresolved without evidence; adding speculative reset delays/power sequence would be guessing. Existing pinctrl/regulator sequencing already present; no new verified fix."
+}

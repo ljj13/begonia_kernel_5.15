@@ -1,0 +1,24 @@
+{
+  "schema": "begonia-p3c25-p8-android-audit/1",
+  "round": "P3-C.25",
+  "status": "EXISTING_REAL_KERNEL_OBSERVER_KEPT_NO_NEW_CODE",
+  "evidence_tier": "STATIC_SOURCE_AUDIT",
+  "source": "sources/gki/common/drivers/soc/mediatek/begonia_android_diag.c",
+  "existing_semantics": [
+    "sched_process_exec tracepoint -> EVENT EXEC (NOT service ready)",
+    "sched_process_exit tracepoint -> EVENT EXIT",
+    "kretprobe path_mount -> EVENT MOUNT with return code",
+    "proc /proc/begonia_android_diag; META readiness_observable=0, event_producers listed, absent events reported as missing/UNKNOWN not success"
+  ],
+  "gaps": [
+    "No SERVICE_REGISTERED/SERVICE_READY detection (kernel tracepoint alone cannot prove Android service readiness without userspace/init/ADB; no fake HAL/keys/auth)",
+    "No new binder/ION/dmabuf/Mali ABI/vendor module/TEEI/Keymaster work in this round",
+    "v30-android-diag target not rebuilt (no source change)"
+  ],
+  "what_would_be_needed": [
+    "Authorized hardware boot with A-line Android userspace to observe init/service states",
+    "Binder/binderfs, ashmem, dma-buf heaps/ION, Gralloc/Mali ioctl ABI, MTK HAL nodes, SELinux, Microtrust TEEI/Keymaster public error codes dependency audit with actual logs",
+    "Read-only procfs/pstore channel improvements only after evidence of failure"
+  ],
+  "new_code_this_round": []
+}

@@ -1092,3 +1092,11 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-25（P3-C.24 D3）
 - D2 提交 `e1981395f1f80d2f1ffb26fb08130cd0a4e7d1fa` tree `84f67e38cd5063e9a32553e0d431dd379308cce6` 已推送；D2 CI `51639009249` success 4/4（updated 2026-12-24T17:59:26Z），日志 `p34/p3c24/ci_51639009249.log`。
 - D2 文档态最终交付同步：files=6389 sha_lines=6387 CHECK_RC=0 failed=0；docs SHA：TASK_REPORT=ab3cd6ad…; PROGRESS=8eb7314c…; README=d6bf6acb…; candidate=cecf2319…；D3 记录最终 CI/同步，结果见最终答复。
+
+## 更新 2026-12-25（P3-C.25 D0）
+- P0: `scripts/build_device.sh` 接入 `check_begonia_proc_lifecycle.py`；selftest/source/v24.2 PASS、旧 v24 FAIL。
+- P1: 真实 5.15.216 QEMU ARM64 virt system-mode 600s PASS（`QEMU_SMOKE_END status=PASS failures=0 duration_s=600`）；证据 `docs/parts/p3c25_p1_qemu.json`。
+- P2: 离线 PTY/QEMU_USER USB E2E 425s PASS（792 帧、16/16 命令、42/42 PONG、0 timeout、注入 CRC 1）；Dashboard LIVE 30s 12 次轮询 frames 51→117；证据 `docs/parts/p3c25_p2_e2e.json`。
+- P3-P11: GPU build-only 重建完成（294 undefined 不变、4 true stubs），QEMU smoke 构建完成；DRM/触摸/CPUfreq/Android/外设/参考审计 JSON 已加入；v30 设备目标无源码差异未重建。
+- 本轮零设备操作，E4 挂起。最终 30 问答复见 `TASK_REPORT.md` §47.8。
+

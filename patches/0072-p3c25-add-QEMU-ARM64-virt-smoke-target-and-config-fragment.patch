@@ -1,0 +1,84 @@
+From a712b6be6af50f5166de346f4bbf9c73d543ea6c Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 25 Dec 2026 05:34:29 +0800
+Subject: [PATCH] p3c25(P0/P1): add QEMU ARM64 virt smoke target and config
+ fragment
+
+---
+ BUILD.bazel                                   | 35 +++++++++++++++++++
+ .../arm64/configs/begonia_gki_v30_qemu.config | 20 +++++++++++
+ 2 files changed, 55 insertions(+)
+ create mode 100755 arch/arm64/configs/begonia_gki_v30_qemu.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 87926138b..b443acf81 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -3867,3 +3867,38 @@ copy_to_dist_dir(
+     flat = True,
+ )
+ # --- END begonia P3-C.24 v24.2 combined minimal-fix ---
++
++# --- BEGIN begonia P3-C.25 v30 qemu smoke ---
++# Offline-only QEMU ARM64 virt boot smoke target. Never flashed to a phone.
++kernel_build(
++    name = "kernel_aarch64_begonia_v30_qemu_smoke",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v24_2_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v30_qemu.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v30_qemu_smoke_dist",
++    data = [
++        ":kernel_aarch64_begonia_v30_qemu_smoke",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.25 v30 qemu smoke ---
+diff --git a/arch/arm64/configs/begonia_gki_v30_qemu.config b/arch/arm64/configs/begonia_gki_v30_qemu.config
+new file mode 100755
+index 000000000..57e4b7f06
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v30_qemu.config
+@@ -0,0 +1,20 @@
++# P3-C.25 v30 QEMU ARM64 virt smoke target (offline-only; never a device image).
++# Builds the real Begonia GKI 5.15 source tree for QEMU "virt" system emulation.
++# The Begonia board fragments (diag + touch/wakeup) remain independent; this
++# fragment only supplies the generic virt machine pieces missing from GKI.
++CONFIG_DEVTMPFS=y
++CONFIG_DEVTMPFS_MOUNT=y
++CONFIG_VIRTIO=y
++CONFIG_VIRTIO_MMIO=y
++CONFIG_VIRTIO_CONSOLE=y
++CONFIG_SERIAL_AMBA_PL011=y
++CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
++CONFIG_BLK_DEV_INITRD=y
++CONFIG_RD_GZIP=y
++CONFIG_TMPFS=y
++CONFIG_PROC_FS=y
++CONFIG_SYSFS=y
++CONFIG_PRINTK=y
++CONFIG_MAGIC_SYSRQ=y
++CONFIG_ARM_PSCI_FW=y
++CONFIG_POWER_RESET=y
+-- 
+2.43.0
+

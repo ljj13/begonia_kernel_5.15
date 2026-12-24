@@ -1,0 +1,83 @@
+{
+  "schema": "begonia-p3c25-v30-gpu-build-only/1",
+  "round": "P3-C.25",
+  "target": "v30-gpu-build-only",
+  "status": "COMPILED_MODULE_LINKED_WITH_4_REMAINING_COMPILE_ONLY_STUBS_NOT_FOR_DEVICE",
+  "not_for_device": true,
+  "included_in_any_v30_image": false,
+  "gpu_behavior_validated": false,
+  "evidence_tier": "BUILD_ONLY",
+  "source": "vendor mali-r25p0 midgard out-of-tree /home/Fog/projects/kbase_attempt/midgard",
+  "ko_path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c25_v30_gpu_build_only_20261225_031000/mali_kbase.ko",
+  "ko_sha256": "3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f",
+  "ko_size": 36344136,
+  "ko_sha256_before": "3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f",
+  "ko_size_before": 36344136,
+  "rebuild_rc": 0,
+  "rebuild_utc": "2026-12-24T21:13:04Z..21:13:17Z",
+  "undefined_symbols_before": 294,
+  "undefined_symbols_after": 294,
+  "undefined_deps_identical": true,
+  "modpost_unresolved_warning_count_final": 0,
+  "undefined_classification": {
+    "total": 294,
+    "exported_in_v242_combined_Module_symvers": 294,
+    "not_in_Module_symvers": 0,
+    "vendor_private_dependency": 0,
+    "missing_provider": 0
+  },
+  "hooks_total": 13,
+  "hooks_real_providers": 9,
+  "true_compile_only_stubs_remaining": 4,
+  "stub_symbols_tracked": 13,
+  "remaining_stub_functions": [
+    "mt_gpufreq_power_control_enable(bool cg,bool mtcmos,bool buck)",
+    "mt_gpufreq_power_control_disable(bool cg,bool mtcmos,bool buck)",
+    "mt_gpufreq_get_cur_freq(void)",
+    "ged_dvfs_get_last_commit_idx(void)"
+  ],
+  "real_or_bound_hooks": [
+    "mtk_register_gpu_power_change (real list notifier in mtk_vendor_stubs_5_15.c)",
+    "mtk_unregister_gpu_power_change (real)",
+    "mtk_notify_gpu_power_change (real)",
+    "mtk_get_gpu_pmu_init/deinit/swapnreset/swapnreset_stop_fp (bound to vendor kbase mtk_mfg_counter.c real providers)",
+    "mtk_get_gpu_memory_usage_fp / mtk_dump_gpu_memory_usage_fp (bound to vendor kbase platform providers)"
+  ],
+  "stub_classification": [
+    {
+      "function": "mt_gpufreq_power_control_enable",
+      "allocation": "GPU DVFS/MTCMOS power control",
+      "status": "COMPILE_ONLY_STUB",
+      "reason": "No MT6785 mtk_gpufreq/MTCMOS power-domain consumer in 5.15 tree; real register sequence/voltages unproven, must not fake success"
+    },
+    {
+      "function": "mt_gpufreq_power_control_disable",
+      "allocation": "GPU DVFS/MTCMOS power control",
+      "status": "COMPILE_ONLY_STUB",
+      "reason": "Same; disabling rails blindly unsafe"
+    },
+    {
+      "function": "mt_gpufreq_get_cur_freq",
+      "allocation": "GPU current frequency query",
+      "status": "COMPILE_ONLY_STUB",
+      "reason": "No validated GPU DVFS frequency table/OPP integration; fixed frequency return would be fake; clk mfg_sel exists in clk-mt6785 but GPU DVFS coupling is unproven"
+    },
+    {
+      "function": "ged_dvfs_get_last_commit_idx",
+      "allocation": "GED DVFS commit index",
+      "status": "COMPILE_ONLY_STUB",
+      "reason": "GED driver not present in 5.15 GKI tree; returning 0 is placeholder, no real provider exists"
+    }
+  ],
+  "stub_source_path": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c",
+  "stub_source_sha256": "c084cf7224b1ecc0b88aa04d924331204032f770911b8a1576b0190e39489e91",
+  "blocker": "4 compile-only stubs remain; vendor kbase module links with unresolved vendor symbols and is not safe for any device image.",
+  "verification": [
+    "make modules rc=0",
+    "nm undefined before/after identical: 294",
+    "true stubs 4 (notifier 3 real, 6 PMU/memory hooks real/bound)",
+    "modpost unresolved warnings: 0"
+  ],
+  "note": "No GPU driver source was modified in this round; rebuild reproduces previous ko hash. Not included in v24.2 or any device boot image.",
+  "generated_utc": "2026-12-24T21:14:27Z"
+}
