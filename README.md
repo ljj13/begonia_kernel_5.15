@@ -19,10 +19,11 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | E3 实验（v24.1-combined） | 镜像 16,476,160 B SHA256 `44e06279…c2bf9e`；23:47:30 写入一次成功；5.15.216 起内核、USB PHY/MTU3/UDC/Gadget/CDC ACM 枚举、COM8；Collector 1.3.0 21 个有效会话/1203 帧/403,052 B/单会话最长 9.842s；**18.046s `bwd_proc_open+0x0/0x2c` IABT → 18.504s panic 循环重启**，无 300s 连续、无 PING/PONG、16 命令仅 12 条 response；观察 422.1s 后结束 |
 | E2 根因修复有效性 | v24.1 的 `btd_proc_open` 已在 `.text`（0xffffffc008b651f4）；E3 未再出现 btd 故障，但第二处同类 `bwd_proc_open`（`begonia_wakeup_diag.c:169`）仍为 `static int __init` 在 `.init.text`，VA `0xffffffc00a0cd964` + KASLR slide `0x21fe080000` = fault VA `0xffffffe20814d964`（精确匹配） |
 | 离线修复与回归 | `bwd_proc_open` 去掉 `__init`（common `12b58a1c6…`）；`scripts/check_begonia_proc_lifecycle.py` selftest+source PASS，v24/v24.1 负样本 FAIL，v24.2 正样本 PASS（btd/bwd/bwd_show 均 `.text`）；patch 0070/0071 |
-| v24.2-combined（离线） | common `d4d76508b…`/tree `90286141…`；boot 16,478,208 B SHA256 `e6fe44f045a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；verify_diag 60/60；**未上机** |
+| v24.2-combined（离线） | common `d4d76508b…`/tree `90286141…`；boot 16,478,208 B SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；verify_diag 60/60；**未上机** |
 | Collector / Dashboard | E3 真实采集：21 sessions、35 rejected attempts、`crc_errors=1`、`bad_frames=1`、`dropped_frames=11`、命令超时 0；21 次断连为 `device_reboot`，DRIVER_STATUS 21 次 cancelled_disconnect，ERROR/REBOOT_REASON/SUMMARY 各 21 次 not_sent；修复 Dashboard 3.0 对 Collector 1.3.0 `live_status.json` provenance；20 tests OK；真实 Chrome LIVE 截图 `docs/parts/p3c24_dashboard_live_E3.png` |
 | 电池/触摸/恢复 | E3 内核 BATTERY 21 样本 Discharging 4.127→4.120 V、-94.55→-123.83 mA、78%、16.1→19.1°C、Good；触摸 trim 全 FF `refusing firmware download: controller not identified`、points/events=0、无坐标；恢复后半写：23:58:27 写回 stock 成功，23:59:47 `boot_completed=1`、4.14.356 Suzaku、VBS green、bootreason `PMIC_cold_reboot`、Charging 4.234 V/-252.6 mA/100%/35.6°C、USB online 4668 mV |
 | 交付物共享 | `docs/TASK_REPORT.md` §46（唯一主报告 + 最终 17 问答复）+ `docs/PROGRESS.md`；`docs/parts/p3c24_*` JSON/CSV/PNG；报告/证据/交付校验以 GitHub、CI 与最终答复为准 |
+| 发布/CI/交付同步 | D0 `183976dc…`（27 files +5663/-42）已推送 origin/main；D0 CI `51633896571` success 4/4（2026-12-24T17:27:27Z，71 补丁/tree `90286141…`/`TREE_IDENTICAL`/`SECRET_SCAN: CLEAN`，P3 静态报告 `gate_rc=0`）；首次交付同步 `files=6387 sha_lines=6385 CHECK_RC=0 failed=0` 已被 D1 快照/哈希修正取代，D1 CI 与最终同步见 §46.8 与最终答复 |
 | 未达成/后续 | E3 未稳定启动；触摸未识别；无真实 PING/PONG/RTT；Collector/Dashboard 有真实数据但无 300s 连续会话；v24.2 未上机；v29 等旧候选未含 bwd 修复，不得直接进入；任何新真机实验需新授权；已恢复 stock 且不再写设备 |
 
 

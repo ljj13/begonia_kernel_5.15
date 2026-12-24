@@ -104,7 +104,7 @@
   },
   "boot_image": {
     "local_bootimg_manifest": "artifacts/bootimg_p3c24_v242_combined/manifest_p3c24_v242_combined.txt",
-    "sha256": "e6fe44f045a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
+    "sha256": "e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
     "size": 16478208,
     "verify_diag_rc": 0,
     "verify_verdict": "DIAGNOSTIC_IMAGE_VERIFY_PASS",

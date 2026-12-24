@@ -156,7 +156,7 @@
     "battery_status": "Charging"
   },
   "v24_2_offline": {
-    "boot_image_sha256": "e6fe44f045a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
+    "boot_image_sha256": "e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
     "size": 16478208,
     "proc_lifecycle_verdict": "PASS",
     "verify_diag": "60/60"

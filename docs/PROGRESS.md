@@ -1079,3 +1079,8 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 修复：`bwd_proc_open` 移除 `__init`（common `12b58a1c6`），`check_begonia_proc_lifecycle.py` 全回归 PASS；v24.2 目标 `d4d76508b`（71 补丁，tree `90286141…`）；离线 boot 16,478,208 B sha `e6fe44f0…`，verify_diag 60/60；未上机。
 - 恢复：23:58:27 写回 stock 成功，23:59:47 `boot_completed=1`、4.14.356 Suzaku、VBS green、bootreason `PMIC_cold_reboot`、Charging 4.234 V/100%/35.6°C、USB online 4668 mV；之后无设备写入。
 - 文档：TASK_REPORT §46 + README 当前状态 + p3c24 证据入 `docs/parts/`；发布/CI/交付记录见 §46.8 与最终答复。
+
+## 更新 2026-12-25 01:36 +08:00（P3-C.24 D1）
+- D0 已推送 `183976dc559a9b5c4a48a6cfda279329437c11fd`（tree `3505132dc69367730379461a8b58fa61814693f7`）；D0 CI `51633896571` success 4/4（updated 2026-12-24T17:27:27Z），日志 `__wsl/p34/p3c24/ci_51633896571.log` 160,998 B：`SECRET_SCAN: CLEAN`、`patch count: 71`、`TREE_IDENTICAL`、expected_tree `90286141…`、P3 report-only `PASS=0 FAIL=2 UNVERIFIED=14 gate_rc=0`。
+- D0 CI 日志出现 `MISMATCH kernel/src: BUILD.bazel`：已把 common HEAD `BUILD.bazel`（含 v24.2 target）同步进 `kernel/src/BUILD.bazel`；并把 v24.2 boot SHA256 笔误 `e6fe44f045a3…` 全量更正为实际 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`（README/TASK_REPORT/证据 JSON）；首次交付同步（6387/6385）被修正取代。
+- D1 提交并推送后复验 CI/快照一致与交付同步，结果回填 D2。

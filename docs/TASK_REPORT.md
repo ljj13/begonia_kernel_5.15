@@ -4021,7 +4021,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 - 修复：`drivers/power/supply/begonia_wakeup_diag.c` 的 `bwd_proc_open` 移除 `__init`（保留依赖初始化函数合理 `__init`）；common 修复提交 `12b58a1c69a5597e71cd517b9451b54b3fc3bdb6`（tree `ff93c116d04bd381be4e4623a5e277899ad9e0e1`），导出 patch `0070-power-supply-begonia_wakeup_diag-fix-bwd_proc_open-proc.patch`。新增 v24.2 目标提交 `d4d76508bbb19711aca93034078d9592d0965a0a`（tree `90286141d0cc6046faa8b77d6432f39ab1adebb5`），patch 0071；common 工作树 dirty=0。
 - 回归脚本 `scripts/check_begonia_proc_lifecycle.py`：源码扫描 begonia 源码中全部 `struct proc_ops` 回调与必需的 `btd_proc_open`/`bwd_proc_open`，拒 `__init/__exit/__ref/...` 与 init/exit section 属性；ELF/System.map 双判据验证回调位于非 init 的可执行区；`--selftest` 用 gcc 正/负 fixture。结果：selftest+源码 PASS；旧 v24 FAIL（btd 0xffffffc00a0cccc4、bwd 0xffffffc00a0cd990 在 `.init.text`）；旧 v24.1 FAIL（bwd 0xffffffc00a0cd964 在 `.init.text`）；新 v24.2 PASS（`btd_proc_open` 0xffffffc008b655b0、`bwd_proc_open` 0xffffffc008be72b0，均 `.text`/FUNC/44B）；`v24.2` 的 `bwd_show` 也在 `.text`（0xffffffc008be72dc，636B）。
-- 离线构建：`artifacts/dist_p3c24_v242_combined_20261225_003053`，`BUILD_OK`、`rc=0`、common HEAD `d4d76508…`、dirty 0。离线打包 `artifacts/bootimg_p3c24_v242_combined/begonia-p3c24-v242-combined-boot.img`：16,478,208 B，SHA256 `e6fe44f045a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；`verify_diag rc=0`、`DIAGNOSTIC_IMAGE_VERIFY_PASS 60/60 failed=0`（ramdisk/init 与 v24.1 相同配置、同一诊断协议）。
+- 离线构建：`artifacts/dist_p3c24_v242_combined_20261225_003053`，`BUILD_OK`、`rc=0`、common HEAD `d4d76508…`、dirty 0。离线打包 `artifacts/bootimg_p3c24_v242_combined/begonia-p3c24-v242-combined-boot.img`：16,478,208 B，SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；`verify_diag rc=0`、`DIAGNOSTIC_IMAGE_VERIFY_PASS 60/60 failed=0`（ramdisk/init 与 v24.1 相同配置、同一诊断协议）。
 - **v24.2-combined 是离线候选，未上机、未刷写，不能用 E3 或任何现有额度继续实验。**
 - 工具证据：Collector 1.3.0 在 E3 产生 21 个 verified session、35 个 rejected attempt、336 命令槽，逐会话/逐命令明细为 `docs/parts/p3c24_e3_{sessions,commands}.csv` 与 `p3c24_e3_collector_analysis.json`；Dashboard 3.0 `live_status` provenance 修复和新增 5 个测试（`tools/usb_diag_web/tests/test_live_status_provenance.py`，WSL `unittest discover` 20 tests OK）已入仓；真实 LIVE 截图见 46.3。
 
@@ -4038,6 +4038,14 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 ### 46.8 GitHub 发布、CI 与交付同步
 
 - 源码/工具/证据/报告提交：common 修复 `12b58a1`、目标 `d4d7650` 已存入 common 仓库；project 提交记录、D0/D1 CI run、交付同步校验结果与最终数字在最终答复及 `docs/parts/p3c24_d0_release.json` 中报告（不在首版正文制造自引用）。交付物包含：patches 0001–0071、更新后的 `kernel/src/BUILD.bazel` 与 `kernel/src/drivers/power/supply/begonia_wakeup_diag.c`、scripts/check_begonia_proc_lifecycle.py、tools/usb_diag_web 修复/测试、`docs/parts/p3c24_*` 机器可读证据、v24.2-combined 离线 boot 镜像与校验/打包日志；原始设备标识与未脱敏日志不入交付。
+
+### 46.8.1 D0 提交、CI 与快照修正
+
+- D0 项目提交：`183976dc559a9b5c4a48a6cfda279329437c11fd`（tree `3505132dc69367730379461a8b58fa61814693f7`，27 files +5663/-42），已推送 `origin/main`；内容含 §46 报告/17 问答复、p3c24 证据（JSON/CSV/PNG）、v24.2 启动镜像补丁与实测证据、bwd 生命周期修复、`check_begonia_proc_lifecycle.py`、Dashboard provenance 修复/测试、CI/fetch 期望 tree `90286141…` 与 71 补丁计数。
+- D0 CI：run `51633896571`，**success 4/4**（updated 2026-12-24T17:27:27Z）；日志 `p34/p3c24/ci_51633896571.log` 160,998 B。关键行：`SECRET_SCAN: CLEAN`、`patch count: 71`、`VERDICT: TREE_IDENTICAL`、`expected_tree=90286141d0cc6046faa8b77d6432f39ab1adebb5`；P3 静态门禁报告-only `CRITERIA COUNTS: PASS=0 FAIL=2 UNVERIFIED=14 gate_rc=0`（预期：构建/宿主/真机证据不在 CI 工作区）。
+- D0 CI 日志暴露快照不一致：`MISMATCH kernel/src: BUILD.bazel`（仓库 `kernel/src/BUILD.bazel` 未同步 v24.2 target，虽 patch 与 common HEAD 已包含）。已在 D1 用 common HEAD `BUILD.bazel` 原样更新 `kernel/src/BUILD.bazel`（+49 行，含 `BEGIN begonia P3-C.24 v24.2 combined minimal-fix` / `kernel_aarch64_begonia_v24_2_combined_dist`），使 `kernel/src` 与 patched tree 一致；D1 CI 复验（结果见下）。
+- 同步前交叉校验发现 §46.5/README/证据 JSON 中 v24.2 boot SHA256 写成 `e6fe44f045a3…`，与本地镜像/打包 `SHA256SUMS` 实际 `e6fe44f065a3…` 不符；已全局更正为 **`e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`**（16,478,208 B）；D1 文档与证据重同步。
+- 首次交付同步（D0 文档态、修正前）`files=6387 sha_lines=6385 CHECK_RC=0 failed=0`，因上述快照/哈希修正被 D1 同步取代；D1 文档态同步结果记入 §46.8.2。
 
 ### 46.9 最终 17 问答复
 
