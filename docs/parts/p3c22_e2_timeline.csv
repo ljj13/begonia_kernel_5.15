@@ -1,0 +1,53 @@
+time_local,event
+15:43:06.896,"pre: device=begonia verifiedbootstate=green boot_completed=1 uptime=[110.79 392.14] kernel=Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026"
+15:43:09.885,"pre_capture: props=[begonia | pnq47xf6899t4huc | 1 | PMIC_cold_reboot | green | 111.03 394.16 | Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026 | Thu Dec 24 15:43:07 CST 2026 | power_supply/battery/status=Charging | power_supply/battery/present=1 | power_supply/battery/online= | power_supply/battery/voltage_now=4310000 | power_supply/battery/current_now=-281300 | power_supply/battery/current_avg=272200 | power_supply/battery/temp=364 | pow"
+15:43:11.134,pre_pnp: USB\VID_18D1&PID_4EE7\PNQ47XF6899T4HUC|Android ADB Interface
+15:43:11.139,=== adb reboot bootloader (no write) ===
+15:43:19.922,fastboot_ready=True after_s=7.1
+15:43:19.926,=== fastboot precheck (read-only getvar; no write) ===
+15:43:20.416,fb_serialno_raw=[serialno: pnq47xf6899t4huc
+15:43:20.420,fb_product_raw=[product: begonia
+15:43:20.423,fb_unlocked_raw=[unlocked: yes
+15:43:20.427,fb_battery_voltage_raw=[battery-voltage: 4214mV
+15:43:20.453,FASTBOOT_PRECHECK serial=pnq47xf6899t4huc product=begonia unlocked=yes battery_mV=4214 ok=True
+15:43:23.958,GATE: 2026-12-24 15:43:21.436 === GATE START mode=experiment experiment=E2 user_assist_ok=True reboot=True note=[run_experiment_p3c19 P3C22_E2] ===
+15:43:23.960,GATE: 2026-12-24 15:43:22.078 fastboot_probe serial=[pnq47xf6899t4huc] product=[begonia] unlocked=[unlocked: yes
+15:43:23.963,GATE: Finished. Total time: 0.000s] battery_voltage=[battery-voltage: 4214mV
+15:43:23.966,GATE: Finished. Total time: 0.001s]
+15:43:23.970,"GATE: 2026-12-24 15:43:22.773 reserve_rc=0 reserve_json={""ok"": true, ""action"": ""reserve-experiment"", ""experiment_id"": ""E2"", ""token"": ""c62af5fd-61a8-4f25-a1a5-85a21881b3fe"", ""partition"": ""boot"", ""image_path"": ""D:\\Project\\REDMI\\__wsl\\p34\\p3c22\\auth\\images\\begonia-p3c18-v24-combined-boot.img"", ""image_filename"": ""begonia-p3c18-v24-combined-boot.img"", ""image_sha256"": ""4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6"", ""serial"": ""pnq47xf6899t4huc"", ""product"": ""begonia"", ""remaining_before"": 1, ""remaining_after"": 0}"
+15:43:23.974,GATE: 2026-12-24 15:43:23.440 FLASH_INVOCATION mode=experiment id=E2 partition=boot image=D:\Project\REDMI\__wsl\p34\p3c22\auth\images\begonia-p3c18-v24-combined-boot.img flash_rc=0 output=[Sending 'boot' (16092 KB)                          OKAY [  0.447s]
+15:43:23.979,GATE: Writing 'boot'                                     OKAY [  0.053s]
+15:43:23.983,GATE: Finished. Total time: 0.540s]
+15:43:23.986,"GATE: 2026-12-24 15:43:23.743 record_rc=0 record_json={""ok"": true, ""action"": ""record-experiment"", ""experiment_id"": ""E2"", ""result"": ""success"", ""state"": ""write_completed""}"
+15:43:23.991,GATE: 2026-12-24 15:43:23.848 REBOOT mode=experiment id=E2 reboot_rc=0 output=[Rebooting                                          OKAY [  0.000s]
+15:43:23.994,GATE: Finished. Total time: 0.001s]
+15:43:23.997,GATE: 2026-12-24 15:43:23.851 GATE_OK mode=experiment id=E2 token=c62af5fd-61a8-4f25-a1a5-85a21881b3fe
+15:43:24.008,TBOOT=2026-12-24 15:43:24.003
+15:43:26.300,PNP_DEL t+1.0s USB\VID_18D1&PID_4EE7\PNQ47XF6899T4HUC|Android ADB Interface
+15:43:27.460,MILESTONE t+3s elapsed=3.3s adb_own=[] fb_own=[]
+15:43:29.732,MILESTONE t+5s elapsed=5.6s adb_own=[] fb_own=[]
+15:43:34.228,MILESTONE t+10s elapsed=10.1s adb_own=[] fb_own=[]
+15:43:39.886,PNP_ADD t+14.6s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:43:41.058,MILESTONE t+15s elapsed=16.9s adb_own=[] fb_own=[]
+15:43:45.555,MILESTONE t+20s elapsed=21.4s adb_own=[] fb_own=[]
+15:43:50.116,MILESTONE t+25s elapsed=25.9s adb_own=[] fb_own=[]
+15:43:53.538,PNP_DEL t+28.2s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:43:54.667,MILESTONE t+30s elapsed=30.5s adb_own=[] fb_own=[]
+15:43:56.923,MILESTONE t+32s elapsed=32.8s adb_own=[] fb_own=[]
+15:44:01.336,MILESTONE t+35s elapsed=37.2s adb_own=[] fb_own=[]
+15:44:06.977,PNP_ADD t+41.8s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:44:10.481,MILESTONE t+45s elapsed=46.3s adb_own=[] fb_own=[]
+15:44:16.110,PNP_DEL t+50.8s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:44:26.251,MILESTONE t+60s elapsed=62.1s adb_own=[] fb_own=[]
+15:44:27.382,PNP_ADD t+62.1s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:44:38.657,PNP_DEL t+73.4s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:44:49.962,PNP_ADD t+84.8s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:44:55.639,MILESTONE t+90s elapsed=91.5s adb_own=[] fb_own=[]
+15:44:59.095,PNP_DEL t+93.8s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:45:12.663,PNP_ADD t+107.4s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:45:21.893,PNP_DEL t+116.6s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:45:25.330,MILESTONE t+120s elapsed=121.2s adb_own=[] fb_own=[]
+15:45:35.464,PNP_ADD t+130.2s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:45:44.736,PNP_DEL t+139.4s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:45:56.483,PNP_ADD t+151.1s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)
+15:46:03.826,PNP_DEL t+158.4s USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001|USB 串行设备 (COM8)

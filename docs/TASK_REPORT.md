@@ -3764,4 +3764,108 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | 16 | E2 真机首次刷写失败/超时如何恢复？ | 本轮未执行 E2、未验证新恢复；若未来获授权，按既有 p3c19 gate/ledger 的恢复流程刷 stock `__boot_stock.img`（不在本轮自动执行；需用户手动进 FASTBOOT，不许复用旧 token）；不自动重试刷机。 |
 | 17 | 本轮尚余哪些未实现？ | 真机 E2/握手/>300 s 采集、真实 Android 阶段、MT6360 真实识别/电压、真实电池温度、触摸 ID/坐标、4 个 GPU DVFS stub、新真实 regulator consumer、自动 FASTBOOT、C pstore 恢复；见 §43.10。 |
 
-@@FINAL_NOTE@@
+> §43 为 P3-C.21（v28 离线候选）历史记录；P3-C.22 E2 真机实验执行、异常恢复与根因定位见 §44。
+
+---
+
+## 44. P3-C.22 真机实验 E2 — 授权、执行、异常恢复与根因定位
+
+### 44.1 授权与不可变边界
+
+- 授权来源：用户 m39142（2026-12-24 15:14 +08:00）正式确认执行 P3-C.22 真机实验 E2；只允许目标序列号 `pnq47xf6899t4huc`（begonia）写实验 boot 一次、重启观察 420 s、写回 stock boot 一次并做恢复后只读验证。禁止其他分区、其他候选、自动重试、Bootloader/AVB/userdata 修改与操作另一台设备。
+- 本轮新生成独立凭据，不复用旧 token：`__wsl/p34/p3c22/auth/experiment_authorization.json`，issued `2026-12-24T07:22:30+00:00`；canonical digest `3381e00e8d6d08a0ba46bf59c870a3b4266d60c98bbe1e9c997e83f09da06e34`；ledger `allowed_flash_count=1`。执行后 E2 `consumed=1 / remaining=0 / state=write_completed`，没有第二次实验写入。
+- 实验镜像：`begonia-p3c18-v24-combined-boot.img`，16,478,208 B，SHA256 `4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6`。
+- 恢复镜像：`__boot_stock.img`，67,108,864 B，SHA256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`。
+- 恢复写入在 ledger 中独立记录 `recoveries` seq1（reserve，token `31f5959c-6a61-406b-9d54-25018c66f83a`）/seq2（result=success）；`recovery_count` 字段为旧版遗留值 `0`，不占实验额度。
+
+### 44.2 预检、写入与时间线
+
+预检（`preflight.txt`，15:25:52 +08）全部通过：实验镜像/交付副本/恢复镜像 SHA256 均匹配；Collector `begonia-usbdiag-collector 1.2.1`，SHA256 `cc7e959079952f6ee57428547c655abae0cb2420cc4f7b0b1736ae0d13d6d7e8`；参数显式 `--commands auto --ping-interval 20 --pong-timeout 5 --duration 840 --reconnect-window 120 --usb-poll-interval 1`，未启用 `--no-keepalive`（`no_keepalive_flag_enabled=False`）；ADB 预检 `boot_completed=1`、VBS `green`、stock 4.14.356；实验前 pstore 基线：`console-ramoops` 128,260 B SHA256 `6bb96b588f427ebb43318685fb836cdbac1d90881346bd8fbc92952b35670372`、`pmsg-ramoops-0` 65,524 B SHA256 `71e2ebc2c350d23a84f517c705dff46f8e0c2043a15762dba56cf1e14ae3b04d`。
+
+| 本地时间 (+08) | 事件 |
+|---|---|
+| 15:43:02.269 | Collector 启动；Dashboard 启动（本机 `127.0.0.1:8792`） |
+| 15:43:06.058 | Runner 开始，window=420 s |
+| 15:43:11.139 | `adb reboot bootloader`（无写入） |
+| 15:43:19.922 | fastboot ready；15:43:20.453 只读预检通过：serial=`pnq47xf6899t4huc`、product=`begonia`、unlocked=`yes`、battery=`4214 mV` |
+| 15:43:22.773 | gate `reserve-experiment` rc=0，token `c62af5fd-61a8-4f25-a1a5-85a21881b3fe`，remaining 1→0 |
+| 15:43:23.440 | `fastboot flash boot` 实验镜像一次，flash_rc=0 |
+| 15:43:23.743 / .848 | `record-experiment` success / `reboot` rc=0 / `GATE_OK` |
+| 15:43:24.003 | TBOOT |
+| 15:43:26.300 | 原 Android ADB 接口（`VID_18D1&PID_4EE7`）消失（PNP_DEL t+1.0 s） |
+| 15:43:39.886 | 目标设备以 `VID_18D1&PID_D6D6\BEGONIA-P3D6-0001` + COM8 首次出现（PNP_ADD t+14.6 s） |
+| 15:43:51.084 | Collector 首次握手成功（session_004） |
+| 15:44:27.382–15:46:03.826 | 目标 USB/COM8 反复出现/消失，累计 7 个 ADD/DEL 周期；无 ADB |
+| 15:46:12 左右 | 异常无法在短时间收敛，立即结束观察（stop runner pid 41632）；保存 `exp_E2_observation_stopped_at_15_46.log` |
+| 15:47:14 | 启动恢复 watcher（等待目标手动 FASTBOOT） |
+| 15:47:49.367 | watcher 检测到目标 FASTBOOT；15:47:50.559 probe serial/product/unlocked/battery=`4202 mV` 通过 |
+| 15:47:50.997 | gate `reserve-recovery` rc=0（独立 token `31f5959c…`） |
+| 15:47:52.974 | `fastboot flash boot __boot_stock.img` 一次，flash_rc=0；15:47:53.194 record recovery success；15:47:53.282 reboot rc=0；`GATE_OK recover` |
+| 15:53:18 | 只读验证脚本启动等待 ADB；15:53–16:18 未在线（16:18:18.471 abort after 1500.1 s，无写入） |
+| 16:21:01 | 用户手动开机后目标 ADB 上线；16:22:12–16:22:19 再次只读验证：`adb_online=True`、`boot_completed=1`、`root_ready=True`、`verify_rc=0` |
+
+### 44.3 Collector 实测数据（完整 JSON/CSV：`docs/parts/p3c22_e2_collector.json`、`p3c22_e2_collector_sessions.csv`）
+
+- 完成 12 个经过 HELLO 校验的会话（`verified_sessions=12`，`classification=verified_session`），总接收 266 帧、RX 99,039 B、TX 1,644 B（206 帧发送）。全部为 proto=3，身份版本 `p3d7-usbdiag-3.0`；每条会话都有 HELLO、初始遥测与 2–5 个 HEARTBEAT。
+- 会话持续：min 0.553 s、max 1.606 s、合计 11.017 s；最长 session_021（15:45:59.302–15:46:00.908）含 117 帧（96 条 KLOG + LOG、REPORT_BEGIN、SCREEN、STATUS 等）。**没有 60 s、120 s、180 s、240 s、300 s 连续会话，未达到 300 s 数据验收要求。**
+- 12 个会话的关闭原因全部为 `serial_error_disconnected`（宿主 USB/串口断开，WinError 22）；已接收帧内 CRC 错误 0、bad_frames 0、dropped_frames 0。
+- 全部会话 `pings_sent=0`、`pongs_ok=0`、`pong_timeouts=0`、RTT 不可用——最长会话仅 1.606 s，尚未到首个 20 s PING 周期；因此**没有 PING/PONG 双向与 RTT 实测数据**。
+- 事件统计：HELLO/BATTERY/BOOT_STAGE/REGULATOR/RTC/THERMAL/UFS/UPTIME/USB/VERSION/WATCHDOG 各 12，HEARTBEAT 30，KLOG 96，KLOG_END 1，LOG 4，REPORT_BEGIN 1，SCREEN 1，STATUS 1。每个会话的 HELLO/遥测记录落地在 `real/expE2/usb_collector/session_XXX/{raw.bin,events.jsonl}`，文件 SHA256 记入采集 JSON。
+- USB 被动监控：`passive_only=true`、WMI/`pnputil` 事件 14 arrival / 15 removal、COM arrival 12 / rem 12、enum_failure 0、snapshots 225/225、error/warning 0。宿主 PNP 记录 7 个目标 COM8 `PNP_ADD` / 7 个 `PNP_DEL`；首次添加 15:43:39.886（相对 tboot +15.883 s，runner t+14.6 s 为其自定基准）。
+- Collector 2026-12-24 15:49:46.434 正常退出（`exit_reason=reconnect_window_expired`，code 0）；被拒绝的非会话尝试 22 次（`first_frame_not_HELLO: KLOG_END×10、LOG_REPLAY_DONE×7、UNPARSED×4、SCREEN×1`），均为前导/重放帧而非已认证会话数据丢失。
+
+### 44.4 异常根因（恢复后 pstore 实证）
+
+恢复后从 stock 的 `/sys/fs/pstore/` 以只读方式拉取：`console-ramoops-2` 59,650 B SHA256 `cc5bccc78ea5e61da0d6377431ceeae566ca742810723ed78eab5b5c52e0efc4`；`dmesg-ramoops-0.enc.z` 3,097 B SHA256 `5fafb3da281aba9b46336ba962fe95780a1bef7eb2f48ca00ce3433b676933d5`（加密容器，未解密、不作为证据）。console 记录字节存在部分环形缓冲损坏，按 UTF-8 replace 仅用于阅读，原始字节哈希保留。
+
+可读关键行（时间取自 console 原文）：
+
+- `[0.000000] Linux version 5.15.216-android14-11-maybe-dirty ... clang 17.0.2 ... #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970`
+- `[4.551564] USBDIAG: ... DIAG_READY proto=3`；`[4.735...] BOOT_COMPLETE ...`；USBDIAG gadget/USB 配置过程正常完成
+- `[10.497462] BEGONIA-VDT-DIAG: ping at 10489 ms`
+- `[13.983648] Unable to handle kernel paging request at virtual address ...`
+- `[14.087066] Internal error: Oops: ... [#1] PREEMPT SMP`
+- `[14.135913] pc : btd_proc_open+0x0/0x2c`；`lr : proc_reg_open+0x148/0x284`
+- `[14.434652] Kernel panic - not syncing: Fatal exception`
+
+**根因（高置信度）**：`drivers/input/touchscreen/begonia_touch_diag.c:333` 把 proc 打开回调写成了 `static int __init btd_proc_open(...)`，模块初始化完成后该函数位于被释放的 `.init.text`。在 v24-combined 的 `System.map`（`artifacts/dist_p3c18_v24_combined_20261221_224603/System.map` 第 176872 行）中 `btd_proc_open` 位于 `ffffffc00a0cccc4`、大小 `0x2c`；console 中故障地址后缀 `...0cccc4`、功能长度 `0x2c`、调用者 `proc_reg_open+0x148` 均与之吻合。PID1（initramfs `/init`）在约 13.98 s 打开 `/proc/begonia_touch_diag`，`proc_reg_open` 调用已释放 init 段内的 `btd_proc_open` → IABT/Condition 0x21 → Oops → `Kernel panic - not syncing: Fatal exception`。因为实验镜像仍在 boot 分区，panic 后目标按硬件复位循环重启，导致外部观察到约 20 s 周期重复 USB/CDC 枚举，直到恢复 gate 写回 stock。
+- 修复方向（本轮**未应用、未构建、未刷写**，需新候选构建/host 验证及新的授权后才可再次真机）：去掉 `btd_proc_open` 的 `__init`，并审计全部 proc_ops 回调均不能位于 `.init.text`；后续候选应重新生成 Image、验证 `/proc/begonia_touch_diag` 在 init 内存释放后仍可 open/read，再考虑真机。
+- 该 panic 解释了：v24 E2 为何只有 0.5–1.6 s 短会话、为何无 PING/PONG、为何没有 60/300 s 里程碑、为何无 ADB、为何出现 7 个 USB 周期。它不是 Collector 握手问题（12 个 proto3 会话均已成功解码，CRC 0 错）。
+
+### 44.5 恢复结果与设备最终状态
+
+- 恢复 gate 于 15:47:49 检测目标 FASTBOOT 后独立记录并刷回 stock boot 一次，flash_rc=0、reboot rc=0；16:18 前 ADB 未上线是只读验证等待超时，并非恢复失败。
+- 16:21:01 用户手动开机后目标 ADB 上线；16:22:12–16:22:19 第二次只读验证（`post_recovery_verify.ps1 -WaitSeconds 20`，`verify_rc=0`，脚本只做 `adb shell/getprop/dumpsys/su cat pstore`，无任何写路径）：
+  - `ro.product.device=begonia`、`ro.serialno=pnq47xf6899t4huc`、`sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`
+  - `ro.boot.bootreason=PMIC_cold_reboot`；`uname -r=4.14.356-openela-rc1-Suzakukernel-V2`（原厂 stock 内核）
+  - `dumpsys battery`：present=true、level=100、voltage=4270 mV、temperature=331（33.1 °C）、status=5
+  - `/proc/uptime=2054.32 15370.37`（约 34.2 min，与 15:47:53 刷机重启后 stock 启动时间相符；ADB 授权/解锁在 16:21 才可见）
+  - `su -c id` 返回 uid=0 → `root_ready=True`
+- 最终结论：**目标设备已恢复到 stock 4.14.356/Suzaku，boot_completed=1，VBS green，电池 100%/4270 mV/33.1 °C，无待恢复状态，无进一步写入计划。** 本轮实验 E2 已消耗且耗尽 1 次额度，不重试。
+
+### 44.6 证据与哈希
+
+| 证据 | 大小 (B) | SHA256 |
+|---|---|---|
+| `real/expE2/exp_E2.log`（与 `exp_E2_observation_stopped_at_15_46.log` 同） | 7,715 | `139f9f001d41d77a598764294c895e3a39ba0645d9701d2ce18a803141ae5f20` |
+| `real/expE2/usb_collector/manifest.json` | 130,968 | `bfe53827442176a2fcc2149e5c8fa409cfcfc5cc2e673db0563f523161219cd3` |
+| `real/expE2/post_recovery_verify.log` | 10,593 | `6ebf29f8924eafc368805748a301090bbf0a28243807791c7a11e8c05210d8e0` |
+| `real/expE2/post_emergency/pstore_root/root_console-ramoops-2` | 59,650 | `cc5bccc78ea5e61da0d6377431ceeae566ca742810723ed78eab5b5c52e0efc4` |
+| `real/expE2/post_emergency/pstore_root/root_dmesg-ramoops-0.enc.z` | 3,097 | `5fafb3da281aba9b46336ba962fe95780a1bef7eb2f48ca00ce3433b676933d5` |
+| `auth/experiment_ledger.json` | — | `8b3e493ea645efb80657f9ec861042b6a78ae38600f6310e77de7a852d41b560` |
+| `auth/logs/boot_write_gate.log` | — | `4074308986fd73a757fff0367790c028dd92ced271481c68ed547537dc359785` |
+| `auth/experiment_authorization.json` | 2,384 | `18ba330653a69129c656c0de8c0c034fc9024b8e7354f55f4e1022fb9c76ff8c` |
+| `real/expE2/post_emergency/recovery_result.json` | 2,561 | `90dc76d81e8bf67943c6b647f73d3980968150e55309d8f0963fec9531665a98` |
+| `docs/parts/p3c22_e2_authorization.json` | — | `c63948c530b5d87f5dc8c97e2aae2d8227b47029b5ba390ab082b70de8e6f825` |
+| `docs/parts/p3c22_e2_collector.json` | — | `8c85c15a5b616d52502d8c3b5d1b962d229c3cf73b78a180d9b9e7c4d83fcdb1` |
+| `docs/parts/p3c22_e2_execution.json` | — | `40b26383a557a6437604a1c68aac1f8696d190e6daa105c155f0b55db4c70f04` |
+| `docs/parts/p3c22_e2_collector_sessions.csv` | — | `371f7fd4aabacd536a1b86abd1eadebc220e2e9b84e86ca791698496759d13f4` |
+| `docs/parts/p3c22_e2_timeline.csv` | — | `bcd4188f609d452b49aeea23725a5207fc03cf7696f7b38c7e2fdf15e87ebfee` |
+
+原始/辅助证据均保留在 `__wsl/p34/p3c22/real/expE2/` 与 `__wsl/p34/p3c22/evidence/`，并在最终交付 `__gki_deliver` 中同步其副本及 `SHA256SUMS.txt`。
+
+### 44.7 未达成项与后续约束
+
+- 未达成：420 s 观察窗口未跑完（异常于 15:46:12 人工终止）；无 ≥300 s 连续数据；无 PING/PONG 双向实测与 RTT；无 ADB 在实验镜像下的枚举；无 Android 用户态阶段实测；`/proc/begonia_touch_diag` panic 修复尚未构建/刷写验证。
+- 已达成：E2 单次实验写入且 proto3 真机握手/遥测/HEARTBEAT 成功接收 12 会话；异常原因由恢复后 pstore 定位到 `btd_proc_open` `__init` 误标；恢复 gate 独立写入 stock 成功，恢复后只读验证 `boot_completed=1`/stock 4.14.356/VBS green/root 成功。
+- 后续：先修复 `btd_proc_open` 的 `__init` 并重编、host/静态验证后再申请新授权；在获得新授权前不得向目标再刷任何镜像（含本实验镜像、v25/v26/v27/v28 候选）。B 线继续冻结。

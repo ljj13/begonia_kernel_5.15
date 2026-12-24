@@ -1,0 +1,209 @@
+{
+  "schema": "begonia-p3c22-e2-execution/v1",
+  "experiment": "E2",
+  "target_serial": "pnq47xf6899t4huc",
+  "product": "begonia",
+  "authorization_digest": "3381e00e8d6d08a0ba46bf59c870a3b4266d60c98bbe1e9c997e83f09da06e34",
+  "experiment_image": {
+    "name": "begonia-p3c18-v24-combined-boot.img",
+    "sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
+    "bytes": 16478208,
+    "source": "P3-C.18 v24 combined"
+  },
+  "recovery_image": {
+    "name": "__boot_stock.img",
+    "sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+    "bytes": 67108864
+  },
+  "preflight": {
+    "fastboot_readonly_precheck": "serial pnq47xf6899t4huc product begonia unlocked yes battery 4214mV",
+    "adb_before": "begonia 4.14.356-openela-rc1-Suzakukernel-V2, boot_completed=1, vbs green, battery 100%, USB online",
+    "pstore_before": {
+      "console-ramoops": {
+        "bytes": 128260,
+        "sha256": "6bb96b588f427ebb43318685fb836cdbac1d90881346bd8fbc92952b35670372"
+      },
+      "pmsg-ramoops-0": {
+        "bytes": 65524,
+        "sha256": "71e2ebc2c350d23a84f517c705dff46f8e0c2043a15762dba56cf1e14ae3b04d"
+      }
+    },
+    "pre_pstore_note": "baseline pstore files copied before experiment; _capture_note_baseline.txt sha= 6bb96b.../71e2... is target device sha from adb shell su sha256sum; pulled copies independently hash to the same values (see pre_capture)."
+  },
+  "write": {
+    "reserve_utc_local": "2026-12-24 15:43:22+08:00",
+    "flash_utc_local": "2026-12-24 15:43:23.440+08:00",
+    "record_utc_local": "2026-12-24 15:43:23.743+08:00",
+    "reboot_utc_local": "2026-12-24 15:43:23.848+08:00",
+    "token": "c62af5fd-61a8-4f25-a1a5-85a21881b3fe",
+    "flash_rc": 0,
+    "write_completed": true,
+    "flash_count": 1,
+    "tboot_utc_local": "2026-12-24 15:43:24.003+08:00"
+  },
+  "observation": {
+    "runner_pid": 41632,
+    "runner_started_utc_local": "2026-12-24 15:43:17",
+    "planned_window_s": 420,
+    "observation_stopped_utc_local": "2026-12-24 15:46:12",
+    "first_pnp_add_local": "15:43:39.886",
+    "first_handshake_local": "15:43:51.084",
+    "adb_observed": false,
+    "pnp_cycles": [
+      {
+        "add": "15:43:39.886",
+        "del": "15:43:53.538"
+      },
+      {
+        "add": "15:44:06.977",
+        "del": "15:44:16.110"
+      },
+      {
+        "add": "15:44:27.382",
+        "del": "15:44:38.657"
+      },
+      {
+        "add": "15:44:49.962",
+        "del": "15:44:59.095"
+      },
+      {
+        "add": "15:45:12.663",
+        "del": "15:45:21.893"
+      },
+      {
+        "add": "15:45:35.464",
+        "del": "15:45:44.736"
+      },
+      {
+        "add": "15:45:56.483",
+        "del": "15:46:03.826"
+      }
+    ],
+    "milestones": [
+      "15:43:27.460 MILESTONE t+3s elapsed=3.3s adb_own=[] fb_own=[]",
+      "15:43:29.732 MILESTONE t+5s elapsed=5.6s adb_own=[] fb_own=[]",
+      "15:43:34.228 MILESTONE t+10s elapsed=10.1s adb_own=[] fb_own=[]",
+      "15:43:41.058 MILESTONE t+15s elapsed=16.9s adb_own=[] fb_own=[]",
+      "15:43:45.555 MILESTONE t+20s elapsed=21.4s adb_own=[] fb_own=[]",
+      "15:43:50.116 MILESTONE t+25s elapsed=25.9s adb_own=[] fb_own=[]",
+      "15:43:54.667 MILESTONE t+30s elapsed=30.5s adb_own=[] fb_own=[]",
+      "15:43:56.923 MILESTONE t+32s elapsed=32.8s adb_own=[] fb_own=[]",
+      "15:44:01.336 MILESTONE t+35s elapsed=37.2s adb_own=[] fb_own=[]",
+      "15:44:10.481 MILESTONE t+45s elapsed=46.3s adb_own=[] fb_own=[]",
+      "15:44:26.251 MILESTONE t+60s elapsed=62.1s adb_own=[] fb_own=[]",
+      "15:44:55.639 MILESTONE t+90s elapsed=91.5s adb_own=[] fb_own=[]",
+      "15:45:25.330 MILESTONE t+120s elapsed=121.2s adb_own=[] fb_own=[]"
+    ],
+    "usb_present_after_tboot_s": 14.6,
+    "initial_android_pnp_del": {
+      "time_local": "15:43:26.300",
+      "event": "PNP_DEL",
+      "t_plus_s": 1.0,
+      "device_id": "USB\\VID_18D1&PID_4EE7\\PNQ47XF6899T4HUC|Android",
+      "description": ""
+    },
+    "abnormal": true,
+    "abnormal_class": "repeated_target_USB_CDC_ACM_disconnect_and_reenumeration; no ADB; no stable telemetry beyond 1.606s; post-recovery pstore confirms kernel panic in btd_proc_open (~14.4s) -> boot loop while experiment boot image remained in boot partition",
+    "login_evidence": "collector received 12 proto=3 sessions, frames gave uptime/HELLO/initial telemetry, each ended serial_error_disconnected (WinError 22); no ADB; target entered fastboot after user intervention."
+  },
+  "recovery": {
+    "mode": "emergency after observation stop",
+    "fastboot_detected_local": "2026-12-24 15:47:49.367",
+    "gate_start_local": "15:47:50.073",
+    "reserve_recovery_local": "15:47:50.997",
+    "flash_local": "2026-12-24 15:47:52.974",
+    "record_recovery_local": "15:47:53.194",
+    "reboot_local": "15:47:53.282",
+    "flash_ok": true,
+    "flash_rc": 0,
+    "record_result": "success",
+    "reboot_ok": true,
+    "gate_ok": true,
+    "token": "31f5959c-6a61-406b-9d54-25018c66f83a",
+    "stock_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+    "verification": {
+      "adb_online": true,
+      "boot_completed": "1",
+      "first_verifier_aborted_utc_local": "2026-12-24 16:18:18.471",
+      "first_verifier_wait_s": 1500.1,
+      "target_online_observed_utc_local": "2026-12-24 16:21:01",
+      "second_verification_started_utc_local": "2026-12-24 16:22:12.080",
+      "verified_utc_local": "2026-12-24 16:22:19.455",
+      "verified_utc": "2026-12-24 16:22:19.455",
+      "verify_rc": 0,
+      "root_ready": true,
+      "result": "STOCK_RECOVERED_VERIFIED",
+      "product": "begonia",
+      "serial": "pnq47xf6899t4huc",
+      "kernel": "4.14.356-openela-rc1-Suzakukernel-V2",
+      "bootreason": "PMIC_cold_reboot",
+      "verifiedbootstate": "green",
+      "uptime_s": 2054.32,
+      "battery_level_pct": 100,
+      "battery_voltage_mV": 4270,
+      "battery_temperature_tenths_c": 331,
+      "note": "User manually powered target on; second read-only verification script ran 16:22:12-16:22:19, adb_online=True, boot_completed=1, root_ready=True (su id uid=0), stock 4.14.356 kernel, bootreason PMIC_cold_reboot, VBS green, battery 100% 4270mV 33.1C. No further writes."
+    }
+  },
+  "evidence_files": {
+    "exp_log": {
+      "path": "real/expE2/exp_E2.log",
+      "bytes": 7715,
+      "sha256": "139f9f001d41d77a598764294c895e3a39ba0645d9701d2ce18a803141ae5f20"
+    },
+    "exp_log_observation_stopped": {
+      "path": "real/expE2/exp_E2_observation_stopped_at_15_46.log",
+      "bytes": 7715,
+      "sha256": "139f9f001d41d77a598764294c895e3a39ba0645d9701d2ce18a803141ae5f20"
+    },
+    "tboot": {
+      "path": "real/expE2/tboot.txt",
+      "bytes": 25,
+      "sha256": "2a4c01ed8e3767982dc40eb178e31cf0f6feaf7341efe1f13d04c81d99248416"
+    },
+    "recovery_watcher_log": {
+      "path": "real/expE2/recovery_watcher.log",
+      "bytes": 2381,
+      "sha256": "d51eabaf8248fc92fee9eaea9df4317db6a04aa6d5193c4cb6f377e2503d4650"
+    },
+    "post_recovery_verify_log": {
+      "path": "real/expE2/post_recovery_verify.log",
+      "bytes": 10593,
+      "sha256": "6ebf29f8924eafc368805748a301090bbf0a28243807791c7a11e8c05210d8e0"
+    },
+    "collector_manifest_sha256": "bfe53827442176a2fcc2149e5c8fa409cfcfc5cc2e673db0563f523161219cd3",
+    "collector_log_sha256": "08fffeb5d763f64dbaf0560e82f8e93c31de0a382304353277aefb12cd713c34"
+  },
+  "post_emergency_pstore": {
+    "available": true,
+    "source": "pulled read-only via adb su from recovered stock /sys/fs/pstore/ (real/expE2/post_emergency/pstore_root)",
+    "console_ramoops_2": {
+      "name": "root_console-ramoops-2",
+      "bytes": 59650,
+      "sha256": "cc5bccc78ea5e61da0d6377431ceeae566ca742810723ed78eab5b5c52e0efc4",
+      "note": "Persisted 5.15.216-android14-11-maybe-dirty boot/panic console from experiment boot (BEGONIA-DIAG-v5, USBDIAG gadget, panic at 14.4s). Some ring bytes are corrupted; UTF-8 replace decode used only for reading, raw bytes hash preserved."
+    },
+    "dmesg_ramoops_0_enc_z": {
+      "name": "root_dmesg-ramoops-0.enc.z",
+      "bytes": 3097,
+      "sha256": "5fafb3da281aba9b46336ba962fe95780a1bef7eb2f48ca00ce3433b676933d5",
+      "note": "Encrypted payload (first bytes 1aad556d...); not decrypted and not used as evidence."
+    },
+    "panic_analysis": {
+      "kernel": "5.15.216-android14-11-maybe-dirty #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970 (clang 17.0.2, LLD 17.0.2)",
+      "key_events": [
+        "0.000000 Linux 5.15.216 boot",
+        "4.551564 USBDIAG DIAG_READY proto=3",
+        "10.497462 BEGONIA-VDT-DIAG ping at 10489 ms",
+        "13.983648 Unable to handle kernel paging request at virtual address ...",
+        "14.087066 Internal error: Oops ... [#1] PREEMPT SMP",
+        "14.135913 pc : btd_proc_open+0x0/0x2c ; lr : proc_reg_open+0x148/0x284",
+        "14.434652 Kernel panic - not syncing: Fatal exception"
+      ],
+      "root_cause": "btd_proc_open is declared static int __init in drivers/input/touchscreen/begonia_touch_diag.c:333 and therefore linked in .init.text at virtual address ffffffc00a0cccc4 (artifacts/dist_p3c18_v24_combined_20261221_224603/System.map line 176872, symbol btd_proc_open; size 0x2c). PID1 /init opens /proc/begonia_touch_diag at ~13.98s, after init memory has been freed; proc_reg_open calls btd_proc_open and faults with instruction abort (IABT) on the reused/freed page -> Oops -> kernel panic. Boot partition still contained the experiment image, so target kept rebooting (observed repeated USB/CDC enumeration every ~20s) until stock boot was restored.",
+      "fix_direction": "Remove __init from btd_proc_open (and ensure all proc_ops callbacks are non-init). NOT applied, built, or flashed in P3-C.22; needs a fresh build/host verification and a new authorization before any E2 retry.",
+      "confidence": "High: call trace pc btd_proc_open+0x0/0x2c, lr proc_reg_open+0x148/0x284, faulting virtual address suffix ...0cccc4 matches System.map btd_proc_open address ffffffc00a0cccc4; console text had byte corruption so address/PC were cross-checked against System.map and source."
+    }
+  },
+  "verdict": "E2_WRITTEN_ONCE_EXPERIMENT_ABNORMAL_PANIC_ROOT_CAUSE_IDENTIFIED_RECOVERY_STOCK_VERIFIED"
+}

@@ -1,0 +1,98 @@
+{
+  "schema": "begonia-p3c22-authorization-evidence/v1",
+  "target_serial": "pnq47xf6899t4huc",
+  "product": "begonia",
+  "authorization_digest": "3381e00e8d6d08a0ba46bf59c870a3b4266d60c98bbe1e9c997e83f09da06e34",
+  "issued_utc": "2026-12-24T07:22:30+00:00",
+  "user_fastboot_assist_required": true,
+  "experiment_entry": {
+    "experiment_id": "E2",
+    "target_serial": "pnq47xf6899t4huc",
+    "product": "begonia",
+    "image_filename": "begonia-p3c18-v24-combined-boot.img",
+    "image_sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
+    "image_size": 16478208,
+    "allowed_partition": "boot",
+    "allowed_flash_count": 1,
+    "recovery_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+    "authorization_source": "user P3-C.22 official confirmation 2026-12-24 15:14 +08:00: one E2 flash of begonia-p3c18-v24-combined-boot.img, one stock boot recovery write, 420s observation, user present for manual FASTBOOT",
+    "expected_sha_prefix": "4bed7996",
+    "purpose": "P3-C.22 single authorized real-device E2 USB diagnostic handshake/heartbeat/420s capture using v24-combined only"
+  },
+  "experiments_all": [
+    {
+      "experiment_id": "E2",
+      "target_serial": "pnq47xf6899t4huc",
+      "product": "begonia",
+      "image_filename": "begonia-p3c18-v24-combined-boot.img",
+      "image_sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
+      "image_size": 16478208,
+      "allowed_partition": "boot",
+      "allowed_flash_count": 1,
+      "recovery_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+      "authorization_source": "user P3-C.22 official confirmation 2026-12-24 15:14 +08:00: one E2 flash of begonia-p3c18-v24-combined-boot.img, one stock boot recovery write, 420s observation, user present for manual FASTBOOT",
+      "expected_sha_prefix": "4bed7996",
+      "purpose": "P3-C.22 single authorized real-device E2 USB diagnostic handshake/heartbeat/420s capture using v24-combined only"
+    }
+  ],
+  "ledger_path": "auth/experiment_ledger.json",
+  "ledger_sha256": "8b3e493ea645efb80657f9ec861042b6a78ae38600f6310e77de7a852d41b560",
+  "gate_log_sha256": "4074308986fd73a757fff0367790c028dd92ced271481c68ed547537dc359785",
+  "ledger_experiment": {
+    "allowed_flash_count": 1,
+    "consumed": 1,
+    "remaining": 0,
+    "state": "write_completed",
+    "events": [
+      {
+        "seq": 1,
+        "kind": "experiment_write_reserved",
+        "ts": "2026-12-24T07:43:22+00:00",
+        "token": "c62af5fd-61a8-4f25-a1a5-85a21881b3fe",
+        "experiment_id": "E2",
+        "partition": "boot",
+        "image_filename": "begonia-p3c18-v24-combined-boot.img",
+        "image_sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
+        "image_path": "D:\\Project\\REDMI\\__wsl\\p34\\p3c22\\auth\\images\\begonia-p3c18-v24-combined-boot.img",
+        "serial": "pnq47xf6899t4huc",
+        "product": "begonia",
+        "user_assist_ok": true
+      },
+      {
+        "seq": 2,
+        "kind": "experiment_write_result",
+        "ts": "2026-12-24T07:43:23+00:00",
+        "token": "c62af5fd-61a8-4f25-a1a5-85a21881b3fe",
+        "experiment_id": "E2",
+        "result": "success",
+        "note": "flash_rc=0 partition=boot image=begonia-p3c18-v24-combined-boot.img sha256=4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6 host_note=run_experiment_p3c19 P3C22_E2"
+      }
+    ]
+  },
+  "ledger_recoveries": [
+    {
+      "seq": 1,
+      "kind": "recovery_write_reserved",
+      "ts": "2026-12-24T07:47:50+00:00",
+      "token": "31f5959c-6a61-406b-9d54-25018c66f83a",
+      "partition": "boot",
+      "image_path": "D:\\Project\\REDMI\\__boot_stock.img",
+      "image_filename": "__boot_stock.img",
+      "image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
+      "serial": "pnq47xf6899t4huc",
+      "product": "begonia",
+      "note": "independent recovery permission; not charged to experiment quota"
+    },
+    {
+      "seq": 2,
+      "kind": "recovery_write_result",
+      "ts": "2026-12-24T07:47:53+00:00",
+      "token": "31f5959c-6a61-406b-9d54-25018c66f83a",
+      "result": "success",
+      "note": "flash_rc=0 partition=boot stock_sha256=4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 host_note=P3C22 E2 emergency recovery after repeated USB/COM8 cycle; restore stock boot"
+    }
+  ],
+  "ledger_recovery_count_raw": 0,
+  "ledger_recovery_events": 2,
+  "note": "E2 experiment write exactly one boot flash; ledger consumed=1 remaining=0 state=write_completed. Recovery is recorded independently (recovery_count field is legacy 0; two recovery events present). No retry/rewrite occurred; the flashed boot image was patched with no further experiment writes."
+}

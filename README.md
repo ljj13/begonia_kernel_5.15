@@ -10,22 +10,19 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-24 05:10 +08:00，P3-C.21 轮：I2C 归一化 / MT6360 只读 VBUS / NTC 校准修正 / Android 观测 / v28 离线候选）
+## 当前状态（截至 2026-12-24 16:40 +08:00，P3-C.22 轮：E2 真机实验已执行、异常恢复 stock 成功、根因定位）
 
 | 项 | 状态 |
 |----|------|
-| 设备与 E2 | stock Android 16 / `4.14.356`（只读 adb：`boot_completed=1`、`OS3.0.305.0.WPLCNXM`）；**E2 未执行**（auth digest `d2c1feaa…`，ledger `consumed=0/remaining=1`），本轮 **0 次设备写入**，无待恢复；B 线冻结 |
-| I2C（P1） | 新增 `begonia_i2c_normalize_fdt()`（`drivers/i2c/busses/i2c-mt65xx.c`）：只读修复 live DT 中 `mediatek,i2c` 控制器的 reg/clock/interrupt/clock-div 布局；P0 实证 live FDT 匹配 **10** 个控制器（0x11007000–0x11015000，另 `1401e000`/`scp_i2c`/`md_i2c` 不匹配）；host 测试全部 PASS；**无硬件 probe 实证** |
-| MT6360（P2） | 新增只读 `begonia_mt6360_vbus.c`（固定 I2C bus 5 / 0x34；仅读 0x3e7/0x327/0x34a/0x300；0 写、不扫总线），只暴露 VBUS 存在/电压；host 1024 组向量 + 7 正例 + 4 反例 PASS；**无真实 ACK/电压样本**；不实现充放电/电量计/LDO |
-| NTC/热（P3） | 审计发现旧 `BEGONIA_BAT_TEMP_PULLUP_MV=1840` 错误；按 vendor mt6785 `BAT_NTC_10`（RBAT_PULL_UP_VOLT_BY_BIF → VBIF28 2.8 V，R=24000 Ω）修正为 **2800 mV**，非法读数返回错误不截断；host `battery_calc tests: pass=82 fail=0`；AUXADC_VBIF 运行期校准未接入并记为缺口；无真实温度样本 |
-| Android 观测（P4/P5） | 新增 `begonia_android_diag.c`（`CONFIG_BEGONIA_ANDROID_DIAG`）：只读 `/proc/begonia_android_diag`、`/sys/kernel/begonia_android_diag/{stage,snapshot,history}`；阶段未观测显示 UNKNOWN；入 v28-android_diag/i2c/power/combined（v28-android_diag `System.map` 30 个相关符号）；host parser 7 tests PASS；**无真机 Android 阶段实证** |
-| GPU / regulator | `v28-gpu-build-only`：以 v28-power `Module.symvers` 重编 `mali_kbase.ko`，rc=0；294 未解析名 before/after 一致且全部在 v28-power symvers/KMI；0 条 modpost undefined warning；13 个 stub hook 符号仍在（v27 中已把 9 个绑定到真实 kbase 实现，**4 个 gpufreq/GED DVFS 仍 compile-only**）；`COMPILED_MODULE_LINKED_WITH_STUBS_NOT_FOR_DEVICE=1`，未进入任何 boot 镜像；新真实 regulator consumer = **0**，audit 未移除 |
-| v28 离线构建 | 4 个内核目标 `i2c/power/android_diag/combined` + `gpu-build-only` **BUILD_OK**；4 张 boot 候选 pack/verify **PASS**（v28-combined `verify_diag` 60/60）；构建时 common 基线 `12902dff…` + 17 个脏文件（构建内容原样提交为 `f6d15487…`/tree `d6f2ea57…`）、patch 0001–0065、`kernel/src` 228 tracked 文件 |
-| 未实现/未验证 | E2 真机、真机握手/>300 s 采集、真机 Android 阶段、MT6360 实测、真实电池温度、真实触摸 ID/坐标、4 个 GPU DVFS stub、新 regulator consumer、自动回 FASTBOOT、C pstore 恢复 |
-| GitHub/CI | D0 `8a60bf31f3…`（tree `d149923c45…`）已推送 `origin/main`；D0 CI run `51432743948` **success 4/4**（2026-12-23T20:40:55Z；patch_count=65、kernel/src consistent、`TREE_IDENTICAL` expected tree `d6f2ea57…`、P3 static gate report-only rc0）。4 个 v28 full-build 全部 **success**：i2c `51433072446`（759s）、power `51433085913`（900s）、android_diag `51433098272`（895s）、combined `51433109992`（964s），均 patch_count=65、`TREE_IDENTICAL` d6f2ea57…、`verify_rc=0`、`PROVENANCE_OK`、`BUILD_OK`；临时分支已删除；证据 `docs/parts/p3c21_fullbuild.json`。D1 最终文档提交 `bb0ca225fe…`（tree `df6f3f99d7…`）已推送，D1 CI run `51437638806` **success 4/4**（2026-12-23T21:06:39Z）；D1 文档态交付同步 `files=5860 sha_lines=5858 CHECK_RC=0 failed=0`，4 张 v28 boot 候选 SHA256 与构建输出一致，docs SHA：TASK_REPORT `1729c1c9d4…`、PROGRESS `02bc91d91f…`、README `0e339e41ca…`；D2 最终记录提交 `见最终答复`、D2 CI 与 D2 文档态最终交付同步结果见最终答复 |
-| 证据/报告 | 唯一总报告 `docs/TASK_REPORT.md` §43；`docs/parts/p3c21_{i2c_dt,mt6360,ntc_thermal,android_observer,p5_observer,v28_build,gpu_build_only,answers}.json`；host 日志在 `__wsl/p34/p3c21/` 与 `P/logs/p3c21_host_*.log` |
+| 设备与 E2 | 2026-12-24 15:43:22 以新凭据（digest `3381e00e…`，ledger E2 allowed=1）reserve；15:43:23.440 `fastboot flash boot begonia-p3c18-v24-combined-boot.img` 一次，flash_rc=0、reboot=0，E2 `consumed=1 / remaining=0 / state=write_completed`，**无第二次实验写入**。16:22:12–16:22:19 恢复后只读验证通过：目标 `pnq47xf6899t4huc` ADB online、`boot_completed=1`、stock 4.14.356 Suzaku、VBS `green`、`root_ready=True`，电池 100%/4270 mV/33.1 °C；**设备已恢复正常**，B 线冻结 |
+| E2 真机现象 | Collector 1.2.1（`--ping-interval 20 --pong-timeout 5`，未禁用 keepalive）在 15:43–15:47 收到 **12 个 proto=3 会话**（`p3d7-usbdiag-3.0`，HELLO 验证通过），266 帧、RX 99,039 B；会话持续 0.553–1.606 s（合计 11.017 s），全部 `serial_error_disconnected`（WinError 22）；已接收帧 CRC/bad/dropped 全 0。无会话达到 20 s，`pings_sent=0 / pongs=0 / RTT 无`；未达到 300 s 连续数据验收。期间 Windows 见 7 个 USB/COM8 ADD/DEL 周期、无 ADB；15:46:12 提前停止观察 |
+| 失败根因（恢复后 pstore 实证） | 恢复后从 stock `/sys/fs/pstore/` 拉取 `console-ramoops-2` 59,650 B（SHA256 `cc5bccc78ea5e61da0d6377431ceeae566ca742810723ed78eab5b5c52e0efc4`，部分字节环形缓冲损坏，原始哈希保留）：5.15.216 启动至 `4.551564 DIAG_READY proto=3`，`10.497462 BEGONIA-VDT-DIAG ping`，`13.983648 Unable to handle kernel paging request`，`14.135913 pc : btd_proc_open+0x0/0x2c` / `lr : proc_reg_open+0x148/0x284`，`14.434652 Kernel panic - not syncing: Fatal exception`。根因：`drivers/input/touchscreen/begonia_touch_diag.c:333` 将 proc open 回调标成 `static int __init btd_proc_open`，该函数被放入 `.init.text`（v24-combined `System.map` 地址 `ffffffc00a0cccc4`，大小 `0x2c`）；PID1 打开 `/proc/begonia_touch_diag` 时 init 内存已释放，`proc_reg_open` 调用失效代码页触发 IABT → Oops → panic。实验镜像仍在 boot 分区，panic 后硬件复位循环重启，外部表现为约 20 s 周期 USB/COM8 重枚举，直至恢复 gate 写回 stock。`dmesg-ramoops-0.enc.z` 3,097 B 为加密容器（SHA256 `5fafb3da…`），未解密、不作证据 |
+| 恢复 | 15:47:49.367 恢复 watcher 检测到目标 FASTBOOT；15:47:50.997 `reserve-recovery` rc=0（独立 token `31f5959c-6a61-406b-9d54-25018c66f83a`）；15:47:52.974 刷 `__boot_stock.img` 一次 flash_rc=0，record success、reboot rc=0。15:53–16:18 首次只读验证等待 ADB 超时（1500.1 s，无写入、非恢复失败）；16:21:01 用户手动开机后 ADB 上线，16:22:12–16:22:19 第二次只读验证 `verify_rc=0`、`adb_online=True`、`boot_completed=1`、`root_ready=True`（`su id uid=0`）、VBS green、`ro.boot.bootreason=PMIC_cold_reboot`、uptime 约 2054 s（与 15:47:53 刷机重启时间相符） |
+| 修复状态 | 根因修复方向：去掉 `btd_proc_open` 的 `__init`，并审计全部 proc_ops 回调均不得位于 `.init.text`；**本轮未应用、未构建、未刷写**，需新候选构建/host 验证及新授权后才可再考虑真机。E2 额度已耗尽，不重试 |
+| 证据/报告 | 唯一总报告 `docs/TASK_REPORT.md` §44；`docs/parts/p3c22_e2_authorization.json`、`p3c22_e2_collector.json`、`p3c22_e2_collector_sessions.csv`、`p3c22_e2_execution.json`、`p3c22_e2_timeline.csv`；原始日志/pstore/collector 会话在 `__wsl/p34/p3c22/real/expE2/`，交付副本与哈希见 §44.6 与交付 `SHA256SUMS.txt` |
+| 后续约束 | 新授权前不得向目标再刷任何镜像（含 v24–v28 任何候选、gpu-build-only）；B 线 HyperOS 冻结；E2 未达成项：420 s 窗口、≥300 s 连续数据、PING/PONG 双向与 RTT、实验镜像下 ADB、Android 用户态阶段实测 |
 
-> 本轮仅离线构建、host/模拟验证与只读 stock 检查；所有 v28 候选不自动获得真机写入权限。E2 仍需在场明确手动 FASTBOOT 确认后按 p3c19 gate/ledger 执行一次，当前未消耗。
+---
 
 ---
 
