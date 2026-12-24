@@ -1,0 +1,89 @@
+{
+  "schema": "begonia-p3c22-release/v1",
+  "round": "P3-C.22",
+  "generated_at_local": "2026-12-24T17:11:00+08:00",
+  "d1": {
+    "commit": "90001fc588d8276d7426973ddf150f7685c45089",
+    "tree": "760ee22d098c48d0226b373e9b27f2c271d40715",
+    "subject": "docs(p3c22): D1 record D0 CI run and delivery sync",
+    "files_changed": 4,
+    "insertions": 102,
+    "deletions": 1
+  },
+  "ci_d1": {
+    "workflow": "ci.yml",
+    "run_id": 51551134513,
+    "head_sha": "90001fc588d8276d7426973ddf150f7685c45089",
+    "status": "completed",
+    "conclusion": "success",
+    "updated_at_utc": "2026-12-24T09:04:38Z",
+    "jobs": [
+      {
+        "name": "source identity & patch reproduction",
+        "conclusion": "success"
+      },
+      {
+        "name": "dts build & kconfig checks",
+        "conclusion": "success"
+      },
+      {
+        "name": "source provenance & sha256 manifest",
+        "conclusion": "success"
+      },
+      {
+        "name": "P3 gate (static report)",
+        "conclusion": "success"
+      }
+    ],
+    "log": "evidence/p3c22_e2/ci_51551134513.log",
+    "log_size_bytes": 156138,
+    "log_sha256": "ce8d9d1ed83c4b5967ce0fd057f5775b71d954b12e3e472d7cfad007034076a1",
+    "gates": {
+      "secret_scan": "CLEAN",
+      "patch_count": 65,
+      "tree_rebuild": "TREE_IDENTICAL",
+      "dts_check": "PASS",
+      "kconfig_check": "PASS",
+      "p3_gate_report_only": {
+        "criteria": {
+          "PASS": 0,
+          "FAIL": 2,
+          "UNVERIFIED": 14,
+          "total": 16
+        },
+        "operational_ready": "NOT_READY",
+        "final_verdict": "BLOCKED",
+        "note": "report-only job succeeded; UNVERIFIED is never counted as PASS and no hardware runtime validation is claimed by this gate"
+      }
+    }
+  },
+  "delivery_sync_d1_docs": {
+    "files": 5900,
+    "sha_lines": 5898,
+    "check_rc": 0,
+    "failed": 0,
+    "docs_sha256": {
+      "docs/TASK_REPORT.md": "3469f59eee510f01a05ef874587ec15980b363fe5179ffec993fded295c6dae4",
+      "docs/PROGRESS.md": "eeb56f09a4470c1e3e7ef4aca61eda541fe3084f1d7d58f0d7ad2330bd73ea13",
+      "docs/README.md": "929f22fed69ef959a1d04ce5c9cc626ed930db527022dfc87c328db1f0eff0a7"
+    },
+    "ci_logs_in_delivery": {
+      "evidence/p3c22_e2/ci_51548954702.log": "921acc7173da51dba581452aea808ce94190dc8c02da7d0e73daa18c22da72d9",
+      "evidence/p3c22_e2/ci_51551134513.log": "ce8d9d1ed83c4b5967ce0fd057f5775b71d954b12e3e472d7cfad007034076a1"
+    },
+    "note": "D1-docs-state delivery sync; final D2-docs-state delivery sync hashes are reported in the final answer and delivery SHA256SUMS.txt"
+  },
+  "e2_result": {
+    "verdict": "E2_WRITTEN_ONCE_EXPERIMENT_ABNORMAL_PANIC_ROOT_CAUSE_IDENTIFIED_RECOVERY_STOCK_VERIFIED",
+    "root_cause": "static int __init btd_proc_open at drivers/input/touchscreen/begonia_touch_diag.c:333 placed in freed .init.text; proc_reg_open calls it when PID1 opens /proc/begonia_touch_diag (System.map ffffffc00a0cccc4, size 0x2c) -> IABT -> Oops -> kernel panic -> boot loop",
+    "fix_status": "not applied, not built, not flashed in P3-C.22",
+    "e2_consumed": 1,
+    "e2_remaining": 0,
+    "device_final_state": "stock 4.14.356-openela-rc1-Suzakukernel-V2, boot_completed=1, VBS green, root_ready=True, battery 100%/4270mV/33.1C, no pending recovery, no further writes"
+  },
+  "open_items": [
+    "root-cause fix (remove __init from btd_proc_open and audit all proc_ops callbacks) not applied/built/flashed in P3-C.22",
+    "E2 quota consumed/remaining=0; no further device write without new authorization",
+    "420 s observation, >=300 s continuous data, PING/PONG bidirectional RTT, ADB under experimental image, Android userspace stages not achieved in E2"
+  ]
+}

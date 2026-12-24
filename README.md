@@ -10,7 +10,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-24 17:03 +08:00，P3-C.22 轮：E2 真机实验已执行、异常恢复 stock 成功、根因定位）
+## 当前状态（截至 2026-12-24 17:11 +08:00，P3-C.22 轮：E2 真机实验已执行、异常恢复 stock 成功、根因定位）
 
 | 项 | 状态 |
 |----|------|
@@ -21,6 +21,7 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 | 修复状态 | 根因修复方向：去掉 `btd_proc_open` 的 `__init`，并审计全部 proc_ops 回调均不得位于 `.init.text`；**本轮未应用、未构建、未刷写**，需新候选构建/host 验证及新授权后才可再考虑真机。E2 额度已耗尽，不重试 |
 | 证据/报告 | 唯一总报告 `docs/TASK_REPORT.md` §44；`docs/parts/p3c22_e2_authorization.json`、`p3c22_e2_collector.json`、`p3c22_e2_collector_sessions.csv`、`p3c22_e2_execution.json`、`p3c22_e2_timeline.csv`；原始日志/pstore/collector 会话在 `__wsl/p34/p3c22/real/expE2/`，交付副本与哈希见 §44.6 与交付 `SHA256SUMS.txt` |
 | 发布（D0） | 提交 `6bc3e6c30020cc8a252f4efb15bdf7191d84ecd5`（tree `2de56d5866f741c58880ca822fe9343218a6c962`）已推送 origin/main；D0 CI `51548954702` success 4/4（`SECRET_SCAN CLEAN`、65 patches、`TREE_IDENTICAL`、DTS/Kconfig PASS；P3 gate report-only `PASS=0 FAIL=2 UNVERIFIED=14` / `BLOCKED`）；D0 文档态交付同步 `files=5897 sha_lines=5895 CHECK_RC=0 failed=0`；记录见 §44.8 与 `docs/parts/p3c22_d0_release.json` |
+| 发布（D1） | 提交 `90001fc588d8276d7426973ddf150f7685c45089`（tree `760ee22d098c48d0226b373e9b27f2c271d40715`）已推送 origin/main；D1 CI `51551134513` success 4/4（`SECRET_SCAN CLEAN`、65 patches、`TREE_IDENTICAL`、DTS/Kconfig PASS；P3 gate report-only `PASS=0 FAIL=2 UNVERIFIED=14` / `BLOCKED`）；D1 文档态交付同步 `files=5900 sha_lines=5898 CHECK_RC=0 failed=0`；记录见 §44.9 与 `docs/parts/p3c22_d1_release.json` |
 | 后续约束 | 新授权前不得向目标再刷任何镜像（含 v24–v28 任何候选、gpu-build-only）；B 线 HyperOS 冻结；E2 未达成项：420 s 窗口、≥300 s 连续数据、PING/PONG 双向与 RTT、实验镜像下 ADB、Android 用户态阶段实测 |
 
 ---
