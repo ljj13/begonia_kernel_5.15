@@ -10,19 +10,22 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-## 当前状态（截至 2026-12-24 17:11 +08:00，P3-C.22 轮：E2 真机实验已执行、异常恢复 stock 成功、根因定位）
+## 当前状态（截至 2026-12-24 19:45 +08:00，P3-C.23 轮：E2 根因修复、三候选离线构建、Collector 1.3.0、Dashboard 3.0、GPU 审计；设备未操作）
 
 | 项 | 状态 |
 |----|------|
-| 设备与 E2 | 2026-12-24 15:43:22 以新凭据（digest `3381e00e…`，ledger E2 allowed=1）reserve；15:43:23.440 `fastboot flash boot begonia-p3c18-v24-combined-boot.img` 一次，flash_rc=0、reboot=0，E2 `consumed=1 / remaining=0 / state=write_completed`，**无第二次实验写入**。16:22:12–16:22:19 恢复后只读验证通过：目标 `pnq47xf6899t4huc` ADB online、`boot_completed=1`、stock 4.14.356 Suzaku、VBS `green`、`root_ready=True`，电池 100%/4270 mV/33.1 °C；**设备已恢复正常**，B 线冻结 |
-| E2 真机现象 | Collector 1.2.1（`--ping-interval 20 --pong-timeout 5`，未禁用 keepalive）在 15:43–15:47 收到 **12 个 proto=3 会话**（`p3d7-usbdiag-3.0`，HELLO 验证通过），266 帧、RX 99,039 B；会话持续 0.553–1.606 s（合计 11.017 s），全部 `serial_error_disconnected`（WinError 22）；已接收帧 CRC/bad/dropped 全 0。无会话达到 20 s，`pings_sent=0 / pongs=0 / RTT 无`；未达到 300 s 连续数据验收。期间 Windows 见 7 个 USB/COM8 ADD/DEL 周期、无 ADB；15:46:12 提前停止观察 |
-| 失败根因（恢复后 pstore 实证） | 恢复后从 stock `/sys/fs/pstore/` 拉取 `console-ramoops-2` 59,650 B（SHA256 `cc5bccc78ea5e61da0d6377431ceeae566ca742810723ed78eab5b5c52e0efc4`，部分字节环形缓冲损坏，原始哈希保留）：5.15.216 启动至 `4.551564 DIAG_READY proto=3`，`10.497462 BEGONIA-VDT-DIAG ping`，`13.983648 Unable to handle kernel paging request`，`14.135913 pc : btd_proc_open+0x0/0x2c` / `lr : proc_reg_open+0x148/0x284`，`14.434652 Kernel panic - not syncing: Fatal exception`。根因：`drivers/input/touchscreen/begonia_touch_diag.c:333` 将 proc open 回调标成 `static int __init btd_proc_open`，该函数被放入 `.init.text`（v24-combined `System.map` 地址 `ffffffc00a0cccc4`，大小 `0x2c`）；PID1 打开 `/proc/begonia_touch_diag` 时 init 内存已释放，`proc_reg_open` 调用失效代码页触发 IABT → Oops → panic。实验镜像仍在 boot 分区，panic 后硬件复位循环重启，外部表现为约 20 s 周期 USB/COM8 重枚举，直至恢复 gate 写回 stock。`dmesg-ramoops-0.enc.z` 3,097 B 为加密容器（SHA256 `5fafb3da…`），未解密、不作证据 |
-| 恢复 | 15:47:49.367 恢复 watcher 检测到目标 FASTBOOT；15:47:50.997 `reserve-recovery` rc=0（独立 token `31f5959c-6a61-406b-9d54-25018c66f83a`）；15:47:52.974 刷 `__boot_stock.img` 一次 flash_rc=0，record success、reboot rc=0。15:53–16:18 首次只读验证等待 ADB 超时（1500.1 s，无写入、非恢复失败）；16:21:01 用户手动开机后 ADB 上线，16:22:12–16:22:19 第二次只读验证 `verify_rc=0`、`adb_online=True`、`boot_completed=1`、`root_ready=True`（`su id uid=0`）、VBS green、`ro.boot.bootreason=PMIC_cold_reboot`、uptime 约 2054 s（与 15:47:53 刷机重启时间相符） |
-| 修复状态 | 根因修复方向：去掉 `btd_proc_open` 的 `__init`，并审计全部 proc_ops 回调均不得位于 `.init.text`；**本轮未应用、未构建、未刷写**，需新候选构建/host 验证及新授权后才可再考虑真机。E2 额度已耗尽，不重试 |
-| 证据/报告 | 唯一总报告 `docs/TASK_REPORT.md` §44；`docs/parts/p3c22_e2_authorization.json`、`p3c22_e2_collector.json`、`p3c22_e2_collector_sessions.csv`、`p3c22_e2_execution.json`、`p3c22_e2_timeline.csv`；原始日志/pstore/collector 会话在 `__wsl/p34/p3c22/real/expE2/`，交付副本与哈希见 §44.6 与交付 `SHA256SUMS.txt` |
-| 发布（D0） | 提交 `6bc3e6c30020cc8a252f4efb15bdf7191d84ecd5`（tree `2de56d5866f741c58880ca822fe9343218a6c962`）已推送 origin/main；D0 CI `51548954702` success 4/4（`SECRET_SCAN CLEAN`、65 patches、`TREE_IDENTICAL`、DTS/Kconfig PASS；P3 gate report-only `PASS=0 FAIL=2 UNVERIFIED=14` / `BLOCKED`）；D0 文档态交付同步 `files=5897 sha_lines=5895 CHECK_RC=0 failed=0`；记录见 §44.8 与 `docs/parts/p3c22_d0_release.json` |
-| 发布（D1） | 提交 `90001fc588d8276d7426973ddf150f7685c45089`（tree `760ee22d098c48d0226b373e9b27f2c271d40715`）已推送 origin/main；D1 CI `51551134513` success 4/4（`SECRET_SCAN CLEAN`、65 patches、`TREE_IDENTICAL`、DTS/Kconfig PASS；P3 gate report-only `PASS=0 FAIL=2 UNVERIFIED=14` / `BLOCKED`）；D1 文档态交付同步 `files=5900 sha_lines=5898 CHECK_RC=0 failed=0`；记录见 §44.9 与 `docs/parts/p3c22_d1_release.json` |
-| 后续约束 | 新授权前不得向目标再刷任何镜像（含 v24–v28 任何候选、gpu-build-only）；B 线 HyperOS 冻结；E2 未达成项：420 s 窗口、≥300 s 连续数据、PING/PONG 双向与 RTT、实验镜像下 ADB、Android 用户态阶段实测 |
+| 范围与安全边界 | 本轮只做离线源码、构建、host 测试、GitHub/CI/full-build 与交付同步；**任何设备写入/重启/实验均未执行**，E2 额度仍耗尽且未补/未复用；B 线冻结 |
+| 基线→轮末 | project `7e8a2389…`（D2）→ P3-C.23 发布提交（见 §45.9）；common `f6d15487…`/tree `d6f2ea57…`（65 补丁）→ `8a39d638…`/tree `e68319c6…`（69 补丁，+2 个 root 提交用于工具/构建目标）；`kernel/src` 229 文件快照 |
+| P0 根因修复 | `begonia_touch_diag.c` 的 `btd_proc_open` 去掉 `__init`（保留 `btd_init` 的 `__init`）；旧 v24/v28 产物 ELF/System.map 检出 `.init.text`（FAIL），新 v24.1/v29 产物全部 `.text`（PASS）；独立 patch 0066 |
+| v24.1-combined（A） | 隔离 worktree 仅 cherry-pick P0，保留 E2 镜像原配置/DTB/ramdisk/命令/协议；镜像 16,476,160 B SHA256 `44e06279…c2bf9e`；verify_diag 60/60；**未上机** |
+| v29-combined（B） | 基于 v28 主线 + P0/P4/P5；含 I2C normalizer、MT6360 只读 VBUS、Android observer、NTC 2800 mV、RTC、Novatek touch、regulator audit、USB v3；diag initramfs 新增只读 `ANDROID` 流式命令；镜像 16,498,688 B SHA256 `217783bd…e23cca`；verify_diag 60/60；**未上机** |
+| v29-android-diag（C） | 同批 common `8a39d638…`；`CONFIG_BEGONIA_ANDROID_DIAG=y`、无 `MT6360_VBUS`；使用 stock Android ramdisk；镜像 17,930,240 B SHA256 `e6534352…dc9666`；结构验证 15/15；**未上机** |
+| Collector 1.3.0 / Dashboard 3.0 | 有序单飞行队列、逐命令耗时/结果/超时分类、真实连续会话时长、分阶段预设、v2+v3、20 s PING/5 s PONG keepalive、`live_status.json`；Dashboard 仅 127.0.0.1，LIVE/REPLAY/SIMULATED/STALE/DISCONNECTED、里程碑、日志/时间线/异常/来源、缺失显示未记录；host 测试 66 + 15 OK；真实 E2 归档 12 会话/266 帧/0 CRC/11 重连回放，612 s SIMULATED 全部里程碑，3 张真实浏览器截图；**真机 LIVE 未测** |
+| P4 MT6360 | 只读四寄存器 `0x300/0x3E7/0x327/0x34A`，i2c5 alias 动态 adapter + 0x34 7-bit，有界 250 ms×80 重试，不写 PMIC/不碰充电校准；只读 `begonia-vbus` + 始终存在的 `/proc/begonia_mt6360_diag`；source contract 52 checks；patch 0067；**无真机 VBUS 读数** |
+| P5 Android observer | 真实生产者 `sched_process_exec`/`sched_process_exit`/`kretprobe:path_mount`；只导出 `/proc/begonia_android_diag`（旧 sysfs 描述已更正）；阶段为 host 启发式标记（`exec_observed/mount_ok`），无 producer 阶段 UNKNOWN；v14–v16 历史 console 回归 PASS（v16 second-stage 缺失保持 UNKNOWN）；12 tests OK；patch 0068；**无真机阶段实测** |
+| P6 GPU build-only | 13 hook 中 9 真实本地实现/绑定、4 compile-only stub 保留；kbase 294 undefined 全匹配真实 vmlinux、真实缺失 0、无 unresolved hook/modpost warning；不伪造频率/供电/DVFS、不进任何镜像；audit JSON+报告入 `docs/parts/` |
+| 交付物共享 | `docs/TASK_REPORT.md` §45（唯一主报告）+ `docs/PROGRESS.md`；`docs/parts/p3c23_*.json`（候选、P0、P4、P5、P2/P3、GPU、host tests、回归）；三张 Dashboard PNG 与原始测试日志在 `__wsl/p34/p3c23/`；GitHub 发布/full-build/交付同步见 §45.9 |
+| 未达成/后续 | 无新授权不得真机刷写；v29 所有驱动/观测仅离线验证；v29-android-diag 无 ADB 下无独立实时导出；GPU probe DTS 阻塞未解；v29-i2c/power 未作为本轮独立交付镜像；下一轮 E3 首选 v24.1-combined（唯一 P0 变量）待新授权 |
 
 ---
 
@@ -31,8 +34,8 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 ## 仓库结构
 
 ```
-patches/          内核移植补丁 0001–0065（基于固定上游 base commit 的连续补丁序列）
-kernel/src/       补丁涉及的 228 个文件在 HEAD 的完整快照（便于直接阅读/比对）
+patches/          内核移植补丁 0001–0069（基于固定上游 base commit 的连续补丁序列）
+kernel/src/       补丁涉及的 229 个文件在 HEAD 的完整快照（便于直接阅读/比对）
 scripts/          构建、校验、打包、溯源、CI 门禁脚本（bash + python3），含 build_device.sh、build_usbdiag.sh、
                   build_combined_diag.sh、verify_diag_boot_image.py、usbdiag_attest.py、check_usbdiag_provenance.py
 tools/            Host 测试与配套工具（dt_compat_test、boot_state_test、ion_compat_test、usb_diag_initramfs、

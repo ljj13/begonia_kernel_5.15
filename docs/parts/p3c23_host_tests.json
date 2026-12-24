@@ -1,0 +1,84 @@
+{
+  "schema": "begonia-p3c23-host-tests/1",
+  "generated_at_utc": "2026-12-24T11:35:46Z",
+  "project_head": "7e8a23899473b2bbacb296c5345862b8578112c8",
+  "common_head": "8a39d63884f81d4246f71b62c914b726c9ddb347",
+  "common_tree": "e68319c6586c30edc9a1df942e7553890f27e6e6",
+  "patch_count": 69,
+  "series_sha256": "12163eec0cede7777455d7fe2636f6e90ab48a61205a0b899008cbb5d8666260",
+  "new_patches": [
+    {
+      "name": "0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+      "sha256": "ee364ab9ede4d93a53738cb7a9f0c06aee10f111dd471f2f78136c3b9ce06868",
+      "size_bytes": 1184
+    },
+    {
+      "name": "0067-power-supply-begonia_mt6360_vbus-bounded-retry-read-.patch",
+      "sha256": "30976b81fe8c0962178af62f1bbfd0ee786ff07a130dad9e560038e8b09a22bb",
+      "size_bytes": 22915
+    },
+    {
+      "name": "0068-soc-mediatek-begonia_android_diag-declare-proc-only-.patch",
+      "sha256": "15fb453c1583445fda32bcdd44f833857474d97f4308f87686eb686e71883661",
+      "size_bytes": 2754
+    },
+    {
+      "name": "0069-build-add-begonia-P3-C.23-v29-i2c-power-android_diag.patch",
+      "sha256": "33ba6727c40ad13ef0eba3d9a3757c6bb3feb9194ff890f0edcf012fc2369636",
+      "size_bytes": 7899
+    }
+  ],
+  "device_writes_this_round": 0,
+  "device_untouched": true,
+  "note": "P3-C.23 is offline source/build/test/GitHub/CI/delivery only. No device flash/reboot/experiment was performed; E2 quota remains exhausted.",
+  "results": {
+    "collector_unittest": {
+      "suite": "tools/usb_diag_collector/tests",
+      "ran": 66,
+      "result": "OK"
+    },
+    "dashboard_unittest": {
+      "suite": "tools/usb_diag_web/tests",
+      "ran": 15,
+      "result": "OK"
+    },
+    "android_bridge_unittest": {
+      "suite": "tools/android_diag_bridge/tests",
+      "ran": 12,
+      "result": "OK"
+    },
+    "historical_console_regression": "PASS v14/v15/v16",
+    "mt6360_source_contract": "SOURCE_CONTRACT_OK checks=52",
+    "v29_combined_verify_diag": "DIAGNOSTIC_IMAGE_VERIFY_PASS passed=60/60 failed=0",
+    "v29_android_diag_verify": "BOOT_IMAGE_STRUCTURE_PASS passed=15/15",
+    "v241_combined_verify_diag": "DIAGNOSTIC_IMAGE_VERIFY_PASS passed=60/60 failed=0",
+    "combined_init_sim": "4 passed 0 failed",
+    "combined_init_protocol": "9 passed 0 failed"
+  },
+  "artifacts": {
+    "collector_tests": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/tools_evidence/collector_tests.log",
+      "exists": true,
+      "size_bytes": 54814,
+      "sha256": "dddf7bbf5a55e8478b67b83c27e2b58a9f1de56e6e4cacb3ad2bac0a500f0655"
+    },
+    "web_tests": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/tools_evidence/web_tests.log",
+      "exists": true,
+      "size_bytes": 3253,
+      "sha256": "bf43a447664519db239634fec577bcf02c4fd84cd8bd5dd1651611429d80dddf"
+    },
+    "android_tests": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/p3c23_host_android_observer.log",
+      "exists": true,
+      "size_bytes": 1609,
+      "sha256": "ebb8e2d3ef81af00b6d557e593e0e826d6d9fafbf262cb2f272cebc6cf122ffd"
+    },
+    "historical_regression": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/p5/p5_historical_console_regression.json",
+      "exists": true,
+      "size_bytes": 17617,
+      "sha256": "6e4623d7d04f383f0ade5a76b04e1d093b204285e1875a915e3a57c9fb72b655"
+    }
+  }
+}

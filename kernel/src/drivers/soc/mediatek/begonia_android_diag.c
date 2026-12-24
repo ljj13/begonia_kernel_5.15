@@ -164,6 +164,11 @@ static void adiag_seq_header(struct seq_file *m)
 	seq_printf(m, "META\tprobe_exec\t%s(%d)\n", adiag_exec_rc ? "FAILED" : "REGISTERED", adiag_exec_rc);
 	seq_printf(m, "META\tprobe_exit\t%s(%d)\n", adiag_exit_rc ? "FAILED" : "REGISTERED", adiag_exit_rc);
 	seq_printf(m, "META\tprobe_mount\t%s(%d)\n", adiag_mount_rc ? "FAILED" : "REGISTERED", adiag_mount_rc);
+	seq_puts(m, "META\tbackend\tproc_only\n");
+	seq_puts(m, "META\tsysfs_exported\t0\n");
+	seq_puts(m, "META\tevent_producers\tsched_process_exec,sched_process_exit,kretprobe:path_mount\n");
+	seq_puts(m, "META\treadiness_observable\t0\n");
+	seq_puts(m, "META\tstage_identity_semantics\thost_heuristic_not_kernel_stage_report\n");
 }
 
 static void adiag_seq_event(struct seq_file *m, const struct adiag_ev *ev)
@@ -207,7 +212,7 @@ static void adiag_dump_printk(struct work_struct *work)
 {
 	struct adiag_ev *snapshot;
 	unsigned long irq;
-	u64 first;
+	u64 first, next_seq, dropped;
 	int n = 0, i;
 
 	snapshot = kmalloc_array(ADIAG_DUMP_LAST, sizeof(*snapshot), GFP_KERNEL);
@@ -215,10 +220,12 @@ static void adiag_dump_printk(struct work_struct *work)
 		return;
 	spin_lock_irqsave(&adiag_lock, irq);
 	first = adiag_next_seq > ADIAG_RING ? adiag_next_seq - ADIAG_RING : 1;
+	next_seq = adiag_next_seq;
+	dropped = adiag_dropped;
 	for (i = 0; i < ADIAG_RING; i++) {
 		u64 seq = first + i;
 		const struct adiag_ev *ev;
-		if (seq >= adiag_next_seq)
+		if (seq >= next_seq)
 			break;
 		ev = &adiag_ring[(seq - 1) % ADIAG_RING];
 		if (ev->seq != seq)
@@ -233,7 +240,7 @@ static void adiag_dump_printk(struct work_struct *work)
 	}
 	spin_unlock_irqrestore(&adiag_lock, irq);
 	pr_info("BEGONIA_ANDROID_DIAG_DUMP_BEGIN count=%d next_seq=%llu dropped=%llu probe_exec=%d probe_exit=%d probe_mount=%d\n",
-		n, adiag_next_seq, adiag_dropped, adiag_exec_rc, adiag_exit_rc, adiag_mount_rc);
+		n, next_seq, dropped, adiag_exec_rc, adiag_exit_rc, adiag_mount_rc);
 	for (i = 0; i < n; i++) {
 		const struct adiag_ev *ev = &snapshot[i];
 		pr_info("BEGONIA_ANDROID_DIAG_EVENT %llu %llu %s %d %d %s %s %s 0x%lx %ld\n",

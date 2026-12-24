@@ -1,0 +1,70 @@
+From 75caa02ba0507f07ab0e20902208cdd757173aaf Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Thu, 24 Dec 2026 17:49:29 +0800
+Subject: [PATCH] build: begonia: add v24.1-combined minimal-fix target
+ (P3-C.23)
+
+---
+ BUILD.bazel | 49 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 49 insertions(+)
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index c93a650bc..c16a9c403 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -2716,3 +2716,52 @@ copy_to_dist_dir(
+ )
+ # --- END begonia P3-C.18 v24 touch ---
+ # --- END begonia P3-C.18 v24 set ---
++
++# --- BEGIN begonia P3-C.23 v24.1 combined minimal-fix ---
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v24_1_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v24_1_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v24_1_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config"
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v24_1_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v24_1_combined",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.23 v24.1 combined minimal-fix ---
+-- 
+2.43.0
+

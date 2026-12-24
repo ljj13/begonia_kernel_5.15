@@ -1,0 +1,27 @@
+From 9938b9acd7f1ae797eff78931315cc402d5ae741 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Thu, 24 Dec 2026 17:46:51 +0800
+Subject: [PATCH] touch: begonia: fix btd_proc_open proc callback lifetime
+ (P3-C.23)
+
+btd_proc_open is a long-lived proc_ops.proc_open callback; remove the erroneous __init annotation so it remains in permanent .text after init memory is freed. Keep begonia_touch_diag_init __init and the existing /proc/begonia_touch_diag interface unchanged. Regression: scripts/check_btd_lifecycle.py.
+---
+ drivers/input/touchscreen/begonia_touch_diag.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/input/touchscreen/begonia_touch_diag.c b/drivers/input/touchscreen/begonia_touch_diag.c
+index b1d434412..65c0f1d50 100644
+--- a/drivers/input/touchscreen/begonia_touch_diag.c
++++ b/drivers/input/touchscreen/begonia_touch_diag.c
+@@ -330,7 +330,7 @@ static int btd_show(struct seq_file *m, void *v)
+ 	return 0;
+ }
+ 
+-static int __init btd_proc_open(struct inode *inode, struct file *file)
++static int btd_proc_open(struct inode *inode, struct file *file)
+ {
+ 	return single_open(file, btd_show, NULL);
+ }
+-- 
+2.43.0
+

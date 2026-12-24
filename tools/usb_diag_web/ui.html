@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Begonia USB Diagnostics · Dashboard 3.0</title>
+<style>
+:root{
+  --bg:#060a12; --panel:rgba(14,23,40,.86); --panel-2:rgba(11,18,32,.9);
+  --line:rgba(148,163,184,.14); --line-strong:rgba(148,163,184,.24);
+  --text:#e8eef8; --bright:#f8fbff; --muted:#8291a8; --dim:#5d6c84;
+  --cyan:#38bdf8; --teal:#2dd4bf; --green:#34d399; --violet:#a78bfa;
+  --amber:#fbbf24; --orange:#fb923c; --rose:#fb7185; --slate:#94a3b8;
+  --mono:"Cascadia Mono","Cascadia Code","JetBrains Mono",Consolas,"Courier New",monospace;
+  --sans:"Segoe UI Variable","Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  min-height:100vh; color:var(--text); font-family:var(--sans); font-size:14px; line-height:1.45;
+  background:
+    radial-gradient(1100px 520px at 88% -12%,rgba(56,189,248,.14),transparent 62%),
+    radial-gradient(900px 480px at -10% 4%,rgba(167,139,250,.10),transparent 58%),
+    radial-gradient(900px 600px at 50% 110%,rgba(45,212,191,.06),transparent 60%),
+    var(--bg);
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.65;
+  background-image:linear-gradient(rgba(148,163,184,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.035) 1px,transparent 1px);
+  background-size:46px 46px;
+  mask-image:linear-gradient(180deg,rgba(0,0,0,.85),rgba(0,0,0,.18) 62%,transparent);
+}
+.shell{position:relative; z-index:1; max-width:1600px; margin:0 auto; padding:18px 24px 26px}
+.topbar{display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:13px; border-bottom:1px solid var(--line)}
+.brand{display:flex; align-items:center; gap:13px; min-width:0}
+.brand-mark{width:44px; height:44px; flex:none; border-radius:13px; display:grid; place-items:center; color:#e0f2fe;
+  background:linear-gradient(145deg,rgba(56,189,248,.26),rgba(45,212,191,.12) 55%,rgba(167,139,250,.16));
+  border:1px solid rgba(125,211,252,.32); box-shadow:0 0 28px rgba(56,189,248,.13), inset 0 1px 0 rgba(255,255,255,.08)}
+.brand-mark svg{width:25px; height:25px}
+.brand h1{margin:0; font-size:21px; font-weight:720; letter-spacing:.11em; line-height:1.15; color:var(--bright); white-space:nowrap}
+.brand h1 span{color:var(--cyan); font-weight:520; margin-left:5px}
+.brand-sub{margin-top:4px; font-size:10.5px; letter-spacing:.15em; text-transform:uppercase; color:var(--muted); white-space:nowrap}
+.brand-sub b{font-weight:500; color:#a8b7cc}
+.header-right{display:flex; align-items:center; gap:18px; min-width:0}
+.header-meta{display:flex; gap:18px; align-items:center}
+.meta-item{display:flex; flex-direction:column; gap:3px; min-width:0}
+.meta-label{font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); font-weight:650}
+.meta-value{font:500 11.5px/1.25 var(--mono); color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:230px}
+.state-badge{display:inline-flex; align-items:center; gap:9px; padding:9px 16px 9px 13px; border-radius:999px; border:1px solid var(--line-strong);
+  font:750 12.5px/1 var(--mono); letter-spacing:.13em; color:var(--slate); background:rgba(148,163,184,.07); white-space:nowrap; transition:all .25s ease}
+.state-badge .dot{width:8px; height:8px; border-radius:50%; background:currentColor; box-shadow:0 0 10px currentColor; flex:none}
+.state-badge[data-state="LIVE"]{color:#5eead4; border-color:rgba(45,212,191,.48); background:rgba(13,148,136,.16); box-shadow:0 0 26px rgba(45,212,191,.12)}
+.state-badge[data-state="LIVE"] .dot{animation:livePulse 1.7s ease-out infinite}
+.state-badge[data-state="REPLAY"]{color:#c4b5fd; border-color:rgba(167,139,250,.46); background:rgba(124,58,237,.15)}
+.state-badge[data-state="SIMULATED"]{color:#fcd34d; border-color:rgba(251,191,36,.44); background:rgba(217,119,6,.13)}
+.state-badge[data-state="SIMULATED"] .dot{border-radius:2px; transform:rotate(45deg)}
+.state-badge[data-state="DISCONNECTED"]{color:#fda4af; border-color:rgba(251,113,133,.46); background:rgba(190,18,60,.15)}
+.state-badge[data-state="STALE"]{color:#fdba74; border-color:rgba(251,146,60,.44); background:rgba(154,52,18,.16)}
+.state-badge[data-state="NO_DATA"]{color:#94a3b8; border-color:rgba(148,163,184,.3); background:rgba(148,163,184,.08)}
+@keyframes livePulse{0%{box-shadow:0 0 0 0 rgba(94,234,212,.55),0 0 10px currentColor}70%{box-shadow:0 0 0 7px rgba(94,234,212,0),0 0 10px currentColor}100%{box-shadow:0 0 0 0 rgba(94,234,212,0),0 0 10px currentColor}}
+
+.notice{display:flex; align-items:flex-start; gap:10px; margin-top:11px; padding:9px 13px; border:1px solid var(--line); border-radius:11px;
+  background:rgba(15,23,42,.64); color:#cbd5e1; font-size:12.5px; line-height:1.5; transition:all .2s ease}
+.notice-tag{flex:none; font:750 9px/1 var(--mono); letter-spacing:.11em; padding:4px 7px; margin-top:1px; border-radius:5px; border:1px solid var(--line-strong); color:var(--slate); background:rgba(148,163,184,.08)}
+.notice[data-state="LIVE"]{border-color:rgba(45,212,191,.26); background:rgba(13,148,136,.075); color:#ccfbf1}
+.notice[data-state="LIVE"] .notice-tag{color:#5eead4; border-color:rgba(45,212,191,.4); background:rgba(13,148,136,.15)}
+.notice[data-state="REPLAY"]{border-color:rgba(167,139,250,.28); background:rgba(109,40,217,.09); color:#ede9fe}
+.notice[data-state="REPLAY"] .notice-tag{color:#c4b5fd; border-color:rgba(167,139,250,.4); background:rgba(124,58,237,.14)}
+.notice[data-state="SIMULATED"]{border-color:rgba(251,191,36,.26); background:rgba(180,83,9,.085); color:#fef3c7}
+.notice[data-state="SIMULATED"] .notice-tag{color:#fcd34d; border-color:rgba(251,191,36,.4); background:rgba(217,119,6,.14)}
+.notice[data-state="DISCONNECTED"]{border-color:rgba(251,113,133,.30); background:rgba(190,18,60,.10); color:#ffe4e6}
+.notice[data-state="DISCONNECTED"] .notice-tag{color:#fda4af; border-color:rgba(251,113,133,.4); background:rgba(190,18,60,.15)}
+.notice[data-state="STALE"]{border-color:rgba(251,146,60,.28); background:rgba(154,52,18,.10); color:#ffedd5}
+.notice[data-state="STALE"] .notice-tag{color:#fdba74; border-color:rgba(251,146,60,.4); background:rgba(154,52,18,.16)}
+
+.section{margin-top:15px}
+.section-head{display:flex; align-items:center; gap:10px; margin-bottom:8px; min-height:20px}
+.section-num{font:600 10px/1 var(--mono); letter-spacing:.08em; color:var(--cyan); padding:4px 6px; border:1px solid rgba(56,189,248,.28); border-radius:5px; background:rgba(56,189,248,.06)}
+.section-title{margin:0; font-size:11.5px; font-weight:700; letter-spacing:.17em; text-transform:uppercase; color:#cbd5e1; white-space:nowrap}
+.section-rule{height:1px; flex:1; background:linear-gradient(90deg,var(--line),rgba(148,163,184,.02))}
+.section-hint{font:500 10px/1 var(--mono); color:var(--dim); letter-spacing:.03em; white-space:nowrap}
+
+.overview-grid{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:10px}
+.tile{position:relative; overflow:hidden; min-height:108px; padding:12px 14px 11px; border:1px solid var(--line); border-radius:14px;
+  background:linear-gradient(165deg,rgba(19,31,52,.90),rgba(11,19,34,.92)); box-shadow:0 8px 22px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.025)}
+.tile::after{content:""; position:absolute; right:-28px; top:-34px; width:100px; height:100px; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle,var(--glow,rgba(56,189,248,.11)),transparent 70%)}
+.c1{grid-column:span 1}.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}
+.tile-label{display:flex; align-items:center; gap:6px; margin-bottom:8px; font-size:9.5px; font-weight:700; letter-spacing:.125em; text-transform:uppercase; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tile-label::before{content:""; width:4px; height:4px; border-radius:50%; background:var(--dot,var(--cyan)); box-shadow:0 0 7px var(--dot,var(--cyan)); flex:none}
+.tile-value{font:600 21px/1.22 var(--mono); letter-spacing:-.025em; color:var(--bright); overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
+.tile-value.compact{font-size:17.5px; line-height:1.32; letter-spacing:-.02em}
+.tile-value.small{font-size:13.5px; line-height:1.45; letter-spacing:0; font-weight:500}
+.tile-value.state-live{color:#5eead4; text-shadow:0 0 22px rgba(45,212,191,.25)}
+.tile-value.state-replay{color:#c4b5fd}
+.tile-value.state-simulated{color:#fcd34d}
+.tile-value.state-disconnected{color:#fda4af}
+.tile-value.state-stale{color:#fdba74}
+.tile-value.state-nodata{color:#94a3b8}
+.tile-value.muted{color:#64748b; font-weight:500}
+.tile-value.good{color:#6ee7b7}.tile-value.warn{color:#fcd34d}.tile-value.bad{color:#fda4af}
+.tile-sub{margin-top:6px; font:500 10px/1.45 var(--mono); color:var(--muted); overflow-wrap:anywhere}
+.tile-sub b{color:#a5b4c9; font-weight:600}
+.duration-tile .tile-value{font-size:22px}
+.ms-wrap{margin-top:3px}
+.ms-track{position:relative; height:4px; margin:8px 4px 0; border-radius:99px; background:rgba(148,163,184,.16)}
+.ms-fill{position:absolute; left:0; top:0; bottom:0; border-radius:99px; background:linear-gradient(90deg,rgba(56,189,248,.8),rgba(52,211,153,.95)); box-shadow:0 0 9px rgba(52,211,153,.25)}
+.ms-dot{position:absolute; top:50%; width:7px; height:7px; margin:-3.5px 0 0 -3.5px; border-radius:50%; background:#1e293b; border:1px solid rgba(148,163,184,.55)}
+.ms-dot.reached{background:#34d399; border-color:#a7f3d0; box-shadow:0 0 8px rgba(52,211,153,.55)}
+.ms-labels{position:relative; height:13px; margin:5px 4px 0}
+.ms-label{position:absolute; top:0; transform:translateX(-50%); font:500 9px/1 var(--mono); color:#5d6c84}
+.ms-label.reached{color:#86efac}
+.ms-label:last-child{transform:translateX(-100%)}
+.duration-sub{display:flex; justify-content:space-between; gap:8px; margin-top:1px}
+
+.subsystem-grid{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:10px}
+.sub-card{position:relative; overflow:hidden; height:100%; min-height:138px; padding:12px 14px 11px; border:1px solid var(--line); border-radius:14px;
+  background:linear-gradient(164deg,rgba(17,28,48,.88),rgba(10,17,31,.92)); box-shadow:0 8px 22px rgba(0,0,0,.12)}
+.sub-card::before{content:""; position:absolute; left:0; top:16px; bottom:16px; width:2px; border-radius:2px; background:var(--accent); opacity:.7}
+.sub-head{display:flex; align-items:center; gap:9px; margin-bottom:10px}
+.sub-icon{width:26px; height:26px; border-radius:8px; display:grid; place-items:center; flex:none; color:var(--accent); border:1px solid var(--line-strong); background:rgba(148,163,184,.055)}
+.sub-icon svg{width:15px; height:15px}
+.sub-name{margin:0; font-size:10.5px; font-weight:720; letter-spacing:.14em; text-transform:uppercase; color:#d5deec}
+.sub-tag{margin-left:auto; font:500 9px/1 var(--mono); color:var(--dim); letter-spacing:.05em}
+.sub-body{font-size:11.5px}
+.topology{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-bottom:9px}
+.topo-node{padding:6px 7px 6px; border:1px solid var(--line); border-radius:8px; background:rgba(2,6,15,.30); min-width:0}
+.topo-node .nlabel{display:block; font:650 8px/1 var(--mono); letter-spacing:.1em; color:var(--dim); margin-bottom:4px}
+.topo-node .nvalue{display:block; font:650 10.5px/1.15 var(--mono); color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.topo-node .nvalue.ok{color:#5eead4}.topo-node .nvalue.warn{color:#fcd34d}.topo-node .nvalue.bad{color:#fda4af}.topo-node .nvalue.unknown{color:#64748b}
+.kv{display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:3.2px 0; border-bottom:1px dashed rgba(148,163,184,.075)}
+.kv:last-child{border-bottom:0}
+.kv .k{font:500 9px/1.45 var(--mono); letter-spacing:.055em; text-transform:uppercase; color:var(--dim); white-space:nowrap; flex:none}
+.kv .v{font:550 10.8px/1.45 var(--mono); color:#cbd5e1; text-align:right; overflow-wrap:anywhere; min-width:0}
+.chip{display:inline-flex; align-items:center; padding:2px 7px; border-radius:999px; border:1px solid var(--line-strong); font:650 9.5px/1.35 var(--mono); letter-spacing:.02em; color:#cbd5e1; background:rgba(148,163,184,.07)}
+.chip.ok{color:#6ee7b7; border-color:rgba(52,211,153,.32); background:rgba(5,150,105,.10)}
+.chip.warn{color:#fcd34d; border-color:rgba(251,191,36,.32); background:rgba(180,83,9,.11)}
+.chip.bad{color:#fda4af; border-color:rgba(251,113,133,.32); background:rgba(190,18,60,.11)}
+.chip.unknown{color:#74839a}
+.unreported{color:#5d6c84; font:500 10.5px/1.4 var(--mono); font-style:italic}
+.big-obs{font:600 18px/1.25 var(--mono); color:var(--bright); overflow-wrap:anywhere; letter-spacing:-.02em}
+.big-obs.ok{color:#6ee7b7}.big-obs.warn{color:#fcd34d}.big-obs.unknown{color:#64748b}
+.sub-note{margin:5px 0 0; font:500 10px/1.45 var(--mono); color:var(--dim); overflow-wrap:anywhere}
+.battery-layout{display:flex; gap:18px; align-items:center}
+.battery-main{flex:0 0 150px; min-width:0}
+.batt-percent{font:650 30px/1 var(--mono); color:#6ee7b7; letter-spacing:-.04em}
+.batt-percent span{font-size:13px; color:#5d6c84; margin-left:2px; letter-spacing:0}
+.batt-bar{height:6px; margin:8px 0 6px; border-radius:3px; background:rgba(148,163,184,.15); overflow:hidden}
+.batt-bar i{display:block; height:100%; border-radius:3px; background:linear-gradient(90deg,#0ea5e9,#34d399)}
+.batt-words{font:500 9.5px/1.45 var(--mono); color:var(--muted); overflow-wrap:anywhere}
+.metric-grid{flex:1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 14px; min-width:0}
+.metric-grid .mlabel{display:block; font:600 8px/1 var(--mono); letter-spacing:.1em; color:var(--dim); margin-bottom:3px}
+.metric-grid .mvalue{display:block; font:600 11px/1.3 var(--mono); color:#dbe6f3; overflow-wrap:anywhere}
+.temp-value{display:flex; align-items:baseline; gap:5px; color:#fdba74}
+.temp-value .unit{font-size:13px; color:#b48b64}
+.touch-state{display:flex; flex-wrap:wrap; gap:7px; align-items:center; margin-bottom:7px}
+.touch-driver{font:600 11px/1.4 var(--mono); color:#dbe6f3; overflow-wrap:anywhere}
+.sub-empty{padding:6px 0 2px}
+.empty-ok{display:flex; align-items:center; gap:10px; padding:12px 13px; border:1px dashed rgba(52,211,153,.22); border-radius:10px; background:rgba(6,78,59,.10); color:#86efac; font:500 11.5px/1.5 var(--sans)}
+.empty-ok .tick{width:20px; height:20px; border-radius:50%; display:grid; place-items:center; border:1px solid rgba(52,211,153,.4); font:700 10px/1 var(--mono); flex:none}
+.empty-muted{padding:14px 4px; color:var(--dim); font:500 11px/1.6 var(--mono)}
+
+.evidence-grid{display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:10px}
+.evidence-card{height:100%; padding:12px 14px 13px; border:1px solid var(--line); border-radius:14px; background:linear-gradient(168deg,rgba(15,25,44,.86),rgba(9,16,29,.92)); box-shadow:0 8px 22px rgba(0,0,0,.12)}
+.c7{grid-column:span 7}.c5{grid-column:span 5}
+.panel-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px}
+.panel-head h3{display:flex; align-items:center; gap:8px; margin:0; font-size:10.5px; font-weight:720; letter-spacing:.14em; text-transform:uppercase; color:#cbd5e1}
+.panel-head h3::before{content:""; width:5px; height:5px; border-radius:50%; background:var(--panel-dot,var(--cyan)); box-shadow:0 0 8px var(--panel-dot,var(--cyan))}
+.panel-count{font:550 9.5px/1 var(--mono); color:var(--muted); padding:3px 7px; border:1px solid var(--line); border-radius:999px; background:rgba(2,6,15,.25); white-space:nowrap}
+.terminal{height:310px; overflow:auto; padding:10px 12px; border-radius:10px; border:1px solid rgba(56,189,248,.11); background:#040812; box-shadow:inset 0 0 28px rgba(0,0,0,.35); font:450 11px/1.62 var(--mono); color:#c7d5e6; scrollbar-width:thin; scrollbar-color:rgba(100,116,139,.45) transparent}
+.log-line{display:flex; gap:8px; align-items:flex-start; padding:1px 0; border-radius:3px}
+.log-line:hover{background:rgba(56,189,248,.045)}
+.log-time{flex:none; color:#51627a; font-size:10px; line-height:1.78; white-space:nowrap}
+.log-tag{flex:none; min-width:42px; text-align:center; font-size:8.5px; line-height:1.65; border:1px solid rgba(148,163,184,.2); border-radius:4px; padding:1px 4px; margin-top:2px; color:#93c5fd; background:rgba(30,64,175,.13); letter-spacing:.03em}
+.log-tag.klog{color:#a5b4fc; background:rgba(79,70,229,.10); border-color:rgba(129,140,248,.22)}
+.log-tag.log{color:#67e8f9; background:rgba(14,116,144,.12); border-color:rgba(103,232,249,.22)}
+.log-text{min-width:0; white-space:pre-wrap; overflow-wrap:anywhere}
+.timeline{height:310px; overflow:auto; padding:2px 4px 0 2px; scrollbar-width:thin; scrollbar-color:rgba(100,116,139,.45) transparent}
+.tl-item{position:relative; margin-left:5px; padding:0 0 11px 17px; border-left:1px solid rgba(148,163,184,.15)}
+.tl-item:last-child{border-left-color:transparent; padding-bottom:2px}
+.tl-dot{position:absolute; left:-4px; top:4px; width:7px; height:7px; border-radius:50%; background:#64748b; border:1px solid rgba(255,255,255,.15)}
+.tl-item.sev-info .tl-dot{background:#38bdf8; box-shadow:0 0 6px rgba(56,189,248,.3)}
+.tl-item.sev-ok .tl-dot{background:#34d399}
+.tl-item.sev-warn .tl-dot{background:#fbbf24; box-shadow:0 0 6px rgba(251,191,36,.25)}
+.tl-item.sev-error .tl-dot{background:#fb7185; box-shadow:0 0 6px rgba(251,113,133,.3)}
+.tl-item.sev-milestone .tl-dot{background:#2dd4bf; box-shadow:0 0 8px rgba(45,212,191,.45)}
+.tl-title{font-size:11.5px; font-weight:620; color:#dbe6f3; line-height:1.4; overflow-wrap:anywhere}
+.tl-item.sev-warn .tl-title{color:#fde68a}.tl-item.sev-error .tl-title{color:#fecdd3}
+.tl-item.sev-milestone .tl-title{color:#99f6e4}
+.tl-detail{margin-top:2px; font:450 10px/1.5 var(--mono); color:#8191a8; overflow-wrap:anywhere}
+.tl-time{margin-top:3px; font:500 9px/1.3 var(--mono); color:#526178; letter-spacing:.01em}
+.anomaly-list{max-height:360px; overflow:auto; display:flex; flex-direction:column; gap:7px; padding-right:2px; scrollbar-width:thin; scrollbar-color:rgba(100,116,139,.45) transparent}
+.anomaly{display:flex; gap:10px; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:rgba(9,16,29,.72)}
+.anomaly .a-mark{width:22px; height:22px; border-radius:7px; display:grid; place-items:center; flex:none; font:750 10px/1 var(--mono); border:1px solid var(--line-strong); color:#cbd5e1; background:rgba(148,163,184,.06)}
+.anomaly.sev-error{border-color:rgba(251,113,133,.24); background:rgba(136,19,55,.09)}
+.anomaly.sev-error .a-mark{color:#fda4af; border-color:rgba(251,113,133,.35); background:rgba(190,18,60,.14)}
+.anomaly.sev-warn{border-color:rgba(251,191,36,.18); background:rgba(120,53,15,.065)}
+.anomaly.sev-warn .a-mark{color:#fcd34d; border-color:rgba(251,191,36,.3); background:rgba(180,83,9,.12)}
+.anomaly.sev-info .a-mark{color:#7dd3fc; border-color:rgba(56,189,248,.27)}
+.a-body{min-width:0}
+.a-title{font-size:11.5px; font-weight:620; line-height:1.4; color:#dbe6f3; overflow-wrap:anywhere}
+.a-detail{margin-top:2px; font:450 10.3px/1.5 var(--mono); color:#8090a8; overflow-wrap:anywhere}
+.a-meta{margin-top:3px; font:500 9px/1.3 var(--mono); color:#526178}
+.source-grid{display:grid; grid-template-columns:126px minmax(0,1fr); gap:6px 12px; align-items:baseline}
+.source-grid .sk{font:600 8.8px/1.55 var(--mono); letter-spacing:.075em; text-transform:uppercase; color:var(--dim)}
+.source-grid .sv{font:500 10.8px/1.5 var(--mono); color:#cbd5e1; overflow-wrap:anywhere; min-width:0}
+.source-grid .sv.ok{color:#6ee7b7}.source-grid .sv.violet{color:#c4b5fd}.source-grid .sv.amber{color:#fcd34d}.source-grid .sv.rose{color:#fda4af}
+.source-foot{margin-top:10px; padding-top:9px; border-top:1px dashed var(--line); font:500 9.5px/1.55 var(--mono); color:var(--dim)}
+.footer{display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:16px; padding-top:11px; border-top:1px solid var(--line); color:#526178; font:500 9.5px/1.5 var(--mono); letter-spacing:.02em}
+.footer b{font-weight:600; color:#8090a8}
+::-webkit-scrollbar{width:8px; height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(100,116,139,.34); border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:rgba(100,116,139,.55)}
+@media (max-width:1250px){
+  .header-meta .meta-item:first-child{display:none}
+  .overview-grid,.subsystem-grid,.evidence-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .c1{grid-column:span 1}.c2{grid-column:span 3}.c3{grid-column:span 3}.c4{grid-column:span 6}
+  .sub-card,.evidence-card{grid-column:span 6}
+  .c1.tile{grid-column:span 1}
+}
+@media (max-width:760px){
+  .shell{padding:12px}
+  .topbar{align-items:flex-start; flex-direction:column}
+  .header-right{width:100%; justify-content:space-between}
+  .overview-grid,.subsystem-grid,.evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tile,.sub-card,.evidence-card{grid-column:span 2 !important}
+  .c1.tile{grid-column:span 1 !important}
+  .section-hint{display:none}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v7"/><path d="M9 5l3-3 3 3"/><path d="M6.5 10.5h11"/><path d="M6.5 10.5l2-2m-2 2l2 2"/><path d="M17.5 10.5l-2-2m2 2l-2 2"/><circle cx="12" cy="19" r="2.2"/><path d="M12 13v3.8"/>
+        </svg>
+      </div>
+      <div>
+        <h1>BEGONIA<span>USB DIAGNOSTICS</span></h1>
+        <div class="brand-sub"><b>read-only host viewer</b> · Dashboard 3.0 · Collector 1.3 lane</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="header-meta">
+        <div class="meta-item"><span class="meta-label">Data source</span><span class="meta-value" id="hdr-source">—</span></div>
+        <div class="meta-item"><span class="meta-label">Last update (UTC)</span><span class="meta-value" id="hdr-update">—</span></div>
+      </div>
+      <div class="state-badge" id="state-badge" data-state="NO_DATA" role="status" aria-live="polite"><span class="dot"></span><span id="state-text">WAITING</span></div>
+    </div>
+  </header>
+
+  <div class="notice" id="notice" data-state="NO_DATA" role="alert"><span class="notice-tag" id="notice-tag">NO DATA</span><span id="notice-text">Connecting to the local read-only collector feed…</span></div>
+
+  <main>
+    <section class="section" aria-labelledby="overview-title">
+      <div class="section-head"><span class="section-num">01</span><h2 class="section-title" id="overview-title">Connection &amp; collector overview</h2><span class="section-rule"></span><span class="section-hint" id="poll-hint">refresh every 1.0 s</span></div>
+      <div class="overview-grid">
+        <div class="tile c2" style="--dot:#38bdf8;--glow:rgba(56,189,248,.12)"><div class="tile-label">Image version</div><div class="tile-value compact" id="v-image">—</div><div class="tile-sub" id="s-image">firmware VERSION response</div></div>
+        <div class="tile c2" style="--dot:#818cf8;--glow:rgba(129,140,248,.12)"><div class="tile-label">Kernel version</div><div class="tile-value compact" id="v-kernel">—</div><div class="tile-sub" id="s-kernel">from device telemetry</div></div>
+        <div class="tile c2" style="--dot:#2dd4bf;--glow:rgba(45,212,191,.12)"><div class="tile-label">Connection state</div><div class="tile-value state-nodata" id="v-state">NO DATA</div><div class="tile-sub" id="s-state">authoritative state</div></div>
+        <div class="tile c2" style="--dot:#34d399;--glow:rgba(52,211,153,.11)"><div class="tile-label">Device uptime</div><div class="tile-value" id="v-uptime">—</div><div class="tile-sub" id="s-uptime">system uptime</div></div>
+        <div class="tile c4 duration-tile" style="--dot:#22d3ee;--glow:rgba(34,211,238,.11)">
+          <div class="tile-label">Current session duration · active connected time</div>
+          <div class="tile-value" id="v-duration">—</div>
+          <div class="ms-wrap" aria-label="Continuous run milestones">
+            <div class="ms-track"><div class="ms-fill" id="ms-fill" style="width:0%"></div><div id="ms-dots"></div></div>
+            <div class="ms-labels" id="ms-labels"></div>
+          </div>
+          <div class="tile-sub duration-sub"><span id="s-duration">awaiting session</span><span id="s-duration-next"></span></div>
+        </div>
+
+        <div class="tile c2" style="--dot:#5eead4;--glow:rgba(94,234,212,.10)"><div class="tile-label">HELLO handshake</div><div class="tile-value compact" id="v-hello">—</div><div class="tile-sub" id="s-hello">no handshake observed</div></div>
+        <div class="tile c3" style="--dot:#fbbf24;--glow:rgba(251,191,36,.11)"><div class="tile-label">Last successful command</div><div class="tile-value compact" id="v-cmd">—</div><div class="tile-sub" id="s-cmd">not reported</div></div>
+        <div class="tile c3" style="--dot:#a78bfa;--glow:rgba(167,139,250,.11)"><div class="tile-label">PING / PONG · RTT</div><div class="tile-value compact" id="v-ka">—</div><div class="tile-sub" id="s-ka">keepalive not reported</div></div>
+        <div class="tile c1" style="--dot:#7dd3fc;--glow:rgba(125,211,252,.11)"><div class="tile-label">Frames</div><div class="tile-value" id="v-frames">0</div><div class="tile-sub" id="s-frames">received</div></div>
+        <div class="tile c1" style="--dot:#fb7185;--glow:rgba(251,113,133,.10)"><div class="tile-label">CRC errors</div><div class="tile-value" id="v-crc">0</div><div class="tile-sub" id="s-crc">integrity</div></div>
+        <div class="tile c1" style="--dot:#f472b6;--glow:rgba(244,114,182,.10)"><div class="tile-label">Reconnects</div><div class="tile-value" id="v-recon">0</div><div class="tile-sub" id="s-recon">reconnect count</div></div>
+        <div class="tile c1" style="--dot:#94a3b8;--glow:rgba(148,163,184,.10)"><div class="tile-label">Target COM</div><div class="tile-value compact" id="v-port">—</div><div class="tile-sub" id="s-port">serial port</div></div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="subsystems-title">
+      <div class="section-head"><span class="section-num">02</span><h2 class="section-title" id="subsystems-title">Subsystem health &amp; telemetry</h2><span class="section-rule"></span><span class="section-hint">observed frames only · missing fields are not invented</span></div>
+      <div class="subsystem-grid" id="subsystems"><div class="empty-muted" style="grid-column:span 12">Waiting for collector telemetry…</div></div>
+    </section>
+
+    <section class="section" aria-labelledby="evidence-title">
+      <div class="section-head"><span class="section-num">03</span><h2 class="section-title" id="evidence-title">Logs, event timeline, anomalies &amp; provenance</h2><span class="section-rule"></span><span class="section-hint" id="generated-hint">snapshot —</span></div>
+      <div class="evidence-grid">
+        <div class="evidence-card c7">
+          <div class="panel-head"><h3 id="log-title">Recent collector log</h3><span class="panel-count" id="log-count">0 lines</span></div>
+          <div class="terminal" id="log" role="log" aria-label="Recent collector log"></div>
+        </div>
+        <div class="evidence-card c5" style="--panel-dot:#a78bfa">
+          <div class="panel-head"><h3>Event timeline</h3><span class="panel-count" id="timeline-count">0 events</span></div>
+          <div class="timeline" id="timeline"></div>
+        </div>
+        <div class="evidence-card c7" style="--panel-dot:#fb7185">
+          <div class="panel-head"><h3>Anomaly events</h3><span class="panel-count" id="anomaly-count">0 anomalies</span></div>
+          <div class="anomaly-list" id="anomalies"></div>
+        </div>
+        <div class="evidence-card c5" style="--panel-dot:#2dd4bf">
+          <div class="panel-head"><h3>Data source &amp; update time</h3><span class="panel-count">read-only</span></div>
+          <div class="source-grid" id="source-grid"></div>
+          <div class="source-foot" id="source-foot"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer"><span><b>BEGONIA USB DIAGNOSTICS</b> · loopback-only viewer · GET / HEAD only · no serial, adb, fastboot or hardware writes</span><span id="footer-right">Dashboard 3.0.0 · schema begonia-usbdiag-dashboard/3</span></footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var POLL_MS = __POLL_MS__;
+  var STATES = ["LIVE","REPLAY","SIMULATED","DISCONNECTED","STALE","NO_DATA"];
+  var failures = 0;
+  var timer = null;
+  var lastModel = null;
+
+  function $(id){ return document.getElementById(id); }
+  function esc(v){
+    return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function present(v){ return v !== null && v !== undefined && v !== ""; }
+  function text(id, v){ var el = $(id); if(el) el.textContent = present(v) ? String(v) : "—"; }
+  function htmlObs(v){ return present(v) ? esc(v) : '<span class="unreported">not reported</span>'; }
+  function fmtTime(iso){
+    if(!present(iso)) return "—";
+    var d = new Date(iso);
+    if(isNaN(d.getTime())) return String(iso);
+    return d.toISOString().slice(0,19).replace("T"," ") + " UTC";
+  }
+  function fmtClock(iso){
+    if(!present(iso)) return "—";
+    var d = new Date(iso);
+    if(isNaN(d.getTime())) return String(iso);
+    return d.toISOString().slice(11,23);
+  }
+  function fmtAge(sec){
+    if(!present(sec)) return "—";
+    var n = Number(sec);
+    if(!isFinite(n)) return "—";
+    if(n >= 3600) return (n/3600).toFixed(1) + " h";
+    if(n >= 60) return (n/60).toFixed(1) + " min";
+    return n.toFixed(n >= 10 ? 1 : 2) + " s";
+  }
+  function fmtDuration(sec){
+    if(!present(sec)) return "—";
+    var n = Number(sec);
+    if(!isFinite(n)) return "—";
+    if(n >= 3600) return (n/3600).toFixed(2) + " h";
+    if(n >= 60) return n.toFixed(1) + " s";
+    return n.toFixed(3) + " s";
+  }
+  function fmtUptime(ms, sec){
+    if(present(sec)){
+      var s = Number(sec);
+      if(s >= 3600) return Math.floor(s/3600) + "h " + Math.floor((s%3600)/60) + "m";
+      if(s >= 60) return Math.floor(s/60) + "m " + Math.floor(s%60) + "s";
+      return s.toFixed(0) + " s";
+    }
+    if(present(ms)) return (Number(ms)/1000).toFixed(3) + " s";
+    return "—";
+  }
+  function fmtNum(n){
+    if(!present(n) || !isFinite(Number(n))) return "—";
+    return Number(n).toLocaleString("en-US");
+  }
+  function statusClass(v){
+    if(!present(v)) return "unknown";
+    var s = String(v).toLowerCase();
+    if(s === "0" || s === "false" || s === "no" || s === "unavailable" || s === "not reported" || s === "?" || s === "n/a") return "unknown";
+    if(/(fail|error|fault|timeout|panic|reset|dead|down|off|absent|missing|disconnect|crc|bad)/.test(s)) return "bad";
+    if(/(ready|bound|configured|active|enabled|ok|good|present|open|connected|high-speed|full|charging|discharging|late|registered|live|up)/.test(s)) return "ok";
+    if(/(pending|init|wait|unknown|partial|suspend)/.test(s)) return "warn";
+    return "warn";
+  }
+  function badge(v){
+    if(!present(v)) return '<span class="chip unknown">not reported</span>';
+    return '<span class="chip ' + statusClass(v) + '">' + esc(v) + '</span>';
+  }
+  function compactValue(v){ return esc(v); }
+
+  var ICONS = {
+    usb:'<path d="M12 3v15"/><path d="M9 6l3-3 3 3"/><path d="M5 11h14"/><path d="M5 11l2-2m-2 2l2 2"/><path d="M19 11l-2-2m2 2l-2 2"/><circle cx="12" cy="20" r="1.5"/>',
+    ufs:'<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M12 3v4M15 3v4M9 17v4M12 17v4M15 17v4M3 9h4M3 12h4M3 15h4M17 9h4M17 12h4M17 15h4"/>',
+    rtc:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    wdt:'<path d="M12 3l7 3v5c0 4.3-2.8 7.7-7 9.5C7.8 18.7 5 15.3 5 11V6l7-3z"/><path d="M8.8 12h2l1-2.4 1.8 4.6 1-2.2h1.8"/>',
+    regulator:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/>',
+    battery:'<rect x="3" y="7.5" width="16" height="9" rx="2"/><path d="M21 10v4"/><path d="M11.5 9.2l-2.5 3.5h3l-1 2.8 3-4h-3z"/>',
+    temp:'<path d="M10 14.5V5.5a2 2 0 114 0v9a4 4 0 11-4 0z"/><path d="M12 10v6"/>',
+    touch:'<path d="M9 11V6.5a1.5 1.5 0 013 0V11"/><path d="M12 10.5V9a1.5 1.5 0 013 0v2"/><path d="M15 11V10a1.5 1.5 0 013 0v4.5c0 3.3-2.2 5.5-5.5 5.5h-1c-2 0-3.4-.8-4.5-2.3L4.8 15a1.5 1.5 0 012.3-1.9L9 15"/>',
+    android:'<path d="M5 7l7-4 7 4-7 4-7-4z"/><path d="M5 12l7 4 7-4"/><path d="M5 17l7 4 7-4"/>'
+  };
+  function subHead(icon, title, tag){
+    return '<div class="sub-head"><span class="sub-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + ICONS[icon] + '</svg></span><h3 class="sub-name">' + esc(title) + '</h3>' + (tag ? '<span class="sub-tag">' + esc(tag) + '</span>' : '') + '</div>';
+  }
+  function kv(k, vHtml){ return '<div class="kv"><span class="k">' + esc(k) + '</span><span class="v">' + vHtml + '</span></div>'; }
+  function topo(label, value){
+    var cls = statusClass(value);
+    return '<div class="topo-node"><span class="nlabel">' + esc(label) + '</span><span class="nvalue ' + cls + '" title="' + esc(present(value) ? value : "not reported") + '">' + esc(present(value) ? value : "—") + '</span></div>';
+  }
+
+  function renderSubsystems(m){
+    var t = m.telemetry || {};
+    var sub = m.subsystems || {};
+    var usb = sub.usb || {}, ufs = sub.ufs || {}, rtc = sub.rtc || {}, wdt = sub.wdt || {}, reg = sub.regulator || {},
+        bat = sub.battery || {}, temp = sub.temperature || {}, touch = sub.touch || {}, stage = sub.android_stage || {};
+    var html = "";
+
+    // USB PHY / MTU3 / UDC / Gadget topology
+    var usbBody = '<div class="topology">' + topo("PHY", usb.phy) + topo("MTU3", usb.mtu3) + topo("UDC", present(usb.udc_status) ? usb.udc_status : usb.udc_ready) + topo("GADGET", usb.gadget) + '</div>' +
+      kv("Controller", htmlObs(usb.udc)) + kv("UDC state", htmlObs(usb.udc_state)) +
+      kv("Link", present(usb.usb) || present(usb.speed) ? esc([usb.usb, usb.speed].filter(present).join(" · ")) : '<span class="unreported">not reported</span>') +
+      kv("ACM / ttyGS", present(usb.acm) || present(usb.ttygs) ? esc([usb.acm, usb.ttygs].filter(present).join(" · ")) : '<span class="unreported">not reported</span>') +
+      kv("Host attached", htmlObs(present(usb.host_connected) ? usb.host_connected : usb.host_seen));
+    html += '<article class="sub-card c4" style="--accent:#38bdf8">' + subHead("usb","USB · PHY / MTU3 / UDC / Gadget","usb") + '<div class="sub-body">' + usbBody + '</div></article>';
+
+    var ufsBody = '<div style="margin-bottom:5px">' + badge(ufs.state) + '</div>' + kv("Driver", htmlObs(ufs.driver)) + kv("Role", '<span style="color:#8191a8">storage link</span>');
+    html += '<article class="sub-card c2" style="--accent:#818cf8">' + subHead("ufs","UFS","storage") + '<div class="sub-body">' + ufsBody + '</div></article>';
+
+    var rtcMain = present(rtc.iso) ? fmtTime(rtc.iso) : (present(rtc.epoch_s) ? esc(rtc.epoch_s) : '<span class="unreported">not reported</span>');
+    var rtcBody = '<div class="big-obs ' + (present(rtc.iso) || present(rtc.epoch_s) ? "ok" : "unknown") + '" style="font-size:12.5px;line-height:1.5;margin-bottom:4px">' + rtcMain + '</div>' + kv("Epoch seconds", htmlObs(rtc.epoch_s)) + kv("Source", present(t.rtc_epoch_s) ? "rtc0 since_epoch" : "not reported");
+    html += '<article class="sub-card c2" style="--accent:#2dd4bf">' + subHead("rtc","RTC","clock") + '<div class="sub-body">' + rtcBody + '</div></article>';
+
+    var wdtBody = '<div style="margin-bottom:5px">' + badge(wdt.state) + '</div>' + kv("Identity", htmlObs(wdt.identity)) + kv("Timeout / left", present(wdt.timeout) || present(wdt.timeleft) ? esc((present(wdt.timeout) ? wdt.timeout : "—") + " / " + (present(wdt.timeleft) ? wdt.timeleft : "—")) : '<span class="unreported">not reported</span>') + kv("Keepalive", htmlObs(wdt.keepalive));
+    html += '<article class="sub-card c2" style="--accent:#fb7185">' + subHead("wdt","Watchdog","WDT") + '<div class="sub-body">' + wdtBody + '</div></article>';
+
+    var regBody = '<div class="big-obs ' + statusClass(reg.summary) + '" style="font-size:13px;line-height:1.5;margin-bottom:6px">' + (present(reg.summary) ? esc(reg.summary) : '<span class="unreported">not reported</span>') + '</div>' + kv("Rail summary", present(reg.summary) && String(reg.summary) === "unavailable" ? '<span class="unreported">not exposed by target</span>' : htmlObs(reg.summary ? "reported" : null)) + kv("Policy", '<span style="color:#8191a8">read only</span>');
+    html += '<article class="sub-card c2" style="--accent:#fbbf24">' + subHead("regulator","Regulator","power") + '<div class="sub-body">' + regBody + '</div></article>';
+
+    // Battery
+    var pct = present(bat.percent) && isFinite(Number(bat.percent)) ? Math.max(0, Math.min(100, Number(bat.percent))) : 0;
+    var battWords = [bat.status, bat.technology, bat.health ? "health " + bat.health : null].filter(present).join(" · ");
+    var battMain = '<div class="battery-main"><div class="batt-percent">' + (present(bat.percent) ? esc(bat.percent) : "—") + '<span>%</span></div><div class="batt-bar"><i style="width:' + pct + '%"></i></div><div class="batt-words">' + (battWords ? esc(battWords) : "no battery data reported") + '</div></div>';
+    var vHtml = present(bat.voltage_uv) && isFinite(Number(bat.voltage_uv)) ? (Number(bat.voltage_uv)/1000000).toFixed(3) + " V" : null;
+    var cHtml = present(bat.current_ua) && isFinite(Number(bat.current_ua)) ? (Number(bat.current_ua)/1000).toFixed(2) + " mA" : null;
+    var btHtml = present(bat.temp_c) && isFinite(Number(bat.temp_c)) ? Number(bat.temp_c).toFixed(1) + " °C" : null;
+    var battMetrics = '<div class="metric-grid">' +
+      '<div><span class="mlabel">VOLTAGE</span><span class="mvalue">' + htmlObs(vHtml) + '</span></div>' +
+      '<div><span class="mlabel">CURRENT</span><span class="mvalue">' + htmlObs(cHtml) + '</span></div>' +
+      '<div><span class="mlabel">BATTERY TEMP</span><span class="mvalue">' + htmlObs(btHtml) + '</span></div>' +
+      '<div><span class="mlabel">CHARGE COUNTER</span><span class="mvalue">' + htmlObs(t.battery_charge_counter) + '</span></div>' +
+      '</div>';
+    html += '<article class="sub-card c4" style="--accent:#34d399">' + subHead("battery","Battery","power supply") + '<div class="sub-body"><div class="battery-layout">' + battMain + battMetrics + '</div></div></article>';
+
+    var tempBody = '<div class="temp-value"><span class="big-obs ' + (present(temp.c) ? "" : "unknown") + '" style="color:inherit">' + (present(temp.c) ? esc(Number(temp.c).toFixed(1)) : "—") + '</span><span class="unit">°C</span></div>' + kv("Millidegrees", htmlObs(temp.millideg_c)) + kv("Sensor", present(temp.c) ? '<span style="color:#8191a8">thermal_zone0</span>' : '<span class="unreported">not reported</span>');
+    html += '<article class="sub-card c2" style="--accent:#fb923c">' + subHead("temp","Temperature","thermal") + '<div class="sub-body">' + tempBody + '</div></article>';
+
+    var hasTouch = present(touch.state) || present(touch.driver) || present(touch.driver_status);
+    var touchBody;
+    if(!hasTouch){
+      touchBody = '<div class="sub-empty"><span class="unreported">not reported</span><p class="sub-note">No TOUCH / DRIVER_STATUS response in this capture. No touch state is inferred from kernel logs.</p></div>';
+    } else {
+      touchBody = '<div class="touch-state">' + badge(touch.state) + (present(touch.driver) ? '<span class="touch-driver">' + esc(touch.driver) + '</span>' : '') + '</div>' +
+        kv("Driver status", present(touch.driver_status) ? esc(touch.driver_status) : '<span class="unreported">not reported</span>') +
+        (present(touch.present) ? kv("Present", htmlObs(touch.present)) : '');
+    }
+    html += '<article class="sub-card c4" style="--accent:#22d3ee">' + subHead("touch","Touch & driver status","input") + '<div class="sub-body">' + touchBody + '</div></article>';
+
+    var stageBody = '<div style="margin-bottom:5px">' + badge(stage.boot_stage) + '</div>' + kv("Boot-state stage", htmlObs(stage.boot_state_stage)) + kv("DRM", htmlObs(stage.drm)) + kv("System uptime", present(stage.system_uptime_s) ? esc(stage.system_uptime_s) + " s" : '<span class="unreported">not reported</span>');
+    html += '<article class="sub-card c2" style="--accent:#a78bfa">' + subHead("android","Android stage","boot") + '<div class="sub-body">' + stageBody + '</div></article>';
+
+    $("subsystems").innerHTML = html;
+  }
+
+  function renderLog(lines){
+    var box = $("log");
+    box.replaceChildren();
+    var count = lines.length;
+    $("log-count").textContent = count + (count === 1 ? " line" : " lines");
+    if(!count){
+      var empty = document.createElement("div");
+      empty.className = "empty-muted";
+      empty.textContent = "No kernel or application log lines in this source.";
+      box.appendChild(empty);
+      return;
+    }
+    lines.forEach(function(line){
+      var row = document.createElement("div"); row.className = "log-line";
+      var time = document.createElement("span"); time.className = "log-time"; time.textContent = fmtClock(line.host_time);
+      var tag = document.createElement("span"); tag.className = "log-tag " + (String(line.event || "").toLowerCase() === "klog" ? "klog" : "log"); tag.textContent = line.event || "LOG";
+      var txt = document.createElement("span"); txt.className = "log-text"; txt.textContent = line.text || "";
+      row.appendChild(time); row.appendChild(tag); row.appendChild(txt); box.appendChild(row);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function safeSev(s){ return ["info","ok","warn","error","milestone"].indexOf(s) >= 0 ? s : "info"; }
+
+  function renderTimeline(items){
+    var box = $("timeline");
+    box.replaceChildren();
+    $("timeline-count").textContent = items.length + (items.length === 1 ? " event" : " events");
+    if(!items.length){
+      var empty = document.createElement("div"); empty.className = "empty-muted"; empty.textContent = "No timeline events recorded in this source."; box.appendChild(empty); return;
+    }
+    var shown = items.slice().reverse().slice(0,80);
+    shown.forEach(function(it){
+      var div = document.createElement("div"); div.className = "tl-item sev-" + safeSev(it.severity);
+      var dot = document.createElement("span"); dot.className = "tl-dot"; div.appendChild(dot);
+      var title = document.createElement("div"); title.className = "tl-title"; title.textContent = it.title || it.kind || "event"; div.appendChild(title);
+      if(present(it.detail)){ var detail = document.createElement("div"); detail.className = "tl-detail"; detail.textContent = it.detail; div.appendChild(detail); }
+      var time = document.createElement("div"); time.className = "tl-time"; time.textContent = fmtTime(it.utc) + (it.session !== null && it.session !== undefined ? " · session " + it.session : ""); div.appendChild(time);
+      box.appendChild(div);
+    });
+  }
+
+  function renderAnomalies(items){
+    var box = $("anomalies");
+    box.replaceChildren();
+    $("anomaly-count").textContent = items.length + (items.length === 1 ? " anomaly" : " anomalies");
+    if(!items.length){
+      var ok = document.createElement("div"); ok.className = "empty-ok";
+      var tick = document.createElement("span"); tick.className = "tick"; tick.textContent = "OK"; ok.appendChild(tick);
+      var msg = document.createElement("span"); msg.textContent = "No anomaly events observed in this source. Framing, keepalive, command and freshness checks report no findings."; ok.appendChild(msg);
+      box.appendChild(ok); return;
+    }
+    var shown = items.slice().reverse().slice(0,80);
+    shown.forEach(function(a){
+      var sev = ["error","warn","info"].indexOf(a.severity) >= 0 ? a.severity : "warn";
+      var div = document.createElement("div"); div.className = "anomaly sev-" + sev;
+      var mark = document.createElement("span"); mark.className = "a-mark"; mark.textContent = sev === "error" ? "!!" : sev === "warn" ? "!" : "i"; div.appendChild(mark);
+      var body = document.createElement("div"); body.className = "a-body";
+      var title = document.createElement("div"); title.className = "a-title"; title.textContent = a.title || "anomaly"; body.appendChild(title);
+      if(present(a.detail)){ var detail = document.createElement("div"); detail.className = "a-detail"; detail.textContent = a.detail; body.appendChild(detail); }
+      var meta = document.createElement("div"); meta.className = "a-meta"; meta.textContent = fmtTime(a.utc) + (a.session !== null && a.session !== undefined ? " · session " + a.session : ""); body.appendChild(meta);
+      div.appendChild(body); box.appendChild(div);
+    });
+  }
+
+  function renderSource(m){
+    var s = m.source || {}, c = m.collector || {};
+    var label = s.label || "NO_DATA";
+    var stateCls = m.state === "LIVE" ? "ok" : m.state === "REPLAY" ? "violet" : (m.state === "SIMULATED" || m.state === "STALE") ? "amber" : m.state === "DISCONNECTED" ? "rose" : "";
+    var modeTag = s.simulated ? "SIMULATED (synthetic)" : s.replay ? ("REPLAY" + (s.auto_replay ? " (archived capture)" : "")) : (s.live ? "LIVE" : "not live (" + m.state + ")");
+    var collector = [s.collector_tool, s.collector_version, s.collector_mode ? "mode " + s.collector_mode : null].filter(present).join(" · ") || "not reported";
+    var ageText = present(m.data_age_s) ? fmtAge(m.data_age_s) + " before this snapshot" : "age unknown";
+    var hbText = present(m.heartbeat_age_s) ? fmtAge(m.heartbeat_age_s) + " before this snapshot" : "no live heartbeat file";
+    var rows = [
+      ["Source label", '<span class="' + stateCls + '">' + esc(label) + '</span>'],
+      ["Authoritative state", '<span class="' + stateCls + '">' + esc(m.state || "NO_DATA") + '</span> · ' + esc(modeTag)],
+      ["Collector", esc(collector)],
+      ["Output directory", esc(s.out_dir || "—")],
+      ["Last valid data", esc(fmtTime(m.last_update_utc)) + ' <span style="color:#74839a">(' + esc(ageText) + ')</span>'],
+      ["Collector heartbeat", esc(fmtTime(m.status_updated_utc)) + ' <span style="color:#74839a">(' + esc(hbText) + ')</span>'],
+      ["Staleness limit", esc(s.stale_after_s !== undefined ? s.stale_after_s + " s" : "—") + (present(m.finish_reason) ? ' · ended: ' + esc(m.finish_reason) : '')],
+      ["Sessions / frames", esc(c.sessions !== undefined ? c.sessions : "—") + ' accepted · ' + esc(fmtNum(c.frames)) + ' frames · ' + esc(fmtNum(c.events)) + ' events']
+    ];
+    $("source-grid").innerHTML = rows.map(function(r){ return '<div class="sk">' + esc(r[0]) + '</div><div class="sv">' + r[1] + '</div>'; }).join("");
+    $("source-foot").textContent = "Read-only viewer · loopback 127.0.0.1 · GET/HEAD only · refresh " + (Number(m.poll_ms || POLL_MS)/1000).toFixed(1) + " s · no hardware commands";
+    $("poll-hint").textContent = "refresh every " + (Number(m.poll_ms || POLL_MS)/1000).toFixed(1) + " s";
+    $("footer-right").textContent = "Dashboard " + (m.dashboard_version || "3.0.0") + " · schema " + (m.schema || "begonia-usbdiag-dashboard/3");
+  }
+
+  function renderDuration(m){
+    var dur = m.current_session_duration_s;
+    var valueEl = $("v-duration");
+    valueEl.textContent = fmtDuration(dur);
+    valueEl.className = "tile-value" + (present(dur) ? "" : " muted");
+    var pct = present(dur) && isFinite(Number(dur)) ? Math.max(0, Math.min(100, Number(dur)/600*100)) : 0;
+    $("ms-fill").style.width = pct.toFixed(3) + "%";
+    var milestones = Array.isArray(m.milestones) ? m.milestones : [];
+    var dots = "", labels = "";
+    milestones.forEach(function(ms){
+      var left = Math.max(0, Math.min(100, Number(ms.seconds)/600*100));
+      var reached = ms.reached === true;
+      dots += '<span class="ms-dot' + (reached ? " reached" : "") + '" style="left:' + left + '%" title="' + esc(ms.label || (ms.seconds + "s")) + (reached ? " reached" : " not reached") + '"></span>';
+      labels += '<span class="ms-label' + (reached ? " reached" : "") + '" style="left:' + left + '%">' + esc(ms.seconds) + 's</span>';
+    });
+    $("ms-dots").innerHTML = dots;
+    $("ms-labels").innerHTML = labels;
+    var basis = m.overview && m.overview.current_session_duration_basis;
+    $("s-duration").textContent = present(dur) ? (basis === "active_duration_s" ? "active connected time" : "recorded session time (" + (basis || "duration") + ")") : "awaiting session";
+    var reached = Array.isArray(m.milestones_reached) ? m.milestones_reached : [];
+    $("s-duration-next").textContent = present(dur) ? (present(m.next_milestone_s) ? "next " + m.next_milestone_s + "s" : "all milestones reached") + (reached.length ? " · " + reached.join("/") + "s" : "") : "";
+  }
+
+  function renderCommand(m){
+    var c = m.commands || {};
+    var el = $("v-cmd"), sub = $("s-cmd");
+    var last = m.last_successful_command;
+    if(!last){
+      el.textContent = "—"; el.className = "tile-value compact muted";
+      sub.textContent = c.available ? "no successful command yet" : "not recorded by this collector capture";
+      return;
+    }
+    var name = typeof last === "string" ? last : (last.command || "?");
+    el.textContent = name; el.className = "tile-value compact";
+    var bits = [];
+    if(m.last_successful_stage) bits.push("stage " + m.last_successful_stage);
+    if(last && typeof last === "object"){
+      if(present(last.elapsed_ms)) bits.push("elapsed " + Number(last.elapsed_ms).toFixed(2) + " ms");
+      if(present(last.received_utc)) bits.push("recv " + fmtClock(last.received_utc));
+    }
+    if(c.responded_count !== undefined && c.responded_count !== null) bits.push(c.responded_count + "/" + (c.total !== null && c.total !== undefined ? c.total : "?") + " responded");
+    if(present(m.last_sent_without_response)){
+      var pending = m.last_sent_without_response;
+      bits.push("last w/o response " + (typeof pending === "string" ? pending : (pending.command || "?")));
+    }
+    sub.textContent = bits.join(" · ") || "response received";
+  }
+
+  function applyModel(m){
+    lastModel = m;
+    var state = STATES.indexOf(m.state) >= 0 ? m.state : "NO_DATA";
+    var badgeEl = $("state-badge"); badgeEl.dataset.state = state; $("state-text").textContent = state;
+    var notice = $("notice"); notice.dataset.state = state;
+    var tag = state === "LIVE" ? "LIVE" : state === "REPLAY" ? "REPLAY" : state === "SIMULATED" ? "SIM" : state === "DISCONNECTED" ? "OFFLINE" : state === "STALE" ? "STALE" : "INFO";
+    $("notice-tag").textContent = tag;
+    $("notice-text").textContent = m.notice || (state + " — no status detail.");
+    $("hdr-source").textContent = (m.source && m.source.label) || state;
+    $("hdr-update").textContent = fmtTime(m.last_update_utc);
+    $("generated-hint").textContent = "snapshot " + fmtClock(m.generated_utc) + " UTC";
+    var ov = m.overview || {};
+
+    // First screen
+    text("v-image", ov.image_version); var iv = $("v-image"); iv.className = "tile-value compact" + (present(ov.image_version) ? "" : " muted");
+    $("s-image").textContent = present(ov.image_version) ? "firmware VERSION response" : "not reported";
+    text("v-kernel", ov.kernel_version); var kvEl = $("v-kernel"); kvEl.className = "tile-value compact" + (present(ov.kernel_version) ? "" : " muted");
+    $("s-kernel").textContent = present(ov.kernel_version) ? "from device status telemetry" : "not reported";
+    var stEl = $("v-state"); stEl.textContent = state; stEl.className = "tile-value state-" + state.toLowerCase();
+    $("s-state").textContent = m.stale ? "STALE snapshot · not live" : (state === "REPLAY" ? "recorded archive · not live" : state === "SIMULATED" ? "synthetic fixture · not live" : (m.state_reason || "authoritative state"));
+    text("v-uptime", fmtUptime(ov.device_uptime_ms, ov.device_uptime_s)); var upEl = $("v-uptime"); upEl.className = "tile-value" + (present(ov.device_uptime_ms) || present(ov.device_uptime_s) ? "" : " muted");
+    $("s-uptime").textContent = present(ov.device_uptime_s) ? "system_uptime_s " + ov.device_uptime_s + (present(ov.device_uptime_ms) ? " · uptime_ms " + ov.device_uptime_ms : "") : (present(ov.device_uptime_ms) ? "uptime_ms " + ov.device_uptime_ms : "not reported");
+    renderDuration(m);
+
+    var hello = m.hello || {};
+    text("v-hello", hello.status || "NOT_OBSERVED");
+    var hEl = $("v-hello"); hEl.className = "tile-value compact " + (hello.status === "HELLO_OK" ? "good" : "muted");
+    var hBits = [];
+    if(present(hello.protocol)) hBits.push("protocol v" + hello.protocol);
+    if(present(hello.identity_version)) hBits.push(hello.identity_version);
+    if(present(hello.hello_utc)) hBits.push(fmtClock(hello.hello_utc) + " UTC");
+    $("s-hello").textContent = hBits.length ? hBits.join(" · ") : "no HELLO frame observed";
+    renderCommand(m);
+
+    var ka = m.keepalive || {};
+    var kaEl = $("v-ka");
+    if(ka.attached){
+      var pingTxt = present(ka.pings_sent) ? ka.pings_sent : "—";
+      var pongTxt = present(ka.pongs_received) ? ka.pongs_received : "—";
+      var rttTxt = present(ka.last_rtt_ms) ? Number(ka.last_rtt_ms).toFixed(1) + " ms" : "—";
+      kaEl.textContent = pingTxt + " / " + pongTxt + " · " + rttTxt;
+      kaEl.className = "tile-value compact" + (ka.enabled ? "" : " warn");
+      var extra = [];
+      if(present(ka.avg_rtt_ms)) extra.push("avg " + Number(ka.avg_rtt_ms).toFixed(1) + " ms");
+      if(present(ka.max_rtt_ms)) extra.push("max " + Number(ka.max_rtt_ms).toFixed(1) + " ms");
+      extra.push("timeouts " + (present(ka.pong_timeouts) ? ka.pong_timeouts : "—"));
+      extra.push("interval " + (present(ka.interval_s) ? ka.interval_s : "—") + " s / PONG " + (present(ka.pong_timeout_s) ? ka.pong_timeout_s : "—") + " s");
+      $("s-ka").textContent = extra.join(" · ");
+    } else {
+      kaEl.textContent = "—"; kaEl.className = "tile-value compact muted";
+      $("s-ka").textContent = "keepalive counters not recorded";
+    }
+
+    text("v-frames", fmtNum(m.frames_received));
+    var frEl = $("v-frames"); frEl.className = "tile-value";
+    var c = m.collector || {};
+    $("s-frames").textContent = (c.events !== undefined ? fmtNum(c.events) + " events" : "received");
+    text("v-crc", fmtNum(m.crc_errors));
+    var crcEl = $("v-crc"); crcEl.className = "tile-value " + (Number(m.crc_errors) > 0 ? "bad" : "good");
+    $("s-crc").textContent = "bad " + fmtNum(c.bad_frames || 0) + " · drop " + fmtNum(c.dropped_frames || 0);
+    text("v-recon", fmtNum(m.reconnect_count));
+    $("s-recon").textContent = fmtNum(c.sessions || 0) + (Number(c.sessions) === 1 ? " session" : " sessions");
+    var port = m.target_com_port || (m.target && m.target.port);
+    text("v-port", port || "—");
+    var pEl = $("v-port"); pEl.className = "tile-value compact" + (present(port) ? "" : " muted");
+    $("s-port").textContent = present(port) ? (present(m.target && m.target.baud) ? "baud " + m.target.baud : "target serial port") : "not reported";
+
+    renderSubsystems(m);
+    // "Live" is used only for a genuinely LIVE model. Retained, archived and
+    // synthetic logs are named for what they are, never labelled live.
+    var logHeading = "Recent collector log";
+    if (m.state === "LIVE" && m.source && m.source.live === true) logHeading = "Recent live log";
+    else if (m.state === "REPLAY") logHeading = "Recent archived log · REPLAY";
+    else if (m.state === "SIMULATED") logHeading = "Recent simulated log · NOT LIVE";
+    else if (m.state === "DISCONNECTED" || m.state === "STALE") logHeading = "Recent retained log · STALE";
+    $("log-title").textContent = logHeading;
+    renderLog(Array.isArray(m.recent_log) ? m.recent_log : []);
+    renderTimeline(Array.isArray(m.timeline) ? m.timeline : []);
+    renderAnomalies(Array.isArray(m.anomalies) ? m.anomalies : []);
+    renderSource(m);
+  }
+
+  function feedLost(err){
+    failures += 1;
+    var badgeEl = $("state-badge"); badgeEl.dataset.state = "DISCONNECTED"; $("state-text").textContent = "FEED LOST";
+    var notice = $("notice"); notice.dataset.state = "DISCONNECTED"; $("notice-tag").textContent = "OFFLINE";
+    $("notice-text").textContent = "Dashboard feed unavailable (" + (err && err.message ? err.message : "fetch failed") + "). The last rendered snapshot is STALE and is NOT LIVE; last update " + (lastModel ? fmtTime(lastModel.last_update_utc) : "unknown") + ".";
+    var st = $("v-state"); if(st){ st.textContent = "STALE"; st.className = "tile-value state-stale"; }
+    var sub = $("s-state"); if(sub) sub.textContent = "browser lost contact with dashboard server · not live";
+  }
+
+  function refresh(){
+    fetch("/api/status", {cache:"no-store", headers:{"Accept":"application/json"}}).then(function(r){
+      if(!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function(m){
+      failures = 0;
+      applyModel(m);
+    }).catch(feedLost);
+  }
+
+  document.addEventListener("DOMContentLoaded", function(){
+    refresh();
+    timer = setInterval(refresh, Math.max(250, POLL_MS || 1000));
+  });
+})();
+</script>
+</body>
+</html>

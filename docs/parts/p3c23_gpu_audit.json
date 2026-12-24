@@ -1,0 +1,892 @@
+{
+  "schema": "p3c23-gpu-audit/v1",
+  "generated_utc": "2026-12-24T10:07:22.907269+00:00",
+  "task": "P6 GPU kbase remaining dependencies for Redmi Note 8 Pro begonia MT6785, GKI-derived Linux 5.15.216; build-only module audit",
+  "verdict": "13/13 hook symbols defined: 9 real local/bound implementations and 4 compile-only stubs, 0 unresolved. All 294 undefined symbols are real vmlinux exports present in Module.symvers and System.map. Zero modpost warnings is explained by complete symbol resolution, not warning suppression. The four stubs are not genuine power/frequency/DVFS implementations; no real replacement is possible with current missing providers. No runtime/device behavior was verified.",
+  "baseline_and_provenance": {
+    "requested_common_head": "f6d1548769f2d22b2901336a774b671f6433b5c9",
+    "observed_repo_HEAD": "7e8a23899473b2bbacb296c5345862b8578112c8",
+    "note": "Evidence reports describe baseline f6d1548; inspected working tree HEAD differs. Audit uses artifact hashes/sources as found, not the requested SHA as proof.",
+    "latest_dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000",
+    "latest_ko": {
+      "path": "/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko",
+      "dist_copy": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000/mali_kbase.ko",
+      "size_bytes": 36344136,
+      "sha256": "3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f",
+      "dist_copy_identical": true,
+      "elf": "ELF 64-bit LSB relocatable, ARM aarch64, with debug_info, not stripped",
+      "modinfo_version": "r26p0-01eac0 (UK version 11.27)",
+      "vermagic": "5.15.216-00061-g57c1481ff527-dirty SMP preempt mod_unload modversions aarch64"
+    },
+    "stub_source": {
+      "path": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c",
+      "sha256": "c084cf7224b1ecc0b88aa04d924331204032f770911b8a1576b0190e39489e91"
+    },
+    "prior_artifacts_compared": {
+      "v24_dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603",
+      "v24_undefined": 292,
+      "v24_ko_sha256": "bbbed5af8a8d4d49e6bbef2fe02182cdf4453569bc65461aa608ca566a648367",
+      "v24_ko_size": 36314408,
+      "v28_minus_v24_undefined": [
+        "strcmp",
+        "strscpy"
+      ]
+    },
+    "source_tree_state": "Read-only inspection; no kernel/kbase/Bazel/docs/delivery writes, no git commit/push/checkout, no device access."
+  },
+  "hooks": [
+    {
+      "name": "mt_gpufreq_power_control_enable",
+      "kbase_callsites": [
+        {
+          "file": "platform/mt6785/mali_kbase_config_mt6785.c",
+          "line": 128,
+          "function": "pm_callback_power_on_nolock",
+          "context": "mt_gpufreq_power_control_enable(true, true, true); before __mtk_set_MFG_HW_CG()"
+        }
+      ],
+      "implementation_kind": "stub",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:20 (definition in mali_kbase.ko)",
+      "evidence": [
+        "Final mali_kbase.ko nm: 0000000000045c94 T mt_gpufreq_power_control_enable (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "Source: `void mt_gpufreq_power_control_enable(bool cg, bool mtcmos, bool buck) { }` at mtk_vendor_stubs_5_15.c:20; empty body, no error return or log.",
+        "Whole stub file sha256 c084cf7224b1ecc0b88aa04d924331204032f770911b8a1576b0190e39489e91; header comment lines 2-7 explicitly calls the four at lines 20-25 compile-only stubs."
+      ],
+      "provenance": "local compile-only stub"
+    },
+    {
+      "name": "mt_gpufreq_power_control_disable",
+      "kbase_callsites": [
+        {
+          "file": "platform/mt6785/mali_kbase_config_mt6785.c",
+          "line": 229,
+          "function": "pm_callback_power_off_nolock",
+          "context": "mt_gpufreq_power_control_disable(true, true, true); last hardware-power step before return"
+        }
+      ],
+      "implementation_kind": "stub",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:21 (definition in mali_kbase.ko)",
+      "evidence": [
+        "Final mali_kbase.ko nm: 0000000000045c98 T mt_gpufreq_power_control_disable (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "Source: `void mt_gpufreq_power_control_disable(bool cg, bool mtcmos, bool buck) { }` at mtk_vendor_stubs_5_15.c:21; empty body.",
+        "Whole stub file sha256 c084cf7224b1ecc0b88aa04d924331204032f770911b8a1576b0190e39489e91."
+      ],
+      "provenance": "local compile-only stub"
+    },
+    {
+      "name": "mt_gpufreq_get_cur_freq",
+      "kbase_callsites": [
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 515,
+          "function": "_mtk_mfg_update_counter",
+          "context": "gpu_freq = mt_gpufreq_get_cur_freq(); only invocation found in kbase sources"
+        }
+      ],
+      "implementation_kind": "stub",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:22 (definition in mali_kbase.ko)",
+      "evidence": [
+        "Final mali_kbase.ko nm: 0000000000045c9c T mt_gpufreq_get_cur_freq (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "Source: `unsigned int mt_gpufreq_get_cur_freq(void) { return 0; }` at mtk_vendor_stubs_5_15.c:22; constant zero, not a measured/cached frequency.",
+        "Whole stub file sha256 c084cf7224b1ecc0b88aa04d924331204032f770911b8a1576b0190e39489e91."
+      ],
+      "provenance": "local compile-only stub"
+    },
+    {
+      "name": "ged_dvfs_get_last_commit_idx",
+      "kbase_callsites": [
+        {
+          "file": "platform/mtk_platform_common/mtk_platform_common.c",
+          "line": 501,
+          "function": "mtk_get_ged_dvfs_last_commit_idx",
+          "context": "return ged_dvfs_get_last_commit_idx(); wrapper called from platform/mt6785/mali_kbase_config_mt6785.c:213 in pm_callback_power_off_nolock (g_curFreqID assignment)"
+        }
+      ],
+      "implementation_kind": "stub",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:25 (definition in mali_kbase.ko)",
+      "evidence": [
+        "Final mali_kbase.ko nm: 0000000000045ca4 T ged_dvfs_get_last_commit_idx (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "Source: `unsigned long ged_dvfs_get_last_commit_idx(void) { return 0; }` at mtk_vendor_stubs_5_15.c:25; constant zero.",
+        "Whole stub file sha256 c084cf7224b1ecc0b88aa04d924331204032f770911b8a1576b0190e39489e91."
+      ],
+      "provenance": "local compile-only stub"
+    },
+    {
+      "name": "mtk_get_gpu_memory_usage_fp",
+      "kbase_callsites": [],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:38 (initializer); bound body mtk_kbase_report_gpu_memory_usage in same file",
+      "evidence": [
+        "Final mali_kbase.ko nm: 00000000000025a0 D mtk_get_gpu_memory_usage_fp (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_platform_common.c:38 initializes the pointer to mtk_kbase_report_gpu_memory_usage; :46 reassigns the same body in init; :52 stores NULL in remove. -DENABLE_MTK_MEMINFO is present in the compiled flags for this object.",
+        "The bound body is real local kbase code returning g_mtk_gpu_total_memory_usage_in_pages_debugfs * 4096, not an empty stub. No call through this pointer was found anywhere in this kbase tree; the vendor mtk_gpu_utility.c consumer module is not built here."
+      ],
+      "kbase_references_not_invocations": [
+        {
+          "file": "platform/mtk_platform_common/mtk_platform_common.c",
+          "line": 38,
+          "kind": "initializer to real body"
+        },
+        {
+          "file": "platform/mtk_platform_common/mtk_platform_common.c",
+          "line": 46,
+          "kind": "reassignment in init to real body"
+        },
+        {
+          "file": "platform/mtk_platform_common/mtk_platform_common.c",
+          "line": 52,
+          "kind": "set NULL in remove"
+        }
+      ],
+      "provenance": "real local function pointer target; no in-module indirect call sites"
+    },
+    {
+      "name": "mtk_dump_gpu_memory_usage_fp",
+      "kbase_callsites": [],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_platform_common.c:39 (initializer); bound body mtk_kbase_dump_gpu_memory_usage in same file",
+      "evidence": [
+        "Final mali_kbase.ko nm: 00000000000025a8 D mtk_dump_gpu_memory_usage_fp (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_platform_common.c:39 initializes the pointer to mtk_kbase_dump_gpu_memory_usage; :45 reassigns same body in init; :51 stores NULL in remove. Real local function body prints the meminfo counters and returns true.",
+        "No call through this pointer was found in this kbase tree; external vendor utility consumer absent."
+      ],
+      "kbase_references_not_invocations": [
+        {
+          "file": "platform/mtk_platform_common/mtk_platform_common.c",
+          "line": 39,
+          "kind": "initializer to real body"
+        },
+        {
+          "file": "platform/mtk_platform_common/mtk_platform_common.c",
+          "line": 45,
+          "kind": "reassignment in init to real body"
+        },
+        {
+          "file": "platform/mtk_platform_common/mtk_platform_common.c",
+          "line": 51,
+          "kind": "set NULL in remove"
+        }
+      ],
+      "provenance": "real local function pointer target; no in-module indirect call sites"
+    },
+    {
+      "name": "mtk_get_gpu_pmu_init_fp",
+      "kbase_callsites": [],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:730 (pointer variable); bound body mali_get_gpu_pmu_init",
+      "evidence": [
+        "Final mali_kbase.ko nm: 00000000000025e8 D mtk_get_gpu_pmu_init_fp (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_mfg_counter.c:730-731 initializes this data pointer to mali_get_gpu_pmu_init (defined at mtk_mfg_counter.c:600); mtk_mfg_counter_init lines 740-743 reassigns it to the same body.",
+        "The bound PMU body is real vendor-derived local implementation (hardware counter init/dump/reset/term), not an empty stub. No invocation through any of the four function-pointer variables was found in this kbase tree; the vendor mtk_gpu_utility.c wrappers are not present here."
+      ],
+      "kbase_references_not_invocations": [
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 730,
+          "kind": "initializer to real local PMU body"
+        },
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 740,
+          "kind": "assignment in mtk_mfg_counter_init"
+        }
+      ],
+      "provenance": "real local function pointer target (vendor-derived PMU code); no in-module indirect call sites"
+    },
+    {
+      "name": "mtk_get_gpu_pmu_deinit_fp",
+      "kbase_callsites": [],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:732 (pointer variable); bound body mali_get_gpu_pmu_deinit",
+      "evidence": [
+        "Final mali_kbase.ko nm: 00000000000025f0 D mtk_get_gpu_pmu_deinit_fp (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_mfg_counter.c:732-733 initializes this data pointer to mali_get_gpu_pmu_deinit (defined at mtk_mfg_counter.c:710); mtk_mfg_counter_init lines 740-743 reassigns it to the same body.",
+        "The bound PMU body is real vendor-derived local implementation (hardware counter init/dump/reset/term), not an empty stub. No invocation through any of the four function-pointer variables was found in this kbase tree; the vendor mtk_gpu_utility.c wrappers are not present here."
+      ],
+      "kbase_references_not_invocations": [
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 732,
+          "kind": "initializer to real local PMU body"
+        },
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 741,
+          "kind": "assignment in mtk_mfg_counter_init"
+        }
+      ],
+      "provenance": "real local function pointer target (vendor-derived PMU code); no in-module indirect call sites"
+    },
+    {
+      "name": "mtk_get_gpu_pmu_swapnreset_fp",
+      "kbase_callsites": [],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:733 (pointer variable); bound body mali_get_gpu_pmu_swapnreset",
+      "evidence": [
+        "Final mali_kbase.ko nm: 00000000000025f8 D mtk_get_gpu_pmu_swapnreset_fp (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_mfg_counter.c:733-734 initializes this data pointer to mali_get_gpu_pmu_swapnreset (defined at mtk_mfg_counter.c:657); mtk_mfg_counter_init lines 740-743 reassigns it to the same body.",
+        "The bound PMU body is real vendor-derived local implementation (hardware counter init/dump/reset/term), not an empty stub. No invocation through any of the four function-pointer variables was found in this kbase tree; the vendor mtk_gpu_utility.c wrappers are not present here."
+      ],
+      "kbase_references_not_invocations": [
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 733,
+          "kind": "initializer to real local PMU body"
+        },
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 742,
+          "kind": "assignment in mtk_mfg_counter_init"
+        }
+      ],
+      "provenance": "real local function pointer target (vendor-derived PMU code); no in-module indirect call sites"
+    },
+    {
+      "name": "mtk_get_gpu_pmu_swapnreset_stop_fp",
+      "kbase_callsites": [],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.c:735 (pointer variable); bound body mali_get_gpu_pmu_swapnreset_stop",
+      "evidence": [
+        "Final mali_kbase.ko nm: 0000000000002600 D mtk_get_gpu_pmu_swapnreset_stop_fp (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_mfg_counter.c:735-736 initializes this data pointer to mali_get_gpu_pmu_swapnreset_stop (defined at mtk_mfg_counter.c:694); mtk_mfg_counter_init lines 740-743 reassigns it to the same body.",
+        "The bound PMU body is real vendor-derived local implementation (hardware counter init/dump/reset/term), not an empty stub. No invocation through any of the four function-pointer variables was found in this kbase tree; the vendor mtk_gpu_utility.c wrappers are not present here."
+      ],
+      "kbase_references_not_invocations": [
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 735,
+          "kind": "initializer to real local PMU body"
+        },
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 743,
+          "kind": "assignment in mtk_mfg_counter_init"
+        }
+      ],
+      "provenance": "real local function pointer target (vendor-derived PMU code); no in-module indirect call sites"
+    },
+    {
+      "name": "mtk_register_gpu_power_change",
+      "kbase_callsites": [
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 745,
+          "function": "mtk_mfg_counter_init",
+          "context": "mtk_register_gpu_power_change(\"mfg_counter\", gpu_power_change_notify_mfg_counter); return value ignored"
+        }
+      ],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:36-60 (local list-based implementation)",
+      "evidence": [
+        "Final mali_kbase.ko nm: 0000000000045cac T mtk_register_gpu_power_change (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_vendor_stubs_5_15.c:36-60: under mutex, rejects NULL/empty name or NULL callback, rejects duplicate name, kzalloc(GFP_KERNEL), strscpy into name[32], list_add_tail, returns true on success; false on rejection/allocation failure.",
+        "Real local implementation, but not a copy of vendor mtk_gpu_utility.c: vendor records show kmalloc with name[128], no null/duplicate validation, list_add head, and always returns true. No EXPORT_SYMBOL in this local source; binding is intra-module."
+      ],
+      "provenance": "real local reimplementation of vendor notifier API semantics; not original vendor code verbatim"
+    },
+    {
+      "name": "mtk_unregister_gpu_power_change",
+      "kbase_callsites": [
+        {
+          "file": "platform/mtk_platform_common/mtk_mfg_counter.c",
+          "line": 753,
+          "function": "mtk_mfg_counter_destroy",
+          "context": "mtk_unregister_gpu_power_change(\"mfg_counter\"); return value ignored"
+        }
+      ],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:62-80 (local list-based implementation)",
+      "evidence": [
+        "Final mali_kbase.ko nm: 0000000000045db0 T mtk_unregister_gpu_power_change (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_vendor_stubs_5_15.c:62-80: rejects NULL name; under mutex list_for_each_entry_safe compares names, list_del+kfree on match and breaks; returns found (false if absent).",
+        "Differs from vendor mtk_gpu_utility.c, which returns true even if no entry matched; sole in-module caller ignores the return value."
+      ],
+      "provenance": "real local reimplementation of vendor notifier API semantics; not original vendor code verbatim"
+    },
+    {
+      "name": "mtk_notify_gpu_power_change",
+      "kbase_callsites": [
+        {
+          "file": "platform/mt6785/mali_kbase_config_mt6785.c",
+          "line": 167,
+          "function": "pm_callback_power_on_nolock",
+          "context": "mtk_notify_gpu_power_change(1); after power-enable/HWCG/timestamp/flag/target steps"
+        },
+        {
+          "file": "platform/mt6785/mali_kbase_config_mt6785.c",
+          "line": 197,
+          "function": "pm_callback_power_off_nolock",
+          "context": "mtk_notify_gpu_power_change(0); before clearing power flag, saving g_curFreqID and disabling power"
+        }
+      ],
+      "implementation_kind": "real",
+      "implementation_location": "/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c:82-90 (local list-based implementation)",
+      "evidence": [
+        "Final mali_kbase.ko nm: 0000000000045e64 T mtk_notify_gpu_power_change (artifact sha256 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f).",
+        "mtk_vendor_stubs_5_15.c:82-90: locks local mutex, iterates local list and invokes each callback with power_on, unlocks. Real implementation; sole registered in-module callback is gpu_power_change_notify_mfg_counter (mfg_counter.c:585).",
+        "Not original vendor code; vendor also calls callbacks under mutex. The sole callback locks counter_info_lock and on power-off calls _mtk_mfg_update_counter()/_mtk_mfg_reset_counter(); on power-on only sets mfg_is_power_on. Runtime not exercised by this audit."
+      ],
+      "provenance": "real local reimplementation of vendor notifier API semantics; not original vendor code verbatim"
+    }
+  ],
+  "counts": {
+    "real": 9,
+    "stub": 4,
+    "unresolved": 0,
+    "total": 13
+  },
+  "counts_caveat": "real=9 means 3 locally reimplemented notifier functions + 2 memory-usage function pointers bound to real local functions + 4 PMU function pointers bound to real vendor-derived local PMU functions. The notifier is local code with behavioral differences from vendor mtk_gpu_utility.c; pointer slots have no in-module invocation consumers. It does not mean 9 external vendor providers were found. The 4 compile-only stubs are not functional replacements.",
+  "four_hooks_analysis": {
+    "mt_gpufreq_power_control_enable": {
+      "expected_prototype": "void mt_gpufreq_power_control_enable(bool cg, bool mtcmos, bool buck)",
+      "prototype_evidence": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq.h:70; kbase declaration include/mtk_gpufreq.h:70",
+      "expected_return": "void: no return value; caller cannot detect failure. Kbase invokes (true, true, true) and unconditionally continues.",
+      "vendor_implementation_location": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq_core.c:437-553",
+      "vendor_semantics": "Under vendor gpufreq mutex: (buck) if reg_vsram_gpu disabled call regulator_enable, then same for reg_vgpu; set g_buck_on and call __mt_gpufreq_kick_pbm(1). (mtcmos) clk_prepare_enable mtcmos_mfg_async, mtcmos_mfg, mtcmos_mfg_core0..3; set g_mtcmos_on. (cg) clk_prepare_enable subsys_mfg_cg; set g_cg_on. Regulator errors log and return early without reaching later steps/unlock; clk errors log and execution continues.",
+      "vendor_dependency_semantics": "Uses initialized g_pmic and g_clk populated by vendor gpufreq probe: regulators named vgpu11 -> reg_vgpu and vpu -> reg_vsram_gpu; clocks from DT gpufreq node clk_mux/clk_main_parent/clk_sub_parent/subsys_mfg_cg/mtcmos_mfg_async/mtcmos_mfg/mtcmos_mfg_core0..3. Also PBM kicker.",
+      "stub_behavior": "Empty function, no register, clock, regulator or PBM change. Explicit compile-only stub at mtk_vendor_stubs_5_15.c:20.",
+      "kbase_use_and_boundary": "pm_callback_power_on_nolock calls it at mali_kbase_config_mt6785.c:128 after the suspend/power-flag checks to realize the comment 'power on BUCK / MTCMOS / SWCG(BG3D)'. The callback then immediately programs mfgcfg registers in __mtk_set_MFG_HW_CG() (0x13fb_f0b0, f020, f024), writes 0x13fb_f130 timestamp enable at line 145, sets power flag and resumes target. The helper is thus a required hardware-power sequencing step, not an optional telemetry hook.",
+      "stub_compatible": {
+        "compile_only": true,
+        "runtime_functional": false,
+        "neutral_fail_closed": false,
+        "hardware_safe_as_replacement": false,
+        "reason": "With the stub the callback still runs GPU register programming and tells the power flag/DVFS layer the GPU is on while clocks/MTCMOS/rails were never enabled by this path. Expected real hardware effects are absent; register access with ungated power domains may fail/hang. No runtime test was performed (read-only audit, no device), so fault is a static risk assessment, not an observed crash."
+      },
+      "justified_implementation": "None in current tree. Implementing only a wrapper around GKI clocks/regulators inside kbase would duplicate and conflict with the absent vendor gpufreq ownership of shared VSRAM/VGPU rails, MTCMOS, CG, PTPOD and PBM. It would require the full MT6785 gpufreq provider (or a separately validated power-domain driver) owning these resources. A no-op is explicitly a compile-only placeholder and must not be advertised as working power control."
+    },
+    "mt_gpufreq_power_control_disable": {
+      "expected_prototype": "void mt_gpufreq_power_control_disable(bool cg, bool mtcmos, bool buck)",
+      "prototype_evidence": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq.h:71; kbase declaration include/mtk_gpufreq.h:71",
+      "expected_return": "void: no return value; errors not propagated.",
+      "vendor_implementation_location": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq_core.c:555-~660 (function starts 555; closing brace visible by line 656)",
+      "vendor_semantics": "Under vendor gpufreq mutex: if cg clk_disable_unprepare(subsys_mfg_cg), g_cg_on=false; if mtcmos clk_disable_unprepare core3,core2,core1,core0,mfg,mtcmos_mfg_async, g_mtcmos_on=false; if buck disable reg_vgpu then reg_vsram_gpu when enabled, g_buck_on=false, __mt_gpufreq_kick_pbm(0). Regulator disable errors log and return early without reaching remaining steps/unlock.",
+      "stub_behavior": "Empty function; resources are neither released nor tracked. Explicit compile-only stub at mtk_vendor_stubs_5_15.c:21.",
+      "kbase_use_and_boundary": "Called at mali_kbase_config_mt6785.c:229 at the end of pm_callback_power_off_nolock to 'power off SWCG(BG3D) / MTCMOS / BUCK' after notify(0), clearing the power flag, storing g_curFreqID from the GED stub, and polling __mtk_check_MFG_bus_idle. The callback then returns and releases g_mfg_lock; it assumes these power resources are actually off.",
+      "stub_compatible": {
+        "compile_only": true,
+        "runtime_functional": false,
+        "neutral_fail_closed": false,
+        "hardware_safe_as_replacement": false,
+        "reason": "An empty disable is not fail-closed power management: it leaks enabled clocks/rails/MCMOS and leaves hardware powered when kbase reports power-off. It also leaves the power flag saying OFF while hardware state is undefined (possibly still on from bootloader). Not a substitute for real sequencing."
+      },
+      "justified_implementation": "None in current tree, same resource-ownership blockers as enable. A partial local workaround that blindly disables shared rails/clocks would risk cutting power under other consumers and contradict vendor gpufreq state; fabricating state transitions without the provider is not justified."
+    },
+    "mt_gpufreq_get_cur_freq": {
+      "expected_prototype": "unsigned int mt_gpufreq_get_cur_freq(void)",
+      "prototype_evidence": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq.h:43 (and vendor gpufreq_v1 platform headers for mt6785 family); kbase declarations include/mtk_gpufreq.h:43, include/ged_gpufreq.h:41, platform/mtk_mfg_counter.h:42",
+      "expected_return": "unsigned int frequency in kHz. Vendor body returns g_cur_opp_freq (cached current OPP frequency, unsigned int). 0 would numerically mean 0 kHz, not a valid operating point.",
+      "vendor_implementation_location": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq_core.c:994-998 (getter); state static unsigned int g_cur_opp_freq declared line 218; updated under DVFS set/resume paths e.g. line 2123 g_cur_opp_freq=freq_new and initialized at line 3180 from g_opp_table[g_cur_opp_idx].gpufreq_khz. Static __mt_gpufreq_get_cur_freq at 2648 reads MFGPLL_CON1 DDS/POSDIV.",
+      "vendor_dependency_semantics": "Exported by vendor gpufreq core with EXPORT_SYMBOL at line 998. State belongs to the mt6785 gpufreq provider after its probe/OPP table initialization; requires vendor DVFS/PLL control machinery.",
+      "stub_behavior": "Returns constant 0 at mtk_vendor_stubs_5_15.c:22.",
+      "kbase_use_and_boundary": "Only source call is mtk_mfg_counter.c:515 in _mtk_mfg_update_counter, after a successful GEET/ kbase gator hardware-counter dump, time delta computed. Lines 540-547: if a counter name contains GPU_ACTIVE and value!=0, active_cycles is computed as gpu_freq * (timd_diff_us/1000) only when timd_diff_us>0 && gpu_freq>0; otherwise ret=PMU_RESET_VALUE and goto FINISH. With the stub gpu_freq=0, active_cycle stays 0 and a nonzero GPU_ACTIVE sample is treated as PMU_RESET_VALUE; the PMU update path is nonfunctional for utilization. No divide-by-gpu_freq occurs. gpu_freq also only appears in this calculation and pr_debug at lines 552-554. The debugfs get_cur_freq_index calls in mtk_platform_common.c:191/224 are compiled out with ENABLE_COMMON_DVFS absent.",
+      "stub_compatible": {
+        "compile_only": true,
+        "runtime_functional": false,
+        "neutral_fail_closed": true,
+        "hardware_safe_as_replacement": true,
+        "qualification": "For its one current consumer, 0 is explicitly tested as unavailable (gpu_freq>0) and does not fabricate a nonzero frequency; it suppresses/reset-flags utilization instead. It is still not real frequency reporting and PMU telemetry dependent on it will not work. 'hardware_safe_as_replacement' here is limited to not feeding a fake frequency into this consumer, not runtime verification."
+      },
+      "justified_implementation": "None for a genuine value without a provider. Reading MFGPLL_CON1 directly or querying unrelated GKI clocks would be a new hardware-reading design requiring mux/PLL topology, locking and validation, and would still not be the vendor's authoritative DVFS-cached g_cur_opp_freq. Returning 0 is acceptable only as an explicitly unavailable/compile-only sensor value while GPU/DVFS is not enabled."
+    },
+    "ged_dvfs_get_last_commit_idx": {
+      "expected_prototype": "unsigned long ged_dvfs_get_last_commit_idx(void)",
+      "prototype_evidence": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/gpu/ged/include/ged_dvfs.h:160; kbase declaration include/ged_dvfs.h:160",
+      "expected_return": "unsigned long GED DVFS last committed frequency/OPP index (not kHz). Vendor stores static unsigned long g_ged_dvfs_commit_idx initialized to 0 in BSS, getter at ged_dvfs.c:564-566 returns it. g_cur_opp_idx is the actual current OPP; this getter is the last requested/committed new frequency id saved by GED for suspend/resume restoration.",
+      "vendor_implementation_location": "/home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/gpu/ged/src/ged_dvfs.c:559 (static g_ged_dvfs_commit_idx), :564-566 getter, updated in ged_dvfs_gpu_freq_commit around :630 only when ui32NewFreqID != ui32CurFreqID before commit callback; GED enforces limits via mt_gpufreq_get_freq_by_idx, thermal limit, boost bounds and OPP tables.",
+      "vendor_dependency_semantics": "No EXPORT_SYMBOL seen on getter; GED is part of vendor GPU driver stack and is absent from GKI source. Its commit index is meaningful only when GED DVFS state machine receives and commits requests through MTK gpufreq.",
+      "stub_behavior": "Returns constant 0 at mtk_vendor_stubs_5_15.c:25. Static source comment says no GED commit-index contract exists.",
+      "kbase_use_and_boundary": "Direct call only from wrapper mtk_platform_common.c:499-502; used at mali_kbase_config_mt6785.c:213 in power-off to save g_curFreqID (static int, BSS zero initially). Power-on at line156 calls mtk_set_mt_gpufreq_target(g_curFreqID). In this compiled configuration ENABLE_COMMON_DVFS is undefined, so real function mtk_set_mt_gpufreq_target (mtk_platform_common.c:479-497) only executes pr_alert(\"MALI: GPU DVFS doesn't support\\n\") and returns 0; g_curFreqID is not applied to hardware. If ENABLE_COMMON_DVFS were enabled, mt_gpufreq_target(freq_id,false) would be called when VGPU power flag is on, but that symbol/provider is absent in this tree. Kbase core also calls mtk_set_mt_gpufreq_target for set_freq at mali_kbase_core_linux.c:235 (same logs-only real path under current config).",
+      "stub_compatible": {
+        "compile_only": true,
+        "runtime_functional": false,
+        "neutral_fail_closed": false,
+        "hardware_safe_as_replacement": true,
+        "qualification": "In the current build the returned value is only stored and passed to the logs-only mtk_set_mt_gpufreq_target, so it causes no actual DVFS/frequency/power change. Numerically 0 matches GED's zero-initialized static and is a plausible valid OPP index, so it is a fabricated placeholder rather than proof the last commit was index 0. It must not be presented as real last-committed DVFS state; enabling the common-DVFS path without a provider would feed index 0 into a missing target API."
+      },
+      "justified_implementation": "None genuine without porting GED (or an equivalent validated DVFS commit tracker) backed by MTK gpufreq. Reading 0 as 'unknown' would be more honest, but the ABI already uses 0 as initial BSS; introducing a sentinel/error would change caller semantics and still not restore DVFS. Keeping the documented compile-only 0 is the only justified behavior in this build-only module."
+    }
+  },
+  "dependencies_observed": {
+    "gpu_gpufreq_provider": {
+      "status": "absent from GKI 5.15 source/build inputs",
+      "evidence": [
+        "Vendor reference /home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq_core.c:437-553 enable, :555-~660 disable, :994-998 getter, :3187 regulator setup, :3263 clock setup, :3523-3569 module_init probe using compatible mediated by of_find_compatible_node at :3132. Depends on MTK-internal PMIC/PBM/PTPOD/thermal/freqhopping/dramc headers and state.",
+        "GKI /home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/misc/mediatek contains only teei files; no vendor GPU GED/gpufreq/PBM implementation. out/.config has CONFIG_PM_DEVFREQ=y, CONFIG_DEVFREQ_THERMAL=y, CONFIG_PM_OPP=y, but no CONFIG_MTK_GPU_COMMON_DVFS_SUPPORT."
+      ]
+    },
+    "gpu_power_domain_mtcmos": {
+      "status": "clock IDs exist in header, provider entries absent; no MT6785 GPU power-domain/provider node in GKI DT",
+      "evidence": [
+        "GKI mt6785-clk.h declares SCP_SYS_MFG0..MFG5 IDs, but grep of /home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/clk/mediatek/clk-mt6785.c finds no SCP_SYS/scpsys/mtcmos provider entry; its MFG support covers top mux/PLL/gate clocks only.",
+        "Vendor /home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/arch/arm64/boot/dts/mediatek/mt6785.dts:3037-3062 gpufreq node binds ten clocks: TOP_MUX_MFG, TOP_MFGPLL_CK, TOP_MAINPLL_D5, MFGCFG_BG3D, SCP_SYS_MFG0..5 via scpsys. GKI /home/Fog/projects/begonia-gki-5.15/sources/gki/common/arch/arm64/boot/dts/mediatek/mt6785.dtsi has no gpufreq node, no scpsys/power-domain node; grep across GKI drivers for SCP_SYS_MFG only finds the binding header. GKI drivers/soc/mediatek has generic scpsys/pm-domain code but no MT6785 MFG provider binding in the inspected tree."
+      ]
+    },
+    "gpu_clocks": {
+      "status": "basic GPLL/MFG clock source provider exists in GKI clk-mt6785.c, but no gpufreq consumer/ownership and no MTCMOS clocks",
+      "evidence": [
+        "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/clk/mediatek/clk-mt6785.c:331 TOP_MAINPLL_D5 factor; :435 TOP_MFGPLL_CK factor; :1068 TOP_MUX_MFG mux/gate; :1833 MFGCFG_BG3D gate; :2602 APMIXED_MFGPLL; CLK_OF_DECLARE for mt6785-topckgen, mt6785-apmixed, mt6785-mfgcfg at :3464,3468,3476. This is a real clock provider, not a DVFS policy or power-domain controller.",
+        "GKI out/.config has CONFIG_COMMON_CLK_MT6785=y; no runtime clock registration was verified by this read-only audit."
+      ]
+    },
+    "pmic_regulators": {
+      "status": "MT6359 regulator provider source and DT rails exist; regulator rails alone do not give GPU power sequencing or DVFS",
+      "evidence": [
+        "Vendor mt6359.dtsi:252-254 regulator-name vgpu11 (label mt_pmic_vgpu11_buck_reg); :264-266 regulator-name vpu (label mt_pmic_vpu_buck_reg). Vendor gpufreq uses regulator_get names vgpu11 and vpu; vpu is the VSRAM_GPU rail in this naming.",
+        "GKI mt6359.dtsi:58-73 defines the same rails; GKI /home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/regulator/mt6359-regulator.c:480 MT6359_BUCK(\"buck_vgpu11\", VGPU11,...), :496 MT6359_BUCK(\"buck_vpu\", VPU,...) and MT6359P equivalents :716,:732. out/.config CONFIG_REGULATOR=y, CONFIG_REGULATOR_MT6359=y. Decompiled built DTB lines 436-454 contains both rails.",
+        "Absent pieces include the gpufreq consumer that owns/sequences these rails, MTCMOS/CG clocks, voltage/OPP tables, and PBM. Kbase itself should not claim them without provider."
+      ]
+    },
+    "devfreq_opp_dvfs": {
+      "status": "generic 5.15 PM_DEVFREQ/OPP support present; no MT6785 GPU devfreq/OPP table or DVFS governor provider",
+      "evidence": [
+        "Vendor gpufreq builds g_opp_table/g_power_table, PTPOD/PBM, target/voltage/clock switch policy; not present in GKI. GKI mt6785 DT has no operating-points-v2/opp-table or gpu devfreq node. Current kbase compiled without ENABLE_COMMON_DVFS; out/.config lacks CONFIG_MTK_GPU_COMMON_DVFS_SUPPORT."
+      ]
+    },
+    "ged": {
+      "status": "absent",
+      "evidence": [
+        "Vendor /home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/gpu/ged/src/ged_dvfs.c:559,564-566,~630 defines commit index/getter/update. GKI drivers/misc/mediatek has no gpu/ged implementation; kbase includes only headers and the compile-only stub. No GED commit can occur in this tree."
+      ]
+    },
+    "dt_and_probe": {
+      "status": "GKI board DT/DTB lacks GPU/gpufreq/scpsys/OPP nodes; additionally kbase mfgcfg compatible lookup mismatches GKI DT",
+      "evidence": [
+        "GKI /home/Fog/projects/begonia-gki-5.15/sources/gki/common/arch/arm64/boot/dts/mediatek/mt6785.dtsi grep for mali/gpu/gpufreq/scpsys/power-domain/opp finds only topckgen at :293-294 and mfgcfg at :377-378 (plus unrelated TOP_MUX_MSDC clock at :602). GKI arch/arm64/boot/dts/mediatek/mt6785-begonia.dts configures only uart0/mmc0/ufsphy/ufshci; no GPU. Decompiled built DTB /mnt/d/Project/REDMI/__wsl/p34/p3c23/gpu/mt6785-begonia.decompiled.dts grep confirms only mfgcfg node at :299 and topckgen at :248, PMIC rails; no mali/gpufreq/power-domain/OPP.",
+        "Kbase /home/Fog/projects/kbase_attempt/midgard/platform/mt6785/mali_kbase_config_mt6785.c:326-337 __mtk_of_ioremap calls of_find_compatible_node(NULL,NULL,node_name), then of_iomap. At :354 mtk_platform_init requests literal name \"mediatek,mfgcfg\"; GKI DTS/DTB mfgcfg compatible list is \"mediatek,mt6785-mfgcfg\",\"syscon\" (clk driver registers both aliases, kbase does not). Thus on the built GKI DT the literal lookup has no matching compatible; static analysis predicts __mtk_of_ioremap returns NULL and mtk_platform_init returns -1 before callbacks can run. This is an additional probe-time blocker, not a runtime-observed failure.",
+        "Vendor mali@13040000 node in mt6785.dts:3019-3035 has IRQ names GPU,MMU,JOB,EVENT,PWR and no clocks/regulators/OPP; GKI has no matching mali node. Kbase module alias supports arm,mali-midgard etc., but absence of DT node means no device to bind in this build-only configuration."
+      ]
+    }
+  },
+  "justified_changes": [],
+  "justified_changes_assessment": "No functional compatibility code for the four hooks is justified with the current dependency set. A local enable/disable would fabricate power sequencing over resources owned by a nonexistent gpufreq provider; a computed frequency would be invented; a GED index would be invented. Existing real notifiers/pointers and explicit compile-only stubs are the maximum honest implementation. Optional diagnostics/comments would not make them functional and no PROPOSED.patch is emitted as a fix.",
+  "blockers": [
+    {
+      "hook_group": "mt_gpufreq_power_control_enable/disable",
+      "blocker": "No MT6785 gpufreq/power-domain provider in GKI 5.15 with ownership of VGPU11/VSRAM(Vpu) regulators, MFG MTCMOS clocks, subsys_mfg_cg clock, and PBM/PTPOD. clk-mt6785.c provides basic TOP_MUX_MFG, TOP_MFGPLL_CK, TOP_MAINPLL_D5, MFGCFG_BG3D only; SCP_SYS_MFG0..5 MTCMOS gates/domain are not registered and GKI DT has no scpsys/gpufreq nodes. Implementing rail/clock toggles ad hoc inside kbase would duplicate/conflict with DVFS and fabricate power sequencing. Additionally kbase mtk_platform_init asks for compatible \"mediatek,mfgcfg\" while GKI DTB advertises \"mediatek,mt6785-mfgcfg\", so static probe path returns before callbacks.",
+      "required_to_implement": "Port/validate the MT6785 gpufreq core and its dependencies for 5.15 (clock/power-domain/regulator/PBM/PTPOD/thermal/OPP), or author a separately validated GKI-native GPU power-domain driver and adapt kbase; align DT/provider bindings and test on hardware."
+    },
+    {
+      "hook_group": "mt_gpufreq_get_cur_freq",
+      "blocker": "Actual frequency in kHz is cached vendor gpufreq state g_cur_opp_freq (initialized from OPP table) updated on target/resume. No OPP table, DVFS target path or gpufreq provider exists. PMU consumer treats 0 as unavailable; it cannot compute active cycles without real kHz. Direct MFGPLL_CON1 read or clk_get_rate would be a new unvalidated implementation outside vendor contract.",
+      "required_to_implement": "A real GPU frequency provider exposing authoritative current kHz, with clock/mux/PLL topology, locking and hardware validation; then bind hook to it."
+    },
+    {
+      "hook_group": "ged_dvfs_get_last_commit_idx",
+      "blocker": "GED DVFS state machine absent; no commit callback/history to report last committed OPP index. Constant 0 is only a BSS-like placeholder. ENABLE_COMMON_DVFS is currently undefined so saved value is dead except logs-only mtk_set_mt_gpufreq_target; enabling it would require mt_gpufreq_target and provider, also absent.",
+      "required_to_implement": "Port a validated GED/equivalent DVFS commit tracker integrated with real MTK gpufreq target/OPP limits; otherwise keep compile-only stub 0 and do not use as evidence of DVFS state."
+    }
+  ],
+  "undefined_total": 294,
+  "undefined_matched_real": 294,
+  "undefined_stub": 0,
+  "undefined_truly_missing": [],
+  "undefined_matched_names": [
+    "___ratelimit",
+    "__alloc_pages",
+    "__arch_clear_user",
+    "__arch_copy_from_user",
+    "__arch_copy_to_user",
+    "__bitmap_weight",
+    "__cfi_slowpath_diag",
+    "__check_object_size",
+    "__clk_is_enabled",
+    "__const_udelay",
+    "__cpu_online_mask",
+    "__dynamic_dev_dbg",
+    "__dynamic_pr_debug",
+    "__find_vma",
+    "__free_pages",
+    "__get_free_pages",
+    "__init_waitqueue_head",
+    "__ioremap",
+    "__kmalloc",
+    "__list_add_valid",
+    "__list_del_entry_valid",
+    "__mmap_lock_do_trace_acquire_returned",
+    "__mmap_lock_do_trace_released",
+    "__mmap_lock_do_trace_start_locking",
+    "__mmdrop",
+    "__msecs_to_jiffies",
+    "__mutex_init",
+    "__page_pinner_put_page",
+    "__platform_driver_register",
+    "__put_page",
+    "__rcu_read_lock",
+    "__rcu_read_unlock",
+    "__release_region",
+    "__request_region",
+    "__sg_page_iter_next",
+    "__sg_page_iter_start",
+    "__stack_chk_fail",
+    "__sw_hweight32",
+    "__sw_hweight64",
+    "__traceiter_gpu_mem_total",
+    "__tracepoint_gpu_mem_total",
+    "__tracepoint_mmap_lock_acquire_returned",
+    "__tracepoint_mmap_lock_released",
+    "__tracepoint_mmap_lock_start_locking",
+    "__ubsan_handle_cfi_check_fail_abort",
+    "__wake_up",
+    "__warn_printk",
+    "_dev_err",
+    "_dev_info",
+    "_dev_warn",
+    "_find_first_bit",
+    "_printk",
+    "_raw_spin_lock",
+    "_raw_spin_lock_bh",
+    "_raw_spin_lock_irqsave",
+    "_raw_spin_unlock",
+    "_raw_spin_unlock_bh",
+    "_raw_spin_unlock_irqrestore",
+    "_totalram_pages",
+    "alloc_workqueue",
+    "anon_inode_getfd",
+    "arm64_const_caps_ready",
+    "arm64_use_ng_mappings",
+    "bpf_trace_run1",
+    "bpf_trace_run2",
+    "bpf_trace_run3",
+    "bpf_trace_run4",
+    "bpf_trace_run5",
+    "cache_line_size",
+    "cancel_work_sync",
+    "clear_page",
+    "clk_disable",
+    "clk_enable",
+    "clk_prepare",
+    "clk_put",
+    "clk_unprepare",
+    "close_fd",
+    "cpu_hwcap_keys",
+    "cpu_hwcaps",
+    "cpu_latency_qos_add_request",
+    "cpu_latency_qos_remove_request",
+    "cpu_number",
+    "debugfs_create_bool",
+    "debugfs_create_dir",
+    "debugfs_create_file",
+    "debugfs_remove",
+    "default_llseek",
+    "del_timer",
+    "del_timer_sync",
+    "destroy_workqueue",
+    "dev_pm_opp_of_add_table",
+    "dev_pm_opp_of_remove_table",
+    "dev_pm_opp_put_regulators",
+    "dev_pm_opp_set_regulators",
+    "dma_buf_attach",
+    "dma_buf_begin_cpu_access",
+    "dma_buf_detach",
+    "dma_buf_end_cpu_access",
+    "dma_buf_get",
+    "dma_buf_map_attachment",
+    "dma_buf_mmap",
+    "dma_buf_put",
+    "dma_buf_unmap_attachment",
+    "dma_fence_add_callback",
+    "dma_fence_context_alloc",
+    "dma_fence_default_wait",
+    "dma_fence_get_status",
+    "dma_fence_init",
+    "dma_fence_release",
+    "dma_fence_remove_callback",
+    "dma_fence_signal",
+    "dma_map_page_attrs",
+    "dma_set_coherent_mask",
+    "dma_set_mask",
+    "dma_sync_sg_for_cpu",
+    "dma_sync_sg_for_device",
+    "dma_sync_single_for_cpu",
+    "dma_sync_single_for_device",
+    "dma_unmap_page_attrs",
+    "down",
+    "down_read",
+    "down_trylock",
+    "down_write",
+    "downgrade_write",
+    "dump_stack",
+    "event_triggers_call",
+    "fd_install",
+    "finish_wait",
+    "flush_work",
+    "flush_workqueue",
+    "fput",
+    "free_irq",
+    "free_pages",
+    "generic_file_llseek",
+    "get_device",
+    "get_unused_fd_flags",
+    "get_user_pages",
+    "get_user_pages_fast",
+    "get_user_pages_remote",
+    "gic_nonsecure_priorities",
+    "hrtimer_active",
+    "hrtimer_cancel",
+    "hrtimer_forward",
+    "hrtimer_init",
+    "hrtimer_start_range_ns",
+    "init_timer_key",
+    "init_wait_entry",
+    "iomem_resource",
+    "iounmap",
+    "jiffies",
+    "kasan_flag_enabled",
+    "kfree",
+    "kimage_voffset",
+    "kmalloc_caches",
+    "kmalloc_order_trace",
+    "kmem_cache_alloc_trace",
+    "kobj_sysfs_ops",
+    "kobject_create_and_add",
+    "kobject_del",
+    "kobject_init_and_add",
+    "kobject_put",
+    "kstrdup",
+    "kstrtobool_from_user",
+    "kstrtoint",
+    "kstrtouint",
+    "kstrtoull",
+    "ktime_get",
+    "ktime_get_mono_fast_ns",
+    "ktime_get_raw",
+    "ktime_get_raw_ts64",
+    "ktime_get_ts64",
+    "kvfree_call_rcu",
+    "memcpy",
+    "memset",
+    "memstart_addr",
+    "misc_deregister",
+    "misc_register",
+    "mod_timer",
+    "module_put",
+    "mutex_lock",
+    "mutex_unlock",
+    "no_llseek",
+    "nonseekable_open",
+    "of_clk_get",
+    "of_find_compatible_node",
+    "of_find_device_by_node",
+    "of_get_property",
+    "of_iomap",
+    "of_machine_is_compatible",
+    "of_parse_phandle",
+    "of_property_read_variable_u32_array",
+    "of_property_read_variable_u8_array",
+    "page_pinner_inited",
+    "param_ops_bool",
+    "param_ops_byte",
+    "perf_trace_buf_alloc",
+    "perf_trace_run_bpf_submit",
+    "platform_driver_unregister",
+    "platform_get_resource",
+    "preempt_schedule",
+    "preempt_schedule_notrace",
+    "prepare_to_wait_event",
+    "proc_create",
+    "proc_mkdir",
+    "put_device",
+    "queue_work_on",
+    "rb_erase",
+    "rb_first",
+    "rb_insert_color",
+    "rb_next",
+    "rb_prev",
+    "rb_replace_node",
+    "refcount_warn_saturate",
+    "register_shrinker",
+    "regulator_get_optional",
+    "regulator_put",
+    "release_firmware",
+    "remap_pfn_range",
+    "remap_vmalloc_range",
+    "remove_proc_entry",
+    "request_firmware",
+    "request_threaded_irq",
+    "schedule",
+    "schedule_timeout",
+    "scnprintf",
+    "seq_lseek",
+    "seq_open",
+    "seq_printf",
+    "seq_putc",
+    "seq_puts",
+    "seq_read",
+    "seq_release",
+    "seq_write",
+    "set_page_dirty_lock",
+    "sg_next",
+    "simple_attr_open",
+    "simple_attr_read",
+    "simple_attr_release",
+    "simple_attr_write",
+    "simple_open",
+    "simple_read_from_buffer",
+    "single_open",
+    "single_release",
+    "snprintf",
+    "sscanf",
+    "static_key_slow_dec",
+    "static_key_slow_inc",
+    "strcmp",
+    "strcpy",
+    "strcspn",
+    "strlcpy",
+    "strlen",
+    "strncasecmp",
+    "strnlen",
+    "strscpy",
+    "strstr",
+    "sync_file_create",
+    "sync_file_get_fence",
+    "synchronize_irq",
+    "synchronize_rcu",
+    "sysfs_create_file_ns",
+    "sysfs_create_group",
+    "sysfs_emit",
+    "sysfs_remove_file_ns",
+    "sysfs_remove_group",
+    "sysfs_streq",
+    "system_highpri_wq",
+    "system_wq",
+    "trace_event_buffer_commit",
+    "trace_event_buffer_reserve",
+    "trace_event_ignore_this_pid",
+    "trace_event_printf",
+    "trace_event_raw_init",
+    "trace_event_reg",
+    "trace_handle_return",
+    "trace_output_call",
+    "trace_print_array_seq",
+    "trace_print_flags_seq",
+    "trace_print_symbols_seq",
+    "trace_raw_output_prep",
+    "try_module_get",
+    "unmap_mapping_range",
+    "unregister_shrinker",
+    "up",
+    "up_read",
+    "up_write",
+    "vabits_actual",
+    "vfree",
+    "vmalloc",
+    "vmalloc_user",
+    "vmap",
+    "vmf_insert_pfn_prot",
+    "vunmap",
+    "vzalloc"
+  ],
+  "undefined_analysis_detail": {
+    "artifact_source": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000/undefined_after.txt",
+    "artifact_sha256": "e060daebeb37fdb4f5f94a26025bf5ccf8fdd48143354f11b36320bf8bcfb590",
+    "artifact_count": 294,
+    "nm_minus_u_command": "nm -u /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko",
+    "nm_minus_u_count": 294,
+    "nm_minus_u_unique": 294,
+    "nm_u_equals_artifact_ordered": true,
+    "undefined_before_equals_after": true,
+    "undefined_diff_empty": true,
+    "stub_count_in_undefined": 0,
+    "stub_explanation": "The four function stubs and other hook symbols are defined inside mali_kbase.ko, so nm -u does not list them. None of the 294 undefined names is supplied by mtk_vendor_stubs_5_15.c or any local stub; hence undefined_stub=0.",
+    "symvers_entries": 15111,
+    "symvers_unique_names": 15111,
+    "matched_in_out_symvers": 294,
+    "matched_provider_vmlinux": 294,
+    "matched_from_other_provider": [],
+    "missing_from_symvers": [],
+    "matched_export_types": {
+      "EXPORT_SYMBOL": 207,
+      "EXPORT_SYMBOL_GPL": 87
+    },
+    "v28_power_System_map": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_power_20261224_031000/System.map",
+    "matched_in_system_map": 294,
+    "missing_from_system_map": [],
+    "kbase_own_Module_symvers": {
+      "path": "/home/Fog/projects/kbase_attempt/midgard/Module.symvers",
+      "unique_exports": 16,
+      "matched_undefined": 0,
+      "note": "This is the module's own export list, not the kernel export database; it must not be used as the match source."
+    },
+    "undefined_vendor_named_only": [
+      "__traceiter_gpu_mem_total",
+      "__tracepoint_gpu_mem_total"
+    ],
+    "undefined_vendor_named_note": "These two names are kernel GPU-memory tracepoints exported by vmlinux, not unresolved MTK hooks. No mt_gpufreq_*, ged_*, or mtk_* hook remains undefined."
+  },
+  "module_symvers_path": "/home/Fog/projects/kbase_attempt/out_p3c18_v24/Module.symvers",
+  "module_symvers_source_path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_power_20261224_031000/Module.symvers",
+  "module_symvers_sha256": "9e96c30eb6aacdf5c21a0ed011abef2400ba4de0670e342bdfab634f54a22a0e",
+  "module_symvers_size_bytes": 910533,
+  "module_symvers_alias_path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_power_20261224_031000/kernel_aarch64_begonia_v28_power_Module.symvers",
+  "module_symvers_alias_identical": true,
+  "match_method": "Build a dict of all 15111 module-name -> (CRC, provider, export type, namespace) from the tab-separated kernel Module.symvers at the objtree path modpost actually reads. Obtain the 294 undefined names independently from `nm -u` on the unstripped v28 mali_kbase.ko; assert it equals undefined_after.txt/before.txt in order. Require each undefined name to have an entry with provider exactly `vmlinux`; cross-check every matched name exists in the v28 power build's System.map. Result 294/294 matched to real vmlinux exports, 0 missing, 0 stub-supplied. Also verify the objtree Module.symvers SHA-256 equals the source power dist copy; do not use midgard/Module.symvers (only 16 module exports, matches 0).",
+  "module_symvers_match_method": "Tab-separated kernel Module.symvers dictionary lookup (name -> CRC, provider, export type, namespace); independent `nm -u` extraction; exact provider == `vmlinux`; order assertion against dist undefined_after.txt/undefined_before.txt; System.map membership cross-check; SHA-256 identity check against the power dist copy. Full detail in match_method.",
+  "modpost_warning_zero_reason": {
+    "summary": "Zero modpost warnings in the v28 rebuild because all 294 undefined symbols of mali_kbase.ko are supplied by the kernel Module.symvers actually read by modpost; the invocation did not use -w to hide unresolved-symbol diagnostics.",
+    "artifact_evidence": [
+      "dist_p3c21_v28_gpu_build_only_20261224_031000/rebuild.log: lines 15-17 compile mtk_platform_common.o, mtk_mfg_counter.o, mtk_vendor_stubs_5_15.o; lines 18-19 AR/LTO; line 32 `MODPOST /home/Fog/projects/kbase_attempt/midgard/Module.symvers`; line 33 LD; line 34 BTF; line 35 only `Skipping BTF generation ... due to unavailability of vmlinux` (BTF informational, not modpost); exit 0. grep -i 'modpost|warning|undefined|WARNING' finds only line 32.",
+      "rebuild_summary.txt: REBUILD_RC=0; ko before/after sha256 identical 3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f, size 36344136; undefined before/after 294; stubs before/after 13; stub functions 7."
+    ],
+    "actual_modpost_command": "sed 's/\\.ko$/.lto\\.o/' /home/Fog/projects/kbase_attempt/midgard/modules.order | scripts/mod/modpost -m -E -o /home/Fog/projects/kbase_attempt/midgard/Module.symvers -e -i Module.symvers -T -",
+    "actual_command_evidence": "/home/Fog/projects/kbase_attempt/midgard/.Module.symvers.cmd (recorded cmd_... := above).",
+    "option_meaning_from_source": {
+      "source": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/mod/modpost.c:2491-2520 and scripts/Makefile.modpost:49-54,126-157",
+      "-m": "modversions=1 (CONFIG_MODVERSIONS=y; checks CRCs), not a warning suppressor.",
+      "-E": "sec_mismatch_warn_only=false (section mismatch fatal), not an undefined suppression.",
+      "-e": "external_module=1 (external kbuild module).",
+      "-i Module.symvers": "read kernel symbol dump from the current working directory (objtree O), from which exported definitions and CRCs are loaded.",
+      "-T -": "read module list from stdin (modules.order with .ko rewritten to .lto.o).",
+      "-o output": "write this module's exported symbols to midgard/Module.symvers.",
+      "-w": "warn_unresolved=1; NOT PRESENT in recorded command."
+    },
+    "why_no_warnings": [
+      "Makefile.modpost:146-149 appends -w if KBUILD_MODPOST_WARN is nonempty or an input symdump is missing. The recorded v28 command contains neither -w nor -n, so KBUILD_MODPOST_WARN was not active and the input symdump existed.",
+      "At rebuild time O/Module.symvers was refreshed from dist_p3c21_v28_power_20261224_031000. O/Module.symvers mtime 2026-12-24 04:22:02; rebuild log times around 04:22; sha256 9e96c30e... matches power Module.symvers and kernel_aarch64_begonia_v28_power_Module.symvers exactly.",
+      "Independent parse: all 294 unique nm -u names occur in O/Module.symvers as provider vmlinux (294/294) and all 294 occur in v28 power System.map. With no unresolved names, modpost has no undefined-symbol warning/error to emit; rc=0."
+    ],
+    "contrast_with_v24": {
+      "observed": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_gpu_build_only_20261221_224603/rebuild.log lines 121-135: `WARNING: Symbol version dump \"Module.symvers\" is missing.`, then `WARNING: modpost: ... undefined!` lines and `suppressed 283 unresolved symbol warnings because there were too many`; REBUILD_RC=0 despite strict-looking errors because missing input symdump triggered the Makefile -w path (warn only). The warning text comes from scripts/Makefile.modpost missing-input rule (around :145) for input-symdump not found in objtree.",
+      "interpretation": "Old v24 had 292 undefined dependency names with no kernel symbol dump available to that modpost run; those were warnings under -w, not proof of export. The v28 run fixed the input dump; zero warnings now reflects real 294/294 matches. Do not confuse the old warning-bearing build with current evidence."
+    },
+    "not_claimed": "We did not re-execute make/modpost during this audit. The command and behavior are from the recorded v28 rebuild cmd file/log plus inspected GKI scripts/mod sources. No KBUILD_MODPOST_WARN or warning-suppressing option appears in the recorded v28 command."
+  },
+  "rebuild_status": {
+    "performed_by_this_audit": false,
+    "reason": "Existing v28 build-only rebuild evidence is complete for latest artifact: log shows the three relevant platform objects compiled, modpost, LTO link and rc=0; ko before/after hash unchanged and equals both working tree and dist. Audited O lies outside our gpu write scope; duplicating a full objtree for a redundant rebuild was not needed. No kernel/kbase build tree was modified.",
+    "existing_v28_rebuild_rc": 0,
+    "existing_v28_rebuild_log": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000/rebuild.log",
+    "existing_v28_before_after_ko_identical": true,
+    "btf_note": "Only BTF generation was skipped because vmlinux unavailable in objtree; that is not a modpost warning and does not change the built ko.",
+    "existing_rebuild_command_from_docs": "make -C sources/gki/common O=/home/Fog/projects/kbase_attempt/out_p3c18_v24 ARCH=arm64 LLVM=1 ... M=/home/Fog/projects/kbase_attempt/midgard CONFIG_MTK_PLATFORM=mt6785 CONFIG_MALI_MIDGARD=m modules -j2  # ellipsis is as recorded in evidence JSON; not expanded/rerun here",
+    "out_config_note": "Inspected objtree O/.config differs in sha256 from v28 power P/.config, while O/Module.symvers was refreshed to byte-identical P kernel symvers. Audit matches symbols against the refreshed symvers actually used by v28 modpost; a from-scratch rebuild would need to decide its own config reproducibly."
+  },
+  "reproducibility_commands": [
+    "# All paths below are in WSL; no device or write to kernel/kbase/build tree is needed except an optional rebuild into a NEW out dir.",
+    "sha256sum /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000/mali_kbase.ko",
+    "nm -n /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko | grep -E ' (mt_gpufreq_power_control_enable|mt_gpufreq_power_control_disable|mt_gpufreq_get_cur_freq|ged_dvfs_get_last_commit_idx|mtk_get_gpu_memory_usage_fp|mtk_dump_gpu_memory_usage_fp|mtk_get_gpu_pmu_(init|deinit|swapnreset|swapnreset_stop)_fp|mtk_(register|unregister|notify)_gpu_power_change)$'",
+    "nl -ba /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c | sed -n '20,90p'",
+    "grep -rnw --include='*.c' --include='*.h' -E 'mt_gpufreq_power_control_(enable|disable)|mt_gpufreq_get_cur_freq|ged_dvfs_get_last_commit_idx|mtk_(register|unregister|notify)_gpu_power_change|mtk_(get|dump)_gpu_(memory_usage|pmu_[a-z_]+)_fp' /home/Fog/projects/kbase_attempt/midgard",
+    "nm -u /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000/mali_kbase.ko | awk '{print $NF}' | sort -u > /tmp/p3c23_nm_u.txt",
+    "python3 /mnt/d/Project/REDMI/__wsl/p34/p3c23/gpu/analyze_undef.py",
+    "wsl.exe python3 /mnt/d/Project/REDMI/__wsl/p34/p3c23/gpu/build_audit.py",
+    "sha256sum /home/Fog/projects/kbase_attempt/out_p3c18_v24/Module.symvers /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_power_20261224_031000/Module.symvers",
+    "fold -w 200 /home/Fog/projects/kbase_attempt/midgard/.Module.symvers.cmd | head -4",
+    "nl -ba /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_gpu_build_only_20261224_031000/rebuild.log",
+    "sed -n '49,54p;126,157p' /home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Makefile.modpost",
+    "sed -n '2491,2520p' /home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/mod/modpost.c",
+    "sed -n '437,660p;985,998p' /home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq_core.c",
+    "sed -n '559,566p;615,635p' /home/Fog/projects/begonia-gki-5.15/sources/ref/begonia-dev_14.0/drivers/misc/mediatek/gpu/ged/src/ged_dvfs.c",
+    "grep -nE 'TOP_MUX_MFG|TOP_MFGPLL_CK|TOP_MAINPLL_D5|MFGCFG_BG3D|SCP_SYS_MFG' /home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/clk/mediatek/clk-mt6785.c /home/Fog/projects/begonia-gki-5.15/sources/gki/common/include/dt-bindings/clock/mt6785-clk.h",
+    "grep -nE 'mali|gpufreq|scpsys|power-domain|opp|mfgcfg|vpu|vgpu11' /mnt/d/Project/REDMI/__wsl/p34/p3c23/gpu/mt6785-begonia.decompiled.dts",
+    "# Existing v28 rebuild (recorded evidence; NOT rerun by this audit):",
+    "# make -C sources/gki/common O=/home/Fog/projects/kbase_attempt/out_p3c18_v24 ARCH=arm64 LLVM=1 ... M=/home/Fog/projects/kbase_attempt/midgard CONFIG_MTK_PLATFORM=mt6785 CONFIG_MALI_MIDGARD=m modules -j2",
+    "# Optional safe rebuild in a NEW private O dir under gpu/: copy/prepare a complete objtree and Module.symvers first; do not reuse/modify the audited O or kernel source."
+  ],
+  "limitations": [
+    "Read-only static/artifact audit; no module loading, no device, no reboot, no runtime probe, no actual GPU power/DVFS/PMU measurement.",
+    "Static fault/hang statements for running the stub with GPU HWCG register writes are risk analysis, not observed runtime failure. The compatible mismatch is also static prediction.",
+    "Existing v28 build log/artifact trusted as recorded evidence after checking hashes/commands/flags; not independently regenerated in this audit.",
+    "No full KMI symbol-list membership check was needed for the requested count: provider-vmlinux entries in the actual Module.symvers plus System.map presence are checked. No claim is made about loading, signing, vendor-module symbol access or runtime ABI beyond those checks."
+  ]
+}

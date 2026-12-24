@@ -1,0 +1,400 @@
+{
+  "schema": "begonia-historical-console-regression-report/1",
+  "logs": {
+    "v14": {
+      "schema": "begonia-historical-console-regression/1",
+      "version": "v14",
+      "file": "/mnt/d/Project/REDMI/__gki_deliver/evidence/p24_work/tee-research/evidence/p3c6_v14_console.txt",
+      "size_bytes": 95380,
+      "sha256": "074fe2eaa56fd7d59a4148f5d45173cd59a3ae1bb31766a5464366fd9f130f14",
+      "evidence_semantics": "historical kernel console text; host inferred markers; NOT a begonia_android_diag snapshot",
+      "stages": {
+        "first_stage_init": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "init first stage started",
+          "ready_observed": false
+        },
+        "second_stage_init": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "init second stage started",
+          "ready_observed": false
+        },
+        "metadata_mount": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "mount(/dev/block/by-name/metadata,/metadata,ext4)=0",
+          "ready_observed": false
+        },
+        "selinux_policy": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "Loaded file context from",
+          "ready_observed": false
+        },
+        "apexd_bootstrap": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "apexd: Started. subcommand = --bootstrap",
+          "ready_observed": false
+        },
+        "vold": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "Vold 3.0 (the awakening) firing up",
+          "ready_observed": false
+        },
+        "servicemanager": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "servicemanager: Caller(pid=",
+          "ready_observed": false
+        },
+        "zygote": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "surfaceflinger": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "system_server": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "boot_completed": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        }
+      },
+      "observed_markers": [
+        "apexd_bootstrap",
+        "first_stage_init",
+        "metadata_mount",
+        "second_stage_init",
+        "selinux_policy",
+        "servicemanager",
+        "vold"
+      ],
+      "expected_markers": [
+        "apexd_bootstrap",
+        "first_stage_init",
+        "metadata_mount",
+        "second_stage_init",
+        "selinux_policy",
+        "servicemanager",
+        "vold"
+      ],
+      "matches_expected": true,
+      "service_ready_observed": false,
+      "boot_completed_observed": false,
+      "ready_observed": false,
+      "note": "Console markers are userspace init/service printk text observed in an archived console; they are not kernel tracepoint stage reports and do not prove service readiness or boot completion."
+    },
+    "v15": {
+      "schema": "begonia-historical-console-regression/1",
+      "version": "v15",
+      "file": "/mnt/d/Project/REDMI/__gki_deliver/evidence/p24_work/tee-research/evidence/v15_console.txt",
+      "size_bytes": 93978,
+      "sha256": "5bb2f5d3defe23b0bfbb12d09b83dc4f06acd88f2469a0eb91d4c39dd83ea761",
+      "evidence_semantics": "historical kernel console text; host inferred markers; NOT a begonia_android_diag snapshot",
+      "stages": {
+        "first_stage_init": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "init first stage started",
+          "ready_observed": false
+        },
+        "second_stage_init": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "init second stage started",
+          "ready_observed": false
+        },
+        "metadata_mount": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "mount(/dev/block/by-name/metadata,/metadata,ext4)=0",
+          "ready_observed": false
+        },
+        "selinux_policy": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "Loaded file context from",
+          "ready_observed": false
+        },
+        "apexd_bootstrap": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "apexd: Started. subcommand = --bootstrap",
+          "ready_observed": false
+        },
+        "vold": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "Vold 3.0 (the awakening) firing up",
+          "ready_observed": false
+        },
+        "servicemanager": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "servicemanager: Caller(pid=",
+          "ready_observed": false
+        },
+        "zygote": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "surfaceflinger": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "system_server": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "boot_completed": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        }
+      },
+      "observed_markers": [
+        "apexd_bootstrap",
+        "first_stage_init",
+        "metadata_mount",
+        "second_stage_init",
+        "selinux_policy",
+        "servicemanager",
+        "vold"
+      ],
+      "expected_markers": [
+        "apexd_bootstrap",
+        "first_stage_init",
+        "metadata_mount",
+        "second_stage_init",
+        "selinux_policy",
+        "servicemanager",
+        "vold"
+      ],
+      "matches_expected": true,
+      "service_ready_observed": false,
+      "boot_completed_observed": false,
+      "ready_observed": false,
+      "note": "Console markers are userspace init/service printk text observed in an archived console; they are not kernel tracepoint stage reports and do not prove service readiness or boot completion."
+    },
+    "v16": {
+      "schema": "begonia-historical-console-regression/1",
+      "version": "v16",
+      "file": "/mnt/d/Project/REDMI/__gki_deliver/evidence/p26_work/v16_console_clean.txt",
+      "size_bytes": 88146,
+      "sha256": "f5c4bd6c5a75e248ebd19e847d022e634e5ba8c3c3c18d77cd73b2d68e8a970c",
+      "evidence_semantics": "historical kernel console text; host inferred markers; NOT a begonia_android_diag snapshot",
+      "stages": {
+        "first_stage_init": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "init first stage started",
+          "ready_observed": false
+        },
+        "second_stage_init": {
+          "status": "UNKNOWN",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": null,
+          "ready_observed": false
+        },
+        "metadata_mount": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "mount(/dev/block/by-name/metadata,/metadata,ext4)=0",
+          "ready_observed": false
+        },
+        "selinux_policy": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "Loaded file context from",
+          "ready_observed": false
+        },
+        "apexd_bootstrap": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "apexd: Started. subcommand = --bootstrap",
+          "ready_observed": false
+        },
+        "vold": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "Vold 3.0 (the awakening) firing up",
+          "ready_observed": false
+        },
+        "servicemanager": {
+          "status": "HOST_CONSOLE_MARKER",
+          "source_kind": "HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE",
+          "source": "archived kernel console text (not /proc/begonia_android_diag)",
+          "real_producer_in_this_log": "userspace printk text",
+          "claim": "console_marker_observed_not_kernel_stage_readiness",
+          "marker": "servicemanager: Caller(pid=",
+          "ready_observed": false
+        },
+        "zygote": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "surfaceflinger": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "system_server": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        },
+        "boot_completed": {
+          "status": "UNKNOWN",
+          "source_kind": "NO_MARKER_IN_ARCHIVED_CONSOLE",
+          "source": "archived kernel console text",
+          "real_producer_in_this_log": null,
+          "claim": "absent_marker_is_UNKNOWN_not_success",
+          "marker": null,
+          "ready_observed": false
+        }
+      },
+      "observed_markers": [
+        "apexd_bootstrap",
+        "first_stage_init",
+        "metadata_mount",
+        "selinux_policy",
+        "servicemanager",
+        "vold"
+      ],
+      "expected_markers": [
+        "apexd_bootstrap",
+        "first_stage_init",
+        "metadata_mount",
+        "selinux_policy",
+        "servicemanager",
+        "vold"
+      ],
+      "matches_expected": true,
+      "service_ready_observed": false,
+      "boot_completed_observed": false,
+      "ready_observed": false,
+      "note": "Console markers are userspace init/service printk text observed in an archived console; they are not kernel tracepoint stage reports and do not prove service readiness or boot completion."
+    }
+  },
+  "all_match_expected": true
+}

@@ -1,0 +1,99 @@
+{
+  "schema": "begonia-p3c23-p2-p3-tools/1",
+  "generated_at_utc": "2026-12-24T11:35:46Z",
+  "project_head": "7e8a23899473b2bbacb296c5345862b8578112c8",
+  "common_head": "8a39d63884f81d4246f71b62c914b726c9ddb347",
+  "common_tree": "e68319c6586c30edc9a1df942e7553890f27e6e6",
+  "patch_count": 69,
+  "series_sha256": "12163eec0cede7777455d7fe2636f6e90ab48a61205a0b899008cbb5d8666260",
+  "new_patches": [
+    {
+      "name": "0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+      "sha256": "ee364ab9ede4d93a53738cb7a9f0c06aee10f111dd471f2f78136c3b9ce06868",
+      "size_bytes": 1184
+    },
+    {
+      "name": "0067-power-supply-begonia_mt6360_vbus-bounded-retry-read-.patch",
+      "sha256": "30976b81fe8c0962178af62f1bbfd0ee786ff07a130dad9e560038e8b09a22bb",
+      "size_bytes": 22915
+    },
+    {
+      "name": "0068-soc-mediatek-begonia_android_diag-declare-proc-only-.patch",
+      "sha256": "15fb453c1583445fda32bcdd44f833857474d97f4308f87686eb686e71883661",
+      "size_bytes": 2754
+    },
+    {
+      "name": "0069-build-add-begonia-P3-C.23-v29-i2c-power-android_diag.patch",
+      "sha256": "33ba6727c40ad13ef0eba3d9a3757c6bb3feb9194ff890f0edcf012fc2369636",
+      "size_bytes": 7899
+    }
+  ],
+  "device_writes_this_round": 0,
+  "device_untouched": true,
+  "note": "P3-C.23 is offline source/build/test/GitHub/CI/delivery only. No device flash/reboot/experiment was performed; E2 quota remains exhausted.",
+  "collector_version": "1.3.0",
+  "dashboard_version": "3.0",
+  "collector_tests": "66 tests OK (6.337s; rerun 66 OK 5.946s)",
+  "dashboard_tests": "15 tests OK (2.636s; rerun 15 OK 2.691s)",
+  "e2_replay": {
+    "sessions": 12,
+    "frames": 266,
+    "crc_errors": 0,
+    "reconnects": 11,
+    "com": "COM8",
+    "image": "p3d7-usbdiag-3.0",
+    "kernel": "5.15.216-android14-11-maybe-dirty",
+    "hello": "HELLO_OK",
+    "state": "REPLAY",
+    "source_live": false
+  },
+  "dashboard_simulated_612s": {
+    "state": "SIMULATED_NOT_LIVE",
+    "milestones": [
+      60,
+      120,
+      180,
+      240,
+      300,
+      600
+    ],
+    "last_successful_command": "SUMMARY",
+    "ping_pong": "30/30",
+    "rtt_ms": 12.4
+  },
+  "screenshots": {
+    "dashboard_replay.png": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/tools_evidence/dashboard_replay.png",
+      "exists": true,
+      "size_bytes": 588618,
+      "sha256": "6dc881a61867626264dcbcf0ff61f4ebc1bedf4c32e93cf108087a57a49e4519"
+    },
+    "dashboard_replay_full.png": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/tools_evidence/dashboard_replay_full.png",
+      "exists": true,
+      "size_bytes": 989027,
+      "sha256": "152b4c08290b728eb9d20ae2df8d57dada623607bb5589c822847a114ae8ab75"
+    },
+    "dashboard_simulated_612s.png": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/tools_evidence/dashboard_simulated_612s.png",
+      "exists": true,
+      "size_bytes": 587015,
+      "sha256": "61fa7d0bde592e52c29b92805de9ff5991dde0d238cb24c4dbbc3bafbb99b9f7"
+    }
+  },
+  "upstream_agent_evidence": {
+    "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/tools_evidence/p2_p3_tools_evidence.json",
+    "exists": true,
+    "size_bytes": 12985,
+    "sha256": "1d12242762da951b89e4b577ecd748300ee00323a6eb2c55ffd40935c9d58eea"
+  },
+  "remaining_issues": [
+    "No physical target hardware run was performed in this host-only workstream (device writes/reboots forbidden). LIVE behavior and realtime transitions were verified with virtual-clock fake ports/collector-shaped live fixtures; a real-hardware LIVE screenshot remains for the hardware run.",
+    "The 12 real E2 archive sessions were captured by collector 1.2.1 and last only ~0.5-1.6 s. They predate 1.3.0 command timing, keepalive history and disconnect classification, so the dashboard honestly shows those as not recorded/unavailable, and they do not themselves cross the 60-600 s milestones. Long-duration milestones are verified with an explicitly SIMULATED 612 s stream and tests, never labelled LIVE.",
+    "No failing or skipped host tests in the final runs; no implementation blocker remains for P2 collector 1.3.0 or P3 dashboard 3.0."
+  ],
+  "limits": [
+    "No physical realtime LIVE run this round (device untouched); LIVE verified via virtual-clock fake ports and fixtures.",
+    "E2 archive recorded by collector 1.2.1 and sessions ~0.5-1.6s; command timings and keepalive history unavailable in replay, shown as unavailable not fabricated."
+  ]
+}

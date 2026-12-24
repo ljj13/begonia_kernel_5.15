@@ -1,10 +1,16 @@
-# begonia USB diagnostic collector (P3-D.6.2)
+# begonia USB diagnostic collector 1.3.0 (P2 command queue + staged presets)
 
-Windows companion for the read-only begonia diagnostic gadget. It speaks only
-the fixed `BEGONIA-DIAG/2` text protocol over a standard CDC ACM COM port. It
-does not invoke ADB, open an interactive shell, execute device commands, mount
-userdata, read keys or user data, or send anything outside the read-only
-command whitelist `PING,STATUS,HELLO,VERSION,LOGS,REPORT,HELP`.
+Windows companion for the read-only begonia diagnostic gadget over a standard
+CDC ACM COM port. It keeps the working 1.2.1 HELLO identity gate and
+PING/PONG keepalive and speaks both the legacy `BEGONIA-DIAG/2` text
+protocol and protocol v3. It does not invoke ADB, open an interactive shell,
+execute device commands, mount userdata, read keys or user data, or send
+anything outside the read-only command whitelist (`PING`, `STATUS`, `HELLO`,
+`VERSION`, `LOGS`, `REPORT`, `HELP`, `SCREEN`, `UPTIME`, `HEARTBEAT`,
+`KERNEL_LOG`, `BOOT_STAGE`, `WATCHDOG`, `REGULATOR`, `BATTERY`, `THERMAL`,
+`UFS`, `USB`, `RTC`, `TOUCH`, `DRIVER_STATUS`, `REBOOT_REASON`, `ERROR`,
+`SUMMARY`). Sections below describe the historical 1.2.x protocol and
+keepalive contract; see **Collector 1.3.0** for the current additions.
 
 ## Requirements and target isolation
 
@@ -234,3 +240,121 @@ active, bounded keepalive that uses the existing read-only `PING` command:
 
 Artifact: `tools/usb_diag_collector/usb_diag_collector.py` version 1.2.1,
 SHA-256 recorded in `docs/parts/p3c20_host_keepalive.json`.
+
+## Collector 1.3.0 — P2 command queue, staged presets and live status
+
+Version 1.3.0 builds incrementally on the 1.2.1 HELLO gate and keepalive. The
+handshake is not rewritten; after it is accepted the same open session is used
+for the queued read-only commands and the independent 20 s `PING` / 5 s
+`PONG` keepalive continues unchanged.
+
+### Staged presets inside one session
+
+Without `--commands`, `collect` now uses the queued staged flow. Each preset
+name is one stage, appended in the order below inside the **same accepted
+session** (sequential groups, never one session per group):
+
+| Stage / `--preset` name | Commands in order |
+| --- | --- |
+| `minimal` | `VERSION`, `UPTIME`, `HEARTBEAT`, `BOOT_STAGE` |
+| `system` | `USB`, `UFS`, `WATCHDOG`, `RTC`, `REGULATOR` |
+| `power` | `BATTERY`, `THERMAL` |
+| `touch` | `TOUCH`, `DRIVER_STATUS` |
+| `extras` | `REBOOT_REASON`, `ERROR`, `SUMMARY` |
+| `full` (default), `staged`, `all` | `minimal -> system -> power -> touch -> extras` |
+
+`--preset NAME` selects one stage; a comma list such as
+`--preset minimal,power,touch` runs exactly those stages in that order.
+`--stage-interval SECONDS` optionally waits between stages (default `0.0`:
+the next stage starts after the previous stage's last response or timeout).
+The manifest records the plan, per-stage command lists, stage boundaries and
+`one_in_flight=1`, `same_session=1`. The same facts are logged as
+`COMMAND_PLAN_CONFIG`, `COMMAND_PLAN`, and `COMMAND_PLAN_ACTIVE`.
+
+Backward compatibility:
+
+- `--commands auto` keeps the 1.2.1-compatible pipelined burst (v3 complete
+  default command string; v2 legacy `STATUS,REPORT`) and is recorded as
+  `legacy_pipelined`, not as the queued staged flow.
+- `--commands LIST` and `--commands none` still behave as explicit legacy
+  command overrides. `--commands` is mutually exclusive with `--preset`.
+- Default v3 queued flow is the complete set listed above. Discovery remains
+  protocol-aware, so a v2 target still gets its legacy defaults unless a
+  preset is explicitly requested.
+
+### Queue semantics and per-command evidence
+
+- Commands are sent in plan order with at most one in flight. The queue does
+  not write command N+1 until command N is answered, timed out, cancelled, or
+  the transport closes. Writes never overlap the keepalive PING or each other.
+- A valid matching frame is a **response**. No matching frame within
+  `--command-timeout` seconds (default `3.0`) is a **timeout**; a later frame
+  is not promoted to a response. Results also distinguish `write_failed`,
+  `not_sent`, and close-cancelled commands. Protocol v3 has no request id, so
+  frames are matched by response type to the single in-flight command.
+- Every attempt is appended to the session's `commands.jsonl` with item index,
+  command, stage, send monotonic time, receive monotonic time, elapsed
+  milliseconds, result (`response` / `timeout` / ...), timeout flag, response
+  frame type, and error if any. Session summary and manifest carry the same
+  per-item result records plus send/receive wall-clock timestamps where
+  applicable.
+- Status exposes `last_successful_command` (with its timing), `last_command`,
+  `last_sent_without_response` (the last sent command that received no
+  matching reply), `last_successful_stage` (the last command's stage that
+  actually succeeded), per-stage command states, counts for responses vs
+  timeouts, `timeout_classification`, and `command_interval_ms`
+  (min/max/avg between queued sends, plus configured timeout and stage gap).
+
+### Continuous run time, disconnect classes and live status
+
+- Each accepted session measures real active connected time on the monotonic
+  clock: `active_duration_s` / `active_duration_ms` in the session summary
+  and manifest. It starts at HELLO acceptance and ends when that session
+  closes; it is not uptime and not wall-clock time spent between sessions.
+  Reconnect creates a new session with its own duration.
+- Session finalization records `disconnect_class` and a detailed
+  `disconnect_classification`. Classes are `usb_disconnect`, `device_reboot`,
+  `protocol_error`, `device_timeout`, `host_stopped`, plus
+  `device_session_end` for a clean device END and `unknown` when evidence is
+  insufficient. The classifier uses the close reason, serial/transport error,
+  observed Windows PnP removal/re-enumeration or new port appearance, a reset
+  device boot token / uptime / repeated log sequence, CRC or framing errors,
+  and keepalive/command timeout evidence. It records the evidence signals
+  used; it never invents USB events or a reboot that was not observed.
+- While collecting, `write_live_status` atomically replaces
+  `live_status.json` with schema `begonia-usbdiag-live-status/1`. It includes
+  collector version, pid/run id, target port/baud, active state, session
+  number/phase, active connected duration, image/kernel versions when
+  reported, cumulative frames, CRC errors, reconnect count, HELLO status,
+  PING/PONG/RTT and timeout counters, last successful command/stage, last
+  sent-without-response item, timeout classification, subsystem telemetry,
+  recent logs, events and anomalies. The file is updated on HELLO, command
+  events, frames, keepalive events, heartbeats and disconnect/finalization.
+  Protocol v2 still reports via its legacy frames; fields the target does not
+  send stay absent instead of being fabricated.
+
+### Fast host tests
+
+`tests/test_collector_130.py` uses a virtual monotonic clock (no real sleeps)
+and the existing `SimulatedUsbDevice`/fake ports. It covers ordered one-at-a-
+time queue sends with per-item timing, delayed responses, response vs timeout
+classification, disconnect classes (USB disconnect, reboot evidence,
+protocol error, device timeout, host stop), reconnect into a fresh session,
+continuous active duration for a simulated run of at least 600 seconds,
+same-session staged presets, manifest/summary/live-status fields, and
+dashboard-relevant real-time milestone snapshots. The pre-existing
+`test_usb_events.py` and `test_keepalive.py` suites still run unchanged in
+contract (the latter's version assertion follows the package version).
+
+Run from the repository root:
+
+```powershell
+python -m unittest discover -s tools/usb_diag_collector/tests -p "test_*.py" -v
+```
+
+Example staged run (Windows host only; this tooling workstream did not run
+any device, ADB, fastboot, flash or reboot command):
+
+```powershell
+python tools/usb_diag_collector/usb_diag_collector.py collect --out D:\diag-out --preset minimal,system,power,touch,extras --command-timeout 3 --stage-interval 0
+```

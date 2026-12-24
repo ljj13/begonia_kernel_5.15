@@ -1,0 +1,70 @@
+{
+  "schema": "begonia-p3c23-p4-mt6360/1",
+  "generated_at_utc": "2026-12-24T11:35:46Z",
+  "project_head": "7e8a23899473b2bbacb296c5345862b8578112c8",
+  "common_head": "8a39d63884f81d4246f71b62c914b726c9ddb347",
+  "common_tree": "e68319c6586c30edc9a1df942e7553890f27e6e6",
+  "patch_count": 69,
+  "series_sha256": "12163eec0cede7777455d7fe2636f6e90ab48a61205a0b899008cbb5d8666260",
+  "new_patches": [
+    {
+      "name": "0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+      "sha256": "ee364ab9ede4d93a53738cb7a9f0c06aee10f111dd471f2f78136c3b9ce06868",
+      "size_bytes": 1184
+    },
+    {
+      "name": "0067-power-supply-begonia_mt6360_vbus-bounded-retry-read-.patch",
+      "sha256": "30976b81fe8c0962178af62f1bbfd0ee786ff07a130dad9e560038e8b09a22bb",
+      "size_bytes": 22915
+    },
+    {
+      "name": "0068-soc-mediatek-begonia_android_diag-declare-proc-only-.patch",
+      "sha256": "15fb453c1583445fda32bcdd44f833857474d97f4308f87686eb686e71883661",
+      "size_bytes": 2754
+    },
+    {
+      "name": "0069-build-add-begonia-P3-C.23-v29-i2c-power-android_diag.patch",
+      "sha256": "33ba6727c40ad13ef0eba3d9a3757c6bb3feb9194ff890f0edcf012fc2369636",
+      "size_bytes": 7899
+    }
+  ],
+  "device_writes_this_round": 0,
+  "device_untouched": true,
+  "note": "P3-C.23 is offline source/build/test/GitHub/CI/delivery only. No device flash/reboot/experiment was performed; E2 quota remains exhausted.",
+  "status": "P4 implemented and host-checked; not on-device this round",
+  "driver": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c",
+    "exists": true,
+    "size_bytes": 14936,
+    "sha256": "f62b4896320053e8403128b97eb011572a1413927e0f068cf0826281bab523f7"
+  },
+  "source_check": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/tools/mt6360_diag_test/check_mt6360_vbus_source.py",
+    "exists": true,
+    "size_bytes": 4286,
+    "sha256": "faaa2e22408a474ea528afc31c4e6a91842e04872ea35d5ed3fcc60319409516"
+  },
+  "host_checks": {
+    "mt6360_source_contract": "SOURCE_CONTRACT_OK checks=52",
+    "host_decoder_and_mock_tests": "see p3c23 p4 logs"
+  },
+  "source_commit": "68f2de38c",
+  "patch_0067": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/patches/0067-power-supply-begonia_mt6360_vbus-bounded-retry-read-.patch",
+    "exists": true,
+    "size_bytes": 22915,
+    "sha256": "30976b81fe8c0962178af62f1bbfd0ee786ff07a130dad9e560038e8b09a22bb"
+  },
+  "design": {
+    "i2c_bus": "alias i2c5 -> adapter; 0x34 7-bit; bounded deferred work 250ms x80",
+    "registers": "read-only 0x300/0x3E7/0x327/0x34A; no writes; no PMIC protection/charging/calibration changes",
+    "power_supply": "begonia-vbus read-only voltage_now/online; failure -> unknown/error not 0",
+    "proc": "/proc/begonia_mt6360_diag always created, reports state/errors",
+    "vbus_evidence": "VBUS status from PMIC register, not ADC measurement; voltage_now is not claimed as VBUS measurement"
+  },
+  "not_verified": [
+    "on-device binding/probe",
+    "physical VBUS presence",
+    "i2c bus 5 actual adapter mapping on v29 (derived from vendor alias i2c5 + live DT)"
+  ]
+}

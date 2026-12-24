@@ -28,7 +28,11 @@ import time
 import zlib
 
 TOOL = "begonia-usbdiag-collector"
-VERSION = "1.2.1"
+VERSION = "1.3.0"
+COMMANDS_SCHEMA = "begonia-usbdiag-commands/1"
+LIVE_STATUS_SCHEMA = "begonia-usbdiag-live-status/1"
+COLLECTOR_CAPABILITIES = ("command_queue", "command_presets", "staged_commands",
+                          "disconnect_classification", "active_duration", "live_status")
 MANIFEST_SCHEMA = "begonia-usbdiag-collector-manifest/1"
 SESSION_SCHEMA = "begonia-usbdiag-collector-session/1"
 USB_EVENTS_SCHEMA = "begonia-usbdiag-usb-events/1"
@@ -54,6 +58,54 @@ V3_DEFAULT_COMMANDS = ("VERSION,UPTIME,HEARTBEAT,BOOT_STAGE,USB,UFS,"
                        "WATCHDOG,BATTERY,REGULATOR,THERMAL,RTC,TOUCH,"
                        "DRIVER_STATUS,REBOOT_REASON,ERROR,SUMMARY")
 DEFAULT_COMMANDS = "auto"
+# Collector 1.3.0 staged diagnostic presets.  Each name is one stage; the
+# default flow appends the groups in order inside the SAME accepted session.
+COMMAND_PRESETS = collections.OrderedDict([
+    ("minimal", ["VERSION", "UPTIME", "HEARTBEAT", "BOOT_STAGE"]),
+    ("system", ["USB", "UFS", "WATCHDOG", "RTC", "REGULATOR"]),
+    ("power", ["BATTERY", "THERMAL"]),
+    ("touch", ["TOUCH", "DRIVER_STATUS"]),
+    ("extras", ["REBOOT_REASON", "ERROR", "SUMMARY"]),
+])
+STAGED_PRESET_ORDER = ("minimal", "system", "power", "touch", "extras")
+DEFAULT_PRESET = "full"
+DEFAULT_COMMAND_TIMEOUT = 3.0
+DEFAULT_STAGE_INTERVAL = 0.0
+# Device->host frame types that answer each diagnostic command.  Protocol v3
+# frames carry no request id, so a response is matched by type to the single
+# in-flight command.  Everything else (unsolicited HEARTBEAT/LOG/HELLO/PONG
+# or a late frame after a timeout) is never counted as a command response.
+COMMAND_RESPONSES = {
+    "VERSION": ("VERSION",),
+    "UPTIME": ("UPTIME",),
+    "HEARTBEAT": ("HEARTBEAT",),
+    "BOOT_STAGE": ("BOOT_STAGE",),
+    "USB": ("USB",),
+    "UFS": ("UFS",),
+    "WATCHDOG": ("WATCHDOG",),
+    "RTC": ("RTC",),
+    "REGULATOR": ("REGULATOR",),
+    "BATTERY": ("BATTERY",),
+    "THERMAL": ("THERMAL",),
+    "TOUCH": ("TOUCH",),
+    "DRIVER_STATUS": ("DRIVER_STATUS",),
+    "REBOOT_REASON": ("REBOOT_REASON",),
+    "ERROR": ("ERROR",),
+    "SUMMARY": ("SUMMARY", "REPORT_BEGIN", "REPORT_END"),
+    "STATUS": ("STATUS",),
+    "REPORT": ("REPORT_BEGIN", "REPORT_END", "REPORT_RAW"),
+    "SCREEN": ("SCREEN",),
+    "LOGS": ("LOG", "LOG_REPLAY_DONE", "KLOG", "KLOG_END"),
+    "KERNEL_LOG": ("KLOG", "KLOG_BEGIN", "KLOG_END"),
+    "HELP": ("HELP",),
+    "HELLO": ("HELLO",),
+    "PING": ("PONG",),
+}
+BOOT_TOKEN_FIELDS = ("boot_id", "boot_count", "boot_counter", "boot_seq",
+                     "reset_reason", "boot_reason", "boot_mode", "reboot_reason")
+TERMINAL_COMMAND_RESULTS = ("response", "timeout", "write_failed",
+                            "cancelled_disconnect", "cancelled_host_stopped",
+                            "cancelled_session_end", "no_response_before_close")
 # Protocol v2 device->host frames that may already be in flight when the host
 # reopens the CDC ACM port after Windows usbser probed it. They are kept in
 # memory only until a valid HELLO proves the peer identity.
@@ -1505,6 +1557,453 @@ def classify_usb_state(usb_summary: dict, sessions=None) -> str:
     return "no_usb_event_seen"
 
 
+def parse_preset_names(preset) -> list:
+    """Resolve a --preset value (single name, comma list, full/staged/all)."""
+    text = str(preset if preset is not None else DEFAULT_PRESET).strip().lower()
+    if not text:
+        text = DEFAULT_PRESET
+    names = []
+    for part in text.split(","):
+        name = part.strip()
+        if not name:
+            continue
+        if name == "auto":
+            if len([p for p in text.split(",") if p.strip()]) != 1:
+                raise ValueError("command preset 'auto' cannot be combined with stages")
+            return ["auto"]
+        if name in ("full", "staged", "all"):
+            for group in STAGED_PRESET_ORDER:
+                if group not in names:
+                    names.append(group)
+        elif name in COMMAND_PRESETS:
+            if name not in names:
+                names.append(name)
+        else:
+            raise ValueError("unknown command preset %r (choose from %s, full, staged, auto)" %
+                             (name, ", ".join(COMMAND_PRESETS)))
+    if not names:
+        raise ValueError("empty command preset")
+    return names
+
+
+def build_command_plan(commands=None, preset=None, protocol=PROTO_VERSION) -> dict:
+    """Build an ordered diagnostic command plan.
+
+    ``commands='auto'`` keeps the historical pipelined burst exactly as in
+    1.2.1 (v2: STATUS,REPORT; v3: V3_DEFAULT_COMMANDS).  Collector 1.3.0's
+    default (``commands is None``) is the queued staged full preset: each
+    group is one stage, appended in order inside the same accepted session.
+    """
+    proto = str(protocol or PROTO_VERSION)
+    if commands is not None and preset is not None:
+        raise ValueError("--commands and --preset/--stages are mutually exclusive")
+    if commands is not None:
+        text = str(commands).strip()
+        low = text.lower()
+        if low == "none" or not text:
+            return {"mode": "none", "preset": "none", "protocol": proto, "stages": [],
+                    "commands": [], "description": "no diagnostic commands"}
+        if low == "auto":
+            cmds = parse_commands(V3_DEFAULT_COMMANDS if proto == "3" else LEGACY_DEFAULT_COMMANDS)
+            return {"mode": "legacy_pipelined", "preset": "auto", "protocol": proto,
+                    "stages": [{"name": "legacy_auto", "commands": cmds}],
+                    "commands": cmds,
+                    "description": "collector 1.2.1 compatible pipelined burst (%s)" % low}
+        cmds = parse_commands(text)
+        if not cmds:
+            return {"mode": "none", "preset": "none", "protocol": proto, "stages": [],
+                    "commands": [], "description": "no diagnostic commands"}
+        return {"mode": "queued", "preset": "custom", "protocol": proto,
+                "stages": [{"name": "custom", "commands": cmds}], "commands": cmds,
+                "description": "explicit command list, one at a time in order"}
+    names = parse_preset_names(preset)
+    if names == ["auto"]:
+        return build_command_plan(commands="auto", preset=None, protocol=proto)
+    stages = []
+    all_cmds = []
+    for name in names:
+        group = list(COMMAND_PRESETS[name])
+        stages.append({"name": name, "commands": group})
+        all_cmds.extend(group)
+    return {"mode": "queued", "preset": str(preset if preset is not None else DEFAULT_PRESET),
+            "protocol": proto, "stages": stages, "commands": all_cmds,
+            "description": "ordered staged command queue (%s)" % ",".join(names)}
+
+
+def command_response_types(command: str) -> tuple:
+    name = str(command or "").upper()
+    return COMMAND_RESPONSES.get(name, (name,))
+
+
+class CommandQueue:
+    """Ordered diagnostic command queue with per-item result records.
+
+    1.3.0 queued mode sends exactly one command at a time and never writes the
+    next command before the current one produced a response or timed out.
+    Legacy 'auto' mode records the historical pipelined burst per command
+    without changing its wire timing.  Pure timing/accounting: the caller
+    performs serial writes, so the same class is driven by a virtual clock in
+    host tests and by time.monotonic() on a real session.
+    """
+    SCHEMA = COMMANDS_SCHEMA
+
+    def __init__(self, plan: dict, timeout: float = DEFAULT_COMMAND_TIMEOUT,
+                 stage_interval: float = DEFAULT_STAGE_INTERVAL, on_record=None):
+        self.plan = plan or {"mode": "none", "preset": "none", "stages": []}
+        self.mode = self.plan.get("mode") or "none"
+        self.preset = self.plan.get("preset")
+        self.protocol = self.plan.get("protocol")
+        self.description = self.plan.get("description")
+        self.timeout_s = max(0.001, float(timeout))
+        self.stage_interval_s = max(0.0, float(stage_interval))
+        self.on_record = on_record
+        self.started_mono = None
+        self.finished = False
+        self.finished_mono = None
+        self.finish_reason = None
+        self.in_flight = None
+        self.next_send_not_before = None
+        self._prev_send_mono = None
+        self.items = []
+        self.stages = []
+        for stage in (self.plan.get("stages") or []):
+            st = {"name": stage.get("name"), "commands": list(stage.get("commands") or []),
+                  "first_index": len(self.items) + 1, "begun": False,
+                  "started_mono_s": None, "completed_mono_s": None,
+                  "completed": False, "abandoned": False}
+            idx = len(self.stages)
+            self.stages.append(st)
+            for cmd in st["commands"]:
+                self.items.append({
+                    "_stage_idx": idx, "index": len(self.items) + 1,
+                    "command": str(cmd).upper(), "stage": st["name"],
+                    "sent": False, "sent_mono_s": None, "sent_utc": None,
+                    "send_offset_ms": None, "interval_since_prev_send_ms": None,
+                    "received": False, "received_mono_s": None, "received_utc": None,
+                    "receive_offset_ms": None, "elapsed_ms": None, "waited_ms": None,
+                    "timeout_ms": round(self.timeout_s * 1000.0, 3),
+                    "timed_out": False, "result": "queued", "response_event": None,
+                    "detail": None,
+                    "expected_responses": list(command_response_types(cmd)),
+                })
+        for item in self.items:
+            self._emit(item, "command_queued")
+        if self.items:
+            self._emit_plan()
+
+    def _emit_plan(self):
+        if self.on_record:
+            try:
+                self.on_record({"event": "command_plan", "mode": self.mode,
+                                "preset": self.preset, "protocol": self.protocol,
+                                "description": self.description,
+                                "timeout_ms": round(self.timeout_s * 1000.0, 3),
+                                "stage_interval_ms": round(self.stage_interval_s * 1000.0, 3),
+                                "stages": [{"name": s["name"], "commands": s["commands"]}
+                                           for s in self.stages]})
+            except Exception:
+                pass
+
+    def _emit_stage(self, st, event, **extra):
+        if not self.on_record:
+            return
+        rec = {"event": event, "stage": st["name"], "preset": self.preset, "mode": self.mode}
+        rec.update(extra)
+        try:
+            self.on_record(rec)
+        except Exception:
+            pass
+
+    def _emit(self, item, event, detail=None):
+        if not self.on_record:
+            return
+        rec = {"event": event, "index": item["index"], "command": item["command"],
+               "stage": item["stage"], "result": item["result"],
+               "sent": item["sent"], "received": item["received"],
+               "sent_utc": item["sent_utc"], "received_utc": item["received_utc"],
+               "elapsed_ms": item["elapsed_ms"], "waited_ms": item["waited_ms"],
+               "timeout_ms": item["timeout_ms"], "response_event": item["response_event"]}
+        if detail is not None:
+            rec["detail"] = detail
+        try:
+            self.on_record(rec)
+        except Exception:
+            pass
+
+    def _stage_items(self, idx):
+        st = self.stages[idx]
+        return self.items[st["first_index"] - 1:st["first_index"] - 1 + len(st["commands"])]
+
+    def _maybe_complete_stage(self, idx, now):
+        st = self.stages[idx]
+        if st["completed"]:
+            return
+        items = self._stage_items(idx)
+        if not items or not all(it["result"] in TERMINAL_COMMAND_RESULTS or it["result"] == "not_sent" for it in items):
+            return
+        st["completed"] = True
+        st["completed_mono_s"] = float(now)
+        responded = sum(1 for it in items if it["result"] == "response")
+        timed_out = sum(1 for it in items if it["result"] == "timeout")
+        not_answered = len(items) - responded
+        self._emit_stage(st, "stage_complete", responded=responded, timed_out=timed_out,
+                         not_answered=not_answered, total=len(items),
+                         all_responded=bool(responded == len(items)),
+                         elapsed_ms=round((float(now) - (st["started_mono_s"] if st["started_mono_s"] is not None else now)) * 1000.0, 3))
+        if self.mode == "queued" and idx + 1 < len(self.stages):
+            self.next_send_not_before = float(now) + self.stage_interval_s
+
+    def static_send(self, now):
+        """Return the next legacy burst item (all legacy items are sent at once)."""
+        if self.mode == "legacy_pipelined":
+            for it in self.items:
+                if it["result"] == "queued":
+                    return it
+        return None
+
+    def next_send(self, now):
+        """Return the next item allowed to be written now (queued mode: at most one)."""
+        if self.finished or self.mode != "queued":
+            return None
+        if self.in_flight is not None:
+            return None
+        item = next((it for it in self.items if it["result"] == "queued"), None)
+        if item is None:
+            return None
+        if self.next_send_not_before is not None and float(now) + 1e-9 < self.next_send_not_before:
+            return None
+        return item
+
+    def mark_sent(self, item, now):
+        now = float(now)
+        idx = item["_stage_idx"]
+        st = self.stages[idx]
+        if self.started_mono is None:
+            self.started_mono = now
+        if not st["begun"]:
+            st["begun"] = True
+            st["started_mono_s"] = now
+            self._emit_stage(st, "stage_begin", commands=list(st["commands"]),
+                             first_index=st["first_index"],
+                             planned_duration_ms=round(len(st["commands"]) * (self.timeout_s + self.stage_interval_s) * 1000.0, 3))
+        item["sent"] = True
+        item["sent_mono_s"] = now
+        item["sent_utc"] = utc_now()
+        item["send_offset_ms"] = round((now - self.started_mono) * 1000.0, 3)
+        if self._prev_send_mono is not None:
+            item["interval_since_prev_send_ms"] = round((now - self._prev_send_mono) * 1000.0, 3)
+        self._prev_send_mono = now
+        item["result"] = "awaiting_response"
+        if self.mode == "queued":
+            self.in_flight = item
+        self._emit(item, "command_sent")
+
+    def mark_write_failed(self, item, now, error):
+        now = float(now)
+        if item["sent_mono_s"] is None:
+            if self.started_mono is None:
+                self.started_mono = now
+            item["sent"] = True
+            item["sent_mono_s"] = now
+            item["sent_utc"] = utc_now()
+            item["send_offset_ms"] = round((now - self.started_mono) * 1000.0, 3)
+            if self._prev_send_mono is not None:
+                item["interval_since_prev_send_ms"] = round((now - self._prev_send_mono) * 1000.0, 3)
+            self._prev_send_mono = now
+        item["result"] = "write_failed"
+        item["detail"] = str(error)[:300]
+        if self.in_flight is item:
+            self.in_flight = None
+        self._emit(item, "command_write_failed", detail=item["detail"])
+        self._maybe_complete_stage(item["_stage_idx"], now)
+
+    def on_frame(self, frame_type, now, host_time=None):
+        """Resolve the single in-flight (or earliest legacy) matching command."""
+        now = float(now)
+        typ = str(frame_type or "")
+        if not typ:
+            return None
+        if self.mode == "queued":
+            candidates = [self.in_flight] if (self.in_flight is not None and self.in_flight["result"] == "awaiting_response") else []
+        elif self.mode == "legacy_pipelined":
+            candidates = [it for it in self.items if it["result"] == "awaiting_response"]
+        else:
+            return None
+        for item in candidates:
+            if typ not in command_response_types(item["command"]):
+                continue
+            item["received"] = True
+            item["received_mono_s"] = now
+            item["received_utc"] = utc_now()
+            item["receive_offset_ms"] = round((now - (self.started_mono if self.started_mono is not None else now)) * 1000.0, 3)
+            item["elapsed_ms"] = round(max(0.0, now - item["sent_mono_s"]) * 1000.0, 3)
+            item["waited_ms"] = item["elapsed_ms"]
+            item["result"] = "response"
+            item["timed_out"] = False
+            item["response_event"] = typ
+            if self.in_flight is item:
+                self.in_flight = None
+            self._emit(item, "command_response")
+            self._maybe_complete_stage(item["_stage_idx"], now)
+            return item
+        return None
+
+    def _timeout(self, item, now):
+        now = float(now)
+        item["result"] = "timeout"
+        item["timed_out"] = True
+        item["waited_ms"] = round(max(0.0, now - item["sent_mono_s"]) * 1000.0, 3)
+        # No response was received; elapsed_ms is the observed wait until the
+        # host classified the command as timed out (never a fabricated reply).
+        item["elapsed_ms"] = item["waited_ms"]
+        item["detail"] = "no matching response within %.3f ms" % (self.timeout_s * 1000.0)
+        if self.in_flight is item:
+            self.in_flight = None
+        self._emit(item, "command_timeout")
+        self._maybe_complete_stage(item["_stage_idx"], now)
+
+    def expire(self, now):
+        """Classify in-flight commands whose response window elapsed as timeout."""
+        if self.finished:
+            return []
+        now = float(now)
+        expired = []
+        if self.mode == "queued":
+            it = self.in_flight
+            if it is not None and it["result"] == "awaiting_response" and now - it["sent_mono_s"] + 1e-9 >= self.timeout_s:
+                self._timeout(it, now)
+                expired.append(it)
+        elif self.mode == "legacy_pipelined":
+            for it in self.items:
+                if it["result"] == "awaiting_response" and now - it["sent_mono_s"] + 1e-9 >= self.timeout_s:
+                    self._timeout(it, now)
+                    expired.append(it)
+        return expired
+
+    def finish(self, reason, now):
+        """Freeze per-item outcomes when the session closes."""
+        if self.finished:
+            return self.status()
+        now = float(now)
+        reason = str(reason or "session_end")
+        cancel_result = {
+            "serial_error_disconnected": "cancelled_disconnect",
+            "device_END_frame": "cancelled_session_end",
+            "duration_reached": "cancelled_host_stopped",
+            "max_session_duration": "cancelled_host_stopped",
+            "host_stopped": "cancelled_host_stopped",
+        }.get(reason, "cancelled_session_end")
+        for item in self.items:
+            if item["result"] == "awaiting_response":
+                item["waited_ms"] = round(max(0.0, now - item["sent_mono_s"]) * 1000.0, 3)
+                item["elapsed_ms"] = item["waited_ms"]
+                if self.mode == "legacy_pipelined":
+                    item["result"] = "no_response_before_close"
+                else:
+                    item["result"] = cancel_result
+                item["detail"] = "session closed before response: %s" % reason
+                self._emit(item, "command_cancelled", detail=item["detail"])
+            elif item["result"] == "queued":
+                item["result"] = "not_sent"
+                item["detail"] = "session closed before command was sent: %s" % reason
+                self._emit(item, "command_not_sent", detail=item["detail"])
+        self.in_flight = None
+        for idx, st in enumerate(self.stages):
+            if not st["completed"]:
+                st["abandoned"] = True
+                st["completed"] = True
+                st["completed_mono_s"] = now
+                items = self._stage_items(idx)
+                self._emit_stage(st, "stage_abandoned", responded=sum(1 for it in items if it["result"] == "response"),
+                                 total=len(items), reason=reason)
+        self.finished = True
+        self.finished_mono = now
+        self.finish_reason = reason
+        return self.status()
+
+    @staticmethod
+    def _public(item):
+        return {k: v for k, v in item.items() if not k.startswith("_")}
+
+    def status(self) -> dict:
+        items = self.items
+        sent = [it for it in items if it["sent"]]
+        responded = [it for it in items if it["result"] == "response"]
+        timed_out = [it for it in items if it["result"] == "timeout"]
+        without = [it for it in sent if not it["received"]]
+        last_success = responded[-1] if responded else None
+        last_without = without[-1] if without else None
+        last_any = sent[-1] if sent else None
+        intervals = [it["interval_since_prev_send_ms"] for it in sent
+                     if it["interval_since_prev_send_ms"] is not None]
+        results = {}
+        for it in items:
+            results[it["result"]] = results.get(it["result"], 0) + 1
+        stages_view = []
+        for idx, st in enumerate(self.stages):
+            sitems = self._stage_items(idx)
+            stages_view.append({
+                "name": st["name"], "commands": list(st["commands"]),
+                "begun": st["begun"], "completed": st["completed"],
+                "abandoned": st["abandoned"],
+                "started_mono_s": st["started_mono_s"],
+                "completed_mono_s": st["completed_mono_s"],
+                "responded": sum(1 for it in sitems if it["result"] == "response"),
+                "timed_out": sum(1 for it in sitems if it["result"] == "timeout"),
+                "total": len(sitems),
+                "successful": bool(sitems and all(it["result"] == "response" for it in sitems)),
+            })
+        ok_stages = [st["name"] for st in stages_view if st["successful"]]
+        all_terminal = bool(items) and all(it["result"] in TERMINAL_COMMAND_RESULTS or it["result"] == "not_sent" for it in items)
+        return {
+            "schema": self.SCHEMA,
+            "mode": self.mode,
+            "preset": self.preset,
+            "protocol": self.protocol,
+            "description": self.description,
+            "command_timeout_s": self.timeout_s,
+            "timeout_ms": round(self.timeout_s * 1000.0, 3),
+            "stage_interval_s": self.stage_interval_s,
+            "started_mono_s": self.started_mono,
+            "finished": self.finished,
+            "finished_mono_s": self.finished_mono,
+            "finish_reason": self.finish_reason,
+            "completed": bool(all_terminal or (not items and self.finished)),
+            "total": len(items),
+            "sent_count": len(sent),
+            "responded_count": len(responded),
+            "timed_out_count": len(timed_out),
+            "without_response_count": len(without),
+            "not_sent_count": sum(1 for it in items if it["result"] == "not_sent"),
+            "awaiting_count": sum(1 for it in items if it["result"] == "awaiting_response"),
+            "cancelled_count": sum(1 for it in items if it["result"].startswith("cancelled_") or it["result"] == "no_response_before_close"),
+            "write_failed_count": sum(1 for it in items if it["result"] == "write_failed"),
+            "results": results,
+            "timeout_classification": {
+                "response": len(responded), "timeout": len(timed_out),
+                "cancelled": sum(1 for it in items if it["result"].startswith("cancelled_") or it["result"] == "no_response_before_close"),
+                "write_failed": sum(1 for it in items if it["result"] == "write_failed"),
+                "not_sent": sum(1 for it in items if it["result"] == "not_sent"),
+            },
+            "command_interval_ms": ({
+                "min": min(intervals), "max": max(intervals),
+                "avg": round(sum(intervals) / len(intervals), 3), "count": len(intervals),
+                "configured_timeout_ms": round(self.timeout_s * 1000.0, 3),
+                "stage_interval_ms": round(self.stage_interval_s * 1000.0, 3),
+            } if intervals else None),
+            "last_successful_command": self._public(last_success) if last_success else None,
+            "last_successful_stage": last_success["stage"] if last_success else None,
+            "last_successful_stage_command_counts": {
+                "last_completed_ok_stage": ok_stages[-1] if ok_stages else None,
+                "stages_ok": ok_stages,
+            },
+            "last_sent_without_response": self._public(last_without) if last_without else None,
+            "last_command": self._public(last_any) if last_any else None,
+            "stages": stages_view,
+            "commands": [self._public(it) for it in items],
+        }
+
+
 class KeepalivePolicy:
     """Host keepalive scheduler for one already-authenticated CDC session.
 
@@ -1665,8 +2164,107 @@ class SessionWriter:
         self._writers = {}
         self.keepalive = None
         self.keepalive_last_pong_ok_utc: str | None = None
+        self.keepalive_last_ping_utc: str | None = None
         self.last_rx_mono: float | None = None
         self.max_rx_gap_ms: float | None = None
+        # Collector 1.3.0: command queue, active connected duration, reboot evidence.
+        self.mode: str | None = None
+        self.command_queue: CommandQueue | None = None
+        self.accepted_mono: float | None = None
+        self.connected_utc: str | None = None
+        self.disconnected_mono: float | None = None
+        self.final_summary: dict | None = None
+        self.last_event_utc: str | None = None
+        self.last_event_type: str | None = None
+        self._first_uptime_ms: int | None = None
+        self._last_uptime_ms: int | None = None
+        self._last_uptime_utc: str | None = None
+        self._boot_tokens: dict = {}
+        self._boot_token_changes: list = []
+        self._first_log_seq: int | None = None
+        self._max_log_seq: int | None = None
+        self._log_seq_resets: list = []
+        self._hello_log_seq: int | None = self._as_int(self.hello_fields.get("log_seq") if isinstance(self.hello_fields, dict) else None)
+
+    @staticmethod
+    def _as_int(value):
+        try:
+            if value is None or isinstance(value, bool):
+                return None
+            text = str(value).strip()
+            if not text or text in ("?", "-", "n/a"):
+                return None
+            return int(text, 0)
+        except (TypeError, ValueError):
+            return None
+
+    def boot_evidence_status(self) -> dict:
+        return {
+            "first_uptime_ms": self._first_uptime_ms,
+            "last_uptime_ms": self._last_uptime_ms,
+            "last_uptime_utc": self._last_uptime_utc,
+            "uptime_went_backwards": bool(self._first_uptime_ms is not None and
+                                          self._last_uptime_ms is not None and
+                                          self._last_uptime_ms < self._first_uptime_ms),
+            "hello_log_seq": self._hello_log_seq,
+            "first_log_seq": self._first_log_seq,
+            "max_log_seq": self._max_log_seq,
+            "log_seq_resets": list(self._log_seq_resets)[-8:],
+            "boot_tokens": dict(self._boot_tokens),
+            "boot_token_changes": list(self._boot_token_changes)[-8:],
+        }
+
+    def _note_evidence(self, typ: str, fields: dict) -> None:
+        """Track only observed device identity/uptime evidence (never invented)."""
+        f = fields if isinstance(fields, dict) else {}
+        up = self._as_int(f.get("uptime_ms"))
+        if up is None and typ in ("UPTIME", "HEARTBEAT", "STATUS"):
+            sec = self._as_int(f.get("system_uptime_s"))
+            if sec is not None:
+                up = sec * 1000
+        if up is not None:
+            if self._first_uptime_ms is None:
+                self._first_uptime_ms = up
+            self._last_uptime_ms = up
+            self._last_uptime_utc = utc_now()
+        for key in BOOT_TOKEN_FIELDS:
+            val = f.get(key)
+            if val is None or val == "":
+                continue
+            val = str(val)
+            if key not in self._boot_tokens:
+                self._boot_tokens[key] = val
+            elif self._boot_tokens[key] != val:
+                self._boot_token_changes.append({"field": key, "from": self._boot_tokens[key],
+                                                 "to": val, "event": typ})
+                self._boot_tokens[key] = val
+        seq = self._as_int(f.get("log_seq"))
+        if seq is not None:
+            if self._first_log_seq is None:
+                self._first_log_seq = seq
+            if self._max_log_seq is not None and seq < self._max_log_seq:
+                self._log_seq_resets.append({"previous_max": self._max_log_seq, "observed": seq, "event": typ})
+            if self._max_log_seq is None or seq > self._max_log_seq:
+                self._max_log_seq = seq
+
+    def note_command(self, record: dict) -> dict:
+        """Append one host-side command queue accounting record."""
+        rec = {"host_time": utc_now(),
+               "host_mono_ms": round((time.monotonic() - self.t0) * 1000.0, 3),
+               "session": self.session_no, "port": self.port}
+        rec.update(record)
+        fh = self._files.get("commands")
+        if fh is not None and not fh.closed:
+            fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
+            fh.flush()
+        return rec
+
+    def arm_command_queue(self, plan: dict, timeout: float = DEFAULT_COMMAND_TIMEOUT,
+                          stage_interval: float = DEFAULT_STAGE_INTERVAL) -> CommandQueue:
+        """Attach the collector 1.3.0 ordered command queue to this session."""
+        self.command_queue = CommandQueue(plan, timeout=timeout, stage_interval=stage_interval,
+                                          on_record=self.note_command)
+        return self.command_queue
 
     def note_keepalive(self, event: str, **fields) -> dict:
         """Append one host-side keepalive accounting record (never device noise)."""
@@ -1674,6 +2272,8 @@ class SessionWriter:
                "host_mono_ms": round((time.monotonic() - self.t0) * 1000.0, 3),
                "event": event}
         rec.update(fields)
+        if event == "ping_sent":
+            self.keepalive_last_ping_utc = rec["host_time"]
         fh = self._files.get("keepalive")
         if fh is not None and not fh.closed:
             fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -1721,6 +2321,7 @@ class SessionWriter:
         self._files["events"] = open(self.tmp_dir / "events.jsonl", "w", encoding="utf-8", newline="\n")
         self._files["diag"] = open(self.tmp_dir / "diagnostics.log", "w", encoding="utf-8", newline="\n")
         self._files["keepalive"] = open(self.tmp_dir / "keepalive.jsonl", "w", encoding="utf-8", newline="\n")
+        self._files["commands"] = open(self.tmp_dir / "commands.jsonl", "w", encoding="utf-8", newline="\n")
         csv_fh = open(self.tmp_dir / "status.csv", "w", encoding="utf-8", newline="")
         self._files["csv"] = csv_fh
         self._writers["csv"] = csv.writer(csv_fh, lineterminator="\n")
@@ -1811,7 +2412,14 @@ class SessionWriter:
     def _accept(self) -> None:
         self._open()
         self.accepted = True
+        self.accepted_mono = time.monotonic()
+        self.connected_utc = utc_now()
         self.hello_utc = utc_now()
+        hello = self.hello_fields if isinstance(self.hello_fields, dict) else {}
+        self._hello_log_seq = self._as_int(hello.get("log_seq"))
+        for key in BOOT_TOKEN_FIELDS:
+            if hello.get(key) not in (None, ""):
+                self._boot_tokens[key] = str(hello.get(key))
         self.preamble_replayed = len(self._pending_events)
         self.note_handshake("hello_accepted",
                             proto=self.hello_fields.get("proto"),
@@ -1874,12 +2482,21 @@ class SessionWriter:
             self._flush_chunks(self._pending_chunks)
             self._pending_chunks.clear()
             self._write_event(ev)
+            self.last_event_utc = ev["host_time"]
+            self.last_event_type = ev["event"]
+            self._note_evidence(ev["event"], ev["fields"])
+            if self.command_queue is not None:
+                self.command_queue.on_frame(ev["event"], time.monotonic(), ev["host_time"])
         else:
             self._pending_events.append(ev)
 
     def _write_event(self, ev: dict) -> None:
         self._files["events"].write(json.dumps(ev, ensure_ascii=False, separators=(",", ":")) + "\n")
         self._files["diag"].write("[%s] [session %d] %s\n" % (ev["host_time"], self.session_no, ev["raw"]))
+        # Collector 1.3.0: flush per event so the read-only dashboard can show
+        # an in-progress session while the collector is still connected.
+        self._files["events"].flush()
+        self._files["diag"].flush()
         typ, f = ev["event"], ev["fields"]
         is_ready_log = typ == "LOG" and str(f.get("text", "")).startswith(("DIAG_READY", "DIAGNOSTICS_REPORT", "ACM_SERIAL_OPEN"))
         if typ in CSV_EVENTS or is_ready_log:
@@ -1900,10 +2517,51 @@ class SessionWriter:
                     "applicable": False, "reason": "no_live_keepalive_policy_attached"}
         st = self.keepalive.status()
         st["applicable"] = True
+        st["last_ping_utc"] = self.keepalive_last_ping_utc
         st["last_pong_ok_utc"] = self.keepalive_last_pong_ok_utc
         st["max_rx_gap_ms"] = self.max_rx_gap_ms
         st["reauthenticate_on_reconnect"] = True
         return st
+
+    def live_status(self) -> dict:
+        """Read-only snapshot used by the realtime dashboard (not evidence of a completed session)."""
+        now = time.monotonic()
+        connected = bool(self.accepted and self.disconnected_mono is None)
+        base = self.accepted_mono if self.accepted_mono is not None else self.t0
+        end_mono = now if self.disconnected_mono is None else self.disconnected_mono
+        ka = self.keepalive_status()
+        if self.command_queue is not None:
+            cmds = self.command_queue.status()
+        else:
+            cmds = CommandQueue({"mode": "none", "preset": "none", "stages": []}).status()
+        return {
+            "session": self.session_no, "port": self.port, "baud": self.baud,
+            "accepted": self.accepted, "connected": connected,
+            "state": "connected" if connected else "disconnected",
+            "started_utc": self.started_utc, "connected_utc": self.connected_utc,
+            "disconnected_utc": utc_now() if self.disconnected_mono is not None else None,
+            "duration_s": round(max(0.0, end_mono - base), 3),
+            "session_wall_duration_s": round(max(0.0, end_mono - self.t0), 3),
+            "active_duration_s": round(max(0.0, end_mono - base), 3) if self.accepted else 0.0,
+            "frames_received": self._line_no, "v3_frames": self.v3_frames,
+            "crc_errors": self.crc_errors, "bad_frames": self.bad_frames,
+            "dropped_frames": self.dropped_frames,
+            "rx_bytes": self._rx_bytes, "tx_bytes": self._tx_bytes, "frames_sent": self._frames_sent,
+            "protocol_version": self.hello_fields.get("proto", PROTO_VERSION),
+            "close_reason": None, "identity": dict(self.hello_fields),
+            "handshake": {
+                "hello_received": self.accepted, "first_rx_utc": self.first_rx_utc,
+                "hello_utc": self.hello_utc, "hello_challenges": self.hello_challenges,
+                "preamble_frames": self.preamble_frames, "preamble_replayed": self.preamble_replayed,
+                "events": list(self.handshake_events),
+            },
+            "keepalive": ka, "commands": cmds,
+            "event_counts": dict(sorted(self.counts.items())),
+            "boot_evidence": self.boot_evidence_status(),
+            "last_event_utc": self.last_event_utc, "last_event_type": self.last_event_type,
+            "last_rx_mono_s": self.last_rx_mono, "max_rx_gap_ms": self.max_rx_gap_ms,
+            "partial": True, "mode": self.mode,
+        }
 
     def finalize(self, close_reason: str) -> dict | None:
         if not self.accepted:
@@ -1914,14 +2572,20 @@ class SessionWriter:
             line_bytes = bytes(self._buf)
             self._buf.clear()
             self._on_line(line_bytes, False)
+        ended_mono = time.monotonic()
+        self.disconnected_mono = ended_mono
+        if self.command_queue is not None:
+            commands_summary = self.command_queue.finish(close_reason, ended_mono)
+        else:
+            commands_summary = CommandQueue({"mode": "none", "preset": "none", "stages": []}).status()
         self._files["raw"].flush()
-        for key in ("chunks", "events", "diag", "csv", "keepalive"):
+        for key in ("chunks", "events", "diag", "csv", "keepalive", "commands"):
             self._files[key].flush()
             self._files[key].close()
         self._files["raw"].close()
         ended_utc, ended_ms = utc_now(), unix_ms()
         files = {}
-        for name in ("raw.bin", "raw_chunks.jsonl", "events.jsonl", "status.csv", "diagnostics.log", "keepalive.jsonl"):
+        for name in ("raw.bin", "raw_chunks.jsonl", "events.jsonl", "status.csv", "diagnostics.log", "keepalive.jsonl", "commands.jsonl"):
             p = self.tmp_dir / name
             files[name] = {"bytes": p.stat().st_size, "sha256": sha256_file(p)}
         summary = {
@@ -1938,11 +2602,19 @@ class SessionWriter:
             "bad_frames": self.bad_frames, "dropped_frames": self.dropped_frames,
             "handshake": self.handshake_status(),
             "keepalive": self.keepalive_status(),
+            "commands": commands_summary,
+            "connected_utc": self.connected_utc,
+            "disconnected_utc": ended_utc,
+            "active_duration_s": round(max(0.0, ended_mono - self.accepted_mono), 3) if self.accepted_mono is not None else 0.0,
+            "active_duration_ms": round(max(0.0, ended_mono - self.accepted_mono) * 1000.0, 3) if self.accepted_mono is not None else 0.0,
+            "boot_evidence": self.boot_evidence_status(),
             "event_counts": dict(sorted(self.counts.items())), "files": files,
             "end_frame": self.end_event,
+            "state": "disconnected",
         }
         (self.tmp_dir / "session_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         os.replace(self.tmp_dir, self.final_dir)
+        self.final_summary = summary
         return summary
 
     def discard(self) -> None:
@@ -1956,6 +2628,284 @@ class SessionWriter:
             shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
 
+DISCONNECT_CLASSES = ("usb_disconnect", "device_reboot", "protocol_error",
+                      "device_timeout", "host_stopped", "device_session_end", "unknown")
+HOST_STOP_REASONS = ("duration_reached", "max_events_reached", "heartbeat_target_reached",
+                     "max_sessions_reached", "operator_interrupt", "host_stopped", "host_interrupt")
+_BOOT_IDENTITY_TOKENS = ("boot_id", "boot_count", "boot_counter", "boot_seq")
+_COM_RE = re.compile(r"COM\d+", re.IGNORECASE)
+
+
+def load_usb_events(out_dir) -> list[dict]:
+    """Read passive USB monitor records (never raises; empty when monitor disabled)."""
+    path = Path(out_dir) / "usb_events.jsonl"
+    rows: list[dict] = []
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(rec, dict):
+                    rows.append(rec)
+    except OSError:
+        pass
+    return rows
+
+
+def _iso_epoch(value) -> float | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed.timestamp()
+
+
+def _int_or_none(value):
+    try:
+        if value is None or isinstance(value, bool):
+            return None
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _summary_identity(summary: dict) -> dict:
+    for key in ("identity", "hello_fields"):
+        value = summary.get(key)
+        if isinstance(value, dict) and value:
+            return value
+    handshake = summary.get("handshake")
+    if isinstance(handshake, dict) and isinstance(handshake.get("hello_fields"), dict):
+        return handshake["hello_fields"]
+    return {}
+
+
+def classify_disconnect(summary: dict, previous: dict | None = None,
+                        usb_events: list[dict] | None = None,
+                        next_started_utc: str | None = None,
+                        lookahead_s: float = 30.0) -> dict:
+    """Classify why one accepted session ended, using only observed evidence.
+
+    usb_reenumeration_observed comes from passive PnP/COM monitor records
+    (target arrival/com_arrival after the session's disconnect).  No USB event
+    is ever synthesised when the monitor was disabled or saw nothing.
+    """
+    summary = summary or {}
+    reason = str(summary.get("close_reason") or "unknown")
+    port = str(summary.get("port") or "").upper()
+    started = _iso_epoch(summary.get("started_utc"))
+    ended = _iso_epoch(summary.get("ended_utc"))
+    if ended is None and started is not None:
+        try:
+            ended = started + float(summary.get("duration_s") or 0.0)
+        except (TypeError, ValueError):
+            ended = started
+    next_started = _iso_epoch(next_started_utc)
+    horizon = (ended + lookahead_s) if ended is not None else None
+    if next_started is not None and horizon is not None:
+        horizon = min(horizon, max(ended, next_started))
+
+    removals: list[tuple[float, str]] = []
+    arrivals: list[tuple[float, str, str, str]] = []
+    if started is not None and ended is not None:
+        for ev in usb_events or []:
+            if not isinstance(ev, dict):
+                continue
+            if not (ev.get("target_match") is True or ev.get("is_target") is True):
+                continue
+            t = _iso_epoch(ev.get("host_time") or ev.get("timestamp_utc"))
+            if t is None:
+                continue
+            etype = str(ev.get("event_type") or ev.get("type") or "")
+            instance = str(ev.get("instance_id") or "")
+            if etype in ("removal", "com_removal"):
+                # Removal right at the transport drop (or just before Windows
+                # reports it to the reader) belongs to this disconnect.
+                if started <= t <= ended + 2.0:
+                    removals.append((t, etype))
+            elif etype in ("arrival", "com_arrival"):
+                if horizon is not None and t >= ended - 0.25 and t <= horizon:
+                    # Ignore the arrival that predates the live session.
+                    arrival_text = " ".join(str(ev.get(k) or "") for k in
+                                            ("com_port", "device", "friendly_name", "instance_id"))
+                    ports = [m.upper() for m in _COM_RE.findall(arrival_text)]
+                    new_port = any(p != port for p in ports) if port else False
+                    arrivals.append((t, etype, instance, arrival_text))
+    removals.sort(key=lambda x: x[0])
+    arrivals.sort(key=lambda x: x[0])
+    # A re-enumeration must follow the removal that ended the session.
+    if removals:
+        first_removed = removals[0][0]
+        arrivals = [a for a in arrivals if a[0] >= first_removed]
+    usb_removal_observed = bool(removals)
+    usb_reenumeration_observed = bool(arrivals)
+    reenum_com_ports = sorted({m.upper() for a in arrivals for m in _COM_RE.findall(a[3])})
+    new_com_port_observed = any(p != port for p in reenum_com_ports) if port else False
+
+    boot = summary.get("boot_evidence") if isinstance(summary.get("boot_evidence"), dict) else {}
+    prev_boot = previous.get("boot_evidence") if isinstance(previous, dict) and isinstance(previous.get("boot_evidence"), dict) else {}
+    prev_identity = _summary_identity(previous) if isinstance(previous, dict) else {}
+    cur_identity = _summary_identity(summary)
+    same_serial = True
+    if prev_identity.get("serial") and cur_identity.get("serial"):
+        same_serial = str(prev_identity.get("serial")) == str(cur_identity.get("serial"))
+
+    uptime_reset_across = False
+    uptime_reset_values = None
+    if previous is not None and same_serial:
+        prev_last = _int_or_none(prev_boot.get("last_uptime_ms"))
+        cur_first = _int_or_none(boot.get("first_uptime_ms"))
+        if prev_last is not None and cur_first is not None and cur_first < prev_last:
+            uptime_reset_across = True
+            uptime_reset_values = {"previous_last_uptime_ms": prev_last, "current_first_uptime_ms": cur_first}
+    boot_tokens_changed: list[dict] = []
+    other_boot_token_changes: list[dict] = []
+    if previous is not None and same_serial:
+        prev_tokens = prev_boot.get("boot_tokens") if isinstance(prev_boot.get("boot_tokens"), dict) else {}
+        cur_tokens = boot.get("boot_tokens") if isinstance(boot.get("boot_tokens"), dict) else {}
+        for key in sorted(set(prev_tokens) & set(cur_tokens)):
+            if str(prev_tokens[key]) != str(cur_tokens[key]):
+                change = {"field": key, "previous": prev_tokens[key], "current": cur_tokens[key]}
+                (boot_tokens_changed if key in _BOOT_IDENTITY_TOKENS else other_boot_token_changes).append(change)
+    other_boot_token_changes.extend(c for c in (boot.get("boot_token_changes") or [])
+                                    if isinstance(c, dict) and c.get("field") not in _BOOT_IDENTITY_TOKENS)
+    within_boot_changes = [c for c in (boot.get("boot_token_changes") or [])
+                           if isinstance(c, dict) and c.get("field") in _BOOT_IDENTITY_TOKENS]
+    uptime_went_backwards = bool(boot.get("uptime_went_backwards"))
+    log_seq_resets = list(boot.get("log_seq_resets") or [])
+    log_seq_reset_across = False
+    log_seq_reset_values = None
+    if previous is not None and same_serial:
+        prev_max = _int_or_none(prev_boot.get("max_log_seq"))
+        if prev_max is None:
+            prev_max = _int_or_none(prev_boot.get("hello_log_seq"))
+        cur_hello_seq = _int_or_none(boot.get("hello_log_seq"))
+        if cur_hello_seq is None:
+            cur_hello_seq = _int_or_none(cur_identity.get("log_seq"))
+        if prev_max is not None and cur_hello_seq is not None and cur_hello_seq < prev_max:
+            log_seq_reset_across = True
+            log_seq_reset_values = {"previous_max_log_seq": prev_max, "current_hello_log_seq": cur_hello_seq}
+    boot_reset_observed = bool(uptime_reset_across or uptime_went_backwards or
+                               log_seq_reset_across or log_seq_resets or
+                               boot_tokens_changed or within_boot_changes)
+
+    keepalive = summary.get("keepalive") if isinstance(summary.get("keepalive"), dict) else {}
+    commands = summary.get("commands") if isinstance(summary.get("commands"), dict) else {}
+    pong_timeouts = _int_or_none(keepalive.get("pong_timeouts")) or 0
+    command_timeouts = _int_or_none(commands.get("timed_out_count")) or 0
+    last_cmd = commands.get("last_sent_without_response") if isinstance(commands.get("last_sent_without_response"), dict) else None
+    last_cmd_result = str(last_cmd.get("result")) if last_cmd else None
+    command_timed_out = command_timeouts > 0
+    timeout_evidence = bool(pong_timeouts > 0 or command_timed_out or
+                            last_cmd_result == "timeout" or
+                            reason in ("device_timeout", "pong_timeout", "keepalive_timeout", "ping_timeout"))
+    crc_errors = _int_or_none(summary.get("crc_errors")) or 0
+    bad_frames = _int_or_none(summary.get("bad_frames")) or 0
+    protocol_evidence = bool(reason.lower().startswith("protocol") or
+                             reason in ("identity_error", "crc_error", "framing_error", "malformed_frame", "serial_error_protocol") or
+                             crc_errors > 0 or bad_frames > 0)
+
+    signals: list[str] = []
+    if usb_removal_observed:
+        signals.append("usb_target_removal_observed")
+    if usb_reenumeration_observed:
+        signals.append("usb_target_reenumeration_observed_after_disconnect")
+    if new_com_port_observed:
+        signals.append("usb_target_reappeared_on_different_com_port")
+    if uptime_reset_across:
+        signals.append("uptime_reset_between_sessions")
+    if uptime_went_backwards:
+        signals.append("uptime_went_backwards_within_session")
+    if log_seq_reset_across or log_seq_resets:
+        signals.append("device_log_sequence_reset")
+    if boot_tokens_changed or within_boot_changes:
+        signals.append("boot_identity_token_changed")
+    if crc_errors or bad_frames or protocol_evidence:
+        signals.append("frame_protocol_errors")
+    if pong_timeouts:
+        signals.append("keepalive_pong_timeout")
+    if command_timed_out or last_cmd_result == "timeout":
+        signals.append("command_response_timeout")
+    if reason == "serial_error_disconnected":
+        signals.append("serial_transport_disconnected")
+
+    cls = "unknown"
+    if reason in HOST_STOP_REASONS:
+        cls = "host_stopped"
+    elif reason in ("device_session_end", "device_END_frame", "device_end_frame"):
+        cls = "device_session_end"
+    elif reason in ("device_reboot", "usb_reenumeration"):
+        cls = "device_reboot"
+    elif boot_reset_observed or usb_reenumeration_observed:
+        cls = "device_reboot"
+    elif protocol_evidence:
+        cls = "protocol_error"
+    elif timeout_evidence:
+        cls = "device_timeout"
+    elif usb_removal_observed or reason in ("usb_disconnect", "serial_error_disconnected", "serial_error"):
+        cls = "usb_disconnect"
+    elif reason == "device_timeout":
+        cls = "device_timeout"
+
+    explanation = {
+        "host_stopped": "host ended collection deliberately (duration/limit/interrupt)",
+        "device_session_end": "device sent its END frame; session completed normally",
+        "device_reboot": "target re-enumerated on USB or a device boot token/uptime/log sequence reset",
+        "usb_disconnect": "USB target/COM removed or serial transport dropped without re-enumeration",
+        "protocol_error": "frame CRC/parse errors or a protocol error close reason were recorded",
+        "device_timeout": "keepalive PONG or command response timed out",
+        "unknown": "no classification evidence matched the recorded close reason",
+    }[cls]
+    return {
+        "schema": "begonia-usbdiag-disconnect-classification/1",
+        "class": cls, "close_reason": reason, "port": summary.get("port"),
+        "session": summary.get("session"),
+        "signals": signals, "explanation": explanation,
+        "usb_removal_observed": usb_removal_observed,
+        "usb_removal_utc": dt.datetime.fromtimestamp(removals[0][0], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" if removals else None,
+        "usb_reenumeration_observed": usb_reenumeration_observed,
+        "usb_reenumeration_utc": dt.datetime.fromtimestamp(arrivals[0][0], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" if arrivals else None,
+        "new_com_port_observed": new_com_port_observed,
+        "reenum_com_ports": reenum_com_ports,
+        "uptime_reset_across_sessions": uptime_reset_across, "uptime_reset_values": uptime_reset_values,
+        "uptime_went_backwards": uptime_went_backwards,
+        "log_seq_reset_across_sessions": log_seq_reset_across, "log_seq_reset_values": log_seq_reset_values,
+        "log_seq_resets_within_session": log_seq_resets,
+        "boot_tokens_changed": boot_tokens_changed,
+        "other_boot_token_changes": other_boot_token_changes,
+        "within_session_boot_identity_changes": within_boot_changes,
+        "keepalive_pong_timeouts": pong_timeouts,
+        "command_timeouts": command_timeouts, "last_command_result": last_cmd_result,
+        "crc_errors": crc_errors, "bad_frames": bad_frames,
+        "usb_events_available": bool(usb_events),
+    }
+
+
+def classify_sessions(sessions: list[dict], usb_events: list[dict] | None = None) -> list[dict]:
+    """Classify every accepted session in order (previous accepted session gives boot baseline)."""
+    out: list[dict] = []
+    for idx, summary in enumerate(sessions):
+        prev = sessions[idx - 1] if idx > 0 else None
+        nxt = sessions[idx + 1] if idx + 1 < len(sessions) else None
+        out.append(classify_disconnect(summary, previous=prev, usb_events=usb_events,
+                                       next_started_utc=(nxt or {}).get("started_utc")))
+    return out
+
+
 class RunContext:
     def __init__(self, out_dir: Path, mode: str, args: argparse.Namespace):
         self.out_dir = out_dir
@@ -1967,6 +2917,12 @@ class RunContext:
         self.sessions: list[dict] = []
         self.session_counter = 0
         self.usb_monitor = None
+        self.live_writers: list[SessionWriter] = []
+        self.current_writer: SessionWriter | None = None
+        self.last_status_publish_mono: float = 0.0
+        self.status_published = False
+        self.status_last_error: str | None = None
+        self.command_plan = getattr(args, "_command_plan", None)
         self._log_lock = threading.Lock()
         self.log_fh = open(self.out_dir / "collector.log", "a", encoding="utf-8", newline="\n")
 
@@ -1999,7 +2955,67 @@ class RunContext:
 
     def new_session(self, port: str, baud: int) -> SessionWriter:
         self.session_counter += 1
-        return SessionWriter(self.out_dir, self.session_counter, port, baud)
+        writer = SessionWriter(self.out_dir, self.session_counter, port, baud)
+        writer.mode = self.mode
+        self.live_writers.append(writer)
+        self.current_writer = writer
+        return writer
+
+    def publish_status(self, finished: bool = False, exit_reason: str | None = None,
+                       exit_code: int | None = None, sessions_override: list[dict] | None = None,
+                       force: bool = False, min_interval_s: float = 0.1) -> bool:
+        """Atomically publish host-only live telemetry for the realtime dashboard.
+
+        This is a derived view (never raw device evidence and never a claim that
+        an in-progress session is complete).  Failure to publish never stops
+        collection.
+        """
+        now = time.monotonic()
+        if not force and not finished and self.status_published and now - self.last_status_publish_mono < min_interval_s:
+            return False
+        try:
+            if sessions_override is not None:
+                entries = [dict(s) for s in sessions_override]
+            else:
+                entries = []
+                for w in self.live_writers:
+                    final = getattr(w, "final_summary", None)
+                    if isinstance(final, dict):
+                        entry = dict(final)
+                        entry["state"] = "disconnected"
+                        entry["connected"] = False
+                    else:
+                        entry = w.live_status()
+                    entries.append(entry)
+            active_session = None
+            if not finished:
+                for entry in reversed(entries):
+                    if entry.get("connected") is True or entry.get("state") == "connected":
+                        active_session = entry.get("session")
+                        break
+            usb_meta = None
+            if self.usb_monitor is not None:
+                usb_meta = {"enabled": True, "status": getattr(self.usb_monitor, "status", None)}
+            doc = {
+                "schema": LIVE_STATUS_SCHEMA, "tool": TOOL, "version": VERSION,
+                "mode": self.mode, "out_dir": str(self.out_dir),
+                "started_utc": self.started_utc, "updated_utc": utc_now(),
+                "updated_unix_ms": unix_ms(), "updated_mono_s": now,
+                "finished": bool(finished), "exit_reason": exit_reason, "exit_code": exit_code,
+                "active": active_session is not None, "active_session": active_session,
+                "sessions": entries, "usb_monitor": usb_meta,
+                "note": "host-derived realtime view; an incomplete session (partial=true) is LIVE only while connected",
+            }
+            tmp = self.out_dir / ".live_status.json.tmp"
+            tmp.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+            os.replace(tmp, self.out_dir / "live_status.json")
+            self.last_status_publish_mono = now
+            self.status_published = True
+            self.status_last_error = None
+            return True
+        except Exception as exc:  # never let telemetry break evidence collection
+            self.status_last_error = "%s: %s" % (type(exc).__name__, exc)
+            return False
 
     def reject(self, writer: SessionWriter, reason: str, observed_type: str = "", raw_len: int = 0,
                handshake: dict | None = None) -> None:
@@ -2029,6 +3045,28 @@ class RunContext:
         totals = collections.Counter()
         for s in self.sessions:
             totals.update(s["event_counts"])
+        # Collector 1.3.0: classify every accepted session from observed evidence.
+        usb_records = load_usb_events(self.out_dir)
+        classifications = classify_sessions(self.sessions, usb_records) if self.mode == "collect-live" else []
+        if classifications:
+            for s, c in zip(self.sessions, classifications):
+                s["disconnect_class"] = c["class"]
+                s["disconnect_classification"] = c
+                summary_path = self.out_dir / ("session_%03d" % int(s["session"])) / "session_summary.json"
+                try:
+                    if summary_path.is_file():
+                        on_disk = json.loads(summary_path.read_text(encoding="utf-8"))
+                        on_disk["disconnect_class"] = c["class"]
+                        on_disk["disconnect_classification"] = c
+                        summary_path.write_text(json.dumps(on_disk, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                except Exception as exc:
+                    self.log("DISCONNECT_CLASS_SUMMARY_UPDATE_FAILED session=%s error=%s" % (s.get("session"), exc))
+                self.log("DISCONNECT_CLASS session=%s port=%s class=%s signals=%s" %
+                         (s.get("session"), s.get("port"), c["class"], ",".join(c["signals"]) or "-"))
+            by_class = collections.Counter(s["disconnect_class"] for s in self.sessions)
+            class_totals = dict(sorted(by_class.items()))
+        else:
+            class_totals = {}
         if self.usb_monitor is not None:
             usb_summary = self.usb_monitor.stop()
         else:
@@ -2087,7 +3125,28 @@ class RunContext:
             },
             "sessions": self.sessions, "rejected_attempts": self.rejected,
             "totals": {"sessions": len(self.sessions), "events": dict(sorted(totals.items())),
-                       "accepted_lines": sum(s["line_count"] for s in self.sessions)},
+                       "accepted_lines": sum(s["line_count"] for s in self.sessions),
+                       "active_duration_s": round(sum(float(s.get("active_duration_s") or 0.0) for s in self.sessions), 3),
+                       "disconnect_classes": class_totals},
+            "collector_version": VERSION,
+            "collector_capabilities": list(COLLECTOR_CAPABILITIES),
+            "commands_schema": COMMANDS_SCHEMA,
+            "live_status_schema": LIVE_STATUS_SCHEMA,
+            "live_status_path": "live_status.json",
+            "command_policy": {
+                "one_in_flight": True, "ordered": True, "no_overlapping_writes": True,
+                "default_preset": DEFAULT_PRESET,
+                "presets": {k: list(v) for k, v in COMMAND_PRESETS.items()},
+                "staged_preset_order": list(STAGED_PRESET_ORDER),
+                "default_command_timeout_s": DEFAULT_COMMAND_TIMEOUT,
+                "default_keepalive_interval_s": DEFAULT_PING_INTERVAL,
+                "default_pong_timeout_s": DEFAULT_PONG_TIMEOUT,
+                "same_session_for_all_stages": True,
+            },
+            "command_plan": self.command_plan,
+            "disconnect_classifications": [
+                {"session": s.get("session"), "port": s.get("port"), **(s.get("disconnect_classification") or {})}
+                for s in self.sessions],
             "classification": classification,
             "device_session": session_state["verified_session"],
             "no_usb_event_observed": classification == "no_usb_event_seen",
@@ -2097,6 +3156,8 @@ class RunContext:
             "note": "host timestamps are UTC from the Windows host clock; device uptime_ms is the gadget monotonic clock",
         }
         (self.out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        self.publish_status(finished=True, exit_reason=exit_reason, exit_code=exit_code,
+                            sessions_override=self.sessions, force=True)
         self.log_fh.close()
         return exit_code
 
@@ -2115,13 +3176,23 @@ def collect_live(args: argparse.Namespace) -> int:
     if not IS_WINDOWS:
         print("collect is Windows-only in this build; replay and self-test run everywhere", file=sys.stderr)
         return 2
-    auto_commands = args.commands.strip().lower() == "auto"
-    commands = [] if auto_commands else parse_commands(args.commands)
+    try:
+        command_plan = build_command_plan(commands=getattr(args, "commands", None),
+                                          preset=getattr(args, "preset", None))
+    except ValueError as exc:
+        print("invalid command plan: %s" % exc, file=sys.stderr)
+        return 2
+    args._command_plan = command_plan
+    auto_commands = command_plan["mode"] == "legacy_pipelined"
+    commands = list(command_plan["commands"])
     explicit = normalize_port(args.port) if args.port else None
     out = Path(args.out).resolve()
     ctx = RunContext(out, "collect-live", args)
     ctx.log("%s %s target VID=%s PID=%s serial_prefix=%s explicit_port=%s" %
             (TOOL, VERSION, TARGET_VID, TARGET_PID, TARGET_SERIAL_PREFIX, explicit or "auto-discovery"))
+    ctx.log("COMMAND_PLAN_CONFIG requested_commands=%s requested_preset=%s mode=%s preset=%s protocol_plan=%s commands=%d description=%s" %
+            (getattr(args, "commands", None), getattr(args, "preset", None), command_plan["mode"],
+             command_plan.get("preset"), command_plan.get("protocol"), len(commands), command_plan.get("description")))
     run_deadline = time.monotonic() + args.duration if args.duration > 0 else None
     if not getattr(args, "no_usb_events", False):
         ctx.start_usb_monitor(getattr(args, "usb_poll_interval", DEFAULT_USB_POLL_INTERVAL))
@@ -2195,6 +3266,8 @@ def collect_live(args: argparse.Namespace) -> int:
                     enabled=not getattr(args, "no_keepalive", False))
                 session_reason = "unknown"
                 commands_sent = False
+                command_queue = None
+                logged_command_responses: set[int] = set()
                 identity_rejected = False
                 try:
                     while True:
@@ -2263,16 +3336,79 @@ def collect_live(args: argparse.Namespace) -> int:
                         data = ser.read(4096)
                         if data:
                             writer.feed(data)
+                            if command_queue is not None:
+                                for done_item in command_queue.items:
+                                    if done_item.get("received") and done_item["index"] not in logged_command_responses:
+                                        logged_command_responses.add(done_item["index"])
+                                        ctx.log("COMMAND_RESPONSE port=%s index=%d/%d stage=%s command=%s response_event=%s result=response send_utc=%s receive_utc=%s elapsed_ms=%.3f" %
+                                                (port, done_item["index"], len(command_queue.items), done_item["stage"],
+                                                 done_item["command"], done_item.get("response_event"),
+                                                 done_item.get("sent_utc"), done_item.get("received_utc"),
+                                                 done_item.get("elapsed_ms") or 0.0))
                             if writer.accepted and not commands_sent:
                                 send_commands = list(commands)
+                                queue_plan = command_plan
                                 if auto_commands:
-                                    if writer.hello_fields.get("proto") == "3":
-                                        send_commands = parse_commands(V3_DEFAULT_COMMANDS)
+                                    runtime_proto = "3" if writer.hello_fields.get("proto") == "3" else "2"
+                                    send_commands = parse_commands(V3_DEFAULT_COMMANDS if runtime_proto == "3"
+                                                                   else LEGACY_DEFAULT_COMMANDS)
+                                    queue_plan = build_command_plan(commands="auto", protocol=runtime_proto)
+                                elif command_plan["mode"] == "queued":
+                                    # Informational protocol tag only; the wire shape is unchanged.
+                                    queue_plan = dict(command_plan)
+                                    queue_plan["protocol"] = str(writer.hello_fields.get("proto") or
+                                                                 command_plan.get("protocol") or PROTO_VERSION)
+                                if queue_plan["mode"] in ("queued", "legacy_pipelined"):
+                                    command_queue = writer.arm_command_queue(
+                                        queue_plan,
+                                        timeout=getattr(args, "command_timeout", DEFAULT_COMMAND_TIMEOUT),
+                                        stage_interval=getattr(args, "stage_interval", DEFAULT_STAGE_INTERVAL))
+                                    ctx.log("COMMAND_PLAN port=%s mode=%s preset=%s protocol=%s stages=%d commands=%d one_in_flight=%d same_session=1 command_timeout_s=%.3f stage_interval_s=%.3f" %
+                                            (port, queue_plan["mode"], queue_plan.get("preset"), writer.hello_fields.get("proto"),
+                                             len(queue_plan["stages"]), len(send_commands),
+                                             1 if queue_plan["mode"] == "queued" else 0,
+                                             command_queue.timeout_s, command_queue.stage_interval_s))
+                                    if queue_plan["mode"] == "queued":
+                                        for idx, st in enumerate(queue_plan["stages"], 1):
+                                            ctx.log("COMMAND_STAGE_PLAN port=%s stage_index=%d/%d stage=%s commands=%s" %
+                                                    (port, idx, len(queue_plan["stages"]), st["name"], ",".join(st["commands"])))
+                                        commands_log = "staged:%s[%d]" % (queue_plan.get("preset"), len(send_commands))
                                     else:
-                                        send_commands = parse_commands(LEGACY_DEFAULT_COMMANDS)
-                                for cmd in send_commands:
-                                    ser.write((cmd + "\n").encode("ascii"))
-                                    writer.record_tx(cmd)
+                                        # --commands auto: preserve the 1.2.1 pipelined burst on the
+                                        # wire, but account for each command in the queue record.
+                                        commands_log = ",".join(send_commands) or "none"
+                                        write_now = time.monotonic()
+                                        while True:
+                                            item = command_queue.static_send(write_now)
+                                            if item is None:
+                                                break
+                                            cmd = item["command"]
+                                            try:
+                                                ser.write((cmd + "\n").encode("ascii"))
+                                            except SerialAccessError as exc:
+                                                command_queue.mark_write_failed(item, write_now, str(exc))
+                                                ctx.log("COMMAND_WRITE_FAILED port=%s mode=legacy_pipelined command=%s error=%s" %
+                                                        (port, cmd, exc))
+                                                raise
+                                            except OSError as exc:
+                                                command_queue.mark_write_failed(item, write_now, str(exc))
+                                                ctx.log("COMMAND_WRITE_FAILED port=%s mode=legacy_pipelined command=%s error=%s" %
+                                                        (port, cmd, exc))
+                                                break
+                                            writer.record_tx(cmd)
+                                            command_queue.mark_sent(item, write_now)
+                                            ctx.log("COMMAND_SENT port=%s mode=legacy_pipelined index=%d/%d command=%s pipelined=1" %
+                                                    (port, item["index"], len(command_queue.items), cmd))
+                                elif auto_commands:
+                                    # Defensive fallback; queue_plan above always arm the legacy record.
+                                    for cmd in send_commands:
+                                        ser.write((cmd + "\n").encode("ascii"))
+                                        writer.record_tx(cmd)
+                                        ctx.log("COMMAND_SENT port=%s mode=legacy_pipelined command=%s pipelined=1" % (port, cmd))
+                                    commands_log = ",".join(send_commands) or "none"
+                                else:
+                                    # --commands none (or no items): keepalive only.
+                                    commands_log = "none"
                                 commands_sent = True
                                 keepalive.start(time.monotonic())
                                 writer.keepalive = keepalive
@@ -2283,7 +3419,7 @@ def collect_live(args: argparse.Namespace) -> int:
                                         "keepalive=%s ping_interval_s=%.3f pong_timeout_s=%.3f" %
                                         (port, writer.hello_fields.get("serial"), writer.hello_fields.get("proto"),
                                          writer.hello_fields.get("version"), writer.hello_challenges,
-                                         writer.preamble_replayed, ",".join(send_commands) or "none",
+                                         writer.preamble_replayed, commands_log,
                                          "PING" if keepalive.enabled else "disabled",
                                          keepalive.interval, keepalive.pong_timeout))
                             if args.max_events and sum(writer.counts.values()) >= args.max_events:
@@ -2295,6 +3431,41 @@ def collect_live(args: argparse.Namespace) -> int:
                             if writer.end_event is not None:
                                 session_reason = "device_END_frame"
                                 break
+                        # Collector 1.3.0 queued command pump: strictly one
+                        # in-flight command, response/timeout before the next.
+                        pump_now = time.monotonic()
+                        if writer.accepted and commands_sent and command_queue is not None:
+                            while True:
+                                item = command_queue.next_send(pump_now)
+                                if item is None:
+                                    break
+                                cmd = item["command"]
+                                try:
+                                    ser.write((cmd + "\n").encode("ascii"))
+                                except SerialAccessError as exc:
+                                    command_queue.mark_write_failed(item, pump_now, str(exc))
+                                    ctx.log("COMMAND_WRITE_FAILED port=%s index=%d/%d stage=%s command=%s error=%s" %
+                                            (port, item["index"], len(command_queue.items), item["stage"], cmd, exc))
+                                    if exc.disconnected:
+                                        raise
+                                    break
+                                except OSError as exc:
+                                    command_queue.mark_write_failed(item, pump_now, str(exc))
+                                    ctx.log("COMMAND_WRITE_FAILED port=%s index=%d/%d stage=%s command=%s error=%s" %
+                                            (port, item["index"], len(command_queue.items), item["stage"], cmd, exc))
+                                    break
+                                writer.record_tx(cmd)
+                                command_queue.mark_sent(item, pump_now)
+                                ctx.log("COMMAND_SENT port=%s index=%d/%d stage=%s command=%s timeout_s=%.3f interval_since_prev_send_ms=%s" %
+                                        (port, item["index"], len(command_queue.items), item["stage"], cmd,
+                                         command_queue.timeout_s, item.get("interval_since_prev_send_ms")))
+                            expired_items = command_queue.expire(pump_now)
+                            for timed_out in expired_items:
+                                ctx.log("COMMAND_TIMEOUT port=%s index=%d/%d stage=%s command=%s elapsed_ms=%.3f timeout_ms=%.3f classification=timeout waiting_for_next=1" %
+                                        (port, timed_out["index"], len(command_queue.items), timed_out["stage"],
+                                         timed_out["command"], timed_out.get("elapsed_ms") or 0.0,
+                                         command_queue.timeout_s * 1000.0))
+                        ctx.publish_status()
                 except IdentityError as exc:
                     ctx.reject(writer, exc.reason, exc.observed_type, exc.raw_len,
                                handshake=policy.status())
@@ -2556,7 +3727,14 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--out", required=True, help="new output directory for raw evidence and parsed views")
     c.add_argument("--port", help="explicit COM port (still gated by strict BEGONIA-DIAG HELLO identity)")
     c.add_argument("--baud", type=int, default=115200, help="CDC ACM line rate requested from Windows (default 115200)")
-    c.add_argument("--commands", default=DEFAULT_COMMANDS, help="comma-separated read-only whitelist commands after HELLO, or none (default %s)" % DEFAULT_COMMANDS)
+    c.add_argument("--commands", default=None,
+                   help="comma-separated read-only whitelist commands after HELLO, 'auto' for the 1.2.1-compatible pipelined burst (v2 STATUS,REPORT; v3 %s), or 'none'. Omit --commands to use the new staged --preset flow (default preset: %s)" % (V3_DEFAULT_COMMANDS, DEFAULT_PRESET))
+    c.add_argument("--preset", "--stages", dest="preset", default=None, metavar="NAME",
+                   help="collector 1.3.0 staged diagnostic flow inside ONE accepted session: minimal, system, power, touch, extras, full/staged/all, or a comma-separated list in order (preset names: %s). Each stage/command is queued one at a time. Mutually exclusive with --commands. Default when neither option is given: %s (minimal -> system -> power -> touch -> extras)" % (", ".join(COMMAND_PRESETS), DEFAULT_PRESET))
+    c.add_argument("--command-timeout", type=float, default=DEFAULT_COMMAND_TIMEOUT, metavar="SECONDS",
+                   help="per-command response timeout in queued/preset mode; a timeout is classified separately from a late or valid response (default %.1f)" % DEFAULT_COMMAND_TIMEOUT)
+    c.add_argument("--stage-interval", type=float, default=DEFAULT_STAGE_INTERVAL, metavar="SECONDS",
+                   help="optional gap between completed stages of the same session; 0 = next stage immediately after the previous stage's last response/timeout (default %.1f)" % DEFAULT_STAGE_INTERVAL)
     c.add_argument("--no-hello-challenge", action="store_true", help="do not send read-only HELLO challenges after opening a candidate port")
     c.add_argument("--hello-retries", type=int, default=DEFAULT_HELLO_RETRIES,
                    help="additional read-only HELLO challenges before handshake timeout (default %d)" % DEFAULT_HELLO_RETRIES)

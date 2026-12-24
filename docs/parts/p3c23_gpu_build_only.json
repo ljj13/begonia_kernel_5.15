@@ -1,0 +1,76 @@
+{
+  "schema": "begonia-p3c23-gpu-build-only/1",
+  "generated_at_utc": "2026-12-24T11:35:46Z",
+  "project_head": "7e8a23899473b2bbacb296c5345862b8578112c8",
+  "common_head": "8a39d63884f81d4246f71b62c914b726c9ddb347",
+  "common_tree": "e68319c6586c30edc9a1df942e7553890f27e6e6",
+  "patch_count": 69,
+  "series_sha256": "12163eec0cede7777455d7fe2636f6e90ab48a61205a0b899008cbb5d8666260",
+  "new_patches": [
+    {
+      "name": "0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+      "sha256": "ee364ab9ede4d93a53738cb7a9f0c06aee10f111dd471f2f78136c3b9ce06868",
+      "size_bytes": 1184
+    },
+    {
+      "name": "0067-power-supply-begonia_mt6360_vbus-bounded-retry-read-.patch",
+      "sha256": "30976b81fe8c0962178af62f1bbfd0ee786ff07a130dad9e560038e8b09a22bb",
+      "size_bytes": 22915
+    },
+    {
+      "name": "0068-soc-mediatek-begonia_android_diag-declare-proc-only-.patch",
+      "sha256": "15fb453c1583445fda32bcdd44f833857474d97f4308f87686eb686e71883661",
+      "size_bytes": 2754
+    },
+    {
+      "name": "0069-build-add-begonia-P3-C.23-v29-i2c-power-android_diag.patch",
+      "sha256": "33ba6727c40ad13ef0eba3d9a3757c6bb3feb9194ff890f0edcf012fc2369636",
+      "size_bytes": 7899
+    }
+  ],
+  "device_writes_this_round": 0,
+  "device_untouched": true,
+  "note": "P3-C.23 is offline source/build/test/GitHub/CI/delivery only. No device flash/reboot/experiment was performed; E2 quota remains exhausted.",
+  "source_audit": {
+    "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/gpu/p3c23_gpu_audit.json",
+    "exists": true,
+    "size_bytes": 62609,
+    "sha256": "794661fef8f964910f505ad3919ece65066e1adf1cf95a2818b17565935b9b92"
+  },
+  "report": {
+    "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/gpu/P3C23_GPU_REPORT.md",
+    "exists": true,
+    "size_bytes": 28298,
+    "sha256": "73792fa6485dddde48fc7359de1b8777e9dd695dbb1657bb4831201480625bcc"
+  },
+  "classification": {
+    "hooks_total": 13,
+    "real_local_impl_or_bound": 9,
+    "compile_only_stubs": 4,
+    "unresolved_hooks": 0,
+    "undefined_symbols_in_kbase": 294,
+    "true_missing_from_vmlinux": 0,
+    "undef_matching": "all 294 undefined symbols match real vmlinux Module.symvers; no stub supplies any undefined symbol"
+  },
+  "stubs": [
+    {
+      "name": "mt_gpufreq_power_control_enable",
+      "kind": "compile-only stub"
+    },
+    {
+      "name": "mt_gpufreq_power_control_disable",
+      "kind": "compile-only stub"
+    },
+    {
+      "name": "mt_gpufreq_get_cur_freq",
+      "kind": "compile-only stub returns 0"
+    },
+    {
+      "name": "ged_dvfs_get_last_commit_idx",
+      "kind": "compile-only stub returns 0"
+    }
+  ],
+  "decision": "keep build-only; do not fake frequency/power/DVFS; not included in any v29 boot candidate; 4 stubs not removed",
+  "modpost_note": "No modpost unresolved warning because all 294 undefined are resolved by vmlinux; kbase probe still blocked by DTS compatible mismatch.",
+  "device_test": "NOT_TESTED_NOT_IN_IMAGE"
+}

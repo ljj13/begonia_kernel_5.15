@@ -1050,3 +1050,14 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D1 提交 `90001fc588d8276d7426973ddf150f7685c45089`（tree `760ee22d098c48d0226b373e9b27f2c271d40715`，4 files / +102 / -1）已推送 origin/main；D1 CI run `51551134513` success 4/4（updated `2026-12-24T09:04:38Z`；`SECRET_SCAN CLEAN`、patch count 65、`TREE_IDENTICAL`、DTS/Kconfig PASS；P3 gate report-only `PASS=0 FAIL=2 UNVERIFIED=14`、`FINAL_VERDICT BLOCKED`）。日志 `ci_51551134513.log`（156,138 B，SHA256 `ce8d9d1ed83c4b5967ce0fd057f5775b71d954b12e3e472d7cfad007034076a1`）已入交付。
 - D1 文档态交付同步：`files=5900 sha_lines=5898 CHECK_RC=0 failed=0`，交付 docs SHA256：`README.md` `929f22fed69ef959a1d04ce5c9cc626ed930db527022dfc87c328db1f0eff0a7`、`TASK_REPORT.md` `3469f59eee510f01a05ef874587ec15980b363fe5179ffec993fded295c6dae4`、`PROGRESS.md` `eeb56f09a4470c1e3e7ef4aca61eda541fe3084f1d7d58f0d7ad2330bd73ea13`；发布记录 `docs/parts/p3c22_d1_release.json`。
 - D2 为最终记录提交（回填 D1 CI/同步）；D2 自身 SHA/CI 与 D2 文档态最终交付校验见最终答复。E2 结果与约束不变：设备已恢复 stock，E2 额度耗尽不重试，根因修复未应用/未构建/未刷写。
+
+---
+
+## 更新 2026-12-24 19:45 +08:00（P3-C.23 离线交付：P0 修复、v24.1/v29 候选、工具 1.3.0/3.0、MT6360/Android/GPU 审计）
+- 约束：本轮零设备写入/重启/实验，E2 额度保持耗尽未补，B 线冻结。
+- common：`68f2de38c`（MT6360 只读 VBUS 有界重试+power_supply/proc）、`0ec11e374`（Android observer proc-only 语义+快照 printk）、`8a39d6388`（v29 四 target）；tree `e68319c6…`；patches 0001–0069（+0066 btd 生命周期、0067 MT6360、0068 Android、0069 v29 targets）；`kernel/src` 232 文件。
+- P0：`btd_proc_open` 移除 `__init`；旧 v24/v28 ELF/System.map 负样本 FAIL（`.init.text`），新 v24.1/v29 PASS；5 个检查 JSON 在 `__wsl/p34/p3c23/p0/`。
+- 候选：v24.1-combined `44e06279…` 16,476,160 B（仅 P0，verify_diag 60/60）；v29-combined `217783bd…` 16,498,688 B（verify_diag 60/60）；v29-android-diag `e6534352…` 17,930,240 B（structure 15/15）。全部未上机。
+- 工具：Collector 1.3.0 host 66 tests OK、Dashboard 3.0 15 tests OK；真实 E2 归档回放 12 会话/266 帧/0 CRC/11 重连，612 s SIMULATED 全部里程碑（最后成功 SUMMARY、PING/PONG 30/30、RTT 12.4 ms），3 张 Chrome 截图；无真机 LIVE。
+- P4 MT6360 source contract 52 checks；P5 Android bridge 12 tests + v14–v16 历史 console 回归 PASS；P6 GPU 13 hook=9 真实+4 stub、294 undefined 全解析、真实缺失 0；审计 JSON/报告入 docs/parts。
+- 证据：`docs/parts/p3c23_{p0_btd_lifecycle,p1_candidates,p2_p3_tools,p4_mt6360,p5_android_observer,p5_historical_console_regression,gpu_build_only,gpu_audit,host_tests}.json` 与 `p3c23_gpu_report.md`；报告 `docs/TASK_REPORT.md` §45；发布记录 `p3c23_d0_release.json`/`p3c23_d1_release.json` 见 §45.9。

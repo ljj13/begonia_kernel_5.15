@@ -3883,3 +3883,88 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - D1 CI：`ci.yml` run `51551134513`，对 head `90001fc5…` 全部 4/4 job success，updated `2026-12-24T09:04:38Z`。日志 `evidence/p3c22_e2/ci_51551134513.log`（156,138 B，SHA256 `ce8d9d1ed83c4b5967ce0fd057f5775b71d954b12e3e472d7cfad007034076a1`）。门禁输出：`SECRET_SCAN: CLEAN`、`patch count: 65`、`Rebuild tree from pinned base + patches VERDICT: TREE_IDENTICAL`、`DTS_CHECK: PASS`、`CONFIG_CHECK: PASS`；P3 gate report-only `PASS=0 FAIL=2 UNVERIFIED=14 total=16`、`OPERATIONAL_READY: NOT_READY`、`FINAL_VERDICT: BLOCKED`（job success 仅表示报告生成成功）。
 - D1 文档态交付同步：`files=5900 sha_lines=5898 CHECK_RC=0 failed=0`；交付 docs SHA256：`docs/TASK_REPORT.md` `3469f59eee510f01a05ef874587ec15980b363fe5179ffec993fded295c6dae4`、`docs/PROGRESS.md` `eeb56f09a4470c1e3e7ef4aca61eda541fe3084f1d7d58f0d7ad2330bd73ea13`、`docs/README.md` `929f22fed69ef959a1d04ce5c9cc626ed930db527022dfc87c328db1f0eff0a7`；交付 `evidence/p3c22_e2/` 含 D0+D1 两份 CI 日志、全部 E2 报告 JSON/CSV、原始/辅助日志、恢复后 pstore 原始字节与 Collector 会话；全量 `sha256sum -c SHA256SUMS.txt` 无 FAILED。
 - 机器可读 D1 发布记录：`docs/parts/p3c22_d1_release.json`。D2 为最终记录提交（本文件与 README/PROGRESS 回填）；D2 自身 SHA/CI 与 D2 文档态最终交付同步校验结果在最终答复中报告。
+
+---
+
+## 45. P3-C.23 / P3-D.11 / P3-G.9 — E2 根因修复、双候选、Collector 1.3.0、Dashboard 3.0 与离线验证
+
+### 45.1 范围与不可变边界
+
+- 本轮仅离线源码、构建、host 测试、GitHub 推送、CI/full-build 与交付同步。**未运行任何设备写入/重启/实验**；E2 额度已耗尽且未补充、未复用旧 token；B 线冻结。
+- 基线：project `7e8a2389…`、common `f6d15487…` / tree `d6f2ea57…`、patches 0001–0065。轮末：project 提交见 §45.9；common `8a39d63884f81d4246f71b62c914b726c9ddb347` / tree `e68319c6586c30edc9a1df942e7553890f27e6e6`；patches 0001–0069。
+- 新补丁：`0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch`、`0067-power-supply-begonia_mt6360_vbus-bounded-retry-read-.patch`、`0068-soc-mediatek-begonia_android_diag-declare-proc-only-.patch`、`0069-build-add-begonia-P3-C.23-v29-i2c-power-android_diag.patch`；`kernel/src/` 同步为新 common tree 的 229 文件快照。补丁/文件哈希见 `docs/parts/p3c23_p0_btd_lifecycle.json`、`p3c23_p1_candidates.json`。
+
+### 45.2 P0：`btd_proc_open` 回调生命周期修复与回归
+
+- 根因（E2 pstore，§44.4）：`drivers/input/touchscreen/begonia_touch_diag.c` 将 `proc_ops.open` 回调 `btd_proc_open` 标记为 `static int __init`，链接进 `.init.text`；initmem 释放后 PID1 打开 `/proc/begonia_touch_diag`，`proc_reg_open` 跳入已释放页触发 IABT/panic。
+- 修复：仅移除 `btd_proc_open` 的 `__init`；保留 `btd_init` 自身 `module_init` 的 `static int __init` 语义；未改 `btd_show`/`proc_ops`/数据生命周期语义、未关 CFI/告警/加固、未加新功能。common 提交 `9938b9acd7f1ae797eff78931315cc402d5ae741`（tree `e75f4f4295ee90a6eb1fe8b85d6935c71d16c224`），独立 patch 0066。
+- `tools/android_diag_bridge/…` 无关；专项检查 `scripts/check_btd_lifecycle.py`：对 vmlinux ELF section、`System.map` 地址区间、源码标注做 fail-closed 检查；自测 PASS。
+- 旧产物负样本：v24-combined（E2 镜像构建源）`btd_proc_open` 0xffffffc00a0cccc4 位于 `.init.text` → **FAIL（正确识别旧缺陷）**；v28-combined 0xffffffc00a0cd350 位于 `.init.text` → **FAIL（正确识别）**。新产物正样本：v24.1-combined `btd_proc_open` 0xffffffc008b651f4、v29-combined 0xffffffc008b65de4 均位于 `.text` → **PASS**；v29-android-diag **PASS**。JSON 证据 `docs/parts/p3c23_p0_btd_lifecycle.json` 与 `__wsl/p34/p3c23/p0/{neg_v24_combined,neg_v28_combined,pos_v24_1_combined,pos_v29_combined,pos_v29_android_diag}.json`。
+
+### 45.3 两独立候选（A：v24.1-combined；B/C：v29）
+
+| 候选 | 镜像大小 | Boot SHA256 | 构建源 | 验证 | 说明 |
+|---|---|---|---|---|---|
+| v24.1-combined（A） | 16,476,160 B | `44e0627938da378d30857a7ac34488b52f9fa259d436fb7dba449763a3c2bf9e` | 隔离 worktree `v24.1-combined`，以 v24 源 `c132bbecf` 为基线仅 cherry-pick P0 `9938b9acd`；独立构建目标 `kernel_aarch64_begonia_v24.1_combined_dist`（patch `candidates/0003-p3c23-v241-build-target.patch`） | `DIAGNOSTIC_IMAGE_VERIFY_PASS 60/60` | 仅 P0 变更；配置/DTB/ramdisk/append cmdline/协议保持不变；与 E2 镜像严格差分，不混入 v29 功能 |
+| v29-combined（B） | 16,498,688 B | `217783bdfd53373908a139b75436a3ff5627a0db5a4ea41ad7e92b88ade23cca` | common `8a39d638…`，Kleaf Thin-LTO，dist `dist_p3c23_v29_combined_20261224_184200` | `DIAGNOSTIC_IMAGE_VERIFY_PASS 60/60` | P0 + I2C/MT6360 只读 VBUS/Android observer/NTC/RTC/touch/regulator audit/USB v3；combined initramfs 新增只读 `ANDROID` 流式命令 |
+| v29-android-diag（C） | 17,930,240 B | `e653435266d2ba98b2b94a6d693fb7fb15774df76dccfe6228d7390218dc9666` | common `8a39d638…`，同一 dist 批次 `dist_p3c23_v29_android_diag_20261224_184200` | `BOOT_IMAGE_STRUCTURE_PASS 15/15` | 默认 stock Android ramdisk；`CONFIG_BEGONIA_ANDROID_DIAG=y`、无 MT6360_VBUS；用于观测 Android 阶段，不替换用户态 |
+
+- v29-combined 使用的 combined initramfs：`artifacts/p3e8_v201_initramfs/combined/initramfs.cpio.gz` SHA256 `539b44f62b3585ae405a18ce14a25f854a5e213ab3dfafcf7baf63c7e1dcde1b`，`init` SHA256 `8fdb84a98c057910995402d795b7f95df42988d3fb1fe4088d86c444cafed6ec`；sim 4/4、protocol 9/9、reproducible OK。`init.c` 新增 `ANDROID` 命令：以只读方式读取 `/proc/begonia_android_diag` 并按行发 `ANDROID_LINE … text=…`/`ANDROID_END … lines=… bytes=…`，不改内核状态、不执行主机输入。
+- 三候选均**仅离线构建/host 验证，未写设备、未启动**；v29-android-diag 的 Android 阶段仍无真机实测结论。镜像、dist 符号、验证 JSON 全量见 `docs/parts/p3c23_p1_candidates.json`。
+
+### 45.4 P2 Collector 1.3.0 与 P3 Dashboard 3.0
+
+- `tools/usb_diag_collector/usb_diag_collector.py` 1.3.0：保持既有握手（`--commands auto`/HELLO 挑战/v2+v3）、20 s PING / 5 s PONG timeout、不启用 `--no-keepalive`；新增单飞行有序命令队列、逐项发送/接收/耗时/最后成功/最后无响应/超时分类、真实连续会话时长、USB 掉线与协议异常/设备超时/主机退出分类、`live_status.json` 实时阶段、预设 `minimal/system/power/touch/full` 同会话分阶段。
+- `tools/usb_diag_web/server.py` + `ui.html` 3.0：仅 127.0.0.1；首屏显示镜像/内核、`LIVE/REPLAY/SIMULATED/STALE/DISCONNECTED`、uptime、会话时长、HELLO、最后成功命令、PING/PONG/RTT、接收帧、CRC 错误、重连次数、COM；USB/UFS/RTC/WDT/Regulator/Battery/Temperature/Touch/Android 卡片；日志/时间线/异常/来源更新时间；60/120/180/240/300/600 s 里程碑；断连保留最后数据并标 STALE + 最后更新时间；缺失项显示不可用/未记录，不伪造；不支持任何设备写入或执行。
+- 实际浏览器截图（本机 Chrome headless 对最终 repo 代码渲染）：`__wsl/p34/p3c23/tools_evidence/dashboard_replay.png`（E2 真实归档，REPLAY）、`dashboard_replay_full.png`（含日志/时间线/异常/来源全高）、`dashboard_simulated_612s.png`（显式 SIMULATED/NOT LIVE；612 s，全部 6 个里程碑，最后成功命令 SUMMARY，PING/PONG 30/30，RTT 12.4 ms）。
+- 真实 E2 归档回放：12 sessions / 266 frames / 0 CRC errors / 11 reconnects / COM8 / image `p3d7-usbdiag-3.0` / kernel `5.15.216-android14-11-maybe-dirty` / HELLO_OK / state=REPLAY / source.live=false。归档由 Collector 1.2.1 录制且会话仅约 0.5–1.6 s，命令耗时/keepalive 历史/断连类别等缺失字段在 Dashboard 显示未记录。
+- host 测试：Collector **66 tests OK**、Dashboard **15 tests OK**；证据 `docs/parts/p3c23_p2_p3_tools.json`、`p3c23_host_tests.json` 与 `tools_evidence/`。**LIVE 仅以虚拟时钟伪端口/fixture 验证，未做真机实时 LIVE 截图**（本轮不操作设备）。
+
+### 45.5 P4：MT6360 只读 VBUS/VBUS 诊断复核与修复
+
+- 只读边界：驱动仅 I2C 读 4 个寄存器 `0x300/0x3E7/0x327/0x34A`，不写 PMIC、不改充电/保护/校准、不使能 regulator。`begonia-vbus` 为标准只读 `power_supply`；`voltage_now` 读数表示 VBUS 相关寄存器值（毫伏标度），`online` 仅在明确状态位语义成立时置 1，读取失败/未知返回错误/未知，不伪造 0/在线；`/proc/begonia_mt6360_diag` 始终创建，报告状态机/最后错误/最后成功。
+- 关键实现：不再要求已存在 i2c client；延迟 work 250 ms × 80 次重试，按 DT alias `i2c5` 动态取 adapter，地址 0x34（7 位）；超时/失败有界；绑定成功后注册只读 power_supply；不因 supplier 未就绪 panic 或阻塞启动。依据：live DT 中 `touch` 的 `vtouch-supply` 指向 `mt6360_ldo2/vtp`，`i2c5@11016000` 是 vendor alias i2c5；mainline `mt6360_charger` 的 probe 会写寄存器，故不直接绑定通用 charger MFD。**物理 I2C bus5 与 VBUS 电压/状态位仍只能真机验证，本轮未上机**。
+- 源码检查 `SOURCE_CONTRACT_OK checks=52`；host decoder/mock 测试结果见 p34/p3c23 P4 证据；common 提交 `68f2de38c`、Kconfig/Makefile 同步、patch 0067；证据 `docs/parts/p3c23_p4_mt6360.json`。
+
+### 45.6 P5：Android 阶段观测的真实来源、修正与历史回归
+
+- `drivers/soc/mediatek/begonia_android_diag.c` 真实事件生产者：`sched_process_exec`（EXEC：pid/comm）、`sched_process_exit`（EXIT）、`kretprobe:path_mount`（MOUNT 返回）；仅导出 `/proc/begonia_android_diag`（0444）。**不导出** `/sys/kernel/begonia_android_diag/{stage,snapshot,history}`；旧 §43/p3c21 JSON 关于 sysfs 的描述不准确，以本轮源码与证据为准。proc header 明确 `META backend proc_only`、`META sysfs_exported 0`、`META readiness_observable 0`、`META event_producers …`、`META stage_identity_semantics host_heuristic_not_kernel_stage_report`；printk dump 使用锁内 next_seq/dropped 快照，避免无锁读。
+- Host 解析器 schema `begonia-android-early-observation/2`：EXEC/EXIT/MOUNT 标 `HOST_HEURISTIC_FROM_KERNEL_EVENT`、`kernel_event_observed=true`、`ready_observed=false`、`claim=exec_observed_not_service_ready|mount_ok_not_service_ready`；`system_server` 只认 comm 精确 `system_server`（`app_process64` 不冒充）；`bootloader/kernel_readiness/health_HAL/apexd/selinux/service_manager_registration/boot_completed` 无真实 producer → UNKNOWN，不合成。
+- 历史 v14/v15/v16 合法启动控制台回归（`tool/android_diag_bridge/regress_historical_boot_logs.py`，结果 `PASS`）：v14/v15 各识别 7 个 console 标记（first/second stage、metadata mount、SELinux、apexd bootstrap、vold、servicemanager），v16 因采集噪声缺 second-stage 仅识别 6 个；三者均无 `boot_completed/system_server/zygote/surfaceflinger` 标记且保持 UNKNOWN。所有 console 标记均标为 `HOST_CONSOLE_MARKER` / `HOST_HEURISTIC_FROM_ARCHIVED_KERNEL_CONSOLE`，不等价于服务就绪或内核阶段观测。
+- **ADB 不可用时**：v29-android-diag 使用 stock Android ramdisk；没有 ADB 时无用户态进程可把 `/proc/begonia_android_diag` 实时带出（仅内核 30 s/180 s printk dump 进入 console/pstore 作为事后来源，不能当实时 ready）。v29-combined 的 diag initramfs 新增只读 `ANDROID` USB ACM 流式命令，可经 CDC ACM 控制台读取该 proc 文件；但该命令未做真机/新增协议单测，仅编译、既有 sim/protocol 测试与镜像验证通过。此缺口如实保留，不声称真机实测。
+- 测试：android_bridge tests **12 OK**（含 producer semantics）；证据 `docs/parts/p3c23_p5_android_observer.json`、`p3c23_p5_historical_console_regression.json`。
+
+### 45.7 P6：GPU build-only 与真实依赖审计
+
+- 重新审计 result：13 个 MTK hook 中 **9 个为本地真实实现/绑定**，**4 个 compile-only stub**：`mt_gpufreq_power_control_enable`、`mt_gpufreq_power_control_disable`、`mt_gpufreq_get_cur_freq`（返回 0）、`ged_dvfs_get_last_commit_idx`（返回 0）。无 unresolved hook。
+- kbase 的 294 个 undefined symbols 逐一与真实 vmlinux `Module.symvers` 匹配，全部已解析；**真实缺失 0**；无 stub 供给任何 undefined symbol，故无 unresolved modpost warning；modpost 参数不含 `-w`。4 个 stub 的电源域/OPP/时钟/devfreq/regulator 真实依赖未具备可安全绑定依据，**不伪造频率/供电/DVFS，不删除 stub，保持 build-only，不进入任何 v29 镜像**；仍受 DTS `mediatek,mfgcfg` vs GKI `mediatek,mt6785-mfgcfg`/syscon 不匹配阻塞 probe。
+- 审计原件 `docs/parts/p3c23_gpu_audit.json`、`p3c23_gpu_report.md` 与 `p3c23_gpu_build_only.json`；本轮无 GPU 真机运行。
+
+### 45.8 本轮测试与未达成项汇总
+
+- 通过：Collector 66 / Dashboard 15 / android bridge 12 / MT6360 source 52 / btd 生命周期旧负样本 2 + 新正样本 3 / v24.1、v29-combined verify_diag 60/60 / v29-android-diag boot verify 15/15 / combined initramfs sim 4 + protocol 9 / 历史 v14–v16 console regression PASS。
+- 未做/未达成：任何设备真机验证（受“E2 额度耗尽、无新授权”限制）；v29 真机启动/Android 启动阶段实测/MT6360 实际 I2C 绑定/VBUS 电压/GPU probe；v29-android-diag 无 ADB 时独立实时 Android 读出；Collector 真机 LIVE 截图；v29-i2c、v29-power 独立镜像与 fullbuild（本轮交付聚焦 v24.1-combined、v29-combined、v29-android-diag 三张候选镜像；v29-i2c/power targets 已在 common 配置中但未作为本轮交付镜像）。
+
+### 45.9 GitHub 发布、CI/full-build 与交付同步
+
+- D0 提交、D0 CI、文档态交付同步与 D1 记录待实际执行后回填；机器可读发布记录为 `docs/parts/p3c23_d0_release.json` 与 `docs/parts/p3c23_d1_release.json`。
+
+### 45.10 最终 17 问答复
+
+1. **根因修复**：移除 `btd_proc_open` 的 `__init`（保留 `btd_init` 合理 `__init`），回调生命周期覆盖 proc 打开全程；源码检查与 ELF/System.map 回归通过。
+2. **ELF section 证据**：旧 v24-combined `btd_proc_open` 0xffffffc00a0cccc4/`.init.text`；旧 v28-combined 0xffffffc00a0cd350/`.init.text`；新 v24.1 0xffffffc008b651f4/`.text`、v29-combined 0xffffffc008b65de4/`.text`；全量 ELF 检查在 `p3c23_p0_btd_lifecycle.json`。
+3. **旧产物识别**：`check_btd_lifecycle.py` 对 v24/v28 旧 dist 均 FAIL 并指出 `.init.text`；对新 v24.1/v29 均 PASS。结果确定性来自 ELF section + System.map 地址区间双判据。
+4. **v24.1 是否真正只改 P0**：v24.1-combined 基于 v24-combined 源 `c132bbecf` 仅 cherry-pick `9938b9acd`；v24 与 v24.1 的 `.config`、DTB 哈希相同（`v24_vs_v241.config_equal=true`，v24.1 dist 无 `.config` 副本时按构建 manifest 记录；DTB 同哈希）；无 v29 功能混入。镜像与校验见 §45.3。
+5. **v29 是否保留全部既有功能**：v29-combined 配置含 `CONFIG_BEGONIA_ANDROID_DIAG=y`、`CONFIG_BEGONIA_MT6360_VBUS=y`、I2C normalizer、NTC、RTC、touch、regulator audit、USB v3 diag；源码基于 v28 主线 + P0/P4/P5；全部细节与 hashes 见 `p3c23_p1_candidates.json`。
+6. **E2 12 会话回放**：12 sessions / 266 frames / 0 CRC errors / 11 reconnects / COM8，Dashboard 标 REPLAY、source.live=false；体现的是历史短会话数据，不伪造成长会话 LIVE。见 §45.4 与 `p3c23_p2_p3_tools.json`。
+7. **最后成功/无响应命令**：真实 E2 回放中 Collector 1.2.1 归档无命令明细/耗时，Dashboard 显示“未记录/不可用”；SIMULATED 612 s fixture 最后成功命令 `SUMMARY`，PING/PONG 30/30、RTT 12.4 ms。Collector 1.3.0 代码已实现逐命令结果与超时分类并通过 66 host tests，但无本轮真机命令实测。
+8. **Collector 600 s 模拟**：虚拟时钟 fixture 达到 60/120/180/240/300/600 s 全部里程碑，状态显式 SIMULATED/NOT LIVE；Collector 测试含 ≥600 s 长跑/预设/重连/队列场景。
+9. **Dashboard LIVE/STALE**：LIVE/SIMULATED/REPLAY/STALE/DISCONNECTED 状态机与过期保留逻辑通过 15 tests；真实浏览器截图 3 张（含 612 s SIMULATED）；真机 LIVE 截图未做，不作虚假声明。
+10. **MT6360 总线/寄存器**：i2c alias `i2c5` 的动态 adapter，0x34（7-bit），只读 `0x300/0x3E7/0x327/0x34A`；无写 PMIC；延迟 work 250 ms×80 次有界重试；proc 始终存在；具体 live bus5 物理验证待真机。
+11. **VBUS 数据**：`begonia-vbus` 只读 `power_supply` 的 `online`/`voltage_now` 来自 PMIC 状态/电压相关只读寄存器，不是独立 ADC 实测；失败/未知显示 UNKNOWN/错误码不伪造；无本轮硬件 VBUS 读数。
+12. **Android 阶段真实事件生产者**：kernel tracepoint `sched_process_exec`、`sched_process_exit` 与 kretprobe `path_mount`；阶段名由 host 启发式从事件 comm/挂载推断，不等于服务注册/就绪；无 producer 的阶段保持 UNKNOWN；sysfs 导出不存在；历史 v14–v16 console 回归仅证明 console 标记识别与 UNKNOWN 纪律。
+13. **GPU 真实剩余依赖**：kbase 294 undefined 全匹配 vmlinux Module.symvers、真实缺失 0、无 unresolved hook、无 modpost warning；4 个 compile-only stub 保留，9 个 hook 为真实本地实现/绑定；build-only 不进镜像。
+14. **已实现但未上机**：v24.1-combined、v29-combined、v29-android-diag 三张候选镜像；Collector 1.3.0；Dashboard 3.0；MT6360 只读 VBUS 驱动 v2；Android observer 语义修正与 ANDROID USB 命令；GPU build-only 审计。全部只离线构建/host 验证。
+15. **仍阻塞/未达成**：设备 E2 额度耗尽、无新授权不能真机验证；v29 Android 早期阶段无真机实测；MT6360 实际绑定/VBUS 物理值未测；v29-android-diag 无 ADB 下无独立实时导出；GPU 4 stub/DTS 阻塞仍未解；Collector 真机 LIVE 未测；v29-i2c/power 独立镜像未作为本轮交付构建。
+16. **GitHub/CI/交付**：见 §45.9 与 `docs/parts/p3c23_d0_release.json` / `p3c23_d1_release.json`；D0 代码+报告提交及 CI、文档态交付同步、D1 回填记录与最终交付校验结果均以实际运行结果为准。
+17. **下一轮 E3 最佳镜像**：若获新授权，优先 **v24.1-combined**（与 E2 镜像唯一变量为 P0 回调生命周期修复、保留 v3 diag/Dashboard 通道，适合验证 E2 的 12 会话异常是否消失并完成 420 s/300 s 连续数据目标）；v29-combined 用于功能验证（I2C/MT6360/Android 等多项变更，变量较多）；v29-android-diag 用于 Android 阶段观测专项。最终选择须由下一轮明确授权确定，本轮不写设备。

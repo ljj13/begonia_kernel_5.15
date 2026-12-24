@@ -2431,6 +2431,83 @@ static void send_text_command(const char *type, const char *path,
     }
 }
 
+
+/* Read-only streaming export of /proc/begonia_android_diag over the same
+ * CDC ACM diagnostic console.  Each kernel proc line is emitted as its own
+ * frame so a 1500-byte command buffer cannot truncate the snapshot/history. */
+static void send_proc_lines(const char *type, const char *path)
+{
+    char buf[256], line[900], out[1400];
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    unsigned long lines = 0, bytes = 0;
+    int saved = 0;
+    size_t used = 0;
+
+    if (fd < 0) {
+        snprintf(out, sizeof(out),
+                 "%s proto=%d readonly=1 source=%s present=0 errno=%d\n",
+                 type, g_wire_proto, path, errno);
+        acm_proto_send(out, strlen(out), 1200);
+        return;
+    }
+    snprintf(out, sizeof(out),
+             "%s proto=%d readonly=1 source=%s present=1 stream=1\n",
+             type, g_wire_proto, path);
+    acm_proto_send(out, strlen(out), 1200);
+    for (;;) {
+        ssize_t n = read(fd, buf, sizeof(buf));
+        ssize_t i;
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            saved = errno;
+            break;
+        }
+        if (n == 0)
+            break;
+        bytes += (unsigned long)n;
+        for (i = 0; i < n; i++) {
+            unsigned char c = (unsigned char)buf[i];
+            if (c == 0 || c == '\r' || c == '\n') {
+                if (used) {
+                    line[used] = 0;
+                    snprintf(out, sizeof(out),
+                             "%s_LINE proto=%d readonly=1 seq=%lu text=%s\n",
+                             type, g_wire_proto, lines, line);
+                    acm_proto_send(out, strlen(out), 1200);
+                    lines++;
+                    used = 0;
+                }
+                continue;
+            }
+            if (c < 32 || c > 126)
+                c = '?';
+            if (used + 1 >= sizeof(line)) {
+                line[used] = 0;
+                snprintf(out, sizeof(out),
+                         "%s_PART proto=%d readonly=1 seq=%lu text=%s\n",
+                         type, g_wire_proto, lines, line);
+                acm_proto_send(out, strlen(out), 1200);
+                used = 0;
+            }
+            line[used++] = (char)c;
+        }
+    }
+    if (used) {
+        line[used] = 0;
+        snprintf(out, sizeof(out),
+                 "%s_LINE proto=%d readonly=1 seq=%lu text=%s\n",
+                 type, g_wire_proto, lines, line);
+        acm_proto_send(out, strlen(out), 1200);
+        lines++;
+    }
+    close(fd);
+    snprintf(out, sizeof(out),
+             "%s_END proto=%d readonly=1 lines=%lu bytes=%lu errno=%d\n",
+             type, g_wire_proto, lines, bytes, saved);
+    acm_proto_send(out, strlen(out), 1200);
+}
+
 static void handle_host_line(char *line)
 {
     size_t n;
@@ -2508,6 +2585,8 @@ static void handle_host_line(char *line)
     } else if (strcasecmp(line, "REBOOT_REASON") == 0) {
         send_text_command("REBOOT_REASON", P("/proc/begonia_boot_state"),
                           "cmd");
+    } else if (strcasecmp(line, "ANDROID") == 0) {
+        send_proc_lines("ANDROID", P("/proc/begonia_android_diag"));
     } else if (strcasecmp(line, "ERROR") == 0) {
         unsigned errors = 0, warnings = 0;
         count_events(&errors, &warnings);
@@ -2542,7 +2621,7 @@ static void handle_host_line(char *line)
                  "HELP proto=%d readonly=1 commands=PING,STATUS,SCREEN,HELLO,"
                  "VERSION,UPTIME,HEARTBEAT,KERNEL_LOG,BOOT_STAGE,WATCHDOG,"
                  "REGULATOR,BATTERY,THERMAL,UFS,USB,RTC,TOUCH,DRIVER_STATUS,"
-                 "REBOOT_REASON,ERROR,SUMMARY,LOGS,REPORT,HELP\n",
+                 "REBOOT_REASON,ANDROID,ERROR,SUMMARY,LOGS,REPORT,HELP\n",
                  g_wire_proto);
         acm_proto_send(out, strlen(out), 800);
     } else if (strcasecmp(line, "REPORT") == 0) {

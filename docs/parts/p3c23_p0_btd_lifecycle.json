@@ -1,0 +1,383 @@
+{
+  "schema": "begonia-p3c23-p0-btd-lifecycle/1",
+  "generated_at_utc": "2026-12-24T11:35:46Z",
+  "project_head": "7e8a23899473b2bbacb296c5345862b8578112c8",
+  "common_head": "8a39d63884f81d4246f71b62c914b726c9ddb347",
+  "common_tree": "e68319c6586c30edc9a1df942e7553890f27e6e6",
+  "patch_count": 69,
+  "series_sha256": "12163eec0cede7777455d7fe2636f6e90ab48a61205a0b899008cbb5d8666260",
+  "new_patches": [
+    {
+      "name": "0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+      "sha256": "ee364ab9ede4d93a53738cb7a9f0c06aee10f111dd471f2f78136c3b9ce06868",
+      "size_bytes": 1184
+    },
+    {
+      "name": "0067-power-supply-begonia_mt6360_vbus-bounded-retry-read-.patch",
+      "sha256": "30976b81fe8c0962178af62f1bbfd0ee786ff07a130dad9e560038e8b09a22bb",
+      "size_bytes": 22915
+    },
+    {
+      "name": "0068-soc-mediatek-begonia_android_diag-declare-proc-only-.patch",
+      "sha256": "15fb453c1583445fda32bcdd44f833857474d97f4308f87686eb686e71883661",
+      "size_bytes": 2754
+    },
+    {
+      "name": "0069-build-add-begonia-P3-C.23-v29-i2c-power-android_diag.patch",
+      "sha256": "33ba6727c40ad13ef0eba3d9a3757c6bb3feb9194ff890f0edcf012fc2369636",
+      "size_bytes": 7899
+    }
+  ],
+  "device_writes_this_round": 0,
+  "device_untouched": true,
+  "note": "P3-C.23 is offline source/build/test/GitHub/CI/delivery only. No device flash/reboot/experiment was performed; E2 quota remains exhausted.",
+  "fix": "remove __init from btd_proc_open (proc_ops.open callback must outlive initmem); init helper remains __init",
+  "source": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/kernel/src/drivers/input/touchscreen/begonia_touch_diag.c",
+    "exists": true,
+    "size_bytes": 10549,
+    "sha256": "d1a4d04871fdf50c3420ce993e89ad8faa0f97f5d66c9c96e2dcb6d0352f6c22"
+  },
+  "kernel_src_mirror_matches_patch": true,
+  "checks": {
+    "neg_v24_combined": {
+      "schema": "begonia-p0-btd-lifecycle/1",
+      "checks": [],
+      "elf": {
+        "vmlinux": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_combined_20261221_224603/vmlinux",
+        "vmlinux_size": 550514400,
+        "system_map": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c18_v24_combined_20261221_224603/System.map",
+        "system_map_size": 10890409,
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0xffffffc00a0cccc4",
+            "size": 44,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 21,
+            "section": ".init.text",
+            "section_addr_hex": "0xffffffc00a080000",
+            "section_size_hex": "0x63ba8",
+            "section_flags": "AX",
+            "system_map_addr_hex": "0xffffffc00a0cccc4",
+            "system_map_type": "t"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0xffffffc009958e88",
+            "size": 96,
+            "type": "OBJECT",
+            "bind": "LOCAL",
+            "section_index": 3,
+            "section": ".rodata",
+            "section_addr_hex": "0xffffffc009120000",
+            "section_size_hex": "0x98e2d6",
+            "section_flags": "WAMS",
+            "system_map_addr_hex": "0xffffffc009958e88",
+            "system_map_type": "d"
+          },
+          {
+            "name": "btd_show",
+            "value_hex": "0xffffffc008b651f4",
+            "size": 796,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 2,
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x1106820",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b651f4",
+            "system_map_type": "t"
+          }
+        ],
+        "init_sections_checked": [
+          ".exit.text",
+          ".init.data",
+          ".init.text"
+        ],
+        "errors": [
+          "ELF: btd_proc_open is in init/exit section .init.text (value 0xffffffc00a0cccc4)",
+          "System.map: btd_proc_open addr 0xffffffc00a0cccc4 falls inside .init.text"
+        ],
+        "verdict": "FAIL"
+      },
+      "errors": [
+        "elf: ELF: btd_proc_open is in init/exit section .init.text (value 0xffffffc00a0cccc4)",
+        "elf: System.map: btd_proc_open addr 0xffffffc00a0cccc4 falls inside .init.text"
+      ],
+      "verdict": "FAIL"
+    },
+    "neg_v28_combined": {
+      "schema": "begonia-p0-btd-lifecycle/1",
+      "checks": [],
+      "elf": {
+        "vmlinux": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_combined_20261224_031000/vmlinux",
+        "vmlinux_size": 551221192,
+        "system_map": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c21_v28_combined_20261224_031000/System.map",
+        "system_map_size": 10901023,
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0xffffffc00a0cd350",
+            "size": 44,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 21,
+            "section": ".init.text",
+            "section_addr_hex": "0xffffffc00a080000",
+            "section_size_hex": "0x6446c",
+            "section_flags": "AX",
+            "system_map_addr_hex": "0xffffffc00a0cd350",
+            "system_map_type": "t"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0xffffffc00995b128",
+            "size": 96,
+            "type": "OBJECT",
+            "bind": "LOCAL",
+            "section_index": 3,
+            "section": ".rodata",
+            "section_addr_hex": "0xffffffc009120000",
+            "section_size_hex": "0x991736",
+            "section_flags": "WAMS",
+            "system_map_addr_hex": "0xffffffc00995b128",
+            "system_map_type": "d"
+          },
+          {
+            "name": "btd_show",
+            "value_hex": "0xffffffc008b65d94",
+            "size": 1136,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 2,
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x110b830",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b65d94",
+            "system_map_type": "t"
+          }
+        ],
+        "init_sections_checked": [
+          ".exit.text",
+          ".init.data",
+          ".init.text"
+        ],
+        "errors": [
+          "ELF: btd_proc_open is in init/exit section .init.text (value 0xffffffc00a0cd350)",
+          "System.map: btd_proc_open addr 0xffffffc00a0cd350 falls inside .init.text"
+        ],
+        "verdict": "FAIL"
+      },
+      "errors": [
+        "elf: ELF: btd_proc_open is in init/exit section .init.text (value 0xffffffc00a0cd350)",
+        "elf: System.map: btd_proc_open addr 0xffffffc00a0cd350 falls inside .init.text"
+      ],
+      "verdict": "FAIL"
+    },
+    "pos_v24_1_combined": {
+      "schema": "begonia-p0-btd-lifecycle/1",
+      "checks": [],
+      "elf": {
+        "vmlinux": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c23_v241_combined_20261224_175256/vmlinux",
+        "vmlinux_size": 550448920,
+        "system_map": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c23_v241_combined_20261224_175256/System.map",
+        "system_map_size": 10890504,
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0xffffffc008b651f4",
+            "size": 44,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 2,
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x1106820",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b651f4",
+            "system_map_type": "t"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0xffffffc009950c88",
+            "size": 96,
+            "type": "OBJECT",
+            "bind": "LOCAL",
+            "section_index": 3,
+            "section": ".rodata",
+            "section_addr_hex": "0xffffffc009120000",
+            "section_size_hex": "0x9860d6",
+            "section_flags": "WAMS",
+            "system_map_addr_hex": "0xffffffc009950c88",
+            "system_map_type": "d"
+          },
+          {
+            "name": "btd_show",
+            "value_hex": "0xffffffc008b65220",
+            "size": 796,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 2,
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x1106820",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b65220",
+            "system_map_type": "t"
+          }
+        ],
+        "init_sections_checked": [
+          ".exit.text",
+          ".init.data",
+          ".init.text"
+        ],
+        "errors": [],
+        "verdict": "PASS"
+      },
+      "errors": [],
+      "verdict": "PASS"
+    },
+    "pos_v29_android_diag": {
+      "schema": "begonia-p0-btd-lifecycle/1",
+      "checks": [],
+      "elf": {
+        "vmlinux": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c23_v29_android_diag_20261224_184200/vmlinux",
+        "vmlinux_size": 548331568,
+        "system_map": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c23_v29_android_diag_20261224_184200/System.map",
+        "system_map_size": 10858248,
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0xffffffc008b561bc",
+            "size": 44,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 2,
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x10f9830",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b561bc",
+            "system_map_type": "t"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0xffffffc0099419f8",
+            "size": 96,
+            "type": "OBJECT",
+            "bind": "LOCAL",
+            "section_index": 3,
+            "section": ".rodata",
+            "section_addr_hex": "0xffffffc009110000",
+            "section_size_hex": "0x986dc3",
+            "section_flags": "WAMS",
+            "system_map_addr_hex": "0xffffffc0099419f8",
+            "system_map_type": "d"
+          },
+          {
+            "name": "btd_show",
+            "value_hex": "0xffffffc008b561e8",
+            "size": 1136,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 2,
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x10f9830",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b561e8",
+            "system_map_type": "t"
+          }
+        ],
+        "init_sections_checked": [
+          ".exit.text",
+          ".init.data",
+          ".init.text"
+        ],
+        "errors": [],
+        "verdict": "PASS"
+      },
+      "errors": [],
+      "verdict": "PASS"
+    },
+    "pos_v29_combined": {
+      "schema": "begonia-p0-btd-lifecycle/1",
+      "checks": [],
+      "elf": {
+        "vmlinux": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c23_v29_combined_20261224_184200/vmlinux",
+        "vmlinux_size": 551289432,
+        "system_map": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c23_v29_combined_20261224_184200/System.map",
+        "system_map_size": 10902003,
+        "symbols": [
+          {
+            "name": "btd_proc_open",
+            "value_hex": "0xffffffc008b65de4",
+            "size": 44,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 2,
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x110b830",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b65de4",
+            "system_map_type": "t"
+          },
+          {
+            "name": "btd_proc_ops",
+            "value_hex": "0xffffffc00995b5e8",
+            "size": 96,
+            "type": "OBJECT",
+            "bind": "LOCAL",
+            "section_index": 3,
+            "section": ".rodata",
+            "section_addr_hex": "0xffffffc009120000",
+            "section_size_hex": "0x991c76",
+            "section_flags": "WAMS",
+            "system_map_addr_hex": "0xffffffc00995b5e8",
+            "system_map_type": "d"
+          },
+          {
+            "name": "btd_show",
+            "value_hex": "0xffffffc008b65e10",
+            "size": 1136,
+            "type": "FUNC",
+            "bind": "LOCAL",
+            "section_index": 2,
+            "section": ".text",
+            "section_addr_hex": "0xffffffc008010000",
+            "section_size_hex": "0x110b830",
+            "section_flags": "WAXo",
+            "system_map_addr_hex": "0xffffffc008b65e10",
+            "system_map_type": "t"
+          }
+        ],
+        "init_sections_checked": [
+          ".exit.text",
+          ".init.data",
+          ".init.text"
+        ],
+        "errors": [],
+        "verdict": "PASS"
+      },
+      "errors": [],
+      "verdict": "PASS"
+    }
+  },
+  "expected_negative_old_v24": "FAIL .init.text at 0xffffffc00a0cccc4",
+  "expected_negative_old_v28": "FAIL .init.text at 0xffffffc00a0cd350",
+  "positive_v241": "PASS",
+  "positive_v29_combined": "PASS",
+  "positive_v29_android_diag": "PASS",
+  "patch_0066": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/patches/0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+    "exists": true,
+    "size_bytes": 1184,
+    "sha256": "ee364ab9ede4d93a53738cb7a9f0c06aee10f111dd471f2f78136c3b9ce06868"
+  },
+  "limitations": "ELF/System.map/source checks and selftest only; no on-device execution this round."
+}

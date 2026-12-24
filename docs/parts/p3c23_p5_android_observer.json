@@ -1,0 +1,105 @@
+{
+  "schema": "begonia-p3c23-p5-android-observer/1",
+  "generated_at_utc": "2026-12-24T11:35:46Z",
+  "project_head": "7e8a23899473b2bbacb296c5345862b8578112c8",
+  "common_head": "8a39d63884f81d4246f71b62c914b726c9ddb347",
+  "common_tree": "e68319c6586c30edc9a1df942e7553890f27e6e6",
+  "patch_count": 69,
+  "series_sha256": "12163eec0cede7777455d7fe2636f6e90ab48a61205a0b899008cbb5d8666260",
+  "new_patches": [
+    {
+      "name": "0066-touch-begonia-fix-btd_proc_open-proc-callback-lifetime.patch",
+      "sha256": "ee364ab9ede4d93a53738cb7a9f0c06aee10f111dd471f2f78136c3b9ce06868",
+      "size_bytes": 1184
+    },
+    {
+      "name": "0067-power-supply-begonia_mt6360_vbus-bounded-retry-read-.patch",
+      "sha256": "30976b81fe8c0962178af62f1bbfd0ee786ff07a130dad9e560038e8b09a22bb",
+      "size_bytes": 22915
+    },
+    {
+      "name": "0068-soc-mediatek-begonia_android_diag-declare-proc-only-.patch",
+      "sha256": "15fb453c1583445fda32bcdd44f833857474d97f4308f87686eb686e71883661",
+      "size_bytes": 2754
+    },
+    {
+      "name": "0069-build-add-begonia-P3-C.23-v29-i2c-power-android_diag.patch",
+      "sha256": "33ba6727c40ad13ef0eba3d9a3757c6bb3feb9194ff890f0edcf012fc2369636",
+      "size_bytes": 7899
+    }
+  ],
+  "device_writes_this_round": 0,
+  "device_untouched": true,
+  "note": "P3-C.23 is offline source/build/test/GitHub/CI/delivery only. No device flash/reboot/experiment was performed; E2 quota remains exhausted.",
+  "driver": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/soc/mediatek/begonia_android_diag.c",
+    "exists": true,
+    "size_bytes": 8790,
+    "sha256": "99643f68794dc5b1abe3e8297c5ac1c66ecc58057376860dfb81e7ff867c7eea"
+  },
+  "parser": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/tools/android_diag_bridge/parse_boot_observer.py",
+    "exists": true,
+    "size_bytes": 10037,
+    "sha256": "6977bffa1043adb86512dc0c0f444fbcd92597e29e11ca4f47113d5e31205bec"
+  },
+  "parser_schema": "begonia-android-early-observation/2",
+  "producers": {
+    "sched_process_exec": "EXEC events with pid/comm (host heuristics map comm->stage)",
+    "sched_process_exit": "EXIT events with pid/comm",
+    "kretprobe:path_mount": "MOUNT return events (dev/name/substring)"
+  },
+  "exported_interfaces": [
+    "/proc/begonia_android_diag (only)"
+  ],
+  "not_exported": [
+    "/sys/kernel/begonia_android_diag/stage",
+    "/sys/kernel/begonia_android_diag/snapshot",
+    "/sys/kernel/begonia_android_diag/history"
+  ],
+  "stage_identity_semantics": "HOST_HEURISTIC_FROM_KERNEL_EVENT (exec_observed/mount_ok), not kernel service-readiness report",
+  "unobserved_stages": [
+    "bootloader",
+    "kernel_readiness",
+    "health_HAL",
+    "apexd",
+    "selinux",
+    "service_manager_registration",
+    "boot_completed"
+  ],
+  "tests": {
+    "android_bridge_unittest": 12,
+    "historical_console_regression_passed": true,
+    "historical_regression": {
+      "path": "/mnt/d/Project/REDMI/__wsl/p34/p3c23/p5/p5_historical_console_regression.json",
+      "exists": true,
+      "size_bytes": 17617,
+      "sha256": "6e4623d7d04f383f0ade5a76b04e1d093b204285e1875a915e3a57c9fb72b655"
+    }
+  },
+  "historical_regression": {
+    "v14": "7 markers + 4 UNKNOWN",
+    "v15": "7 markers + 4 UNKNOWN",
+    "v16": "6 markers (second_stage damaged/absent) + 5 UNKNOWN",
+    "boot_completed_observed_in_all": false
+  },
+  "process_only_note": "v29-android-diag uses stock Android ramdisk; without ADB there is no userspace live export path to read /proc/begonia_android_diag. v29-combined diag initramfs adds read-only ANDROID command (USB CDC ACM stream ANDROID_LINE/END) reading the same proc file; host protocol test not yet added and not run on device. Kernel printk dump to console/pstore at 30s/180s remains the only no-ADB fallback on stock ramdisk.",
+  "initramfs_android_command": {
+    "file": "tools/combined_diag_initramfs/init.c",
+    "added": true,
+    "host_command": "ANDROID",
+    "transport": "CDC ACM v2/v3 diag console, read-only stream lines",
+    "device_tested": false
+  },
+  "null_sysfs_correction": "Prior p3c21 docs/JSON claiming /sys/kernel/begonia_android_diag/{stage,snapshot,history} were inaccurate; current source/driver exports proc only. No device run performed in P3-C.23.",
+  "v29_android_diag_config": {
+    "CONFIG_BEGONIA_ANDROID_DIAG": "y",
+    "CONFIG_BEGONIA_MT6360_VBUS": "not set",
+    "ramdisk": "stock"
+  },
+  "v29_combined_config": {
+    "CONFIG_BEGONIA_ANDROID_DIAG": "y",
+    "CONFIG_BEGONIA_MT6360_VBUS": "y",
+    "ramdisk": "combined diag initramfs"
+  }
+}

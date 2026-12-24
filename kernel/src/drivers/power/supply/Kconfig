@@ -906,10 +906,15 @@ config BEGONIA_MT6360_VBUS
 	depends on I2C && OF && PROC_FS
 	help
 	  Create one diagnostic i2c client at bus 5 address 0x34 (the vendor
-	  begonia DT subpmic@34) and expose read-only MT6360 status through
-	  /proc/begonia_mt6360_diag: DEV_INFO vendor/revision, FOD_STAT
-	  CHRDET_EXT (VBUS present), USB_STATUS1 BC1.2 type and CHG_STAT.
-	  Only four documented status registers are read; no register is
-	  written, no bus scan is performed and charging is never changed.
+	  begonia DT alias i2c5 -> /i2c5@11016000 -> subpmic@34) and expose
+	  read-only MT6360 status through /proc/begonia_mt6360_diag:
+	  DEV_INFO vendor/revision, FOD_STAT CHRDET_EXT (VBUS present),
+	  USB_STATUS1 BC1.2 type and CHG_STAT.  A standard read-only
+	  power_supply named "begonia-vbus" exposes ONLINE, PRESENT, STATUS,
+	  CHARGE_TYPE and USB_TYPE through the same four registers.  Adapter
+	  attach is retried for a bounded interval and reports WAITING or
+	  error state in the proc file.  Only four documented status
+	  registers are read; no register-data write exists, no bus scan is
+	  performed and charging is never changed.
 
 endif # POWER_SUPPLY

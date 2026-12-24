@@ -330,7 +330,7 @@ static int btd_show(struct seq_file *m, void *v)
 	return 0;
 }
 
-static int __init btd_proc_open(struct inode *inode, struct file *file)
+static int btd_proc_open(struct inode *inode, struct file *file)
 {
 	return single_open(file, btd_show, NULL);
 }

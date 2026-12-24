@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Parse /proc/begonia_android_diag kernel observations (read-only, no ADB).
 
-Every stage is derived only from a kernel tracepoint event in the supplied
-snapshot.  A process exec is evidence that exec happened, never that a service
-reported ready.  A missing event is reported UNKNOWN, never success.
+The kernel driver emits only three raw event kinds: sched_process_exec (EXEC),
+sched_process_exit (EXIT), and kretprobe path_mount (MOUNT).  There is no sysfs
+stage channel and no kernel event that proves an Android init service is ready
+or that sys.boot_completed is set.
+
+Every named stage below is therefore a HOST HEURISTIC derived from a raw kernel
+event.  The output keeps the raw events, labels each derived stage as
+host_inferred, and reports stages with no kernel producer as UNKNOWN.  Process
+exec or a successful mount never proves service readiness.
 """
 import argparse
 import datetime
@@ -22,25 +28,68 @@ EXEC_STAGE_BY_COMM = {
     "keystore2": "keystore2", "surfaceflinger": "surfaceflinger",
     "system_server": "system_server",
 }
+PRODUCERS = {
+    "first_stage_init": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC filename == /init"},
+    "second_stage_init": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC comm == init and filename ends with /init but is not /init"},
+    "metadata_mount": {"kernel_producer": "kretprobe:path_mount", "host_heuristic": "successful MOUNT whose dev/type contains metadata"},
+    "super_mount": {"kernel_producer": "kretprobe:path_mount", "host_heuristic": "successful MOUNT whose dev/type contains super"},
+    "vendor_mount": {"kernel_producer": "kretprobe:path_mount", "host_heuristic": "successful MOUNT whose dev/type contains vendor"},
+    "product_mount": {"kernel_producer": "kretprobe:path_mount", "host_heuristic": "successful MOUNT whose dev/type contains product"},
+    "apex_mount": {"kernel_producer": "kretprobe:path_mount", "host_heuristic": "successful MOUNT whose dev/type contains apex"},
+    "servicemanager": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC comm == servicemanager"},
+    "hwservicemanager": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC comm == hwservicemanager"},
+    "vold": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC comm == vold"},
+    "zygote": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC comm == zygote or zygote64"},
+    "keystore2": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC comm == keystore2"},
+    "surfaceflinger": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC comm == surfaceflinger"},
+    "system_server": {"kernel_producer": "sched_process_exec", "host_heuristic": "EXEC comm == system_server"},
+    "boot_completed": {"kernel_producer": None, "host_heuristic": None},
+}
+UNOBSERVED_STAGES = [
+    "bootloader", "kernel_readiness", "health_HAL", "apexd", "selinux",
+    "service_manager_registration", "boot_completed",
+]
+LIMITATIONS = [
+    "No sysfs channels exist; only /proc/begonia_android_diag is exported.",
+    "Kernel provides raw EXEC, EXIT and MOUNT results only.",
+    "Named stages are host-side heuristics over those raw events, not kernel stage reports.",
+    "EXEC does not prove service readiness; mount success does not prove Android stage completion.",
+    "A missing or non-matching event is UNKNOWN, never success.",
+    "An absent event is not proof that a process never ran (ring wrap/drop or different comm).",
+]
 
 
-def _unknown_stage(why="no_kernel_event_observed"):
-    return {"status": "UNKNOWN", "source": "UNKNOWN", "why": why}
+def _unknown_stage(stage, why="no_kernel_event_observed"):
+    p = PRODUCERS.get(stage, {"kernel_producer": None, "host_heuristic": None})
+    return {
+        "status": "UNKNOWN", "source": "UNKNOWN", "why": why,
+        "kernel_producer": p["kernel_producer"], "host_heuristic": p["host_heuristic"],
+        "kernel_event_observed": False, "host_inferred": False,
+        "ready_observed": False,
+    }
+
+
+def _stage_map():
+    return {k: _unknown_stage(k) for k in STAGE_ORDER}
 
 
 def parse(text, observed_at=None):
     out = {
-        "schema": "begonia-android-early-observation/1",
+        "schema": "begonia-android-early-observation/2",
         "source": "kernel_proc_begonia_android_diag",
         "observed_at": observed_at or datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "source_present": False,
-        "evidence_semantics": "exec_or_exit_or_mount_result_observed; exec_is_not_service_ready",
+        "evidence_semantics": "raw_kernel_events; named_stages_are_host_inferred_not_service_readiness",
         "meta": {},
         "events": [],
-        "stages": {k: _unknown_stage() for k in STAGE_ORDER},
+        "stages": _stage_map(),
+        "deepest_host_inferred_stage": "UNKNOWN",
         "deepest_raw_event_stage": "UNKNOWN",
+        "producers_with_no_kernel_event": list(UNOBSERVED_STAGES),
+        "limitations": list(LIMITATIONS),
         "service_ready_observed": False,
         "boot_completed_observed": False,
+        "ready_observed": False,
     }
     if not text or not text.strip():
         return out
@@ -80,53 +129,57 @@ def parse(text, observed_at=None):
         except ValueError:
             out.setdefault("parse_errors", []).append({"line": lineno, "why": "bad_integer"})
 
-    def set_stage(stage, ev, status):
+    def set_stage(stage, ev, status, heuristic):
         cur = out["stages"].get(stage)
         if cur and cur.get("status") != "UNKNOWN":
             return
-        out["stages"][stage] = {"status": status, "source": ev["source"],
-                                "event_seq": ev["seq"], "comm": ev["comm"],
-                                "name": ev["name"], "extra": ev["extra"]}
+        out["stages"][stage] = {
+            "status": status, "source": ev["source"],
+            "source_kind": "HOST_HEURISTIC_FROM_KERNEL_EVENT",
+            "kernel_producer": ev["source"], "kernel_event_observed": True,
+            "host_inferred": True, "host_heuristic": heuristic,
+            "stage_identity_basis": heuristic,
+            "ready_observed": False, "claim": status + "_not_service_ready",
+            "event_seq": ev["seq"], "comm": ev["comm"], "name": ev["name"],
+            "extra": ev["extra"],
+        }
 
     for ev in by_type["EXEC"]:
-        if ev["name"] == "/init" or ev["name"].endswith("/init"):
-            if ev["name"] == "/init":
-                set_stage("first_stage_init", ev, "exec_observed")
-            else:
-                set_stage("second_stage_init", ev, "exec_observed")
+        if ev["name"] == "/init":
+            set_stage("first_stage_init", ev, "exec_observed", "EXEC filename == /init")
+        elif ev["comm"] == "init" and ev["name"].endswith("/init"):
+            set_stage("second_stage_init", ev, "exec_observed", "EXEC comm == init and filename ends with /init but is not /init")
         c = ev["comm"]
         if c in EXEC_STAGE_BY_COMM:
-            set_stage(EXEC_STAGE_BY_COMM[c], ev, "exec_observed")
-        if c in ("init",) and ev["name"] not in ("/init",) and ev["name"].endswith("/init"):
-            set_stage("second_stage_init", ev, "exec_observed")
+            stage = EXEC_STAGE_BY_COMM[c]
+            set_stage(stage, ev, "exec_observed", "EXEC comm == " + c)
     for ev in by_type["MOUNT"]:
         if ev["ret"] != 0:
             continue
         hay = (ev["name"] + " " + ev["extra"]).lower()
         if "metadata" in hay:
-            set_stage("metadata_mount", ev, "mount_ok")
+            set_stage("metadata_mount", ev, "mount_ok", "successful MOUNT dev/type contains metadata")
         if "super" in hay:
-            set_stage("super_mount", ev, "mount_ok")
+            set_stage("super_mount", ev, "mount_ok", "successful MOUNT dev/type contains super")
         if "vendor" in hay:
-            set_stage("vendor_mount", ev, "mount_ok")
+            set_stage("vendor_mount", ev, "mount_ok", "successful MOUNT dev/type contains vendor")
         if "product" in hay:
-            set_stage("product_mount", ev, "mount_ok")
+            set_stage("product_mount", ev, "mount_ok", "successful MOUNT dev/type contains product")
         if ev["extra"] == "apex" or "apex" in hay:
-            set_stage("apex_mount", ev, "mount_ok")
-    for name in _reverse_order():
+            set_stage("apex_mount", ev, "mount_ok", "successful MOUNT dev/type contains apex")
+    for name in reversed(STAGE_ORDER):
         st = out["stages"].get(name)
         if st and st.get("status") != "UNKNOWN":
+            out["deepest_host_inferred_stage"] = name
             out["deepest_raw_event_stage"] = name
             break
     out["service_ready_observed"] = False
     out["boot_completed_observed"] = False
-    out["note"] = ("kernel events only; process exec and successful mount do not prove "
-                   "Android init service readiness or sys.boot_completed; those remain UNKNOWN")
+    out["ready_observed"] = False
+    out["note"] = ("raw kernel events only; every named stage is a host heuristic over "
+                   "EXEC/EXIT/MOUNT; exec and successful mount do not prove Android "
+                   "init service readiness or sys.boot_completed; those remain UNKNOWN")
     return out
-
-
-def _reverse_order():
-    return list(reversed(STAGE_ORDER))
 
 
 def main():
