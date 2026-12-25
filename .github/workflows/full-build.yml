@@ -241,7 +241,7 @@ jobs:
           fi
           head=$(git rev-parse HEAD)
           tree=$(git rev-parse 'HEAD^{tree}')
-          parent=$(git rev-parse HEAD~82)
+          parent=$(git rev-parse HEAD~83)
           echo "common HEAD=$head"
           echo "common tree=$tree"
           echo "base parent=$parent"
