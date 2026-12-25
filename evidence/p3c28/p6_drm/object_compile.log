@@ -1,0 +1,71 @@
+P6 native DRM/KMS -- object compile and standalone partial-link evidence
+=======================================================================
+Date (UTC): 2026-12-25T19:33Z (WSL clock; local 2026-12-26 03:33 +08:00)
+Source: WS = /home/Fog/projects/begonia-gki-5.15
+Kernel tree: WS/sources/gki/common (arch=arm64, Linux 5.15.216 GKI-derived)
+Scope: BUILD-ONLY.  No full kernel/vmlinux build; no boot image changed.
+Raw verbose make output is archived beside this file as
+object_compile_raw_v1.log (98,479 bytes).
+
+1. Toolchain
+------------
+WS/sources/gki/prebuilts/clang/host/linux-x86/clang-r487747c/bin/clang:
+  Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c)
+  clang version 17.0.2 (... d9f89f4d16663d5012e5c09495f3b30ece3d2362)
+ld.lld --version: LLD 17.0.2 (compatible with GNU linkers)
+llvm-nm: llvm-nm, compatible with GNU nm (LLVM 17.0.2 toolchain)
+
+2. Object compile command (run from WS/sources/gki/common)
+-----------------------------------------------------------
+export PATH=$WS/sources/gki/prebuilts/clang/host/linux-x86/clang-r487747c/bin:$WS/sources/gki/build-tools/linux-x86/bin:$PATH
+make O=/tmp/p6_drm_out ARCH=arm64 CC=clang LLVM=1 V=1 -j4 \
+     drivers/gpu/drm/mediatek/ > /tmp/p6_make_drm.log 2>&1
+Result: exit code 0 (110 log lines; final line "make[1]: Leaving directory '/tmp/p6_drm_out'").
+Flags come from the kernel Kbuild .cmd files generated for this external O= build:
+-nostdinc, clang -isystem .../clang-r487747c/lib/clang/17/include,
+kernel include paths, -D__KERNEL__, KBUILD_MODNAME etc.  The per-object
+*.cmd files live under /tmp/p6_drm_out/drivers/gpu/drm/mediatek/.
+mtk_disp_color.c was the modified input in this task (new MT6785 color_offset
+data/match); mtk_drm_drv.c was the other modified DRM input.  All DRM media
+directory objects compiled, not only those two.
+
+Objects produced (bytes):
+  mtk_disp_aal.o       261600
+  mtk_disp_ccorr.o     262664
+  mtk_disp_color.o     260844
+  mtk_disp_gamma.o     267668
+  mtk_disp_ovl.o       285924
+  mtk_disp_rdma.o      279888
+  mtk_dpi.o            365148
+  mtk_drm_crtc.o       353312
+  mtk_drm_ddp_comp.o   292848
+  mtk_drm_drv.o        341476
+  mtk_drm_gem.o        180980
+  mtk_drm_plane.o      281416
+  mtk_dsi.o            394968
+(All under /tmp/p6_drm_out/drivers/gpu/drm/mediatek/.)
+
+Non-DRM-directory MT6785 mmsys data object compiled with the same clang/Kbuild O= setup:
+  /tmp/p6_drm_out/drivers/soc/mediatek/mtk-mmsys.o  103824 bytes, exit code 0.
+
+3. Standalone partial link (NOT a vmlinux/module insertion)
+-------------------------------------------------------------
+ld.lld -r -o /tmp/p6_drm_partial.o \
+  /tmp/p6_drm_out/drivers/gpu/drm/mediatek/{mtk_disp_aal,mtk_disp_ccorr,mtk_disp_color,mtk_disp_gamma,mtk_disp_ovl,mtk_disp_rdma,mtk_dpi,mtk_drm_crtc,mtk_drm_ddp_comp,mtk_drm_drv,mtk_drm_gem,mtk_drm_plane,mtk_dsi}.o \
+  > /tmp/p6_link.log 2>&1
+Result: exit code 0; /tmp/p6_link.log is 0 bytes (no diagnostics).
+Output copied to evidence/p3c28/p6_drm/link/p6_drm_mediatek.partial.o
+  bytes: 5,400,184
+  file: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), with debug_info, not stripped
+  llvm-nm --defined-only: 613 symbols; llvm-nm -u: 184 undefined references.
+The undefined references are expected for an unlinked partial object (kernel
+APIs, component/drm helpers, etc.); this is a relocatable partial link only.
+No .ko was produced and no symbol was resolved against vmlinux.
+mtk-mmsys.o was compiled separately, not included in this 13-object partial link.
+
+4. Limits
+--------
+Compile/link prove syntax, type checking and intra-set relocatability under
+the kernel's arm64 clang flags.  They do not prove probe success, runtime
+hardware correctness, probe ordering, complete module symbol resolution, or
+that the DTB fragments bind any driver.  All hardware validation is pending.

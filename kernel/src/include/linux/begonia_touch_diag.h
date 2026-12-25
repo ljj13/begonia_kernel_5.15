@@ -9,10 +9,13 @@
 #include <linux/types.h>
 #include <linux/string.h>
 #include "../../drivers/input/touchscreen/novatek/nvt_ts_protocol.h"
+#include "../../drivers/input/touchscreen/novatek/nvt_ts_ladder.h"
 
 #define BEGONIA_TOUCH_TRAIL_MAX 5
 #define BEGONIA_TOUCH_NAME_MAX 32
 #define BEGONIA_TOUCH_FW_MAX 64
+#define BEGONIA_TOUCH_REASON_MAX NVT_LADDER_REASON_MAX
+#define BEGONIA_TOUCH_OF_MAX 40
 
 /* Presence bits distinguish an absent GPIO from GPIO number zero. */
 #define BEGONIA_TOUCH_BOARD_RESET_VALID	0x0001U
@@ -73,7 +76,42 @@ struct begonia_touch_diag_info {
 	unsigned int transport_transfers;
 	unsigned int transport_retries;
 	bool transport_mock;
+	/* P2 task ladder and runtime counters, append-only. */
+	struct nvt_ladder ladder;
+	struct nvt_touch_runtime runtime;
+	int chip_trim_entry;
+	bool pinctrl_acquired;
+	int vddi_rc;
+	int avdd_rc;
+	int vddi_uv;
+	int avdd_uv;
+	bool vddi_enabled;
+	bool avdd_enabled;
+	int irq;
+	unsigned long irq_trigger;
+	bool irq_requested;
+	bool irq_enabled;
+	char fw_selected[BEGONIA_TOUCH_FW_MAX];
+	char fw_selected_reason[BEGONIA_TOUCH_REASON_MAX];
+	int fw_cfg_selected;
+	unsigned int fw_nr_cfg;
+	struct begonia_touch_spi_info {
+		bool valid;
+		int bus_num;
+		unsigned int chip_select;
+		unsigned int mode;
+		unsigned int max_hz;
+		unsigned int bits_per_word;
+		char node_name[BEGONIA_TOUCH_NAME_MAX];
+		char node_unit[24];
+		char compatible[BEGONIA_TOUCH_OF_MAX];
+		char ctrl_name[BEGONIA_TOUCH_NAME_MAX];
+		char ctrl_unit[24];
+		char ctrl_compatible[BEGONIA_TOUCH_OF_MAX];
+	} spi;
 };
+
+struct spi_device;
 
 #ifdef CONFIG_BEGONIA_TOUCH_DIAG
 void begonia_touch_diag_set_driver(const char *name, int rc, bool registered);
@@ -107,6 +145,25 @@ void begonia_touch_diag_set_chip_id_ex(const u8 id[6], bool valid,
 				       unsigned int result);
 void begonia_touch_diag_set_transport(unsigned int transfers,
 				      unsigned int retries, bool mock);
+void begonia_touch_diag_set_ladder(unsigned int step, unsigned int status,
+				   int rc, const char *reason);
+void begonia_touch_diag_set_spi(struct spi_device *spi, unsigned int mode,
+				unsigned int max_hz,
+				unsigned int bits_per_word);
+void begonia_touch_diag_set_pinctrl(bool acquired, bool active_selected,
+				    bool suspend_available);
+void begonia_touch_diag_set_regulator(unsigned int which, bool present,
+				      bool enabled, int rc, int microvolt);
+void begonia_touch_diag_set_irq(int irq, unsigned long trigger, bool requested,
+				bool enabled);
+void begonia_touch_diag_set_fw_selection(const char *name, const char *reason,
+					 int cfg_index, unsigned int nr_cfg);
+void begonia_touch_diag_set_trim_entry(int entry);
+void begonia_touch_diag_note_xfer(bool is_read, int rc, unsigned int len,
+				  unsigned int actual_len);
+void begonia_touch_diag_note_frame(const u8 *raw, unsigned int len,
+				   int decode_rc, unsigned int points,
+				   unsigned int x, unsigned int y);
 #else
 static inline void begonia_touch_diag_set_driver(const char *name, int rc,
 						 bool registered) { }
@@ -150,6 +207,35 @@ static inline void begonia_touch_diag_set_chip_id_ex(const u8 id[6], bool valid,
 static inline void begonia_touch_diag_set_transport(unsigned int transfers,
 						    unsigned int retries,
 						    bool mock) { }
+static inline void begonia_touch_diag_set_ladder(unsigned int step,
+						 unsigned int status, int rc,
+						 const char *reason) { }
+static inline void begonia_touch_diag_set_spi(struct spi_device *spi,
+					      unsigned int mode,
+					      unsigned int max_hz,
+					      unsigned int bits_per_word) { }
+static inline void begonia_touch_diag_set_pinctrl(bool acquired,
+						  bool active_selected,
+						  bool suspend_available) { }
+static inline void begonia_touch_diag_set_regulator(unsigned int which,
+						    bool present, bool enabled,
+						    int rc, int microvolt) { }
+static inline void begonia_touch_diag_set_irq(int irq, unsigned long trigger,
+					      bool requested, bool enabled) { }
+static inline void begonia_touch_diag_set_fw_selection(const char *name,
+						       const char *reason,
+						       int cfg_index,
+						       unsigned int nr_cfg) { }
+static inline void begonia_touch_diag_set_trim_entry(int entry) { }
+static inline void begonia_touch_diag_note_xfer(bool is_read, int rc,
+						unsigned int len,
+						unsigned int actual_len) { }
+static inline void begonia_touch_diag_note_frame(const u8 *raw,
+						 unsigned int len,
+						 int decode_rc,
+						 unsigned int points,
+						 unsigned int x,
+						 unsigned int y) { }
 #endif
 
 #endif /* _LINUX_BEGONIA_TOUCH_DIAG_H */

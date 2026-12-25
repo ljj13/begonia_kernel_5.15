@@ -302,7 +302,90 @@ _DIRECT_FIELDS = (
 )
 
 
-def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, touch_seen: list, driver_seen: list):
+# P1 (P3-C.28) bounded pagination for long read-only text commands.  init.c's
+# send_text_command emits a single legacy frame when the flattened output fits
+# one chunk and otherwise numbered chunks (<TYPE> ... chunks=N chunk=i ...).
+# The reassembler below is bounded in both count and characters per chunk so a
+# malformed or hostile stream cannot grow the read-only model without limit.
+REGULATOR_MAX_CHUNKS = 64
+REGULATOR_MAX_CHUNK_CHARS = 8192
+_REGULATOR_CHUNK_META = ("regulator_chunks", "regulator_truncated", "regulator_incomplete",
+                         "regulator_expected_chunks", "regulator_received_chunks", "regulator_chars")
+
+
+def _absorb_regulator(telemetry: dict, ev: dict, fields: dict, reg_state):
+    """Fold REGULATOR frames into one snapshot; bounded chunk reassembly."""
+    present = fields.get("present")
+    text = fields.get("text")
+    chunks_raw = fields.get("chunks")
+    if chunks_raw is None:
+        # Legacy single-frame snapshot (or a fresh one-frame reply): it is
+        # complete on arrival and cancels any partial chunk run before it.
+        if reg_state is not None:
+            reg_state.clear()
+        for meta in _REGULATOR_CHUNK_META:
+            telemetry.pop(meta, None)
+        if present in (0, "0", False, "false", "False"):
+            telemetry["regulator"] = "unavailable"
+        elif isinstance(text, str) and text.strip():
+            telemetry["regulator"] = text.strip()
+        elif present is not None:
+            telemetry["regulator"] = "present"
+        return
+    if reg_state is None:
+        return
+    try:
+        total = int(str(chunks_raw))
+        index = int(str(fields.get("chunk")))
+    except (TypeError, ValueError):
+        reg_state["malformed"] = _int(reg_state.get("malformed"), 0) + 1
+        return
+    if total < 1 or total > REGULATOR_MAX_CHUNKS or index < 0 or index >= total:
+        reg_state["malformed"] = _int(reg_state.get("malformed"), 0) + 1
+        return
+    if not isinstance(text, str):
+        reg_state["malformed"] = _int(reg_state.get("malformed"), 0) + 1
+        return
+    text = text.rstrip("\r\n")
+    if len(text) > REGULATOR_MAX_CHUNK_CHARS:
+        reg_state["oversize"] = _int(reg_state.get("oversize"), 0) + 1
+        return
+    session = ev.get("session")
+    if index == 0:
+        # index 0 always starts a new transmission; a partial predecessor is
+        # discarded and can never be spliced into this one.
+        reg_state.clear()
+        reg_state.update({"session": session, "total": total, "parts": {},
+                          "truncated": str(fields.get("truncated", "0")).lower() in ("1", "true"),
+                          "present": present})
+        telemetry["regulator_expected_chunks"] = total
+        telemetry.pop("regulator_incomplete", None)
+        telemetry.pop("regulator_received_chunks", None)
+        telemetry.pop("regulator_truncated", None)
+        telemetry.pop("regulator_chunks", None)
+        telemetry.pop("regulator_chars", None)
+    if not reg_state or reg_state.get("total") != total or reg_state.get("session") != session:
+        # Orphan/late chunk that does not belong to the active run.
+        return
+    reg_state["parts"][index] = text
+    parts = reg_state["parts"]
+    received = len([i for i in range(total) if i in parts])
+    if received == total:
+        assembled = "".join(parts[i] for i in range(total))
+        telemetry["regulator"] = assembled.strip() or ("unavailable" if str(reg_state.get("present")) in ("0", "False", "false") else "present")
+        telemetry["regulator_chunks"] = total
+        telemetry["regulator_truncated"] = bool(reg_state.get("truncated"))
+        telemetry["regulator_chars"] = len(assembled)
+        telemetry.pop("regulator_expected_chunks", None)
+        telemetry.pop("regulator_incomplete", None)
+        telemetry.pop("regulator_received_chunks", None)
+        reg_state.clear()
+    else:
+        telemetry["regulator_incomplete"] = True
+        telemetry["regulator_received_chunks"] = received
+
+
+def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, touch_seen: list, driver_seen: list, reg_state: dict = None):
     typ = str(ev.get("event") or "")
     fields = ev.get("fields") if isinstance(ev.get("fields"), dict) else {}
     host_time = ev.get("host_time")
@@ -374,14 +457,7 @@ def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, 
             elif raw is not None and str(raw).strip() not in ("", "unavailable"):
                 telemetry["rtc"] = str(raw)
         if typ == "REGULATOR":
-            present = fields.get("present")
-            text = fields.get("text")
-            if present in (0, "0", False, "false", "False"):
-                telemetry["regulator"] = "unavailable"
-            elif isinstance(text, str) and text.strip():
-                telemetry["regulator"] = text.strip()
-            elif present is not None:
-                telemetry["regulator"] = "present"
+            _absorb_regulator(telemetry, ev, fields, reg_state)
         if typ == "BOOT_STAGE" and isinstance(fields.get("text"), str):
             text = fields["text"]
             m = re.search(r"\bstage=([A-Za-z0-9_.-]+)", text)
@@ -637,6 +713,7 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     error_log = []
     touch_seen = []
     driver_seen = []
+    reg_state = {}
     last_fields_epoch = None
     last_fields_raw = None
     event_order = 0
@@ -657,13 +734,17 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     events.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
     ordered_events = [item[4] for item in events]
     for ev in ordered_events:
-        _absorb_event(telemetry, ev, kernel_log, error_log, touch_seen, driver_seen)
+        _absorb_event(telemetry, ev, kernel_log, error_log, touch_seen, driver_seen, reg_state)
         fields = ev.get("fields")
         if isinstance(fields, dict) and fields:
             ep = _parse_utc(ev.get("host_time"))
             if ep is not None and (last_fields_epoch is None or ep >= last_fields_epoch):
                 last_fields_epoch = ep
                 last_fields_raw = ev.get("host_time")
+    if reg_state and telemetry and reg_state.get("parts") and len(reg_state["parts"]) < _int(reg_state.get("total"), 0):
+        # Loop ended while a chunked REGULATOR run was still missing pieces.
+        telemetry["regulator_incomplete"] = True
+        telemetry["regulator_received_chunks"] = len(reg_state.get("parts") or {})
     if telemetry:
         if last_fields_raw:
             telemetry["observed_utc"] = last_fields_raw
@@ -1163,7 +1244,9 @@ def make_handler(out_dir, simulation=False, poll_ms=1000, replay=False, stale_af
             parsed = urlparse(self.path)
             path = parsed.path
             try:
-                if path == "/":
+                if path == "/" or path == "/ui.html":
+                    # Both the dashboard root and its self-named source route serve the
+                    # same sanitized inline UI with the server-owned poll placeholder resolved.
                     html = _ui_html().replace("__POLL_MS__", str(max(250, _int(state["poll_ms"], 1000))))
                     self._send(200, html, "text/html; charset=utf-8", head=head)
                 elif path == "/api/status":

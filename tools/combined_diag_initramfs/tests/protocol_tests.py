@@ -822,6 +822,150 @@ def test_rail_touch_absent(qemu, init, work):
     return {"vs1": st[0].get("vs1"), "source": reg[0].get("source")}
 
 
+def _decode_b3(raw):
+    """Decode every B3|3 envelope emitted on the simulated ACM node.
+
+    Returns [(seq, type, payload_text, payload_len, envelope_bytes)]. Every
+    envelope is checked for length and zlib CRC32 exactly like the collector.
+    """
+    import base64
+    import zlib
+
+    decoded = []
+    for line in raw.splitlines():
+        if not line.startswith("B3|"):
+            continue
+        parts = line.split("|", 8)
+        check(len(parts) == 9, "short B3 envelope: %r" % line[:80])
+        _, ver, sess, seq, ts, typ, plen, crc, b64 = parts
+        check(ver == "3", "unexpected B3 version %r" % ver)
+        payload = base64.b64decode(b64, validate=True)
+        check(len(payload) == int(plen),
+              "B3 length mismatch type=%s declared=%s decoded=%d" %
+              (typ, plen, len(payload)))
+        check("%08x" % (zlib.crc32(payload) & 0xffffffff) == crc.lower(),
+              "B3 CRC mismatch type=%s" % typ)
+        text = payload.decode("utf-8")
+        # HELLO is the one envelope whose payload keeps its legacy
+        # "BEGONIA-DIAG HELLO ..." spelling (init.c acm_write_all).
+        payload_type = text.split(" ", 1)[0]
+        if typ == "HELLO" and text.startswith("BEGONIA-DIAG "):
+            payload_type = "HELLO"
+        check(payload_type == typ,
+              "B3 type %r does not match payload type %r" % (typ, text[:20]))
+        decoded.append((int(seq), typ, text, len(payload), len(line) + 1))
+    return decoded
+
+
+def _chunk_fields(payload_text):
+    """Split a REGULATOR payload into its k=v prefix and free-form text."""
+    pos = payload_text.find(" text=")
+    check(pos >= 0, "REGULATOR chunk lost text= field: %r" % payload_text[:80])
+    # The protocol line itself is newline terminated; the free-form text never
+    # contains a newline because send_text_command flattens CR/LF/TAB.
+    return parse_kv(payload_text[:pos]), payload_text[pos + 6:].rstrip("\n")
+
+
+def _rail_text(lines):
+    """Exact text send_text_command should forward for a synthetic proc file."""
+    raw = "\n".join(lines) + "\n"
+    return raw.rstrip("\r\n").replace("\n", " ").replace("\t", " ").replace("\r", " ")
+
+
+def test_large_regulator_pagination(qemu, init, work):
+    """A regulator summary longer than one legacy frame is split into bounded,
+    numbered chunks inside individual proto3 B3 envelopes; the bounded worst
+    case stops at 16 chunks and flags truncated=1."""
+    name = "large_regulator_pagination"
+    base = work / name
+    root = make_root(base, BASE_CMD + "usbdiag.timeout=2 usbdiag.host_timeout=0 "
+                     "usbdiag.proto=3", rich=True)
+    lines = ["begonia-regulator-diag v1 readonly=1 source=SIMULATED_FIXTURE",
+             "key_rails vs1=ENABLED vs2=UNAVAILABLE vcore=UNKNOWN"]
+    for i in range(56):
+        lines.append("regulator index=%d name=mt6360_lodo%d enabled=1 state=ENABLED "
+                     "use_count=%d open_count=0 voltage=3300000 uA=100000 "
+                     "supply_regulator=vsys relations=2 external=1 internal=1" %
+                     (i, i, i % 4))
+    lines.append("END")
+    expected = _rail_text(lines)
+    check(len(expected) > 4000, "fixture too short to paginate: %d" % len(expected))
+    write(root / "proc/begonia_regulator_diag", "\n".join(lines) + "\n")
+    hostin = base / "hostin"
+    write(hostin, "REGULATOR\n")
+    sim = Sim(qemu, init, root, hostin=hostin)
+    sim.ok(timeout=12)
+    decoded = _decode_b3(acm_text(root))
+    seqs = [d[0] for d in decoded]
+    check(len(seqs) > 2, "no proto3 frames decoded: %d" % len(seqs))
+    check(seqs == list(range(seqs[0], seqs[0] + len(seqs))),
+          "B3 sequence not contiguous: %r" % seqs[:12])
+    reg = [d for d in decoded if d[1] == "REGULATOR"]
+    want_chunks = (len(expected) + 999) // 1000
+    check(len(reg) == want_chunks,
+          "expected %d REGULATOR chunks, got %d" % (want_chunks, len(reg)))
+    pieces, chunks_seen, seq_gap_in_cmd = [], [], []
+    prev = None
+    for seq, typ, text, plen, env in reg:
+        kv, chunk_text = _chunk_fields(text)
+        check(kv.get("proto") == "3", "chunk proto field %r" % kv.get("proto"))
+        check(kv.get("readonly") == "1", "chunk lost readonly=1")
+        check(kv.get("reason") == "cmd", "chunk reason %r" % kv.get("reason"))
+        check(kv.get("source", "").endswith("/proc/begonia_regulator_diag"),
+              "chunk source %r" % kv.get("source"))
+        check(kv.get("present") == "1", "chunk present %r" % kv.get("present"))
+        check(int(kv.get("len")) >= len(expected), "chunk len field %r" % kv.get("len"))
+        check(kv.get("chunks") == str(want_chunks), "chunks field %r" % kv.get("chunks"))
+        check(kv.get("truncated") == "0", "unexpected truncated=%r" % kv.get("truncated"))
+        check(len(chunk_text) <= 1000, "chunk text exceeds bound: %d" % len(chunk_text))
+        chunks_seen.append(kv.get("chunk"))
+        pieces.append(chunk_text)
+        if prev is not None and seq != prev + 1:
+            seq_gap_in_cmd.append((prev, seq))
+        prev = seq
+    check(chunks_seen == [str(i) for i in range(want_chunks)],
+          "chunk indexes out of order: %r" % chunks_seen)
+    reassembled = "".join(pieces)
+    check(reassembled == expected,
+          "reassembled text differs from source (%d vs %d chars)" %
+          (len(reassembled), len(expected)))
+    max_payload = max(d[3] for d in reg)
+    check(max_payload < 2048, "chunk payload grew beyond one legacy line: %d" % max_payload)
+    detail_ok = {"chars": len(expected), "chunks": len(reg),
+                 "max_chunk_payload_bytes": max_payload,
+                 "max_b3_envelope_bytes": max(d[4] for d in decoded),
+                 "seq_gaps_inside_command": len(seq_gap_in_cmd)}
+
+    # Bounded worst case: a source far larger than 16 chunks is cut at exactly
+    # 16000 chars, truncated=1 is flagged, and no 17th frame is produced.
+    base2 = work / (name + "_bound")
+    root2 = make_root(base2, BASE_CMD + "usbdiag.timeout=2 usbdiag.host_timeout=0 "
+                      "usbdiag.proto=3", rich=True)
+    big_lines = ["key_rails vs1=ENABLED vs2=UNAVAILABLE vcore=UNKNOWN"] + \
+                ["R" * 150 + "%05d" % i for i in range(260)]   # ~40 KB source
+    write(root2 / "proc/begonia_regulator_diag", "\n".join(big_lines) + "\n")
+    hostin2 = base2 / "hostin"
+    write(hostin2, "REGULATOR\n")
+    Sim(qemu, init, root2, hostin=hostin2).ok(timeout=12)
+    decoded2 = _decode_b3(acm_text(root2))
+    reg2 = [d for d in decoded2 if d[1] == "REGULATOR"]
+    check(len(reg2) == 16, "bounded worst case should be 16 chunks, got %d" % len(reg2))
+    pieces2 = []
+    for idx, (seq, typ, text, plen, env) in enumerate(reg2):
+        kv, chunk_text = _chunk_fields(text)
+        check(kv.get("chunks") == "16" and kv.get("chunk") == str(idx),
+              "bound chunk index %r/%r" % (kv.get("chunk"), kv.get("chunks")))
+        check(kv.get("truncated") == "1", "bound chunk did not flag truncated=1")
+        check(kv.get("total_chars") == "16000", "total_chars %r" % kv.get("total_chars"))
+        check(len(chunk_text) == 1000, "bound chunk text len %d" % len(chunk_text))
+        pieces2.append(chunk_text)
+    expected2 = _rail_text(big_lines)[:16000]
+    check("".join(pieces2) == expected2, "bounded reassembly differs from first 16000 chars")
+    detail_ok.update({"bound_chunks": len(reg2), "bound_chars": len("".join(pieces2)),
+                      "bound_truncated": True})
+    return detail_ok
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--qemu", default="qemu-aarch64-static")
@@ -841,7 +985,7 @@ def main():
              test_gadget_config_failure, test_ring_overflow,
              test_watchdog_revision_compat, test_screen_boot_state,
              test_screen_fallbacks, test_rail_touch_unified,
-             test_rail_touch_absent]
+             test_rail_touch_absent, test_large_regulator_pagination]
     results, failed = [], 0
     for fn in tests:
         try:

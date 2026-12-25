@@ -1,0 +1,1539 @@
+From 51919e9ea0309790df1d2bb6677c56de88bd5901 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 26 Dec 2026 03:33:20 +0800
+Subject: [PATCH 80/81] android: begonia: wire P7 Android observer runtime and
+ UDC arbitration
+
+---
+ .../begonia_gki_v28_android_diag.config       |   1 +
+ .../begonia_gki_v30_android_diag.config       |   1 +
+ .../configs/begonia_gki_v30_combined.config   |   1 +
+ drivers/soc/mediatek/Kconfig                  |  22 +
+ drivers/soc/mediatek/Makefile                 |   1 +
+ drivers/soc/mediatek/begonia_android_obs.c    | 684 ++++++++++++++++
+ .../soc/mediatek/begonia_android_obs_core.h   | 757 ++++++++++++++++++
+ 7 files changed, 1467 insertions(+)
+ create mode 100644 drivers/soc/mediatek/begonia_android_obs.c
+ create mode 100644 drivers/soc/mediatek/begonia_android_obs_core.h
+
+diff --git a/arch/arm64/configs/begonia_gki_v28_android_diag.config b/arch/arm64/configs/begonia_gki_v28_android_diag.config
+index b17518405..c41dadad8 100644
+--- a/arch/arm64/configs/begonia_gki_v28_android_diag.config
++++ b/arch/arm64/configs/begonia_gki_v28_android_diag.config
+@@ -1 +1,2 @@
+ CONFIG_BEGONIA_ANDROID_DIAG=y
++CONFIG_BEGONIA_ANDROID_OBS=y
+diff --git a/arch/arm64/configs/begonia_gki_v30_android_diag.config b/arch/arm64/configs/begonia_gki_v30_android_diag.config
+index 5fdc1bffe..05ee18334 100755
+--- a/arch/arm64/configs/begonia_gki_v30_android_diag.config
++++ b/arch/arm64/configs/begonia_gki_v30_android_diag.config
+@@ -2,3 +2,4 @@
+ # Read-only policy/state diagnostics; UDC write protection is not implemented by
+ # this fragment or driver, and UNKNOWN observations never become READY by default.
+ CONFIG_BEGONIA_ANDROID_DIAG=y
++CONFIG_BEGONIA_ANDROID_OBS=y
+diff --git a/arch/arm64/configs/begonia_gki_v30_combined.config b/arch/arm64/configs/begonia_gki_v30_combined.config
+index 82f09ea35..19eb7ff9d 100755
+--- a/arch/arm64/configs/begonia_gki_v30_combined.config
++++ b/arch/arm64/configs/begonia_gki_v30_combined.config
+@@ -20,3 +20,4 @@ CONFIG_BEGONIA_MT6360_VBUS=y
+ CONFIG_BEGONIA_REGULATOR_DIAG=y
+ CONFIG_BEGONIA_REGULATOR_AUDIT=y
+ CONFIG_BEGONIA_ANDROID_DIAG=y
++CONFIG_BEGONIA_ANDROID_OBS=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 8cb544ab9..97ea1e538 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -168,4 +168,26 @@ config BEGONIA_ANDROID_DIAG
+ 	  dump a bounded snapshot to printk at 30 s and 180 s.  Exec events are
+ 	  never treated as service-ready evidence; missing events stay UNKNOWN.
+ 
++config BEGONIA_ANDROID_OBS
++	bool "Begonia Android kernel-side observation runtime (P7)"
++	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES
++	help
++	  P7 runtime path for the Android observer: sched_process_exec,
++	  sched_process_exit, a path_mount kretprobe (mount point via d_path,
++	  fs type, bounded kernel source basename, MS_* flags; no raw user
++	  pointers dereferenced) and the GKI
++	  selinux-is-initialized vendor hook.  Each event carries kind, stage,
++	  pid/tgid, allowlisted comm, ktime_get_boottime_ns(), a 64-byte
++	  bounded name and a lifecycle row (first-seen/last-seen/count).
++	  Static 512-entry ring + 256-row lifecycle table under one spinlock.
++	  Read-only /proc/begonia_android_obs dumps the ring, the stage table
++	  with separate executed/ready/crashed/mount-blocked/unknown markers
++	  and the lifecycle table.  REGISTERED records only observer producer
++	  health, never service registration.  Persistence uses the existing
++	  printk console (ramoops) plus a kmsg_dump dumper on
++	  panic/oops/shutdown; no new pstore backend, no memory reservation, no
++	  userdata write path.
++	  Service registration (binder addService) has no kernel tracepoint
++	  and is reported as userspace-only, never faked.
++
+ endmenu
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index 34568c0ff..f872f8d69 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -12,3 +12,4 @@ obj-$(CONFIG_BEGONIA_DT_COMPAT) += begonia_dt_compat.o
+ obj-$(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) += begonia_display_dt.o
+ obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o
+ obj-$(CONFIG_BEGONIA_ANDROID_DIAG) += begonia_android_diag.o
++obj-$(CONFIG_BEGONIA_ANDROID_OBS) += begonia_android_obs.o
+diff --git a/drivers/soc/mediatek/begonia_android_obs.c b/drivers/soc/mediatek/begonia_android_obs.c
+new file mode 100644
+index 000000000..d9172235c
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_android_obs.c
+@@ -0,0 +1,684 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Begonia P7 Android kernel-side observation runtime (A-line).
++ *
++ * Wires the observer into a real runtime path.  Producers:
++ *   EXEC    sched_process_exec tracepoint      -> aobs_classify_exec()
++ *   EXIT    sched_process_exit tracepoint      -> tracked-TGID lookup
++ *   MOUNT   kretprobe on path_mount            -> mount POINT (d_path) +
++ *           fs type + bounded source basename   -> aobs_classify_mount()
++ *   READY   android_rvh_selinux_is_initialized -> SELINUX_INIT READY evidence
++ *   REG     producer registration health only.  Service registration is
++ *           NOT observable in 5.15 GKI (binder addService has no
++ *           tracepoint); the stage table marks it userspace-only.
++ *
++ * Each event carries kind, stage, state, pid, tgid, comm (allowlisted),
++ * ktime_get_boottime_ns(), a 64-byte bounded name and a lifecycle row
++ * (first-seen / last-seen / count / first_seq / last_seq).  Storage is a
++ * static 512-entry ring plus a 256-row lifecycle table under one spinlock;
++ * no allocation on the probe path and no stack buffer > 512 B.
++ *
++ * Read-only exposure: /proc/begonia_android_obs (0444).  The legacy
++ * /proc/begonia_android_diag node is untouched (separate translation unit).
++ *
++ * Persistence: the existing console ramoops.  Every event is re-emitted as
++ * a bounded "BEGONIA_ANDROID_OBS_V1" printk record with FNV-1a from a
++ * workqueue, and a kmsg_dump dumper re-prints the retained ring on
++ * panic/oops/shutdown so the console zone carries it across a warm reset.
++ * No new pstore backend, no memory reservation, no write path to userdata.
++ */
++#include <linux/kernel.h>
++#include <linux/init.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/spinlock.h>
++#include <linux/ktime.h>
++#include <linux/sched.h>
++#include <linux/sched/task.h>
++#include <linux/sched/signal.h>
++#include <linux/binfmts.h>
++#include <linux/dcache.h>
++#include <linux/path.h>
++#include <linux/mount.h>
++#include <linux/string.h>
++#include <linux/tracepoint.h>
++#include <trace/events/sched.h>
++#include <linux/kprobes.h>
++#include <linux/ptrace.h>
++#include <linux/workqueue.h>
++#include <linux/slab.h>
++#include <linux/kmsg_dump.h>
++#include <linux/errno.h>
++#include <linux/random.h>
++#include <linux/sort.h>
++#include <linux/uaccess.h>
++#include "begonia_android_obs_core.h"
++#if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
++#include <trace/hooks/selinux.h>
++#endif
++
++#define AOBS_PATH_BUF 256
++#define AOBS_TRACK_MAX 64
++#define AOBS_SRC_MAX 32
++#define AOBS_SRC_READ_MAX 256
++#define AOBS_TYPE_MAX 16
++
++static DEFINE_SPINLOCK(aobs_lock);
++static struct aobs_ring aobs_ringbuf;
++static struct aobs_life_table aobs_life;
++static struct aobs_stage_table aobs_stages;
++static u64 aobs_boot_id;
++static u64 aobs_emit_next = 1;
++static u64 aobs_emit_emitted;
++static u64 aobs_emit_lost;
++static int aobs_exec_rc = -1;
++static int aobs_exit_rc = -1;
++static int aobs_mount_rc = -1;
++static int aobs_selinux_rc = -EOPNOTSUPP;
++static int aobs_kmsg_rc = -1;
++static struct proc_dir_entry *aobs_pde;
++
++/* Exit correlation: TGIDs that produced an allowlisted EXEC so the exit
++ * handler only records startups we already classified (bounded, no alloc). */
++struct aobs_track {
++	pid_t tgid;
++	u32 stage;
++	u32 hits;
++};
++static struct aobs_track aobs_track[AOBS_TRACK_MAX];
++static u32 aobs_track_used;
++static u32 aobs_track_overflows;
++
++static void aobs_persist_work_fn(struct work_struct *work);
++static DECLARE_WORK(aobs_persist_work, aobs_persist_work_fn);
++
++/* ------------------------------------------------------------------ */
++/* Ring + lifecycle + stage fold (all under aobs_lock)                  */
++/* ------------------------------------------------------------------ */
++
++static u64 aobs_record_locked(unsigned int kind, unsigned int stage,
++			      unsigned int state, u32 flags, int pid, int tgid,
++			      int ret, const char *comm, const char *name)
++{
++	struct aobs_event ev;
++	u64 seq = aobs_ringbuf.next_seq;
++
++	aobs_event_encode(&ev, ktime_get_boottime_ns(), seq, kind, stage, state,
++			  flags, pid, tgid, ret, comm, name);
++	seq = aobs_ring_push(&aobs_ringbuf, &ev);
++	aobs_life_update(&aobs_life, &ev);
++	aobs_stage_fold(&aobs_stages, &ev);
++	return seq;
++}
++
++/* comm is only ever a fixed startup identity, "(unclassified)" or "-". */
++static const char *aobs_safe_comm(const char *comm)
++{
++	static const char *const ok[] = {
++		"init", "init_second_stage", "init_user", "servicemanager",
++		"hwservicemanager", "vold", "apexd", "surfaceflinger",
++		"zygote", "zygote64", "system_server", "keymaster", "-",
++	};
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(ok); i++)
++		if (aobs_text_equal(comm, ok[i]))
++			return comm;
++	return "(unclassified)";
++}
++
++static void aobs_track_exec(pid_t tgid, unsigned int stage)
++{
++	unsigned int i;
++
++	for (i = 0; i < aobs_track_used; i++) {
++		if (aobs_track[i].tgid == tgid) {
++			aobs_track[i].stage = stage;
++			aobs_track[i].hits++;
++			return;
++		}
++	}
++	if (aobs_track_used >= AOBS_TRACK_MAX) {
++		aobs_track_overflows++;
++		return;
++	}
++	aobs_track[aobs_track_used].tgid = tgid;
++	aobs_track[aobs_track_used].stage = stage;
++	aobs_track[aobs_track_used].hits = 1;
++	aobs_track_used++;
++}
++
++static u32 aobs_track_lookup(pid_t tgid)
++{
++	unsigned int i;
++
++	for (i = 0; i < aobs_track_used; i++)
++		if (aobs_track[i].tgid == tgid)
++			return aobs_track[i].stage;
++	return AOBS_ST__COUNT;		/* not tracked */
++}
++
++/* Forget a TGID so a later PID reuse cannot mis-attribute an exit. */
++static void aobs_track_forget(pid_t tgid)
++{
++	unsigned int i;
++
++	for (i = 0; i < aobs_track_used; i++) {
++		if (aobs_track[i].tgid == tgid) {
++			aobs_track[i] = aobs_track[aobs_track_used - 1];
++			aobs_track_used--;
++			return;
++		}
++	}
++}
++
++/* ------------------------------------------------------------------ */
++/* Producers                                                           */
++/* ------------------------------------------------------------------ */
++
++static void aobs_trace_exec(void *ignore, struct task_struct *p,
++			    pid_t old_pid, struct linux_binprm *bprm)
++{
++	int stage;
++	unsigned long irq;
++	const char *comm;
++	char pathbuf[AOBS_PATH_BUF];
++
++	if (!p || !bprm || !bprm->filename)
++		return;
++	/* bprm->filename is the kernel's copy of the path; take a bounded
++	 * prefix only.  argv/env are never touched. */
++	if (aobs_copy_trunc(pathbuf, sizeof(pathbuf), bprm->filename) == 0)
++		return;
++	stage = aobs_classify_exec(pathbuf, p->comm);
++	if (stage < 0)
++		return;
++	comm = aobs_safe_comm(p->comm);
++	spin_lock_irqsave(&aobs_lock, irq);
++	aobs_track_exec(task_tgid_nr(p), (unsigned int)stage);
++	aobs_record_locked(AOBS_KIND_EXEC, (unsigned int)stage, AOBS_EXECUTED,
++			   0, task_pid_nr(p), task_tgid_nr(p), 0, comm, pathbuf);
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	schedule_work(&aobs_persist_work);
++}
++
++static void aobs_trace_exit(void *ignore, struct task_struct *p)
++{
++	unsigned long irq;
++	u32 stage;
++	int exit_code;
++	pid_t tgid;
++	const char *comm;
++
++	if (!p)
++		return;
++	tgid = task_tgid_nr(p);
++	exit_code = p->exit_code;
++	spin_lock_irqsave(&aobs_lock, irq);
++	stage = aobs_track_lookup(tgid);
++	if (stage == AOBS_ST__COUNT) {
++		spin_unlock_irqrestore(&aobs_lock, irq);
++		return;
++	}
++	/* Only the group leader's exit is a process exit; a thread exit
++	 * leaves the stage state unchanged. */
++	if (task_pid_nr(p) != tgid) {
++		spin_unlock_irqrestore(&aobs_lock, irq);
++		return;
++	}
++	comm = aobs_safe_comm(p->comm);
++	aobs_record_locked(AOBS_KIND_EXIT, stage, AOBS_EXITED, 0,
++			   task_pid_nr(p), tgid, exit_code, comm, "-");
++	aobs_track_forget(tgid);
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	schedule_work(&aobs_persist_work);
++}
++
++/* Mount observation.  path_mount(dev_name, path, type_page, flags, data_page):
++ *   regs arg 0 = dev_name (kernel string for every in-tree caller: the mount
++ *                syscall passes kstrdup(kernel_dev), init callers pass kernel
++ *                literals; copied with a fault-tolerant kernel nofault read),
++ *   arg 1 = struct path * (kernel; resolved with d_path in process ctx),
++ *   arg 2 = type_page (kernel page from strndup_user; safe),
++ *   arg 3 = flags.
++ * Only the mount POINT, fs type, source basename and MS_* flags are observed.
++ * The source is bounded twice: the nofault read stops at AOBS_SRC_READ_MAX
++ * bytes including NUL, then only its basename is stored in AOBS_SRC_MAX bytes.
++ * The kretprobe data area carries them to the return handler; nothing is
++ * written. */
++struct aobs_mount_args {
++	unsigned long flags;
++	s32 pid;
++	s32 tgid;
++	char type[AOBS_TYPE_MAX];
++	char point[AOBS_PATH_BUF];
++	char src[AOBS_SRC_MAX];
++	char comm[AOBS_COMM_MAX];
++};
++
++static int aobs_mount_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
++{
++	struct aobs_mount_args *a = (struct aobs_mount_args *)ri->data;
++	const char *type = (const char *)regs_get_kernel_argument(regs, 2);
++	struct path *path = (struct path *)regs_get_kernel_argument(regs, 1);
++	const char *dev_name = (const char *)regs_get_kernel_argument(regs, 0);
++	char raw[AOBS_SRC_READ_MAX];
++	char *rp;
++	long n;
++
++	a->flags = (unsigned long)regs_get_kernel_argument(regs, 3);
++	a->pid = task_pid_nr(current);
++	a->tgid = task_tgid_nr(current);
++	a->type[0] = '\0';
++	a->point[0] = '\0';
++	a->src[0] = '\0';
++	aobs_copy_trunc(a->comm, sizeof(a->comm), aobs_safe_comm(current->comm));
++	if (type)
++		aobs_copy_trunc(a->type, sizeof(a->type), type);
++	/* The source is only an observation hint, not a mount decision.  A
++	 * failed or truncated read leaves an empty source, never a fault. */
++	raw[0] = '\0';
++	if (dev_name) {
++		n = strncpy_from_kernel_nofault(raw, dev_name, sizeof(raw));
++		if (n >= 0) {
++			raw[sizeof(raw) - 1] = '\0';
++			aobs_copy_trunc(a->src, sizeof(a->src), aobs_basename(raw));
++		}
++	}
++	/* d_path() takes rcu_read_lock() itself and runs in process context
++	 * here; a failure simply leaves point empty (-> UNKNOWN, no event). */
++	if (path) {
++		rp = d_path(path, a->point, sizeof(a->point));
++		if (IS_ERR(rp)) {
++			a->point[0] = '\0';
++		} else if (rp != a->point) {
++			/* d_path fills from the end of the buffer; move the
++			 * result to the front with a bounded copy. */
++			size_t len = aobs_strlen(rp);
++
++			if (len >= sizeof(a->point))
++				len = sizeof(a->point) - 1;
++			memmove(a->point, rp, len);
++			a->point[len] = '\0';
++		}
++	}
++	return 0;
++}
++
++static int aobs_mount_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
++{
++	struct aobs_mount_args *a = (struct aobs_mount_args *)ri->data;
++	unsigned long irq;
++	long ret = regs_return_value(regs);
++	int stage;
++
++	if (a->point[0] == '\0')
++		return 0;
++	stage = aobs_classify_mount(a->point, a->type, a->src);
++	if (stage < 0) {
++		u32 tracked;
++
++		/* The existing vocabulary also has first-stage mount.  Attribute
++		 * only mounts without a more specific P7 target when the caller
++		 * TGID is still in the observed first-stage init state.  This is
++		 * kernel evidence from EXEC /init plus path_mount, not a guess
++		 * from the mount point name. */
++		spin_lock_irqsave(&aobs_lock, irq);
++		tracked = aobs_track_lookup(a->tgid);
++		spin_unlock_irqrestore(&aobs_lock, irq);
++		if (tracked != AOBS_ST_FIRST_STAGE_INIT)
++			return 0;
++		stage = AOBS_ST_FIRST_STAGE_MOUNT;
++	}
++	spin_lock_irqsave(&aobs_lock, irq);
++	aobs_record_locked(AOBS_KIND_MOUNT, (unsigned int)stage,
++			   ret == 0 ? AOBS_READY : AOBS_BLOCKED,
++			   (u32)a->flags, a->pid, a->tgid, (int)ret, a->comm,
++			   a->point);
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	schedule_work(&aobs_persist_work);
++	return 0;
++}
++
++static struct kretprobe aobs_mount_krp = {
++	.kp.symbol_name = "path_mount",
++	.entry_handler = aobs_mount_entry,
++	.handler = aobs_mount_ret,
++	.data_size = sizeof(struct aobs_mount_args),
++	.maxactive = 32,
++};
++
++#if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
++/* GKI calls this just after selinux_mark_initialized() on the first policy
++ * commit: positive kernel evidence, not an exec heuristic. */
++static void aobs_trace_selinux_ready(void *ignore,
++				     const struct selinux_state *state)
++{
++	unsigned long irq;
++
++	spin_lock_irqsave(&aobs_lock, irq);
++	aobs_record_locked(AOBS_KIND_SELINUX_READY, AOBS_ST_SELINUX_INIT,
++			   AOBS_READY, 0, task_pid_nr(current),
++			   task_tgid_nr(current), 0,
++			   aobs_safe_comm(current->comm), "policy-initialized");
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	schedule_work(&aobs_persist_work);
++}
++#endif
++
++/* Producer registration health: recorded as REGISTERED events with the
++ * stage set to AOBS_ST_NONE.  The state column says REGISTERED (probe),
++ * the comm is the literal "observer", and the stage fold ignores these
++ * rows.  SERVICE_REGISTERED remains userspace-only and is never inferred. */
++static void aobs_record_producer(const char *name, int rc)
++{
++	unsigned long irq;
++
++	spin_lock_irqsave(&aobs_lock, irq);
++	aobs_record_locked(AOBS_KIND_REGISTERED, AOBS_ST_NONE,
++			   rc == 0 ? AOBS_REGISTERED : AOBS_UNKNOWN, 0,
++			   0, 0, rc, "observer", name);
++	spin_unlock_irqrestore(&aobs_lock, irq);
++}
++
++/* ------------------------------------------------------------------ */
++/* Persistence: existing printk console (-> console ramoops)            */
++/* ------------------------------------------------------------------ */
++
++static u32 aobs_payload_hash(const char *s, size_t len)
++{
++	return aobs_fnv1a(s, len);
++}
++
++/* Bounded record; the ring copy is validated (crc) before it is printed.
++ * Console-zone overwrite/tearing is detectable on readback by crc/seq gaps. */
++static void aobs_emit_console(const struct aobs_event *ev)
++{
++	char payload[320];
++	u32 hash;
++	int n;
++
++	if (aobs_event_decode(ev) != 0)
++		return;
++	n = scnprintf(payload, sizeof(payload),
++		"boot=%016llx seq=%llu boot_ns=%llu kind=%s stage=%s state=%s pid=%d tgid=%d comm=%s name=%s flags=0x%x ret=%d",
++		aobs_boot_id, ev->seq, ev->boot_ns, aobs_kind_name(ev->kind),
++		aobs_stage_name(ev->stage), aobs_state_name(ev->state),
++		ev->pid, ev->tgid, ev->comm, ev->name, ev->flags, ev->ret);
++	if (n <= 0 || n >= (int)sizeof(payload))
++		return;
++	hash = aobs_payload_hash(payload, (size_t)n);
++	pr_info("BEGONIA_ANDROID_OBS_V1 %s fnv1a=%08x\n", payload, hash);
++}
++
++static void aobs_emit_upto(u64 next)
++{
++	for (;;) {
++		struct aobs_event ev;
++		unsigned long irq;
++		u64 seq;
++		int valid = 0;
++
++		spin_lock_irqsave(&aobs_lock, irq);
++		if (aobs_emit_next >= next) {
++			spin_unlock_irqrestore(&aobs_lock, irq);
++			break;
++		}
++		seq = aobs_emit_next++;
++		if (seq >= aobs_ringbuf.next_seq - aobs_ring_stored(&aobs_ringbuf) &&
++		    aobs_ring_get(&aobs_ringbuf, seq - aobs_ring_first(&aobs_ringbuf), &ev))
++			valid = 1;
++		if (valid)
++			aobs_emit_emitted++;
++		else
++			aobs_emit_lost++;
++		spin_unlock_irqrestore(&aobs_lock, irq);
++		if (valid)
++			aobs_emit_console(&ev);
++	}
++}
++
++static void aobs_persist_work_fn(struct work_struct *work)
++{
++	unsigned long irq;
++	u64 next;
++
++	spin_lock_irqsave(&aobs_lock, irq);
++	next = aobs_ringbuf.next_seq;
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	aobs_emit_upto(next);
++}
++
++/* kmsg_dump: re-print the retained ring into the console zone on
++ * panic/oops/shutdown so a warm reset still carries the last events.  No
++ * allocation, no console locks taken here beyond printk's own. */
++static void aobs_kmsg_dumper(struct kmsg_dumper *dumper,
++			     enum kmsg_dump_reason reason)
++{
++	struct aobs_event ev;
++	unsigned long irq;
++	u64 stored, first, i;
++	char head[96];
++	u64 seq0, seq1, ns0, ns1;
++
++	spin_lock_irqsave(&aobs_lock, irq);
++	stored = aobs_ring_stored(&aobs_ringbuf);
++	first = aobs_ring_first(&aobs_ringbuf);
++	seq0 = first;
++	seq1 = first + stored - 1;
++	ns0 = stored ? aobs_ringbuf.ev[(first - 1) % AOBS_RING].boot_ns : 0;
++	ns1 = stored ? aobs_ringbuf.ev[(seq1 - 1) % AOBS_RING].boot_ns : 0;
++	spin_unlock_irqrestore(&aobs_lock, irq);
++
++	scnprintf(head, sizeof(head),
++		 "BEGONIA_ANDROID_OBS_DUMP_BEGIN reason=%d boot=%016llx stored=%llu first_seq=%llu last_seq=%llu first_ns=%llu last_ns=%llu\n",
++		 (int)reason, aobs_boot_id, stored, seq0, seq1, ns0, ns1);
++	pr_info("%s", head);
++	/* Copy one event at a time (128 B stack) and re-validate the crc so a
++	 * slot overwritten concurrently is dropped rather than printed torn. */
++	for (i = 0; i < stored; i++) {
++		spin_lock_irqsave(&aobs_lock, irq);
++		if (!aobs_ring_get(&aobs_ringbuf, i, &ev)) {
++			spin_unlock_irqrestore(&aobs_lock, irq);
++			continue;
++		}
++		spin_unlock_irqrestore(&aobs_lock, irq);
++		aobs_emit_console(&ev);
++	}
++	pr_info("BEGONIA_ANDROID_OBS_DUMP_END stored=%llu\n", stored);
++}
++
++static struct kmsg_dumper aobs_dumper = {
++	.dump = aobs_kmsg_dumper,
++	.max_reason = KMSG_DUMP_SHUTDOWN,
++};
++
++/* ------------------------------------------------------------------ */
++/* /proc/begonia_android_obs (read-only)                                */
++/* ------------------------------------------------------------------ */
++
++static void aobs_seq_event(struct seq_file *m, const struct aobs_event *ev)
++{
++	seq_printf(m, "#AOBS\tREC\t%llu\t%llu\t%s\t%s\t%s\t%d\t%d\t%s\t%s\t0x%x\t%d\tfnv1a=%08x\n",
++		   ev->seq, ev->boot_ns, aobs_kind_name(ev->kind),
++		   aobs_stage_name(ev->stage), aobs_state_name(ev->state),
++		   ev->pid, ev->tgid, ev->comm, ev->name, ev->flags, ev->ret,
++		   ev->crc);
++}
++
++static void aobs_show_stage_row(struct seq_file *m, unsigned int i,
++				const struct aobs_stage_row *r)
++{
++	const char *marker = aobs_stage_marker(r);
++	const char *src = aobs_stage_source(i);
++
++	/* Separate observed markers (P7): process-executed, service-ready,
++	 * service-crashed, mount-blocked, process-exited, unknown.  Service
++	 * registration is userspace-only: its row stays unknown here, never
++	 * faked.  source says whether a kernel producer exists at all. */
++	seq_printf(m, "#AOBS\tSTAGE\tSTAGE\t%s\tmarker=%s\tsource=%s\texecuted=%u\texited=%u\texited_nonzero=%u\tcrashed=%u\tmounts_ok=%u\tmounts_fail=%u\tlast_pid=%d\tlast_ret=%d\tlast_ns=%llu\n",
++		   aobs_stage_name(i), marker, src,
++		   r->executed, r->exited, r->exited_nonzero,
++		   aobs_stage_crashed(r) ? 1u : 0u,
++		   r->mounts_ok, r->mounts_fail, r->last_pid,
++		   r->last_ret, r->last_ns);
++}
++
++/* Stack budget: one aobs_event (128 B) or one lifecycle row (128 B) or one
++ * stage row (~64 B) is live at a time; the tables are never copied wholesale
++ * onto the stack.  Each row is taken under the lock and printed after
++ * dropping it, so the view is per-row consistent, not globally frozen. */
++static int aobs_show(struct seq_file *m, void *v)
++{
++	struct aobs_event ev;
++	struct aobs_stage_row row;
++	struct aobs_life life;
++	unsigned long irq;
++	u64 stored, first, next_seq, dropped, boot;
++	u64 emit_next, emit_emitted, emit_lost;
++	u32 life_used, life_over, trk_used, trk_over;
++	u64 i;
++
++	spin_lock_irqsave(&aobs_lock, irq);
++	stored = aobs_ring_stored(&aobs_ringbuf);
++	first = aobs_ring_first(&aobs_ringbuf);
++	next_seq = aobs_ringbuf.next_seq;
++	dropped = aobs_ringbuf.dropped;
++	boot = aobs_boot_id;
++	emit_next = aobs_emit_next;
++	emit_emitted = aobs_emit_emitted;
++	emit_lost = aobs_emit_lost;
++	life_used = aobs_life.used;
++	life_over = aobs_life.overflows;
++	trk_used = aobs_track_used;
++	trk_over = aobs_track_overflows;
++	spin_unlock_irqrestore(&aobs_lock, irq);
++
++	seq_puts(m, "# begonia_android_obs v1 (P7 kernel observation)\n");
++	seq_puts(m, "# semantics: EXEC=executed(image_replaced); READY=selinux_policy_initialized_or_mount_ret0; BLOCKED=negative_mount_return(sticky); service_registration=userspace-only\n");
++	seq_printf(m, "META\tformat_version\t%d\n", AOBS_CORE_SCHEMA);
++	seq_printf(m, "META\tboot_id\t%016llx\n", boot);
++	seq_printf(m, "META\tring_capacity\t%u\n", AOBS_RING);
++	seq_printf(m, "META\tring_stored\t%llu\n", stored);
++	seq_printf(m, "META\tring_first_seq\t%llu\n", first);
++	seq_printf(m, "META\tnext_seq\t%llu\n", next_seq);
++	seq_printf(m, "META\tring_overwritten\t%llu\n", dropped);
++	seq_printf(m, "META\tlife_capacity\t%u\n", AOBS_LIFE_MAX);
++	seq_printf(m, "META\tlife_used\t%u\n", life_used);
++	seq_printf(m, "META\tlife_overflows\t%u\n", life_over);
++	seq_printf(m, "META\texit_track_capacity\t%u\n", AOBS_TRACK_MAX);
++	seq_printf(m, "META\texit_track_used\t%u\n", trk_used);
++	seq_printf(m, "META\texit_track_overflows\t%u\n", trk_over);
++	seq_printf(m, "META\tprobe_exec\t%s(%d)\n", aobs_exec_rc ? "FAILED" : "REGISTERED", aobs_exec_rc);
++	seq_printf(m, "META\tprobe_exit\t%s(%d)\n", aobs_exit_rc ? "FAILED" : "REGISTERED", aobs_exit_rc);
++	seq_printf(m, "META\tprobe_mount\t%s(%d)\n", aobs_mount_rc ? "FAILED" : "REGISTERED", aobs_mount_rc);
++	seq_printf(m, "META\tprobe_selinux\t%s(%d)\n", aobs_selinux_rc ? "FAILED" : "REGISTERED", aobs_selinux_rc);
++	seq_printf(m, "META\tkmsg_dumper\t%s(%d)\n", aobs_kmsg_rc ? "FAILED" : "REGISTERED", aobs_kmsg_rc);
++	seq_printf(m, "META\tpersist_next_seq\t%llu\n", emit_next);
++	seq_printf(m, "META\tpersist_emitted\t%llu\n", emit_emitted);
++	seq_printf(m, "META\tpersist_lost_before_printk\t%llu\n", emit_lost);
++	seq_puts(m, "META\tpersist_backend\tprintk_console_to_existing_ramoops\n");
++	seq_puts(m, "META\tpersistent_backend_registered_by_driver\t0\n");
++	seq_puts(m, "META\tuserdata_writes\t0\n");
++	seq_puts(m, "META\ttimestamp\tktime_get_boottime_ns\n");
++	seq_puts(m, "META\tname_max\t64\n");
++	seq_puts(m, "META\tevent_sources\tsched_process_exec,sched_process_exit,kretprobe:path_mount,android_rvh_selinux_is_initialized\n");
++	seq_puts(m, "META\tservice_registration_kernel_source\tnone_userspace_only\n");
++	seq_printf(m, "#AOBS\tSCHEMA\t%d\n", AOBS_CORE_SCHEMA);
++
++	/* Stage table */
++	for (i = 0; i < AOBS_ST__COUNT; i++) {
++		spin_lock_irqsave(&aobs_lock, irq);
++		row = aobs_stages.row[i];
++		spin_unlock_irqrestore(&aobs_lock, irq);
++		aobs_show_stage_row(m, (unsigned int)i, &row);
++	}
++
++	/* Lifecycle table: first-seen / last-seen / count per identity. */
++	for (i = 0; i < life_used && i < AOBS_LIFE_MAX; i++) {
++		spin_lock_irqsave(&aobs_lock, irq);
++		if (i >= aobs_life.used) {
++			spin_unlock_irqrestore(&aobs_lock, irq);
++			break;
++		}
++		life = aobs_life.row[i];
++		spin_unlock_irqrestore(&aobs_lock, irq);
++		seq_printf(m, "#AOBS\tLIFE\t%llu\t%llu\t%llu\t%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\n",
++			   life.first_seen_ns, life.last_seen_ns, life.count,
++			   aobs_kind_name(life.kind), aobs_stage_name(life.stage),
++			   aobs_state_name(life.last_state), life.last_pid,
++			   life.last_tgid, life.last_ret, life.comm, life.name);
++	}
++
++	/* Ring snapshot oldest-first, one record at a time (128 B stack). */
++	for (i = 0; i < stored; i++) {
++		spin_lock_irqsave(&aobs_lock, irq);
++		if (!aobs_ring_get(&aobs_ringbuf, i, &ev)) {
++			spin_unlock_irqrestore(&aobs_lock, irq);
++			continue;
++		}
++		spin_unlock_irqrestore(&aobs_lock, irq);
++		aobs_seq_event(m, &ev);
++	}
++	seq_printf(m, "#AOBS\tREAD_COMPLETE\tring_stored=%llu\tlife_used=%u\twindow_overwritten=%llu\n",
++		   stored, life_used, dropped);
++	return 0;
++}
++static int __init begonia_android_obs_init(void)
++{
++	/* One-time static init; no allocation. */
++	aobs_ring_init(&aobs_ringbuf);
++	aobs_life_init(&aobs_life);
++	aobs_stage_init(&aobs_stages);
++	aobs_boot_id = get_random_u64();
++
++	aobs_exec_rc = register_trace_sched_process_exec(aobs_trace_exec, NULL);
++	aobs_record_producer("sched_process_exec", aobs_exec_rc);
++	aobs_exit_rc = register_trace_sched_process_exit(aobs_trace_exit, NULL);
++	aobs_record_producer("sched_process_exit", aobs_exit_rc);
++	aobs_mount_rc = register_kretprobe(&aobs_mount_krp);
++	aobs_record_producer("kretprobe:path_mount", aobs_mount_rc);
++#if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
++	aobs_selinux_rc = register_trace_android_rvh_selinux_is_initialized(
++					aobs_trace_selinux_ready, NULL);
++#else
++	aobs_selinux_rc = -EOPNOTSUPP;
++#endif
++	aobs_record_producer("android_rvh_selinux_is_initialized", aobs_selinux_rc);
++	aobs_kmsg_rc = kmsg_dump_register(&aobs_dumper);
++	aobs_record_producer("kmsg_dump", aobs_kmsg_rc);
++
++	pr_info("BEGONIA_ANDROID_OBS registered exec=%d exit=%d mount=%d selinux=%d kmsg=%d\n",
++		aobs_exec_rc, aobs_exit_rc, aobs_mount_rc, aobs_selinux_rc,
++		aobs_kmsg_rc);
++	aobs_pde = proc_create_single("begonia_android_obs", 0444, NULL, aobs_show);
++	if (!aobs_pde)
++		pr_warn("BEGONIA_ANDROID_OBS proc entry not created\n");
++
++	/* Flush the registration events into the console zone now. */
++	aobs_emit_upto(aobs_ringbuf.next_seq);
++	return 0;
++}
++late_initcall(begonia_android_obs_init);
++
++static void __exit begonia_android_obs_exit(void)
++{
++	if (!aobs_kmsg_rc)
++		kmsg_dump_unregister(&aobs_dumper);
++	if (!aobs_exec_rc)
++		unregister_trace_sched_process_exec(aobs_trace_exec, NULL);
++	if (!aobs_exit_rc)
++		unregister_trace_sched_process_exit(aobs_trace_exit, NULL);
++	if (!aobs_mount_rc)
++		unregister_kretprobe(&aobs_mount_krp);
++#if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
++	if (!aobs_selinux_rc)
++		/* restricted vendor hooks cannot be unregistered */;
++#endif
++	if (aobs_pde) {
++		proc_remove(aobs_pde);
++		aobs_pde = NULL;
++	}
++}
++module_exit(begonia_android_obs_exit);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/mediatek/begonia_android_obs_core.h b/drivers/soc/mediatek/begonia_android_obs_core.h
+new file mode 100644
+index 000000000..9cdebf7b8
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_android_obs_core.h
+@@ -0,0 +1,757 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Begonia P7 Android kernel-side observation core (shared kernel/host).
++ *
++ * Pure, allocation-free data rules shared by begonia_android_diag.c (the
++ * runtime producer/consumer) and the host test in tools/android_obs_test/.
++ * Everything here is host-compilable plain C11 with no kernel types beyond
++ * the fixed-width <stdint.h> ones, so the encode/decode, ring wrap-around,
++ * truncation, stage classification and lifecycle rules are tested on the
++ * host with the SAME code the kernel runs.
++ *
++ * Semantics carried over from begonia_android_diag_core.h (ADIAG):
++ *   - EXEC is only EXECUTED (image replaced).  It is never service READY.
++ *   - Service registration (binder addService) has NO kernel tracepoint in
++ *     5.15 GKI.  "REGISTERED" in the kernel ring therefore has exactly ONE
++ *     producer: the observer's own producer registration (probe health).
++ *     The stage table reports service_registered as USERSPACE-ONLY.
++ *   - READY comes only from the GKI selinux vendor hook or a mount that
++ *     actually returned 0 (first_stage_mount additionally requires the
++ *     pid-1 eligibility rule upstream).
++ *   - BLOCKED is sticky for a stage once one negative mount return is seen.
++ *   - Missing evidence is UNKNOWN, never success.
++ *
++ * Event record (binary, fixed 128 bytes, fields as stored in memory):
++ *   off size field
++ *    0    8  boot_ns       ktime_get_boottime_ns() at observation
++ *    8    8  seq           monotonically increasing per boot (starts at 1)
++ *   16    4  kind          enum aobs_kind
++ *   20    4  stage         enum aobs_stage (index into aobs_stage_name)
++ *   24    4  state         enum aobs_state
++ *   28    4  flags         kind-specific (mount: MS_* flags)
++ *    32    4  pid           task_pid_nr (TID for threads; TGID for exec)
++ *    36    4  tgid          task_tgid_nr
++ *    40    4  ret           kind-specific (exit code / mount errno)
++ *    44    4  crc           FNV-1a over bytes [0..44) of this record
++ *    48   16  comm          TASK_COMM_LEN, NUL padded, allowlist-filtered
++ *    64   64  name          path/name truncated to 63 chars, NUL padded
++ *      ----
++ *   128     total sizeof(struct aobs_event)
++ *
++ * Lifecycle table (one row per (kind, stage, comm, name) identity, bounded):
++ *   first_seen_ns, last_seen_ns, count, first_seq, last_seq, last_pid,
++ *   last_state.  Rows are appended once and then only updated; a full table
++ *   counts overflows and never evicts (eviction would lose first_seen).
++ */
++#ifndef BEGONIA_ANDROID_OBS_CORE_H
++#define BEGONIA_ANDROID_OBS_CORE_H
++
++#ifdef __KERNEL__
++#include <linux/types.h>
++#include <linux/stddef.h>
++#include <linux/string.h>
++#else
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++#endif
++
++#define AOBS_CORE_SCHEMA 3
++#define AOBS_NAME_MAX 64
++#define AOBS_COMM_MAX 16
++
++/* Ring: 512 entries x 128 B = 64 KiB static. */
++#define AOBS_RING 512
++/* Lifecycle identity table: 256 rows x ~112 B = 28 KiB static. */
++#define AOBS_LIFE_MAX 256
++
++enum aobs_kind {
++	AOBS_KIND_NONE = 0,
++	AOBS_KIND_EXEC = 1,
++	AOBS_KIND_EXIT = 2,
++	AOBS_KIND_MOUNT = 3,
++	AOBS_KIND_SELINUX_READY = 4,
++	AOBS_KIND_REGISTERED = 5,	/* observer producer registered (probe health) */
++	AOBS_KIND__COUNT
++};
++
++enum aobs_state {
++	AOBS_UNKNOWN = 0,
++	AOBS_EXECUTED = 1,
++	AOBS_EXITED = 2,
++	AOBS_REGISTERED = 3,
++	AOBS_READY = 4,
++	AOBS_BLOCKED = 5,
++	AOBS_STATE__COUNT
++};
++
++/*
++ * Stage vocabulary (P7 list).  Values are stable; the host parser and the
++ * /proc stage table use the same names.  "source" marks where evidence can
++ * come from: K = kernel-real, U = userspace-only (never produced here).
++ */
++#define AOBS_K 1	/* stage has a kernel producer */
++#define AOBS_U 0	/* userspace-only stage: never produced in kernel */
++#define AOBS_STAGE_LIST(X) \
++	X(FIRST_STAGE_INIT,     "first-stage init",        AOBS_K) \
++	X(FIRST_STAGE_MOUNT,    "first-stage mount",       AOBS_K) \
++	X(SELINUX_INIT,         "selinux init",            AOBS_K) \
++	X(SECOND_STAGE_INIT,    "second-stage init",       AOBS_K) \
++	X(SERVICEMANAGER,       "servicemanager",          AOBS_K) \
++	X(HWSERVICEMANAGER,     "hwservicemanager",        AOBS_K) \
++	X(VOLD,                 "vold",                    AOBS_K) \
++	X(KEYMASTER,            "keymaster",               AOBS_K) \
++	X(ZYGOTE,               "zygote",                  AOBS_K) \
++	X(SYSTEM_SERVER,        "system_server",           AOBS_K) \
++	X(SURFACEFLINGER,       "SurfaceFlinger",          AOBS_K) \
++	X(SYSTEMUI,             "SystemUI",                AOBS_U) \
++	X(SERVICE_REGISTERED,   "service registered",      AOBS_U) \
++	X(APEX_MOUNT,           "APEX mount",              AOBS_K) \
++	X(METADATA_MOUNT,       "metadata mount",          AOBS_K) \
++	X(SYSTEM_MOUNT,         "system mount",            AOBS_K) \
++	X(VENDOR_MOUNT,         "vendor mount",            AOBS_K) \
++	X(PRODUCT_MOUNT,        "product mount",           AOBS_K) \
++	X(DM_LINEAR_MOUNT,      "dm-linear mount",         AOBS_K) \
++	X(UFS_MOUNT,            "UFS partition mount",     AOBS_K)
++
++#define AOBS_ENUM_ENTRY(id, text, src) AOBS_ST_##id,
++enum aobs_stage {
++	AOBS_STAGE_LIST(AOBS_ENUM_ENTRY)
++	AOBS_ST__COUNT,
++	AOBS_ST_NONE = AOBS_ST__COUNT,	/* no stage: probe-health records */
++	AOBS_ST__BOUND
++};
++#undef AOBS_ENUM_ENTRY
++
++static inline const char *aobs_stage_name(unsigned int s)
++{
++	static const char *const names[] = {
++#define AOBS_NAME_ENTRY(id, text, src) text,
++		AOBS_STAGE_LIST(AOBS_NAME_ENTRY)
++#undef AOBS_NAME_ENTRY
++	};
++	if (s == AOBS_ST_NONE)
++		return "none";
++	return s < AOBS_ST__COUNT ? names[s] : "invalid";
++}
++
++/* 1 when a kernel producer exists for the stage, 0 when userspace-only. */
++static inline int aobs_stage_kernel_real(unsigned int s)
++{
++	static const unsigned char src[] = {
++#define AOBS_SRC_ENTRY(id, text, src) (src + 0),
++		AOBS_STAGE_LIST(AOBS_SRC_ENTRY)
++#undef AOBS_SRC_ENTRY
++	};
++	return s < AOBS_ST__COUNT ? src[s] : 0;
++}
++
++static inline const char *aobs_stage_source(unsigned int s)
++{
++	return aobs_stage_kernel_real(s) ? "kernel" : "userspace-only";
++}
++
++static inline const char *aobs_kind_name(unsigned int k)
++{
++	static const char *const names[] = {
++		"NONE", "EXEC", "EXIT", "MOUNT", "SELINUX_READY", "REGISTERED",
++	};
++	return k < AOBS_KIND__COUNT ? names[k] : "INVALID";
++}
++
++static inline const char *aobs_state_name(unsigned int s)
++{
++	static const char *const names[] = {
++		"UNKNOWN", "EXECUTED", "EXITED", "REGISTERED", "READY", "BLOCKED",
++	};
++	return s < AOBS_STATE__COUNT ? names[s] : "UNKNOWN";
++}
++
++/* ------------------------------------------------------------------ */
++/* Text helpers (no libc dependence beyond string.h; host == kernel)    */
++/* ------------------------------------------------------------------ */
++
++static inline int aobs_text_equal(const char *a, const char *b)
++{
++	if (!a || !b)
++		return 0;
++	while (*a && *a == *b) {
++		a++;
++		b++;
++	}
++	return *a == *b;
++}
++
++static inline size_t aobs_strlen(const char *s)
++{
++	size_t n = 0;
++
++	if (s)
++		while (s[n])
++			n++;
++	return n;
++}
++
++static inline int aobs_has_prefix(const char *s, const char *prefix)
++{
++	if (!s || !prefix)
++		return 0;
++	while (*prefix)
++		if (*s++ != *prefix++)
++			return 0;
++	return 1;
++}
++
++/* Token matches exactly or is followed by '-' or '@' (HAL instance names). */
++static inline int aobs_token_prefix(const char *s, const char *prefix)
++{
++	if (!s || !prefix)
++		return 0;
++	while (*prefix) {
++		if (*s++ != *prefix++)
++			return 0;
++	}
++	return *s == '\0' || *s == '-' || *s == '@' || *s == '.';
++}
++
++static inline const char *aobs_basename(const char *path)
++{
++	const char *p, *last = path;
++
++	if (!path)
++		return "";
++	for (p = path; *p; p++)
++		if (*p == '/')
++			last = p + 1;
++	return last;
++}
++
++/* Bounded, NUL-terminated, truncating copy.  Never reads more than n-1
++ * bytes from src; dest is always NUL terminated.  Returns bytes copied. */
++static inline size_t aobs_copy_trunc(char *dest, size_t n, const char *src)
++{
++	size_t i = 0;
++
++	if (!dest || n == 0)
++		return 0;
++	if (src)
++		for (; i + 1 < n && src[i]; i++)
++			dest[i] = src[i];
++	dest[i] = '\0';
++	return i;
++}
++
++/* ------------------------------------------------------------------ */
++/* FNV-1a 32 (same as the existing printk record checksum)              */
++/* ------------------------------------------------------------------ */
++
++static inline uint32_t aobs_fnv1a(const void *data, size_t len)
++{
++	const unsigned char *p = (const unsigned char *)data;
++	uint32_t h = 2166136261u;
++	size_t i;
++
++	for (i = 0; i < len; i++) {
++		h ^= p[i];
++		h *= 16777619u;
++	}
++	return h;
++}
++
++/* ------------------------------------------------------------------ */
++/* Event record                                                        */
++/* ------------------------------------------------------------------ */
++
++struct aobs_event {
++	uint64_t boot_ns;
++	uint64_t seq;
++	uint32_t kind;
++	uint32_t stage;
++	uint32_t state;
++	uint32_t flags;
++	int32_t pid;
++	int32_t tgid;
++	int32_t ret;
++	uint32_t crc;
++	char comm[AOBS_COMM_MAX];
++	char name[AOBS_NAME_MAX];
++};
++
++#define AOBS_EVENT_SIZE 128
++#define AOBS_EVENT_CRC_SPAN 44
++
++/* Encode: fills *e from the raw observation and stamps crc.  Returns e. */
++static inline struct aobs_event *aobs_event_encode(struct aobs_event *e,
++						   uint64_t boot_ns, uint64_t seq,
++						   unsigned int kind, unsigned int stage,
++						   unsigned int state, uint32_t flags,
++						   int pid, int tgid, int ret,
++						   const char *comm, const char *name)
++{
++	memset(e, 0, sizeof(*e));
++	e->boot_ns = boot_ns;
++	e->seq = seq;
++	e->kind = kind & 0xff;
++	e->stage = stage & 0xff;
++	e->state = state & 0xff;
++	e->flags = flags;
++	e->pid = pid;
++	e->tgid = tgid;
++	e->ret = ret;
++	aobs_copy_trunc(e->comm, sizeof(e->comm), comm ? comm : "?");
++	aobs_copy_trunc(e->name, sizeof(e->name), name ? name : "-");
++	e->crc = aobs_fnv1a(e, AOBS_EVENT_CRC_SPAN);
++	return e;
++}
++
++/* Decode: validates crc and vocabulary.  Returns 0 on success, negative
++ * errno-style code on failure (-1 crc, -2 kind, -3 stage, -4 state, -5 NUL). */
++static inline int aobs_event_decode(const struct aobs_event *e)
++{
++	if (!e)
++		return -1;
++	if (e->crc != aobs_fnv1a(e, AOBS_EVENT_CRC_SPAN))
++		return -1;
++	if (e->kind == AOBS_KIND_NONE || e->kind >= AOBS_KIND__COUNT)
++		return -2;
++	if (e->stage >= AOBS_ST__COUNT && e->stage != AOBS_ST_NONE)
++		return -3;
++	if (e->state >= AOBS_STATE__COUNT)
++		return -4;
++	/* comm/name must be NUL terminated within their fields */
++	if (e->comm[AOBS_COMM_MAX - 1] != '\0')
++		return -5;
++	if (e->name[AOBS_NAME_MAX - 1] != '\0')
++		return -5;
++	return 0;
++}
++
++/* ------------------------------------------------------------------ */
++/* Ring (single producer at a time under the caller's lock)             */
++/* ------------------------------------------------------------------ */
++
++struct aobs_ring {
++	struct aobs_event ev[AOBS_RING];
++	uint64_t next_seq;		/* 1-based; slot = (seq-1) % AOBS_RING */
++	uint64_t dropped;		/* overwritten before read */
++};
++
++static inline void aobs_ring_init(struct aobs_ring *r)
++{
++	memset(r, 0, sizeof(*r));
++	r->next_seq = 1;
++}
++
++/* Push and return the sequence number assigned.  Caller serialises. */
++static inline uint64_t aobs_ring_push(struct aobs_ring *r, const struct aobs_event *e)
++{
++	uint64_t seq = r->next_seq;
++	struct aobs_event *slot = &r->ev[(seq - 1) % AOBS_RING];
++
++	if (slot->seq != 0 && slot->seq == seq - AOBS_RING)
++		r->dropped++;
++	*slot = *e;
++	slot->seq = seq;
++	r->next_seq++;
++	return seq;
++}
++
++/* Number of events currently retained (<= AOBS_RING). */
++static inline uint64_t aobs_ring_stored(const struct aobs_ring *r)
++{
++	return r->next_seq - 1 < AOBS_RING ? r->next_seq - 1 : AOBS_RING;
++}
++
++/* Oldest retained sequence number. */
++static inline uint64_t aobs_ring_first(const struct aobs_ring *r)
++{
++	return r->next_seq > AOBS_RING ? r->next_seq - AOBS_RING : 1;
++}
++
++/* Copy the i-th retained event (0 = oldest) into *out.  Returns 1 on hit. */
++static inline int aobs_ring_get(const struct aobs_ring *r, uint64_t idx,
++				struct aobs_event *out)
++{
++	uint64_t seq;
++	const struct aobs_event *slot;
++
++	if (idx >= aobs_ring_stored(r))
++		return 0;
++	seq = aobs_ring_first(r) + idx;
++	slot = &r->ev[(seq - 1) % AOBS_RING];
++	if (slot->seq != seq)
++		return 0;
++	*out = *slot;
++	return 1;
++}
++
++/* ------------------------------------------------------------------ */
++/* Lifecycle identity table                                            */
++/* ------------------------------------------------------------------ */
++
++struct aobs_life {
++	uint64_t first_seen_ns;
++	uint64_t last_seen_ns;
++	uint64_t count;
++	uint64_t first_seq;
++	uint64_t last_seq;
++	int32_t last_pid;
++	int32_t last_tgid;
++	uint32_t kind;
++	uint32_t stage;
++	uint32_t last_state;
++	int32_t last_ret;
++	char comm[AOBS_COMM_MAX];
++	char name[AOBS_NAME_MAX];
++};
++
++struct aobs_life_table {
++	struct aobs_life row[AOBS_LIFE_MAX];
++	uint32_t used;
++	uint32_t overflows;
++};
++
++static inline void aobs_life_init(struct aobs_life_table *t)
++{
++	memset(t, 0, sizeof(*t));
++}
++
++/* Update (or append) the row for (kind, stage, comm, name).  Identity is
++ * exactly those four fields so repeated exec of the same image collapses
++ * into one row with count++ while a renamed/rebound image gets its own row.
++ * Returns row index (>= 0) or -1 when the table is full (overflow counted).
++ * Never evicts: first_seen would be lost. */
++static inline int aobs_life_update(struct aobs_life_table *t, const struct aobs_event *e)
++{
++	unsigned int i;
++	struct aobs_life *row;
++	int found = 0;
++
++	if (!t || !e)
++		return -1;
++	for (i = 0; i < t->used && i < AOBS_LIFE_MAX; i++) {
++		row = &t->row[i];
++		if (row->kind != e->kind || row->stage != e->stage)
++			continue;
++		if (memcmp(row->comm, e->comm, AOBS_COMM_MAX) != 0)
++			continue;
++		if (memcmp(row->name, e->name, AOBS_NAME_MAX) != 0)
++			continue;
++		found = 1;
++		break;
++	}
++	if (!found) {
++		if (t->used >= AOBS_LIFE_MAX) {
++			t->overflows++;
++			return -1;
++		}
++		row = &t->row[t->used++];
++		memset(row, 0, sizeof(*row));
++		row->kind = e->kind;
++		row->stage = e->stage;
++		memcpy(row->comm, e->comm, AOBS_COMM_MAX);
++		memcpy(row->name, e->name, AOBS_NAME_MAX);
++		row->first_seen_ns = e->boot_ns;
++		row->first_seq = e->seq;
++	}
++	row->last_seen_ns = e->boot_ns;
++	row->last_seq = e->seq;
++	row->last_pid = e->pid;
++	row->last_tgid = e->tgid;
++	row->last_state = e->state;
++	row->last_ret = e->ret;
++	row->count++;
++	return (int)(row - t->row);
++}
++
++/* ------------------------------------------------------------------ */
++/* Stage classification                                                */
++/* ------------------------------------------------------------------ */
++
++/*
++ * Classify an exec from the exact tracepoint filename + task comm.
++ * Returns an aobs_stage or -1 when not an allowlisted startup identity.
++ * Same allowlist as ADIAG (kept identical on purpose so the legacy and P7
++ * views agree), extended with APEX (apexd) which maps to APEX_MOUNT.
++ */
++static inline int aobs_classify_exec(const char *path, const char *comm)
++{
++	const char *base;
++
++	if (!path || !comm)
++		return -1;
++	if (aobs_text_equal(path, "/init"))
++		return AOBS_ST_FIRST_STAGE_INIT;
++	if (aobs_text_equal(path, "/system/bin/init"))
++		return AOBS_ST_SECOND_STAGE_INIT;
++	if (aobs_text_equal(path, "/system/bin/servicemanager"))
++		return AOBS_ST_SERVICEMANAGER;
++	if (aobs_text_equal(path, "/system/bin/hwservicemanager"))
++		return AOBS_ST_HWSERVICEMANAGER;
++	if (aobs_text_equal(path, "/system/bin/vold"))
++		return AOBS_ST_VOLD;
++	if (aobs_text_equal(path, "/system/bin/apexd"))
++		return AOBS_ST_APEX_MOUNT;
++	if (aobs_text_equal(path, "/system/bin/surfaceflinger") &&
++	    aobs_text_equal(comm, "surfaceflinger"))
++		return AOBS_ST_SURFACEFLINGER;
++	if (aobs_text_equal(comm, "system_server") &&
++	    (aobs_text_equal(path, "/system/bin/app_process64") ||
++	     aobs_text_equal(path, "/system/bin/app_process")))
++		return AOBS_ST_SYSTEM_SERVER;
++	if ((aobs_text_equal(comm, "zygote") || aobs_text_equal(comm, "zygote64")) &&
++	    (aobs_text_equal(path, "/system/bin/app_process") ||
++	     aobs_text_equal(path, "/system/bin/app_process64") ||
++	     aobs_text_equal(path, "/system/bin/zygote") ||
++	     aobs_text_equal(path, "/system/bin/zygote64")))
++		return AOBS_ST_ZYGOTE;
++	base = aobs_basename(path);
++	/* AIDL instances: android.hardware.security.keymaster-service.qti
++	 * (dot suffix) or the plain service name; keymint strongbox etc.
++	 * HIDL: android.hardware.keymaster@4.1-service (digit after '@'). */
++	if (aobs_token_prefix(base, "android.hardware.security.keymaster-service") ||
++	    aobs_token_prefix(base, "android.hardware.security.keymint-service") ||
++	    (aobs_has_prefix(base, "android.hardware.keymaster@") &&
++	     base[27] >= '0' && base[27] <= '9'))
++		return AOBS_ST_KEYMASTER;
++	return -1;
++}
++
++/*
++ * Mount target classification.  Called with the mount POINT (d_path of the
++ * target path), the filesystem type, and the source device basename.  The
++ * mount point is the primary key (prefix, longest first).  Only the
++ * device-source basename supplies a heuristic dm-prefixed/raw-block hint; fs
++ * type is not used and neither hint proves the backing target/hardware.
++ * Returns an aobs_stage or -1 when not a P7 target.
++ */
++static inline int aobs_classify_mount(const char *mountpoint, const char *fstype,
++				      const char *src_base)
++{
++	if (!mountpoint || !*mountpoint)
++		return -1;
++	/* APEX: /apex itself or any direct child (/apex/com.android.*). */
++	if (aobs_text_equal(mountpoint, "/apex") || aobs_has_prefix(mountpoint, "/apex/"))
++		return AOBS_ST_APEX_MOUNT;
++	if (aobs_text_equal(mountpoint, "/metadata") || aobs_has_prefix(mountpoint, "/metadata/"))
++		return AOBS_ST_METADATA_MOUNT;
++	if (aobs_text_equal(mountpoint, "/system") || aobs_has_prefix(mountpoint, "/system/"))
++		return AOBS_ST_SYSTEM_MOUNT;
++	if (aobs_text_equal(mountpoint, "/vendor") || aobs_has_prefix(mountpoint, "/vendor/"))
++		return AOBS_ST_VENDOR_MOUNT;
++	if (aobs_text_equal(mountpoint, "/product") || aobs_has_prefix(mountpoint, "/product/"))
++		return AOBS_ST_PRODUCT_MOUNT;
++	/* dm-* device-backed mount candidate.  dm-verity/default-key/crypt and
++	 * other dm maps also land here: this is a name heuristic, not proof
++	 * that the table target is dm-linear. */
++	if (src_base && aobs_has_prefix(src_base, "dm-"))
++		return AOBS_ST_DM_LINEAR_MOUNT;
++	/* Raw block/loop mount candidate.  sd-, mmcblk- or loop-prefixed names identify the
++	 * observed device name: mmcblk can be eMMC/SD, loop can have other
++	 * backing, so this does not prove UFS hardware. */
++	if (src_base && (aobs_has_prefix(src_base, "sd") ||
++			 aobs_has_prefix(src_base, "mmcblk") ||
++			 aobs_has_prefix(src_base, "loop")))
++		return AOBS_ST_UFS_MOUNT;
++	(void)fstype;
++	return -1;
++}
++
++/*
++ * Fold an event into the per-stage state table.  This is the single place
++ * that decides READY/BLOCKED/EXECUTED/EXITED/UNKNOWN.  Conservative:
++ *   EXEC               -> EXECUTED (never READY)
++ *   EXIT               -> EXITED (non-zero exit counted; "crashed" marker)
++ *   REGISTERED         -> kernel REGISTERED events are probe health and
++ *                         land in no stage row (service registration is
++ *                         userspace-only; it is never faked here)
++ *   SELINUX_READY      -> READY for selinux_init
++ *   MOUNT ret==0       -> READY for that mount target
++ *   MOUNT ret!=0       -> BLOCKED for that mount target (sticky)
++ */
++struct aobs_stage_row {
++	uint32_t state;
++	uint32_t executed;
++	uint32_t exited;
++	uint32_t exited_nonzero;
++	uint32_t ready_evidence;
++	uint32_t blocked_evidence;
++	uint32_t mounts_ok;
++	uint32_t mounts_fail;
++	int32_t last_pid;
++	int32_t last_ret;
++	uint64_t last_ns;
++};
++
++struct aobs_stage_table {
++	struct aobs_stage_row row[AOBS_ST__COUNT];
++};
++
++static inline void aobs_stage_init(struct aobs_stage_table *t)
++{
++	memset(t, 0, sizeof(*t));
++}
++
++static inline void aobs_stage_recompute(struct aobs_stage_row *r)
++{
++	if (r->blocked_evidence)
++		r->state = AOBS_BLOCKED;
++	else if (r->ready_evidence)
++		r->state = AOBS_READY;
++	else if (r->exited)
++		r->state = AOBS_EXITED;
++	else if (r->executed)
++		r->state = AOBS_EXECUTED;
++	else
++		r->state = AOBS_UNKNOWN;
++}
++
++/* "crashed" marker: at least one EXIT with a non-zero code for the stage. */
++static inline int aobs_stage_crashed(const struct aobs_stage_row *r)
++{
++	return r->exited_nonzero > 0;
++}
++
++static inline void aobs_stage_fold(struct aobs_stage_table *t, const struct aobs_event *e)
++{
++	struct aobs_stage_row *r;
++
++	if (!t || !e || e->stage >= AOBS_ST__COUNT)
++		return;		/* AOBS_ST_NONE probe-health rows fold nowhere */
++	if (e->kind == AOBS_KIND_REGISTERED)
++		return;		/* probe health; not a stage result */
++	r = &t->row[e->stage];
++	r->last_ns = e->boot_ns;
++	switch (e->kind) {
++	case AOBS_KIND_EXEC:
++		r->executed++;
++		r->last_pid = e->pid;
++		break;
++	case AOBS_KIND_EXIT:
++		r->exited++;
++		if (e->ret)
++			r->exited_nonzero++;
++		r->last_pid = e->pid;
++		r->last_ret = e->ret;
++		break;
++	case AOBS_KIND_MOUNT:
++		r->last_pid = e->pid;
++		r->last_ret = e->ret;
++		if (e->ret == 0) {
++			r->ready_evidence++;
++			r->mounts_ok++;
++		} else {
++			r->blocked_evidence++;
++			r->mounts_fail++;
++		}
++		break;
++	case AOBS_KIND_SELINUX_READY:
++		r->ready_evidence++;
++		r->last_pid = e->pid;
++		break;
++	default:
++		return;
++	}
++	aobs_stage_recompute(r);
++}
++
++/* Marker names for the /proc stage table (P7 requires SEPARATE markers). */
++static inline const char *aobs_stage_marker(const struct aobs_stage_row *r)
++{
++	if (!r)
++		return "unknown";
++	if (r->state == AOBS_BLOCKED)
++		return "mount-blocked";
++	if (r->state == AOBS_READY)
++		return r->executed ? "process-executed" : "service-ready";
++	if (aobs_stage_crashed(r))
++		return "service-crashed";
++	if (r->state == AOBS_EXITED)
++		return "process-exited";
++	if (r->state == AOBS_EXECUTED)
++		return "process-executed";
++	return "unknown";
++}
++
++/* ------------------------------------------------------------------ */
++/* UDC arbitration policy (userspace helper udc_arbiter.c links here)    */
++/* ------------------------------------------------------------------ */
++
++enum aobs_udc_action {
++	AOBS_UDC_NOOP = 0,		/* nothing to do / already ours */
++	AOBS_UDC_WAIT,			/* Android gadget owns it: keep hands off */
++	AOBS_UDC_TAKE,			/* unbound: diag may write UDC to its own gadget */
++	AOBS_UDC_RELEASE,		/* Android gadget appeared: unbind ours */
++	AOBS_UDC_REJECT,		/* inconsistent sysfs: refuse */
++};
++
++struct aobs_udc_view {
++	/* /sys/class/udc/<udc>/state content: "not attached", "configured"... */
++	const char *state;
++	/* 1 when /sys/class/udc/<udc>/uevent has USB_UDC_DRIVER=... */
++	int uevent_has_driver;
++	/* our own configfs gadget's UDC attribute: "", "none", or a name */
++	const char *our_udc_attr;
++	/* 1 when /config/android_usb exists, or a foreign configfs gadget's
++	 * UDC attribute names this udc */
++	int android_gadget_present;
++	/* name Android wrote into its UDC attribute, or NULL */
++	const char *android_gadget_udc;
++};
++
++/* Pure decision.  The helper never writes to Android's gadget nodes; the
++ * only write paths are OUR gadget's UDC file (take/release). */
++static inline enum aobs_udc_action aobs_udc_decide(const struct aobs_udc_view *v,
++						   const char *udc)
++{
++	int bound_by_kernel_driver;
++	int ours_bound;
++
++	if (!v || !udc || !*udc)
++		return AOBS_UDC_REJECT;
++	bound_by_kernel_driver = v->uevent_has_driver;
++	ours_bound = v->our_udc_attr && aobs_text_equal(v->our_udc_attr, udc);
++
++	/* Android gadget claiming this UDC always wins, whether or not the
++	 * kernel has finished binding it. */
++	if (v->android_gadget_present && v->android_gadget_udc &&
++	    aobs_text_equal(v->android_gadget_udc, udc)) {
++		if (ours_bound)
++			return AOBS_UDC_RELEASE;
++		return AOBS_UDC_WAIT;
++	}
++	/* /config/android_usb present (or a foreign gadget exists) but no
++	 * UDC written yet: Android is about to take it.  Do not grab it
++	 * first; release if we have it. */
++	if (v->android_gadget_present) {
++		if (ours_bound)
++			return AOBS_UDC_RELEASE;
++		return AOBS_UDC_WAIT;
++	}
++	/* Kernel says a driver is bound (uevent USB_UDC_DRIVER).  If it is
++	 * ours, nothing to do; otherwise wait. */
++	if (bound_by_kernel_driver)
++		return ours_bound ? AOBS_UDC_NOOP : AOBS_UDC_WAIT;
++	/* state must be the unattached string; anything else without a
++	 * driver is inconsistent -> reject rather than guess. */
++	if (!v->state || !aobs_text_equal(v->state, "not attached"))
++		return AOBS_UDC_REJECT;
++	/* Some foreign gadget (not ours, not /config/android_usb) wrote
++	 * this UDC name into its own UDC attribute: that is an owner. */
++	if (v->our_udc_attr && *v->our_udc_attr && !ours_bound &&
++	    !aobs_text_equal(v->our_udc_attr, "none"))
++		return AOBS_UDC_REJECT;
++	if (ours_bound)
++		return AOBS_UDC_NOOP;
++	return AOBS_UDC_TAKE;
++}
++
++static inline const char *aobs_udc_action_name(enum aobs_udc_action a)
++{
++	static const char *const names[] = {
++		"NOOP", "WAIT", "TAKE", "RELEASE", "REJECT",
++	};
++	return (unsigned int)a < 5 ? names[a] : "INVALID";
++}
++
++#endif /* BEGONIA_ANDROID_OBS_CORE_H */
+-- 
+2.43.0
+

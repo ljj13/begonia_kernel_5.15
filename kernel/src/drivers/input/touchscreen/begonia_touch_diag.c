@@ -11,9 +11,11 @@
 #include <linux/input.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include <linux/slab.h>
+#include <linux/spi/spi.h>
 #include <linux/spinlock.h>
 #include <linux/string.h>
 #include <linux/timekeeping.h>
@@ -30,6 +32,12 @@ struct begonia_touch_ctx {
 
 static DEFINE_SPINLOCK(btd_lock);
 static struct begonia_touch_ctx btd;
+
+/* Task ladder timestamps are monotonic and include suspend time. */
+static u64 btd_boottime_ns(void)
+{
+	return ktime_get_boottime_ns();
+}
 
 static void btd_reset_touch_locked(void)
 {
@@ -176,10 +184,16 @@ void begonia_touch_diag_early_init(void)
 {
 	unsigned long flags;
 	u64 now = ktime_get_ns();
+	u64 boot_ns = btd_boottime_ns();
 
 	spin_lock_irqsave(&btd_lock, flags);
 	if (!btd.info.diag_initialized) {
 		nvt_trace_init(&btd.info.trace, now);
+		nvt_ladder_init(&btd.info.ladder, boot_ns);
+		memset(&btd.info.runtime, 0, sizeof(btd.info.runtime));
+		btd.info.chip_trim_entry = -1;
+		btd.info.irq = 0;
+		btd.info.fw_cfg_selected = -1;
 		btd.info.diag_initialized = true;
 	}
 	spin_unlock_irqrestore(&btd_lock, flags);
@@ -304,6 +318,205 @@ void begonia_touch_diag_set_transport(unsigned int transfers,
 	spin_unlock_irqrestore(&btd_lock, flags);
 }
 EXPORT_SYMBOL_GPL(begonia_touch_diag_set_transport);
+
+void begonia_touch_diag_set_ladder(unsigned int step, unsigned int status,
+				   int rc, const char *reason)
+{
+	unsigned long flags;
+	u64 now = btd_boottime_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_ladder_set(&btd.info.ladder, step, status, rc, now, reason);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_ladder);
+
+static void btd_copy_span(char *dst, size_t cap, const char *src, size_t len)
+{
+	size_t i;
+
+	if (!dst || !cap)
+		return;
+	if (!src)
+		len = 0;
+	for (i = 0; i + 1 < cap && i < len && src[i]; i++)
+		dst[i] = src[i];
+	dst[i] = '\0';
+}
+
+/* Split an OF node full name into its name and unit-address parts. */
+static void btd_node_text(const struct device_node *np, char *name,
+			  size_t ncap, char *unit, size_t ucap, char *compat,
+			  size_t ccap)
+{
+	const char *full;
+	const char *base;
+	const char *at;
+	const char *cs;
+
+	if (name && ncap)
+		name[0] = '\0';
+	if (unit && ucap)
+		unit[0] = '\0';
+	if (compat && ccap)
+		compat[0] = '\0';
+	if (!np)
+		return;
+	full = of_node_full_name(np);
+	base = kbasename(full ? full : "");
+	at = strchr(base, '@');
+	if (at) {
+		btd_copy_span(name, ncap, base, (size_t)(at - base));
+		nvt_copy_text(unit, (unsigned int)ucap, at + 1);
+	} else {
+		nvt_copy_text(name, (unsigned int)ncap, base);
+	}
+	cs = of_get_property(np, "compatible", NULL);
+	if (cs)
+		nvt_copy_text(compat, (unsigned int)ccap, cs);
+}
+
+void begonia_touch_diag_set_spi(struct spi_device *spi, unsigned int mode,
+				unsigned int max_hz, unsigned int bits_per_word)
+{
+	struct begonia_touch_spi_info tmp;
+	struct device_node *parent = NULL;
+	unsigned long flags;
+
+	memset(&tmp, 0, sizeof(tmp));
+	if (spi) {
+		tmp.valid = true;
+		tmp.bus_num = spi->controller ? spi->controller->bus_num : -1;
+		tmp.chip_select = spi->chip_select;
+		tmp.mode = mode;
+		tmp.max_hz = max_hz;
+		tmp.bits_per_word = bits_per_word;
+		if (spi->dev.of_node) {
+			btd_node_text(spi->dev.of_node, tmp.node_name,
+				      sizeof(tmp.node_name), tmp.node_unit,
+				      sizeof(tmp.node_unit), tmp.compatible,
+				      sizeof(tmp.compatible));
+			parent = of_get_parent(spi->dev.of_node);
+			if (parent) {
+				btd_node_text(parent, tmp.ctrl_name,
+					      sizeof(tmp.ctrl_name),
+					      tmp.ctrl_unit,
+					      sizeof(tmp.ctrl_unit),
+					      tmp.ctrl_compatible,
+					      sizeof(tmp.ctrl_compatible));
+				of_node_put(parent);
+			}
+		}
+	}
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.info.spi = tmp;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_spi);
+
+void begonia_touch_diag_set_pinctrl(bool acquired, bool active_selected,
+				    bool suspend_available)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.info.pinctrl_acquired = acquired;
+	btd.info.pinctrl_active_selected = active_selected;
+	btd.info.pinctrl_suspend_available = suspend_available;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_pinctrl);
+
+void begonia_touch_diag_set_regulator(unsigned int which, bool present,
+				      bool enabled, int rc, int microvolt)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	if (which == 0) {
+		btd.info.vddi_present = present;
+		btd.info.vddi_enabled = present && enabled;
+		btd.info.vddi_rc = rc;
+		btd.info.vddi_uv = microvolt;
+	} else {
+		btd.info.avdd_present = present;
+		btd.info.avdd_enabled = present && enabled;
+		btd.info.avdd_rc = rc;
+		btd.info.avdd_uv = microvolt;
+	}
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_regulator);
+
+void begonia_touch_diag_set_irq(int irq, unsigned long trigger, bool requested,
+				bool enabled)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.info.irq = irq;
+	btd.info.irq_trigger = trigger;
+	btd.info.irq_requested = requested;
+	btd.info.irq_enabled = requested && enabled;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_irq);
+
+void begonia_touch_diag_set_fw_selection(const char *name, const char *reason,
+					 int cfg_index, unsigned int nr_cfg)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	if (name)
+		nvt_copy_text(btd.info.fw_selected,
+			      (unsigned int)sizeof(btd.info.fw_selected), name);
+	if (reason)
+		nvt_copy_text(btd.info.fw_selected_reason,
+			      (unsigned int)sizeof(btd.info.fw_selected_reason),
+			      reason);
+	btd.info.fw_cfg_selected = cfg_index;
+	btd.info.fw_nr_cfg = nr_cfg;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_fw_selection);
+
+void begonia_touch_diag_set_trim_entry(int entry)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.info.chip_trim_entry = entry;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_trim_entry);
+
+void begonia_touch_diag_note_xfer(bool is_read, int rc, unsigned int len,
+				  unsigned int actual_len)
+{
+	unsigned long flags;
+	u64 now = btd_boottime_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_record_xfer(&btd.info.ladder, &btd.info.runtime,
+			is_read ? 1 : 0, rc, len, actual_len, now);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_note_xfer);
+
+void begonia_touch_diag_note_frame(const u8 *raw, unsigned int len,
+				   int decode_rc, unsigned int points,
+				   unsigned int x, unsigned int y)
+{
+	unsigned long flags;
+	u64 now = btd_boottime_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_record_frame(&btd.info.ladder, &btd.info.runtime, raw, len,
+			 decode_rc, points, x, y, now);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_note_frame);
 
 void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
 {
@@ -468,6 +681,19 @@ static struct input_handler btd_handler = {
 	.id_table = btd_ids,
 };
 
+static const char *btd_trigger_name(unsigned long trigger)
+{
+	switch (trigger & 0x0fUL) {
+	case 0: return "none";
+	case 1: return "edge-rising";
+	case 2: return "edge-falling";
+	case 3: return "edge-both";
+	case 4: return "level-high";
+	case 8: return "level-low";
+	default: return "other";
+	}
+}
+
 static int btd_show(struct seq_file *m, void *v)
 {
 	struct begonia_touch_diag_info *pinfo;
@@ -574,6 +800,96 @@ static int btd_show(struct seq_file *m, void *v)
 			   s->last_error_ns,
 			   s->detail[0] ? s->detail : "none");
 	}
+	/* P2 task ladder (separate numbering from the legacy "stage Txx"). */
+	seq_puts(m, "ladder: task T00..T17 status=PASS|FAIL|SKIP|RUNNING|UNKNOWN timestamps=ktime_get_boottime_ns\n");
+	for (i = 0; i < NVT_LADDER_STEP_COUNT; i++) {
+		const struct nvt_ladder_step_record *s = &info.ladder.step[i];
+
+		seq_printf(m, "ladder T%02d: %s status=%s errno=%d at_ns=%llu first_ns=%llu reason=%s\n",
+			   i, nvt_ladder_step_name(i),
+			   nvt_ladder_status_name(s->status), s->rc,
+			   s->timestamp_ns, s->first_ns,
+			   s->reason[0] ? s->reason : "none");
+	}
+	seq_printf(m, "ladder_clock: source=ktime_get_boottime_ns initialized_ns=%llu valid=%s\n",
+		   info.ladder.initialized_ns,
+		   nvt_ladder_valid(&info.ladder) ? "yes" : "no");
+	seq_printf(m, "spi: valid=%s controller_bus=%d chip_select=%u mode=0x%x max_frequency=%u bits_per_word=%u node=%s@%s compatible=%s controller_node=%s@%s controller_compatible=%s\n",
+		   info.spi.valid ? "yes" : "no", info.spi.bus_num,
+		   info.spi.chip_select, info.spi.mode, info.spi.max_hz,
+		   info.spi.bits_per_word,
+		   info.spi.node_name[0] ? info.spi.node_name : "unset",
+		   info.spi.node_unit[0] ? info.spi.node_unit : "unset",
+		   info.spi.compatible[0] ? info.spi.compatible : "unset",
+		   info.spi.ctrl_name[0] ? info.spi.ctrl_name : "unset",
+		   info.spi.ctrl_unit[0] ? info.spi.ctrl_unit : "unset",
+		   info.spi.ctrl_compatible[0] ?
+			   info.spi.ctrl_compatible : "unset");
+	seq_printf(m, "pinctrl: devm_acquired=%s active_state=pmx_ts_active:%s suspend_state=pmx_ts_suspend:%s\n",
+		   info.pinctrl_acquired ? "yes" : "no",
+		   info.pinctrl_active_selected ? "selected" : "not_selected",
+		   info.pinctrl_suspend_available ? "available" : "unavailable");
+	seq_printf(m, "regulators: vddi=%s enabled=%s uV=%d rc=%d avdd=%s enabled=%s uV=%d rc=%d\n",
+		   info.vddi_present ? "present" : "absent",
+		   info.vddi_enabled ? "yes" : "no", info.vddi_uv,
+		   info.vddi_rc, info.avdd_present ? "present" : "absent",
+		   info.avdd_enabled ? "yes" : "no", info.avdd_uv,
+		   info.avdd_rc);
+	if (info.board_known & BEGONIA_TOUCH_BOARD_RESET_VALID)
+		seq_printf(m, "reset_gpio: gpio=%d claimed=%s polarity=active_low driver=low_assert_high_release\n",
+			   info.reset_gpio,
+			   info.reset_gpio_claimed ? "yes" : "no");
+	else
+		seq_puts(m, "reset_gpio: gpio=unset claimed=no polarity=n/a\n");
+	seq_printf(m, "irq: number=%d trigger=%s(0x%lx) requested=%s enabled=%s\n",
+		   info.irq, btd_trigger_name(info.irq_trigger),
+		   info.irq_trigger, info.irq_requested ? "yes" : "no",
+		   info.irq_enabled ? "yes" : "no");
+	if (info.chip_id_valid || info.id_attempts)
+		seq_printf(m, "chip: raw=%02X%02X%02X%02X%02X%02X valid=%s trim_entry=%d id_gate=%s attempts=%u rc=%d\n",
+			   info.chip_id[0], info.chip_id[1], info.chip_id[2],
+			   info.chip_id[3], info.chip_id[4], info.chip_id[5],
+			   info.chip_id_valid ? "yes" : "no",
+			   info.chip_trim_entry,
+			   nvt_id_result_name(info.chip_id_result),
+			   info.id_attempts, info.chip_id_rc);
+	else
+		seq_puts(m, "chip: raw=not_read valid=no trim_entry=-1 id_gate=not_read attempts=0 rc=0\n");
+	seq_printf(m, "firmware_select: name=%s reason=%s cfg_index=%d configs=%u\n",
+		   info.fw_selected[0] ? info.fw_selected : "none",
+		   info.fw_selected_reason[0] ? info.fw_selected_reason :
+						"not_selected",
+		   info.fw_cfg_selected, info.fw_nr_cfg);
+	seq_printf(m, "firmware_request: name=%s tried=%s loaded=%s rc=%d search=/vendor/firmware,/lib/firmware\n",
+		   info.firmware[0] ? info.firmware :
+		   (info.fw_selected[0] ? info.fw_selected : "none"),
+		   info.fw_tried ? "yes" : "no",
+		   info.fw_loaded ? "yes" : "no", info.fw_rc);
+	seq_printf(m, "events: frames=%u touches=%u errors=%u crc_errors=%u short_reads=%u timeouts=%u transfers=%u\n",
+		   info.runtime.frames, info.runtime.touches,
+		   info.runtime.errors, info.runtime.crc_errors,
+		   info.runtime.short_reads, info.runtime.timeouts,
+		   info.runtime.transfers);
+	if (info.runtime.last_frame_valid) {
+		unsigned int j;
+
+		seq_printf(m, "last_frame: len=%u hex=",
+			   info.runtime.last_frame_len);
+		for (j = 0; j < info.runtime.last_frame_len; j++)
+			seq_printf(m, "%02x", info.runtime.last_frame[j]);
+		seq_printf(m, " decode_ok=%s\n",
+			   info.runtime.last_decode_ok ? "yes" : "no");
+	} else {
+		seq_puts(m, "last_frame: none\n");
+	}
+	if (info.runtime.last_coord_valid)
+		seq_printf(m, "last_coords: x=%u y=%u points=%u\n",
+			   info.runtime.last_x, info.runtime.last_y,
+			   info.runtime.last_points);
+	else
+		seq_printf(m, "last_coords: none (last_points=%u)\n",
+			   info.runtime.last_points);
+	seq_puts(m, "crc_note: point frames carry no CRC field; crc_errors counts only explicit frame CRC rejections (none produced)\n");
 #undef info
 	kfree(pinfo);
 	return 0;

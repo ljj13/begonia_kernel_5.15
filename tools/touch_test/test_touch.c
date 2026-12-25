@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "mock_nvt_spi.h"
+#include "../../sources/gki/common/drivers/input/touchscreen/novatek/nvt_ts_ladder.h"
 
 static unsigned int checks;
 
@@ -392,12 +393,153 @@ static int test_input_real_events(void)
 	return 0;
 }
 
+static int test_delayed_and_reset_failure(void)
+{
+	struct id_run run;
+
+	setup_id_run(&run, MOCK_ID_DELAYED);
+	CHECK(mock_run_id_check(&run.provider, 5, &run.outcome) == 0);
+	CHECK(run.outcome.valid && run.outcome.trim_entry == 0);
+	CHECK(run.outcome.attempts == 1);
+	CHECK(run.mock.delayed_returns == 2 && run.mock.read_attempts == 3);
+	/* reset write + page write + three read transfers (two -EAGAIN) */
+	CHECK(run.mock.transfers == 5);
+	CHECK(nvt_firmware_gate(run.outcome.valid) == 0);
+
+	setup_id_run(&run, MOCK_ID_RESET_FAIL);
+	CHECK(mock_run_id_check(&run.provider, 5, &run.outcome) == NVT_RC_EIO);
+	CHECK(!run.outcome.valid && run.outcome.result == NVT_ID_RESET_FAILED);
+	CHECK(run.outcome.rc == NVT_RC_EIO && run.outcome.attempts == 5);
+	CHECK(run.provider.reset_calls == 5 && run.mock.reset_failures == 5);
+	CHECK(run.provider.observed == 5 && run.provider.reset_seen_in_read == 0);
+	CHECK(run.mock.transfers == 0 && run.mock.read_attempts == 0);
+	CHECK(nvt_firmware_gate(run.outcome.valid) != 0);
+	printf("PASS delayed_reset_failure: bounded EAGAIN recovery; reset failure never reads or retries unbounded\n");
+	return 0;
+}
+
+static int test_firmware_inventory(void)
+{
+	static const char *const present[] = {
+		"novatek_nt36672a_g7_fw01.bin",
+		"novatek_nt36672a_g7_fw02.bin",
+		"novatek_ts_fw.bin",
+	};
+	struct mock_nvt_fw_inventory inv = { present, 3, 0, 0 };
+	struct id_run run;
+	int gate;
+
+	setup_id_run(&run, MOCK_ID_NORMAL);
+	CHECK(mock_run_id_check(&run.provider, 5, &run.outcome) == 0);
+	gate = nvt_firmware_gate(run.outcome.valid);
+	CHECK(gate == 0);
+	CHECK(mock_nvt_firmware_request(gate, present[0], &inv) == 0);
+	CHECK(inv.requests == 1 && inv.lookups == 1);
+	CHECK(mock_nvt_firmware_request(gate, "novatek_nt36672a_g7_fw03.bin",
+					&inv) == -ENOENT);
+	CHECK(inv.requests == 2 && inv.lookups == 4);
+	CHECK(mock_nvt_firmware_request(gate, "", &inv) == -EINVAL);
+	CHECK(inv.requests == 2);
+
+	setup_id_run(&run, MOCK_ID_ALL_FF);
+	CHECK(mock_run_id_check(&run.provider, 5, &run.outcome) == NVT_RC_ENODEV);
+	gate = nvt_firmware_gate(run.outcome.valid);
+	CHECK(gate == NVT_RC_ENODEV);
+	CHECK(mock_nvt_firmware_request(gate, present[0], &inv) == NVT_RC_ENODEV);
+	CHECK(inv.requests == 2 && inv.lookups == 4);
+	printf("PASS firmware_inventory: gate precedes lookup; missing name -ENOENT; model only, no download\n");
+	return 0;
+}
+
+static int test_ladder_and_frame_runtime(void)
+{
+	struct nvt_ladder ladder;
+	struct nvt_touch_runtime rt;
+	unsigned char packet[NVT_PROTO_FRAME_LEN];
+	struct nvt_ladder_step_record before;
+	unsigned int i;
+
+	memset(&rt, 0xff, sizeof(rt));
+	memset(&ladder, 0xff, sizeof(ladder));
+	nvt_ladder_init(&ladder, 1000);
+	memset(&rt, 0, sizeof(rt));
+	CHECK(nvt_ladder_valid(&ladder) && ladder.initialized_ns == 1000);
+	for (i = 0; i < NVT_LADDER_STEP_COUNT; i++) {
+		CHECK(ladder.step[i].status == NVT_LAD_UNKNOWN);
+		CHECK(ladder.step[i].rc == 0 &&
+		      ladder.step[i].timestamp_ns == 1000 &&
+		      ladder.step[i].first_ns == 0);
+		CHECK(strcmp(ladder.step[i].reason, "not observed") == 0);
+	}
+	CHECK(!strcmp(nvt_ladder_step_name(0), "DT_NODE"));
+	CHECK(!strcmp(nvt_ladder_step_name(17), "FIRST_COORD"));
+	CHECK(!strcmp(nvt_ladder_status_name(NVT_LAD_PASS), "PASS"));
+	nvt_ladder_set(&ladder, NVT_LAD_T00_DT_NODE, NVT_LAD_FAIL, -ENODEV,
+		       1100, "no spi child in DT");
+	CHECK(ladder.step[0].status == NVT_LAD_FAIL);
+	CHECK(ladder.step[0].rc == -ENODEV && ladder.step[0].timestamp_ns == 1100);
+	CHECK(ladder.step[0].first_ns == 1100);
+	CHECK(!strcmp(ladder.step[0].reason, "no spi child in DT"));
+	nvt_ladder_set(&ladder, NVT_LAD_T00_DT_NODE, NVT_LAD_RUNNING, 0, 1200,
+		       "never");
+	CHECK(ladder.step[0].status == NVT_LAD_RUNNING &&
+	      ladder.step[0].rc == 0 && ladder.step[0].timestamp_ns == 1200);
+	nvt_ladder_set(&ladder, NVT_LAD_T07_RESET, NVT_LAD_FAIL, 0, 1300, "zero");
+	CHECK(ladder.step[7].rc == -EIO);
+	CHECK(ladder.step[7].first_ns == 1300);
+	CHECK(nvt_ladder_set(&ladder, 18, NVT_LAD_PASS, 0, 1400, "x") != 0);
+	CHECK(!nvt_ladder_valid(NULL));
+
+	/* First read: timeout then success must both be counted. */
+	nvt_record_xfer(&ladder, &rt, 1, -ETIMEDOUT, 66, 0, 2000);
+	CHECK(ladder.step[NVT_LAD_T08_SPI_TRANSFER].status == NVT_LAD_FAIL);
+	CHECK(ladder.step[NVT_LAD_T08_SPI_TRANSFER].rc == -ETIMEDOUT);
+	CHECK(rt.transfers == 1 && rt.timeouts == 1 && rt.errors == 1);
+	nvt_record_xfer(&ladder, &rt, 1, 0, 66, 66, 2100);
+	CHECK(ladder.step[NVT_LAD_T08_SPI_TRANSFER].status == NVT_LAD_PASS);
+	CHECK(ladder.step[NVT_LAD_T08_SPI_TRANSFER].timestamp_ns == 2100);
+	CHECK(rt.transfers == 2 && rt.errors == 1 && rt.short_reads == 0);
+	nvt_record_xfer(&ladder, &rt, 1, 0, 66, 64, 2200);
+	CHECK(rt.transfers == 3 && rt.short_reads == 1);
+	CHECK(ladder.step[NVT_LAD_T08_SPI_TRANSFER].status == NVT_LAD_PASS);
+	memset(packet, 0, sizeof(packet));
+	nvt_record_frame(&ladder, &rt, packet, 5, -EINVAL, 0, 0, 0, 2300);
+	CHECK(ladder.step[NVT_LAD_T16_FIRST_TOUCH].status == NVT_LAD_FAIL);
+	CHECK(ladder.step[NVT_LAD_T16_FIRST_TOUCH].rc == -EINVAL);
+	CHECK(rt.frames == 0 && rt.touches == 0 && rt.errors == 3);
+	CHECK(rt.last_frame_valid == 1 && rt.last_frame_len == 5);
+	CHECK(!rt.last_decode_ok && !rt.last_coord_valid);
+
+	packet[1] = 0x09; packet[2] = 0x12; packet[3] = 0x45;
+	packet[4] = 0x36; packet[5] = 20; packet[6] = 0x34; packet[63] = 1;
+	nvt_record_frame(&ladder, &rt, packet, sizeof(packet), 1, 1, 0x123,
+			 0x456, 2400);
+	CHECK(rt.frames == 1 && rt.touches == 1 && rt.errors == 3);
+	CHECK(rt.last_frame_valid && rt.last_frame_len == 66);
+	CHECK(memcmp(rt.last_frame, packet, 66) == 0);
+	CHECK(rt.last_x == 0x123 && rt.last_y == 0x456 && rt.last_points == 1);
+	CHECK(ladder.step[NVT_LAD_T16_FIRST_TOUCH].status == NVT_LAD_PASS);
+	CHECK(ladder.step[NVT_LAD_T16_FIRST_TOUCH].rc == 0);
+	CHECK(ladder.step[NVT_LAD_T16_FIRST_TOUCH].timestamp_ns == 2400);
+	CHECK(ladder.step[NVT_LAD_T17_FIRST_COORD].status == NVT_LAD_PASS);
+	CHECK(ladder.step[NVT_LAD_T17_FIRST_COORD].rc == 0);
+	before = ladder.step[NVT_LAD_T16_FIRST_TOUCH];
+	nvt_record_frame(&ladder, &rt, NULL, 100000, -EIO, 0, 0, 0, 2500);
+	CHECK(before.timestamp_ns == ladder.step[NVT_LAD_T16_FIRST_TOUCH].timestamp_ns);
+	CHECK(ladder.step[NVT_LAD_T16_FIRST_TOUCH].status == NVT_LAD_PASS);
+	CHECK(ladder.step[NVT_LAD_T17_FIRST_COORD].status == NVT_LAD_PASS);
+	CHECK(rt.last_frame_len == 0 && rt.errors == 4);
+	printf("PASS ladder_frame_runtime: 18-step snapshot, bounded frame copy, first valid coord latched\n");
+	return 0;
+}
+
 int main(void)
 {
 	if (test_stage_contract() || test_trace_initialization_and_retry() ||
 	    test_trace_error_history() || test_id_valid() ||
 	    test_id_rejections() || test_id_transport_failures() ||
-	    test_input_real_events())
+	    test_input_real_events() || test_delayed_and_reset_failure() ||
+	    test_firmware_inventory() || test_ladder_and_frame_runtime())
 		return 1;
 	printf("ALL TOUCH HOST TESTS PASSED (%u checks)\n", checks);
 	return 0;

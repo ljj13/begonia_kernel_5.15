@@ -20,6 +20,7 @@
 
 #include <linux/delay.h>
 #include <linux/device.h>
+#include <linux/atomic.h>
 #include <linux/err.h>
 #include <linux/firmware.h>
 #include <linux/gpio.h>
@@ -207,6 +208,12 @@ static int nvt_spi_transfer_once(void *ctx, const u8 *tx, u8 *rx,
 	*actual = msg.actual_length;
 	if (!ret)
 		ret = msg.status;
+	/*
+	 * One invocation is one bounded SPI message. Record it on the task
+	 * ladder (T08) and in the runtime counters; rx != NULL marks a read.
+	 * No retry happens here: nvt_transport_xfer owns the fixed retry cap.
+	 */
+	begonia_touch_diag_note_xfer(rx != NULL, ret, len, msg.actual_length);
 	return ret;
 }
 
@@ -775,6 +782,50 @@ static void nvt_id_observe_cb(void *ctx, const struct nvt_id_outcome *out)
 			 out->id[4], out->id[5], out->trim_entry);
 	begonia_touch_diag_set_chip_id_ex(out->id, out->valid, out->attempts,
 					  out->rc, out->result);
+	begonia_touch_diag_set_trim_entry(out->trim_entry);
+	/* Task ladder T09: were the six trim-ID bytes actually transferred? */
+	if (out->result == NVT_ID_TIMEOUT || out->result == NVT_ID_SHORT_TRANSFER ||
+	    out->result == NVT_ID_IO_ERROR) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T09_TRIM_ID_READ,
+					      NVT_LAD_FAIL,
+					      out->rc ? out->rc : -EIO,
+					      out->result == NVT_ID_TIMEOUT ?
+					      "trim ID SPI transfer timed out" :
+					      out->result == NVT_ID_SHORT_TRANSFER ?
+					      "trim ID read was short" :
+					      "trim ID SPI transfer I/O error");
+	} else if (out->result == NVT_ID_RESET_FAILED) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T09_TRIM_ID_READ,
+					      NVT_LAD_FAIL,
+					      out->rc ? out->rc : -EIO,
+					      "reset before ID read failed; ID not read");
+	} else {
+		begonia_touch_diag_set_ladder(NVT_LAD_T09_TRIM_ID_READ,
+					      NVT_LAD_PASS, 0,
+					      "trim ID bytes read from controller");
+	}
+	/* Task ladder T10: does the trim ID match a supported chip? */
+	if (out->valid)
+		begonia_touch_diag_set_ladder(NVT_LAD_T10_CHIP_MATCH,
+					      NVT_LAD_PASS, 0,
+					      "chip ID matches trim table entry");
+	else
+		begonia_touch_diag_set_ladder(NVT_LAD_T10_CHIP_MATCH,
+					      NVT_LAD_FAIL,
+					      out->rc ? out->rc : -ENODEV,
+					      out->result == NVT_ID_ALL_FF ?
+					      "chip ID rejected: all_ff" :
+					      out->result == NVT_ID_ALL_00 ?
+					      "chip ID rejected: all_00" :
+					      out->result == NVT_ID_INVALID_PATTERN ?
+					      "chip ID rejected: invalid_pattern" :
+					      out->result == NVT_ID_RESET_FAILED ?
+					      "chip ID rejected: reset_failed" :
+					      out->result == NVT_ID_TIMEOUT ?
+					      "chip ID rejected: timeout" :
+					      out->result == NVT_ID_SHORT_TRANSFER ?
+					      "chip ID rejected: short_transfer" :
+					      "chip ID rejected: io_error");
 }
 
 static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
@@ -814,20 +865,35 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
 
 	ret = nvt_firmware_gate(ts->chip_id_valid);
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+					      NVT_LAD_SKIP, -ENODEV,
+					      "chip ID not confirmed; request_firmware not called");
+		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+					      NVT_LAD_SKIP, -ENODEV,
+					      "chip ID not confirmed; firmware never loaded");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "refusing firmware request %s: chip ID not confirmed (%d)\n",
 			name, ret);
 		return ret;
 	}
 	memset(&pkg, 0, sizeof(pkg));
+	begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+				      NVT_LAD_RUNNING, 0,
+				      "request_firmware called with selected name");
 	dev_info(ts->dev, NVT_LOG_PREFIX "requesting firmware %s\n", name);
 	ret = request_firmware(&fw, name, ts->dev);
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+					      NVT_LAD_FAIL, ret,
+					      "request_firmware failed (missing/unreadable?)");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "request_firmware(%s) failed: %d (looked in /vendor/firmware, /lib/firmware)\n",
 			name, ret);
 		return ret;
 	}
+	begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+				      NVT_LAD_PASS, 0,
+				      "request_firmware returned firmware image");
 	dev_info(ts->dev, NVT_LOG_PREFIX "firmware %s loaded: %zu bytes\n",
 		 name, fw->size);
 
@@ -835,6 +901,9 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
 	pkg.dev = ts->dev;
 	ret = nvt_fw_parse(&pkg, fw);
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+					      NVT_LAD_FAIL, ret,
+					      "firmware image rejected by container parse");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "firmware container parse rejected %s: %d\n",
 			name, ret);
@@ -848,18 +917,34 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
 	ret = nvt_download_firmware_locked(ts, &pkg);
 	nvt_fw_pkg_release(&pkg);
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+					      NVT_LAD_FAIL, ret,
+					      "firmware SRAM download/verify failed");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "firmware SRAM download failed: %d\n", ret);
 		return ret;
 	}
 	dev_info(ts->dev, NVT_LOG_PREFIX "firmware SRAM download complete\n");
-	return nvt_get_fw_info_locked(ts);
+	ret = nvt_get_fw_info_locked(ts);
+	if (ret)
+		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+					      NVT_LAD_FAIL, ret,
+					      "firmware info read failed after SRAM load");
+	else
+		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+					      NVT_LAD_PASS, 0,
+					      "firmware active in SRAM; info/ID read ok");
+	return ret;
 }
 
 static int nvt_reset_for_id_locked(struct nvt_ts_data *ts)
 {
 	int ret;
 
+	begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET, NVT_LAD_RUNNING, 0,
+				      ts->reset_gpio >= 0 ?
+				      "reset sequence started (GPIO low->high)" :
+				      "reset sequence started (software only)");
 	begonia_touch_diag_stage_begin(NVT_T11_RESET_ASSERTED,
 				       ts->reset_gpio >= 0 ? "reset GPIO sequence" :
 				       "software engineering reset");
@@ -876,15 +961,24 @@ static int nvt_reset_for_id_locked(struct nvt_ts_data *ts)
 		mdelay(10);
 		begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, 0,
 					       "reset GPIO low then high; ID read follows");
+		begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET,
+					      NVT_LAD_PASS, 0,
+					      ret ? "reset GPIO low->high done; engineering reset write failed (best effort)" :
+					      "reset GPIO driven low then high");
 		return 0;
 	}
 	if (ret) {
 		begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, ret,
 					       "no GPIO and engineering reset failed");
+		begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET,
+					      NVT_LAD_FAIL, ret,
+					      "no reset GPIO and software reset write failed");
 		return ret;
 	}
 	begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, 0,
 				       "software engineering reset; no reset GPIO");
+	begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET, NVT_LAD_PASS, 0,
+				      "software reset only; no reset GPIO");
 	return 0;
 }
 
@@ -900,6 +994,18 @@ static void nvt_fw_work_fn(struct work_struct *work)
 	ts->fw_loaded = false;
 	ts->chip_id_valid = false;
 	ts->first_input_delivered = false;
+	begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+				      NVT_LAD_RUNNING, 0,
+				      "firmware cycle started; awaiting chip-ID gate");
+	begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+				      NVT_LAD_RUNNING, 0,
+				      "awaiting firmware request and download");
+	begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
+				      NVT_LAD_UNKNOWN, 0,
+				      "new firmware cycle; IRQ not yet unmasked");
+	begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
+				      NVT_LAD_UNKNOWN, 0,
+				      "new firmware cycle; no coordinate yet");
 	begonia_touch_diag_stage_begin(NVT_T12_CHIP_ID_GATED,
 				       "fresh reset and ID read before firmware");
 	ret = nvt_reset_for_id_locked(ts);
@@ -910,6 +1016,12 @@ static void nvt_fw_work_fn(struct work_struct *work)
 				       "fresh ID confirmed before download");
 	ret = nvt_firmware_gate(ts->chip_id_valid);
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+					      NVT_LAD_SKIP, -ENODEV,
+					      "chip ID not confirmed; request_firmware not called");
+		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+					      NVT_LAD_SKIP, -ENODEV,
+					      "chip ID not confirmed; firmware never loaded");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "refusing firmware download: controller not confirmed (%d)\n",
 			ret);
@@ -931,11 +1043,25 @@ static void nvt_fw_work_fn(struct work_struct *work)
 			ts->irq_masked = false;
 			begonia_touch_diag_stage_begin(NVT_T17_INPUT_EVENTS,
 						       "IRQ unmasked; awaiting real point frame");
+			begonia_touch_diag_set_irq(ts->irq, ts->irq_flags,
+						   true, true);
+			begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ,
+						      NVT_LAD_PASS, 0,
+						      "threaded IRQ enabled after firmware ready");
+			begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
+						      NVT_LAD_RUNNING, 0,
+						      "IRQ unmasked; awaiting first touch frame");
+			begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
+						      NVT_LAD_RUNNING, 0,
+						      "IRQ unmasked; awaiting in-range coordinate");
 			dev_info(ts->dev,
 				 NVT_LOG_PREFIX "firmware ready, touch irq %d enabled\n",
 				 ts->irq);
 		}
 	} else {
+		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ,
+					      NVT_LAD_RUNNING, 0,
+					      "IRQ acquired but remains masked; firmware not ready");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "firmware init failed (%d); touch irq remains masked\n",
 			ret);
@@ -992,6 +1118,7 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
 	};
 	struct nvt_touch_frame frame;
 	int ret;
+	int points;
 
 	mutex_lock(&ts->lock);
 	if (!ts->fw_loaded || ts->suspended || ts->removing)
@@ -1010,12 +1137,31 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
 	ret = nvt_touch_decode(point_data, sizeof(point_data), ts->max_fingers,
 			       ts->abs_x_max, ts->abs_y_max, &frame);
 	if (ret < 0) {
+		/* ret < 0 here means decode rejected; byte count is the frame size. */
+		begonia_touch_diag_note_frame(point_data, sizeof(point_data),
+					      ret, 0, 0, 0);
 		begonia_touch_diag_note_error(NVT_T17_INPUT_EVENTS, ret,
 					     "point frame decode rejected");
 		goto out_unlock;
 	}
+	points = ret;
+	/*
+	 * Latch T16/T17 only after the decoded frame was actually accepted by
+	 * the input sink.  Record a rejected emit as an error instead.
+	 */
 	ret = nvt_touch_emit(&frame, &sink, ts->max_fingers);
-	if (!ret && !ts->first_input_delivered) {
+	if (ret) {
+		begonia_touch_diag_note_frame(point_data, sizeof(point_data),
+					      ret, 0, 0, 0);
+		begonia_touch_diag_note_error(NVT_T17_INPUT_EVENTS, ret,
+					     "touch frame emit to evdev failed");
+		goto out_unlock;
+	}
+	begonia_touch_diag_note_frame(point_data, sizeof(point_data),
+				      points, (unsigned int)points,
+				      points > 0 ? frame.point[0].x : 0U,
+				      points > 0 ? frame.point[0].y : 0U);
+	if (!ts->first_input_delivered) {
 		ts->first_input_delivered = true;
 		begonia_touch_diag_stage_result(NVT_T17_INPUT_EVENTS, 0,
 					       "real input frame emitted to evdev");
@@ -1030,6 +1176,7 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 {
 	struct device_node *child;
 	const char *fw_str;
+	const char *sel_reason = NULL;
 	u32 val;
 	int ret;
 
@@ -1091,16 +1238,19 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 	ts->cfg_index = -1;
 	if (!of_property_read_string(np, "novatek,fw-name", &fw_str)) {
 		strscpy(ts->fw_name, fw_str, sizeof(ts->fw_name));
+		sel_reason = "DT root novatek,fw-name";
 	} else if (!of_property_read_u32(np, "novatek,fw-cfg-index", &val)) {
 		if (val < ts->nr_cfg) {
 			ts->cfg_index = val;
 			strscpy(ts->fw_name, ts->cfg[val].fw_name,
 				sizeof(ts->fw_name));
+			sel_reason = "DT novatek,fw-cfg-index property";
 		}
 	} else if (ts->nr_cfg) {
 		ts->cfg_index = 0;
 		strscpy(ts->fw_name, ts->cfg[0].fw_name,
 			sizeof(ts->fw_name));
+		sel_reason = "DT default first config (cfg_0)";
 	}
 
 	if (fw_cfg_index >= 0) {
@@ -1108,6 +1258,7 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 			ts->cfg_index = fw_cfg_index;
 			strscpy(ts->fw_name, ts->cfg[fw_cfg_index].fw_name,
 				sizeof(ts->fw_name));
+			sel_reason = "module param fw_cfg_index override";
 		} else {
 			dev_warn(ts->dev,
 				 NVT_LOG_PREFIX "fw_cfg_index=%d out of range (DT has %u configs)\n",
@@ -1117,12 +1268,25 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 	if (fw_name && *fw_name) {
 		strscpy(ts->fw_name, fw_name, sizeof(ts->fw_name));
 		ts->cfg_index = -1;
+		sel_reason = "module param fw_name override";
 	}
 	if (!ts->fw_name[0]) {
+		begonia_touch_diag_set_fw_selection("", "no name in DT/param",
+						    ts->cfg_index, ts->nr_cfg);
+		begonia_touch_diag_set_ladder(NVT_LAD_T11_FW_SELECT,
+					      NVT_LAD_FAIL, -EINVAL,
+					      "no firmware name in DT or fw_name param");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "no firmware name in DT or fw_name parameter\n");
 		return -EINVAL;
 	}
+	begonia_touch_diag_set_fw_selection(ts->fw_name,
+					    sel_reason ? sel_reason :
+							"unspecified selection",
+					    ts->cfg_index, ts->nr_cfg);
+	begonia_touch_diag_set_ladder(NVT_LAD_T11_FW_SELECT, NVT_LAD_PASS, 0,
+				      sel_reason ? sel_reason :
+				      "firmware name selected");
 
 	ret = 0;
 	dev_info(ts->dev,
@@ -1144,12 +1308,15 @@ static int nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
 			     struct regulator **out)
 {
 	struct regulator *reg;
+	unsigned int which = name[0] == 'v' ? 0U : 1U;
+	int microvolt;
 	int ret;
 
 	*out = NULL;
 	reg = devm_regulator_get_optional(ts->dev, name);
 	if (IS_ERR(reg)) {
 		ret = PTR_ERR(reg);
+		begonia_touch_diag_set_regulator(which, false, false, ret, 0);
 		if (ret == -ENODEV)
 			return 0;
 		if (ret != -EPROBE_DEFER)
@@ -1160,13 +1327,20 @@ static int nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
 	}
 	ret = regulator_enable(reg);
 	if (ret) {
+		begonia_touch_diag_set_regulator(which, true, false, ret, 0);
 		dev_err(ts->dev, NVT_LOG_PREFIX "regulator %s enable failed: %d\n",
 			name, ret);
 		return ret;
 	}
 	ret = devm_add_action_or_reset(ts->dev, nvt_regulator_action, reg);
-	if (ret)
+	if (ret) {
+		/* devm_add_action_or_reset already ran the disable action. */
+		begonia_touch_diag_set_regulator(which, true, false, ret, 0);
 		return ret;
+	}
+	/* Diagnostic only: read the rail chosen by DT; never sets voltage. */
+	microvolt = regulator_get_voltage(reg);
+	begonia_touch_diag_set_regulator(which, true, true, 0, microvolt);
 	*out = reg;
 	return 0;
 }
@@ -1187,8 +1361,16 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
 	if (IS_ERR(ts->pinctrl)) {
 		ret = PTR_ERR(ts->pinctrl);
 		ts->pinctrl = NULL;
-		if (ret == -ENODEV || ret == -ENOENT)
+		begonia_touch_diag_set_pinctrl(false, false, false);
+		if (ret == -ENODEV || ret == -ENOENT) {
+			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
+						      NVT_LAD_SKIP, 0,
+						      "no vendor pinctrl states; core default only");
 			return 0;
+		}
+		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
+					      NVT_LAD_FAIL, ret,
+					      "devm_pinctrl_get failed");
 		return ret;
 	}
 
@@ -1199,8 +1381,16 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
 		/* Mainline style DT: the core has already selected "default". */
 		ts->pinctrl_active = NULL;
 		ts->pinctrl_suspend = NULL;
-		if (ret == -EPROBE_DEFER)
+		begonia_touch_diag_set_pinctrl(true, false, false);
+		if (ret == -EPROBE_DEFER) {
+			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
+						      NVT_LAD_FAIL, ret,
+						      "pmx_ts_active lookup deferred");
 			return ret;
+		}
+		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
+					      NVT_LAD_SKIP, ret,
+					      "pmx_ts_active absent; core default only");
 		return 0;
 	}
 	ts->pinctrl_suspend = pinctrl_lookup_state(ts->pinctrl,
@@ -1208,18 +1398,33 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
 	if (IS_ERR(ts->pinctrl_suspend)) {
 		ret = PTR_ERR(ts->pinctrl_suspend);
 		ts->pinctrl_suspend = NULL;
-		if (ret == -EPROBE_DEFER)
+		begonia_touch_diag_set_pinctrl(true, false, false);
+		if (ret == -EPROBE_DEFER) {
+			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
+						      NVT_LAD_FAIL, ret,
+						      "pmx_ts_suspend lookup deferred");
 			return ret;
+		}
+		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
+					      NVT_LAD_SKIP, ret,
+					      "pmx_ts_suspend lookup failed; active not selected");
 		return 0;
 	}
 
 	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_active);
 	if (ret) {
+		begonia_touch_diag_set_pinctrl(true, false, true);
+		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
+					      NVT_LAD_FAIL, ret,
+					      "pinctrl_select_state(pmx_ts_active) failed");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "pinctrl select pmx_ts_active failed: %d\n",
 			ret);
 		return ret;
 	}
+	begonia_touch_diag_set_pinctrl(true, true, true);
+	begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL, NVT_LAD_PASS, 0,
+				      "pmx_ts_active states acquired and selected");
 	dev_info(ts->dev,
 		 NVT_LOG_PREFIX "pinctrl active selected (pmx_ts_active)\n");
 	return 0;
@@ -1428,6 +1633,43 @@ static int nvt_scan_child(struct device *dev, void *data)
 	return 0;
 }
 
+/*
+ * Task ladder T00: is there an available touch transport child node in
+ * the live DT under an MTK SPI controller this driver supports?  A vendor
+ * root node such as /ts_novatek ("novatek,NVT-ts-spi") is NOT an SPI child
+ * because its parent is not one of those controllers, so it is not counted.
+ */
+static bool nvt_dt_has_transport_child(void)
+{
+	static const char * const compat[] = {
+		"xiaomi,spi-for-tp",
+		"novatek,NVT-ts-spi",
+		"novatek,nt36672a",
+	};
+	struct device_node *np, *parent;
+	unsigned int i;
+	bool supported;
+
+	for (i = 0; i < ARRAY_SIZE(compat); i++) {
+		np = of_find_compatible_node(NULL, NULL, compat[i]);
+		if (!np)
+			continue;
+		supported = false;
+		if (of_device_is_available(np)) {
+			parent = of_get_parent(np);
+			supported = nvt_controller_supported(parent);
+			of_node_put(parent);
+		}
+		of_node_put(np);
+		if (supported)
+			return true;
+	}
+	return false;
+}
+
+/* Counts spi_driver probe entries to check whether spi core matched a child. */
+static atomic_t nvt_probe_entries = ATOMIC_INIT(0);
+
 static DEFINE_MUTEX(nvt_owner_mutex);
 static struct device *nvt_owner_device;
 static unsigned int nvt_owner_bus;
@@ -1545,6 +1787,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		ret = devm_gpio_request_one(dev, ts->reset_gpio,
 					    GPIOF_OUT_INIT_LOW, "NVT-tp-rst");
 		if (ret) {
+			begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET,
+						      NVT_LAD_FAIL, ret,
+						      "reset GPIO claim failed");
 			begonia_touch_diag_stage_result(NVT_T07_RESET_GPIO, ret,
 							"reset GPIO claim failed");
 			dev_err(dev, NVT_LOG_PREFIX "reset GPIO request failed: %d\n",
@@ -1619,19 +1864,31 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		nvt_board_diag(ts, known);
 	}
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T06_REGULATORS,
+					      NVT_LAD_FAIL, ret,
+					      ret == -EPROBE_DEFER ?
+					      "regulator supplier deferred" :
+					      "regulator enable/acquire failed");
 		begonia_touch_diag_stage_result(NVT_T09_REGULATORS, ret,
 						ret == -EPROBE_DEFER ?
 						"regulator supplier deferred" :
 						"regulator enable failed");
 		goto fail;
 	}
-	if (ts->vddi || ts->avdd)
+	if (ts->vddi || ts->avdd) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T06_REGULATORS,
+					      NVT_LAD_PASS, 0,
+					      "optional regulator(s) acquired and enabled");
 		begonia_touch_diag_stage_result(NVT_T09_REGULATORS, 0,
 						"at least one optional regulator handle enabled");
-	else
+	} else {
+		begonia_touch_diag_set_ladder(NVT_LAD_T06_REGULATORS,
+					      NVT_LAD_SKIP, -ENODEV,
+					      "no vddi/avdd handles; none enabled (not hw proof)");
 		begonia_touch_diag_stage_state(NVT_T09_REGULATORS,
 					       NVT_STATE_NOT_PRESENT, 0,
 					       "no optional vddi/avdd handles; not hardware proof");
+	}
 
 	begonia_touch_diag_stage_begin(NVT_T10_SPI_SETUP,
 				       "allocate wire buffers and configure mode 0/bits 8");
@@ -1639,6 +1896,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	ts->rx_buf = devm_kmalloc(dev, NVT_XFER_BUF_LEN, GFP_KERNEL);
 	if (!ts->tx_buf || !ts->rx_buf) {
 		ret = -ENOMEM;
+		begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
+					      NVT_LAD_SKIP, ret,
+					      "wire buffers unavailable; no transfer attempted");
 		begonia_touch_diag_stage_result(NVT_T10_SPI_SETUP, ret,
 						"SPI wire buffer allocation failed");
 		goto fail;
@@ -1654,6 +1914,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	spi->max_speed_hz = ts->spi_max_freq;
 	ret = spi_setup(spi);
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
+					      NVT_LAD_SKIP, ret,
+					      "spi_setup failed; no transfer attempted");
 		begonia_touch_diag_stage_result(NVT_T10_SPI_SETUP, ret,
 						ret == -EPROBE_DEFER ?
 						"spi_setup deferred" :
@@ -1663,6 +1926,11 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 			ts->spi_max_freq, ret);
 		goto fail;
 	}
+	begonia_touch_diag_set_spi(spi, spi->mode, spi->max_speed_hz,
+				   spi->bits_per_word);
+	begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
+				      NVT_LAD_RUNNING, 0,
+				      "spi_setup ok; no completed read transfer yet");
 	begonia_touch_diag_stage_result(NVT_T10_SPI_SETUP, 0,
 					"SPI mode 0, 8 bits, wire buffers ready");
 	dev_info(dev,
@@ -1714,21 +1982,32 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	if (!ret)
 		ret = input_register_device(ts->input_dev);
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T15_INPUT,
+					      NVT_LAD_FAIL, ret,
+					      "input allocation/registration failed");
 		begonia_touch_diag_stage_result(NVT_T13_INPUT_REGISTERED, ret,
 						"input registration failed");
 		dev_err(dev, NVT_LOG_PREFIX "input registration failed: %d\n", ret);
 		goto fail;
 	}
+	begonia_touch_diag_set_ladder(NVT_LAD_T15_INPUT, NVT_LAD_PASS, 0,
+				      "multitouch input device registered");
 	begonia_touch_diag_stage_result(NVT_T13_INPUT_REGISTERED, 0,
 					"multitouch input registered");
 
 	begonia_touch_diag_stage_begin(NVT_T14_IRQ_REQUESTED,
 				       "request threaded IRQ then mask until firmware active");
 	ts->irq = irq;
+	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
+				      "requesting threaded IRQ");
 	ret = devm_request_threaded_irq(dev, irq, NULL, nvt_ts_irq_thread,
 					ts->irq_flags | IRQF_ONESHOT,
 					NVT_DRV_NAME, ts);
 	if (ret) {
+		begonia_touch_diag_set_irq(irq, ts->irq_flags, false, false);
+		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ,
+					      NVT_LAD_FAIL, ret,
+					      "devm_request_threaded_irq failed");
 		begonia_touch_diag_stage_result(NVT_T14_IRQ_REQUESTED, ret,
 						"threaded IRQ request failed");
 		dev_err(dev,
@@ -1738,6 +2017,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	}
 	disable_irq_nosync(irq);
 	ts->irq_masked = true;
+	begonia_touch_diag_set_irq(irq, ts->irq_flags, true, false);
+	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
+				      "IRQ acquired and masked until firmware ready");
 	begonia_touch_diag_stage_result(NVT_T14_IRQ_REQUESTED, 0,
 					"threaded IRQ requested and masked");
 
@@ -1784,18 +2066,46 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 					      "delayed firmware work queued; not started");
 		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
 					      "firmware not ready; input events not attempted");
+		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+					      NVT_LAD_RUNNING, 0,
+					      "delayed firmware work queued; not started");
+		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+					      NVT_LAD_RUNNING, 0,
+					      "delayed firmware work queued; not ready");
+		begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
+					      NVT_LAD_RUNNING, 0,
+					      "IRQ masked until firmware ready; no frame yet");
+		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
+					      NVT_LAD_RUNNING, 0,
+					      "awaiting firmware and in-range coordinate");
 	} else {
 		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
 					      "auto_update=0; firmware download disabled");
 		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
 					      "auto_update=0; IRQ stays masked");
+		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+					      NVT_LAD_SKIP, 0,
+					      "auto_update=0; firmware not requested");
+		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+					      NVT_LAD_SKIP, 0,
+					      "auto_update=0; firmware stays inactive");
+		begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
+					      NVT_LAD_SKIP, 0,
+					      "auto_update=0; IRQ masked, no events");
+		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
+					      NVT_LAD_SKIP, 0,
+					      "auto_update=0; IRQ masked, no coordinate");
 		dev_info(dev,
 			 NVT_LOG_PREFIX "auto_update=0: firmware download and touch irq are disabled\n");
 	}
+	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_PASS, 0,
+				      "probe exited successfully");
 	begonia_touch_diag_probe_end(0);
 	return 0;
 
 fail:
+	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL, ret,
+				      "probe exited with error; inspect prior layers");
 	if (config_np)
 		of_node_put(config_np);
 	begonia_touch_diag_set_driver(nvt_driver_compatible, ret, false);
@@ -1810,6 +2120,12 @@ static void nvt_ts_remove_common(struct nvt_ts_data *ts)
 				      "driver removed; firmware inactive");
 	begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
 				      "driver removed; input events inactive");
+	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_SKIP, -ENODEV,
+				      "driver removed; IRQ unbound");
+	begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH, NVT_LAD_SKIP,
+				      -ENODEV, "driver removed; no touch events");
+	begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD, NVT_LAD_SKIP,
+				      -ENODEV, "driver removed; no coordinates");
 
 	mutex_lock(&ts->lock);
 	ts->removing = true;
@@ -1867,6 +2183,13 @@ static int nvt_ts_suspend(struct device *dev)
 	nvt_pinctrl_set_suspend(ts);
 	begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
 				      "suspended; touch input inactive");
+	begonia_touch_diag_set_irq(ts->irq, ts->irq_flags, true, false);
+	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
+				      "IRQ requested but masked while suspended");
+	begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH, NVT_LAD_SKIP, 0,
+				      "suspended; touch input inactive");
+	begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD, NVT_LAD_SKIP, 0,
+				      "suspended; no coordinates");
 	mutex_unlock(&ts->lock);
 	dev_info(ts->dev, NVT_LOG_PREFIX "suspend complete (deep-sleep ret=%d)\n",
 		 ret);
@@ -1892,6 +2215,14 @@ static int nvt_ts_resume(struct device *dev)
 					      "resume queued fresh reset/ID check and firmware");
 		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
 					      "resume pending firmware; input events inactive");
+		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING,
+					      0, "resume reloads firmware; IRQ masked");
+		begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
+					      NVT_LAD_UNKNOWN, 0,
+					      "resume pending firmware; no touch yet");
+		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
+					      NVT_LAD_UNKNOWN, 0,
+					      "resume pending firmware; no coordinate");
 		queue_delayed_work(ts->fw_wq, &ts->fw_work, 0);
 	}
 	mutex_unlock(&ts->lock);
@@ -1930,7 +2261,16 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
 
 	/* Diagnostic state exists before allocation/DT/pinctrl/provider work. */
 	begonia_touch_diag_early_init();
+	atomic_inc(&nvt_probe_entries);
 	begonia_touch_diag_probe_begin();
+	begonia_touch_diag_set_ladder(NVT_LAD_T00_DT_NODE, NVT_LAD_PASS, 0,
+				      "spi child DT node bound to this driver");
+	begonia_touch_diag_set_ladder(NVT_LAD_T02_SPI_CHILD, NVT_LAD_PASS, 0,
+				      "spi_device exists and reached driver probe");
+	begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH, NVT_LAD_PASS,
+				      0, "spi core matched child; probe entered");
+	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_RUNNING, 0,
+				      "spi_driver probe entered");
 	begonia_touch_diag_stage_begin(NVT_T04_PROBE_ENTERED,
 				       "real spi_driver probe entered");
 	begonia_touch_diag_set_driver(nvt_driver_compatible, -115, false);
@@ -1953,6 +2293,16 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
 	of_node_put(parent);
 	if (!spi->controller || !controller_ok) {
 		ret = -EPROBE_DEFER;
+		if (!spi->controller)
+			begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
+						      NVT_LAD_FAIL,
+						      NVT_RC_EPROBE_DEFER,
+						      "spi_device has no bound SPI controller");
+		else
+			begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
+						      NVT_LAD_FAIL,
+						      NVT_RC_EINVAL,
+						      "controller parent missing or unsupported compatible");
 		begonia_touch_diag_stage_result(NVT_T02_SPI_PROVIDER,
 						spi->controller ?
 						NVT_RC_EINVAL :
@@ -1966,6 +2316,8 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
 		}
 		goto fail_no_owner;
 	}
+	begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER, NVT_LAD_PASS,
+				      0, "bound SPI controller is MTK mt6765/mt6785 compatible");
 	begonia_touch_diag_stage_result(NVT_T02_SPI_PROVIDER, 0,
 					"MTK SPI controller and bound child present");
 
@@ -1984,6 +2336,9 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
 	spi_set_drvdata(spi, ts);
 	ret = nvt_ts_probe_common(ts, &spi->dev, spi->dev.of_node);
 	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL,
+					      ret,
+					      "probe exited with error; inspect prior layers");
 		spi_set_drvdata(spi, NULL);
 		nvt_release_owner(spi);
 		return ret;
@@ -1991,6 +2346,8 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
 	return 0;
 
 fail_no_owner:
+	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL, ret,
+				      "probe exited with error; inspect prior layers");
 	begonia_touch_diag_set_driver(nvt_driver_compatible, ret, false);
 	begonia_touch_diag_probe_end(ret);
 	return ret;
@@ -2019,6 +2376,7 @@ static struct spi_driver nvt_spi_driver = {
 
 static int __init nvt_ts_init(void)
 {
+	bool dt_child;
 	int ret;
 	int candidates = 0;
 
@@ -2029,6 +2387,43 @@ static int __init nvt_ts_init(void)
 
 	/* Inventory BEFORE registration so an unbound/no-match result is visible. */
 	bus_for_each_dev(&spi_bus_type, NULL, &candidates, nvt_scan_child);
+	dt_child = nvt_dt_has_transport_child();
+	if (!dt_child) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T00_DT_NODE,
+					      NVT_LAD_FAIL, -ENODEV,
+					      "no spi child in DT");
+		begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
+					      NVT_LAD_SKIP, -ENODEV,
+					      "no spi child in DT; controller binding not probed");
+		begonia_touch_diag_set_ladder(NVT_LAD_T02_SPI_CHILD,
+					      NVT_LAD_FAIL, -ENODEV,
+					      "no spi child in DT");
+		begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH,
+					      NVT_LAD_SKIP, -ENODEV,
+					      "no spi child in DT; no driver match possible");
+	} else {
+		begonia_touch_diag_set_ladder(NVT_LAD_T00_DT_NODE,
+					      NVT_LAD_PASS, 0,
+					      "available touch SPI child node present in DT");
+		if (candidates) {
+			begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
+						      NVT_LAD_PASS, 0,
+						      "spi_device enumerated under MTK SPI controller");
+			begonia_touch_diag_set_ladder(NVT_LAD_T02_SPI_CHILD,
+						      NVT_LAD_PASS, 0,
+						      "spi_device exists on bus before driver registration");
+		} else {
+			begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
+						      NVT_LAD_UNKNOWN, 0,
+						      "touch DT child present; controller binding not observed");
+			begonia_touch_diag_set_ladder(NVT_LAD_T02_SPI_CHILD,
+						      NVT_LAD_FAIL, -ENODEV,
+						      "DT child present but no spi_device under supported controller");
+			begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH,
+						      NVT_LAD_SKIP, -ENODEV,
+						      "no spi_device to match");
+		}
+	}
 	if (candidates)
 		begonia_touch_diag_stage_result(NVT_T02_SPI_PROVIDER, 0,
 						"matching SPI child(ren) present before driver registration");
@@ -2042,10 +2437,18 @@ static int __init nvt_ts_init(void)
 	ret = spi_register_driver(&nvt_spi_driver);
 	begonia_touch_diag_set_driver_registration(ret == 0, ret);
 	if (ret) {
+		if (candidates)
+			begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH,
+						      NVT_LAD_FAIL, ret,
+						      "spi_register_driver failed before any match");
 		begonia_touch_diag_stage_result(NVT_T01_DRIVER_REGISTERED, ret,
 						"spi_register_driver failed");
 		return ret;
 	}
+	if (candidates && atomic_read(&nvt_probe_entries) == 0)
+		begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH,
+					      NVT_LAD_FAIL, -ENODEV,
+					      "spi child exists but spi core never called probe (no match)");
 	begonia_touch_diag_stage_result(NVT_T01_DRIVER_REGISTERED, 0,
 					"single spi_driver registered");
 	pr_info(NVT_LOG_PREFIX "Novatek NVT-ts SPI driver loaded (sole spi_driver)\n");

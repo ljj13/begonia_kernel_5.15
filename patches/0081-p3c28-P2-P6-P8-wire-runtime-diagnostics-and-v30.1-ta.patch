@@ -1,0 +1,3211 @@
+From 5ae29e1eb4783812327c03bc8b998ab78bf5eb84 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 26 Dec 2026 04:06:17 +0800
+Subject: [PATCH 81/81] p3c28(P2-P6/P8): wire runtime diagnostics and v30.1
+ targets
+
+P2: add the bounded Novatek touch ladder and host-verifiable SPI transport records. P3: add read-only VBIF/NTC and MT6360 identity observations without fake calibrated values. P6: add MT6785 display color/dither bindings as build-only, hardware-unverified code. P8: add v30.1 GKI targets and fragments, including explicit QEMU observer opt-in. Native DRM and external Midgard remain outside device candidates.
+---
+ BUILD.bazel                                   | 238 ++++++++++
+ .../begonia_gki_v301_android_diag.config      |   4 +
+ .../configs/begonia_gki_v301_combined.config  |   4 +
+ .../configs/begonia_gki_v301_power.config     |   3 +
+ .../configs/begonia_gki_v301_qemu.config      |   4 +
+ .../configs/begonia_gki_v301_touch.config     |   3 +
+ drivers/gpu/drm/mediatek/mtk_disp_color.c     |   8 +
+ drivers/gpu/drm/mediatek/mtk_drm_drv.c        |  11 +-
+ .../input/touchscreen/begonia_touch_diag.c    | 316 +++++++++++++
+ .../input/touchscreen/novatek/nvt_ts_ladder.h | 358 +++++++++++++++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 419 +++++++++++++++++-
+ drivers/power/supply/begonia_battery.c        | 162 ++++++-
+ drivers/power/supply/begonia_battery_calc.h   |  13 +-
+ drivers/power/supply/begonia_mt6360_diag.h    |  16 +
+ drivers/power/supply/begonia_mt6360_txn.h     |  41 +-
+ drivers/power/supply/begonia_mt6360_vbus.c    | 196 ++++++--
+ drivers/power/supply/begonia_power_diag.h     | 266 +++++++++++
+ drivers/soc/mediatek/mt6785-mmsys.h           | 119 +++--
+ include/linux/begonia_touch_diag.h            |  86 ++++
+ 19 files changed, 2154 insertions(+), 113 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_v301_android_diag.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v301_combined.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v301_power.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v301_qemu.config
+ create mode 100644 arch/arm64/configs/begonia_gki_v301_touch.config
+ create mode 100755 drivers/input/touchscreen/novatek/nvt_ts_ladder.h
+ create mode 100755 drivers/power/supply/begonia_power_diag.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index d00a851a2..64e928349 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4101,3 +4101,241 @@ copy_to_dist_dir(
+ )
+ # --- END begonia P3-C.27 v30 android_diag ---
+ # --- END begonia P3-C.27 v30 set ---
++
++
++# --- BEGIN begonia P3-C.28 v301 set ---
++# P3-C.28 v30.1: same fragment stacks as the reviewed v30 targets plus the
++# v301 opt-in fragment that lists only config symbols justified by this
++# round's implemented source changes. Build-only (GPU/native DRM) paths are
++# excluded from every target here.
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v301_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v301_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v301_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v301_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v301_combined",
++    ],
++    flat = True,
++)
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v301_touch_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v301_touch",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v301_touch_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v30_touch.config",
++        "arch/arm64/configs/begonia_gki_v301_touch.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v301_touch_dist",
++    data = [
++        ":kernel_aarch64_begonia_v301_touch",
++    ],
++    flat = True,
++)
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v301_power_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v301_power",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v301_power_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v30_power.config",
++        "arch/arm64/configs/begonia_gki_v301_power.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v301_power_dist",
++    data = [
++        ":kernel_aarch64_begonia_v301_power",
++    ],
++    flat = True,
++)
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v301_android_diag_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v301_android_diag",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v301_android_diag_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v301_android_diag.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v301_android_diag_dist",
++    data = [
++        ":kernel_aarch64_begonia_v301_android_diag",
++    ],
++    flat = True,
++)
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v301_qemu_smoke_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v301_qemu_smoke",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v301_qemu_smoke_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v30_qemu.config",
++        "arch/arm64/configs/begonia_gki_v301_qemu.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v301_qemu_smoke_dist",
++    data = [
++        ":kernel_aarch64_begonia_v301_qemu_smoke",
++    ],
++    flat = True,
++)
++
++# --- END begonia P3-C.28 v301 set ---
+diff --git a/arch/arm64/configs/begonia_gki_v301_android_diag.config b/arch/arm64/configs/begonia_gki_v301_android_diag.config
+new file mode 100644
+index 000000000..b67d53204
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v301_android_diag.config
+@@ -0,0 +1,4 @@
++# begonia android_diag v30.1 opt-in fragment (P3-C.28)
++# Only symbols justified by this round's reviewed source changes.
++# P3-C.28 v30.1: real /proc/begonia_android_obs runtime producer (P7).
++CONFIG_BEGONIA_ANDROID_OBS=y
+diff --git a/arch/arm64/configs/begonia_gki_v301_combined.config b/arch/arm64/configs/begonia_gki_v301_combined.config
+new file mode 100644
+index 000000000..0f5b4cad8
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v301_combined.config
+@@ -0,0 +1,4 @@
++# begonia combined v30.1 opt-in fragment (P3-C.28)
++# Only symbols justified by this round's reviewed source changes.
++# P3-C.28 v30.1: real /proc/begonia_android_obs runtime producer (P7).
++CONFIG_BEGONIA_ANDROID_OBS=y
+diff --git a/arch/arm64/configs/begonia_gki_v301_power.config b/arch/arm64/configs/begonia_gki_v301_power.config
+new file mode 100644
+index 000000000..0e6335667
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v301_power.config
+@@ -0,0 +1,3 @@
++# begonia power v30.1 opt-in fragment (P3-C.28)
++# Only symbols justified by this round's reviewed source changes.
++# P3-C.28 v30.1: inherits the audited v30 specialization; no new Kconfig symbol is introduced by this round for this path.
+diff --git a/arch/arm64/configs/begonia_gki_v301_qemu.config b/arch/arm64/configs/begonia_gki_v301_qemu.config
+new file mode 100644
+index 000000000..5d9b0f6a6
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v301_qemu.config
+@@ -0,0 +1,4 @@
++# begonia qemu_smoke v30.1 opt-in fragment (P3-C.28)
++# Only symbols justified by this round's reviewed source changes.
++# P3-C.28 v30.1: real /proc/begonia_android_obs runtime producer (P7).
++CONFIG_BEGONIA_ANDROID_OBS=y
+diff --git a/arch/arm64/configs/begonia_gki_v301_touch.config b/arch/arm64/configs/begonia_gki_v301_touch.config
+new file mode 100644
+index 000000000..526aa4cd9
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v301_touch.config
+@@ -0,0 +1,3 @@
++# begonia touch v30.1 opt-in fragment (P3-C.28)
++# Only symbols justified by this round's reviewed source changes.
++# P3-C.28 v30.1: inherits the audited v30 specialization; no new Kconfig symbol is introduced by this round for this path.
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_color.c b/drivers/gpu/drm/mediatek/mtk_disp_color.c
+index 473f5bb5c..4b0e15dfa 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_color.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_color.c
+@@ -19,6 +19,8 @@
+ #define DISP_COLOR_START_MT2701			0x0f00
+ #define DISP_COLOR_START_MT8167			0x0400
+ #define DISP_COLOR_START_MT8173			0x0c00
++/* MT6785: vendor mt6785/dispsys/ddp_reg_pq.h DISP_COLOR_START = +0xC00 */
++#define DISP_COLOR_START_MT6785			0x0c00
+ #define DISP_COLOR_START(comp)			((comp)->data->color_offset)
+ #define DISP_COLOR_WIDTH(comp)			(DISP_COLOR_START(comp) + 0x50)
+ #define DISP_COLOR_HEIGHT(comp)			(DISP_COLOR_START(comp) + 0x54)
+@@ -150,6 +152,10 @@ static const struct mtk_disp_color_data mt8173_color_driver_data = {
+ 	.color_offset = DISP_COLOR_START_MT8173,
+ };
+ 
++static const struct mtk_disp_color_data mt6785_color_driver_data = {
++	.color_offset = DISP_COLOR_START_MT6785,
++};
++
+ static const struct of_device_id mtk_disp_color_driver_dt_match[] = {
+ 	{ .compatible = "mediatek,mt2701-disp-color",
+ 	  .data = &mt2701_color_driver_data},
+@@ -157,6 +163,8 @@ static const struct of_device_id mtk_disp_color_driver_dt_match[] = {
+ 	  .data = &mt8167_color_driver_data},
+ 	{ .compatible = "mediatek,mt8173-disp-color",
+ 	  .data = &mt8173_color_driver_data},
++	{ .compatible = "mediatek,mt6785-disp-color",
++	  .data = &mt6785_color_driver_data},
+ 	{},
+ };
+ MODULE_DEVICE_TABLE(of, mtk_disp_color_driver_dt_match);
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.c b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
+index d6ba9e0ae..bfa5dc162 100644
+--- a/drivers/gpu/drm/mediatek/mtk_drm_drv.c
++++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
+@@ -161,8 +161,11 @@ static const enum mtk_ddp_comp_id mt8183_mtk_ddp_ext[] = {
+ /*
+  * MT6785 primary display path implemented by the in-tree 5.15 components:
+  * OVL0 -> RDMA0 -> DSI0.  Other MT6785 blocks (OVL0_2L/OVL1_2L, CCORR, AAL,
+- * gamma, dither, WDMA, RDMA1, RSZ, DPI) have no adapted in-tree driver yet
+- * and are intentionally not listed in a path.
++ * gamma, WDMA, RDMA1, RSZ, DPI, and the vendor POSTMASK block) have no
++ * adapted in-tree driver yet.  COLOR0 and DITHER0 now have MT6785 matches,
++ * but the vendor ddp_path.c module list shows they are only reachable
++ * through the fixed COLOR0 -> CCORR0 -> AAL0 -> GAMMA0 -> POSTMASK chain,
++ * so they stay out of the active path until that chain is supported.
+  */
+ static const enum mtk_ddp_comp_id mt6785_mtk_ddp_main[] = {
+ 	DDP_COMPONENT_OVL0,
+@@ -449,6 +452,8 @@ static const struct of_device_id mtk_ddp_comp_dt_ids[] = {
+ 	  .data = (void *)MTK_DISP_COLOR },
+ 	{ .compatible = "mediatek,mt8173-disp-color",
+ 	  .data = (void *)MTK_DISP_COLOR },
++	{ .compatible = "mediatek,mt6785-disp-color",
++	  .data = (void *)MTK_DISP_COLOR },
+ 	{ .compatible = "mediatek,mt8167-disp-aal",
+ 	  .data = (void *)MTK_DISP_AAL},
+ 	{ .compatible = "mediatek,mt8173-disp-aal",
+@@ -465,6 +470,8 @@ static const struct of_device_id mtk_ddp_comp_dt_ids[] = {
+ 	  .data = (void *)MTK_DISP_DITHER },
+ 	{ .compatible = "mediatek,mt8183-disp-dither",
+ 	  .data = (void *)MTK_DISP_DITHER },
++	{ .compatible = "mediatek,mt6785-disp-dither",
++	  .data = (void *)MTK_DISP_DITHER },
+ 	{ .compatible = "mediatek,mt8173-disp-ufoe",
+ 	  .data = (void *)MTK_DISP_UFOE },
+ 	{ .compatible = "mediatek,mt2701-dsi",
+diff --git a/drivers/input/touchscreen/begonia_touch_diag.c b/drivers/input/touchscreen/begonia_touch_diag.c
+index ff13ea109..e29af15f5 100644
+--- a/drivers/input/touchscreen/begonia_touch_diag.c
++++ b/drivers/input/touchscreen/begonia_touch_diag.c
+@@ -11,9 +11,11 @@
+ #include <linux/input.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/proc_fs.h>
+ #include <linux/seq_file.h>
+ #include <linux/slab.h>
++#include <linux/spi/spi.h>
+ #include <linux/spinlock.h>
+ #include <linux/string.h>
+ #include <linux/timekeeping.h>
+@@ -31,6 +33,12 @@ struct begonia_touch_ctx {
+ static DEFINE_SPINLOCK(btd_lock);
+ static struct begonia_touch_ctx btd;
+ 
++/* Task ladder timestamps are monotonic and include suspend time. */
++static u64 btd_boottime_ns(void)
++{
++	return ktime_get_boottime_ns();
++}
++
+ static void btd_reset_touch_locked(void)
+ {
+ 	int i;
+@@ -176,10 +184,16 @@ void begonia_touch_diag_early_init(void)
+ {
+ 	unsigned long flags;
+ 	u64 now = ktime_get_ns();
++	u64 boot_ns = btd_boottime_ns();
+ 
+ 	spin_lock_irqsave(&btd_lock, flags);
+ 	if (!btd.info.diag_initialized) {
+ 		nvt_trace_init(&btd.info.trace, now);
++		nvt_ladder_init(&btd.info.ladder, boot_ns);
++		memset(&btd.info.runtime, 0, sizeof(btd.info.runtime));
++		btd.info.chip_trim_entry = -1;
++		btd.info.irq = 0;
++		btd.info.fw_cfg_selected = -1;
+ 		btd.info.diag_initialized = true;
+ 	}
+ 	spin_unlock_irqrestore(&btd_lock, flags);
+@@ -305,6 +319,205 @@ void begonia_touch_diag_set_transport(unsigned int transfers,
+ }
+ EXPORT_SYMBOL_GPL(begonia_touch_diag_set_transport);
+ 
++void begonia_touch_diag_set_ladder(unsigned int step, unsigned int status,
++				   int rc, const char *reason)
++{
++	unsigned long flags;
++	u64 now = btd_boottime_ns();
++
++	spin_lock_irqsave(&btd_lock, flags);
++	nvt_ladder_set(&btd.info.ladder, step, status, rc, now, reason);
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_ladder);
++
++static void btd_copy_span(char *dst, size_t cap, const char *src, size_t len)
++{
++	size_t i;
++
++	if (!dst || !cap)
++		return;
++	if (!src)
++		len = 0;
++	for (i = 0; i + 1 < cap && i < len && src[i]; i++)
++		dst[i] = src[i];
++	dst[i] = '\0';
++}
++
++/* Split an OF node full name into its name and unit-address parts. */
++static void btd_node_text(const struct device_node *np, char *name,
++			  size_t ncap, char *unit, size_t ucap, char *compat,
++			  size_t ccap)
++{
++	const char *full;
++	const char *base;
++	const char *at;
++	const char *cs;
++
++	if (name && ncap)
++		name[0] = '\0';
++	if (unit && ucap)
++		unit[0] = '\0';
++	if (compat && ccap)
++		compat[0] = '\0';
++	if (!np)
++		return;
++	full = of_node_full_name(np);
++	base = kbasename(full ? full : "");
++	at = strchr(base, '@');
++	if (at) {
++		btd_copy_span(name, ncap, base, (size_t)(at - base));
++		nvt_copy_text(unit, (unsigned int)ucap, at + 1);
++	} else {
++		nvt_copy_text(name, (unsigned int)ncap, base);
++	}
++	cs = of_get_property(np, "compatible", NULL);
++	if (cs)
++		nvt_copy_text(compat, (unsigned int)ccap, cs);
++}
++
++void begonia_touch_diag_set_spi(struct spi_device *spi, unsigned int mode,
++				unsigned int max_hz, unsigned int bits_per_word)
++{
++	struct begonia_touch_spi_info tmp;
++	struct device_node *parent = NULL;
++	unsigned long flags;
++
++	memset(&tmp, 0, sizeof(tmp));
++	if (spi) {
++		tmp.valid = true;
++		tmp.bus_num = spi->controller ? spi->controller->bus_num : -1;
++		tmp.chip_select = spi->chip_select;
++		tmp.mode = mode;
++		tmp.max_hz = max_hz;
++		tmp.bits_per_word = bits_per_word;
++		if (spi->dev.of_node) {
++			btd_node_text(spi->dev.of_node, tmp.node_name,
++				      sizeof(tmp.node_name), tmp.node_unit,
++				      sizeof(tmp.node_unit), tmp.compatible,
++				      sizeof(tmp.compatible));
++			parent = of_get_parent(spi->dev.of_node);
++			if (parent) {
++				btd_node_text(parent, tmp.ctrl_name,
++					      sizeof(tmp.ctrl_name),
++					      tmp.ctrl_unit,
++					      sizeof(tmp.ctrl_unit),
++					      tmp.ctrl_compatible,
++					      sizeof(tmp.ctrl_compatible));
++				of_node_put(parent);
++			}
++		}
++	}
++	spin_lock_irqsave(&btd_lock, flags);
++	btd.info.spi = tmp;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_spi);
++
++void begonia_touch_diag_set_pinctrl(bool acquired, bool active_selected,
++				    bool suspend_available)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	btd.info.pinctrl_acquired = acquired;
++	btd.info.pinctrl_active_selected = active_selected;
++	btd.info.pinctrl_suspend_available = suspend_available;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_pinctrl);
++
++void begonia_touch_diag_set_regulator(unsigned int which, bool present,
++				      bool enabled, int rc, int microvolt)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	if (which == 0) {
++		btd.info.vddi_present = present;
++		btd.info.vddi_enabled = present && enabled;
++		btd.info.vddi_rc = rc;
++		btd.info.vddi_uv = microvolt;
++	} else {
++		btd.info.avdd_present = present;
++		btd.info.avdd_enabled = present && enabled;
++		btd.info.avdd_rc = rc;
++		btd.info.avdd_uv = microvolt;
++	}
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_regulator);
++
++void begonia_touch_diag_set_irq(int irq, unsigned long trigger, bool requested,
++				bool enabled)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	btd.info.irq = irq;
++	btd.info.irq_trigger = trigger;
++	btd.info.irq_requested = requested;
++	btd.info.irq_enabled = requested && enabled;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_irq);
++
++void begonia_touch_diag_set_fw_selection(const char *name, const char *reason,
++					 int cfg_index, unsigned int nr_cfg)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	if (name)
++		nvt_copy_text(btd.info.fw_selected,
++			      (unsigned int)sizeof(btd.info.fw_selected), name);
++	if (reason)
++		nvt_copy_text(btd.info.fw_selected_reason,
++			      (unsigned int)sizeof(btd.info.fw_selected_reason),
++			      reason);
++	btd.info.fw_cfg_selected = cfg_index;
++	btd.info.fw_nr_cfg = nr_cfg;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_fw_selection);
++
++void begonia_touch_diag_set_trim_entry(int entry)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	btd.info.chip_trim_entry = entry;
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_set_trim_entry);
++
++void begonia_touch_diag_note_xfer(bool is_read, int rc, unsigned int len,
++				  unsigned int actual_len)
++{
++	unsigned long flags;
++	u64 now = btd_boottime_ns();
++
++	spin_lock_irqsave(&btd_lock, flags);
++	nvt_record_xfer(&btd.info.ladder, &btd.info.runtime,
++			is_read ? 1 : 0, rc, len, actual_len, now);
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_note_xfer);
++
++void begonia_touch_diag_note_frame(const u8 *raw, unsigned int len,
++				   int decode_rc, unsigned int points,
++				   unsigned int x, unsigned int y)
++{
++	unsigned long flags;
++	u64 now = btd_boottime_ns();
++
++	spin_lock_irqsave(&btd_lock, flags);
++	nvt_record_frame(&btd.info.ladder, &btd.info.runtime, raw, len,
++			 decode_rc, points, x, y, now);
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++EXPORT_SYMBOL_GPL(begonia_touch_diag_note_frame);
++
+ void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
+ {
+ 	unsigned long flags;
+@@ -468,6 +681,19 @@ static struct input_handler btd_handler = {
+ 	.id_table = btd_ids,
+ };
+ 
++static const char *btd_trigger_name(unsigned long trigger)
++{
++	switch (trigger & 0x0fUL) {
++	case 0: return "none";
++	case 1: return "edge-rising";
++	case 2: return "edge-falling";
++	case 3: return "edge-both";
++	case 4: return "level-high";
++	case 8: return "level-low";
++	default: return "other";
++	}
++}
++
+ static int btd_show(struct seq_file *m, void *v)
+ {
+ 	struct begonia_touch_diag_info *pinfo;
+@@ -574,6 +800,96 @@ static int btd_show(struct seq_file *m, void *v)
+ 			   s->last_error_ns,
+ 			   s->detail[0] ? s->detail : "none");
+ 	}
++	/* P2 task ladder (separate numbering from the legacy "stage Txx"). */
++	seq_puts(m, "ladder: task T00..T17 status=PASS|FAIL|SKIP|RUNNING|UNKNOWN timestamps=ktime_get_boottime_ns\n");
++	for (i = 0; i < NVT_LADDER_STEP_COUNT; i++) {
++		const struct nvt_ladder_step_record *s = &info.ladder.step[i];
++
++		seq_printf(m, "ladder T%02d: %s status=%s errno=%d at_ns=%llu first_ns=%llu reason=%s\n",
++			   i, nvt_ladder_step_name(i),
++			   nvt_ladder_status_name(s->status), s->rc,
++			   s->timestamp_ns, s->first_ns,
++			   s->reason[0] ? s->reason : "none");
++	}
++	seq_printf(m, "ladder_clock: source=ktime_get_boottime_ns initialized_ns=%llu valid=%s\n",
++		   info.ladder.initialized_ns,
++		   nvt_ladder_valid(&info.ladder) ? "yes" : "no");
++	seq_printf(m, "spi: valid=%s controller_bus=%d chip_select=%u mode=0x%x max_frequency=%u bits_per_word=%u node=%s@%s compatible=%s controller_node=%s@%s controller_compatible=%s\n",
++		   info.spi.valid ? "yes" : "no", info.spi.bus_num,
++		   info.spi.chip_select, info.spi.mode, info.spi.max_hz,
++		   info.spi.bits_per_word,
++		   info.spi.node_name[0] ? info.spi.node_name : "unset",
++		   info.spi.node_unit[0] ? info.spi.node_unit : "unset",
++		   info.spi.compatible[0] ? info.spi.compatible : "unset",
++		   info.spi.ctrl_name[0] ? info.spi.ctrl_name : "unset",
++		   info.spi.ctrl_unit[0] ? info.spi.ctrl_unit : "unset",
++		   info.spi.ctrl_compatible[0] ?
++			   info.spi.ctrl_compatible : "unset");
++	seq_printf(m, "pinctrl: devm_acquired=%s active_state=pmx_ts_active:%s suspend_state=pmx_ts_suspend:%s\n",
++		   info.pinctrl_acquired ? "yes" : "no",
++		   info.pinctrl_active_selected ? "selected" : "not_selected",
++		   info.pinctrl_suspend_available ? "available" : "unavailable");
++	seq_printf(m, "regulators: vddi=%s enabled=%s uV=%d rc=%d avdd=%s enabled=%s uV=%d rc=%d\n",
++		   info.vddi_present ? "present" : "absent",
++		   info.vddi_enabled ? "yes" : "no", info.vddi_uv,
++		   info.vddi_rc, info.avdd_present ? "present" : "absent",
++		   info.avdd_enabled ? "yes" : "no", info.avdd_uv,
++		   info.avdd_rc);
++	if (info.board_known & BEGONIA_TOUCH_BOARD_RESET_VALID)
++		seq_printf(m, "reset_gpio: gpio=%d claimed=%s polarity=active_low driver=low_assert_high_release\n",
++			   info.reset_gpio,
++			   info.reset_gpio_claimed ? "yes" : "no");
++	else
++		seq_puts(m, "reset_gpio: gpio=unset claimed=no polarity=n/a\n");
++	seq_printf(m, "irq: number=%d trigger=%s(0x%lx) requested=%s enabled=%s\n",
++		   info.irq, btd_trigger_name(info.irq_trigger),
++		   info.irq_trigger, info.irq_requested ? "yes" : "no",
++		   info.irq_enabled ? "yes" : "no");
++	if (info.chip_id_valid || info.id_attempts)
++		seq_printf(m, "chip: raw=%02X%02X%02X%02X%02X%02X valid=%s trim_entry=%d id_gate=%s attempts=%u rc=%d\n",
++			   info.chip_id[0], info.chip_id[1], info.chip_id[2],
++			   info.chip_id[3], info.chip_id[4], info.chip_id[5],
++			   info.chip_id_valid ? "yes" : "no",
++			   info.chip_trim_entry,
++			   nvt_id_result_name(info.chip_id_result),
++			   info.id_attempts, info.chip_id_rc);
++	else
++		seq_puts(m, "chip: raw=not_read valid=no trim_entry=-1 id_gate=not_read attempts=0 rc=0\n");
++	seq_printf(m, "firmware_select: name=%s reason=%s cfg_index=%d configs=%u\n",
++		   info.fw_selected[0] ? info.fw_selected : "none",
++		   info.fw_selected_reason[0] ? info.fw_selected_reason :
++						"not_selected",
++		   info.fw_cfg_selected, info.fw_nr_cfg);
++	seq_printf(m, "firmware_request: name=%s tried=%s loaded=%s rc=%d search=/vendor/firmware,/lib/firmware\n",
++		   info.firmware[0] ? info.firmware :
++		   (info.fw_selected[0] ? info.fw_selected : "none"),
++		   info.fw_tried ? "yes" : "no",
++		   info.fw_loaded ? "yes" : "no", info.fw_rc);
++	seq_printf(m, "events: frames=%u touches=%u errors=%u crc_errors=%u short_reads=%u timeouts=%u transfers=%u\n",
++		   info.runtime.frames, info.runtime.touches,
++		   info.runtime.errors, info.runtime.crc_errors,
++		   info.runtime.short_reads, info.runtime.timeouts,
++		   info.runtime.transfers);
++	if (info.runtime.last_frame_valid) {
++		unsigned int j;
++
++		seq_printf(m, "last_frame: len=%u hex=",
++			   info.runtime.last_frame_len);
++		for (j = 0; j < info.runtime.last_frame_len; j++)
++			seq_printf(m, "%02x", info.runtime.last_frame[j]);
++		seq_printf(m, " decode_ok=%s\n",
++			   info.runtime.last_decode_ok ? "yes" : "no");
++	} else {
++		seq_puts(m, "last_frame: none\n");
++	}
++	if (info.runtime.last_coord_valid)
++		seq_printf(m, "last_coords: x=%u y=%u points=%u\n",
++			   info.runtime.last_x, info.runtime.last_y,
++			   info.runtime.last_points);
++	else
++		seq_printf(m, "last_coords: none (last_points=%u)\n",
++			   info.runtime.last_points);
++	seq_puts(m, "crc_note: point frames carry no CRC field; crc_errors counts only explicit frame CRC rejections (none produced)\n");
+ #undef info
+ 	kfree(pinfo);
+ 	return 0;
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_ladder.h b/drivers/input/touchscreen/novatek/nvt_ts_ladder.h
+new file mode 100755
+index 000000000..2007f888d
+--- /dev/null
++++ b/drivers/input/touchscreen/novatek/nvt_ts_ladder.h
+@@ -0,0 +1,358 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Novatek NVT-ts task diagnostic ladder (T00..T17), shared by the kernel
++ * driver, /proc/begonia_touch_diag and the host mock tests.
++ *
++ * This header has no Linux dependencies (only nvt_ts_protocol.h), so the
++ * exact same inline implementation is compiled into nvt_ts_spi.c,
++ * begonia_touch_diag.c and tools/touch_test.  There is no host-only copy.
++ *
++ * The ladder in THIS header is the task/layer ladder.  Its step numbers
++ * collide numerically with the older driver-pipeline trace in
++ * nvt_ts_protocol.h (enum nvt_touch_stage, printed as "stage Txx"); that
++ * trace is kept unchanged for backward compatibility and printed as
++ * "stage Txx".  The task ladder is printed separately as "ladder Txx".
++ * Mapping (task ladder -> legacy pipeline stage(s)):
++ *
++ *   T00 DT_NODE          -> T02_SPI_PROVIDER (pre-registration scan) / T05_DT_CONFIG
++ *   T01 SPI_CONTROLLER   -> T02_SPI_PROVIDER
++ *   T02 SPI_CHILD        -> T02_SPI_PROVIDER (pre-scan) / T04_PROBE_ENTERED
++ *   T03 DRIVER_MATCH     -> T01_DRIVER_REGISTERED + T04_PROBE_ENTERED
++ *   T04 PROBE            -> T04_PROBE_ENTERED (+ trace.probe_*)
++ *   T05 PINCTRL          -> T06_PINCTRL
++ *   T06 REGULATORS       -> T09_REGULATORS
++ *   T07 RESET            -> T07_RESET_GPIO (claim) + T11_RESET_ASSERTED
++ *   T08 SPI_TRANSFER     -> T10_SPI_SETUP (armed) then first real read
++ *   T09 TRIM_ID_READ     -> T12_CHIP_ID_GATED (read half)
++ *   T10 CHIP_MATCH       -> T12_CHIP_ID_GATED (match half)
++ *   T11 FW_SELECT        -> T05_DT_CONFIG (config selection)
++ *   T12 FW_REQUEST       -> T16_FIRMWARE_SRAM (request phase)
++ *   T13 FW_READY         -> T16_FIRMWARE_SRAM (ready phase)
++ *   T14 IRQ              -> T08_IRQ_RESOURCE + T14_IRQ_REQUESTED + T17 unmask
++ *   T15 INPUT            -> T13_INPUT_REGISTERED
++ *   T16 FIRST_TOUCH      -> T17_INPUT_EVENTS
++ *   T17 FIRST_COORD      -> T17_INPUT_EVENTS (sub-event, legacy has no
++ *                           separate coordinate step)
++ *   legacy-only: T00_CONFIG_COMPILED, T03_SPI_OWNERSHIP, T15_WORKQUEUE_SYSFS
++ *
++ * Status vocabulary: UNKNOWN (not observable / not attempted yet),
++ * RUNNING (in progress or partially done, e.g. IRQ acquired but masked),
++ * PASS, FAIL (errno in rc), SKIP (optional/not applicable by design).
++ * Timestamps are monotonic boottime nanoseconds (ktime_get_boottime_ns in
++ * the kernel; the host tests pass their own synthetic clock value).
++ */
++#ifndef NVT_TS_LADDER_H
++#define NVT_TS_LADDER_H
++
++#include "nvt_ts_protocol.h"
++
++#define NVT_LADDER_MAGIC		0x4c414431U	/* "LAD1" */
++#define NVT_LADDER_REASON_MAX		56U
++#define NVT_RUNTIME_FRAME_MAX		NVT_PROTO_FRAME_LEN
++
++enum nvt_ladder_step {
++	NVT_LAD_T00_DT_NODE = 0,
++	NVT_LAD_T01_SPI_CONTROLLER,
++	NVT_LAD_T02_SPI_CHILD,
++	NVT_LAD_T03_DRIVER_MATCH,
++	NVT_LAD_T04_PROBE,
++	NVT_LAD_T05_PINCTRL,
++	NVT_LAD_T06_REGULATORS,
++	NVT_LAD_T07_RESET,
++	NVT_LAD_T08_SPI_TRANSFER,
++	NVT_LAD_T09_TRIM_ID_READ,
++	NVT_LAD_T10_CHIP_MATCH,
++	NVT_LAD_T11_FW_SELECT,
++	NVT_LAD_T12_FW_REQUEST,
++	NVT_LAD_T13_FW_READY,
++	NVT_LAD_T14_IRQ,
++	NVT_LAD_T15_INPUT,
++	NVT_LAD_T16_FIRST_TOUCH,
++	NVT_LAD_T17_FIRST_COORD,
++	NVT_LADDER_STEP_COUNT
++};
++
++enum nvt_ladder_status {
++	NVT_LAD_UNKNOWN = 0,
++	NVT_LAD_SKIP,
++	NVT_LAD_RUNNING,
++	NVT_LAD_PASS,
++	NVT_LAD_FAIL
++};
++
++struct nvt_ladder_step_record {
++	unsigned char status;
++	int rc;
++	unsigned long long timestamp_ns;
++	unsigned long long first_ns;
++	char reason[NVT_LADDER_REASON_MAX];
++};
++
++struct nvt_ladder {
++	unsigned int magic;
++	unsigned long long initialized_ns;
++	struct nvt_ladder_step_record step[NVT_LADDER_STEP_COUNT];
++};
++
++/* Fixed-size bounded event counters and last-frame capture. */
++struct nvt_touch_runtime {
++	unsigned int transfers;
++	unsigned int frames;
++	unsigned int touches;
++	unsigned int errors;
++	unsigned int crc_errors;
++	unsigned int short_reads;
++	unsigned int timeouts;
++	unsigned int last_frame_len;
++	unsigned int last_points;
++	unsigned int last_x;
++	unsigned int last_y;
++	unsigned char last_frame_valid;
++	unsigned char last_decode_ok;
++	unsigned char last_coord_valid;
++	unsigned char reserved;
++	unsigned char last_frame[NVT_RUNTIME_FRAME_MAX];
++};
++
++static inline const char *nvt_ladder_status_name(unsigned int status)
++{
++	switch (status) {
++	case NVT_LAD_UNKNOWN: return "UNKNOWN";
++	case NVT_LAD_SKIP: return "SKIP";
++	case NVT_LAD_RUNNING: return "RUNNING";
++	case NVT_LAD_PASS: return "PASS";
++	case NVT_LAD_FAIL: return "FAIL";
++	default: return "UNKNOWN";
++	}
++}
++
++static inline const char *nvt_ladder_step_name(unsigned int step)
++{
++	switch (step) {
++	case NVT_LAD_T00_DT_NODE: return "DT_NODE";
++	case NVT_LAD_T01_SPI_CONTROLLER: return "SPI_CONTROLLER";
++	case NVT_LAD_T02_SPI_CHILD: return "SPI_CHILD";
++	case NVT_LAD_T03_DRIVER_MATCH: return "DRIVER_MATCH";
++	case NVT_LAD_T04_PROBE: return "PROBE";
++	case NVT_LAD_T05_PINCTRL: return "PINCTRL";
++	case NVT_LAD_T06_REGULATORS: return "REGULATORS";
++	case NVT_LAD_T07_RESET: return "RESET";
++	case NVT_LAD_T08_SPI_TRANSFER: return "SPI_TRANSFER";
++	case NVT_LAD_T09_TRIM_ID_READ: return "TRIM_ID_READ";
++	case NVT_LAD_T10_CHIP_MATCH: return "CHIP_MATCH";
++	case NVT_LAD_T11_FW_SELECT: return "FW_SELECT";
++	case NVT_LAD_T12_FW_REQUEST: return "FW_REQUEST";
++	case NVT_LAD_T13_FW_READY: return "FW_READY";
++	case NVT_LAD_T14_IRQ: return "IRQ";
++	case NVT_LAD_T15_INPUT: return "INPUT";
++	case NVT_LAD_T16_FIRST_TOUCH: return "FIRST_TOUCH";
++	case NVT_LAD_T17_FIRST_COORD: return "FIRST_COORD";
++	default: return "INVALID";
++	}
++}
++
++static inline int nvt_ladder_valid(const struct nvt_ladder *l)
++{
++	return l && l->magic == NVT_LADDER_MAGIC;
++}
++
++/* Every step starts explicitly UNKNOWN with reason "not observed". */
++static inline void nvt_ladder_init(struct nvt_ladder *l,
++				   unsigned long long now_ns)
++{
++	unsigned int i;
++	unsigned char *p = (unsigned char *)l;
++
++	if (!l)
++		return;
++	for (i = 0; i < sizeof(*l); i++)
++		p[i] = 0;
++	l->magic = NVT_LADDER_MAGIC;
++	l->initialized_ns = now_ns;
++	for (i = 0; i < NVT_LADDER_STEP_COUNT; i++) {
++		l->step[i].status = (unsigned char)NVT_LAD_UNKNOWN;
++		l->step[i].rc = 0;
++		l->step[i].timestamp_ns = now_ns;
++		l->step[i].first_ns = 0;
++		nvt_copy_text(l->step[i].reason,
++			      sizeof(l->step[i].reason), "not observed");
++	}
++}
++
++/*
++ * Record one observation for a step.  Invariants: PASS always carries
++ * rc == 0; FAIL never carries rc == 0 (normalized to -EIO); RUNNING/UNKNOWN
++ * carry rc == 0; SKIP keeps a negative reason errno when one is supplied
++ * (e.g. -ENODEV for "gate closed, not attempted"), else 0.  first_ns is
++ * the first time the step was observed
++ * in any non-UNKNOWN state; timestamp_ns is the last observation.
++ */
++static inline int nvt_ladder_set(struct nvt_ladder *l, unsigned int step,
++				 unsigned int status, int rc,
++				 unsigned long long now_ns,
++				 const char *reason)
++{
++	struct nvt_ladder_step_record *s;
++
++	if (!nvt_ladder_valid(l) || step >= NVT_LADDER_STEP_COUNT ||
++	    status > NVT_LAD_FAIL)
++		return NVT_RC_EINVAL;
++	if (status == NVT_LAD_FAIL) {
++		if (rc == 0)
++			rc = NVT_RC_EIO;
++		if (rc > 0)
++			rc = -rc;
++	} else if (status != NVT_LAD_SKIP) {
++		rc = 0;
++	} else if (rc > 0) {
++		rc = -rc;
++	}
++	s = &l->step[step];
++	if (status != NVT_LAD_UNKNOWN && !s->first_ns)
++		s->first_ns = now_ns;
++	s->status = (unsigned char)status;
++	s->rc = rc;
++	s->timestamp_ns = now_ns;
++	nvt_copy_text(s->reason, sizeof(s->reason),
++		      reason ? reason : "unspecified");
++	return 0;
++}
++
++/*
++ * Classify one raw SPI message against the task ladder.
++ *
++ * One call == one spi_sync message, including each retry issued by
++ * nvt_transport_xfer.  is_read is non-zero for messages that return data
++ * (rx_buf != NULL).  A message with rc == 0 but actual != len is counted
++ * as a short transfer (-EMSGSIZE), never as success.  T08 (SPI transfer
++ * ok, first read) turns PASS on the first successful read and stays PASS
++ * afterwards; a failed read before that turns it FAIL with the errno.
++ * Transfer counters keep counting every message regardless of T08 state.
++ */
++static inline void nvt_record_xfer(struct nvt_ladder *l,
++				   struct nvt_touch_runtime *rt,
++				   unsigned char is_read, int rc,
++				   unsigned int len, unsigned int actual,
++				   unsigned long long now_ns)
++{
++	if (!rt)
++		return;
++	rt->transfers++;
++	if (rc > 0)
++		rc = NVT_RC_EIO;
++	if (!rc && actual != len)
++		rc = NVT_RC_EMSGSIZE;
++	if (rc) {
++		rt->errors++;
++		if (rc == NVT_RC_ETIMEDOUT)
++			rt->timeouts++;
++		else if (rc == NVT_RC_EMSGSIZE && is_read)
++			rt->short_reads++;
++	}
++	if (!nvt_ladder_valid(l) || !is_read)
++		return;
++	if (!rc) {
++		if (l->step[NVT_LAD_T08_SPI_TRANSFER].status != NVT_LAD_PASS)
++			nvt_ladder_set(l, NVT_LAD_T08_SPI_TRANSFER,
++				       NVT_LAD_PASS, 0, now_ns,
++				       "SPI read message completed full length");
++		return;
++	}
++	if (l->step[NVT_LAD_T08_SPI_TRANSFER].status != NVT_LAD_PASS) {
++		if (rc == NVT_RC_ETIMEDOUT)
++			nvt_ladder_set(l, NVT_LAD_T08_SPI_TRANSFER,
++				       NVT_LAD_FAIL, rc, now_ns,
++				       "SPI read timeout (no retries exhausted yet)");
++		else if (rc == NVT_RC_EMSGSIZE)
++			nvt_ladder_set(l, NVT_LAD_T08_SPI_TRANSFER,
++				       NVT_LAD_FAIL, rc, now_ns,
++				       "SPI read short transfer");
++		else
++			nvt_ladder_set(l, NVT_LAD_T08_SPI_TRANSFER,
++				       NVT_LAD_FAIL, rc, now_ns,
++				       "SPI read message failed");
++	}
++}
++
++/*
++ * Record one interrupt point-frame read/decoded result.
++ * - raw/len are the bytes actually received (bounded copy to
++ *   last_frame, at most NVT_RUNTIME_FRAME_MAX bytes).
++ * - decode_rc < 0: decode or input-sink emit rejected the frame ->
++ *   errors++, T16 FAIL.  The driver only calls this after emit for a
++ *   successfully decoded frame, so PASS is never latched ahead of evdev.
++ * - decode_rc >= 0 and points == 0: empty/release-only frame -> frames++,
++ *   T16 stays/returns RUNNING; no coordinate is claimed.
++ * - decode_rc >= 0 and points > 0: frames++, touches++, last x/y updated;
++ *   T16 PASS (first touch event) and T17 PASS (first valid coordinate).
++ *   Once PASS, later empty frames do not downgrade T16/T17.
++ * crc_errors is never touched here: the 66-byte vendor point frame parsed
++ * by this driver carries no CRC field and no CRC check exists in the
++ * point path (vendor uses CRC only for bootloader firmware download).
++ */
++static inline void nvt_record_frame(struct nvt_ladder *l,
++				    struct nvt_touch_runtime *rt,
++				    const unsigned char *raw, unsigned int len,
++				    int decode_rc, unsigned int points,
++				    unsigned int x, unsigned int y,
++				    unsigned long long now_ns)
++{
++	unsigned int i, n;
++
++	if (!rt)
++		return;
++	n = 0;
++	if (raw) {
++		n = len < NVT_RUNTIME_FRAME_MAX ? len : NVT_RUNTIME_FRAME_MAX;
++		rt->last_frame_valid = 1;
++	} else {
++		rt->last_frame_valid = 0;
++	}
++	for (i = 0; i < NVT_RUNTIME_FRAME_MAX; i++)
++		rt->last_frame[i] = i < n ? raw[i] : 0;
++	rt->last_frame_len = n;
++	if (decode_rc < 0) {
++		rt->errors++;
++		rt->last_decode_ok = 0;
++		rt->last_points = 0;
++		rt->last_coord_valid = 0;
++		if (nvt_ladder_valid(l) &&
++		    l->step[NVT_LAD_T16_FIRST_TOUCH].status != NVT_LAD_PASS)
++			nvt_ladder_set(l, NVT_LAD_T16_FIRST_TOUCH,
++				       NVT_LAD_FAIL,
++				       decode_rc ? decode_rc : NVT_RC_EINVAL,
++				       now_ns, "point frame decode/emit rejected");
++		return;
++	}
++	rt->frames++;
++	rt->last_decode_ok = 1;
++	rt->last_points = points;
++	if (!points) {
++		rt->last_coord_valid = 0;
++		if (nvt_ladder_valid(l) &&
++		    l->step[NVT_LAD_T16_FIRST_TOUCH].status != NVT_LAD_PASS)
++			nvt_ladder_set(l, NVT_LAD_T16_FIRST_TOUCH,
++				       NVT_LAD_RUNNING, 0, now_ns,
++				       "empty point frame; awaiting contact");
++		if (nvt_ladder_valid(l) &&
++		    l->step[NVT_LAD_T17_FIRST_COORD].status != NVT_LAD_PASS)
++			nvt_ladder_set(l, NVT_LAD_T17_FIRST_COORD,
++				       NVT_LAD_RUNNING, 0, now_ns,
++				       "awaiting valid coordinate");
++		return;
++	}
++	rt->touches++;
++	rt->last_x = x;
++	rt->last_y = y;
++	rt->last_coord_valid = 1;
++	if (nvt_ladder_valid(l) &&
++	    l->step[NVT_LAD_T16_FIRST_TOUCH].status != NVT_LAD_PASS)
++		nvt_ladder_set(l, NVT_LAD_T16_FIRST_TOUCH, NVT_LAD_PASS, 0,
++			       now_ns, "touch point frame emitted to evdev");
++	if (nvt_ladder_valid(l) &&
++	    l->step[NVT_LAD_T17_FIRST_COORD].status != NVT_LAD_PASS)
++		nvt_ladder_set(l, NVT_LAD_T17_FIRST_COORD, NVT_LAD_PASS, 0,
++			       now_ns, "in-range coordinate decoded and reported");
++}
++
++#endif /* NVT_TS_LADDER_H */
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 8a2fddfce..1735e8e3e 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -20,6 +20,7 @@
+ 
+ #include <linux/delay.h>
+ #include <linux/device.h>
++#include <linux/atomic.h>
+ #include <linux/err.h>
+ #include <linux/firmware.h>
+ #include <linux/gpio.h>
+@@ -207,6 +208,12 @@ static int nvt_spi_transfer_once(void *ctx, const u8 *tx, u8 *rx,
+ 	*actual = msg.actual_length;
+ 	if (!ret)
+ 		ret = msg.status;
++	/*
++	 * One invocation is one bounded SPI message. Record it on the task
++	 * ladder (T08) and in the runtime counters; rx != NULL marks a read.
++	 * No retry happens here: nvt_transport_xfer owns the fixed retry cap.
++	 */
++	begonia_touch_diag_note_xfer(rx != NULL, ret, len, msg.actual_length);
+ 	return ret;
+ }
+ 
+@@ -775,6 +782,50 @@ static void nvt_id_observe_cb(void *ctx, const struct nvt_id_outcome *out)
+ 			 out->id[4], out->id[5], out->trim_entry);
+ 	begonia_touch_diag_set_chip_id_ex(out->id, out->valid, out->attempts,
+ 					  out->rc, out->result);
++	begonia_touch_diag_set_trim_entry(out->trim_entry);
++	/* Task ladder T09: were the six trim-ID bytes actually transferred? */
++	if (out->result == NVT_ID_TIMEOUT || out->result == NVT_ID_SHORT_TRANSFER ||
++	    out->result == NVT_ID_IO_ERROR) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T09_TRIM_ID_READ,
++					      NVT_LAD_FAIL,
++					      out->rc ? out->rc : -EIO,
++					      out->result == NVT_ID_TIMEOUT ?
++					      "trim ID SPI transfer timed out" :
++					      out->result == NVT_ID_SHORT_TRANSFER ?
++					      "trim ID read was short" :
++					      "trim ID SPI transfer I/O error");
++	} else if (out->result == NVT_ID_RESET_FAILED) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T09_TRIM_ID_READ,
++					      NVT_LAD_FAIL,
++					      out->rc ? out->rc : -EIO,
++					      "reset before ID read failed; ID not read");
++	} else {
++		begonia_touch_diag_set_ladder(NVT_LAD_T09_TRIM_ID_READ,
++					      NVT_LAD_PASS, 0,
++					      "trim ID bytes read from controller");
++	}
++	/* Task ladder T10: does the trim ID match a supported chip? */
++	if (out->valid)
++		begonia_touch_diag_set_ladder(NVT_LAD_T10_CHIP_MATCH,
++					      NVT_LAD_PASS, 0,
++					      "chip ID matches trim table entry");
++	else
++		begonia_touch_diag_set_ladder(NVT_LAD_T10_CHIP_MATCH,
++					      NVT_LAD_FAIL,
++					      out->rc ? out->rc : -ENODEV,
++					      out->result == NVT_ID_ALL_FF ?
++					      "chip ID rejected: all_ff" :
++					      out->result == NVT_ID_ALL_00 ?
++					      "chip ID rejected: all_00" :
++					      out->result == NVT_ID_INVALID_PATTERN ?
++					      "chip ID rejected: invalid_pattern" :
++					      out->result == NVT_ID_RESET_FAILED ?
++					      "chip ID rejected: reset_failed" :
++					      out->result == NVT_ID_TIMEOUT ?
++					      "chip ID rejected: timeout" :
++					      out->result == NVT_ID_SHORT_TRANSFER ?
++					      "chip ID rejected: short_transfer" :
++					      "chip ID rejected: io_error");
+ }
+ 
+ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
+@@ -814,20 +865,35 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
+ 
+ 	ret = nvt_firmware_gate(ts->chip_id_valid);
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
++					      NVT_LAD_SKIP, -ENODEV,
++					      "chip ID not confirmed; request_firmware not called");
++		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++					      NVT_LAD_SKIP, -ENODEV,
++					      "chip ID not confirmed; firmware never loaded");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "refusing firmware request %s: chip ID not confirmed (%d)\n",
+ 			name, ret);
+ 		return ret;
+ 	}
+ 	memset(&pkg, 0, sizeof(pkg));
++	begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
++				      NVT_LAD_RUNNING, 0,
++				      "request_firmware called with selected name");
+ 	dev_info(ts->dev, NVT_LOG_PREFIX "requesting firmware %s\n", name);
+ 	ret = request_firmware(&fw, name, ts->dev);
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
++					      NVT_LAD_FAIL, ret,
++					      "request_firmware failed (missing/unreadable?)");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "request_firmware(%s) failed: %d (looked in /vendor/firmware, /lib/firmware)\n",
+ 			name, ret);
+ 		return ret;
+ 	}
++	begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
++				      NVT_LAD_PASS, 0,
++				      "request_firmware returned firmware image");
+ 	dev_info(ts->dev, NVT_LOG_PREFIX "firmware %s loaded: %zu bytes\n",
+ 		 name, fw->size);
+ 
+@@ -835,6 +901,9 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
+ 	pkg.dev = ts->dev;
+ 	ret = nvt_fw_parse(&pkg, fw);
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++					      NVT_LAD_FAIL, ret,
++					      "firmware image rejected by container parse");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "firmware container parse rejected %s: %d\n",
+ 			name, ret);
+@@ -848,18 +917,34 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
+ 	ret = nvt_download_firmware_locked(ts, &pkg);
+ 	nvt_fw_pkg_release(&pkg);
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++					      NVT_LAD_FAIL, ret,
++					      "firmware SRAM download/verify failed");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "firmware SRAM download failed: %d\n", ret);
+ 		return ret;
+ 	}
+ 	dev_info(ts->dev, NVT_LOG_PREFIX "firmware SRAM download complete\n");
+-	return nvt_get_fw_info_locked(ts);
++	ret = nvt_get_fw_info_locked(ts);
++	if (ret)
++		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++					      NVT_LAD_FAIL, ret,
++					      "firmware info read failed after SRAM load");
++	else
++		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++					      NVT_LAD_PASS, 0,
++					      "firmware active in SRAM; info/ID read ok");
++	return ret;
+ }
+ 
+ static int nvt_reset_for_id_locked(struct nvt_ts_data *ts)
+ {
+ 	int ret;
+ 
++	begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET, NVT_LAD_RUNNING, 0,
++				      ts->reset_gpio >= 0 ?
++				      "reset sequence started (GPIO low->high)" :
++				      "reset sequence started (software only)");
+ 	begonia_touch_diag_stage_begin(NVT_T11_RESET_ASSERTED,
+ 				       ts->reset_gpio >= 0 ? "reset GPIO sequence" :
+ 				       "software engineering reset");
+@@ -876,15 +961,24 @@ static int nvt_reset_for_id_locked(struct nvt_ts_data *ts)
+ 		mdelay(10);
+ 		begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, 0,
+ 					       "reset GPIO low then high; ID read follows");
++		begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET,
++					      NVT_LAD_PASS, 0,
++					      ret ? "reset GPIO low->high done; engineering reset write failed (best effort)" :
++					      "reset GPIO driven low then high");
+ 		return 0;
+ 	}
+ 	if (ret) {
+ 		begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, ret,
+ 					       "no GPIO and engineering reset failed");
++		begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET,
++					      NVT_LAD_FAIL, ret,
++					      "no reset GPIO and software reset write failed");
+ 		return ret;
+ 	}
+ 	begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, 0,
+ 				       "software engineering reset; no reset GPIO");
++	begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET, NVT_LAD_PASS, 0,
++				      "software reset only; no reset GPIO");
+ 	return 0;
+ }
+ 
+@@ -900,6 +994,18 @@ static void nvt_fw_work_fn(struct work_struct *work)
+ 	ts->fw_loaded = false;
+ 	ts->chip_id_valid = false;
+ 	ts->first_input_delivered = false;
++	begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
++				      NVT_LAD_RUNNING, 0,
++				      "firmware cycle started; awaiting chip-ID gate");
++	begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++				      NVT_LAD_RUNNING, 0,
++				      "awaiting firmware request and download");
++	begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
++				      NVT_LAD_UNKNOWN, 0,
++				      "new firmware cycle; IRQ not yet unmasked");
++	begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
++				      NVT_LAD_UNKNOWN, 0,
++				      "new firmware cycle; no coordinate yet");
+ 	begonia_touch_diag_stage_begin(NVT_T12_CHIP_ID_GATED,
+ 				       "fresh reset and ID read before firmware");
+ 	ret = nvt_reset_for_id_locked(ts);
+@@ -910,6 +1016,12 @@ static void nvt_fw_work_fn(struct work_struct *work)
+ 				       "fresh ID confirmed before download");
+ 	ret = nvt_firmware_gate(ts->chip_id_valid);
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
++					      NVT_LAD_SKIP, -ENODEV,
++					      "chip ID not confirmed; request_firmware not called");
++		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++					      NVT_LAD_SKIP, -ENODEV,
++					      "chip ID not confirmed; firmware never loaded");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "refusing firmware download: controller not confirmed (%d)\n",
+ 			ret);
+@@ -931,11 +1043,25 @@ static void nvt_fw_work_fn(struct work_struct *work)
+ 			ts->irq_masked = false;
+ 			begonia_touch_diag_stage_begin(NVT_T17_INPUT_EVENTS,
+ 						       "IRQ unmasked; awaiting real point frame");
++			begonia_touch_diag_set_irq(ts->irq, ts->irq_flags,
++						   true, true);
++			begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ,
++						      NVT_LAD_PASS, 0,
++						      "threaded IRQ enabled after firmware ready");
++			begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
++						      NVT_LAD_RUNNING, 0,
++						      "IRQ unmasked; awaiting first touch frame");
++			begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
++						      NVT_LAD_RUNNING, 0,
++						      "IRQ unmasked; awaiting in-range coordinate");
+ 			dev_info(ts->dev,
+ 				 NVT_LOG_PREFIX "firmware ready, touch irq %d enabled\n",
+ 				 ts->irq);
+ 		}
+ 	} else {
++		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ,
++					      NVT_LAD_RUNNING, 0,
++					      "IRQ acquired but remains masked; firmware not ready");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "firmware init failed (%d); touch irq remains masked\n",
+ 			ret);
+@@ -992,6 +1118,7 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ 	};
+ 	struct nvt_touch_frame frame;
+ 	int ret;
++	int points;
+ 
+ 	mutex_lock(&ts->lock);
+ 	if (!ts->fw_loaded || ts->suspended || ts->removing)
+@@ -1010,12 +1137,31 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ 	ret = nvt_touch_decode(point_data, sizeof(point_data), ts->max_fingers,
+ 			       ts->abs_x_max, ts->abs_y_max, &frame);
+ 	if (ret < 0) {
++		/* ret < 0 here means decode rejected; byte count is the frame size. */
++		begonia_touch_diag_note_frame(point_data, sizeof(point_data),
++					      ret, 0, 0, 0);
+ 		begonia_touch_diag_note_error(NVT_T17_INPUT_EVENTS, ret,
+ 					     "point frame decode rejected");
+ 		goto out_unlock;
+ 	}
++	points = ret;
++	/*
++	 * Latch T16/T17 only after the decoded frame was actually accepted by
++	 * the input sink.  Record a rejected emit as an error instead.
++	 */
+ 	ret = nvt_touch_emit(&frame, &sink, ts->max_fingers);
+-	if (!ret && !ts->first_input_delivered) {
++	if (ret) {
++		begonia_touch_diag_note_frame(point_data, sizeof(point_data),
++					      ret, 0, 0, 0);
++		begonia_touch_diag_note_error(NVT_T17_INPUT_EVENTS, ret,
++					     "touch frame emit to evdev failed");
++		goto out_unlock;
++	}
++	begonia_touch_diag_note_frame(point_data, sizeof(point_data),
++				      points, (unsigned int)points,
++				      points > 0 ? frame.point[0].x : 0U,
++				      points > 0 ? frame.point[0].y : 0U);
++	if (!ts->first_input_delivered) {
+ 		ts->first_input_delivered = true;
+ 		begonia_touch_diag_stage_result(NVT_T17_INPUT_EVENTS, 0,
+ 					       "real input frame emitted to evdev");
+@@ -1030,6 +1176,7 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
+ {
+ 	struct device_node *child;
+ 	const char *fw_str;
++	const char *sel_reason = NULL;
+ 	u32 val;
+ 	int ret;
+ 
+@@ -1091,16 +1238,19 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
+ 	ts->cfg_index = -1;
+ 	if (!of_property_read_string(np, "novatek,fw-name", &fw_str)) {
+ 		strscpy(ts->fw_name, fw_str, sizeof(ts->fw_name));
++		sel_reason = "DT root novatek,fw-name";
+ 	} else if (!of_property_read_u32(np, "novatek,fw-cfg-index", &val)) {
+ 		if (val < ts->nr_cfg) {
+ 			ts->cfg_index = val;
+ 			strscpy(ts->fw_name, ts->cfg[val].fw_name,
+ 				sizeof(ts->fw_name));
++			sel_reason = "DT novatek,fw-cfg-index property";
+ 		}
+ 	} else if (ts->nr_cfg) {
+ 		ts->cfg_index = 0;
+ 		strscpy(ts->fw_name, ts->cfg[0].fw_name,
+ 			sizeof(ts->fw_name));
++		sel_reason = "DT default first config (cfg_0)";
+ 	}
+ 
+ 	if (fw_cfg_index >= 0) {
+@@ -1108,6 +1258,7 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
+ 			ts->cfg_index = fw_cfg_index;
+ 			strscpy(ts->fw_name, ts->cfg[fw_cfg_index].fw_name,
+ 				sizeof(ts->fw_name));
++			sel_reason = "module param fw_cfg_index override";
+ 		} else {
+ 			dev_warn(ts->dev,
+ 				 NVT_LOG_PREFIX "fw_cfg_index=%d out of range (DT has %u configs)\n",
+@@ -1117,12 +1268,25 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
+ 	if (fw_name && *fw_name) {
+ 		strscpy(ts->fw_name, fw_name, sizeof(ts->fw_name));
+ 		ts->cfg_index = -1;
++		sel_reason = "module param fw_name override";
+ 	}
+ 	if (!ts->fw_name[0]) {
++		begonia_touch_diag_set_fw_selection("", "no name in DT/param",
++						    ts->cfg_index, ts->nr_cfg);
++		begonia_touch_diag_set_ladder(NVT_LAD_T11_FW_SELECT,
++					      NVT_LAD_FAIL, -EINVAL,
++					      "no firmware name in DT or fw_name param");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "no firmware name in DT or fw_name parameter\n");
+ 		return -EINVAL;
+ 	}
++	begonia_touch_diag_set_fw_selection(ts->fw_name,
++					    sel_reason ? sel_reason :
++							"unspecified selection",
++					    ts->cfg_index, ts->nr_cfg);
++	begonia_touch_diag_set_ladder(NVT_LAD_T11_FW_SELECT, NVT_LAD_PASS, 0,
++				      sel_reason ? sel_reason :
++				      "firmware name selected");
+ 
+ 	ret = 0;
+ 	dev_info(ts->dev,
+@@ -1144,12 +1308,15 @@ static int nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
+ 			     struct regulator **out)
+ {
+ 	struct regulator *reg;
++	unsigned int which = name[0] == 'v' ? 0U : 1U;
++	int microvolt;
+ 	int ret;
+ 
+ 	*out = NULL;
+ 	reg = devm_regulator_get_optional(ts->dev, name);
+ 	if (IS_ERR(reg)) {
+ 		ret = PTR_ERR(reg);
++		begonia_touch_diag_set_regulator(which, false, false, ret, 0);
+ 		if (ret == -ENODEV)
+ 			return 0;
+ 		if (ret != -EPROBE_DEFER)
+@@ -1160,13 +1327,20 @@ static int nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
+ 	}
+ 	ret = regulator_enable(reg);
+ 	if (ret) {
++		begonia_touch_diag_set_regulator(which, true, false, ret, 0);
+ 		dev_err(ts->dev, NVT_LOG_PREFIX "regulator %s enable failed: %d\n",
+ 			name, ret);
+ 		return ret;
+ 	}
+ 	ret = devm_add_action_or_reset(ts->dev, nvt_regulator_action, reg);
+-	if (ret)
++	if (ret) {
++		/* devm_add_action_or_reset already ran the disable action. */
++		begonia_touch_diag_set_regulator(which, true, false, ret, 0);
+ 		return ret;
++	}
++	/* Diagnostic only: read the rail chosen by DT; never sets voltage. */
++	microvolt = regulator_get_voltage(reg);
++	begonia_touch_diag_set_regulator(which, true, true, 0, microvolt);
+ 	*out = reg;
+ 	return 0;
+ }
+@@ -1187,8 +1361,16 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
+ 	if (IS_ERR(ts->pinctrl)) {
+ 		ret = PTR_ERR(ts->pinctrl);
+ 		ts->pinctrl = NULL;
+-		if (ret == -ENODEV || ret == -ENOENT)
++		begonia_touch_diag_set_pinctrl(false, false, false);
++		if (ret == -ENODEV || ret == -ENOENT) {
++			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
++						      NVT_LAD_SKIP, 0,
++						      "no vendor pinctrl states; core default only");
+ 			return 0;
++		}
++		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
++					      NVT_LAD_FAIL, ret,
++					      "devm_pinctrl_get failed");
+ 		return ret;
+ 	}
+ 
+@@ -1199,8 +1381,16 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
+ 		/* Mainline style DT: the core has already selected "default". */
+ 		ts->pinctrl_active = NULL;
+ 		ts->pinctrl_suspend = NULL;
+-		if (ret == -EPROBE_DEFER)
++		begonia_touch_diag_set_pinctrl(true, false, false);
++		if (ret == -EPROBE_DEFER) {
++			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
++						      NVT_LAD_FAIL, ret,
++						      "pmx_ts_active lookup deferred");
+ 			return ret;
++		}
++		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
++					      NVT_LAD_SKIP, ret,
++					      "pmx_ts_active absent; core default only");
+ 		return 0;
+ 	}
+ 	ts->pinctrl_suspend = pinctrl_lookup_state(ts->pinctrl,
+@@ -1208,18 +1398,33 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
+ 	if (IS_ERR(ts->pinctrl_suspend)) {
+ 		ret = PTR_ERR(ts->pinctrl_suspend);
+ 		ts->pinctrl_suspend = NULL;
+-		if (ret == -EPROBE_DEFER)
++		begonia_touch_diag_set_pinctrl(true, false, false);
++		if (ret == -EPROBE_DEFER) {
++			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
++						      NVT_LAD_FAIL, ret,
++						      "pmx_ts_suspend lookup deferred");
+ 			return ret;
++		}
++		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
++					      NVT_LAD_SKIP, ret,
++					      "pmx_ts_suspend lookup failed; active not selected");
+ 		return 0;
+ 	}
+ 
+ 	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_active);
+ 	if (ret) {
++		begonia_touch_diag_set_pinctrl(true, false, true);
++		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
++					      NVT_LAD_FAIL, ret,
++					      "pinctrl_select_state(pmx_ts_active) failed");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "pinctrl select pmx_ts_active failed: %d\n",
+ 			ret);
+ 		return ret;
+ 	}
++	begonia_touch_diag_set_pinctrl(true, true, true);
++	begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL, NVT_LAD_PASS, 0,
++				      "pmx_ts_active states acquired and selected");
+ 	dev_info(ts->dev,
+ 		 NVT_LOG_PREFIX "pinctrl active selected (pmx_ts_active)\n");
+ 	return 0;
+@@ -1428,6 +1633,43 @@ static int nvt_scan_child(struct device *dev, void *data)
+ 	return 0;
+ }
+ 
++/*
++ * Task ladder T00: is there an available touch transport child node in
++ * the live DT under an MTK SPI controller this driver supports?  A vendor
++ * root node such as /ts_novatek ("novatek,NVT-ts-spi") is NOT an SPI child
++ * because its parent is not one of those controllers, so it is not counted.
++ */
++static bool nvt_dt_has_transport_child(void)
++{
++	static const char * const compat[] = {
++		"xiaomi,spi-for-tp",
++		"novatek,NVT-ts-spi",
++		"novatek,nt36672a",
++	};
++	struct device_node *np, *parent;
++	unsigned int i;
++	bool supported;
++
++	for (i = 0; i < ARRAY_SIZE(compat); i++) {
++		np = of_find_compatible_node(NULL, NULL, compat[i]);
++		if (!np)
++			continue;
++		supported = false;
++		if (of_device_is_available(np)) {
++			parent = of_get_parent(np);
++			supported = nvt_controller_supported(parent);
++			of_node_put(parent);
++		}
++		of_node_put(np);
++		if (supported)
++			return true;
++	}
++	return false;
++}
++
++/* Counts spi_driver probe entries to check whether spi core matched a child. */
++static atomic_t nvt_probe_entries = ATOMIC_INIT(0);
++
+ static DEFINE_MUTEX(nvt_owner_mutex);
+ static struct device *nvt_owner_device;
+ static unsigned int nvt_owner_bus;
+@@ -1545,6 +1787,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 		ret = devm_gpio_request_one(dev, ts->reset_gpio,
+ 					    GPIOF_OUT_INIT_LOW, "NVT-tp-rst");
+ 		if (ret) {
++			begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET,
++						      NVT_LAD_FAIL, ret,
++						      "reset GPIO claim failed");
+ 			begonia_touch_diag_stage_result(NVT_T07_RESET_GPIO, ret,
+ 							"reset GPIO claim failed");
+ 			dev_err(dev, NVT_LOG_PREFIX "reset GPIO request failed: %d\n",
+@@ -1619,19 +1864,31 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 		nvt_board_diag(ts, known);
+ 	}
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T06_REGULATORS,
++					      NVT_LAD_FAIL, ret,
++					      ret == -EPROBE_DEFER ?
++					      "regulator supplier deferred" :
++					      "regulator enable/acquire failed");
+ 		begonia_touch_diag_stage_result(NVT_T09_REGULATORS, ret,
+ 						ret == -EPROBE_DEFER ?
+ 						"regulator supplier deferred" :
+ 						"regulator enable failed");
+ 		goto fail;
+ 	}
+-	if (ts->vddi || ts->avdd)
++	if (ts->vddi || ts->avdd) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T06_REGULATORS,
++					      NVT_LAD_PASS, 0,
++					      "optional regulator(s) acquired and enabled");
+ 		begonia_touch_diag_stage_result(NVT_T09_REGULATORS, 0,
+ 						"at least one optional regulator handle enabled");
+-	else
++	} else {
++		begonia_touch_diag_set_ladder(NVT_LAD_T06_REGULATORS,
++					      NVT_LAD_SKIP, -ENODEV,
++					      "no vddi/avdd handles; none enabled (not hw proof)");
+ 		begonia_touch_diag_stage_state(NVT_T09_REGULATORS,
+ 					       NVT_STATE_NOT_PRESENT, 0,
+ 					       "no optional vddi/avdd handles; not hardware proof");
++	}
+ 
+ 	begonia_touch_diag_stage_begin(NVT_T10_SPI_SETUP,
+ 				       "allocate wire buffers and configure mode 0/bits 8");
+@@ -1639,6 +1896,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	ts->rx_buf = devm_kmalloc(dev, NVT_XFER_BUF_LEN, GFP_KERNEL);
+ 	if (!ts->tx_buf || !ts->rx_buf) {
+ 		ret = -ENOMEM;
++		begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
++					      NVT_LAD_SKIP, ret,
++					      "wire buffers unavailable; no transfer attempted");
+ 		begonia_touch_diag_stage_result(NVT_T10_SPI_SETUP, ret,
+ 						"SPI wire buffer allocation failed");
+ 		goto fail;
+@@ -1654,6 +1914,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	spi->max_speed_hz = ts->spi_max_freq;
+ 	ret = spi_setup(spi);
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
++					      NVT_LAD_SKIP, ret,
++					      "spi_setup failed; no transfer attempted");
+ 		begonia_touch_diag_stage_result(NVT_T10_SPI_SETUP, ret,
+ 						ret == -EPROBE_DEFER ?
+ 						"spi_setup deferred" :
+@@ -1663,6 +1926,11 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 			ts->spi_max_freq, ret);
+ 		goto fail;
+ 	}
++	begonia_touch_diag_set_spi(spi, spi->mode, spi->max_speed_hz,
++				   spi->bits_per_word);
++	begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
++				      NVT_LAD_RUNNING, 0,
++				      "spi_setup ok; no completed read transfer yet");
+ 	begonia_touch_diag_stage_result(NVT_T10_SPI_SETUP, 0,
+ 					"SPI mode 0, 8 bits, wire buffers ready");
+ 	dev_info(dev,
+@@ -1714,21 +1982,32 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	if (!ret)
+ 		ret = input_register_device(ts->input_dev);
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T15_INPUT,
++					      NVT_LAD_FAIL, ret,
++					      "input allocation/registration failed");
+ 		begonia_touch_diag_stage_result(NVT_T13_INPUT_REGISTERED, ret,
+ 						"input registration failed");
+ 		dev_err(dev, NVT_LOG_PREFIX "input registration failed: %d\n", ret);
+ 		goto fail;
+ 	}
++	begonia_touch_diag_set_ladder(NVT_LAD_T15_INPUT, NVT_LAD_PASS, 0,
++				      "multitouch input device registered");
+ 	begonia_touch_diag_stage_result(NVT_T13_INPUT_REGISTERED, 0,
+ 					"multitouch input registered");
+ 
+ 	begonia_touch_diag_stage_begin(NVT_T14_IRQ_REQUESTED,
+ 				       "request threaded IRQ then mask until firmware active");
+ 	ts->irq = irq;
++	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
++				      "requesting threaded IRQ");
+ 	ret = devm_request_threaded_irq(dev, irq, NULL, nvt_ts_irq_thread,
+ 					ts->irq_flags | IRQF_ONESHOT,
+ 					NVT_DRV_NAME, ts);
+ 	if (ret) {
++		begonia_touch_diag_set_irq(irq, ts->irq_flags, false, false);
++		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ,
++					      NVT_LAD_FAIL, ret,
++					      "devm_request_threaded_irq failed");
+ 		begonia_touch_diag_stage_result(NVT_T14_IRQ_REQUESTED, ret,
+ 						"threaded IRQ request failed");
+ 		dev_err(dev,
+@@ -1738,6 +2017,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	}
+ 	disable_irq_nosync(irq);
+ 	ts->irq_masked = true;
++	begonia_touch_diag_set_irq(irq, ts->irq_flags, true, false);
++	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
++				      "IRQ acquired and masked until firmware ready");
+ 	begonia_touch_diag_stage_result(NVT_T14_IRQ_REQUESTED, 0,
+ 					"threaded IRQ requested and masked");
+ 
+@@ -1784,18 +2066,46 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 					      "delayed firmware work queued; not started");
+ 		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
+ 					      "firmware not ready; input events not attempted");
++		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
++					      NVT_LAD_RUNNING, 0,
++					      "delayed firmware work queued; not started");
++		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++					      NVT_LAD_RUNNING, 0,
++					      "delayed firmware work queued; not ready");
++		begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
++					      NVT_LAD_RUNNING, 0,
++					      "IRQ masked until firmware ready; no frame yet");
++		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
++					      NVT_LAD_RUNNING, 0,
++					      "awaiting firmware and in-range coordinate");
+ 	} else {
+ 		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
+ 					      "auto_update=0; firmware download disabled");
+ 		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
+ 					      "auto_update=0; IRQ stays masked");
++		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
++					      NVT_LAD_SKIP, 0,
++					      "auto_update=0; firmware not requested");
++		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
++					      NVT_LAD_SKIP, 0,
++					      "auto_update=0; firmware stays inactive");
++		begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
++					      NVT_LAD_SKIP, 0,
++					      "auto_update=0; IRQ masked, no events");
++		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
++					      NVT_LAD_SKIP, 0,
++					      "auto_update=0; IRQ masked, no coordinate");
+ 		dev_info(dev,
+ 			 NVT_LOG_PREFIX "auto_update=0: firmware download and touch irq are disabled\n");
+ 	}
++	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_PASS, 0,
++				      "probe exited successfully");
+ 	begonia_touch_diag_probe_end(0);
+ 	return 0;
+ 
+ fail:
++	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL, ret,
++				      "probe exited with error; inspect prior layers");
+ 	if (config_np)
+ 		of_node_put(config_np);
+ 	begonia_touch_diag_set_driver(nvt_driver_compatible, ret, false);
+@@ -1810,6 +2120,12 @@ static void nvt_ts_remove_common(struct nvt_ts_data *ts)
+ 				      "driver removed; firmware inactive");
+ 	begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
+ 				      "driver removed; input events inactive");
++	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_SKIP, -ENODEV,
++				      "driver removed; IRQ unbound");
++	begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH, NVT_LAD_SKIP,
++				      -ENODEV, "driver removed; no touch events");
++	begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD, NVT_LAD_SKIP,
++				      -ENODEV, "driver removed; no coordinates");
+ 
+ 	mutex_lock(&ts->lock);
+ 	ts->removing = true;
+@@ -1867,6 +2183,13 @@ static int nvt_ts_suspend(struct device *dev)
+ 	nvt_pinctrl_set_suspend(ts);
+ 	begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
+ 				      "suspended; touch input inactive");
++	begonia_touch_diag_set_irq(ts->irq, ts->irq_flags, true, false);
++	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
++				      "IRQ requested but masked while suspended");
++	begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH, NVT_LAD_SKIP, 0,
++				      "suspended; touch input inactive");
++	begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD, NVT_LAD_SKIP, 0,
++				      "suspended; no coordinates");
+ 	mutex_unlock(&ts->lock);
+ 	dev_info(ts->dev, NVT_LOG_PREFIX "suspend complete (deep-sleep ret=%d)\n",
+ 		 ret);
+@@ -1892,6 +2215,14 @@ static int nvt_ts_resume(struct device *dev)
+ 					      "resume queued fresh reset/ID check and firmware");
+ 		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
+ 					      "resume pending firmware; input events inactive");
++		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING,
++					      0, "resume reloads firmware; IRQ masked");
++		begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
++					      NVT_LAD_UNKNOWN, 0,
++					      "resume pending firmware; no touch yet");
++		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
++					      NVT_LAD_UNKNOWN, 0,
++					      "resume pending firmware; no coordinate");
+ 		queue_delayed_work(ts->fw_wq, &ts->fw_work, 0);
+ 	}
+ 	mutex_unlock(&ts->lock);
+@@ -1930,7 +2261,16 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
+ 
+ 	/* Diagnostic state exists before allocation/DT/pinctrl/provider work. */
+ 	begonia_touch_diag_early_init();
++	atomic_inc(&nvt_probe_entries);
+ 	begonia_touch_diag_probe_begin();
++	begonia_touch_diag_set_ladder(NVT_LAD_T00_DT_NODE, NVT_LAD_PASS, 0,
++				      "spi child DT node bound to this driver");
++	begonia_touch_diag_set_ladder(NVT_LAD_T02_SPI_CHILD, NVT_LAD_PASS, 0,
++				      "spi_device exists and reached driver probe");
++	begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH, NVT_LAD_PASS,
++				      0, "spi core matched child; probe entered");
++	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_RUNNING, 0,
++				      "spi_driver probe entered");
+ 	begonia_touch_diag_stage_begin(NVT_T04_PROBE_ENTERED,
+ 				       "real spi_driver probe entered");
+ 	begonia_touch_diag_set_driver(nvt_driver_compatible, -115, false);
+@@ -1953,6 +2293,16 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
+ 	of_node_put(parent);
+ 	if (!spi->controller || !controller_ok) {
+ 		ret = -EPROBE_DEFER;
++		if (!spi->controller)
++			begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
++						      NVT_LAD_FAIL,
++						      NVT_RC_EPROBE_DEFER,
++						      "spi_device has no bound SPI controller");
++		else
++			begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
++						      NVT_LAD_FAIL,
++						      NVT_RC_EINVAL,
++						      "controller parent missing or unsupported compatible");
+ 		begonia_touch_diag_stage_result(NVT_T02_SPI_PROVIDER,
+ 						spi->controller ?
+ 						NVT_RC_EINVAL :
+@@ -1966,6 +2316,8 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
+ 		}
+ 		goto fail_no_owner;
+ 	}
++	begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER, NVT_LAD_PASS,
++				      0, "bound SPI controller is MTK mt6765/mt6785 compatible");
+ 	begonia_touch_diag_stage_result(NVT_T02_SPI_PROVIDER, 0,
+ 					"MTK SPI controller and bound child present");
+ 
+@@ -1984,6 +2336,9 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
+ 	spi_set_drvdata(spi, ts);
+ 	ret = nvt_ts_probe_common(ts, &spi->dev, spi->dev.of_node);
+ 	if (ret) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL,
++					      ret,
++					      "probe exited with error; inspect prior layers");
+ 		spi_set_drvdata(spi, NULL);
+ 		nvt_release_owner(spi);
+ 		return ret;
+@@ -1991,6 +2346,8 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
+ 	return 0;
+ 
+ fail_no_owner:
++	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL, ret,
++				      "probe exited with error; inspect prior layers");
+ 	begonia_touch_diag_set_driver(nvt_driver_compatible, ret, false);
+ 	begonia_touch_diag_probe_end(ret);
+ 	return ret;
+@@ -2019,6 +2376,7 @@ static struct spi_driver nvt_spi_driver = {
+ 
+ static int __init nvt_ts_init(void)
+ {
++	bool dt_child;
+ 	int ret;
+ 	int candidates = 0;
+ 
+@@ -2029,6 +2387,43 @@ static int __init nvt_ts_init(void)
+ 
+ 	/* Inventory BEFORE registration so an unbound/no-match result is visible. */
+ 	bus_for_each_dev(&spi_bus_type, NULL, &candidates, nvt_scan_child);
++	dt_child = nvt_dt_has_transport_child();
++	if (!dt_child) {
++		begonia_touch_diag_set_ladder(NVT_LAD_T00_DT_NODE,
++					      NVT_LAD_FAIL, -ENODEV,
++					      "no spi child in DT");
++		begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
++					      NVT_LAD_SKIP, -ENODEV,
++					      "no spi child in DT; controller binding not probed");
++		begonia_touch_diag_set_ladder(NVT_LAD_T02_SPI_CHILD,
++					      NVT_LAD_FAIL, -ENODEV,
++					      "no spi child in DT");
++		begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH,
++					      NVT_LAD_SKIP, -ENODEV,
++					      "no spi child in DT; no driver match possible");
++	} else {
++		begonia_touch_diag_set_ladder(NVT_LAD_T00_DT_NODE,
++					      NVT_LAD_PASS, 0,
++					      "available touch SPI child node present in DT");
++		if (candidates) {
++			begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
++						      NVT_LAD_PASS, 0,
++						      "spi_device enumerated under MTK SPI controller");
++			begonia_touch_diag_set_ladder(NVT_LAD_T02_SPI_CHILD,
++						      NVT_LAD_PASS, 0,
++						      "spi_device exists on bus before driver registration");
++		} else {
++			begonia_touch_diag_set_ladder(NVT_LAD_T01_SPI_CONTROLLER,
++						      NVT_LAD_UNKNOWN, 0,
++						      "touch DT child present; controller binding not observed");
++			begonia_touch_diag_set_ladder(NVT_LAD_T02_SPI_CHILD,
++						      NVT_LAD_FAIL, -ENODEV,
++						      "DT child present but no spi_device under supported controller");
++			begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH,
++						      NVT_LAD_SKIP, -ENODEV,
++						      "no spi_device to match");
++		}
++	}
+ 	if (candidates)
+ 		begonia_touch_diag_stage_result(NVT_T02_SPI_PROVIDER, 0,
+ 						"matching SPI child(ren) present before driver registration");
+@@ -2042,10 +2437,18 @@ static int __init nvt_ts_init(void)
+ 	ret = spi_register_driver(&nvt_spi_driver);
+ 	begonia_touch_diag_set_driver_registration(ret == 0, ret);
+ 	if (ret) {
++		if (candidates)
++			begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH,
++						      NVT_LAD_FAIL, ret,
++						      "spi_register_driver failed before any match");
+ 		begonia_touch_diag_stage_result(NVT_T01_DRIVER_REGISTERED, ret,
+ 						"spi_register_driver failed");
+ 		return ret;
+ 	}
++	if (candidates && atomic_read(&nvt_probe_entries) == 0)
++		begonia_touch_diag_set_ladder(NVT_LAD_T03_DRIVER_MATCH,
++					      NVT_LAD_FAIL, -ENODEV,
++					      "spi child exists but spi core never called probe (no match)");
+ 	begonia_touch_diag_stage_result(NVT_T01_DRIVER_REGISTERED, 0,
+ 					"single spi_driver registered");
+ 	pr_info(NVT_LOG_PREFIX "Novatek NVT-ts SPI driver loaded (sole spi_driver)\n");
+diff --git a/drivers/power/supply/begonia_battery.c b/drivers/power/supply/begonia_battery.c
+index 976e6db0c..ba02750d9 100644
+--- a/drivers/power/supply/begonia_battery.c
++++ b/drivers/power/supply/begonia_battery.c
+@@ -43,6 +43,7 @@
+ 
+ #include "begonia_battery_calc.h"
+ #include "begonia_battery_model.h"
++#include "begonia_power_diag.h"
+ 
+ #define BEGONIA_FG_REG_ADC0		0x1088
+ #define BEGONIA_FG_REG_ADC3		0x108e
+@@ -74,6 +75,14 @@ struct begonia_battery {
+ 	s64 last_ocv_ms;
+ 	u32 last_ocv_permille;
+ 	char last_probe[192];
++	/* P3 read-only runtime diagnostics.  vbif is a passive ADC11 read;
++	 * ntc_* is a separate passive ADC3 read for the measured divider, so
++	 * legacy nominal fields above keep their original meaning. */
++	struct begonia_vbif_sample vbif;
++	u32 ntc_word;
++	s64 ntc_ms;
++	int ntc_read_err;
++	const char *vbif_ratio_source;
+ };
+ 
+ static DEFINE_MUTEX(g_bat_global_lock);
+@@ -122,57 +131,189 @@ static struct kobj_attribute begonia_bat_probe_attr =
+ 
+ static struct kobject *g_power_kobj;
+ 
++/* Append without ever letting a full line advance past PAGE_SIZE. */
++static int begonia_diag_add(char *buf, int off, const char *fmt, ...)
++{
++	va_list ap;
++	int n;
++
++	if (off < 0 || off >= PAGE_SIZE)
++		return PAGE_SIZE - 1;
++	va_start(ap, fmt);
++	n = vsnprintf(buf + off, PAGE_SIZE - off, fmt, ap);
++	va_end(ap);
++	if (n < 0 || n >= PAGE_SIZE - off)
++		return PAGE_SIZE - 1;
++	return off + n;
++}
++
++static int begonia_battery_diag_reg_read(void *ctx, u32 reg, u32 *val)
++{
++	return regmap_read(ctx, reg, val);
++}
++
++/* Ratio is a documented board/vendor constant, never a calibration fudge.
++ * Prefer the live auxadc child property; retain the vendor default if its
++ * provider node is absent.  This only reads DT, no PMIC writes. */
++static void begonia_battery_init_vbif(struct begonia_battery *b)
++{
++	u32 ratio[2];
++	struct device_node *aux, *vbif;
++
++	begonia_vbif_sample_reset(&b->vbif, BEGONIA_VBIF_RATIO_NUM,
++				  BEGONIA_VBIF_RATIO_DEN);
++	b->vbif_ratio_source = "vendor_default_5_2";
++	aux = of_find_compatible_node(NULL, NULL, "mediatek,mt6359-auxadc");
++	if (!aux)
++		return;
++	vbif = of_get_child_by_name(aux, "vbif");
++	of_node_put(aux);
++	if (!vbif)
++		return;
++	if (!of_property_read_u32_array(vbif, "resistance-ratio", ratio, 2) &&
++	    ratio[0] && ratio[1]) {
++		b->vbif.ratio_num = ratio[0];
++		b->vbif.ratio_den = ratio[1];
++		b->vbif_ratio_source = "dt_mt6359_auxadc_vbif";
++	}
++	of_node_put(vbif);
++}
++
+ static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+ {
+ 	struct begonia_battery *b;
+ 	struct begonia_bat_model m;
++	struct begonia_power_io io = { .ctx = NULL,
++		.read = begonia_battery_diag_reg_read };
+ 	s64 now = div_s64(ktime_get_ns(), 1000000);
+-	u32 ocv = 0, coul = 0;
++	s64 vbif_age = -1, ntc_age = -1;
++	u32 ocv = 0, coul = 0, vap = 0, ntc_ohm = 0;
++	int est, off = 0, vrc = -ENODATA, measured_rc = -ENODATA;
++	int measured_tenths = 0, ntc_rdy, vbif_state, ntc_state, ntc_rc;
+ 	s64 remaining = 0;
+-	int est, off = 0;
+ 
+ 	mutex_lock(&g_bat_global_lock);
+ 	b = g_bat;
+ 	if (!b || !b->regmap) {
+ 		mutex_unlock(&g_bat_global_lock);
+-		return sysfs_emit(buf, "calibration=not_calibrated sampling=no_sample driver_ready=0\n");
++		return sysfs_emit(buf,
++			"calibration=not_calibrated sampling=no_sample driver_ready=0\n"
++			"vbif_mv_measured=UNAVAILABLE vbif_measured_status=UNAVAILABLE vbif_measured_errno=%d provider=mediatek,mt6359-auxadc register_writes=0\n"
++			"ntc_resistance_ohm_measured=UNAVAILABLE temp_tenths_measured=UNAVAILABLE ntc_measured_status=UNAVAILABLE ntc_measured_errno=%d\n",
++			-ENODEV, -ENODEV);
+ 	}
+ 	mutex_lock(&b->lock);
+ 	mutex_unlock(&g_bat_global_lock);
+ 	m = b->model;
+ 	est = begonia_bat_model_eval(&m, now, b->last_ocv_permille,
+ 				    b->charge_full_uah, &ocv, &coul, &remaining);
+-	off += scnprintf(buf + off, PAGE_SIZE - off,
++
++	/* Refresh only two hardware status words.  No conversion is started,
++	 * no write callback exists in begonia_power_io. */
++	io.ctx = b->regmap;
++	(void)begonia_vbif_sample_update(&b->vbif, &io, now);
++	ntc_rc = regmap_read(b->regmap, BEGONIA_FG_REG_ADC3, &vap);
++	if (ntc_rc) {
++		b->ntc_read_err = ntc_rc;
++	} else {
++		b->ntc_word = vap & 0xffff;
++		b->ntc_ms = now;
++		b->ntc_read_err = 0;
++	}
++	(void)begonia_sample_age_ms(now, b->vbif.ms, &vbif_age);
++	ntc_rdy = !b->ntc_read_err && !!(b->ntc_word & BEGONIA_FG_ADC3_RDY);
++	(void)begonia_sample_age_ms(now, b->ntc_ms, &ntc_age);
++	vbif_state = begonia_sample_state(now, b->vbif.ms,
++					 b->vbif.measured_valid,
++					 BEGONIA_BAT_SAMPLE_MAX_AGE_MS);
++	if (b->vbif.measured_valid && ntc_rdy) {
++		measured_rc = begonia_bat_temp_measured_tenths(
++			b->ntc_word & BEGONIA_FG_ADC3_MASK,
++			b->vbif.measured_mv, BEGONIA_BAT_NTC_PULLUP_OHM,
++			&ntc_ohm, &measured_tenths);
++	} else if (!b->vbif.measured_valid) {
++		measured_rc = b->vbif.measured_rc;
++	} else {
++		measured_rc = b->ntc_read_err ? b->ntc_read_err : -EAGAIN;
++	}
++	vrc = b->vbif.measured_valid ? 0 : b->vbif.measured_rc;
++	/* INVALID also covers RDY but physically implausible divider readings. */
++	ntc_state = begonia_sample_state(now, b->ntc_ms, measured_rc == 0,
++					 BEGONIA_BAT_SAMPLE_MAX_AGE_MS);
++
++	off = begonia_diag_add(buf, off,
+ 		"driver=begonia_battery version=3 calibration=not_calibrated clock=ktime_monotonic ns_timestamp_ms=MONOTONIC_MILLISECONDS\n"
+ 		"reason=no_proven_ocv_temperature_compensation_or_production_CAR_seed\n"
+ 		"raw_adc0_word=0x%04x raw_adc0=0x%04x adc_rdy=%d adc_ms=%lld voltage_mv=%d voltage_quality=nominal_conversion\n",
+ 		b->raw_adc0_word, b->raw_adc0_word & BEGONIA_FG_ADC0_MASK,
+ 		!!(b->raw_adc0_word & BEGONIA_FG_ADC0_RDY), b->adc_ms, b->last_mv);
+-	off += scnprintf(buf + off, PAGE_SIZE - off,
++	off = begonia_diag_add(buf, off,
+ 		"raw_adc3_word=0x%04x raw_adc3=0x%03x bat_temp_rdy=%d temp_ms=%lld temp_tenths_nominal=%d temp_quality=not_calibrated_vbif28_nominal_2800mV_24000ohm\n",
+ 		b->raw_adc3_word, b->raw_adc3_word & BEGONIA_FG_ADC3_MASK,
+ 		!!(b->raw_adc3_word & BEGONIA_FG_ADC3_RDY), b->temp_ms,
+ 		b->last_temp_tenths);
+-	off += scnprintf(buf + off, PAGE_SIZE - off,
++	off = begonia_diag_add(buf, off,
+ 		"raw_cur_con0=0x%04x raw_cur_signed=%d cur_ms=%lld current_uA=%d current_direction=positive_charging vendor_CONFIRMED current_scale=610uA_LSB_LIVE_HW_UNVERIFIED vendor_arithmetic_requires_audit\n",
+ 		b->raw_cur_word, (s16)b->raw_cur_word, b->cur_ms, b->last_ua);
+-	off += scnprintf(buf + off, PAGE_SIZE - off,
++	off = begonia_diag_add(buf, off,
+ 		"raw_car_lo=0x%04x raw_car_hi=0x%04x raw_car=0x%08x raw_car_decimal=%u car_ms=%lld r_fg=%u profile_qmax_uAh=%lld profile_source=bootloader_mediatek_bat_gm30_battery0_profile_t1\n",
+ 		b->raw_car_lo, b->raw_car_hi, b->raw_car, b->raw_car,
+ 		b->car_ms, b->r_fg_value, b->charge_full_uah);
+-	off += scnprintf(buf + off, PAGE_SIZE - off,
++	off = begonia_diag_add(buf, off,
+ 		"model_anchored=%d model_calibrated=%d model_continuity=%d model_invalid=%d anchor_ms=%lld anchor_base_permille=%u anchor_base_car=%u delta_uah=%lld\n",
+ 		m.anchored, m.calibrated, m.continuity, m.invalid,
+ 		m.anchor_ms, m.base_permille, m.base_car, m.delta_uah);
+-	off += scnprintf(buf + off, PAGE_SIZE - off,
++	off = begonia_diag_add(buf, off,
+ 		"ocv_estimate_permille=%u ocv_ms=%lld ocv_quality=provisional_raw_voltage_no_temp_comp\n"
+ 		"coulomb_estimate_permille=%u coulomb_remaining_uAh_diagnostic=%lld coulomb_eval_rc=%d coulomb_quality=uncalibrated_diagnostic_only\n"
+ 		"mcu_charge_counter_raw=not_in_this_driver CAPACITY=unavailable CHARGE_COUNTER=unavailable TEMP=unavailable HEALTH=unknown\n",
+ 		ocv, b->last_ocv_ms, coul, remaining, est);
+-	off += scnprintf(buf + off, PAGE_SIZE - off,
++	off = begonia_diag_add(buf, off,
+ 		"last_err=%d attach=max_age_ms=%lld max_car_gap_ms=%lld anchor_ttl_ms=%lld relaxed_anchor_current_abs_uA=%d register_writes=0\n",
+ 		b->last_err, BEGONIA_BAT_SAMPLE_MAX_AGE_MS, BEGONIA_BAT_CAR_GAP_MS,
+ 		BEGONIA_BAT_ANCHOR_TTL_MS, BEGONIA_BAT_RELAX_CURRENT_UA);
++
++	/* Additive P3 fields; all existing field names above are unchanged. */
++	off = begonia_diag_add(buf, off,
++		"power_diag_rev=1 power_diag_access=read_only power_diag_writes=0\n"
++		"vbif_raw_word=0x%04x vbif_rdy=%d vbif_raw=0x%03x vbif_ms=%lld vbif_sample_age_ms=%lld vbif_state=%s vbif_read_errno=%d\n"
++		"vbif_mv_nominal=%d vbif_nominal_quality=nominal_fixed_2800mV_model_not_a_reading\n",
++		b->vbif.word, !!(b->vbif.word & BEGONIA_PWR_ADC_RDY_BIT),
++		b->vbif.word & BEGONIA_VBIF_RAW_MASK, b->vbif.ms, vbif_age,
++		begonia_sample_state_name(vbif_state), b->vbif.read_err,
++		BEGONIA_VBIF_NOMINAL_MV);
++	if (!vrc) {
++		off = begonia_diag_add(buf, off,
++			"vbif_mv_measured=%d vbif_measured_status=MEASURED_VALID vbif_measured_errno=0 vbif_measurement_quality=measured_vendor_ratio_conversion_no_per_die_calibration\n",
++			b->vbif.measured_mv);
++	} else if (b->vbif.ms <= 0) {
++		off = begonia_diag_add(buf, off,
++			"vbif_mv_measured=UNAVAILABLE vbif_measured_status=UNAVAILABLE vbif_measured_errno=%d\n",
++			vrc);
++	} else {
++		off = begonia_diag_add(buf, off,
++			"vbif_mv_measured=UNAVAILABLE vbif_measured_status=%s vbif_measured_errno=%d\n",
++			vrc == -EAGAIN || vrc == -ERANGE ? "INVALID" : "UNAVAILABLE", vrc);
++	}
++	off = begonia_diag_add(buf, off,
++		"vbif_formula=((raw*num*1800)/den)>>12_mV vbif_ratio_num=%u vbif_ratio_den=%u vbif_ratio_source=%s vbif_calibration=none_vendor_ratio_only vbif_calibration_status=not_factory_calibrated\n",
++		b->vbif.ratio_num, b->vbif.ratio_den, b->vbif_ratio_source);
++	off = begonia_diag_add(buf, off,
++		"bat_temp_diag_raw_word=0x%04x bat_temp_diag_raw=0x%03x bat_temp_diag_rdy=%d bat_temp_diag_ms=%lld bat_temp_diag_sample_age_ms=%lld bat_temp_diag_state=%s bat_temp_diag_errno=%d\n"
++		"ntc_pullup_ohm=%d ntc_formula=Rpu*Vadc/(Vbif28_measured-Vadc)\n",
++		b->ntc_word, b->ntc_word & BEGONIA_FG_ADC3_MASK, ntc_rdy,
++		b->ntc_ms, ntc_age, begonia_sample_state_name(ntc_state),
++		b->ntc_read_err ? b->ntc_read_err : (ntc_rdy ? 0 : -EAGAIN),
++		BEGONIA_BAT_NTC_PULLUP_OHM);
++	if (!measured_rc) {
++		off = begonia_diag_add(buf, off,
++			"ntc_resistance_ohm_measured=%u temp_tenths_measured=%d temp_millidegC_measured=%d ntc_measured_status=MEASURED_VALID calibration_source=vendor_table_mt6785_include_mach_mtk_battery_table.h_BAT_NTC_10_Fg_Temperature_Table_plus_measured_vbif\n",
++			ntc_ohm, measured_tenths, measured_tenths * 100);
++	} else {
++		off = begonia_diag_add(buf, off,
++			"ntc_resistance_ohm_measured=UNAVAILABLE temp_tenths_measured=UNAVAILABLE ntc_measured_status=UNAVAILABLE ntc_measured_errno=%d\n",
++			measured_rc);
++	}
+ 	mutex_unlock(&b->lock);
+ 	return off;
+ }
+@@ -502,6 +643,7 @@ static int begonia_battery_probe(struct platform_device *pdev)
+ 	b->last_err = 0;
+ 	mutex_init(&b->lock);
+ 	begonia_bat_model_reset(&b->model);
++	begonia_battery_init_vbif(b);
+ 
+ 	/* BAT03: locate the PMIC/wrap device that owns the regmap. */
+ 	owner = begonia_find_regmap_owner(dev->parent ? dev->parent : dev, &map);
+diff --git a/drivers/power/supply/begonia_battery_calc.h b/drivers/power/supply/begonia_battery_calc.h
+index 3cc425ff6..24d537a12 100644
+--- a/drivers/power/supply/begonia_battery_calc.h
++++ b/drivers/power/supply/begonia_battery_calc.h
+@@ -21,11 +21,11 @@
+ #define BEGONIA_BAT_NOMINAL_R_FG	50
+ #define BEGONIA_BAT_TEMP_ADC_RES	12
+ /*
+- * Vendor mt6785 mtk_battery_table.h (BAT_NTC_10): R pull-up 24000 ohm.
+- * RBAT_PULL_UP_VOLT_BY_BIF is defined, so the pull-up rail is VBIF28
+- * (vendor mt6359.dtsi: 2800 mV nominal, runtime-calibrated by the vendor
+- * AUXADC_VBIF channel).  This driver does not yet consume AUXADC_VBIF; use
+- * the nominal value and report the calibration gap in diagnostics.
++ * Vendor MT6785 include/mach/mtk_battery_table.h (BAT_NTC_10): R pull-up
++ * 24000 ohm. RBAT_PULL_UP_VOLT_BY_BIF uses the VBIF28 rail, nominal 2800 mV.
++ * These functions implement the fixed nominal reference. begonia_power_diag.h
++ * adds the passive measured-rail conversion used by battery_diag; that is a
++ * vendor ratio conversion, not a claim of per-die factory calibration.
+  */
+ #define BEGONIA_BAT_TEMP_PULLUP_MV	2800
+ #define BEGONIA_BAT_TEMP_PULLUP_OHM	24000
+@@ -37,7 +37,8 @@ struct begonia_ntc_point {
+ 
+ /*
+  * Vendor NTC table for the 10 kOhm battery thermistor (BAT_NTC_10), copied
+- * from drivers/power/supply/mtk_battery_table.h in the vendor 4.14 tree.
++ * from Fg_Temperature_Table in the vendor 4.14 MT6785
++ * drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/mtk_battery_table.h.
+  * Resistance is strictly decreasing as temperature rises.
+  */
+ static const struct begonia_ntc_point begonia_bat_ntc_table[] = {
+diff --git a/drivers/power/supply/begonia_mt6360_diag.h b/drivers/power/supply/begonia_mt6360_diag.h
+index b8fd4c5db..8e9365291 100644
+--- a/drivers/power/supply/begonia_mt6360_diag.h
++++ b/drivers/power/supply/begonia_mt6360_diag.h
+@@ -40,6 +40,22 @@ static inline int begonia_mt6360_check_chip(u8 dev_info)
+ 		BEGONIA_MT6360_CHIP_VEN) ? 0 : -19 /* -ENODEV */;
+ }
+ 
++/* A failed read or a vendor-nibble mismatch is UNKNOWN, never guessed from
++ * the dynamic I2C bus number or the requested diagnostic client address. */
++static inline const char *begonia_mt6360_identity_status(int read_errno, u8 raw)
++{
++	if (read_errno)
++		return "UNKNOWN";
++	return begonia_mt6360_check_chip(raw) ? "UNKNOWN" : "IDENTIFIED";
++}
++
++static inline int begonia_mt6360_identity_errno(int read_errno, u8 raw)
++{
++	if (read_errno)
++		return read_errno;
++	return begonia_mt6360_check_chip(raw) ? -19 /* -ENODEV */ : 0;
++}
++
+ static inline int begonia_mt6360_chip_revision(u8 dev_info)
+ {
+ 	return dev_info & BEGONIA_MT6360_CHIP_REV_MASK;
+diff --git a/drivers/power/supply/begonia_mt6360_txn.h b/drivers/power/supply/begonia_mt6360_txn.h
+index 6fb9a0b5a..f90155988 100644
+--- a/drivers/power/supply/begonia_mt6360_txn.h
++++ b/drivers/power/supply/begonia_mt6360_txn.h
+@@ -1,9 +1,18 @@
+ /* SPDX-License-Identifier: GPL-2.0-only */
+ /*
+- * The complete MT6360 PMU read transaction, shared by the driver and its host
+- * mock. No kernel headers: the driver converts these two messages to i2c_msg
+- * and the mock consumes them without a bus. Only four whitelisted PMU status
+- * registers can be read from the PMU slave address 0x34.
++ * MT6360 PMU read transaction, shared by the driver and its host mock. No
++ * kernel headers: the driver converts the messages to i2c_msg and the mock
++ * consumes them without a bus. Only four whitelisted PMU status registers can
++ * be read from the PMU slave address 0x34.
++ *
++ * Logical register numbers below use the in-tree mfd 16-bit namespace
++ * <bank, address>. Bank 3 (MT6360_SLAVE_PMU) maps to slave 0x34, not a byte on
++ * the wire. mt6360_regmap_read() in drivers/mfd/mt6360-core.c extracts the two
++ * bytes, selects ddata->i2c[bank], then passes ONLY reg_addr to
++ * i2c_smbus_read_i2c_block_data(). Vendor pmic/mt6360/pmu/mt6360_pmu_i2c.c
++ * likewise uses i2c_smbus_(read_byte_data|read_i2c_block_data) with u8 address.
++ * Consequently this helper sends a one-byte command phase (the low eight bits)
++ * followed by a one-byte read, not a fabricated two-byte register address.
+  */
+ #ifndef _BEGONIA_MT6360_TXN_H
+ #define _BEGONIA_MT6360_TXN_H
+@@ -26,7 +35,7 @@ static inline int begonia_mt6360_read_reg_txn(void *ctx,
+ 					      unsigned short reg,
+ 					      unsigned char *val)
+ {
+-	unsigned char ra[2];
++	unsigned char ra;
+ 	struct begonia_mt6360_wire_msg m[2];
+ 	int ret;
+ 
+@@ -35,9 +44,9 @@ static inline int begonia_mt6360_read_reg_txn(void *ctx,
+ 	/* Allow-list the four decoders; reject all writes and other slaves. */
+ 	if (reg != 0x0300 && reg != 0x0327 && reg != 0x034a && reg != 0x03e7)
+ 		return -BEGONIA_MT6360_TXN_EINVAL;
+-	ra[0] = (unsigned char)(reg >> 8); /* registers are big-endian on the wire */
+-	ra[1] = (unsigned char)reg;
+-	m[0].addr = addr; m[0].flags = 0; m[0].len = 2; m[0].buf = ra;
++	/* PMU bank is selected by the slave address, so only the low byte is sent. */
++	ra = (unsigned char)reg;
++	m[0].addr = addr; m[0].flags = 0; m[0].len = 1; m[0].buf = &ra;
+ 	m[1].addr = addr; m[1].flags = BEGONIA_MT6360_TXN_READ; m[1].len = 1; m[1].buf = val;
+ 	ret = xfer(ctx, m, 2);
+ 	if (ret == 2)
+@@ -59,8 +68,20 @@ static inline int begonia_mt6360_path_is_i2c5(const char *path)
+ 	}
+ 	return 0;
+ }
+-static inline int begonia_mt6360_adapter_identity_nr(int nr, const char *of_node_path)
++/*
++ * Runtime adapter identity uses the controller's OF node, never its dynamic
++ * bus number.  The node must be an MT6785 I2C5 DT spelling, its first reg
++ * address must equal the I2C5 physical base, and the controller node (parent
++ * of the I2C clients) must carry a nonzero phandle.  The phandle is the
++ * controller node's own phandle; any phandle of a bus above it is reported
++ * separately and is not used as identity.  Live DT: /i2c5@11016000 has
++ * compatible="mediatek,i2c", reg=<0 0x11016000 ...>, phandle=<0x109>.
++ */
++#define BEGONIA_MT6360_I2C5_PHYS_BASE	0x11016000ULL
++static inline int begonia_mt6360_adapter_dt_identity(const char *path,
++		unsigned long long reg_base, unsigned int controller_phandle)
+ {
+-	return nr == 5 && of_node_path && begonia_mt6360_path_is_i2c5(of_node_path);
++	return reg_base == BEGONIA_MT6360_I2C5_PHYS_BASE &&
++	       controller_phandle != 0 && begonia_mt6360_path_is_i2c5(path);
+ }
+ #endif
+diff --git a/drivers/power/supply/begonia_mt6360_vbus.c b/drivers/power/supply/begonia_mt6360_vbus.c
+index d85b2bd8e..797a8375d 100644
+--- a/drivers/power/supply/begonia_mt6360_vbus.c
++++ b/drivers/power/supply/begonia_mt6360_vbus.c
+@@ -6,12 +6,13 @@
+  * (i2c@11016000) with distinct children subpmic@34, subpmic_pmic@1a,
+  * subpmic_ldo@64 and usb_type_c@4e.  MT6360 PMU status is on the 0x34 slave.
+  * Vendor aliases { i2c5 = "/i2c5@11016000"; } make bus 5 a DT-derived intent,
+- * NOT a probe-time identity proof.  The GKI 5.15 in-tree mt6785.dtsi currently
+- * has no i2c controller nodes and mt6785-begonia.dts has no aliases/i2c5.
+- * Therefore nr=5 alone is never trusted: attach is allowed only when runtime
+- * adapter nr is 5 AND its OF node basename is i2c5@11016000 or i2c@11016000.
+- * Missing/unproven identity leaves state ADAPTER_IDENTITY_UNVERIFIED, with
+- * no client and no transfer.  No bus scan or fallback address is attempted.
++ * Dynamic adapter->nr is display-only telemetry and is never part of matching.
++ * The runtime i2c_for_each_dev callback requires adap->dev.of_node to have
++ * compatible "mediatek,i2c", basename i2c5@11016000 (or i2c@11016000), first
++ * reg address 0x11016000 and a nonzero controller-own phandle. The parent
++ * phandle is reported separately and is not used as identity. If the GKI DT
++ * lacks that controller, attach leaves ADAPTER_IDENTITY_UNVERIFIED with no
++ * client and no transfer. No bus scan or fallback address is attempted.
+  *
+  * It creates one diagnostic i2c client at 0x34 and reads only four documented
+  * status registers from the PMU slave.  It also registers a standard
+@@ -57,6 +58,18 @@ static int g_adapter_nr = -1;
+ static char g_adapter_name[48];
+ static char g_adapter_of[160];
+ static const char *g_state = "INIT";
++/* Identity is an OF-node match; g_adapter_nr is display-only telemetry. */
++static bool g_adapter_identity_proven;
++static u64 g_adapter_reg;
++static u32 g_adapter_controller_phandle;
++static u32 g_adapter_parent_phandle;
++static bool g_parent_phandle_present;
++/* Persisted last chip-ID attempt, including mismatches and read errors. */
++static bool g_chip_id_read;
++static u8 g_chip_id_raw;
++static int g_chip_id_errno;
++static bool g_chip_vendor_valid;
++static const char *g_chip_id_status = "UNAVAILABLE";
+ 
+ /*
+  * Single 16-bit register-address write phase + single byte read phase.
+@@ -85,19 +98,57 @@ static int begonia_mt6360_read_reg(struct i2c_client *client, u16 reg, u8 *val)
+ 	struct begonia_mt6360_xfer_ctx ctx = { .adapter = client->adapter };
+ 	return begonia_mt6360_read_reg_txn(&ctx, begonia_mt6360_xfer, client->addr, reg, val);
+ }
+-static bool begonia_mt6360_adapter_identity(struct i2c_adapter *adap)
++struct begonia_mt6360_adapter_match {
++	struct i2c_adapter *adap;
++	u64 reg;
++	u32 controller_phandle;
++	u32 parent_phandle;
++	bool parent_phandle_present;
++};
++
++/* Called with the I2C bus list held.  A match takes one device reference,
++ * returned to the caller as an i2c_adapter reference via i2c_put_adapter. */
++static int begonia_mt6360_adapter_match_cb(struct device *dev, void *data)
+ {
++	struct begonia_mt6360_adapter_match *match = data;
++	struct i2c_adapter *adap = i2c_verify_adapter(dev);
++	struct device_node *node;
++	u64 reg = 0;
++	u32 phandle;
++
+ 	if (!adap || !adap->dev.of_node)
+-		return false;
+-	return begonia_mt6360_adapter_identity_nr(adap->nr,
+-						 of_node_full_name(adap->dev.of_node));
++		return 0;
++	node = adap->dev.of_node;
++	if (!of_device_is_compatible(node, "mediatek,i2c"))
++		return 0;
++	if (of_property_read_u64(node, "reg", &reg))
++		return 0;
++	phandle = node->phandle;
++	if (!begonia_mt6360_adapter_dt_identity(of_node_full_name(node), reg,
++					      phandle))
++		return 0;
++	if (!get_device(dev))
++		return 0;
++	match->adap = adap;
++	match->reg = reg;
++	match->controller_phandle = phandle;
++	match->parent_phandle = node->parent ? node->parent->phandle : 0;
++	match->parent_phandle_present = node->parent &&
++					node->parent->phandle != 0;
++	return 1;
+ }
+ 
+-static const char *begonia_mt6360_adapter_of_name(struct i2c_adapter *adap)
++/* Find the adapter by DT identity without asking for any bus number. */
++static struct i2c_adapter *begonia_mt6360_find_adapter(
++		struct begonia_mt6360_adapter_match *match)
+ {
+-	if (adap->dev.of_node)
+-		return of_node_full_name(adap->dev.of_node);
+-	return "none";
++	int ret;
++
++	memset(match, 0, sizeof(*match));
++	ret = i2c_for_each_dev(match, begonia_mt6360_adapter_match_cb);
++	if (ret > 0 && match->adap)
++		return match->adap;
++	return NULL;
+ }
+ 
+ static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
+@@ -105,19 +156,50 @@ static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
+ 	struct i2c_client *client;
+ 	u8 dev_info = 0, fod_stat = 0, usb_status1 = 0, chg_stat = 0;
+ 	int ret_id, ret_vbus, ret_usb, ret_chg;
+-	int chg_state, usb_code;
++	int chg_state, usb_code, identity_errno = 0;
++	const char *identity;
+ 
+ 	mutex_lock(&g_diag_lock);
+ 	client = g_client;
+-	seq_printf(m, "driver=begonia_mt6360_vbus version=2\n");
++	seq_printf(m, "driver=begonia_mt6360_vbus version=3\n");
+ 	seq_printf(m, "state=%s adapter_bus=%d adapter_present=%d adapter_nr=%d adapter_name=%s adapter_of=%s\n",
+ 		   g_state, BEGONIA_MT6360_I2C_BUS, g_adapter_present ? 1 : 0,
+ 		   g_adapter_nr, g_adapter_name[0] ? g_adapter_name : "none",
+ 		   g_adapter_of[0] ? g_adapter_of : "none");
++	seq_printf(m, "adapter_of_node=%s adapter_identity_proven=%d adapter_identity_method=of_node_compatible_reg_phandle adapter_bus_nr_role=display_only\n",
++		   g_adapter_of[0] ? g_adapter_of : "none",
++		   g_adapter_identity_proven ? 1 : 0);
++	if (g_adapter_identity_proven)
++		seq_printf(m, "adapter_reg_base=0x%llx adapter_controller_phandle=0x%x adapter_parent_of_node_phandle=%s\n",
++			   (unsigned long long)g_adapter_reg,
++			   g_adapter_controller_phandle,
++			   g_parent_phandle_present ? "present" : "none");
++	else
++		seq_puts(m, "adapter_reg_base=none adapter_controller_phandle=none adapter_parent_of_node_phandle=none\n");
++	if (g_parent_phandle_present)
++		seq_printf(m, "adapter_parent_phandle_value=0x%x\n",
++			   g_adapter_parent_phandle);
+ 	seq_printf(m, "attach_attempts=%u last_error=%d\n",
+ 		   g_attach_attempts, g_last_error);
+ 	if (!client) {
+-		seq_puts(m, "client_present=0 read_only=1 register_writes=0 bus_scans=0\n");
++		if (g_chip_id_read) {
++			identity = g_chip_vendor_valid ? "IDENTIFIED" : "UNKNOWN";
++			identity_errno = g_chip_vendor_valid ? 0 : g_chip_id_errno;
++			seq_printf(m, "mt6360_status=%s mt6360_status_errno=%d mt6360_addr=0x%02x chip_id_reg=0x0300 chip_id_raw=0x%02x chip_id_vendor_valid=%d chip_id_revision=0x%x\n",
++				   identity, identity_errno,
++				   BEGONIA_MT6360_I2C_ADDR, g_chip_id_raw,
++				   g_chip_vendor_valid, g_chip_id_raw & 0x0f);
++		} else if (g_chip_id_status && !strcmp(g_chip_id_status, "UNKNOWN")) {
++			identity_errno = g_chip_id_errno ? g_chip_id_errno : -ENODEV;
++			seq_printf(m, "mt6360_status=UNKNOWN mt6360_status_errno=%d mt6360_addr=0x%02x chip_id_reg=0x0300 chip_id_raw=UNAVAILABLE chip_id_read_errno=%d\n",
++				   identity_errno, BEGONIA_MT6360_I2C_ADDR,
++				   identity_errno);
++		} else {
++			identity_errno = g_last_error ? g_last_error : -ENODEV;
++			seq_printf(m, "mt6360_status=UNAVAILABLE mt6360_status_errno=%d mt6360_addr=0x%02x chip_id_reg=0x0300 chip_id_raw=UNAVAILABLE\n",
++				   identity_errno, BEGONIA_MT6360_I2C_ADDR);
++		}
++		seq_puts(m, "client_present=0 read_only=1 register_writes=0 bus_scans=0 charger_online=UNAVAILABLE\n");
+ 		mutex_unlock(&g_diag_lock);
+ 		return 0;
+ 	}
+@@ -126,21 +208,37 @@ static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
+ 	ret_vbus = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_FOD_STAT, &fod_stat);
+ 	ret_usb = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_USB_STATUS1, &usb_status1);
+ 	ret_chg = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_CHG_STAT, &chg_stat);
+-	seq_printf(m, "client_present=1 source=mt6360_pmu@i2c-%d:0x%02x\n",
+-		   client->adapter->nr, client->addr);
++	seq_printf(m, "client_present=1 source=mt6360_pmu@i2c-%d:0x%02x mt6360_addr=0x%02x\n",
++		   client->adapter->nr, client->addr, client->addr);
+ 	seq_printf(m, "read_only=1 register_writes=0 bus_scans=0 power_supply=%s\n",
+ 		   g_vbus_psy ? BEGONIA_MT6360_PSY_NAME : "none");
++	seq_puts(m, "chip_id_reg=0x0300 chip_id_page=PMU chip_id_vendor_mask=0xf0 chip_id_expected=0x50\n");
++	if (ret_id) {
++		seq_printf(m, "mt6360_status=%s mt6360_status_errno=%d chip_id_raw=UNAVAILABLE chip_id_read_errno=%d\n",
++			   begonia_mt6360_identity_status(ret_id, dev_info),
++			   begonia_mt6360_identity_errno(ret_id, dev_info), ret_id);
++	} else {
++		seq_printf(m, "mt6360_status=%s mt6360_status_errno=%d chip_id_raw=0x%02x chip_id_vendor_valid=%d chip_id_revision=0x%x\n",
++			   begonia_mt6360_identity_status(0, dev_info),
++			   begonia_mt6360_identity_errno(0, dev_info), dev_info,
++			   begonia_mt6360_check_chip(dev_info) == 0,
++			   begonia_mt6360_chip_revision(dev_info));
++	}
+ 	if (ret_id)
+ 		seq_printf(m, "dev_info_error=%d\n", ret_id);
+ 	else
+ 		seq_printf(m, "dev_info=0x%02x chip_valid=%d revision=0x%x\n",
+ 			   dev_info, begonia_mt6360_check_chip(dev_info) == 0,
+ 			   begonia_mt6360_chip_revision(dev_info));
+-	if (ret_vbus)
+-		seq_printf(m, "vbus_error=%d\n", ret_vbus);
+-	else
+-		seq_printf(m, "vbus_present=%d vbus_source=0x3e7.bit4_chrdet_ext fod_stat=0x%02x\n",
+-			   begonia_mt6360_vbus_present(fod_stat), fod_stat);
++	seq_puts(m, "vbus_status_reg=0x03e7 vbus_status_page=PMU vbus_status_mask=0x10 vbus_status_bit=4 vbus_status_read_only=1\n");
++	if (ret_vbus) {
++		seq_printf(m, "vbus_error=%d charger_online=UNAVAILABLE charger_online_errno=%d\n",
++			   ret_vbus, ret_vbus);
++	} else {
++		seq_printf(m, "vbus_status_raw=0x%02x vbus_present=%d vbus_source=0x3e7.bit4_chrdet_ext fod_stat=0x%02x charger_online=%d charger_online_source=0x3e7.bit4_chrdet_ext\n",
++			   fod_stat, begonia_mt6360_vbus_present(fod_stat),
++			   fod_stat, begonia_mt6360_vbus_present(fod_stat));
++	}
+ 	if (ret_usb)
+ 		seq_printf(m, "usb_status_error=%d\n", ret_usb);
+ 	else {
+@@ -296,10 +394,15 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
+ 	u8 dev_info = 0;
+ 	int ret;
+ 
++	/* Read-only probe identity: PMU page DEV_INFO at 0x0300. */
+ 	ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_DEV_INFO, &dev_info);
+ 	if (ret) {
+ 		dev_err(&client->dev, "DEV_INFO read failed: %d\n", ret);
+ 		mutex_lock(&g_diag_lock);
++		g_chip_id_read = false;
++		g_chip_vendor_valid = false;
++		g_chip_id_errno = ret;
++		g_chip_id_status = "UNKNOWN";
+ 		g_last_error = ret;
+ 		g_state = "PROBE_FAILED";
+ 		mutex_unlock(&g_diag_lock);
+@@ -308,6 +411,11 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
+ 	if (begonia_mt6360_check_chip(dev_info)) {
+ 		dev_err(&client->dev, "not MT6360: DEV_INFO=0x%02x\n", dev_info);
+ 		mutex_lock(&g_diag_lock);
++		g_chip_id_read = true;
++		g_chip_id_raw = dev_info;
++		g_chip_vendor_valid = false;
++		g_chip_id_errno = -ENODEV;
++		g_chip_id_status = "UNKNOWN";
+ 		g_last_error = -ENODEV;
+ 		g_state = "PROBE_FAILED";
+ 		mutex_unlock(&g_diag_lock);
+@@ -316,6 +424,11 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
+ 
+ 	mutex_lock(&g_diag_lock);
+ 	g_client = client;
++	g_chip_id_read = true;
++	g_chip_id_raw = dev_info;
++	g_chip_vendor_valid = true;
++	g_chip_id_errno = 0;
++	g_chip_id_status = "IDENTIFIED";
+ 	mutex_unlock(&g_diag_lock);
+ 
+ 	g_vbus_psy = devm_power_supply_register(&client->dev, &begonia_vbus_desc,
+@@ -376,6 +489,7 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
+ 		I2C_BOARD_INFO("begonia_mt6360_diag", BEGONIA_MT6360_I2C_ADDR),
+ 	};
+ 	struct i2c_adapter *adap;
++	struct begonia_mt6360_adapter_match match;
+ 	struct i2c_client *client;
+ 	bool ready, retry = false;
+ 	unsigned int attempts;
+@@ -388,16 +502,20 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
+ 	attempts = ++g_attach_attempts;
+ 	mutex_unlock(&g_diag_lock);
+ 
+-	adap = i2c_get_adapter(BEGONIA_MT6360_I2C_BUS);
++	/* Enumerate adapters and match only the OF controller identity. */
++	{
++		adap = begonia_mt6360_find_adapter(&match);
++	}
+ 	if (!adap) {
+ 		mutex_lock(&g_diag_lock);
+ 		g_adapter_present = false;
+-		g_state = "WAITING_FOR_ADAPTER";
++		g_adapter_identity_proven = false;
++		g_state = "ADAPTER_IDENTITY_UNVERIFIED";
+ 		g_last_error = -ENODEV;
+ 		retry = g_attach_attempts < BEGONIA_MT6360_ATTACH_TRIES;
+ 		mutex_unlock(&g_diag_lock);
+-		pr_info("begonia_mt6360_vbus: i2c-%d adapter not present (attempt %u)\n",
+-			BEGONIA_MT6360_I2C_BUS, attempts);
++		pr_info("begonia_mt6360_vbus: no DT-verified i2c5@11016000 adapter (attempt %u); no transfer\n",
++			attempts);
+ 		if (retry)
+ 			schedule_delayed_work(&g_attach_work,
+ 					      msecs_to_jiffies(BEGONIA_MT6360_RETRY_MS));
+@@ -406,23 +524,18 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
+ 
+ 	mutex_lock(&g_diag_lock);
+ 	g_adapter_present = true;
++	g_adapter_identity_proven = true;
+ 	g_adapter_nr = adap->nr;
++	g_adapter_reg = match.reg;
++	g_adapter_controller_phandle = match.controller_phandle;
++	g_adapter_parent_phandle = match.parent_phandle;
++	g_parent_phandle_present = match.parent_phandle_present;
+ 	strscpy(g_adapter_name, adap->name, sizeof(g_adapter_name));
+-	strscpy(g_adapter_of, begonia_mt6360_adapter_of_name(adap),
++	strscpy(g_adapter_of, of_node_full_name(adap->dev.of_node),
+ 		sizeof(g_adapter_of));
+ 	g_state = "ATTACHING";
+ 	mutex_unlock(&g_diag_lock);
+ 
+-	if (!begonia_mt6360_adapter_identity(adap)) {
+-		i2c_put_adapter(adap);
+-		mutex_lock(&g_diag_lock);
+-		g_adapter_present = false;
+-		g_state = "ADAPTER_IDENTITY_UNVERIFIED";
+-		g_last_error = -ENODEV;
+-		mutex_unlock(&g_diag_lock);
+-		pr_info("begonia_mt6360_vbus: adapter nr/OF identity unproven; no client, no transfer\n");
+-		return;
+-	}
+ 	client = i2c_new_client_device(adap, &info);
+ 	i2c_put_adapter(adap);
+ 	if (IS_ERR(client)) {
+@@ -481,6 +594,11 @@ static int __init begonia_mt6360_vbus_init(void)
+ 	g_stopping = false;
+ 	g_attach_attempts = 0;
+ 	g_last_error = 0;
++	g_adapter_identity_proven = false;
++	g_chip_id_read = false;
++	g_chip_vendor_valid = false;
++	g_chip_id_errno = 0;
++	g_chip_id_status = "UNAVAILABLE";
+ 	mutex_unlock(&g_diag_lock);
+ 	INIT_DELAYED_WORK(&g_attach_work, begonia_mt6360_try_attach);
+ 
+diff --git a/drivers/power/supply/begonia_power_diag.h b/drivers/power/supply/begonia_power_diag.h
+new file mode 100755
+index 000000000..d67b11b14
+--- /dev/null
++++ b/drivers/power/supply/begonia_power_diag.h
+@@ -0,0 +1,266 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * begonia_power_diag.h - pure, host-testable read-only power diagnostics
++ * shared verbatim by begonia_battery.c and tools/power_diag_test/.
++ *
++ * Only linux/types.h, linux/errno.h and the existing begonia_battery_calc.h
++ * are used, so the exact production header runs on host.
++ *
++ * Sources of the constants (read-only audit, see evidence/p3c28/p3_power/):
++ *  - MT6359 AUXADC_ADC11 (0x109e): VBIF channel 11, 12-bit result, ready
++ *    bit 15.  Vendor drivers/iio/adc/mt635x-auxadc.c mt6359 table.
++ *  - Vendor conversion: ((raw * ratio[0] * 1800) / ratio[1]) >> resolution.
++ *    Live DT /mt635x-auxadc/vbif: resistance-ratio = <5 2>.
++ *  - No per-die slope/offset for VBIF or BAT_TEMP is consumed by the vendor
++ *    4.14 auxadc driver.  CON11 TRIM_CHx_SEL is only dumped; its semantics are
++ *    undocumented, so it is never applied here.  "measured" therefore means
++ *    the documented vendor conversion of a real hardware reading, not a
++ *    factory-calibrated value.  The fixed 2800 mV model is always "nominal".
++ *  - Vendor battery_begonia/mtk_battery.c BattVoltToTemp():
++ *      TRes = rbat_pull_up_r * Vadc / |vbif28 - Vadc|, divisor forced >= 1.
++ *    rbat_pull_up_r = RBAT_PULL_UP_R = 24000 in MT6785 mtk_battery_table.h
++ *    (BAT_NTC_10). Its volt_cali argument is IR-drop compensation derived
++ *    from battery current and resistance, not PMIC auxadc calibration; it is
++ *    not applied here. We reject a divider reading outside VBIF 2500..3000 mV
++ *    or Vadc <= 0 / >= VBIF rather than computing an untrusted temperature.
++ */
++#ifndef _BEGONIA_POWER_DIAG_H
++#define _BEGONIA_POWER_DIAG_H
++
++#include <linux/types.h>
++#include <linux/errno.h>
++#include "begonia_battery_calc.h"
++
++#define BEGONIA_PWR_AUXADC_ADC11_REG	0x109eU	/* VBIF result, ch 11 */
++#define BEGONIA_PWR_ADC_RDY_BIT		0x8000U
++
++/* Vendor full scale 1800 mV, default VBIF resistance ratio 5/2, 12-bit. */
++#define BEGONIA_VBIF_FS_MV		1800U
++#define BEGONIA_VBIF_RATIO_NUM		5U
++#define BEGONIA_VBIF_RATIO_DEN		2U
++#define BEGONIA_VBIF_RES_BITS		12U
++#define BEGONIA_VBIF_RAW_MASK		0x0fffU
++#define BEGONIA_VBIF_NOMINAL_MV		2800
++#define BEGONIA_VBIF_PLAUSIBLE_MIN_MV	2500
++#define BEGONIA_VBIF_PLAUSIBLE_MAX_MV	3000
++#define BEGONIA_BAT_NTC_PULLUP_OHM	BEGONIA_BAT_TEMP_PULLUP_OHM /* 24000 */
++
++/*
++ * Vendor conversion in microvolts with the vendor integer order:
++ *   mv = ((raw * num * 1800) / den) >> 12
++ *   uv = ((raw * num * 1800000) / den) >> 12
++ * The fractional uV is kept for calibration residual inspection; the
++ * reported measured mV is uv / 1000 and matches the vendor mV truncation.
++ */
++static inline int begonia_vbif_raw_to_uv(u32 raw, u32 num, u32 den, s64 *uv)
++{
++	u64 val;
++
++	if (!uv || !num || !den || raw > BEGONIA_VBIF_RAW_MASK)
++		return -EINVAL;
++	val = ((u64)raw * num * (BEGONIA_VBIF_FS_MV * 1000ULL)) / den;
++	*uv = (s64)(val >> BEGONIA_VBIF_RES_BITS);
++	return 0;
++}
++
++static inline int begonia_vbif_raw_to_mv(u32 raw, u32 num, u32 den, s32 *mv)
++{
++	s64 uv = 0;
++	int ret;
++
++	if (!mv)
++		return -EINVAL;
++	ret = begonia_vbif_raw_to_uv(raw, num, den, &uv);
++	if (ret)
++		return ret;
++	*mv = (s32)div_s64(uv, 1000);
++	return 0;
++}
++
++static inline int begonia_vbif_mv_plausible(s32 mv)
++{
++	return mv >= BEGONIA_VBIF_PLAUSIBLE_MIN_MV &&
++	       mv <= BEGONIA_VBIF_PLAUSIBLE_MAX_MV ? 1 : 0;
++}
++
++/*
++ * Minimal read-only register callback.  Production wraps regmap_read(); the
++ * host test supplies an in-memory register file.  There is deliberately no
++ * write member in this interface.
++ */
++struct begonia_power_io {
++	void *ctx;
++	int (*read)(void *ctx, u32 reg, u32 *val);
++};
++
++struct begonia_vbif_sample {
++	u32 word;		/* last successfully read full 16-bit word */
++	s64 ms;			/* monotonic ms of last successful read */
++	int read_err;		/* errno of last read attempt, 0 ok */
++	bool measured_valid;	/* RDY set, conversion ok, plausible */
++	int measured_rc;	/* 0 valid, else negative errno for measured */
++	s32 measured_mv;	/* vendor conversion of the measured raw code */
++	u32 ratio_num, ratio_den;
++};
++
++static inline void begonia_vbif_sample_reset(struct begonia_vbif_sample *s,
++					     u32 ratio_num, u32 ratio_den)
++{
++	if (!s)
++		return;
++	__builtin_memset(s, 0, sizeof(*s));
++	s->ratio_num = ratio_num ? ratio_num : BEGONIA_VBIF_RATIO_NUM;
++	s->ratio_den = ratio_den ? ratio_den : BEGONIA_VBIF_RATIO_DEN;
++	s->measured_rc = -ENODATA;
++}
++
++/*
++ * One passive read of AUXADC_ADC11.  No conversion request is issued: if
++ * the hardware ready bit is clear the raw word is kept for diagnosis and the
++ * measured value is UNAVAILABLE (-EAGAIN), never derived from stale bits.
++ */
++static inline int begonia_vbif_sample_update(struct begonia_vbif_sample *s,
++					     const struct begonia_power_io *io,
++					     s64 now_ms)
++{
++	u32 word = 0, raw;
++	s32 mv = 0;
++	int ret;
++
++	if (!s || !io || !io->read || now_ms < 0)
++		return -EINVAL;
++	ret = io->read(io->ctx, BEGONIA_PWR_AUXADC_ADC11_REG, &word);
++	if (ret) {
++		s->read_err = ret;
++		s->measured_valid = false;
++		s->measured_rc = ret;
++		return ret;
++	}
++	s->word = word & 0xffffU;
++	s->ms = now_ms;
++	s->read_err = 0;
++	s->measured_valid = false;
++	s->measured_mv = 0;
++	if (!(s->word & BEGONIA_PWR_ADC_RDY_BIT)) {
++		s->measured_rc = -EAGAIN;
++		return 0;
++	}
++	raw = s->word & BEGONIA_VBIF_RAW_MASK;
++	ret = begonia_vbif_raw_to_mv(raw, s->ratio_num, s->ratio_den, &mv);
++	if (ret) {
++		s->measured_rc = ret;
++		return 0;
++	}
++	if (!begonia_vbif_mv_plausible(mv)) {
++		s->measured_rc = -ERANGE;
++		return 0;
++	}
++	s->measured_mv = mv;
++	s->measured_valid = true;
++	s->measured_rc = 0;
++	return 0;
++}
++
++/*
++ * Vendor BattVoltToTemp resistance ratio with a measured VBIF28 rail.
++ * Rntc = Rpu * Vadc / (Vbif - Vadc).  Invalid divider readings are rejected,
++ * not clamped.  begonia_bat_ntc_mv_to_resistance() (fixed 2800 mV) remains
++ * the separate nominal model.
++ */
++static inline int begonia_ntc_measured_resistance(u32 vadc_mv, u32 vbif_mv,
++						   u32 rpu_ohm, u32 *r_ohm)
++{
++	u64 r;
++
++	if (!r_ohm || !rpu_ohm || !begonia_vbif_mv_plausible((s32)vbif_mv) ||
++	    vadc_mv == 0 || vadc_mv >= vbif_mv)
++		return -ERANGE;
++	r = div_u64((u64)rpu_ohm * vadc_mv, vbif_mv - vadc_mv);
++	if (r > 0xffffffffULL)
++		return -ERANGE;
++	*r_ohm = (u32)r;
++	return 0;
++}
++
++/*
++ * Measured BAT_TEMP: raw 12-bit code (RDY already checked by caller) plus
++ * the measured VBIF rail -> resistance and interpolated 0.1 degC.  The
++ * calibration source of the temperature is the vendor Fg_Temperature_Table
++ * (begonia_bat_ntc_table, mtk_battery_table.h) plus the measured rail.
++ */
++static inline int begonia_bat_temp_measured_tenths(u32 raw, u32 vbif_mv,
++						   u32 rpu_ohm, u32 *r_ohm,
++						   int *tenths)
++{
++	int mv = 0, ret;
++	u32 r = 0;
++
++	ret = begonia_bat_temp_adc_raw_to_mv(raw, &mv);
++	if (ret)
++		return ret;
++	ret = begonia_ntc_measured_resistance((u32)mv, vbif_mv, rpu_ohm, &r);
++	if (ret)
++		return ret;
++	if (r_ohm)
++		*r_ohm = r;
++	return begonia_bat_ntc_res_to_temp_tenths(r, tenths);
++}
++
++/* Sample freshness/validity classification (pure state machine). */
++enum begonia_sample_state {
++	BEGONIA_SAMPLE_ABSENT = 0,
++	BEGONIA_SAMPLE_VALID,
++	BEGONIA_SAMPLE_STALE,
++	BEGONIA_SAMPLE_INVALID,
++};
++
++static inline const char *begonia_sample_state_name(enum begonia_sample_state st)
++{
++	switch (st) {
++	case BEGONIA_SAMPLE_VALID:
++		return "VALID";
++	case BEGONIA_SAMPLE_STALE:
++		return "STALE";
++	case BEGONIA_SAMPLE_INVALID:
++		return "INVALID";
++	case BEGONIA_SAMPLE_ABSENT:
++	default:
++		return "ABSENT";
++	}
++}
++
++/* Age since the sample timestamp; never negative. */
++static inline int begonia_sample_age_ms(s64 now_ms, s64 sample_ms, s64 *age_ms)
++{
++	if (!age_ms)
++		return -EINVAL;
++	*age_ms = -1;
++	if (sample_ms <= 0)
++		return -ENODATA;
++	if (now_ms < sample_ms)
++		return -EINVAL;
++	*age_ms = now_ms - sample_ms;
++	return 0;
++}
++
++/*
++ * ready=false (RDY clear or last read failed) makes any previously seen
++ * sample INVALID even if it is young.  A timestamp moving backwards is
++ * INVALID.  Age beyond max_age is STALE.  No sample is ABSENT.
++ */
++static inline enum begonia_sample_state
++begonia_sample_state(s64 now_ms, s64 sample_ms, bool ready, s64 max_age_ms)
++{
++	s64 age = 0;
++
++	if (sample_ms <= 0)
++		return BEGONIA_SAMPLE_ABSENT;
++	if (!ready || max_age_ms <= 0 || now_ms < sample_ms)
++		return BEGONIA_SAMPLE_INVALID;
++	age = now_ms - sample_ms;
++	if (age > max_age_ms)
++		return BEGONIA_SAMPLE_STALE;
++	return BEGONIA_SAMPLE_VALID;
++}
++
++#endif /* _BEGONIA_POWER_DIAG_H */
+diff --git a/drivers/soc/mediatek/mt6785-mmsys.h b/drivers/soc/mediatek/mt6785-mmsys.h
+index 4de0d665c..0ec8bc3a7 100755
+--- a/drivers/soc/mediatek/mt6785-mmsys.h
++++ b/drivers/soc/mediatek/mt6785-mmsys.h
+@@ -1,53 +1,59 @@
+ /* SPDX-License-Identifier: GPL-2.0-only */
+-/*
+- * MT6785 (begonia) display subsystem routing tables.
+- *
+- * Values are derived from the vendor MT6785 display driver only:
+- *  - drivers/misc/mediatek/video/mt6785/dispsys/ddp_reg_mmsys.h (offsets)
+- *  - drivers/misc/mediatek/video/mt6785/dispsys/ddp_path.c (mux encodings)
+- *
+- * Only the primary path implemented in this tree is described:
+- *   OVL0 -> RDMA0 -> DSI0
+- * Other selectors (OVL0_2L/OVL1_2L, DPE, WROT, RSZ, WDMA, DPI, ...) are
+- * intentionally absent until their consumers are implemented and verified.
+- */
+ #ifndef __SOC_MEDIATEK_MT6785_MMSYS_H
+ #define __SOC_MEDIATEK_MT6785_MMSYS_H
+ 
+-/* Vendor ddp_reg_mmsys.h */
+-#define MT6785_DISP_OVL0_MOUT_EN		0xf08
+-#define MT6785_DISP_PATH0_SEL_IN		0xf74
+-#define MT6785_DISP_RDMA0_SOUT_SEL_IN		0xf44
+-#define MT6785_DISP_DSI0_SEL_IN			0xf8c
+-
+ /*
+- * ddp_path.c mout_map[0] (OVL0): output RDMA0 has bit mask (1 << 0).
++ * MT6785 DISP_CONFIG mux registers.  Addresses and field values come from the
++ * vendor display library in
++ * sources/ref/xiaomi-begonia-dev_aosp-13/drivers/misc/mediatek/video/mt6785/dispsys:
++ *   - ddp_reg_mmsys.h: DISP_DITHER0_MOUT_EN 0xf00, DISP_OVL0_MOUT_EN 0xf08,
++ *     DISP_RDMA0_RSZ_IN_SOUT_SEL_IN 0xf40, DISP_RDMA0_SOUT_SEL_IN 0xf44,
++ *     DISP_PATH0_SEL_IN 0xf74, DISP_DSI0_SEL_IN 0xf8c
++ *   - ddp_path.c: mout_map[], sel_out_map[], sel_in_map[] and the
++ *     ddp_connect_path_l() writer
++ *
++ * Hardware path notes (ddp_path.c module_list_scenario[DDP_SCENARIO_PRIMARY_DISP]
++ * with DISP_COLOR_ON, ddp_info.c can_connect flags):
++ *   OVL0 -> RDMA0 -> (RDMA_VIRTUAL0) -> COLOR0 -> CCORR0 -> AAL0 -> GAMMA0
++ *        -> POSTMASK -> DITHER0 -> DSI0
++ * Only the branches at RDMA0_SOUT_SEL_IN and DITHER0_MOUT_EN are programmable.
++ * There is no COLOR0 -> DITHER0 mux register: the vendor connect code never
++ * writes one for that pair.  Do not add a fabricated route for it.
+  */
+-#define MT6785_OVL0_MOUT_EN_RDMA0		BIT(0)
+ 
+-/*
+- * ddp_path.c sel_in_map[1] (RDMA0, register DISP_PATH0_SEL_IN):
+- * input order {OVL0, OVL0_2L, OVL1_2L, RSZ0}; vendor writes the array index.
+- * OVL0 is index 0.  The selector spans the low two bits (4 inputs).
+- */
+-#define MT6785_PATH0_SEL_IN_OVL0		0x0
+-#define MT6785_PATH0_SEL_IN_MASK		0x3
++#define MT6785_DISP_DITHER0_MOUT_EN			0xf00
++#define MT6785_DISP_OVL0_MOUT_EN			0xf08
++#define MT6785_DISP_RDMA0_RSZ_IN_SOUT_SEL_IN		0xf40
++#define MT6785_DISP_RDMA0_SOUT_SEL_IN			0xf44
++#define MT6785_DISP_PATH0_SEL_IN			0xf74
++#define MT6785_DISP_DSI0_SEL_IN				0xf8c
+ 
+-/*
+- * ddp_path.c sel_out_map[1] (register DISP_RDMA0_SOUT_SEL_IN):
+- * output order {DSI0, COLOR0, CCORR0, DPI}; DSI0 is index 0.
+- */
+-#define MT6785_RDMA0_SOUT_DSI0			0x0
+-#define MT6785_RDMA0_SOUT_MASK			0x3
++/* mout_map[0] OVL0: bit 0 selects RDMA0 (vendor ddp_path.c) */
++#define MT6785_OVL0_MOUT_EN_RDMA0			BIT(0)
++/* mout_map[3] DITHER0: bit 0 selects DSI0 (vendor ddp_path.c) */
++#define MT6785_DITHER0_MOUT_EN_DSI0			BIT(0)
++/* sel_out_map[0] RDMA0: index 0 = normal RDMA0 output via RDMA_VIRTUAL0 */
++#define MT6785_RDMA0_RSZ_IN_SOUT_RDMA0			0x0
++#define MT6785_RDMA0_RSZ_IN_SOUT_MASK			0x3
++/* sel_in_map[1] RDMA0/PATH0: index 0 = OVL0 */
++#define MT6785_PATH0_SEL_IN_OVL0			0x0
++#define MT6785_PATH0_SEL_IN_MASK			0x3
++/* sel_out_map[1] RDMA_VIRTUAL0: index 0 = DSI0, index 1 = COLOR0 */
++#define MT6785_RDMA0_SOUT_DSI0				0x0
++#define MT6785_RDMA0_SOUT_COLOR0			0x1
++#define MT6785_RDMA0_SOUT_MASK				0x3
++/* sel_in_map[7] DSI0: index 0 = DITHER0, index 1 = RDMA_VIRTUAL0 */
++#define MT6785_DSI0_SEL_IN_DITHER0			0x0
++#define MT6785_DSI0_SEL_IN_RDMA0			0x1
++#define MT6785_DSI0_SEL_IN_MASK				0x3
+ 
+ /*
+- * ddp_path.c sel_in_map[7] (DSI0, register DISP_DSI0_SEL_IN):
+- * input order {DITHER0, RDMA_VIRTUAL0 (RDMA0), RDMA1}; RDMA0 is index 1.
++ * Each entry is one read-modify-write of a DISP_CONFIG register.
++ * mtk_mmsys_ddp_connect() applies every entry whose (from_comp, to_comp)
++ * matches, so a logical edge may program more than one mux.
+  */
+-#define MT6785_DSI0_SEL_IN_RDMA0		0x1
+-#define MT6785_DSI0_SEL_IN_MASK			0x3
+-
+ static const struct mtk_mmsys_routes mmsys_mt6785_routing_table[] = {
++	/* OVL0 -> RDMA0: real vendor mt6785 ddp_path.c mout/sel_in maps */
+ 	{
+ 		DDP_COMPONENT_OVL0, DDP_COMPONENT_RDMA0,
+ 		MT6785_DISP_OVL0_MOUT_EN,
+@@ -58,6 +64,25 @@ static const struct mtk_mmsys_routes mmsys_mt6785_routing_table[] = {
+ 		MT6785_DISP_PATH0_SEL_IN,
+ 		MT6785_PATH0_SEL_IN_MASK,
+ 		MT6785_PATH0_SEL_IN_OVL0
++	},
++	/* RDMA0 -> COLOR0: real vendor mt6785 ddp_path.c mout/sel_out maps */
++	{
++		DDP_COMPONENT_RDMA0, DDP_COMPONENT_COLOR0,
++		MT6785_DISP_RDMA0_RSZ_IN_SOUT_SEL_IN,
++		MT6785_RDMA0_RSZ_IN_SOUT_MASK,
++		MT6785_RDMA0_RSZ_IN_SOUT_RDMA0
++	}, {
++		DDP_COMPONENT_RDMA0, DDP_COMPONENT_COLOR0,
++		MT6785_DISP_RDMA0_SOUT_SEL_IN,
++		MT6785_RDMA0_SOUT_MASK,
++		MT6785_RDMA0_SOUT_COLOR0
++	},
++	/* RDMA0 -> DSI0 direct (vendor PRIMARY_BYPASS_PQ_DISP style) */
++	{
++		DDP_COMPONENT_RDMA0, DDP_COMPONENT_DSI0,
++		MT6785_DISP_RDMA0_RSZ_IN_SOUT_SEL_IN,
++		MT6785_RDMA0_RSZ_IN_SOUT_MASK,
++		MT6785_RDMA0_RSZ_IN_SOUT_RDMA0
+ 	}, {
+ 		DDP_COMPONENT_RDMA0, DDP_COMPONENT_DSI0,
+ 		MT6785_DISP_RDMA0_SOUT_SEL_IN,
+@@ -68,7 +93,25 @@ static const struct mtk_mmsys_routes mmsys_mt6785_routing_table[] = {
+ 		MT6785_DISP_DSI0_SEL_IN,
+ 		MT6785_DSI0_SEL_IN_MASK,
+ 		MT6785_DSI0_SEL_IN_RDMA0
++	},
++	/* DITHER0 -> DSI0: real vendor mt6785 ddp_path.c mout/sel_in maps */
++	{
++		DDP_COMPONENT_DITHER, DDP_COMPONENT_DSI0,
++		MT6785_DISP_DITHER0_MOUT_EN,
++		MT6785_DITHER0_MOUT_EN_DSI0,
++		MT6785_DITHER0_MOUT_EN_DSI0
++	}, {
++		DDP_COMPONENT_DITHER, DDP_COMPONENT_DSI0,
++		MT6785_DISP_DSI0_SEL_IN,
++		MT6785_DSI0_SEL_IN_MASK,
++		MT6785_DSI0_SEL_IN_DITHER0
+ 	}
++	/*
++	 * Deliberately no COLOR0 -> DITHER0 entry: vendor ddp_path.c has no
++	 * select for it.  RDMA0 -> COLOR0 above only selects the COLOR0 entry
++	 * of the fixed chain; the MT6785 common path keeps RDMA0 -> DSI0 until
++	 * CCORR0/AAL0/GAMMA0/POSTMASK are supported in tree.
++	 */
+ };
+ 
+ #endif /* __SOC_MEDIATEK_MT6785_MMSYS_H */
+diff --git a/include/linux/begonia_touch_diag.h b/include/linux/begonia_touch_diag.h
+index 40a5349cb..9471af6c5 100644
+--- a/include/linux/begonia_touch_diag.h
++++ b/include/linux/begonia_touch_diag.h
+@@ -9,10 +9,13 @@
+ #include <linux/types.h>
+ #include <linux/string.h>
+ #include "../../drivers/input/touchscreen/novatek/nvt_ts_protocol.h"
++#include "../../drivers/input/touchscreen/novatek/nvt_ts_ladder.h"
+ 
+ #define BEGONIA_TOUCH_TRAIL_MAX 5
+ #define BEGONIA_TOUCH_NAME_MAX 32
+ #define BEGONIA_TOUCH_FW_MAX 64
++#define BEGONIA_TOUCH_REASON_MAX NVT_LADDER_REASON_MAX
++#define BEGONIA_TOUCH_OF_MAX 40
+ 
+ /* Presence bits distinguish an absent GPIO from GPIO number zero. */
+ #define BEGONIA_TOUCH_BOARD_RESET_VALID	0x0001U
+@@ -73,8 +76,43 @@ struct begonia_touch_diag_info {
+ 	unsigned int transport_transfers;
+ 	unsigned int transport_retries;
+ 	bool transport_mock;
++	/* P2 task ladder and runtime counters, append-only. */
++	struct nvt_ladder ladder;
++	struct nvt_touch_runtime runtime;
++	int chip_trim_entry;
++	bool pinctrl_acquired;
++	int vddi_rc;
++	int avdd_rc;
++	int vddi_uv;
++	int avdd_uv;
++	bool vddi_enabled;
++	bool avdd_enabled;
++	int irq;
++	unsigned long irq_trigger;
++	bool irq_requested;
++	bool irq_enabled;
++	char fw_selected[BEGONIA_TOUCH_FW_MAX];
++	char fw_selected_reason[BEGONIA_TOUCH_REASON_MAX];
++	int fw_cfg_selected;
++	unsigned int fw_nr_cfg;
++	struct begonia_touch_spi_info {
++		bool valid;
++		int bus_num;
++		unsigned int chip_select;
++		unsigned int mode;
++		unsigned int max_hz;
++		unsigned int bits_per_word;
++		char node_name[BEGONIA_TOUCH_NAME_MAX];
++		char node_unit[24];
++		char compatible[BEGONIA_TOUCH_OF_MAX];
++		char ctrl_name[BEGONIA_TOUCH_NAME_MAX];
++		char ctrl_unit[24];
++		char ctrl_compatible[BEGONIA_TOUCH_OF_MAX];
++	} spi;
+ };
+ 
++struct spi_device;
++
+ #ifdef CONFIG_BEGONIA_TOUCH_DIAG
+ void begonia_touch_diag_set_driver(const char *name, int rc, bool registered);
+ void begonia_touch_diag_set_firmware(const char *name, int rc);
+@@ -107,6 +145,25 @@ void begonia_touch_diag_set_chip_id_ex(const u8 id[6], bool valid,
+ 				       unsigned int result);
+ void begonia_touch_diag_set_transport(unsigned int transfers,
+ 				      unsigned int retries, bool mock);
++void begonia_touch_diag_set_ladder(unsigned int step, unsigned int status,
++				   int rc, const char *reason);
++void begonia_touch_diag_set_spi(struct spi_device *spi, unsigned int mode,
++				unsigned int max_hz,
++				unsigned int bits_per_word);
++void begonia_touch_diag_set_pinctrl(bool acquired, bool active_selected,
++				    bool suspend_available);
++void begonia_touch_diag_set_regulator(unsigned int which, bool present,
++				      bool enabled, int rc, int microvolt);
++void begonia_touch_diag_set_irq(int irq, unsigned long trigger, bool requested,
++				bool enabled);
++void begonia_touch_diag_set_fw_selection(const char *name, const char *reason,
++					 int cfg_index, unsigned int nr_cfg);
++void begonia_touch_diag_set_trim_entry(int entry);
++void begonia_touch_diag_note_xfer(bool is_read, int rc, unsigned int len,
++				  unsigned int actual_len);
++void begonia_touch_diag_note_frame(const u8 *raw, unsigned int len,
++				   int decode_rc, unsigned int points,
++				   unsigned int x, unsigned int y);
+ #else
+ static inline void begonia_touch_diag_set_driver(const char *name, int rc,
+ 						 bool registered) { }
+@@ -150,6 +207,35 @@ static inline void begonia_touch_diag_set_chip_id_ex(const u8 id[6], bool valid,
+ static inline void begonia_touch_diag_set_transport(unsigned int transfers,
+ 						    unsigned int retries,
+ 						    bool mock) { }
++static inline void begonia_touch_diag_set_ladder(unsigned int step,
++						 unsigned int status, int rc,
++						 const char *reason) { }
++static inline void begonia_touch_diag_set_spi(struct spi_device *spi,
++					      unsigned int mode,
++					      unsigned int max_hz,
++					      unsigned int bits_per_word) { }
++static inline void begonia_touch_diag_set_pinctrl(bool acquired,
++						  bool active_selected,
++						  bool suspend_available) { }
++static inline void begonia_touch_diag_set_regulator(unsigned int which,
++						    bool present, bool enabled,
++						    int rc, int microvolt) { }
++static inline void begonia_touch_diag_set_irq(int irq, unsigned long trigger,
++					      bool requested, bool enabled) { }
++static inline void begonia_touch_diag_set_fw_selection(const char *name,
++						       const char *reason,
++						       int cfg_index,
++						       unsigned int nr_cfg) { }
++static inline void begonia_touch_diag_set_trim_entry(int entry) { }
++static inline void begonia_touch_diag_note_xfer(bool is_read, int rc,
++						unsigned int len,
++						unsigned int actual_len) { }
++static inline void begonia_touch_diag_note_frame(const u8 *raw,
++						 unsigned int len,
++						 int decode_rc,
++						 unsigned int points,
++						 unsigned int x,
++						 unsigned int y) { }
+ #endif
+ 
+ #endif /* _LINUX_BEGONIA_TOUCH_DIAG_H */
+-- 
+2.43.0
+

@@ -6,12 +6,13 @@
  * (i2c@11016000) with distinct children subpmic@34, subpmic_pmic@1a,
  * subpmic_ldo@64 and usb_type_c@4e.  MT6360 PMU status is on the 0x34 slave.
  * Vendor aliases { i2c5 = "/i2c5@11016000"; } make bus 5 a DT-derived intent,
- * NOT a probe-time identity proof.  The GKI 5.15 in-tree mt6785.dtsi currently
- * has no i2c controller nodes and mt6785-begonia.dts has no aliases/i2c5.
- * Therefore nr=5 alone is never trusted: attach is allowed only when runtime
- * adapter nr is 5 AND its OF node basename is i2c5@11016000 or i2c@11016000.
- * Missing/unproven identity leaves state ADAPTER_IDENTITY_UNVERIFIED, with
- * no client and no transfer.  No bus scan or fallback address is attempted.
+ * Dynamic adapter->nr is display-only telemetry and is never part of matching.
+ * The runtime i2c_for_each_dev callback requires adap->dev.of_node to have
+ * compatible "mediatek,i2c", basename i2c5@11016000 (or i2c@11016000), first
+ * reg address 0x11016000 and a nonzero controller-own phandle. The parent
+ * phandle is reported separately and is not used as identity. If the GKI DT
+ * lacks that controller, attach leaves ADAPTER_IDENTITY_UNVERIFIED with no
+ * client and no transfer. No bus scan or fallback address is attempted.
  *
  * It creates one diagnostic i2c client at 0x34 and reads only four documented
  * status registers from the PMU slave.  It also registers a standard
@@ -57,6 +58,18 @@ static int g_adapter_nr = -1;
 static char g_adapter_name[48];
 static char g_adapter_of[160];
 static const char *g_state = "INIT";
+/* Identity is an OF-node match; g_adapter_nr is display-only telemetry. */
+static bool g_adapter_identity_proven;
+static u64 g_adapter_reg;
+static u32 g_adapter_controller_phandle;
+static u32 g_adapter_parent_phandle;
+static bool g_parent_phandle_present;
+/* Persisted last chip-ID attempt, including mismatches and read errors. */
+static bool g_chip_id_read;
+static u8 g_chip_id_raw;
+static int g_chip_id_errno;
+static bool g_chip_vendor_valid;
+static const char *g_chip_id_status = "UNAVAILABLE";
 
 /*
  * Single 16-bit register-address write phase + single byte read phase.
@@ -85,19 +98,57 @@ static int begonia_mt6360_read_reg(struct i2c_client *client, u16 reg, u8 *val)
 	struct begonia_mt6360_xfer_ctx ctx = { .adapter = client->adapter };
 	return begonia_mt6360_read_reg_txn(&ctx, begonia_mt6360_xfer, client->addr, reg, val);
 }
-static bool begonia_mt6360_adapter_identity(struct i2c_adapter *adap)
+struct begonia_mt6360_adapter_match {
+	struct i2c_adapter *adap;
+	u64 reg;
+	u32 controller_phandle;
+	u32 parent_phandle;
+	bool parent_phandle_present;
+};
+
+/* Called with the I2C bus list held.  A match takes one device reference,
+ * returned to the caller as an i2c_adapter reference via i2c_put_adapter. */
+static int begonia_mt6360_adapter_match_cb(struct device *dev, void *data)
 {
+	struct begonia_mt6360_adapter_match *match = data;
+	struct i2c_adapter *adap = i2c_verify_adapter(dev);
+	struct device_node *node;
+	u64 reg = 0;
+	u32 phandle;
+
 	if (!adap || !adap->dev.of_node)
-		return false;
-	return begonia_mt6360_adapter_identity_nr(adap->nr,
-						 of_node_full_name(adap->dev.of_node));
+		return 0;
+	node = adap->dev.of_node;
+	if (!of_device_is_compatible(node, "mediatek,i2c"))
+		return 0;
+	if (of_property_read_u64(node, "reg", &reg))
+		return 0;
+	phandle = node->phandle;
+	if (!begonia_mt6360_adapter_dt_identity(of_node_full_name(node), reg,
+					      phandle))
+		return 0;
+	if (!get_device(dev))
+		return 0;
+	match->adap = adap;
+	match->reg = reg;
+	match->controller_phandle = phandle;
+	match->parent_phandle = node->parent ? node->parent->phandle : 0;
+	match->parent_phandle_present = node->parent &&
+					node->parent->phandle != 0;
+	return 1;
 }
 
-static const char *begonia_mt6360_adapter_of_name(struct i2c_adapter *adap)
+/* Find the adapter by DT identity without asking for any bus number. */
+static struct i2c_adapter *begonia_mt6360_find_adapter(
+		struct begonia_mt6360_adapter_match *match)
 {
-	if (adap->dev.of_node)
-		return of_node_full_name(adap->dev.of_node);
-	return "none";
+	int ret;
+
+	memset(match, 0, sizeof(*match));
+	ret = i2c_for_each_dev(match, begonia_mt6360_adapter_match_cb);
+	if (ret > 0 && match->adap)
+		return match->adap;
+	return NULL;
 }
 
 static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
@@ -105,19 +156,50 @@ static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
 	struct i2c_client *client;
 	u8 dev_info = 0, fod_stat = 0, usb_status1 = 0, chg_stat = 0;
 	int ret_id, ret_vbus, ret_usb, ret_chg;
-	int chg_state, usb_code;
+	int chg_state, usb_code, identity_errno = 0;
+	const char *identity;
 
 	mutex_lock(&g_diag_lock);
 	client = g_client;
-	seq_printf(m, "driver=begonia_mt6360_vbus version=2\n");
+	seq_printf(m, "driver=begonia_mt6360_vbus version=3\n");
 	seq_printf(m, "state=%s adapter_bus=%d adapter_present=%d adapter_nr=%d adapter_name=%s adapter_of=%s\n",
 		   g_state, BEGONIA_MT6360_I2C_BUS, g_adapter_present ? 1 : 0,
 		   g_adapter_nr, g_adapter_name[0] ? g_adapter_name : "none",
 		   g_adapter_of[0] ? g_adapter_of : "none");
+	seq_printf(m, "adapter_of_node=%s adapter_identity_proven=%d adapter_identity_method=of_node_compatible_reg_phandle adapter_bus_nr_role=display_only\n",
+		   g_adapter_of[0] ? g_adapter_of : "none",
+		   g_adapter_identity_proven ? 1 : 0);
+	if (g_adapter_identity_proven)
+		seq_printf(m, "adapter_reg_base=0x%llx adapter_controller_phandle=0x%x adapter_parent_of_node_phandle=%s\n",
+			   (unsigned long long)g_adapter_reg,
+			   g_adapter_controller_phandle,
+			   g_parent_phandle_present ? "present" : "none");
+	else
+		seq_puts(m, "adapter_reg_base=none adapter_controller_phandle=none adapter_parent_of_node_phandle=none\n");
+	if (g_parent_phandle_present)
+		seq_printf(m, "adapter_parent_phandle_value=0x%x\n",
+			   g_adapter_parent_phandle);
 	seq_printf(m, "attach_attempts=%u last_error=%d\n",
 		   g_attach_attempts, g_last_error);
 	if (!client) {
-		seq_puts(m, "client_present=0 read_only=1 register_writes=0 bus_scans=0\n");
+		if (g_chip_id_read) {
+			identity = g_chip_vendor_valid ? "IDENTIFIED" : "UNKNOWN";
+			identity_errno = g_chip_vendor_valid ? 0 : g_chip_id_errno;
+			seq_printf(m, "mt6360_status=%s mt6360_status_errno=%d mt6360_addr=0x%02x chip_id_reg=0x0300 chip_id_raw=0x%02x chip_id_vendor_valid=%d chip_id_revision=0x%x\n",
+				   identity, identity_errno,
+				   BEGONIA_MT6360_I2C_ADDR, g_chip_id_raw,
+				   g_chip_vendor_valid, g_chip_id_raw & 0x0f);
+		} else if (g_chip_id_status && !strcmp(g_chip_id_status, "UNKNOWN")) {
+			identity_errno = g_chip_id_errno ? g_chip_id_errno : -ENODEV;
+			seq_printf(m, "mt6360_status=UNKNOWN mt6360_status_errno=%d mt6360_addr=0x%02x chip_id_reg=0x0300 chip_id_raw=UNAVAILABLE chip_id_read_errno=%d\n",
+				   identity_errno, BEGONIA_MT6360_I2C_ADDR,
+				   identity_errno);
+		} else {
+			identity_errno = g_last_error ? g_last_error : -ENODEV;
+			seq_printf(m, "mt6360_status=UNAVAILABLE mt6360_status_errno=%d mt6360_addr=0x%02x chip_id_reg=0x0300 chip_id_raw=UNAVAILABLE\n",
+				   identity_errno, BEGONIA_MT6360_I2C_ADDR);
+		}
+		seq_puts(m, "client_present=0 read_only=1 register_writes=0 bus_scans=0 charger_online=UNAVAILABLE\n");
 		mutex_unlock(&g_diag_lock);
 		return 0;
 	}
@@ -126,21 +208,37 @@ static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
 	ret_vbus = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_FOD_STAT, &fod_stat);
 	ret_usb = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_USB_STATUS1, &usb_status1);
 	ret_chg = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_CHG_STAT, &chg_stat);
-	seq_printf(m, "client_present=1 source=mt6360_pmu@i2c-%d:0x%02x\n",
-		   client->adapter->nr, client->addr);
+	seq_printf(m, "client_present=1 source=mt6360_pmu@i2c-%d:0x%02x mt6360_addr=0x%02x\n",
+		   client->adapter->nr, client->addr, client->addr);
 	seq_printf(m, "read_only=1 register_writes=0 bus_scans=0 power_supply=%s\n",
 		   g_vbus_psy ? BEGONIA_MT6360_PSY_NAME : "none");
+	seq_puts(m, "chip_id_reg=0x0300 chip_id_page=PMU chip_id_vendor_mask=0xf0 chip_id_expected=0x50\n");
+	if (ret_id) {
+		seq_printf(m, "mt6360_status=%s mt6360_status_errno=%d chip_id_raw=UNAVAILABLE chip_id_read_errno=%d\n",
+			   begonia_mt6360_identity_status(ret_id, dev_info),
+			   begonia_mt6360_identity_errno(ret_id, dev_info), ret_id);
+	} else {
+		seq_printf(m, "mt6360_status=%s mt6360_status_errno=%d chip_id_raw=0x%02x chip_id_vendor_valid=%d chip_id_revision=0x%x\n",
+			   begonia_mt6360_identity_status(0, dev_info),
+			   begonia_mt6360_identity_errno(0, dev_info), dev_info,
+			   begonia_mt6360_check_chip(dev_info) == 0,
+			   begonia_mt6360_chip_revision(dev_info));
+	}
 	if (ret_id)
 		seq_printf(m, "dev_info_error=%d\n", ret_id);
 	else
 		seq_printf(m, "dev_info=0x%02x chip_valid=%d revision=0x%x\n",
 			   dev_info, begonia_mt6360_check_chip(dev_info) == 0,
 			   begonia_mt6360_chip_revision(dev_info));
-	if (ret_vbus)
-		seq_printf(m, "vbus_error=%d\n", ret_vbus);
-	else
-		seq_printf(m, "vbus_present=%d vbus_source=0x3e7.bit4_chrdet_ext fod_stat=0x%02x\n",
-			   begonia_mt6360_vbus_present(fod_stat), fod_stat);
+	seq_puts(m, "vbus_status_reg=0x03e7 vbus_status_page=PMU vbus_status_mask=0x10 vbus_status_bit=4 vbus_status_read_only=1\n");
+	if (ret_vbus) {
+		seq_printf(m, "vbus_error=%d charger_online=UNAVAILABLE charger_online_errno=%d\n",
+			   ret_vbus, ret_vbus);
+	} else {
+		seq_printf(m, "vbus_status_raw=0x%02x vbus_present=%d vbus_source=0x3e7.bit4_chrdet_ext fod_stat=0x%02x charger_online=%d charger_online_source=0x3e7.bit4_chrdet_ext\n",
+			   fod_stat, begonia_mt6360_vbus_present(fod_stat),
+			   fod_stat, begonia_mt6360_vbus_present(fod_stat));
+	}
 	if (ret_usb)
 		seq_printf(m, "usb_status_error=%d\n", ret_usb);
 	else {
@@ -296,10 +394,15 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
 	u8 dev_info = 0;
 	int ret;
 
+	/* Read-only probe identity: PMU page DEV_INFO at 0x0300. */
 	ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_DEV_INFO, &dev_info);
 	if (ret) {
 		dev_err(&client->dev, "DEV_INFO read failed: %d\n", ret);
 		mutex_lock(&g_diag_lock);
+		g_chip_id_read = false;
+		g_chip_vendor_valid = false;
+		g_chip_id_errno = ret;
+		g_chip_id_status = "UNKNOWN";
 		g_last_error = ret;
 		g_state = "PROBE_FAILED";
 		mutex_unlock(&g_diag_lock);
@@ -308,6 +411,11 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
 	if (begonia_mt6360_check_chip(dev_info)) {
 		dev_err(&client->dev, "not MT6360: DEV_INFO=0x%02x\n", dev_info);
 		mutex_lock(&g_diag_lock);
+		g_chip_id_read = true;
+		g_chip_id_raw = dev_info;
+		g_chip_vendor_valid = false;
+		g_chip_id_errno = -ENODEV;
+		g_chip_id_status = "UNKNOWN";
 		g_last_error = -ENODEV;
 		g_state = "PROBE_FAILED";
 		mutex_unlock(&g_diag_lock);
@@ -316,6 +424,11 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
 
 	mutex_lock(&g_diag_lock);
 	g_client = client;
+	g_chip_id_read = true;
+	g_chip_id_raw = dev_info;
+	g_chip_vendor_valid = true;
+	g_chip_id_errno = 0;
+	g_chip_id_status = "IDENTIFIED";
 	mutex_unlock(&g_diag_lock);
 
 	g_vbus_psy = devm_power_supply_register(&client->dev, &begonia_vbus_desc,
@@ -376,6 +489,7 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
 		I2C_BOARD_INFO("begonia_mt6360_diag", BEGONIA_MT6360_I2C_ADDR),
 	};
 	struct i2c_adapter *adap;
+	struct begonia_mt6360_adapter_match match;
 	struct i2c_client *client;
 	bool ready, retry = false;
 	unsigned int attempts;
@@ -388,16 +502,20 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
 	attempts = ++g_attach_attempts;
 	mutex_unlock(&g_diag_lock);
 
-	adap = i2c_get_adapter(BEGONIA_MT6360_I2C_BUS);
+	/* Enumerate adapters and match only the OF controller identity. */
+	{
+		adap = begonia_mt6360_find_adapter(&match);
+	}
 	if (!adap) {
 		mutex_lock(&g_diag_lock);
 		g_adapter_present = false;
-		g_state = "WAITING_FOR_ADAPTER";
+		g_adapter_identity_proven = false;
+		g_state = "ADAPTER_IDENTITY_UNVERIFIED";
 		g_last_error = -ENODEV;
 		retry = g_attach_attempts < BEGONIA_MT6360_ATTACH_TRIES;
 		mutex_unlock(&g_diag_lock);
-		pr_info("begonia_mt6360_vbus: i2c-%d adapter not present (attempt %u)\n",
-			BEGONIA_MT6360_I2C_BUS, attempts);
+		pr_info("begonia_mt6360_vbus: no DT-verified i2c5@11016000 adapter (attempt %u); no transfer\n",
+			attempts);
 		if (retry)
 			schedule_delayed_work(&g_attach_work,
 					      msecs_to_jiffies(BEGONIA_MT6360_RETRY_MS));
@@ -406,23 +524,18 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
 
 	mutex_lock(&g_diag_lock);
 	g_adapter_present = true;
+	g_adapter_identity_proven = true;
 	g_adapter_nr = adap->nr;
+	g_adapter_reg = match.reg;
+	g_adapter_controller_phandle = match.controller_phandle;
+	g_adapter_parent_phandle = match.parent_phandle;
+	g_parent_phandle_present = match.parent_phandle_present;
 	strscpy(g_adapter_name, adap->name, sizeof(g_adapter_name));
-	strscpy(g_adapter_of, begonia_mt6360_adapter_of_name(adap),
+	strscpy(g_adapter_of, of_node_full_name(adap->dev.of_node),
 		sizeof(g_adapter_of));
 	g_state = "ATTACHING";
 	mutex_unlock(&g_diag_lock);
 
-	if (!begonia_mt6360_adapter_identity(adap)) {
-		i2c_put_adapter(adap);
-		mutex_lock(&g_diag_lock);
-		g_adapter_present = false;
-		g_state = "ADAPTER_IDENTITY_UNVERIFIED";
-		g_last_error = -ENODEV;
-		mutex_unlock(&g_diag_lock);
-		pr_info("begonia_mt6360_vbus: adapter nr/OF identity unproven; no client, no transfer\n");
-		return;
-	}
 	client = i2c_new_client_device(adap, &info);
 	i2c_put_adapter(adap);
 	if (IS_ERR(client)) {
@@ -481,6 +594,11 @@ static int __init begonia_mt6360_vbus_init(void)
 	g_stopping = false;
 	g_attach_attempts = 0;
 	g_last_error = 0;
+	g_adapter_identity_proven = false;
+	g_chip_id_read = false;
+	g_chip_vendor_valid = false;
+	g_chip_id_errno = 0;
+	g_chip_id_status = "UNAVAILABLE";
 	mutex_unlock(&g_diag_lock);
 	INIT_DELAYED_WORK(&g_attach_work, begonia_mt6360_try_attach);
 

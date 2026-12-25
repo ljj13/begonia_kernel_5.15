@@ -1,0 +1,10 @@
+cc -std=gnu11 -O2 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-const-variable -Ishim -I../../sources/gki/common/drivers/power/supply -c -o test_power_diag.o test_power_diag.c
+cc -std=gnu11 -O2 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-const-variable -Ishim -I../../sources/gki/common/drivers/power/supply -o test_power_diag test_power_diag.o
+./test_power_diag
+POWERTEST_PASS VBIF conversion: positive/negative rail samples and invalid inputs
+POWERTEST_PASS NTC: vendor table knots, interpolation, clamping and divider rejection
+POWERTEST_PASS samples: age/freshness/validity transitions with read-only regmap mock
+POWERTEST_PASS MT6360: OF adapter identity, chip ID mismatch/failure and VBUS mask
+POWERTEST_PASS MT6360: DT identity ignores dynamic bus number and rejects weak matches
+POWERTEST checks=5 assertions=1763 failed=0
+POWERTEST_PASS

@@ -1,0 +1,23 @@
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/tools/regulator_consumer_test'
+cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I /home/Fog/projects/begonia-gki-5.15/sources/gki/common/include -I /home/Fog/projects/begonia-gki-5.15/sources/gki/common/arch/arm64/boot/dts -I /home/Fog/projects/begonia-gki-5.15/sources/gki/common/arch/arm64/boot/dts/mediatek "/home/Fog/projects/begonia-gki-5.15/sources/gki/common/arch/arm64/boot/dts/mediatek/mt6785-begonia.dts" -o "build/mt6785-begonia.pp.dts"
+dtc -I dts -O dtb -o "build/mt6785-begonia.dtb" "build/mt6785-begonia.pp.dts"
+python3 test_regulator_consumers.py "/home/Fog/projects/begonia-gki-5.15" "/home/Fog/projects/begonia-gki-5.15/sources/gki/common" "/home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p4_regulator" "build/mt6785-begonia.dtb"
+[P4-CONSUMER] live raw FDT: 17 relations, 6 consumer nodes, 5 rails
+[P4-CONSUMER] common begonia DTB before: 2 relations, 2 consumer nodes, 1 rail
+[P4-CONSUMER] added by P4: 0; common begonia DTB after: 2 relations, 2 consumer nodes, 1 rail
+[P4-CONSUMER] MT6359 providers: /pwrap@1000d000/mt6359/regulators and /pwrap@1000d000/mt6359-pmic/mt6359regulator, 41/41 rail names equal
+[P4-CONSUMER] driver lookups checked: 20; raw absent-supply assertions: 13; I2C nodes: 11
+REGCONSUMERTEST checks=116 failures=0
+make -C ../regulator_diag_test run
+make[1]: Entering directory '/home/Fog/projects/begonia-gki-5.15/tools/regulator_diag_test'
+./test_regdiag_audit
+regulator_diag host (audit): 46 checks, 0 failures
+REGTEST_PASS
+./test_regdiag_normal
+regulator_diag host (normal): 46 checks, 0 failures
+REGTEST_PASS
+./test_regdiag_stub
+stub audit=0
+make[1]: Leaving directory '/home/Fog/projects/begonia-gki-5.15/tools/regulator_diag_test'
+REGCONSUMERTEST_PASS
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/tools/regulator_consumer_test'

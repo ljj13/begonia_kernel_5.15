@@ -14,6 +14,8 @@ void mock_nvt_init(struct mock_nvt_spi *mock, enum mock_nvt_mode mode)
 
 	memset(mock, 0, sizeof(*mock));
 	mock->mode = mode;
+	if (mode == MOCK_ID_DELAYED)
+		mock->delayed_remaining = 2;
 	if (mode == MOCK_ID_ALL_FF) {
 		memset(mock->response, 0xff, sizeof(mock->response));
 	} else if (mode == MOCK_ID_ALL_00) {
@@ -53,6 +55,11 @@ int mock_nvt_transfer(void *ctx, const unsigned char *tx,
 	}
 	if (tx[0] == 0x4e && len == 8 && !(tx[0] & 0x80)) {
 		m->read_attempts++;
+		if (m->mode == MOCK_ID_DELAYED && m->delayed_remaining) {
+			m->delayed_remaining--;
+			m->delayed_returns++;
+			return -EAGAIN;
+		}
 		if (m->mode == MOCK_ID_TIMEOUT) {
 			m->timeout_returns++;
 			return NVT_RC_ETIMEDOUT;
@@ -89,6 +96,11 @@ static int mock_provider_reset(void *ctx)
 	unsigned char frame[3] = { 0x7f, 0x00, 0x69 };
 	int ret;
 
+	if (p->mock->mode == MOCK_ID_RESET_FAIL) {
+		p->mock->reset_failures++;
+		p->reset_calls++;
+		return -EIO;
+	}
 	/* Exercise the shared wire writer, then arm the next ID read. */
 	ret = nvt_wire_write(p->wire, frame, sizeof(frame));
 	if (ret)
@@ -137,4 +149,22 @@ int mock_run_id_check(struct mock_id_provider *p, unsigned int max_attempts,
 		.observe = mock_provider_observe
 	};
 	return nvt_run_id_check(&callbacks, max_attempts, outcome);
+}
+
+int mock_nvt_firmware_request(int gate_rc, const char *name,
+			      struct mock_nvt_fw_inventory *inventory)
+{
+	unsigned int i;
+
+	if (!inventory || !name || !*name)
+		return -EINVAL;
+	if (gate_rc)
+		return gate_rc;
+	inventory->requests++;
+	for (i = 0; i < inventory->count; i++) {
+		inventory->lookups++;
+		if (!strcmp(inventory->names[i], name))
+			return 0;
+	}
+	return -ENOENT;
 }

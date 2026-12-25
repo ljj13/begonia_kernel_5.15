@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * P6 offline proposal: self-contained compile wrapper for the MT6785 native
+ * DRM/KMS DT fragments.  This file is NOT part of arch/arm64/boot/dts and is
+ * not built into any boot image.  It reuses the in-tree mt6785.dtsi only to
+ * supply the real MT6785 clock/syscon/GIC providers and labels; the three
+ * p6_*.dtsi files below are the proposed display-related nodes.
+ *
+ * A real integration would add the node bodies to mt6785.dtsi/begonia.dts,
+ * update the relevant DT binding schemas (mt6785 compatibles are not all
+ * enumerated yet) and enable the native drivers only in a separate image.
+ */
+/dts-v1/;
+
+#include "mt6785.dtsi"
+/*
+ * Plain node fragments are included inside an appended root block.  The
+ * &mmsys_config override must stay at top level and is included afterwards.
+ */
+/ {
+#include "p6_mt6785_smi_iommu.dtsi"
+#include "p6_mt6785_cmdq_gce.dtsi"
+#include "p6_mt6785_mmsys_display.dtsi"
+};
+
+#include "p6_mt6785_mmsys_override.dtsi"

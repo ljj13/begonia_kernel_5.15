@@ -1,0 +1,4 @@
+cc -O2 -g -Wall -Wextra -Wno-unused-parameter -DBEGONIA_HOST_TEST -Ishim -o test_gpu test_gpu.c /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c
+./test_gpu
+gpu_diag host: 53 checks, 0 failures
+GPUTEST_PASS

@@ -2526,10 +2526,27 @@ static void acm_send_end(const char *reason, const char *action)
 }
 
 
+/*
+ * Bounded pagination for read-only text commands (REGULATOR, BATTERY, ...).
+ *
+ * The legacy encoder copied at most 1499 bytes of proc/debugfs text into one
+ * physical line, so a full regulator_summary was silently cut.  Outputs that
+ * fit one chunk are still emitted as the exact legacy single frame.  Longer
+ * outputs are split into numbered chunks; each chunk stays a self-contained
+ * <TYPE> frame with chunks=<N> chunk=<i> (zero based) so a reader can
+ * reassemble it, and the total is capped at TEXT_CMD_MAX_CHUNKS chunks.
+ * proto3 wraps every chunk in its own B3 envelope; nothing protocol-specific
+ * changes in the B3 writer.
+ */
+#define TEXT_CMD_CHUNK 1000u
+#define TEXT_CMD_MAX_CHUNKS 16u
+#define TEXT_CMD_BUF (TEXT_CMD_CHUNK * TEXT_CMD_MAX_CHUNKS + 128u)
+
 static void send_text_command(const char *type, const char *path,
                               const char *reason)
 {
-    char buf[1500], clean[1500], line[2048];
+    static char buf[TEXT_CMD_BUF], clean[TEXT_CMD_BUF];
+    char line[2048];
     int n = read_text(path, buf, sizeof(buf));
     int present = n >= 0;
     size_t i, j = 0;
@@ -2545,15 +2562,48 @@ static void send_text_command(const char *type, const char *path,
             clean[j++] = (char)c;
     }
     clean[j] = '\0';
-    fn = snprintf(line, sizeof(line),
-                  "%s proto=%d readonly=1 reason=%s source=%s present=%d "
-                  "len=%d text=%s\n",
-                  type, g_wire_proto, reason, path, present, n,
-                  j ? clean : "unavailable");
-    if (fn > 0) {
-        if ((size_t)fn >= sizeof(line))
-            fn = (int)sizeof(line) - 1;
-        acm_proto_send(line, (size_t)fn, 1800);
+    if (j <= TEXT_CMD_CHUNK) {
+        fn = snprintf(line, sizeof(line),
+                      "%s proto=%d readonly=1 reason=%s source=%s present=%d "
+                      "len=%d text=%s\n",
+                      type, g_wire_proto, reason, path, present, n,
+                      j ? clean : "unavailable");
+        if (fn > 0) {
+            if ((size_t)fn >= sizeof(line))
+                fn = (int)sizeof(line) - 1;
+            acm_proto_send(line, (size_t)fn, 1800);
+        }
+        return;
+    }
+    {
+        size_t total = j, chunks = (total + TEXT_CMD_CHUNK - 1u) / TEXT_CMD_CHUNK;
+        size_t c;
+        int truncated = 0;
+
+        if (chunks > TEXT_CMD_MAX_CHUNKS) {
+            chunks = TEXT_CMD_MAX_CHUNKS;
+            total = chunks * TEXT_CMD_CHUNK;
+            truncated = 1;
+        }
+        for (c = 0; c < chunks; c++) {
+            size_t off = c * TEXT_CMD_CHUNK;
+            size_t take = total - off;
+
+            if (take > TEXT_CMD_CHUNK)
+                take = TEXT_CMD_CHUNK;
+            fn = snprintf(line, sizeof(line),
+                          "%s proto=%d readonly=1 reason=%s source=%s present=%d "
+                          "len=%d chunks=%lu chunk=%lu total_chars=%lu truncated=%d "
+                          "text=%.*s\n",
+                          type, g_wire_proto, reason, path, present, n,
+                          (unsigned long)chunks, (unsigned long)c,
+                          (unsigned long)total, truncated, (int)take, clean + off);
+            if (fn > 0) {
+                if ((size_t)fn >= sizeof(line))
+                    fn = (int)sizeof(line) - 1;
+                acm_proto_send(line, (size_t)fn, 1800);
+            }
+        }
     }
 }
 

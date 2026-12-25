@@ -12,3 +12,4 @@ obj-$(CONFIG_BEGONIA_DT_COMPAT) += begonia_dt_compat.o
 obj-$(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) += begonia_display_dt.o
 obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o
 obj-$(CONFIG_BEGONIA_ANDROID_DIAG) += begonia_android_diag.o
+obj-$(CONFIG_BEGONIA_ANDROID_OBS) += begonia_android_obs.o

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * P6 PROPOSED OFFLINE FRAGMENT -- not integrated, status = "disabled".
+ * MT6785 GCE (Global Command Engine) as a native mtk-cmdq mailbox provider.
+ *
+ * Evidence:
+ *  - live FDT evidence/p3c28/p4_regulator/live_fdt.dts already contains
+ *    gce_mbox@10228000 compatible "mediatek,mt6785-gce" with reg
+ *    0x10228000+0x4000, IRQ GIC_SPI 185, #mbox-cells=3, #gce-event-cells=1,
+ *    #gce-subsys-cells=2 and clocks infracfg_ao ids 9/25 named gce/gce-timer.
+ *  - vendor drivers/misc/mediatek/mailbox/mtk-cmdq-mailbox.c uses
+ *    gce_plat_v4 for mt6785; in-tree drivers/mailbox/mtk-cmdq-mailbox.c
+ *    cmdq_of_ids does NOT yet contain "mediatek,mt6785-gce" (only mt8173,
+ *    mt8183, mt6779, mt8192, mt8195), and the in-tree MTK_CMDQ mailbox is
+ *    not enabled in the normal boot config.  This node is therefore a
+ *    binding proposal and is disabled.
+ *  - INFRACFG_AO_GCE_CG=9 and INFRACFG_AO_GCE_26M_CG=25 are the in-tree
+ *    mt6785-clk.h names for the live FDT clock IDs.
+ */
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/clock/mt6785-clk.h>
+
+gce_mbox: gce@10228000 {
+	compatible = "mediatek,mt6785-gce";
+	reg = <0 0x10228000 0 0x4000>;
+	interrupts = <GIC_SPI 185 IRQ_TYPE_LEVEL_LOW>;
+	clocks = <&infracfg_ao INFRACFG_AO_GCE_CG>,
+		 <&infracfg_ao INFRACFG_AO_GCE_26M_CG>;
+	clock-names = "gce", "gce-timer";
+	#mbox-cells = <3>;
+	#gce-event-cells = <1>;
+	#gce-subsys-cells = <2>;
+	status = "disabled";
+};

@@ -1,0 +1,44 @@
+# P6 DT fragment compile log 2026-12-25T19:32:57Z
+# cwd=/home/Fog/projects/begonia-gki-5.15/sources/gki/common
+# cpp: /usr/bin/cpp (cpp (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0)
+# dtc: /usr/bin/dtc (Version: DTC 1.7.0)
+
+$ cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I include -I arch/arm64/boot/dts -I arch/arm64/boot/dts/mediatek -I /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p6_drm/dts /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p6_drm/dts/p6_mt6785_native_drm.dts -o /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p6_drm/dts/p6_mt6785_native_drm.pp.dts
+cpp_rc=0
+
+$ dtc -I dts -O dtb -o /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p6_drm/dts/p6_mt6785_native_drm.dtb /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p6_drm/dts/p6_mt6785_native_drm.pp.dts
+dtc_rc=0
+
+$ ls -l /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p6_drm/dts/p6_mt6785_native_drm.dtb
+-rw-r--r-- 1 Fog Fog 13592 Dec 26 03:32 /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p6_drm/dts/p6_mt6785_native_drm.dtb
+
+$ dtc -I dtb -O dts -o /tmp/p6_roundtrip.dts /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p6_drm/dts/p6_mt6785_native_drm.dtb
+roundtrip_dtc_rc=0
+# roundtrip stderr bytes: 0
+# selected decompiled nodes:
+305:		compatible = "mediatek,mt6785-mmsys\0mediatek,mt6785-mmsys_config\0syscon";
+567:		compatible = "mediatek,mt6785-smi-common";
+576:		compatible = "mediatek,mt6785-smi-larb";
+586:		compatible = "mediatek,mt6785-smi-larb";
+596:		compatible = "mediatek,mt6785-m4u";
+606:		compatible = "mediatek,mt6785-gce";
+619:		compatible = "mediatek,mt6785-mipi-tx";
+630:		compatible = "mediatek,mt6785-disp-ovl";
+652:		compatible = "mediatek,mt6785-disp-rdma";
+686:		compatible = "mediatek,mt6785-disp-color\0mediatek,mt8173-disp-color";
+718:		compatible = "mediatek,mt6785-disp-dither";
+750:		compatible = "mediatek,mt6785-dsi";
+773:		compatible = "mediatek,mt6785-disp-mutex";
+# status=disabled node count among new nodes:
+color@1400e000
+dither@14012000
+dsi-phy@11e50000
+dsi@14014000
+gce@10228000
+iommu@10220000
+larb@14017000
+larb@14018000
+mutex@14016000
+ovl@14008000
+rdma@1400b000
+smi@14019000

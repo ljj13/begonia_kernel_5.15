@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * P6 PROPOSED OFFLINE FRAGMENT -- not integrated into any boot DTB.
+ * MT6785 native DRM/KMS display nodes and their of_graph wiring.
+ *
+ * The graph models the vendor-programmed fixed PQ path that native code can
+ * actually describe today: OVL0 -> RDMA0 -> COLOR0 -> DITHER0 -> DSI0.
+ * CCORR0/AAL0/GAMMA0/POSTMASK sit between COLOR0 and DITHER0 in the vendor
+ * ddp_path.c but have no MT6785-adapted native component drivers in this
+ * tree, so they are deliberately absent.  Every new node is disabled.
+ *
+ * Addresses/IRQs are from the live FDT (evidence/p3c28/p4_regulator/
+ * live_fdt.dts) and vendor aosp-13 mt6785.dts.  Compatible strings are
+ * those matched by the in-tree drivers or, for dither0, the proposed id in
+ * mtk_drm_drv.c; see mmsys_routing.md, mutex_ddp.md and
+ * dsi_dphy_panel_backlight.md for the evidence and gaps.
+ * of_graph ports below are a declarative binding proposal only: the current
+ * native component framework does not parse them at runtime.
+ */
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/clock/mt6785-clk.h>
+
+/* Same numeric subsystem windows as vendor GCE mmsys_config_base and
+ * disp_dither_base; native mtk-cmdq-helper.c consumes these three cells. */
+#define P6_GCE_SUBSYS_MMSYS	1
+#define P6_GCE_SUBSYS_DITHER	2
+
+mipi_tx0: dsi-phy@11e50000 {
+	compatible = "mediatek,mt6785-mipi-tx";
+	reg = <0 0x11e50000 0 0x1000>;
+	clocks = <&apmixed APMIXED_MIPID0_26M>;
+	#clock-cells = <0>;
+	#phy-cells = <0>;
+	clock-output-names = "mipi_tx0_pll";
+	status = "disabled";
+};
+
+ovl0: ovl@14008000 {
+	compatible = "mediatek,mt6785-disp-ovl";
+	reg = <0 0x14008000 0 0x1000>;
+	interrupts = <GIC_SPI 249 IRQ_TYPE_LEVEL_LOW>;
+	clocks = <&mmsys_config MMSYS_DISP_OVL0>;
+	iommus = <&iommu P6_M4U_PORT_DISP_OVL0>;
+	mediatek,larb = <&larb0>;
+	mediatek,gce-client-reg = <&gce_mbox P6_GCE_SUBSYS_MMSYS 0x8000 0x1000>;
+	status = "disabled";
+	ports {
+		/* Single source port: plain port node avoids graph_child_address. */
+		port {
+			ovl0_out: endpoint {
+				remote-endpoint = <&rdma0_in>;
+			};
+		};
+	};
+};
+
+rdma0: rdma@1400b000 {
+	compatible = "mediatek,mt6785-disp-rdma";
+	reg = <0 0x1400b000 0 0x1000>;
+	interrupts = <GIC_SPI 252 IRQ_TYPE_LEVEL_LOW>;
+	clocks = <&mmsys_config MMSYS_DISP_RDMA0>;
+	iommus = <&iommu P6_M4U_PORT_DISP_RDMA0>;
+	mediatek,larb = <&larb0>;
+	mediatek,gce-client-reg = <&gce_mbox P6_GCE_SUBSYS_MMSYS 0xb000 0x1000>;
+	status = "disabled";
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		port@0 {
+			reg = <0>;
+			rdma0_in: endpoint {
+				remote-endpoint = <&ovl0_out>;
+			};
+		};
+		port@1 {
+			reg = <1>;
+			rdma0_out: endpoint {
+				remote-endpoint = <&color0_in>;
+			};
+		};
+	};
+};
+
+color0: color@1400e000 {
+	compatible = "mediatek,mt6785-disp-color", "mediatek,mt8173-disp-color";
+	reg = <0 0x1400e000 0 0x1000>;
+	interrupts = <GIC_SPI 255 IRQ_TYPE_LEVEL_LOW>;
+	clocks = <&mmsys_config MMSYS_DISP_COLOR0>;
+	mediatek,gce-client-reg = <&gce_mbox P6_GCE_SUBSYS_MMSYS 0xe000 0x1000>;
+	status = "disabled";
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		port@0 {
+			reg = <0>;
+			color0_in: endpoint {
+				remote-endpoint = <&rdma0_out>;
+			};
+		};
+		port@1 {
+			reg = <1>;
+			color0_out: endpoint {
+				remote-endpoint = <&dither0_in>;
+			};
+		};
+	};
+};
+
+/*
+ * DITHER0 at 0x14012000 lies in the vendor disp_dither_base window
+ * (0x14010000, GCE subsystem index 2): offset 0x2000.  It has a DT id and
+ * generic DDP helpers only; no dedicated probing driver exists yet.
+ */
+dither0: dither@14012000 {
+	compatible = "mediatek,mt6785-disp-dither";
+	reg = <0 0x14012000 0 0x1000>;
+	interrupts = <GIC_SPI 259 IRQ_TYPE_LEVEL_LOW>;
+	clocks = <&mmsys_config MMSYS_DISP_DITHER0>;
+	mediatek,gce-client-reg = <&gce_mbox P6_GCE_SUBSYS_DITHER 0x2000 0x1000>;
+	status = "disabled";
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		port@0 {
+			reg = <0>;
+			dither0_in: endpoint {
+				remote-endpoint = <&color0_out>;
+			};
+		};
+		port@1 {
+			reg = <1>;
+			dither0_out: endpoint {
+				remote-endpoint = <&dsi0_in>;
+			};
+		};
+	};
+};
+
+dsi0: dsi@14014000 {
+	compatible = "mediatek,mt6785-dsi";
+	reg = <0 0x14014000 0 0x1000>;
+	interrupts = <GIC_SPI 260 IRQ_TYPE_LEVEL_LOW>;
+	clocks = <&mmsys_config MMSYS_DSI0_MM_CK>,
+		 <&mmsys_config MMSYS_DSI0_IF_CK>,
+		 <&mipi_tx0>;
+	clock-names = "engine", "digital", "hs";
+	phys = <&mipi_tx0>;
+	phy-names = "dphy";
+	mediatek,gce-client-reg = <&gce_mbox P6_GCE_SUBSYS_DITHER 0x4000 0x1000>;
+	status = "disabled";
+	ports {
+		/* Single sink port; panel-side output remains unwired. */
+		port {
+			dsi0_in: endpoint {
+				remote-endpoint = <&dither0_out>;
+			};
+		};
+		/*
+		 * DSI output towards the panel is intentionally not wired:
+		 * live FDT has only vendor panel data, no verified native
+		 * panel-graph endpoint.  See dsi_dphy_panel_backlight.md.
+		 */
+	};
+};
+
+mutex: mutex@14016000 {
+	compatible = "mediatek,mt6785-disp-mutex";
+	reg = <0 0x14016000 0 0x1000>;
+	interrupts = <GIC_SPI 241 IRQ_TYPE_LEVEL_LOW>;
+	status = "disabled";
+};

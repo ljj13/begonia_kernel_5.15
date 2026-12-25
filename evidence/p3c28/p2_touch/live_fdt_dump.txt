@@ -1,0 +1,77 @@
+NODE //ts_novatek 
+    compatible = novatek,NVT-ts-spi
+    novatek,config-array-size = 00 00 00 02
+    novatek,irq-gpio = 00 00 00 1d 00 00 00 01 00 00 20 01
+    novatek,reset-gpio = 00 00 00 1d 00 00 00 02 00 00 00 00
+    novatek,reset-tddi = 00 00 00 1d 00 00 00 2c 00 00 00 00
+    novatek,spi-rd-fast-addr = 00 03 f3 10
+    novatek,swrst-n8-addr = 00 03 f0 fe
+    phandle = 00 00 01 45
+    pinctrl-0 = 00 00 01 80 00 00 01 81
+    pinctrl-1 = 00 00 01 82 00 00 01 83
+    pinctrl-names = pmx_ts_active|pmx_ts_suspend
+    spi-max-frequency = 00 4c 4b 40
+    status = ok
+NODE //spi5@11019000 
+    #address-cells = 00 00 00 01
+    #size-cells = 00 00 00 00
+    clock-names = parent-clk|sel-clk|spi-clk
+    clocks = 00 00 00 12 00 00 00 37 00 00 00 12 00 00 00 07 00 00 00 21 00 00 00 4d
+    compatible = mediatek,mt6765-spi
+    interrupts = 00 00 00 00 00 00 00 9d 00 00 00 08
+    mediatek,pad-select = 
+    phandle = 00 00 01 13
+    reg = 00 00 00 00 11 01 90 00 00 00 00 00 00 00 10 00
+NODE //spi5@11019000/touch_spi@0 
+    compatible = xiaomi,spi-for-tp
+    reg = 00 00 00 00
+    spi-max-frequency = 00 98 96 80
+    status = ok
+NODE //pinctrl 
+    compatible = mediatek,mt6785-pinctrl
+    phandle = 00 00 00 1d
+NODE //pinctrl/ts_int_active 
+    phandle = 00 00 01 80
+NODE //pinctrl/ts_reset_active 
+    phandle = 00 00 01 81
+NODE //pinctrl/ts_int_suspend 
+    phandle = 00 00 01 82
+NODE //pinctrl/ts_reset_suspend 
+    phandle = 00 00 01 83
+NODE //ts_focal 
+    compatible = focaltech,fts
+    focaltech,display-coords = 00 00 00 00 00 00 00 00 00 00 04 38 00 00 09 24
+    focaltech,irq-gpio = 00 00 00 1d 00 00 00 01 00 00 20 02
+    focaltech,max-touch-number = 00 00 00 0a
+    focaltech,reset-gpio = 00 00 00 1d 00 00 00 02 00 00 00 00
+    phandle = 00 00 01 46
+    spi-max-frequency = 00 44 aa 20
+    status = ok
+NODE //xiaomi_touch 
+    compatible = xiaomi-touch
+    phandle = 00 00 01 47
+    status = ok
+    touch,name = 78 69 61 6f 6d 69 2d 74 6f 75 63 68 00
+NODE //touch 
+    compatible = goodix,touch|mediatek,touch
+    phandle = 00 00 01 44
+    status = okay
+ALL_SPI_CONTROLLERS
+  //spi0@1100a000 mediatek,mt6765-spi status=okay(default)
+  //spi1@11010000 mediatek,mt6765-spi status=okay(default)
+  //spi2@11012000 mediatek,mt6765-spi status=okay(default)
+  //spi3@11013000 mediatek,mt6765-spi status=okay(default)
+  //spi4@11018000 mediatek,mt6765-spi status=okay(default)
+  //spi5@11019000 mediatek,mt6765-spi status=okay(default)
+  //spi6@1101d000 mediatek,mt6765-spi status=okay(default)
+  //spi7@1101e000 mediatek,mt6765-spi status=okay(default)
+CHILDREN_OF_SPI_CONTROLLERS
+  //spi0@1100a000/fingerprint@0 goodix,goodix-fp
+  //spi1@11010000/p61@31 nxp,p61
+  //spi5@11019000/touch_spi@0 xiaomi,spi-for-tp
+PINCTRL_PMIC_GPIO_REFS
+  //pinctrl {'phandle': '00 00 00 1d'}
+  //pinctrl/ts_int_active {'phandle': '00 00 01 80'}
+  //pinctrl/ts_reset_active {'phandle': '00 00 01 81'}
+  //pinctrl/ts_int_suspend {'phandle': '00 00 01 82'}
+  //pinctrl/ts_reset_suspend {'phandle': '00 00 01 83'}

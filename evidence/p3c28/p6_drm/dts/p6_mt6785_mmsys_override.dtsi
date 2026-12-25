@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * P6 PROPOSED OFFLINE FRAGMENT -- top-level override, NOT integrated.
+ * Keep the in-tree clock-controller/syscon node and its #clock-cells, and
+ * put the native mmsys driver's compatible first.  clk-mt6785 binds by the
+ * second compatible; mtk-mmsys.c matches the first.
+ *
+ * Vendor live FDT: mmsys_config@14000000 IRQ 263, reg 0x14000000+0x1000.
+ * The CMDQ client window is subsystem 1 (vendor mmsys_config_base group),
+ * offset 0, size 0x1000.  The interrupt is carried for evidence; the
+ * in-tree mtk-mmsys platform driver does not need it for routing.
+ */
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+
+#define P6_GCE_SUBSYS_MMSYS	1
+
+&mmsys_config {
+	compatible = "mediatek,mt6785-mmsys", "mediatek,mt6785-mmsys_config",
+		     "syscon";
+	interrupts = <GIC_SPI 263 IRQ_TYPE_LEVEL_LOW>;
+	mediatek,gce-client-reg = <&gce_mbox P6_GCE_SUBSYS_MMSYS 0x0000 0x1000>;
+};

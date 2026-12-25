@@ -1,0 +1,22 @@
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/tools/udc_arbiter_test'
+cc -O2 -g -std=c11 -Wall -Wextra -Werror -pedantic -I/home/Fog/projects/begonia-gki-5.15/tools/combined_diag_initramfs -DUDC_ARBITER_NO_MAIN -static /home/Fog/projects/begonia-gki-5.15/tools/combined_diag_initramfs/udc_arbiter.c /home/Fog/projects/begonia-gki-5.15/tools/udc_arbiter_test/test_udc_arbiter.c -o /home/Fog/projects/begonia-gki-5.15/tools/udc_arbiter_test/build/udc_arbiter_static_test
+/home/Fog/projects/begonia-gki-5.15/tools/udc_arbiter_test/build/udc_arbiter_static_test
+udc_arbiter_test: fake sysfs/configfs trees under /tmp
+  test_api_surface_and_names               ok
+  test_discovery_sorting_and_overflow      ok
+  test_take_then_noop_then_kernel_bind     ok
+  test_busy_udc_skipped_for_next_free      ok
+  test_state_must_be_exactly_not_attached  ok
+  test_uevent_driver_variants              ok
+  test_own_attr_values                     ok
+  test_android_marker_release_and_reacquire ok
+  test_foreign_configfs_gadgets            ok
+  test_android_root_gadget_same_name_is_foreign ok
+  test_same_usb_gadget_dir_deduplicated    ok
+  test_foreign_nodes_never_written         ok
+  test_missing_nodes_and_direct_apply      ok
+  test_no_udc_directory                    ok
+  test_invalid_gadget_names_refused        ok
+udc_arbiter_test: checks=685 failures=0
+UDCARBITERTEST_STATIC_PASS
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/tools/udc_arbiter_test'

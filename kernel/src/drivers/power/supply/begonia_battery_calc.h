@@ -21,11 +21,11 @@
 #define BEGONIA_BAT_NOMINAL_R_FG	50
 #define BEGONIA_BAT_TEMP_ADC_RES	12
 /*
- * Vendor mt6785 mtk_battery_table.h (BAT_NTC_10): R pull-up 24000 ohm.
- * RBAT_PULL_UP_VOLT_BY_BIF is defined, so the pull-up rail is VBIF28
- * (vendor mt6359.dtsi: 2800 mV nominal, runtime-calibrated by the vendor
- * AUXADC_VBIF channel).  This driver does not yet consume AUXADC_VBIF; use
- * the nominal value and report the calibration gap in diagnostics.
+ * Vendor MT6785 include/mach/mtk_battery_table.h (BAT_NTC_10): R pull-up
+ * 24000 ohm. RBAT_PULL_UP_VOLT_BY_BIF uses the VBIF28 rail, nominal 2800 mV.
+ * These functions implement the fixed nominal reference. begonia_power_diag.h
+ * adds the passive measured-rail conversion used by battery_diag; that is a
+ * vendor ratio conversion, not a claim of per-die factory calibration.
  */
 #define BEGONIA_BAT_TEMP_PULLUP_MV	2800
 #define BEGONIA_BAT_TEMP_PULLUP_OHM	24000
@@ -37,7 +37,8 @@ struct begonia_ntc_point {
 
 /*
  * Vendor NTC table for the 10 kOhm battery thermistor (BAT_NTC_10), copied
- * from drivers/power/supply/mtk_battery_table.h in the vendor 4.14 tree.
+ * from Fg_Temperature_Table in the vendor 4.14 MT6785
+ * drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/mtk_battery_table.h.
  * Resistance is strictly decreasing as temperature rises.
  */
 static const struct begonia_ntc_point begonia_bat_ntc_table[] = {

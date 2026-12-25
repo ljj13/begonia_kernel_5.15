@@ -1,0 +1,15 @@
+=== cpp mt6785-begonia.dts ===
+=== dtc mt6785-begonia.dts ===
+dtb size: 14486
+  contains: mediatek,mt6785
+  contains: ufshci
+  contains: mmc0
+  contains: mt6359
+  contains: 11270000
+=== cpp mt6785.dts ===
+=== dtc mt6785.dts ===
+dtb size: 10416
+  contains: mediatek,mt6785
+  contains: ufshci
+  contains: mmc0
+DTS_CHECK: PASS

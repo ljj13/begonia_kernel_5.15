@@ -40,6 +40,22 @@ static inline int begonia_mt6360_check_chip(u8 dev_info)
 		BEGONIA_MT6360_CHIP_VEN) ? 0 : -19 /* -ENODEV */;
 }
 
+/* A failed read or a vendor-nibble mismatch is UNKNOWN, never guessed from
+ * the dynamic I2C bus number or the requested diagnostic client address. */
+static inline const char *begonia_mt6360_identity_status(int read_errno, u8 raw)
+{
+	if (read_errno)
+		return "UNKNOWN";
+	return begonia_mt6360_check_chip(raw) ? "UNKNOWN" : "IDENTIFIED";
+}
+
+static inline int begonia_mt6360_identity_errno(int read_errno, u8 raw)
+{
+	if (read_errno)
+		return read_errno;
+	return begonia_mt6360_check_chip(raw) ? -19 /* -ENODEV */ : 0;
+}
+
 static inline int begonia_mt6360_chip_revision(u8 dev_info)
 {
 	return dev_info & BEGONIA_MT6360_CHIP_REV_MASK;

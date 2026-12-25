@@ -1,0 +1,320 @@
+{
+  "ok": true,
+  "checks": {
+    "wall_clock_at_least_requested": true,
+    "real_manifest_written": true,
+    "sessions_finalized": true,
+    "all_command_classes_answered": true,
+    "crc_injected_equals_detected": true,
+    "missing_fields_injected_nonzero": true,
+    "reconnects_observed": true,
+    "pong_timeouts_observed": true,
+    "stale_expirations_observed": true,
+    "dashboard_root_all_ok": true,
+    "dashboard_labelled_simulated": true,
+    "regulator_chunks_reassembled": true,
+    "no_exceptions": true
+  },
+  "wall_clock_s": 900.389,
+  "wall_before_finish_s": 900.018,
+  "label": "SIMULATED",
+  "simulated": true,
+  "note": "SIMULATED offline replay: loopback TCP simulated initramfs device -> REAL collector library -> REAL dashboard HTTP. No hardware evidence.",
+  "frames_sent_by_device_total": 508,
+  "valid_frames_sent_by_device": 491,
+  "corrupt_frames_sent_by_device": 17,
+  "frames_received_by_collector": 508,
+  "valid_v3_frames_received_by_collector": 491,
+  "frames_sent_by_host": 395,
+  "rx_bytes_collector": 247446,
+  "tx_bytes_collector": 2430,
+  "dropped_frames": 0,
+  "crc_errors_injected": 17,
+  "crc_errors_detected": 17,
+  "bad_frames_detected": 17,
+  "missing_fields_frames_injected": 9,
+  "reconnects": 6,
+  "sessions": 7,
+  "session_ports": [
+    "TCP-SIMULATED",
+    "TCP-SIMULATED",
+    "TCP-SIMULATED",
+    "TCP-SIMULATED",
+    "TCP-SIMULATED",
+    "TCP-SIMULATED",
+    "TCP-SIMULATED"
+  ],
+  "keepalive": {
+    "pings_sent": 220,
+    "pongs_ok": 203,
+    "pongs_late": 0,
+    "pongs_received": 210,
+    "pong_timeouts": 17,
+    "unsolicited_pongs": 7,
+    "ping_write_failures": 0
+  },
+  "keepalive_config": {
+    "interval_s": 4.0,
+    "pong_timeout_s": 2.0
+  },
+  "command_timeouts": [
+    {
+      "session": 2,
+      "command": "RTC",
+      "elapsed_ms": 1000.133
+    }
+  ],
+  "stale_data_expirations": 15,
+  "stale_observations": 70,
+  "stall_windows_expected": 15,
+  "state_machine_states_seen": [
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "DISCONNECTED",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "DISCONNECTED",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "DISCONNECTED",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "DISCONNECTED",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE",
+    "STALE",
+    "LIVE"
+  ],
+  "probe_mode": "REAL server.collect_telemetry(simulation=False) on same SIMULATED files; HTTP dashboard served with simulation=True so every payload is labelled SIMULATED",
+  "max_frame_bytes": 1557,
+  "max_host_command_bytes": 14,
+  "http": {
+    "root_ok_requests": 1759,
+    "api_status_ok_requests": 881,
+    "failures": [],
+    "max_root_body_bytes": 58432,
+    "port": 42013,
+    "dashboard_state": "SIMULATED",
+    "transient_timeout_events": [],
+    "transient_timeout_event_count": 0,
+    "calls_recovered_after_retry": 0,
+    "retry_policy": {
+      "attempts": 3,
+      "timeout_s": 5.0,
+      "only_timeout_errors_retried": true
+    }
+  },
+  "regulator": {
+    "source_chars": 21548,
+    "expected_chunks": 16,
+    "transmitted_chars": 16000,
+    "bounded_truncated": true,
+    "chunk_chars": 1000,
+    "max_chunks_in_init_encoder": 16,
+    "models_checked": 880,
+    "models_matching_reassembled_text": 880
+  },
+  "commands": {
+    "BATTERY": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "BOOT_STAGE": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "DRIVER_STATUS": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "ERROR": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "HEARTBEAT": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "HELLO": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "HELP": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "KERNEL_LOG": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "LOGS": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "PING": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "REBOOT_REASON": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "REGULATOR": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "REPORT": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "RTC": {
+      "sent": 7,
+      "response": 6,
+      "timeout": 1
+    },
+    "SCREEN": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "STATUS": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "SUMMARY": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "THERMAL": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "TOUCH": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "UFS": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "UPTIME": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "USB": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "VERSION": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    },
+    "WATCHDOG": {
+      "sent": 7,
+      "response": 7,
+      "timeout": 0
+    }
+  },
+  "missing_commands": [],
+  "command_result_counts": {
+    "response": 167,
+    "timeout": 1
+  },
+  "manifest": {
+    "path": "manifest.json (temporary run root, SIMULATED)",
+    "exit_code": 0,
+    "exit_reason": "duration_reached",
+    "schema": "begonia-usbdiag-collector-manifest/1",
+    "tool": "begonia-usbdiag-collector",
+    "version": "1.3.0",
+    "totals": {
+      "sessions": 7,
+      "events": {
+        "BAD_FRAME": 17,
+        "BATTERY": 7,
+        "BOOT_STAGE": 7,
+        "DRIVER_STATUS": 7,
+        "ERROR": 7,
+        "HEARTBEAT": 16,
+        "HELLO": 14,
+        "HELP": 7,
+        "KLOG": 7,
+        "LOG": 7,
+        "PONG": 210,
+        "REBOOT_REASON": 7,
+        "REGULATOR": 112,
+        "REPORT_BEGIN": 7,
+        "RTC": 6,
+        "SCREEN": 7,
+        "STATUS": 7,
+        "SUMMARY": 7,
+        "THERMAL": 7,
+        "TOUCH": 7,
+        "UFS": 7,
+        "UPTIME": 7,
+        "USB": 7,
+        "VERSION": 7,
+        "WATCHDOG": 7
+      },
+      "accepted_lines": 508,
+      "active_duration_s": 899.904,
+      "disconnect_classes": {
+        "device_reboot": 5,
+        "host_stopped": 1,
+        "protocol_error": 1
+      }
+    }
+  },
+  "exceptions": [],
+  "harness_errors": [],
+  "sim_device_errors": [],
+  "probe_errors": [],
+  "requested_wall_s": 900.0,
+  "generated_utc": "2026-12-25T19:45:41.784773+00:00",
+  "harness": "tools/usb_diag_web/tests/e2e_offline.py",
+  "smoke": false
+}

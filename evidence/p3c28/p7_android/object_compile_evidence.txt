@@ -1,0 +1,30 @@
+P7 observer object compile evidence
+timestamp_utc=2026-12-25T19:32:16Z
+compiler=clang
+compiler_version=Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362)
+working_directory=/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/d06f857f/common
+command_source=/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/d06f857f/common/drivers/soc/mediatek/.begonia_android_obs.o.cmd (saved GKI neighbour .cmd, replayed without modification)
+command_sha256=ef4cbc1969c6c52dc5e347f60d9b760443586b4053ee55a4d35c5439526f4fd9
+source=/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/soc/mediatek/begonia_android_obs.c
+source_sha256=9ba240f41270cc230ea28c553851b1a58c0c3bc8af001ce96e0f26cc5e6a3338
+source_bytes=24601 source_lines=684 crlf=0
+included_core_header=/home/Fog/projects/begonia-gki-5.15/sources/gki/common/drivers/soc/mediatek/begonia_android_obs_core.h
+included_core_header_sha256=03d852a396ce5da5780e639b9aefb692e160ffca9040c2a8b473bb2bd80d9ea0
+included_core_header_bytes=24615 lines=757 crlf=0
+output=/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache/d06f857f/common/drivers/soc/mediatek/begonia_android_obs.o
+output_sha256=04ef7b8947702684ccd65443381f92df93f05b6427487c3a39c41afdf1d450ab
+output_bytes=272432 output_mtime_local=2026-12-26 03:32:16 +08
+exit_code=0
+elapsed_seconds=0.921
+stdout_stderr_bytes=0 (empty means no warnings or errors)
+scope=single arm64 C translation unit only; no link, no full kernel build, no device operation
+selected_flags:
+  --target=aarch64-linux-gnu=True
+  -O2=True
+  -std=gnu89=True
+  -fsanitize=cfi=True
+  -flto=thin=True
+  -c=True
+  -Werror=True
+  -Wframe-larger-than=2048=True
+raw_output_file=object_compile_observer.log

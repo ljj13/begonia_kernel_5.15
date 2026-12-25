@@ -1,7 +1,9 @@
 /* P3-C.25 v30 QEMU ARM64 virt smoke PID1.
  * Static, no busybox. Keeps PID1 alive for a configurable duration, exercises
- * procfs/sysfs/timer/fork+exec and reads the two fixed proc interfaces AFTER
- * initmem has been freed. Logs structured QEMU_SMOKE_EVENT lines to console.
+ * procfs/sysfs/timer/fork+exec and reads the fixed proc interfaces, including
+ * P7 /proc/begonia_android_obs, AFTER initmem has been freed. The P3-C.28
+ * revision also exercises concurrent readers and exec/exit producers against
+ * the observer. Logs structured QEMU_SMOKE_EVENT lines to console.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -126,28 +128,111 @@ static int cmdline_duration(void)
     return v;
 }
 
+static const char *const fixed_proc_paths[] = {
+    "/proc/begonia_touch_diag", "/proc/begonia_wakeup_diag",
+    "/proc/begonia_android_obs",
+};
+static const char *const fixed_proc_names[] = {
+    "touch_diag", "wakeup_diag", "android_obs_diag",
+};
+
+static int observer_report_present(const char *buf, long r)
+{
+    if (r <= 0) return 0;
+    return strstr(buf, "# begonia_android_obs v1") != NULL &&
+           strstr(buf, "META\tprobe_exec\t") != NULL &&
+           strstr(buf, "META\tprobe_mount\t") != NULL;
+}
+
 static void check_fixed_proc(const char *when)
 {
-    static char buf[65536];
+    static char buf[262144];
     long r;
-    const char *paths[] = { "/proc/begonia_touch_diag", "/proc/begonia_wakeup_diag" };
-    const char *names[] = { "touch_diag", "wakeup_diag" };
-    for (int i = 0; i < 2; i++) {
+    const size_t np = sizeof(fixed_proc_paths) / sizeof(fixed_proc_paths[0]);
+    for (size_t i = 0; i < np; i++) {
         char tag[64];
-        snprintf(tag, sizeof(tag), "%s_%s", names[i], when);
-        r = read_all(paths[i], buf, sizeof(buf));
-        check(names[i], r > 0, "when=%s bytes=%ld", when, r);
+        snprintf(tag, sizeof(tag), "%s_%s", fixed_proc_names[i], when);
+        r = read_all(fixed_proc_paths[i], buf, sizeof(buf));
+        check(fixed_proc_names[i], r > 0, "when=%s bytes=%ld", when, r);
         if (r > 0) {
             int has_report = (strstr(buf, "begonia") != NULL) ||
                              (strstr(buf, "driver:") != NULL) ||
                              (strstr(buf, "active_sources") != NULL);
-            check(names[i], has_report, "when=%s has_begonia_marker=1", when);
-            log_file_snippet(tag, paths[i], buf, sizeof(buf), r, 14);
+            check(fixed_proc_names[i], has_report, "when=%s has_begonia_marker=1", when);
+            if (i == 2) {
+                int obs = observer_report_present(buf, r);
+                check("android_obs_schema", obs,
+                      "when=%s header_and_probe_metadata=1 bytes=%ld", when, r);
+            }
+            log_file_snippet(tag, fixed_proc_paths[i], buf, sizeof(buf), r, i == 2 ? 18 : 14);
         } else {
-            ev("QEMU_SMOKE_EVENT file=%s path=%s rc=%ld errno=%d", tag, paths[i], r, (int)-r);
+            ev("QEMU_SMOKE_EVENT file=%s path=%s rc=%ld errno=%d", tag, fixed_proc_paths[i], r, (int)-r);
         }
     }
 }
+
+/* P3-C.28: hold the read path open while independent readers repeatedly read
+ * all three fixed proc nodes and /qtest producers concurrently generate real
+ * sched_process_exec / sched_process_exit events for the P7 observer.
+ * Each child reports only through its exit status; the parent records one
+ * bounded aggregate event and a PASS/FAIL check. */
+static void check_concurrent_proc(const char *when)
+{
+    static char rbuf[262144];
+    enum { READERS = 4, READ_ROUNDS = 24, PRODUCERS = 4, PRODUCE_ROUNDS = 8 };
+    const size_t np = sizeof(fixed_proc_paths) / sizeof(fixed_proc_paths[0]);
+    pid_t children[READERS + PRODUCERS];
+    int roles[READERS + PRODUCERS];
+    pid_t self = getpid();
+    for (int c = 0; c < READERS + PRODUCERS; c++) {
+        pid_t p = fork();
+        if (p == 0) {
+            if (c < READERS) {
+                for (int round = 0; round < READ_ROUNDS; round++) {
+                    for (size_t i = 0; i < np; i++) {
+                        long n = read_all(fixed_proc_paths[i], rbuf, sizeof(rbuf));
+                        if (n <= 0) _exit(20 + (int)i);
+                        if (i == 2 && !observer_report_present(rbuf, n)) _exit(30);
+                    }
+                }
+                _exit(0);
+            }
+            for (int round = 0; round < PRODUCE_ROUNDS; round++) {
+                pid_t q = fork();
+                if (q == 0) {
+                    execl("/qtest", "qtest", (char *)NULL);
+                    _exit(127);
+                }
+                int st = 0;
+                pid_t w = q > 0 ? waitpid(q, &st, 0) : -1;
+                if (w != q || !WIFEXITED(st) || WEXITSTATUS(st) != 42) _exit(40);
+            }
+            _exit(0);
+        }
+        children[c] = p;
+        roles[c] = c < READERS ? 0 : 1;
+        if (p < 0) roles[c] = 2;
+    }
+    int failed = 0, completed = 0;
+    for (int c = 0; c < READERS + PRODUCERS; c++) {
+        int st = 0;
+        pid_t w = children[c] > 0 ? waitpid(children[c], &st, 0) : -1;
+        if (children[c] > 0 && w == children[c] && WIFEXITED(st) && WEXITSTATUS(st) == 0) {
+            completed++;
+        } else {
+            failed++;
+            ev("QEMU_SMOKE_EVENT concurrent_worker=%d role=%s pid=%d wait_rc=%d status=%d",
+               c, roles[c] == 0 ? "reader" : "exec_exit_producer", (int)children[c], (int)w, st);
+        }
+    }
+    ev("QEMU_SMOKE_EVENT concurrent_read when=%s readers=%d reader_rounds=%d proc_nodes=%d producers=%d produce_rounds=%d completed=%d failed=%d parent_pid=%d",
+       when, READERS, READ_ROUNDS, (int)np, PRODUCERS, PRODUCE_ROUNDS, completed, failed, (int)self);
+    check("android_obs_concurrent_read", failed == 0 && completed == READERS + PRODUCERS,
+          "when=%s completed=%d/%d failed=%d readers=%d rounds=%d producers=%d execs=%d",
+          when, completed, READERS + PRODUCERS, failed, READERS, READ_ROUNDS,
+          PRODUCERS, PRODUCERS * PRODUCE_ROUNDS);
+}
+
 
 int main(int argc, char **argv)
 {
@@ -245,9 +330,10 @@ int main(int argc, char **argv)
     pid_t w = p > 0 ? waitpid(p, &st, 0) : -1;
     check("fork_exec_wait", w == p && WIFEXITED(st) && WEXITSTATUS(st) == 42, "child_pid=%d wait_rc=%d status=%d", (int)p, (int)w, st);
 
-    /* Wait until after initcalls/initmem free, then read the two fixed interfaces. */
+    /* Wait until after initcalls/initmem free, then read fixed interfaces. */
     sleep(3);
     check_fixed_proc("early");
+    check_concurrent_proc("early");
 
     long long start = now_ms();
     long long end = start + (long long)duration * 1000LL;
@@ -267,6 +353,7 @@ int main(int argc, char **argv)
 
     check("still_alive_after_duration", 1, "pid=1 uptime_cs=%lld", uptime_cs());
     check_fixed_proc("late");
+    check_concurrent_proc("late");
 
     r = read_all("/proc/begonia_boot_state", buf, sizeof(buf));
     check("boot_state_after_duration", r > 0, "bytes=%ld", r);

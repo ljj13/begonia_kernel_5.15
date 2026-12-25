@@ -1,0 +1,6 @@
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/tools/android_obs_test'
+cc -I../../sources/gki/common/drivers/soc/mediatek -O2 -g -std=c11 -Wall -Wextra -Werror -pedantic -o android_obs_test test_android_obs.c
+./android_obs_test
+android_obs_test: checks=2322 failures=0
+ANDROIDOBSTEST_PASS
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/tools/android_obs_test'

@@ -161,8 +161,11 @@ static const enum mtk_ddp_comp_id mt8183_mtk_ddp_ext[] = {
 /*
  * MT6785 primary display path implemented by the in-tree 5.15 components:
  * OVL0 -> RDMA0 -> DSI0.  Other MT6785 blocks (OVL0_2L/OVL1_2L, CCORR, AAL,
- * gamma, dither, WDMA, RDMA1, RSZ, DPI) have no adapted in-tree driver yet
- * and are intentionally not listed in a path.
+ * gamma, WDMA, RDMA1, RSZ, DPI, and the vendor POSTMASK block) have no
+ * adapted in-tree driver yet.  COLOR0 and DITHER0 now have MT6785 matches,
+ * but the vendor ddp_path.c module list shows they are only reachable
+ * through the fixed COLOR0 -> CCORR0 -> AAL0 -> GAMMA0 -> POSTMASK chain,
+ * so they stay out of the active path until that chain is supported.
  */
 static const enum mtk_ddp_comp_id mt6785_mtk_ddp_main[] = {
 	DDP_COMPONENT_OVL0,
@@ -449,6 +452,8 @@ static const struct of_device_id mtk_ddp_comp_dt_ids[] = {
 	  .data = (void *)MTK_DISP_COLOR },
 	{ .compatible = "mediatek,mt8173-disp-color",
 	  .data = (void *)MTK_DISP_COLOR },
+	{ .compatible = "mediatek,mt6785-disp-color",
+	  .data = (void *)MTK_DISP_COLOR },
 	{ .compatible = "mediatek,mt8167-disp-aal",
 	  .data = (void *)MTK_DISP_AAL},
 	{ .compatible = "mediatek,mt8173-disp-aal",
@@ -464,6 +469,8 @@ static const struct of_device_id mtk_ddp_comp_dt_ids[] = {
 	{ .compatible = "mediatek,mt8167-disp-dither",
 	  .data = (void *)MTK_DISP_DITHER },
 	{ .compatible = "mediatek,mt8183-disp-dither",
+	  .data = (void *)MTK_DISP_DITHER },
+	{ .compatible = "mediatek,mt6785-disp-dither",
 	  .data = (void *)MTK_DISP_DITHER },
 	{ .compatible = "mediatek,mt8173-disp-ufoe",
 	  .data = (void *)MTK_DISP_UFOE },

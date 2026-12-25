@@ -43,6 +43,7 @@
 
 #include "begonia_battery_calc.h"
 #include "begonia_battery_model.h"
+#include "begonia_power_diag.h"
 
 #define BEGONIA_FG_REG_ADC0		0x1088
 #define BEGONIA_FG_REG_ADC3		0x108e
@@ -74,6 +75,14 @@ struct begonia_battery {
 	s64 last_ocv_ms;
 	u32 last_ocv_permille;
 	char last_probe[192];
+	/* P3 read-only runtime diagnostics.  vbif is a passive ADC11 read;
+	 * ntc_* is a separate passive ADC3 read for the measured divider, so
+	 * legacy nominal fields above keep their original meaning. */
+	struct begonia_vbif_sample vbif;
+	u32 ntc_word;
+	s64 ntc_ms;
+	int ntc_read_err;
+	const char *vbif_ratio_source;
 };
 
 static DEFINE_MUTEX(g_bat_global_lock);
@@ -122,57 +131,189 @@ static struct kobj_attribute begonia_bat_probe_attr =
 
 static struct kobject *g_power_kobj;
 
+/* Append without ever letting a full line advance past PAGE_SIZE. */
+static int begonia_diag_add(char *buf, int off, const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+
+	if (off < 0 || off >= PAGE_SIZE)
+		return PAGE_SIZE - 1;
+	va_start(ap, fmt);
+	n = vsnprintf(buf + off, PAGE_SIZE - off, fmt, ap);
+	va_end(ap);
+	if (n < 0 || n >= PAGE_SIZE - off)
+		return PAGE_SIZE - 1;
+	return off + n;
+}
+
+static int begonia_battery_diag_reg_read(void *ctx, u32 reg, u32 *val)
+{
+	return regmap_read(ctx, reg, val);
+}
+
+/* Ratio is a documented board/vendor constant, never a calibration fudge.
+ * Prefer the live auxadc child property; retain the vendor default if its
+ * provider node is absent.  This only reads DT, no PMIC writes. */
+static void begonia_battery_init_vbif(struct begonia_battery *b)
+{
+	u32 ratio[2];
+	struct device_node *aux, *vbif;
+
+	begonia_vbif_sample_reset(&b->vbif, BEGONIA_VBIF_RATIO_NUM,
+				  BEGONIA_VBIF_RATIO_DEN);
+	b->vbif_ratio_source = "vendor_default_5_2";
+	aux = of_find_compatible_node(NULL, NULL, "mediatek,mt6359-auxadc");
+	if (!aux)
+		return;
+	vbif = of_get_child_by_name(aux, "vbif");
+	of_node_put(aux);
+	if (!vbif)
+		return;
+	if (!of_property_read_u32_array(vbif, "resistance-ratio", ratio, 2) &&
+	    ratio[0] && ratio[1]) {
+		b->vbif.ratio_num = ratio[0];
+		b->vbif.ratio_den = ratio[1];
+		b->vbif_ratio_source = "dt_mt6359_auxadc_vbif";
+	}
+	of_node_put(vbif);
+}
+
 static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
 {
 	struct begonia_battery *b;
 	struct begonia_bat_model m;
+	struct begonia_power_io io = { .ctx = NULL,
+		.read = begonia_battery_diag_reg_read };
 	s64 now = div_s64(ktime_get_ns(), 1000000);
-	u32 ocv = 0, coul = 0;
+	s64 vbif_age = -1, ntc_age = -1;
+	u32 ocv = 0, coul = 0, vap = 0, ntc_ohm = 0;
+	int est, off = 0, vrc = -ENODATA, measured_rc = -ENODATA;
+	int measured_tenths = 0, ntc_rdy, vbif_state, ntc_state, ntc_rc;
 	s64 remaining = 0;
-	int est, off = 0;
 
 	mutex_lock(&g_bat_global_lock);
 	b = g_bat;
 	if (!b || !b->regmap) {
 		mutex_unlock(&g_bat_global_lock);
-		return sysfs_emit(buf, "calibration=not_calibrated sampling=no_sample driver_ready=0\n");
+		return sysfs_emit(buf,
+			"calibration=not_calibrated sampling=no_sample driver_ready=0\n"
+			"vbif_mv_measured=UNAVAILABLE vbif_measured_status=UNAVAILABLE vbif_measured_errno=%d provider=mediatek,mt6359-auxadc register_writes=0\n"
+			"ntc_resistance_ohm_measured=UNAVAILABLE temp_tenths_measured=UNAVAILABLE ntc_measured_status=UNAVAILABLE ntc_measured_errno=%d\n",
+			-ENODEV, -ENODEV);
 	}
 	mutex_lock(&b->lock);
 	mutex_unlock(&g_bat_global_lock);
 	m = b->model;
 	est = begonia_bat_model_eval(&m, now, b->last_ocv_permille,
 				    b->charge_full_uah, &ocv, &coul, &remaining);
-	off += scnprintf(buf + off, PAGE_SIZE - off,
+
+	/* Refresh only two hardware status words.  No conversion is started,
+	 * no write callback exists in begonia_power_io. */
+	io.ctx = b->regmap;
+	(void)begonia_vbif_sample_update(&b->vbif, &io, now);
+	ntc_rc = regmap_read(b->regmap, BEGONIA_FG_REG_ADC3, &vap);
+	if (ntc_rc) {
+		b->ntc_read_err = ntc_rc;
+	} else {
+		b->ntc_word = vap & 0xffff;
+		b->ntc_ms = now;
+		b->ntc_read_err = 0;
+	}
+	(void)begonia_sample_age_ms(now, b->vbif.ms, &vbif_age);
+	ntc_rdy = !b->ntc_read_err && !!(b->ntc_word & BEGONIA_FG_ADC3_RDY);
+	(void)begonia_sample_age_ms(now, b->ntc_ms, &ntc_age);
+	vbif_state = begonia_sample_state(now, b->vbif.ms,
+					 b->vbif.measured_valid,
+					 BEGONIA_BAT_SAMPLE_MAX_AGE_MS);
+	if (b->vbif.measured_valid && ntc_rdy) {
+		measured_rc = begonia_bat_temp_measured_tenths(
+			b->ntc_word & BEGONIA_FG_ADC3_MASK,
+			b->vbif.measured_mv, BEGONIA_BAT_NTC_PULLUP_OHM,
+			&ntc_ohm, &measured_tenths);
+	} else if (!b->vbif.measured_valid) {
+		measured_rc = b->vbif.measured_rc;
+	} else {
+		measured_rc = b->ntc_read_err ? b->ntc_read_err : -EAGAIN;
+	}
+	vrc = b->vbif.measured_valid ? 0 : b->vbif.measured_rc;
+	/* INVALID also covers RDY but physically implausible divider readings. */
+	ntc_state = begonia_sample_state(now, b->ntc_ms, measured_rc == 0,
+					 BEGONIA_BAT_SAMPLE_MAX_AGE_MS);
+
+	off = begonia_diag_add(buf, off,
 		"driver=begonia_battery version=3 calibration=not_calibrated clock=ktime_monotonic ns_timestamp_ms=MONOTONIC_MILLISECONDS\n"
 		"reason=no_proven_ocv_temperature_compensation_or_production_CAR_seed\n"
 		"raw_adc0_word=0x%04x raw_adc0=0x%04x adc_rdy=%d adc_ms=%lld voltage_mv=%d voltage_quality=nominal_conversion\n",
 		b->raw_adc0_word, b->raw_adc0_word & BEGONIA_FG_ADC0_MASK,
 		!!(b->raw_adc0_word & BEGONIA_FG_ADC0_RDY), b->adc_ms, b->last_mv);
-	off += scnprintf(buf + off, PAGE_SIZE - off,
+	off = begonia_diag_add(buf, off,
 		"raw_adc3_word=0x%04x raw_adc3=0x%03x bat_temp_rdy=%d temp_ms=%lld temp_tenths_nominal=%d temp_quality=not_calibrated_vbif28_nominal_2800mV_24000ohm\n",
 		b->raw_adc3_word, b->raw_adc3_word & BEGONIA_FG_ADC3_MASK,
 		!!(b->raw_adc3_word & BEGONIA_FG_ADC3_RDY), b->temp_ms,
 		b->last_temp_tenths);
-	off += scnprintf(buf + off, PAGE_SIZE - off,
+	off = begonia_diag_add(buf, off,
 		"raw_cur_con0=0x%04x raw_cur_signed=%d cur_ms=%lld current_uA=%d current_direction=positive_charging vendor_CONFIRMED current_scale=610uA_LSB_LIVE_HW_UNVERIFIED vendor_arithmetic_requires_audit\n",
 		b->raw_cur_word, (s16)b->raw_cur_word, b->cur_ms, b->last_ua);
-	off += scnprintf(buf + off, PAGE_SIZE - off,
+	off = begonia_diag_add(buf, off,
 		"raw_car_lo=0x%04x raw_car_hi=0x%04x raw_car=0x%08x raw_car_decimal=%u car_ms=%lld r_fg=%u profile_qmax_uAh=%lld profile_source=bootloader_mediatek_bat_gm30_battery0_profile_t1\n",
 		b->raw_car_lo, b->raw_car_hi, b->raw_car, b->raw_car,
 		b->car_ms, b->r_fg_value, b->charge_full_uah);
-	off += scnprintf(buf + off, PAGE_SIZE - off,
+	off = begonia_diag_add(buf, off,
 		"model_anchored=%d model_calibrated=%d model_continuity=%d model_invalid=%d anchor_ms=%lld anchor_base_permille=%u anchor_base_car=%u delta_uah=%lld\n",
 		m.anchored, m.calibrated, m.continuity, m.invalid,
 		m.anchor_ms, m.base_permille, m.base_car, m.delta_uah);
-	off += scnprintf(buf + off, PAGE_SIZE - off,
+	off = begonia_diag_add(buf, off,
 		"ocv_estimate_permille=%u ocv_ms=%lld ocv_quality=provisional_raw_voltage_no_temp_comp\n"
 		"coulomb_estimate_permille=%u coulomb_remaining_uAh_diagnostic=%lld coulomb_eval_rc=%d coulomb_quality=uncalibrated_diagnostic_only\n"
 		"mcu_charge_counter_raw=not_in_this_driver CAPACITY=unavailable CHARGE_COUNTER=unavailable TEMP=unavailable HEALTH=unknown\n",
 		ocv, b->last_ocv_ms, coul, remaining, est);
-	off += scnprintf(buf + off, PAGE_SIZE - off,
+	off = begonia_diag_add(buf, off,
 		"last_err=%d attach=max_age_ms=%lld max_car_gap_ms=%lld anchor_ttl_ms=%lld relaxed_anchor_current_abs_uA=%d register_writes=0\n",
 		b->last_err, BEGONIA_BAT_SAMPLE_MAX_AGE_MS, BEGONIA_BAT_CAR_GAP_MS,
 		BEGONIA_BAT_ANCHOR_TTL_MS, BEGONIA_BAT_RELAX_CURRENT_UA);
+
+	/* Additive P3 fields; all existing field names above are unchanged. */
+	off = begonia_diag_add(buf, off,
+		"power_diag_rev=1 power_diag_access=read_only power_diag_writes=0\n"
+		"vbif_raw_word=0x%04x vbif_rdy=%d vbif_raw=0x%03x vbif_ms=%lld vbif_sample_age_ms=%lld vbif_state=%s vbif_read_errno=%d\n"
+		"vbif_mv_nominal=%d vbif_nominal_quality=nominal_fixed_2800mV_model_not_a_reading\n",
+		b->vbif.word, !!(b->vbif.word & BEGONIA_PWR_ADC_RDY_BIT),
+		b->vbif.word & BEGONIA_VBIF_RAW_MASK, b->vbif.ms, vbif_age,
+		begonia_sample_state_name(vbif_state), b->vbif.read_err,
+		BEGONIA_VBIF_NOMINAL_MV);
+	if (!vrc) {
+		off = begonia_diag_add(buf, off,
+			"vbif_mv_measured=%d vbif_measured_status=MEASURED_VALID vbif_measured_errno=0 vbif_measurement_quality=measured_vendor_ratio_conversion_no_per_die_calibration\n",
+			b->vbif.measured_mv);
+	} else if (b->vbif.ms <= 0) {
+		off = begonia_diag_add(buf, off,
+			"vbif_mv_measured=UNAVAILABLE vbif_measured_status=UNAVAILABLE vbif_measured_errno=%d\n",
+			vrc);
+	} else {
+		off = begonia_diag_add(buf, off,
+			"vbif_mv_measured=UNAVAILABLE vbif_measured_status=%s vbif_measured_errno=%d\n",
+			vrc == -EAGAIN || vrc == -ERANGE ? "INVALID" : "UNAVAILABLE", vrc);
+	}
+	off = begonia_diag_add(buf, off,
+		"vbif_formula=((raw*num*1800)/den)>>12_mV vbif_ratio_num=%u vbif_ratio_den=%u vbif_ratio_source=%s vbif_calibration=none_vendor_ratio_only vbif_calibration_status=not_factory_calibrated\n",
+		b->vbif.ratio_num, b->vbif.ratio_den, b->vbif_ratio_source);
+	off = begonia_diag_add(buf, off,
+		"bat_temp_diag_raw_word=0x%04x bat_temp_diag_raw=0x%03x bat_temp_diag_rdy=%d bat_temp_diag_ms=%lld bat_temp_diag_sample_age_ms=%lld bat_temp_diag_state=%s bat_temp_diag_errno=%d\n"
+		"ntc_pullup_ohm=%d ntc_formula=Rpu*Vadc/(Vbif28_measured-Vadc)\n",
+		b->ntc_word, b->ntc_word & BEGONIA_FG_ADC3_MASK, ntc_rdy,
+		b->ntc_ms, ntc_age, begonia_sample_state_name(ntc_state),
+		b->ntc_read_err ? b->ntc_read_err : (ntc_rdy ? 0 : -EAGAIN),
+		BEGONIA_BAT_NTC_PULLUP_OHM);
+	if (!measured_rc) {
+		off = begonia_diag_add(buf, off,
+			"ntc_resistance_ohm_measured=%u temp_tenths_measured=%d temp_millidegC_measured=%d ntc_measured_status=MEASURED_VALID calibration_source=vendor_table_mt6785_include_mach_mtk_battery_table.h_BAT_NTC_10_Fg_Temperature_Table_plus_measured_vbif\n",
+			ntc_ohm, measured_tenths, measured_tenths * 100);
+	} else {
+		off = begonia_diag_add(buf, off,
+			"ntc_resistance_ohm_measured=UNAVAILABLE temp_tenths_measured=UNAVAILABLE ntc_measured_status=UNAVAILABLE ntc_measured_errno=%d\n",
+			measured_rc);
+	}
 	mutex_unlock(&b->lock);
 	return off;
 }
@@ -502,6 +643,7 @@ static int begonia_battery_probe(struct platform_device *pdev)
 	b->last_err = 0;
 	mutex_init(&b->lock);
 	begonia_bat_model_reset(&b->model);
+	begonia_battery_init_vbif(b);
 
 	/* BAT03: locate the PMIC/wrap device that owns the regmap. */
 	owner = begonia_find_regmap_owner(dev->parent ? dev->parent : dev, &map);

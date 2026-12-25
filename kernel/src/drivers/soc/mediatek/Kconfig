@@ -168,4 +168,26 @@ config BEGONIA_ANDROID_DIAG
 	  dump a bounded snapshot to printk at 30 s and 180 s.  Exec events are
 	  never treated as service-ready evidence; missing events stay UNKNOWN.
 
+config BEGONIA_ANDROID_OBS
+	bool "Begonia Android kernel-side observation runtime (P7)"
+	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES
+	help
+	  P7 runtime path for the Android observer: sched_process_exec,
+	  sched_process_exit, a path_mount kretprobe (mount point via d_path,
+	  fs type, bounded kernel source basename, MS_* flags; no raw user
+	  pointers dereferenced) and the GKI
+	  selinux-is-initialized vendor hook.  Each event carries kind, stage,
+	  pid/tgid, allowlisted comm, ktime_get_boottime_ns(), a 64-byte
+	  bounded name and a lifecycle row (first-seen/last-seen/count).
+	  Static 512-entry ring + 256-row lifecycle table under one spinlock.
+	  Read-only /proc/begonia_android_obs dumps the ring, the stage table
+	  with separate executed/ready/crashed/mount-blocked/unknown markers
+	  and the lifecycle table.  REGISTERED records only observer producer
+	  health, never service registration.  Persistence uses the existing
+	  printk console (ramoops) plus a kmsg_dump dumper on
+	  panic/oops/shutdown; no new pstore backend, no memory reservation, no
+	  userdata write path.
+	  Service registration (binder addService) has no kernel tracepoint
+	  and is reported as userspace-only, never faked.
+
 endmenu
