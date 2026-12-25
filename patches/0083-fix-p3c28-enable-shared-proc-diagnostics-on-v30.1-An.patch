@@ -1,0 +1,21 @@
+From 5f50d7cc2fc01a7ac1718750b6448010aa944999 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Sat, 26 Dec 2026 04:58:24 +0800
+Subject: [PATCH] fix(p3c28): enable shared proc diagnostics on v30.1 Android
+ diag
+
+---
+ arch/arm64/configs/begonia_gki_v301_android_diag.config | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/arch/arm64/configs/begonia_gki_v301_android_diag.config b/arch/arm64/configs/begonia_gki_v301_android_diag.config
+index b67d53204..503e48c71 100644
+--- a/arch/arm64/configs/begonia_gki_v301_android_diag.config
++++ b/arch/arm64/configs/begonia_gki_v301_android_diag.config
+@@ -2,3 +2,6 @@
+ # Only symbols justified by this round's reviewed source changes.
+ # P3-C.28 v30.1: real /proc/begonia_android_obs runtime producer (P7).
+ CONFIG_BEGONIA_ANDROID_OBS=y
++# Shared read-only proc gates for v30.1 device-target acceptance (observed QEMU/combined paths).
++CONFIG_BEGONIA_TOUCH_DIAG=y
++CONFIG_BEGONIA_WAKEUP_DIAG=y
