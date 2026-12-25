@@ -4486,3 +4486,5 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - **状态**：D1 完成。`device_operations=0`，无 boot.img，无 E5；下一步仍是真机授权后的 D2。
 
 <!-- P3C28_CI_BACKFILL -->
+- **D1 提交的 CI**：`a230c0906b7c639aa066204b09c558a5ad87c1ac` → [`ci` #51826052611](https://github.com/ljj13/begonia_kernel_5.15/actions/runs/51826052611) `conclusion=success`（4/4 job），2026-12-26 02:05 完成；结论与 #51824952368 一致，本轮两次推送均绿。
+<!-- P3C28_CI_BACKFILL_D1 -->
