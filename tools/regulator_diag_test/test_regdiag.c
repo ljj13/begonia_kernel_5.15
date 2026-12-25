@@ -23,10 +23,18 @@ ktime_t ktime_get(void)
 	return fake_ms;
 }
 
+/* Set to the rail whose hardware status cannot be read (rc < 0). */
+static struct regulator_dev *rdt_unreadable;
+
+/* Test hook: a rail whose desc->name starts with "unreadable" reports the
+ * errno a real _regulator_is_enabled() returns when the hardware status
+ * cannot be read (e.g. -EOPNOTSUPP on a fixed regulator without ops). */
 int begonia_reg_diag_rdev_is_enabled(struct regulator_dev *rdev)
 {
 	if (!rdev)
 		return 0;
+	if (rdev == rdt_unreadable)
+		return -95;
 	return rdev->use_count ? 1 : 0;
 }
 
@@ -55,7 +63,7 @@ static bool log_has(const char *s)
 
 int main(void)
 {
-	struct regulator_dev vs1, vs2, vcore, vpu, vproc2;
+	struct regulator_dev vs1, vs2, vcore, vpu, vproc2, vunread;
 	struct begonia_regulator_diag_status st;
 	bool audit = begonia_reg_diag_audit_mode();
 
@@ -130,6 +138,33 @@ int main(void)
 	CHECK(st.vcore_present && st.vcore_enabled == false);
 	CHECK(st.enabled == 1);
 	CHECK(strcmp(st.last_action, "cleanup completed") == 0);
+	/* P3-C.28 uniform rail state: vs1 sampled disabled (rc 0), VS2 enabled
+	 * (rc 1), vcore disabled; nothing is UNKNOWN or UNAVAILABLE yet. */
+	CHECK(st.vs1_state == BEGONIA_REG_STATE_DISABLED && st.vs1_rc == 0);
+	CHECK(st.vs2_state == BEGONIA_REG_STATE_ENABLED && st.vs2_rc == 1);
+	CHECK(st.vcore_state == BEGONIA_REG_STATE_DISABLED && st.vcore_rc == 0);
+	CHECK(strcmp(begonia_reg_diag_state_text(st.vs1_state), "DISABLED") == 0);
+	CHECK(strcmp(begonia_reg_diag_state_text(st.vs2_state), "ENABLED") == 0);
+	CHECK(strcmp(begonia_reg_diag_state_text(BEGONIA_REG_STATE_UNAVAILABLE), "UNAVAILABLE") == 0);
+	CHECK(strcmp(begonia_reg_diag_state_text(99), "UNKNOWN") == 0);
+	/* Negative sample: the hardware status of the vs1 rail cannot be read
+	 * (rc < 0).  It must count as neither enabled nor disabled and the
+	 * state must be UNKNOWN, not DISABLED.  The healthy vs1 slot is
+	 * swapped out for the unreadable one, then restored. */
+	begonia_reg_diag_unregister(&vs1);
+	init_rdev(&vunread, "vs1", 1, 0);
+	rdt_unreadable = &vunread;
+	begonia_reg_diag_register(&vunread, 0);
+	begonia_reg_diag_get(&st);
+	CHECK(st.vs1_present && st.vs1_state == BEGONIA_REG_STATE_UNKNOWN && st.vs1_rc == -95);
+	CHECK(st.vs1_enabled == false);
+	CHECK(st.enabled == 1);
+	begonia_reg_diag_unregister(&vunread);
+	rdt_unreadable = NULL;
+	begonia_reg_diag_register(&vs1, 1);
+	begonia_reg_diag_get(&st);
+	CHECK(st.vs1_present && st.vs1_state == BEGONIA_REG_STATE_DISABLED && st.vs1_rc == 0);
+	CHECK(st.registered == 5);
 
 	/* failed disable counter */
 	begonia_reg_diag_cleanup_enter();
@@ -144,7 +179,7 @@ int main(void)
 
 	printf("regulator_diag host (%s): %d checks, %d failures\n",
 	       audit ? "audit" : "normal",
-	       audit ? 33 : 33, failures);
+	       audit ? 46 : 46, failures);
 	printf("%s\n", failures ? "REGTEST_FAIL" : "REGTEST_PASS");
 	return failures ? 1 : 0;
 }

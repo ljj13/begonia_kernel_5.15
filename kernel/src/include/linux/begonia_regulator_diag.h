@@ -63,7 +63,32 @@ struct begonia_regulator_diag_status {
 	bool vs2_enabled;
 	bool vcore_present;
 	bool vcore_enabled;
+	/* Raw _regulator_is_enabled() result per key rail: >0 enabled, 0 disabled,
+	 * <0 the errno when the hardware status could not be read (UNKNOWN). */
+	int vs1_rc, vs2_rc, vcore_rc;
+	/* Uniform rail state (P3-C.28): 0 UNKNOWN (never sampled / rc unreadable),
+	 * 1 ENABLED, 2 DISABLED, 3 UNAVAILABLE (rail not registered). */
+	u8 vs1_state, vs2_state, vcore_state;
+#define BEGONIA_REG_STATE_UNKNOWN	0
+#define BEGONIA_REG_STATE_ENABLED	1
+#define BEGONIA_REG_STATE_DISABLED	2
+#define BEGONIA_REG_STATE_UNAVAILABLE	3
 };
+
+/* Text form shared by every consumer (dashboard, proc, USB). */
+static inline const char *begonia_reg_diag_state_text(unsigned int state)
+{
+	switch (state) {
+	case BEGONIA_REG_STATE_ENABLED:
+		return "ENABLED";
+	case BEGONIA_REG_STATE_DISABLED:
+		return "DISABLED";
+	case BEGONIA_REG_STATE_UNAVAILABLE:
+		return "UNAVAILABLE";
+	default:
+		return "UNKNOWN";
+	}
+}
 
 #ifdef CONFIG_BEGONIA_REGULATOR_DIAG
 

@@ -1,0 +1,66 @@
+{
+ "schema": "begonia.p3c28.p0_stack.build.v1",
+ "recorded_utc": "2026-12-25T17:19:36.848378+00:00",
+ "offline_only": true,
+ "device_operations": 0,
+ "target": "//common:kernel_aarch64_begonia_v30_combined_dist",
+ "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735",
+ "build_log": "/home/Fog/projects/begonia-gki-5.15/logs/p0_stack_20261226_003735.log",
+ "build_log_sha256": "44272b59685dd3eaf3eadf762f6dd7f095841f8607cd9888d22ba485cabadf8e",
+ "source": {
+  "common_head": "cc867061b887a92637ab7f4fa6a496a6d6166033",
+  "common_tree": "ca309628cbc37b9e2fdfc987c5b14d71cb995d69",
+  "common_parent": "68c395154f226fd56cbbe4946a0176df14cdec91",
+  "lto": "thin",
+  "local": true,
+  "jobs": 6
+ },
+ "result": {
+  "build_ok": true,
+  "stack_frame_acceptance": {
+   "gate": "begonia_stack_frames",
+   "limit": 2048,
+   "log": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/logs/p0_stack_20261226_003735.log",
+    "warnings": []
+   },
+   "elf": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/vmlinux",
+    "measured": 252,
+    "skipped": 0,
+    "largest": {
+     "function": "bwd_show",
+     "frame": 1184
+    },
+    "sections": [
+     ".text",
+     ".init.text",
+     ".exit.text"
+    ],
+    "over_limit": []
+   },
+   "failures": []
+  },
+  "proc_lifecycle_acceptance": "PASS",
+  "finalize": "FINALIZE_OK",
+  "manifest_entries": 79,
+  "vmlinux": {
+   "size": 551447632,
+   "sha256_16": "396668a7a3f1eaca"
+  },
+  "Image": {
+   "size": 41470464,
+   "sha256_16": "1f095ee270b674f6"
+  },
+  "Image.gz": {
+   "size": 16171464,
+   "sha256_16": "438f583c1127f711"
+  },
+  "mt6785_begonia_dtb": {
+   "size": 14486,
+   "sha256_16": "32150709d151547c"
+  },
+  "stack_frame_acceptance_json_sha256": "742f115d22204e1a31a2b13ba45a79594612c9741a19d6a4f14c5be8fd310e02",
+  "proc_lifecycle_acceptance_json_sha256": "9e8a37187934985b68565fbca920ade913cad5794e37baac746f202ff3e308f3"
+ }
+}

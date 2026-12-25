@@ -1120,3 +1120,9 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - D0 交付同步（docs 态）：`files=6542 sha_lines=6540 CHECK_RC=0 failed=0`；docs SHA256：TASK_REPORT `4c54fbc0…`、PROGRESS `5e9b1caa…`、README `2fd0f50a…`；`evidence/p3c26/package/` 哈希与本地一致。
 - D1 仅回填 D0 CI/同步记录到 `TASK_REPORT.md` §48.9 与本文件，不改代码/补丁/证据；随后做最终交付同步并复验 SHA256。
 
+
+## 更新 2026-12-26（P3-C.28 P0+P1）
+- P0：四个 >2048 B 栈帧函数修复并提交 common `cc867061b887`（tree `ca309628cbc3`）；`build_device.sh` 接入 `check_begonia_stack_frames.py`；v30-combined 重建 BUILD_OK，栈门禁 252 帧/0 超限/最大 `bwd_show` 1184，PROC_LIFECYCLE PASS，FINALIZE_OK，MANIFEST 79；证据 `evidence/p3c28/stack_gate/`、dist `artifacts/dist_p3c28_p0_stack_20261226_003735`。
+- P1：initramfs STATUS/HEARTBEAT 统一 `vs1/vs2/vcore/touch/touch_driver`，REGULATOR/TOUCH 读 proc；Web `server.py`/`ui.html` 吸收五字段并映射三态 rail 与 PASS/FAIL/WAIT 徽章；protocol 11/11、sim 4/4、Web 24 OK、statusClass 30/30。
+- 本轮零设备操作，无 boot.img，E5 未创建；CI 常量与外层提交见 D1。
+- **D1 CI 常量 + gate 复跑（2026-12-26 01:41）**：`expected_tree` → `ca309628cbc37b9e2fdfc987c5b14d71cb995d69`（ci.yml/full-build.yml/ci_full_provenance.sh/fetch_base.sh），patch 数 78→79；本地 fetch_base 预演 TREE_IDENTICAL、dts/config PASS。`p3_gate.py --no-write --dist artifacts/dist_p3c28_p0_stack_20261226_003735` + provenance → **PASS=13 FAIL=0 UNVERIFIED=3 total=16**，`FINAL_VERDICT: CONDITIONAL_READY`（A1 UNVERIFIED→PASS；G11/HW04/D2 仍 UNVERIFIED）。真实 CI 结果待推送后回填。<!-- P3C28_GATE_BACKFILL_PROGRESS -->

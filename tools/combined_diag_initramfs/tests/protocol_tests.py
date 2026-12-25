@@ -19,7 +19,8 @@ from pathlib import Path
 
 FRAME_KEYS = ("BEGONIA-DIAG", "HELLO", "STATUS", "LOG", "LOG_REPLAY_DONE",
               "HEARTBEAT", "PONG", "VERSION", "HELP", "ERR", "END", "SCREEN",
-              "REPORT_BEGIN", "REPORT_RAW", "REPORT_END", "KLOG", "KLOG_END")
+              "REPORT_BEGIN", "REPORT_RAW", "REPORT_END", "KLOG", "KLOG_END",
+              "REGULATOR", "TOUCH")
 
 
 class Fail(AssertionError):
@@ -116,7 +117,8 @@ def parse_frames(text):
         if key is None:
             continue
         body = line[len(key) + 1:]
-        if key in ("LOG", "REPORT_RAW", "KLOG"):
+        if key in ("LOG", "REPORT_RAW", "KLOG", "REGULATOR", "TOUCH",
+                   "BATTERY", "THERMAL"):
             # text= is free-form and runs to end of line.
             pos = body.find(" text=")
             if pos >= 0:
@@ -723,6 +725,103 @@ def test_screen_fallbacks(qemu, init, work):
     return seen
 
 
+REG_DIAG_FIXTURE = (
+    "begonia-regulator-diag v1 readonly=1 source=live_regulator_core registered=4 "
+    "legacy_registered_events=4 legacy_initial_consumer_supplies=6 legacy_always_on=1\n"
+    "audit enabled=1 audit_mode=1 skipped=1 disabled=0 failed=0 examined=3 "
+    "legacy_always_on=1 cleanup_pending=1 cleanup_started=0 cleanup_completed=0 "
+    "scheduled_ms=30000 started_ms=0 completed_ms=0 last_name=vcore last_action=examine last_rc=0\n"
+    "notice legacy_initial_consumer_supplies is only the DT init_data declaration count, "
+    "not live consumer relations; live relations follow each regulator\n"
+    "key_rails vs1=ENABLED vs1_rc=1 vs2=UNAVAILABLE vs2_rc=-1 vcore=UNKNOWN vcore_rc=-95\n"
+    "regulator index=0 name=vs1 enabled=1 state=ENABLED enabled_rc=1 use_count=1 open_count=0 "
+    "bypass_count=0 constraints=present boot_on=1 always_on=1 valid_ops_mask=0x5f "
+    "supply_regulator=vsys supply_lookup=vcharger relations=2 external=1 internal=1 "
+    "audit_state=skipped audit_reason=always_on audit_enabled=unknown\n"
+    "END\n")
+TOUCH_DIAG_FIXTURE = (
+    "driver: novatek\n"
+    "driver_bound: yes (rc=0)\n"
+    "input_registered: yes\n"
+    "handler: registered (rc=0) connected=yes\n"
+    "firmware: loaded (request_firmware rc=0)\n"
+    "touch: UP points=0 events=0 down=0 up=0\n"
+    "position: none\n")
+
+
+def test_rail_touch_unified(qemu, init, work):
+    """STATUS/HEARTBEAT carry the kernel tri-state rail words and a dash2-grammar
+    touch state, sourced from the unified proc nodes; REGULATOR/TOUCH commands
+    read the same nodes."""
+    name = "rail_touch_unified"
+    base = work / name
+    root = make_root(base, BASE_CMD + "usbdiag.timeout=2 usbdiag.host_timeout=10",
+                     rich=True)
+    write(root / "proc/begonia_regulator_diag", REG_DIAG_FIXTURE)
+    write(root / "proc/begonia_touch_diag", TOUCH_DIAG_FIXTURE)
+    hostin = base / "hostin"
+    write(hostin, "")
+    sim = Sim(qemu, init, root, hostin=hostin)
+    sim.wait_for(lambda: "STATUS proto=2" in acm_text(root), 1.5, "initial STATUS")
+    with hostin.open("a") as f:
+        f.write("STATUS\nREGULATOR\nTOUCH\n")
+        f.flush()
+    sim.wait_for(lambda: "TOUCH proto=2" in acm_text(root), 2.0, "TOUCH reply")
+    sim.ok(timeout=8)
+    raw = acm_text(root)
+    frames = parse_frames(raw)
+    st = [f for f in frames if f["_key"] == "STATUS"]
+    check(st, "no STATUS frames")
+    expect = {"vs1": "ENABLED", "vs2": "UNAVAILABLE", "vcore": "UNKNOWN",
+              "touch": "PASS", "touch_driver": "novatek"}
+    for f in st:
+        for k, v in expect.items():
+            check(f.get(k) == v, "STATUS %s=%r expected %r (frame %r)" %
+                  (k, f.get(k), v, {x: f.get(x) for x in expect}))
+    hb = [f for f in frames if f["_key"] == "HEARTBEAT"]
+    check(hb, "no HEARTBEAT frames")
+    for f in hb:
+        for k, v in expect.items():
+            check(f.get(k) == v, "HEARTBEAT %s=%r expected %r" % (k, f.get(k), v))
+    reg = [f for f in frames if f["_key"] == "REGULATOR"]
+    check(len(reg) == 1, "REGULATOR command did not produce exactly one frame")
+    check(reg[0].get("source", "").endswith("/proc/begonia_regulator_diag"),
+          "REGULATOR source is not the unified proc node: %r" % reg[0].get("source"))
+    check("key_rails vs1=ENABLED" in reg[0].get("text", ""),
+          "REGULATOR text lost key_rails")
+    tch = [f for f in frames if f["_key"] == "TOUCH"]
+    check(len(tch) == 1, "TOUCH command did not produce exactly one frame")
+    check("connected=yes" in tch[0].get("text", "") and
+          "driver: novatek" in tch[0].get("text", ""), "TOUCH text lost fields")
+    return {"status_frames": len(st), "heartbeat_frames": len(hb),
+            "vs1": st[0].get("vs1"), "touch": st[0].get("touch"),
+            "regulator_source": reg[0].get("source")}
+
+
+def test_rail_touch_absent(qemu, init, work):
+    """Absent proc nodes degrade to unknown/none and REGULATOR falls back to
+    debugfs regulator_summary; the summary text is still forwarded verbatim."""
+    name = "rail_touch_absent"
+    base = work / name
+    root = make_root(base, BASE_CMD + "usbdiag.timeout=1 usbdiag.host_timeout=0")
+    dbg = root / "sys/kernel/debug/regulator"
+    write(dbg / "regulator_summary", "regulator_summary fixture\n VS1 ENABLED\n")
+    hostin = base / "hostin"
+    write(hostin, "REGULATOR\n")
+    Sim(qemu, init, root, hostin=hostin).ok(timeout=8)
+    frames = parse_frames(acm_text(root))
+    st = [f for f in frames if f["_key"] == "STATUS"]
+    check(st and st[0].get("vs1") == "unknown" and st[0].get("touch") == "unknown",
+          "absent nodes did not degrade to unknown: %r" % (st and st[0].get("vs1")))
+    reg = [f for f in frames if f["_key"] == "REGULATOR"]
+    check(len(reg) == 1, "no REGULATOR frame")
+    check(reg[0].get("source", "").endswith("regulator_summary"),
+          "REGULATOR did not fall back to debugfs: %r" % reg[0].get("source"))
+    check("VS1 ENABLED" in reg[0].get("text", ""),
+          "debugfs text not forwarded")
+    return {"vs1": st[0].get("vs1"), "source": reg[0].get("source")}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--qemu", default="qemu-aarch64-static")
@@ -741,7 +840,8 @@ def main():
              test_host_inactivity, test_udc_bind_failure,
              test_gadget_config_failure, test_ring_overflow,
              test_watchdog_revision_compat, test_screen_boot_state,
-             test_screen_fallbacks]
+             test_screen_fallbacks, test_rail_touch_unified,
+             test_rail_touch_absent]
     results, failed = [], 0
     for fn in tests:
         try:

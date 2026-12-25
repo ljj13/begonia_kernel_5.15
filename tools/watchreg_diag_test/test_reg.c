@@ -28,9 +28,9 @@ int main(void){char out[65536]={0};struct seq_file seq={out,sizeof(out),0};struc
 #define HAS(x) CHECK(strstr(out,(x))!=NULL)
 HAS("begonia-regulator-diag v1 readonly=1 source=live_regulator_core registered=3");
 HAS("legacy_initial_consumer_supplies=3 legacy_always_on=1");HAS("audit enabled=1 audit_mode=1");HAS("skipped=2");
-HAS("name=vs1 enabled=1 enabled_rc=1 use_count=1");HAS("constraints=present boot_on=1 always_on=1 valid_ops_mask=0x5f");HAS("relations=2 external=1 internal=1");HAS("audit_state=skipped audit_reason=always_on");
+HAS("name=vs1 enabled=1 state=ENABLED enabled_rc=1 use_count=1");HAS("constraints=present boot_on=1 always_on=1 valid_ops_mask=0x5f");HAS("relations=2 external=1 internal=1");HAS("audit_state=skipped audit_reason=always_on");
 HAS("relation regulator=vs1 supply=charger-vs1 device=charger kind=external_consumer enable_count=1");
 HAS("relation regulator=vs1 supply=regulator.3-SUPPLY device=regulator.3 kind=internal_supply enable_count=1");
-HAS("name=vcore enabled=unknown enabled_rc=-95");HAS("audit_state=skipped audit_reason=audit_mode");HAS("name=vaux enabled=0 enabled_rc=0");HAS("constraints=unavailable boot_on=unknown always_on=unknown valid_ops_mask=unknown");HAS("audit_state=pending");HAS("END\n");
+HAS("name=vcore enabled=unknown state=UNKNOWN enabled_rc=-95");HAS("audit_state=skipped audit_reason=audit_mode");HAS("name=vaux enabled=0 state=DISABLED enabled_rc=0");HAS("key_rails vs1=ENABLED vs1_rc=1 vs2=UNAVAILABLE vs2_rc=-1 vcore=UNKNOWN vcore_rc=-95");HAS("constraints=unavailable boot_on=unknown always_on=unknown valid_ops_mask=unknown");HAS("audit_state=pending");HAS("END\n");
 begonia_reg_diag_get(&st);CHECK(st.registered==3);CHECK(st.enabled==1);CHECK(st.always_on==1);CHECK(st.vs1_enabled);begonia_reg_diag_unregister(&vaux);core_count--;begonia_reg_diag_get(&st);CHECK(st.registered==2);CHECK(st.consumers==2);CHECK(st.always_on==1);memset(out,0,sizeof(out));seq.len=0;if(wrt_proc_callback)wrt_proc_callback(&seq,NULL);HAS("registered=2 legacy_registered_events=2 legacy_initial_consumer_supplies=2");
 if(!failures)printf("PASS regulator_host: live proc snapshot, external/internal relation, unknown hardware status, missing constraints, audit outcomes, unregister accounting\n");return failures?1:0;}

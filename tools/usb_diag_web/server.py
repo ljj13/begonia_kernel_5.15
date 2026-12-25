@@ -297,6 +297,8 @@ _DIRECT_FIELDS = (
     "driver_status", "rtc", "regulator", "udc_status", "udc_ready",
     "fb_ready", "dashboard_ready", "last_errno", "configured",
     "host_connected", "rx", "tx",
+    # P1 (P3-C.28): unified tri-state rails + dash2-grammar touch state
+    "vs1", "vs2", "vcore", "touch_driver",
 )
 
 
@@ -319,6 +321,13 @@ def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, 
         for key in _DIRECT_FIELDS:
             if key in fields and fields[key] is not None and not isinstance(fields[key], (dict, list)):
                 telemetry[key] = fields[key]
+        # P1: STATUS/HEARTBEAT carry touch=PASS|WAIT|FAIL|unknown (dash2 grammar).
+        # Prefer it for the badge; keep any richer TOUCH text under "touch".
+        if typ in ("STATUS", "HEARTBEAT") and fields.get("touch") is not None:
+            telemetry["touch_state"] = str(fields["touch"]).upper()
+            if fields.get("touch_driver"):
+                telemetry["touch_driver"] = str(fields["touch_driver"])
+            touch_seen.append({"host_time": host_time, "event": typ + ":touch"})
         # Status/SCREEN evidence: never let a READY state overwrite the UDC controller name.
         if "udc" in fields and typ in ("SCREEN", "STATUS"):
             # Some firmware reports UDC as a bare readiness word ("READY"), while
@@ -391,7 +400,9 @@ def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, 
                 telemetry["touch"] = text
                 m_conn = re.search(r"\bconnected\s*=\s*([A-Za-z0-9_-]+)", text)
                 if m_conn:
-                    telemetry["touch_state"] = m_conn.group(1)
+                    telemetry["touch_connected"] = m_conn.group(1)
+                    if "touch_state" not in telemetry:
+                        telemetry["touch_state"] = "yes" if m_conn.group(1).lower() == "yes" else "no"
                 m_drv = re.search(r"\bdriver:\s*([^\s]+)", text)
                 if m_drv:
                     telemetry["touch_driver"] = m_drv.group(1)
@@ -551,13 +562,15 @@ def _summarize_subsystems(t: dict, first: dict):
         "wdt": {"state": val("watchdog"), "identity": val("wdt_identity"),
                 "timeout": val("wdt_timeout"), "timeleft": val("wdt_timeleft"),
                 "keepalive": val("wdt_keepalive"), "pings": val("wdt_pings")},
-        "regulator": {"summary": val("regulator")},
+        "regulator": {"summary": val("regulator"),
+                      "vs1": val("vs1"), "vs2": val("vs2"), "vcore": val("vcore")},
         "battery": {"percent": val("battery_percent"), "voltage_uv": val("battery_voltage_uv"),
                     "current_ua": val("battery_current_ua"),
                     "temp_c": val("battery_temp_c"), "status": val("battery_status"),
                     "health": val("battery_health"), "technology": val("battery_technology")},
         "temperature": {"c": val("temperature_c"), "millideg_c": val("temperature_mc")},
-        "touch": {"state": val("touch", "touch_state"), "present": val("touch_present"),
+        "touch": {"state": val("touch_state", "touch"), "present": val("touch_present"),
+                  "connected": val("touch_connected"),
                   "driver": val("touch_driver", "touch_chip", "touch_device"),
                   "driver_status": val("driver_status")},
         "android_stage": {"boot_stage": val("boot_stage"), "boot_state_stage": val("boot_state_stage"),

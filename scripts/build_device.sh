@@ -153,6 +153,22 @@ if [ "$RC" -eq 0 ]; then
   fi
 fi
 if [ "$RC" -eq 0 ]; then
+  # P3-C.28 P0: no begonia-owned function may exceed the arm64 per-function
+  # stack limit (2048).  Scans the build log for ld.lld frame warnings and
+  # independently measures every begonia_* frame in the linked vmlinux.
+  # JSON is written before finalize_dist so MANIFEST.txt covers it.
+  say "--- P3-C.28 stack frame acceptance ---"
+  python3 "$WS/scripts/check_begonia_stack_frames.py" --log "$LOG" \
+      --vmlinux "$DIST/vmlinux" --json "$DIST/stack_frame_acceptance.json" 2>&1 | tee -a "$LOG"
+  FRC=${PIPESTATUS[0]}
+  if [ "$FRC" -ne 0 ]; then
+    say "STACK_FRAME_ACCEPTANCE_FAIL rc=$FRC"
+    RC=5
+  else
+    say "STACK_FRAME_ACCEPTANCE_PASS"
+  fi
+fi
+if [ "$RC" -eq 0 ]; then
   KBNAME="${TARGET##*:}"; KBNAME="${KBNAME%_dist}"
   bash "$WS/scripts/finalize_dist.sh" "$DIST" "$KBNAME" 2>&1 | tee -a "$LOG"
 fi

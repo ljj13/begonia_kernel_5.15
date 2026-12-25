@@ -81,3 +81,10 @@ tools/combined_diag_initramfs/*.cpio.gz
 tools/usb_diag_initramfs/init
 tools/usb_diag_initramfs/init.sim
 tools/usb_diag_initramfs/*.cpio.gz
+
+# P3-C.28 host test binaries (regulator/watchreg/dt_i2c)
+tools/dt_i2c_test/test_i2c_normalize
+tools/regulator_diag_test/test_regdiag_audit
+tools/regulator_diag_test/test_regdiag_normal
+tools/regulator_diag_test/test_regdiag_stub
+tools/watchreg_diag_test/build/

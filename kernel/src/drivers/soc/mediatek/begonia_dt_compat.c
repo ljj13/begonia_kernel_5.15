@@ -1734,29 +1734,46 @@ static bool __init begonia_i2c_needs_normalize(const void *fdt)
 	return false;
 }
 
+#define BEGONIA_I2C_PATH_MAX	192
+#define BEGONIA_I2C_CANDIDATES_MAX 16
+
 static int __init begonia_i2c_normalize(void *fdt, int *changed_out)
 {
-	char paths[16][192];
+	char (*paths)[BEGONIA_I2C_PATH_MAX];
 	int node, count = 0, changed = 0, i, err, size;
-	void *snap;
+	void *snap = NULL;
 
 	size = fdt_totalsize(fdt);
+	/* memblock is available here: the hook runs after paging_init.  The
+	 * path table is transient bookkeeping (16 x 192 B) and is released
+	 * before return, so it does not need to live on the 16 KB IRQ stack. */
+	paths = memblock_alloc(sizeof(*paths) * BEGONIA_I2C_CANDIDATES_MAX, 8);
+	if (!paths)
+		return -ENOMEM;
 	for (node = fdt_next_node(fdt, -1, NULL); node >= 0;
 	     node = fdt_next_node(fdt, node, NULL)) {
 		if (!begonia_i2c_node_is_candidate(fdt, node))
 			continue;
-		if (count >= (int)ARRAY_SIZE(paths))
-			return -ENOSPC;
-		if (fdt_get_path(fdt, node, paths[count], sizeof(paths[count])) < 0)
-			return -EINVAL;
+		if (count >= BEGONIA_I2C_CANDIDATES_MAX) {
+			err = -ENOSPC;
+			goto out_free;
+		}
+		if (fdt_get_path(fdt, node, paths[count], sizeof(paths[count])) < 0) {
+			err = -EINVAL;
+			goto out_free;
+		}
 		count++;
 	}
-	if (!count)
-		return 0;
+	if (!count) {
+		err = 0;
+		goto out_free;
+	}
 
 	snap = memblock_alloc(size, 8);
-	if (!snap)
-		return -ENOMEM;
+	if (!snap) {
+		err = -ENOMEM;
+		goto out_free;
+	}
 	memcpy(snap, fdt, size);
 
 	for (i = 0; i < count; i++) {
@@ -1773,13 +1790,16 @@ static int __init begonia_i2c_normalize(void *fdt, int *changed_out)
 			changed++;
 	}
 	memblock_free_ptr(snap, size);
-	*changed_out = changed;
-	return 0;
+	err = 0;
+	goto out_free;
 
 rollback:
 	memcpy(fdt, snap, size);
 	memblock_free_ptr(snap, size);
-	*changed_out = 0;
+	changed = 0;
+out_free:
+	memblock_free_ptr(paths, sizeof(*paths) * BEGONIA_I2C_CANDIDATES_MAX);
+	*changed_out = changed;
 	return err;
 }
 

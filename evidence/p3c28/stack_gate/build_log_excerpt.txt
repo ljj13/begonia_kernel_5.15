@@ -1,0 +1,14 @@
+=== build_device.sh start 20261226_003735 ===
+TARGET=//common:kernel_aarch64_begonia_v30_combined_dist
+DIST=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735
+common HEAD    : 68c395154f226fd56cbbe4946a0176df14cdec91
+common dirty   : 4 files
+ M drivers/gpu/drm/tiny/begonia_dash2.c
+ M drivers/regulator/begonia_regulator_diag.c
+ M drivers/soc/mediatek/begonia_dt_compat.c
+ M include/linux/begonia_regulator_diag.h
+PROC_LIFECYCLE_ACCEPTANCE_PASS
+STACK_FRAME_ACCEPTANCE_PASS limit=2048 log=scanned elf=measured=252
+STACK_FRAME_ACCEPTANCE_PASS
+FINALIZE_OK
+BUILD_OK

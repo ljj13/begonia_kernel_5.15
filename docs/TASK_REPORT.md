@@ -4431,3 +4431,56 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - **提交内容与边界。** 这一个项目提交包含 116 个文件、Git shortstat `+15896/-641`：既有 21 个路径修改，新增 95 个路径；新增部分是作者源码/配置、0073–0078 补丁、测试工具和 52 个小型文本/JSON/日志证据，没有大型内核二进制、私有密钥或嵌套 `sources/`。文件模式已归一：shell/Python 可执行脚本保留 `100755`，配置、C/头文件、Makefile、Markdown、JSON 为 `100644`。内层 common 的六个提交仍是本地独立仓库的 `68c395154f226fd56cbbe4946a0176df14cdec91`（tree `7d27f6092998db03a2c8a81696ca341c45c8186d`）；它们在 GitHub 项目提交中通过补丁、源码快照与重建校验被交付，未被误称为六个独立远端提交。
 - **GitHub Actions 普通 CI：成功。** 交付提交触发 push 工作流 [`ci` run 51788851508](https://github.com/ljj13/begonia_kernel_5.15/actions/runs/51788851508)，于 `2026-12-25T13:02:34Z` 记录为 `completed / success`。四个 job 全部成功：`source identity & patch reproduction`（1m1s）、`dts build & kconfig checks`（1m21s）、`source provenance & sha256 manifest`（7s）、`P3 gate (static report)`（5s）。其中包含从固定基线重建 78 补丁树并与项目快照比对、DTS/DTB 与 Kconfig 片段检查、provenance/清单和静态报告门槛；Node.js 20 actions 的弃用提示是注释，不是失败。
 - **未宣称的范围。** `full-build.yml` 是手动资源任务，本轮没有 dispatch，也没有把 push CI 的成功写成远端全构建或新真机 E5 的成功。上述 CI 只验证该交付提交的仓库一致性和静态/结构门槛；本机离线验证与硬件未复测的边界仍以 §49.9–§49.11 为准。Windows 交付副本 `D:\Project\REDMI\repo` 已 fast-forward 至同一交付提交、工作树干净；随后仅追加本条记录形成文档提交并正常推送，不改写已推送历史。
+
+## 50. P3-C.28：栈帧超限修复、统一三态 rail 与 touch 状态（离线，2026-12-26）
+
+### 50.1 本轮结论与边界
+
+- **P0 完成。** 四个 begonia 自有函数的 >2048 B 栈帧告警已消除（`begonia_reg_diag_get` 13440→464、`begonia_reg_diag_proc_show` 3440→416、`dash2_refresh` 2720→256、`begonia_i2c_normalize` 3184→96），common 提交 `cc867061b887`（parent `68c395154f22`；P0 构建日志记录的源状态是该 parent 加 4 个未提交脏文件，随后原样提交为 `cc867061b887`，提交后工作树干净）；v30-combined 重建 `BUILD_OK`，新增树外门禁 `scripts/check_begonia_stack_frames.py` 实测 252 帧、0 超限、最大 `bwd_show` 1184 B，`STACK_FRAME_ACCEPTANCE_PASS`，`PROC_LIFECYCLE_ACCEPTANCE_PASS`，`FINALIZE_OK`，MANIFEST 79 项。证据 `evidence/p3c28/stack_gate/`。
+- **P1 完成（离线）。** initramfs STATUS/HEARTBEAT 统一携带 `vs1/vs2/vcore/touch/touch_driver`，REGULATOR 优先读 `/proc/begonia_regulator_diag`，TOUCH 读 `/proc/begonia_touch_diag`；Web Dashboard 的 `server.py`/`ui.html` 吸收这五个字段并把 `DISABLED/UNAVAILABLE` rail 和 `PASS/FAIL/WAIT` touch 映射为红/绿/琥珀徽章。主机侧 `protocol_tests.py` 11/11、`sim_tests.py` 4/4、Web 24 tests OK。
+- **边界不变。** `device_operations=0`：没有真机运行、没有 boot.img、没有 E5；静态栈帧缩小不等于实时栈/并发安全已验收；触摸硬件未绑定、真实 rail 状态未在真机读回。
+
+### 50.2 实际变更
+
+- **common（内层，已提交 `cc867061b887`）**：`drivers/regulator/begonia_regulator_diag.c/.h`、`drivers/gpu/drm/tiny/begonia_dash2.c`、`drivers/soc/mediatek/begonia_dt_compat.c`。`.h` 新增 `vs1_rc/vs2_rc/vcore_rc` 与四态 `BEGONIA_REG_STATE_UNKNOWN/ENABLED/DISABLED/UNAVAILABLE` 及 `begonia_reg_diag_state_text()`。
+- **外层 `tools/combined_diag_initramfs/init.c`**：新增 `text_field()`、`flatten_text()`、`snapshot_regulator_rails()`、`snapshot_touch()`；`build_status_line()` 与心跳末尾追加五字段；REGULATOR 命令 proc 优先、缺 proc 回退 `regulator_summary`。
+- **外层 `tools/combined_diag_initramfs/tests/protocol_tests.py`**：FRAME_KEYS 增 REGULATOR/TOUCH；REGULATOR/TOUCH/BATTERY/THERMAL 的 `text=` 视为自由文本；新增 `test_rail_touch_unified`、`test_rail_touch_absent`。
+- **外层 `tools/usb_diag_web/server.py`**：`_DIRECT_FIELDS` 增 `vs1/vs2/vcore/touch_driver`；STATUS/HEARTBEAT 的 `touch=` 大写写入 `touch_state`；TOUCH 文本的 `connected=` 改写入 `touch_connected`（不再覆盖 dash2 徽章）；`subsystems.regulator` 增 `vs1/vs2/vcore`，`subsystems.touch` 增 `connected` 且 state 优先 `touch_state`。
+- **外层 `tools/usb_diag_web/ui.html`**：`statusClass()` 新增 dash2 与 rail 三态规则（`DISABLED/UNAVAILABLE`→bad，`ENABLED/PASS`→ok，`WAIT/UNKNOWN/NOT_ENABLED/…`→warn）；Regulator 卡片顶部显示 VS1/VS2/VCORE 三个 `topo()` 节点；Touch 卡片显示 `connected: yes/no`。
+- **外层测试**：新增 `tools/usb_diag_web/tests/test_unified_rails_touch.py`（3 tests）；`tools/regulator_diag_test/test_regdiag.c` 增三态与 unreadable rail 负样本；`tools/watchreg_diag_test/test_reg.c` 断言 `state=`/`key_rails`。
+- **外层 `scripts/build_device.sh`**：RC==0 时运行栈帧门禁并写 dist JSON，失败 rc=5。
+
+### 50.3 验证清单
+
+| 项 | 结果 |
+|---|---|
+| `make init.sim`（aarch64 gcc -Werror） | 0 警告 |
+| `protocol_tests.py`（qemu-aarch64） | 11/11 PASS（9 旧 + 2 新） |
+| `sim_tests.py`（qemu-aarch64） | 4/4 PASS |
+| Web `unittest discover` | 24 tests OK（skipped=1） |
+| `statusClass()` 映射（node 抽取单测） | 30/30 |
+| ui.html 内联 JS 语法 | 1 block OK |
+| v30-combined 重建 | BUILD_OK / STACK_FRAME_ACCEPTANCE_PASS / PROC_LIFECYCLE_ACCEPTANCE_PASS / FINALIZE_OK |
+| C host 测试（regulator `make run` / watchreg `make test` / dt_i2c） | REGTEST_PASS / PASS wdt_host+regulator_host / P3C21_I2C_HOST_TEST PASS |
+| `fetch_base.sh /tmp/begonia-5.15-p3c28`（79 补丁） | TREE_IDENTICAL（`ca309628…`），kernel/src 快照 consistent |
+| `ci_dts_check.sh` / `ci_config_check.sh` | PASS / PASS（WARN CONFIG_MTK_IOMMU 旧已知） |
+| `p3_gate.py --no-write --dist …p0_stack…`（+provenance） | PASS=13 FAIL=0 UNVERIFIED=3，CONDITIONAL_READY |
+
+### 50.4 对原任务的直接答复
+
+1. **四个超限栈帧是否真正消除？** 是，链接期实测；四个函数均低于当前最大 `bwd_show` 1184 B。没有用 `-Wno-frame` 或放宽阈值掩盖。
+2. **是否新增门禁？** 是，`check_begonia_stack_frames.py` 接入 `build_device.sh`，输出 dist JSON 并入 MANIFEST；失败 rc=5。
+3. **rail 状态语义是否统一？** 是：kernel `begonia_reg_diag_state_text()`、initramfs STATUS/HEARTBEAT 与 Web 徽章使用同一组词 `ENABLED/DISABLED/UNAVAILABLE/UNKNOWN`；`UNAVAILABLE`（未注册）和 `DISABLED`（已注册未使能）都不再混入灰色 unknown。
+4. **touch 状态语义是否统一？** 是：initramfs 按 dash2 语法输出 `PASS`（connected）/`WAIT`（handler 已注册未连）/`FAIL`；Web 徽章同色，`connected=yes/no` 单独显示，不再覆盖徽章。
+5. **REGULATOR 命令来源是否改变？** 是，优先 `/proc/begonia_regulator_diag`（0444，不依赖 debugfs），缺节点回退 `regulator_summary`，两种路径均有测试。
+6. **是否真机验证？** 否。`device_operations=0`；触摸未绑定、真实 rail 未读回；本轮只证明离线构建、协议与渲染逻辑。
+7. **dist 是否含 boot.img？** 否，79 项 MANIFEST 无 boot.img；没有创建或消耗 E5。
+8. **是否更新 CI 常量？** 已更新：`expected_tree` 由 `7d27f609…` 改为 `ca309628cbc37b9e2fdfc987c5b14d71cb995d69`（`.github/workflows/ci.yml:125`、`.github/workflows/full-build.yml:55`、`scripts/ci_full_provenance.sh:22`、`scripts/fetch_base.sh:10`），`full-build.yml` patch 数 78→79；本地 `fetch_base.sh /tmp/begonia-5.15-p3c28` 预演 `TREE_IDENTICAL`，dts/config 检查 PASS。真实 CI run 结果在 §50.5 回填。离线 gate 实跑：`p3_gate.py --no-write --dist artifacts/dist_p3c28_p0_stack_20261226_003735`（配 `artifacts/provenance_p3c28_p0_stack_20261226_003735.txt`，build_log_verdict=BUILD_OK、image_sha_match=yes）→ **PASS=13 FAIL=0 UNVERIFIED=3 total=16**，`FINAL_VERDICT: CONDITIONAL_READY`；UNVERIFIED 3 项 = G11_boot_header（无 boot*.img）、HW04_android_init_log、D2_android_init（无本内核 Android init 日志）。相比 P3-C.27，A1_build 由 UNVERIFIED→PASS（provenance 到位）。默认无 dist 的 CI report-only 口径 PASS=2 FAIL=1(A2_artifacts_arch) UNVERIFIED=13，与旧 CI 成功记录一致。 <!-- P3C28_GATE_BACKFILL -->
+
+### 50.5 CI 回填
+
+- 外层提交：（待填）
+- CI run：（待填）
+- gate（CI report-only 口径）：（待填）
+
+<!-- P3C28_CI_BACKFILL -->

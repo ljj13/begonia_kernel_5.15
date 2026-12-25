@@ -206,6 +206,9 @@ static void snapshot_watchdog(char *state, size_t scap, char *ident, size_t icap
                               size_t lcap, char *keepalive, size_t kcap);
 static void snapshot_drm(char *state, size_t scap, char *drv, size_t dcap,
                          char *conn, size_t ccap);
+static int snapshot_regulator_rails(char *vs1, size_t v1cap, char *vs2,
+                                    size_t v2cap, char *vcore, size_t vccap);
+static int snapshot_touch(char *state, size_t scap, char *drv, size_t dcap);
 /* Watchdog revision observed through the driver's read-only module params. */
 static char g_wdt_rev[32] = "unknown";
 static char g_wdt_diag[16] = "absent";
@@ -2063,6 +2066,113 @@ static void snapshot_drm(char *state, size_t scap, char *drv, size_t dcap,
     }
 }
 
+/* Parse one "key=value" token out of a whitespace-separated flat text blob.
+ * Returns 1 when found; the value (bounded, no spaces) is copied to out. */
+static int text_field(const char *blob, const char *key, char *out, size_t cap)
+{
+    size_t klen = strlen(key);
+    const char *p = blob;
+
+    if (cap == 0)
+        return 0;
+    out[0] = '\0';
+    while ((p = strstr(p, key)) != NULL) {
+        const char *v;
+        size_t n;
+
+        if (p > blob && p[-1] != ' ')
+            { p += klen; continue; }
+        v = p + klen;
+        /* Accept both "key=value" and "key: value" / "key value" forms. */
+        while (*v == ' ')
+            v++;
+        if (*v == '\0')
+            { p += klen; continue; }
+        n = 0;
+        while (v[n] && v[n] != ' ' && n + 1 < cap)
+            n++;
+        memcpy(out, v, n);
+        out[n] = '\0';
+        return 1;
+    }
+    return 0;
+}
+
+/* Flatten a multi-line proc dump into single spaces so key=value parsing is
+ * line-agnostic (same treatment send_text_command() gives to the host). */
+static void flatten_text(char *s)
+{
+    size_t i;
+
+    for (i = 0; s[i]; i++) {
+        unsigned char c = (unsigned char)s[i];
+
+        if (c == '\r' || c == '\n' || c == '\t')
+            s[i] = ' ';
+        else if (c < 32 || c >= 127)
+            s[i] = ' ';
+    }
+}
+
+/* /proc/begonia_regulator_diag key_rails: "vs1=ENABLED vs1_rc=1 vs2=UNAVAILABLE
+ * vs2_rc=-1 vcore=UNKNOWN vcore_rc=-95".  States come from the kernel's own
+ * tri-state (begonia_reg_diag_state_text), so the USB protocol, the on-device
+ * dash2 display and the web dashboard all show the same word.  Returns 1 when
+ * the key_rails line was parsed, 0 otherwise. */
+static int snapshot_regulator_rails(char *vs1, size_t v1cap, char *vs2,
+                                    size_t v2cap, char *vcore, size_t vccap)
+{
+    char buf[2048], key[32];
+    const char *line;
+    int n;
+
+    copy_str(vs1, v1cap, "unknown");
+    copy_str(vs2, v2cap, "unknown");
+    copy_str(vcore, vccap, "unknown");
+    n = read_text(P("/proc/begonia_regulator_diag"), buf, sizeof(buf));
+    if (n < 0)
+        return 0;
+    flatten_text(buf);
+    if (!strstr(buf, "key_rails "))
+        return 0;
+    snprintf(key, sizeof(key), "key_rails ");
+    line = strstr(buf, key) + strlen(key);
+    if (!text_field(line, "vs1=", vs1, v1cap))
+        copy_str(vs1, v1cap, "unknown");
+    if (!text_field(line, "vs2=", vs2, v2cap))
+        copy_str(vs2, v2cap, "unknown");
+    if (!text_field(line, "vcore=", vcore, vccap))
+        copy_str(vcore, vccap, "unknown");
+    return 1;
+}
+
+/* /proc/begonia_touch_diag: "driver: X ... handler: registered (rc=0)
+ * connected=yes|no ... touch: UP|DOWN".  Returns 1 when the proc node was
+ * read, 0 otherwise; state is PASS/WAIT/FAIL to match the dash2 grammar. */
+static int snapshot_touch(char *state, size_t scap, char *drv, size_t dcap)
+{
+    char buf[2048], conn[16], handler[32];
+
+    copy_str(state, scap, "unknown");
+    copy_str(drv, dcap, "none");
+    if (read_text(P("/proc/begonia_touch_diag"), buf, sizeof(buf)) < 0)
+        return 0;
+    flatten_text(buf);
+    if (!text_field(buf, "driver:", drv, dcap) || !strcmp(drv, "none"))
+        copy_str(drv, dcap, "none");
+    if (!text_field(buf, "connected=", conn, sizeof(conn)))
+        return 1;
+    if (!text_field(buf, "handler:", handler, sizeof(handler)))
+        copy_str(handler, sizeof(handler), "unregistered");
+    if (!strcmp(conn, "yes"))
+        copy_str(state, scap, "PASS");
+    else if (strstr(handler, "registered") && strcmp(handler, "unregistered") != 0)
+        copy_str(state, scap, "WAIT");
+    else
+        copy_str(state, scap, "FAIL");
+    return 1;
+}
+
 static const char *kernel_release_token(void)
 {
     static char rel[96];
@@ -2112,6 +2222,7 @@ static void build_status_line(char *out, size_t cap, const char *reason)
 {
     char ufs[40], ufsdrv[64], wdt[40], wdtid[40], wdtto[16], wdtleft[16];
     char wdtka[24], drm[24], drmd[64], drmc[24], speed[64] = "unknown";
+    char vs1[16], vs2[16], vcore[16], touch[16], touchdrv[48];
     char state[96] = "unavailable";
     char idle[24];
     unsigned errors = 0, warnings = 0;
@@ -2133,6 +2244,9 @@ static void build_status_line(char *out, size_t cap, const char *reason)
                       sizeof(wdtto), wdtleft, sizeof(wdtleft), wdtka,
                       sizeof(wdtka));
     snapshot_drm(drm, sizeof(drm), drmd, sizeof(drmd), drmc, sizeof(drmc));
+    snapshot_regulator_rails(vs1, sizeof(vs1), vs2, sizeof(vs2),
+                             vcore, sizeof(vcore));
+    snapshot_touch(touch, sizeof(touch), touchdrv, sizeof(touchdrv));
     count_events(&errors, &warnings);
     if (g_bound && strcmp(state, "configured") == 0)
         usbval = "configured";
@@ -2153,7 +2267,8 @@ static void build_status_line(char *out, size_t cap, const char *reason)
              "wdt_diag=%s drm=%s "
              "drm_driver=%s drm_connectors=%s ttygs=%s acm=%s acm_sessions=%u "
              "host_seen=%d host_idle_ms=%s host_cmds=%u bad_cmds=%u errors=%u "
-             "warnings=%u log_seq=%llu log_dropped=%llu log_ring_count=%u\n",
+             "warnings=%u log_seq=%llu log_dropped=%llu log_ring_count=%u "
+             "vs1=%s vs2=%s vcore=%s touch=%s touch_driver=%s\n",
              g_wire_proto, ++g_status_seq, reason,
              (unsigned long long)elapsed_ms(), system_uptime_s(),
              g_boot_stage, kernel_release_token(), g_udc_count,
@@ -2164,7 +2279,8 @@ static void build_status_line(char *out, size_t cap, const char *reason)
              g_acm_fd >= 0 ? "open" : "closed", g_acm_sessions,
              g_host_seen ? 1 : 0, idle, g_host_cmds, g_bad_cmds, errors,
              warnings, (unsigned long long)g_log_seq,
-             (unsigned long long)g_log_dropped, g_ring_count);
+             (unsigned long long)g_log_dropped, g_ring_count,
+             vs1, vs2, vcore, touch, touchdrv);
 }
 
 static void acm_proto_send(const char *buf, size_t len, unsigned budget_ms)
@@ -2346,12 +2462,21 @@ static void send_heartbeat_frame(void)
 {
     char line[1024], ufs[40], ufsdrv[64], wdt[40], wdtid[40], wdtto[16];
     char wdtleft[16], wdtka[24], drm[24], drmd[64], drmc[24];
+    char vs1[16], vs2[16], vcore[16], touch[16], touchdrv[48];
     char state[96] = "unavailable";
     unsigned errors = 0, warnings = 0;
     int n;
 
     if (g_acm_fd < 0)
         return;
+    copy_str(vs1, sizeof(vs1), "unknown");
+    copy_str(vs2, sizeof(vs2), "unknown");
+    copy_str(vcore, sizeof(vcore), "unknown");
+    copy_str(touch, sizeof(touch), "unknown");
+    copy_str(touchdrv, sizeof(touchdrv), "none");
+    snapshot_regulator_rails(vs1, sizeof(vs1), vs2, sizeof(vs2),
+                             vcore, sizeof(vcore));
+    snapshot_touch(touch, sizeof(touch), touchdrv, sizeof(touchdrv));
     if (g_bound) {
         if (read_text(PF("/sys/class/udc/%s/state", g_bound_udc),
                       state, sizeof(state)) < 0)
@@ -2366,7 +2491,8 @@ static void send_heartbeat_frame(void)
     n = snprintf(line, sizeof(line),
                  "HEARTBEAT proto=%d seq=%llu uptime_ms=%llu boot_stage=%s "
                  "usb=%s udc_state=%s ufs=%s watchdog=%s drm=%s log_seq=%llu "
-                 "log_dropped=%llu host_seen=%d errors=%u warnings=%u\n",
+                 "log_dropped=%llu host_seen=%d errors=%u warnings=%u "
+                 "vs1=%s vs2=%s vcore=%s touch=%s touch_driver=%s\n",
                  g_wire_proto, (unsigned long long)++g_heartbeat_seq,
                  (unsigned long long)elapsed_ms(), g_boot_stage,
                  g_bound ? (strcmp(state, "configured") == 0 ? "configured" :
@@ -2374,7 +2500,7 @@ static void send_heartbeat_frame(void)
                  g_bound ? state : "n/a", ufs, wdt, drm,
                  (unsigned long long)g_log_seq,
                  (unsigned long long)g_log_dropped, g_host_seen ? 1 : 0,
-                 errors, warnings);
+                 errors, warnings, vs1, vs2, vcore, touch, touchdrv);
     if (n > 0)
         acm_proto_send(line, (size_t)n, 1200);
 }
@@ -2551,9 +2677,16 @@ static void handle_host_line(char *line)
                  g_wire_proto, wdt, wdtid, wdtto, wdtleft, wdtka);
         acm_proto_send(out, strlen(out), 800);
     } else if (strcasecmp(line, "REGULATOR") == 0) {
-        send_text_command("REGULATOR",
-                          P("/sys/kernel/debug/regulator/regulator_summary"),
-                          "cmd");
+        char vs1[16], vs2[16], vcore[16];
+
+        if (snapshot_regulator_rails(vs1, sizeof(vs1), vs2, sizeof(vs2),
+                                     vcore, sizeof(vcore)))
+            send_text_command("REGULATOR", P("/proc/begonia_regulator_diag"),
+                              "cmd");
+        else
+            send_text_command("REGULATOR",
+                              P("/sys/kernel/debug/regulator/regulator_summary"),
+                              "cmd");
     } else if (strcasecmp(line, "BATTERY") == 0) {
         send_text_command("BATTERY",
                           P("/sys/class/power_supply/battery/uevent"), "cmd");

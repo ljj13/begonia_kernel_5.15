@@ -331,11 +331,37 @@ static u32 dash2_fingerprint(const struct begonia_d2_state *s)
 	return h;
 }
 
+/*
+ * Refresh scratch.  dash2_refresh() runs only from the single system_wq work
+ * item that also serialises dash2_paint(); nothing else reads these.  The
+ * four vendor snapshots used to be ~2.7 KB of stack per refresh tick.
+ */
+static enum begonia_d2_st begonia_reg_diag_d2_state(unsigned int state)
+{
+	switch (state) {
+	case BEGONIA_REG_STATE_ENABLED:
+		return BEGONIA_D2_PASS;
+	case BEGONIA_REG_STATE_DISABLED:
+		return BEGONIA_D2_WAIT;
+	case BEGONIA_REG_STATE_UNAVAILABLE:
+		return BEGONIA_D2_NOT_ENABLED;
+	default:
+		return BEGONIA_D2_UNKNOWN;
+	}
+}
+
+static struct {
+	struct begonia_boot_meta meta;
+	struct begonia_boot_wdt_status w;
+	struct begonia_regulator_diag_status rs;
+	struct begonia_touch_diag_info ti;
+} dash2_refresh_scratch;
+
 static void dash2_refresh(struct dash2_ctx *c)
 {
 	struct begonia_d2_state *s = &c->st;
-	struct begonia_boot_meta meta;
-	struct begonia_boot_wdt_status w;
+	struct begonia_boot_meta *meta = &dash2_refresh_scratch.meta;
+	struct begonia_boot_wdt_status *w = &dash2_refresh_scratch.w;
 	int i;
 	u64 now_ms;
 	static char buf_up[40], buf_hb[40], buf_ping[40];
@@ -344,8 +370,8 @@ static void dash2_refresh(struct dash2_ctx *c)
 	static char buf_rb[96], buf_errno[40], buf_pwrerr[40];
 	static char evbuf[8][96];
 
-	begonia_boot_state_get_meta(&meta);
-	begonia_boot_state_get_wdt(&w);
+	begonia_boot_state_get_meta(meta);
+	begonia_boot_state_get_wdt(w);
 	begonia_dash2_render_defaults(s);
 	s->image_name = "begonia v21";
 	snprintf(buf_up, sizeof(buf_up), "build: %s", UTS_RELEASE);
@@ -374,41 +400,41 @@ static void dash2_refresh(struct dash2_ctx *c)
 	s->blocking = buf_blk[0] && strcmp(buf_blk, "none") ? buf_blk : "";
 
 	/* WATCHDOG */
-	s->hw_running_state = w.hw_running ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
-	s->active_state = w.active ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
-	s->wdt_state = w.timeout_ms ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
-	snprintf(buf_wt, sizeof(buf_wt), "%u ms / max %u ms", w.timeout_ms,
-		 w.max_hw_heartbeat_ms);
+	s->hw_running_state = w->hw_running ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
+	s->active_state = w->active ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
+	s->wdt_state = w->timeout_ms ? BEGONIA_D2_PASS : BEGONIA_D2_UNKNOWN;
+	snprintf(buf_wt, sizeof(buf_wt), "%u ms / max %u ms", w->timeout_ms,
+		 w->max_hw_heartbeat_ms);
 	s->hw_timeout = buf_wt;
-	snprintf(buf_ping, sizeof(buf_ping), "%u", w.ping_count);
+	snprintf(buf_ping, sizeof(buf_ping), "%u", w->ping_count);
 	s->ping_count = buf_ping;
-	if (w.last_ping_ms == BEGONIA_BOOT_TS_UNKNOWN) {
+	if (w->last_ping_ms == BEGONIA_BOOT_TS_UNKNOWN) {
 		snprintf(buf_lp, sizeof(buf_lp), "no ping yet");
 	} else if (now_ms == BEGONIA_BOOT_TS_UNKNOWN) {
-		snprintf(buf_lp, sizeof(buf_lp), "at %llu s", w.last_ping_ms / 1000);
+		snprintf(buf_lp, sizeof(buf_lp), "at %llu s", w->last_ping_ms / 1000);
 	} else {
 		snprintf(buf_lp, sizeof(buf_lp), "%llu s (age %llu s)",
-			 w.last_ping_ms / 1000, (now_ms - w.last_ping_ms) / 1000);
+			 w->last_ping_ms / 1000, (now_ms - w->last_ping_ms) / 1000);
 	}
 	s->last_ping = buf_lp;
-	if (w.last_result)
-		snprintf(buf_ping, sizeof(buf_ping), "error rc=%d", w.last_result);
-	else if (w.ping_count)
+	if (w->last_result)
+		snprintf(buf_ping, sizeof(buf_ping), "error rc=%d", w->last_result);
+	else if (w->ping_count)
 		snprintf(buf_ping, sizeof(buf_ping), "ok");
 	else
 		snprintf(buf_ping, sizeof(buf_ping), "--");
 	s->last_result = buf_ping;
-	if (!w.timeout_ms) {
+	if (!w->timeout_ms) {
 		s->worker = "not registered";
 		s->wdt_state = BEGONIA_D2_UNKNOWN;
-	} else if (!w.ping_count) {
+	} else if (!w->ping_count) {
 		s->worker = "hrtimer armed, no ping yet";
 	} else {
-		s->worker = w.worker[0] ? w.worker : "hrtimer+worker pinging";
+		s->worker = w->worker[0] ? w->worker : "hrtimer+worker pinging";
 	}
-	if (w.last_ping_ms != BEGONIA_BOOT_TS_UNKNOWN &&
+	if (w->last_ping_ms != BEGONIA_BOOT_TS_UNKNOWN &&
 	    now_ms != BEGONIA_BOOT_TS_UNKNOWN &&
-	    now_ms - w.last_ping_ms > 4 * 16000ULL) {
+	    now_ms - w->last_ping_ms > 4 * 16000ULL) {
 		s->wdt_state = BEGONIA_D2_WAIT;
 		s->last_result = "STALLED > 64 s";
 		s->worker = "hrtimer/worker stuck";
@@ -501,37 +527,37 @@ static void dash2_refresh(struct dash2_ctx *c)
 	/* REGULATOR (P3-C.15) */
 #ifdef CONFIG_BEGONIA_REGULATOR_DIAG
 	{
-		struct begonia_regulator_diag_status rs;
+		struct begonia_regulator_diag_status *rs = &dash2_refresh_scratch.rs;
 		static char br_reg[48], br_en[48], br_ao[48], br_cons[48];
 		static char br_pend[48], br_start[64], br_done[64];
 		static char br_last[40], br_act[40], br_rc[24];
 		static char br_vs1[24], br_vs2[24], br_vcore[24];
 
-		begonia_reg_diag_get(&rs);
-		s->reg_state = rs.registered ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT;
-		snprintf(br_reg, sizeof(br_reg), "%u rails", rs.registered);
-		snprintf(br_en, sizeof(br_en), "%u rails", rs.enabled);
-		snprintf(br_ao, sizeof(br_ao), "%u rails", rs.always_on);
-		snprintf(br_cons, sizeof(br_cons), "%u supplies", rs.consumers);
-		if (rs.cleanup_pending)
+		begonia_reg_diag_get(rs);
+		s->reg_state = rs->registered ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT;
+		snprintf(br_reg, sizeof(br_reg), "%u rails", rs->registered);
+		snprintf(br_en, sizeof(br_en), "%u rails", rs->enabled);
+		snprintf(br_ao, sizeof(br_ao), "%u rails", rs->always_on);
+		snprintf(br_cons, sizeof(br_cons), "%u supplies", rs->consumers);
+		if (rs->cleanup_pending)
 			snprintf(br_pend, sizeof(br_pend), "scheduled (30 s after late_initcall_sync)");
 		else
-			snprintf(br_pend, sizeof(br_pend), "%s", rs.cleanup_started ? "no (entered)" : "no");
-		if (rs.cleanup_started)
-			snprintf(br_start, sizeof(br_start), "%llu ms", rs.cleanup_started_ms);
+			snprintf(br_pend, sizeof(br_pend), "%s", rs->cleanup_started ? "no (entered)" : "no");
+		if (rs->cleanup_started)
+			snprintf(br_start, sizeof(br_start), "%llu ms", rs->cleanup_started_ms);
 		else
 			snprintf(br_start, sizeof(br_start), "no");
-		if (rs.cleanup_completed)
+		if (rs->cleanup_completed)
 			snprintf(br_done, sizeof(br_done), "%llu ms (elapsed %llu ms)",
-				 rs.cleanup_completed_ms,
-				 rs.cleanup_completed_ms - rs.cleanup_started_ms);
+				 rs->cleanup_completed_ms,
+				 rs->cleanup_completed_ms - rs->cleanup_started_ms);
 		else
 			snprintf(br_done, sizeof(br_done), "no");
 		snprintf(br_last, sizeof(br_last), "%s",
-			 rs.last_regulator[0] ? rs.last_regulator : "--");
+			 rs->last_regulator[0] ? rs->last_regulator : "--");
 		snprintf(br_act, sizeof(br_act), "%s",
-			 rs.last_action[0] ? rs.last_action : "--");
-		snprintf(br_rc, sizeof(br_rc), "%d", rs.last_rc);
+			 rs->last_action[0] ? rs->last_action : "--");
+		snprintf(br_rc, sizeof(br_rc), "%d", rs->last_rc);
 		s->reg_registered = br_reg;
 		s->reg_enabled = br_en;
 		s->reg_always_on = br_ao;
@@ -542,24 +568,15 @@ static void dash2_refresh(struct dash2_ctx *c)
 		s->reg_last_name = br_last;
 		s->reg_last_action = br_act;
 		s->reg_last_rc = br_rc;
-		if (rs.vs1_present)
-			snprintf(br_vs1, sizeof(br_vs1), "%s", rs.vs1_enabled ? "ENABLED" : "disabled");
-		else
-			snprintf(br_vs1, sizeof(br_vs1), "NOT REGISTERED");
-		if (rs.vs2_present)
-			snprintf(br_vs2, sizeof(br_vs2), "%s", rs.vs2_enabled ? "ENABLED" : "disabled");
-		else
-			snprintf(br_vs2, sizeof(br_vs2), "NOT REGISTERED");
-		if (rs.vcore_present)
-			snprintf(br_vcore, sizeof(br_vcore), "%s", rs.vcore_enabled ? "ENABLED" : "disabled");
-		else
-			snprintf(br_vcore, sizeof(br_vcore), "NOT REGISTERED");
+		snprintf(br_vs1, sizeof(br_vs1), "%s rc=%d", begonia_reg_diag_state_text(rs->vs1_state), rs->vs1_rc);
+		snprintf(br_vs2, sizeof(br_vs2), "%s rc=%d", begonia_reg_diag_state_text(rs->vs2_state), rs->vs2_rc);
+		snprintf(br_vcore, sizeof(br_vcore), "%s rc=%d", begonia_reg_diag_state_text(rs->vcore_state), rs->vcore_rc);
 		s->reg_vs1 = br_vs1;
 		s->reg_vs2 = br_vs2;
 		s->reg_vcore = br_vcore;
-		s->reg_vs1_state = rs.vs1_present ? (rs.vs1_enabled ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT) : BEGONIA_D2_NOT_ENABLED;
-		s->reg_vs2_state = rs.vs2_present ? (rs.vs2_enabled ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT) : BEGONIA_D2_NOT_ENABLED;
-		s->reg_vcore_state = rs.vcore_present ? (rs.vcore_enabled ? BEGONIA_D2_PASS : BEGONIA_D2_WAIT) : BEGONIA_D2_NOT_ENABLED;
+		s->reg_vs1_state = begonia_reg_diag_d2_state(rs->vs1_state);
+		s->reg_vs2_state = begonia_reg_diag_d2_state(rs->vs2_state);
+		s->reg_vcore_state = begonia_reg_diag_d2_state(rs->vcore_state);
 	}
 #else
 	s->reg_state = BEGONIA_D2_NOT_ENABLED;
@@ -578,46 +595,46 @@ static void dash2_refresh(struct dash2_ctx *c)
 	/* TOUCH (P3-G.8) */
 #ifdef CONFIG_BEGONIA_TOUCH_DIAG
 	{
-		struct begonia_touch_diag_info ti;
+		struct begonia_touch_diag_info *ti = &dash2_refresh_scratch.ti;
 		static char bt_drv[100], bt_pt[72], bt_trail[96], bt_ev[80];
 		int k;
 
-		begonia_touch_diag_get(&ti);
-		if (!ti.handler_registered) {
-			s->touch_diag_state = ti.handler_rc ? BEGONIA_D2_FAIL : BEGONIA_D2_WAIT;
+		begonia_touch_diag_get(ti);
+		if (!ti->handler_registered) {
+			s->touch_diag_state = ti->handler_rc ? BEGONIA_D2_FAIL : BEGONIA_D2_WAIT;
 			snprintf(bt_drv, sizeof(bt_drv), "input handler not registered (rc=%d)",
-				 ti.handler_rc);
-		} else if (!ti.driver_bound) {
+				 ti->handler_rc);
+		} else if (!ti->driver_bound) {
 			s->touch_diag_state = BEGONIA_D2_WAIT;
 			snprintf(bt_drv, sizeof(bt_drv), "%s not bound (rc=%d)",
-				 ti.driver[0] ? ti.driver : "novatek", ti.driver_rc);
-		} else if (!ti.connected) {
+				 ti->driver[0] ? ti->driver : "novatek", ti->driver_rc);
+		} else if (!ti->connected) {
 			s->touch_diag_state = BEGONIA_D2_WAIT;
-			snprintf(bt_drv, sizeof(bt_drv), "%s bound, no input device yet", ti.driver);
-		} else if (!ti.fw_loaded) {
+			snprintf(bt_drv, sizeof(bt_drv), "%s bound, no input device yet", ti->driver);
+		} else if (!ti->fw_loaded) {
 			s->touch_diag_state = BEGONIA_D2_WAIT;
 			snprintf(bt_drv, sizeof(bt_drv), "%s fw %s (rc=%d)",
-				 ti.driver, ti.fw_tried ? "not loaded" : "not tried", ti.fw_rc);
+				 ti->driver, ti->fw_tried ? "not loaded" : "not tried", ti->fw_rc);
 		} else {
 			s->touch_diag_state = BEGONIA_D2_PASS;
-			snprintf(bt_drv, sizeof(bt_drv), "%s ready", ti.driver);
+			snprintf(bt_drv, sizeof(bt_drv), "%s ready", ti->driver);
 		}
 		s->touch_driver = bt_drv;
-		if (ti.have_coord)
-			snprintf(bt_pt, sizeof(bt_pt), "x=%d y=%d %s", ti.last_x,
-				 ti.last_y, ti.touching ? "DOWN" : "UP");
+		if (ti->have_coord)
+			snprintf(bt_pt, sizeof(bt_pt), "x=%d y=%d %s", ti->last_x,
+				 ti->last_y, ti->touching ? "DOWN" : "UP");
 		else
 			snprintf(bt_pt, sizeof(bt_pt), "no position yet");
 		s->touch_point = bt_pt;
 		bt_trail[0] = 0;
-		for (k = 0; k < ti.trail_count; k++) {
+		for (k = 0; k < ti->trail_count; k++) {
 			size_t used = strlen(bt_trail);
 			snprintf(bt_trail + used, sizeof(bt_trail) - used,
-				 "%s%d,%d", k ? " " : "", ti.trail_x[k], ti.trail_y[k]);
+				 "%s%d,%d", k ? " " : "", ti->trail_x[k], ti->trail_y[k]);
 		}
-		s->touch_trail = ti.trail_count ? bt_trail : "no trail yet";
+		s->touch_trail = ti->trail_count ? bt_trail : "no trail yet";
 		snprintf(bt_ev, sizeof(bt_ev), "points=%u events=%u down=%u up=%u",
-			 ti.point_count, ti.event_count, ti.down_count, ti.up_count);
+			 ti->point_count, ti->event_count, ti->down_count, ti->up_count);
 		s->touch_events = bt_ev;
 	}
 #else
@@ -695,11 +712,11 @@ static void dash2_refresh(struct dash2_ctx *c)
 			}
 		}
 	}
-	snprintf(buf_errno, sizeof(buf_errno), "last_errno: %d", meta.last_errno);
+	snprintf(buf_errno, sizeof(buf_errno), "last_errno: %d", meta->last_errno);
 	s->last_errno = buf_errno;
-	s->power_err_state = meta.last_errno ? BEGONIA_D2_FAIL : BEGONIA_D2_PASS;
+	s->power_err_state = meta->last_errno ? BEGONIA_D2_FAIL : BEGONIA_D2_PASS;
 	snprintf(buf_pwrerr, sizeof(buf_pwrerr), "%s",
-		 meta.last_errno ? "last boot_state error" : "power err: none");
+		 meta->last_errno ? "last boot_state error" : "power err: none");
 	s->power_err = buf_pwrerr;
 
 	s->reboot_state = BEGONIA_D2_UNKNOWN;

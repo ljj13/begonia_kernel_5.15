@@ -380,7 +380,16 @@ body::before{
   function statusClass(v){
     if(!present(v)) return "unknown";
     var s = String(v).toLowerCase();
-    if(s === "0" || s === "false" || s === "no" || s === "unavailable" || s === "not reported" || s === "?" || s === "n/a") return "unknown";
+    if(s === "0" || s === "false" || s === "?" || s === "n/a") return "unknown";
+    // Dash2 grammar (kernel display + USB STATUS): PASS / FAIL / WAIT / NOT_ENABLED.
+    if(/^(pass)$/.test(s)) return "ok";
+    if(/^(fail)$/.test(s)) return "bad";
+    if(/^(wait|waiting|not_enabled|deferred|not_started|unknown|unbound|absent_proc)$/.test(s)) return "warn";
+    // Regulator tri-state words: a rail that is DISABLED or UNAVAILABLE is a fault
+    // to surface, never a neutral grey; UNKNOWN stays amber.
+    if(/^(disabled|unavailable)$/.test(s)) return "bad";
+    if(/^(enabled)$/.test(s)) return "ok";
+    if(s === "no" || s === "not reported") return "unknown";
     if(/(fail|error|fault|timeout|panic|reset|dead|down|off|absent|missing|disconnect|crc|bad)/.test(s)) return "bad";
     if(/(ready|bound|configured|active|enabled|ok|good|present|open|connected|high-speed|full|charging|discharging|late|registered|live|up)/.test(s)) return "ok";
     if(/(pending|init|wait|unknown|partial|suspend)/.test(s)) return "warn";
@@ -437,7 +446,10 @@ body::before{
     var wdtBody = '<div style="margin-bottom:5px">' + badge(wdt.state) + '</div>' + kv("Identity", htmlObs(wdt.identity)) + kv("Timeout / left", present(wdt.timeout) || present(wdt.timeleft) ? esc((present(wdt.timeout) ? wdt.timeout : "—") + " / " + (present(wdt.timeleft) ? wdt.timeleft : "—")) : '<span class="unreported">not reported</span>') + kv("Keepalive", htmlObs(wdt.keepalive));
     html += '<article class="sub-card c2" style="--accent:#fb7185">' + subHead("wdt","Watchdog","WDT") + '<div class="sub-body">' + wdtBody + '</div></article>';
 
-    var regBody = '<div class="big-obs ' + statusClass(reg.summary) + '" style="font-size:13px;line-height:1.5;margin-bottom:6px">' + (present(reg.summary) ? esc(reg.summary) : '<span class="unreported">not reported</span>') + '</div>' + kv("Rail summary", present(reg.summary) && String(reg.summary) === "unavailable" ? '<span class="unreported">not exposed by target</span>' : htmlObs(reg.summary ? "reported" : null)) + kv("Policy", '<span style="color:#8191a8">read only</span>');
+    var rails = [["VS1", reg.vs1], ["VS2", reg.vs2], ["VCORE", reg.vcore]];
+    var railHtml = '<div class="topology" style="margin-bottom:6px">' + rails.map(function(r){ return topo(r[0], r[1]); }).join("") + '</div>';
+    var hasRails = rails.some(function(r){ return present(r[1]); });
+    var regBody = (hasRails ? railHtml : '') + '<div class="big-obs ' + statusClass(reg.summary) + '" style="font-size:13px;line-height:1.5;margin-bottom:6px">' + (present(reg.summary) ? esc(reg.summary) : '<span class="unreported">not reported</span>') + '</div>' + kv("Rail summary", present(reg.summary) && String(reg.summary) === "unavailable" ? '<span class="unreported">not exposed by target</span>' : htmlObs(reg.summary ? "reported" : null)) + kv("Policy", '<span style="color:#8191a8">read only</span>');
     html += '<article class="sub-card c2" style="--accent:#fbbf24">' + subHead("regulator","Regulator","power") + '<div class="sub-body">' + regBody + '</div></article>';
 
     // Battery
@@ -463,7 +475,7 @@ body::before{
     if(!hasTouch){
       touchBody = '<div class="sub-empty"><span class="unreported">not reported</span><p class="sub-note">No TOUCH / DRIVER_STATUS response in this capture. No touch state is inferred from kernel logs.</p></div>';
     } else {
-      touchBody = '<div class="touch-state">' + badge(touch.state) + (present(touch.driver) ? '<span class="touch-driver">' + esc(touch.driver) + '</span>' : '') + '</div>' +
+      touchBody = '<div class="touch-state">' + badge(touch.state) + (present(touch.connected) ? '<span class="touch-driver">connected: ' + esc(touch.connected) + '</span>' : '') + (present(touch.driver) ? '<span class="touch-driver">' + esc(touch.driver) + '</span>' : '') + '</div>' +
         kv("Driver status", present(touch.driver_status) ? esc(touch.driver_status) : '<span class="unreported">not reported</span>') +
         (present(touch.present) ? kv("Present", htmlObs(touch.present)) : '');
     }
