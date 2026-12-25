@@ -155,6 +155,48 @@ def _tail_jsonl(path: Path, limit: int):
     return out
 
 
+_KEY_SESSION_EVENTS = frozenset((
+    "HELLO", "VERSION", "UPTIME", "BOOT_STAGE", "USB", "UFS", "WATCHDOG",
+    "RTC", "REGULATOR", "BATTERY", "THERMAL", "TOUCH", "DRIVER_STATUS",
+    "REBOOT_REASON", "ERROR", "SUMMARY",
+))
+
+
+def _model_events(path: Path, limit: int):
+    """Last *limit* events plus every one-shot diagnostic response.
+
+    A long session emits thousands of HEARTBEAT/KLOG/STATUS rows after the
+    initial command burst.  Taking only the tail would silently drop BATTERY,
+    TOUCH, DRIVER_STATUS, RTC and REGULATOR responses from the Dashboard.
+    Keep those events regardless of age, de-duplicated by line index.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    tail = []
+    tail_idx = set()
+    keyed = {}
+    for idx in range(len(lines) - 1, -1, -1):
+        line = lines[idx]
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        if len(tail) < limit:
+            tail.append(row)
+            tail_idx.add(idx)
+        if str(row.get("event") or "") in _KEY_SESSION_EVENTS:
+            keyed[idx] = row
+    tail.reverse()
+    prefix = [row for idx, row in sorted(keyed.items()) if idx not in tail_idx]
+    return prefix + tail
+
+
 def _merge_sessions(manifest, status):
     """Merge manifest summaries with realtime session entries by session id."""
     merged = {}
@@ -343,7 +385,19 @@ def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, 
             scalars = {k: v for k, v in fields.items()
                        if k not in ("proto", "readonly", "reason", "source", "len", "text", "touch", "state")
                        and isinstance(v, (str, int, float, bool))}
-            if fields.get("touch") is not None:
+            raw_text = fields.get("text")
+            if isinstance(raw_text, str) and raw_text.strip():
+                text = raw_text.strip()
+                telemetry["touch"] = text
+                m_conn = re.search(r"\bconnected\s*=\s*([A-Za-z0-9_-]+)", text)
+                if m_conn:
+                    telemetry["touch_state"] = m_conn.group(1)
+                m_drv = re.search(r"\bdriver:\s*([^\s]+)", text)
+                if m_drv:
+                    telemetry["touch_driver"] = m_drv.group(1)
+                if fields.get("present") is not None:
+                    telemetry["touch_present"] = fields.get("present")
+            elif fields.get("touch") is not None:
                 telemetry["touch"] = fields["touch"]
             elif fields.get("state") is not None:
                 telemetry["touch"] = fields["state"]
@@ -361,7 +415,10 @@ def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, 
             scalars = {k: v for k, v in fields.items()
                        if k not in ("proto", "readonly", "reason", "source", "len", "text", "driver_status", "status")
                        and isinstance(v, (str, int, float, bool))}
-            if fields.get("driver_status") is not None:
+            raw_text = fields.get("text")
+            if isinstance(raw_text, str) and raw_text.strip():
+                telemetry["driver_status"] = raw_text.strip()
+            elif fields.get("driver_status") is not None:
                 telemetry["driver_status"] = fields["driver_status"]
             elif fields.get("status") is not None:
                 telemetry["driver_status"] = fields["status"]
@@ -575,7 +632,7 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
         sdir = _session_dir(root, no)
         if sdir is None:
             continue
-        rows = _tail_jsonl(sdir / "events.jsonl", 400)
+        rows = _model_events(sdir / "events.jsonl", 400)
         for idx, ev in enumerate(rows):
             ev = dict(ev)
             ev.setdefault("session", no)

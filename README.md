@@ -10,9 +10,22 @@ ACK/GKI `5.15.216-android14-11`（Kleaf 构建）。
 
 ---
 
-> **P3-C.25 当前离线冲刺（2026-12-25）**：真实 5.15.216 源码 QEMU ARM64 virt 系统模式 600s 启动 PASS；离线 PTY/QEMU_USER USB 诊断 E2E 425s + Dashboard LIVE PASS；GPU build-only（4 个真实遗留 stub）已重建；其他领域审计与缺口见 `docs/TASK_REPORT.md` §47。**本轮零真机操作，E4 仍挂起；最新设备候选仍是冻结的 v24.2-combined。**（D1 `e546792`，CI `51673422519` success，patch series 0001–0072）
+> **P3-C.26 真机 E4（2026-12-25）**：冻结 `v24.2-combined` 单次实验成功，单会话 **566.881 s**，16/16 命令响应、56/56 PONG、0 CRC/坏帧/丢帧，无历史 panic/重启/断连；Dashboard 真实 LIVE（T+418.4 s）；已自动恢复 stock `4.14.356-Suzaku`、`boot_completed=1`。仍缺：触摸硬件未绑定（driver none/chip_id not_read）、REGULATOR summary 不可用、WDT 时间字段缺失；Dashboard 面板 tail-400/文本解析已离线修复并 21 tests OK。详见 `docs/TASK_REPORT.md` §48。
 
-## 当前状态（截至 2026-12-25 01:20 +08:00，P3-C.24 轮：E3 单次实验（v24.1-combined）异常定位第二处 bwd_proc_open 生命周期缺陷、v24.2 离线修复；设备已恢复 stock）
+## 当前状态（截至 2026-12-25 18:00 +08:00，P3-C.26 轮：E4 单次真机实验成功、真实 Dashboard LIVE、已恢复 stock）
+
+| 项 | 状态 |
+|----|------|
+| 设备与范围 | 目标 `pnq47xf6899t4huc`（begonia）；E4 实验 boot 写入 1 次 + stock 恢复 boot 写入 1 次；其他设备/分区/镜像 0；E4 额度已耗尽，B 线冻结 |
+| E4 镜像 | `begonia-p3c24-v242-combined-boot.img`，16,478,208 B，SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`（与认证目录、交付镜像一致） |
+| E4 真机结果 | 5.15.216；session 7/COM8，566.881 s（active 566.748 s）；1867 帧、RX 584,687 B、TX 417 B；CRC/bad/drop 0；16/16 命令；56/56 PONG、0 超时；无 btd/bwd panic、无重启循环、无断连 |
+| 关键观测 | USB PHY/MTU3/UDC/Gadget/ACM 全部 configured；UFS bound ufshcd-mtk；WDT bound mtk-wdt；battery 77%/4.114 V/-92.72 mA/29.5 °C；RTC 1798192362；REGULATOR unavailable；TOUCH 响应但 driver none/chip_id not_read |
+| Dashboard | 真实 LIVE 截图 T+418.4 s（17:58:50.950）；原面板电池/触摸/驱动文本因 tail-400 与文本解析缺陷缺失，已离线修复并 `21 tests OK`；本轮未二次上机/未重拍 LIVE |
+| 恢复 stock | 18:02:09 gate 写回 `__boot_stock.img` 成功；18:03:28 `STOCK_RESTORED`；Linux 4.14.356-Suzaku、`boot_completed=1`、green、`PMIC_cold_reboot`、battery 97%/4.218 V/-288 mA/34.4 °C；pstore 空（无 panic） |
+| 当前缺口 | 触摸硬件未绑定、regulator summary 不可用、WDT timeout/timeleft 字段 `?`、首次/60/300 s LIVE 截图缺失、修复后 Dashboard 未在第二次真机验证、runner LiveSummary 类型问题已离线修补 |
+| 证据 | `docs/parts/p3c26_e4_evidence.json`、`p3c26_e4_commands.csv`、`p3c26_dashboard_after_fix.json`；完整包 `__wsl/p36/real/expE4/package/`（32 文件）与交付 `evidence/p3c26/` |
+
+## 上一轮状态（P3-C.24）（截至 2026-12-25 01:20 +08:00，P3-C.24 轮：E3 单次实验（v24.1-combined）异常定位第二处 bwd_proc_open 生命周期缺陷、v24.2 离线修复；设备已恢复 stock）
 
 | 项 | 状态 |
 |----|------|
@@ -172,9 +185,9 @@ bash scripts/tee_host_check.sh
 | 项 | 值 |
 |----|----|
 | 上游 base | `afaaa030ccf44c4ee1b97f22b8e463db7257ee7c`（GKI `android14-5.15`） |
-| 移植 HEAD（common） | `d4d76508bbb19711aca93034078d9592d0965a0a`（P3-C.24 v24.2-combined） |
-| tree hash | `90286141d0cc6046faa8b77d6432f39ab1adebb5` |
-| 补丁 | `patches/0001`–`0071`（71 个补丁；canonical series sha256 `751f0462…`；`kernel/src` 228 个 tracked 文件） |
+| 移植 HEAD（common） | `a712b6be6af50f5166de346f4bbf9c73d543ea6c`（P3-C.25 最终基线；E4 未改 common） |
+| tree hash | `e14c7865ed2e6816e3917e614a5d516c005c62a4` |
+| 补丁 | `patches/0001`–`0072`（72 个补丁；`kernel/src` 228 个 tracked 文件） |
 | 工具链 | Kleaf hermetic clang（见 `identities/` 内 provenance） |
 
 ## 边界与声明

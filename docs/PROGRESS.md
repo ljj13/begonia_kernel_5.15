@@ -1107,3 +1107,11 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 更新 2026-12-25（P3-C.25 D2）
 - D1 `e546792` push → CI `51673422519` success 4/4；identity/provenance 均 `TREE_IDENTICAL`、`kernel/src snapshot: consistent`、`patch count: 72`、`SECRET_SCAN: CLEAN`。
 - D1 工作树交付同步：`files=6479 sha_lines=6477 CHECK_RC=0 failed=0`。D2 仅记录 D1 CI 与同步哈希，不再改代码。
+
+## 更新 2026-12-25（P3-C.26 D0）
+- E4 真机单次实验完成：v24.2-combined SHA256 `e6fe44f0…5d020a` 写入 boot 1 次；session 7/COM8 连续 566.881 s，1867 帧、RX 584,687 B、16/16 命令、56/56 PONG、CRC/bad/drop 0、0 PONG 超时；无 btd/bwd panic、无重启循环、无断连。
+- 观察 420 s 正常结束；watcher 18:02:05 检测 FASTBOOT，recovery gate 写回 stock 一次（SHA256 `4fe9e846…`），18:02:35 adb online、18:03:26 boot_completed=1、18:03:28 STOCK_RESTORED；设备保持 stock，E4 remaining=0。
+- Dashboard 根因：`collect_telemetry` 仅取 `events.jsonl` 最后 400 行，长会话把早期电池/触摸/驱动/RTC 命令响应挤出模型；TOUCH/DRIVER_STATUS 又优先扁平标量而非 `fields.text`。修复 `tools/usb_diag_web/server.py`（`_model_events` 保留尾部 400+关键事件，TOUCH/DRIVER_STATUS 解析原始文本）；新增 `test_long_session_telemetry.py`（600 条后置 HEARTBEAT 回归），Windows 与 WSL 均 21 tests OK；对真实 E4 采集离线重放得到 battery 77%/29.5 °C、RTC、touch_state=no/driver=none、driver_status 全文。
+- 原始证据包 `__wsl/p36/real/expE4/package/` 32 文件；docs/parts 增加 p3c26_e4_evidence.json、p3c26_e4_commands.csv、p3c26_e4_session_summary.json、p3c26_dashboard_after_fix.json；`TASK_REPORT.md` 新增 §48（14 项答复、缺口、对比、恢复、证据哈希）。
+- 仍缺：触摸硬件未绑定（driver none/chip_id not_read）、REGULATOR unavailable、WDT timeout/timeleft `?`、首次/60/300 s LIVE 截图缺失、修复后 Dashboard 未再真机验证；pstore 为空因无 panic。
+

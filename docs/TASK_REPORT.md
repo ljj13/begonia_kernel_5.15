@@ -4189,3 +4189,115 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - D1：project `e54679207e633bac5952c0430f7f8f4a61eb25c9`（tree `b35589bf2c5b8a7fcb23befdef44d4e2c70a9bf4`），CI run `51673422519` **success 4/4**（2026-12-24T21:55:42Z）：`SECRET_SCAN: CLEAN`、`patch count: 72`、`patch series: 72 numbered patches`、`kernel/src snapshot: consistent`、两次 `VERDICT: TREE_IDENTICAL`；static gate 仅报告 `FINAL_VERDICT: BLOCKED`（rc=0，非失败）。CI 日志已归档 `evidence/p3c25/ci_d1_51673422519.log`。
 - D1 工作树交付同步复核：`files=6479 sha_lines=6477 CHECK_RC=0 failed=0`；`docs/TASK_REPORT.md` `3fbd1ac60c81080d266ae4470868fa0754fa080979524f32b1a8be521c917f31`、`docs/PROGRESS.md` `25ab8f5efe00e721a4ed55eeff0a5c37ef8a05f28d58bc642ca45f11ce5661f1`、`docs/README.md` `14227dd69148dc07c8d4a2bb9df867903efa3bb54faf6be0b005d77601d14401`；P1/P2/长测/Dashboard 证据哈希保持一致。D2 仅把上述 D1 记录写入文档，不改任何代码/补丁/产物。
 
+## 48. P3-C.26 真机 E4：v24.2-combined 单次实验、Dashboard LIVE 与 stock 恢复（2026-12-25）
+
+结论：冻结镜像 `begonia-p3c24-v242-combined-boot.img`（SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`）在 `pnq47xf6899t4huc`（begonia）完成**一次**实验 boot 写入，真机连续有效会话 **566.881 s**（active 566.748 s），16/16 命令全部响应、56/56 PONG、CRC/bad/drop 均为 0，无 btd/bwd panic、无重启循环、无断连；随后由 watcher/gate 写回**一次** stock boot，设备恢复 4.14.356-Suzaku、`boot_completed=1`、正常重启计数。E4 额度 `allowed=1 consumed=1 remaining=0`，本轮结束后不再写设备。
+
+### 48.1 授权、范围与边界
+
+- 任务：**P3-C.26 / P3-D.14 / E4 单次真实实验 + 恢复**（用户 2026-12-25 17:31 +08 授权，可人工进入 FASTBOOT）。
+- 目标：`begonia`，序列号 `pnq47xf6899t4huc`；其他设备、其他分区、其他镜像均为 0 操作。
+- 新 ledger：`p36/auth/experiment_ledger.json`，授权摘要 `d7cc3093a128d445f0bb03066a38d55283cd7ff4c6f10e5ee4e04dbc4715bb53`；未复用 E3 token。
+- 实验镜像：`__gki_deliver/bootimg/begonia-p3c24-v242-combined-boot.img`，16,478,208 B，SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；实验 boot 写入 **1 次**（17:51:52 +08，token `03c5becf-3bb2-4304-9142-86b00b53d8a8`）。
+- 恢复镜像：`__boot_stock.img`，67,108,864 B，SHA256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`；恢复 boot 写入 **1 次**（18:02:09 +08，recovery gate token `fe76f63a-7e7a-4040-ae34-a5262a10f097`）。
+- 其他分区写入 0、其他设备操作 0、自动重刷实验镜像 false、B 线保持冻结。设备恢复 stock 后未再运行任何镜像或写入。
+- 预检：`lifecycle_v242=PASS`、负例 `v24=FAIL as expected`、Collector `1.3.0`、Dashboard `3.0.0`、manifest `1.3.0`。对 v24.2 保持与 P3-C.25 相同的冻结镜像，不重建替换。
+
+### 48.2 时间线（2026-12-25，+08 本地）
+
+| 时间 | 事件 |
+|---|---|
+| 17:37:44 | 新 E4 授权/ledger 生成（`issued 09:37:44Z`） |
+| 17:51:52.546 | 实验 boot 写入完成（写一次，成功），`TBOOT` 记录 |
+| 17:52:19.264 | Windows PnP 首次出现 `USB\VID_18D1&PID_D6D6`，COM8 |
+| 17:52:30.226 | Collector 1.3.0 打开 session 7，HELLO 握手成功（首帧原始 HEARTBEAT 前导回放 3 帧） |
+| 17:57:46 | 补拷 `ui.html` 到认证工具目录，Dashboard UI 恢复（此前 `dashboard_ui_missing`） |
+| 17:58:50.950 | Dashboard 真实 LIVE 截图（T+418.4 s，`2026-12-25T09-58-50-950Z-6zto.png`） |
+| 17:58:54.5 | 420 s 观察窗口正常结束（无异常停止条件） |
+| 18:01:57.107 | session 7 结束（主机观察收尾，`serial_error_disconnected`） |
+| 18:02:05.869 | watcher 检测到 FASTBOOT（目标设备） |
+| 18:02:09 | recovery gate 写回 stock boot 成功，rc=0 |
+| 18:02:35.286 | adb 重新 online |
+| 18:03:26.201 | `sys.boot_completed=1` |
+| 18:03:28.437 | 独立 post-recovery 校验通过（`verified_utc`） |
+| 18:03:28.572 | watcher 记为 `STOCK_RESTORED` |
+
+### 48.3 E4 真机结果（session 7 / COM8 / 协议 v3）
+
+- 镜像/内核：v24.2-combined；`Linux version 5.15.216-android14-11`；HELLO 身份 `proto=3`、`version=p3d7-usbdiag-3.0`、serial `BEGONIA-P3D6-0001`、VID `0x18d1`、PID `0xd6d6`、profile `p3d9-combined`、combined `BEGONIA-COMBINED-0001`、transport `cdc-acm`、`readonly=1`。
+- 会话：`2026-12-25T09:52:30.226Z` → `2026-12-25T10:01:57.107Z`，`duration_s=566.881`；1867 帧、RX 584,687 B、TX 417 B（host 发送 73 帧）、`v3_frames=1867`；CRC 错误 0、坏帧 0、丢帧 0；HELLO challenge 1 次，握手 0.132 s。
+- 16/16 命令：minimal 4/4、system 5/5、power 2/2、touch 2/2、extras 3/3（总计 16/16，0 timeout）。
+- 保活：PING 56、PONG 56、PONG OK 56、迟到 0、超时 0、写失败 0；RTT 平均 **179.245 ms**、最大 **1092.777 ms**、末次 **63.221 ms**；最大 RX 间隔 **1058.9 ms**；`reauthenticate_on_reconnect=true`。
+- 关键设备状态：USB PHY `READY`（power_on ok）；MTU3 `READY`（probe ok，dr_mode=2）；UDC `READY`（registered，`udc_count=1`、`udc=musb-hdrc`、`udc_state=configured`、`speed=high-speed`、`usb=configured`）；Gadget `open`；ACM `open`、`ttygs=ttyGS0`。
+- 存储/时钟：UFS `bound`（`ufshcd-mtk`）；Watchdog `READY/bound`（`mtk-wdt`、`enabled`、`running`，timeout/timeleft 字段为 `?`、keepalive `n/a`）；RTC epoch `1798192362`（`2026-12-25T09:52:42Z`）。
+- 电源/温度：battery `Discharging`、capacity **77%**、voltage **4,114,000 µV**、current **-92,720 µA**、temp **29.5 °C**、charge_counter `3465616`、health `Good`；thermal **29.5 °C**（29500 m°C）。
+- REGULATOR：响应成功但 `present=0`、`text=unavailable`（观测缺口，未伪造）。
+- TOUCH：响应成功（`present=1`，raw text 340 B）但 `driver: none`、`driver_bound: no`、`input_registered: no`、`connected=no`、`chip_id: not_read`；硬件尚未绑定，E4 不改变此结论。
+- DRIVER_STATUS：响应成功；wakeup_count 0、suspend_attempts 0、resume_count 0、last_suspend_ms 0、last_resume_ms 0、last_pm_action 0，`suspend_pending/resume_pending=--`。
+- REBOOT_REASON/BOOT_STAGE/ERROR/SUMMARY：均响应成功；`errors=0`、`warnings=1`（仅 pinctrl `pin_config_group_set` group 1 warning）；无 btd/bwd 历史 panic。
+- 13 项判定：1 USB/PHY/MTU3/UDC/Gadget **PASS**；2 Windows CDC ACM **PASS**；3 HELLO **PASS**；4 首次真实 PING/PONG+RTT **PASS**；5 16 命令 **PASS**；6 TOUCH **RESPONSE_OK_HARDWARE_NOT_BOUND**；7 DRIVER_STATUS **PASS**；8 REBOOT_REASON/ERROR/SUMMARY **PASS**；9 两处历史 panic 均未出现 **PASS**；10 WDT/UFS/RTC/regulator **PARTIAL**；11 battery **PASS**；12 Dashboard LIVE **PASS_WITH_CAVEATS**；13 CRC/丢帧/超时/断连 **PASS**。
+
+### 48.4 E2 / E3 / E4 对比
+
+| 项 | E2（v24-combined） | E3（v24.1-combined） | E4（v24.2-combined，冻结） |
+|---|---|---|---|
+| 内核/连接 | 5.15 起机，COM 枚举，旧 collector 首帧拒绝 | 5.15 起机多次，COM8，单会话≤9.842 s | 5.15.216，COM8，单会话 **566.881 s** |
+| 握手/保活 | 1.2.1 拒 HELLO，无验证诊断会话 | 1.3.0 21 会话/1203 帧/403,052 B；无持续 PING/PONG | 1.3.0；HELLO 1；PING/PONG 56/56；0 超时；平均 RTT 179.245 ms |
+| 命令 | 未完成 | 12/16 响应 | **16/16 响应** |
+| 稳定性 | 无早期 panic，诊断存活到超时 | 18.046 s `bwd_proc_open` IABT panic 循环 | 566.9 s 无 panic、无重启循环、无断连 |
+| Dashboard | 未形成验证 LIVE | 有 21 会话数据但无 300 s 连续 | 真实 **LIVE** 截图 T+418.4 s；原始 Dashboard 面板缺电池/触摸（已离线修复解析） |
+| 恢复 | stock 恢复成功 | stock 恢复成功 | 一次 stock 写入；4.14.356-Suzaku、`boot_completed=1` |
+
+### 48.5 Dashboard 发现、根因与离线修复
+
+- 运行中发现：Dashboard 3.0 能进入 LIVE 并显示实时帧/心跳，但右侧电池、触摸、驱动状态、RTC 等面板显示 `not reported`；原始 Collector `events.jsonl` 含完整响应，主证据不受影响。
+- 根因（已复现并定位）：
+  1. `collect_telemetry` 仅调用 `_tail_jsonl(events.jsonl, 400)`，长会话后续 1000+ 条 `HEARTBEAT/KLOG/STATUS` 把开头 16 条关键命令响应挤出窗口；电池、TOUCH、DRIVER_STATUS、RTC 等因此从模型消失。
+  2. `TOUCH`/`DRIVER_STATUS` 分支优先使用扁平标量字段，将富文本压成 `present=1`。
+- 修复（`tools/usb_diag_web/server.py`）：新增 `_KEY_SESSION_EVENTS` 与 `_model_events(path, limit)`，保留尾部 400 条**并**保留所有关键诊断事件（HELLO、VERSION、UPTIME、BOOT_STAGE、USB、UFS、WATCHDOG、RTC、REGULATOR、BATTERY、THERMAL、TOUCH、DRIVER_STATUS、REBOOT_REASON、ERROR、SUMMARY），按行号去重；TOUCH 从 `fields.text` 提取并设置 `touch_state`、`touch_driver`、`touch_present`；DRIVER_STATUS 使用完整 `fields.text`。
+- 回归：新增 `tools/usb_diag_web/tests/test_long_session_telemetry.py`，构造 600 条后置 HEARTBEAT 加早期命令响应；Windows 与 WSL 均运行 `python -m unittest discover -s tools/usb_diag_web/tests` → **21 tests OK**。
+- 证据：`docs/parts/p3c26_dashboard_after_fix.json`（server.py SHA256 `e007d3dc2208cf18dcee76e57cde176ba8f99d390b560c65bf9ff5ff034f7a70`）；对真实 E4 `usb_collector` 目录离线重放模型得到 battery 77%/29.5 °C、temperature 29.5、RTC 1798192362、`touch_state=no`、`touch_driver=none`、driver_status 全文。**这是离线重放，不是第二次真机运行或重拍 LIVE 截图**。
+- 本轮真实截图：UI 缺 `ui.html` 期间 1 张（T+275 s，`dashboard_ui_missing`）；补齐后真实 LIVE 1 张（T+418.4 s）。要求的首次握手/60 s/300 s 截图未捕获，不补造；Collector session 7 原始事件和修复后模型保留为该时段证据。`ui.html` 缺失已在运行中修复，未来 preflight 需探测 Dashboard 页面渲染。
+
+### 48.6 stock 恢复与恢复后校验
+
+- watcher 在 18:02:05.869 检测到目标 FASTBOOT；恢复 gate 校验后写 `__boot_stock.img` 一次（SHA256 `4fe9e846…`），18:02:09 成功。
+- 18:02:35.286 adb online；18:03:26.201 `sys.boot_completed=1`；18:03:28 `STOCK_RESTORED`。
+- 独立 post-state：Linux `4.14.356-openela-rc1-Suzakukernel-V2`（Suzaku）、`boot_completed=1`、`ro.boot.verifiedbootstate=green`、`bootreason=PMIC_cold_reboot`、battery 97% / 4.218 V / -288 mA / 34.4 °C。设备正常、保持 stock。
+- pstore：E4 无 panic，恢复后 `/sys/fs/pstore` 为空；`mqsas/console-ramoops` 为 2026-12-24 旧文件，不作为 E4 证据。E4 实时数据来自 Collector 会话与 pmsg/内核日志，不把空 pstore 解释为失败。
+- watcher `post_state.txt` 含 PowerShell `NativeCommandError` 噪声（adb shell 对 `temperature:`/`voltage:`/`status:`/`present:` 的报错），已清理为 `post_state_clean.txt`；独立 adb 校验 JSON 为权威结果。
+
+### 48.7 当前仍缺少的功能/证据
+
+1. **触摸硬件未绑定**：`driver: none`、`driver_bound: no`、`input_registered: no`、`connected=no`、`chip_id: not_read`；E4 只证明 TOUCH 诊断命令可响应，不代表触摸驱动可用。
+2. **REGULATOR 摘要不可用**：`present=0`、`text=unavailable`；WDT `timeout/timeleft` 为 `?`、keepalive `n/a`，因此第 10 项只能 PARTIAL。需补 regulator summary/consumer 导出与 WDT 时间字段。
+3. **Dashboard 面板修复尚未在第二次真机会话中验证**：代码/单测/真实采集离线重放已通过，但没有新 LIVE 截图；原始 3 张截图要求只完成 1 张真实 LIVE。
+4. **pstore 为空**：无 panic 的预期结果，不能提供 E4 kernel pmsg/pstore dump；Collector events/raw 日志是主证据。
+5. **runner LiveSummary 类型问题**：`run_experiment_e4.ps1` 把 `live_status.active_session`（int）当 object，runner 日志字段空白；已离线修正 stage 脚本，不影响 Collector/Dashboard 证据，也未再次运行真机。
+6. **认证工具目录预检不足**：起初缺 `ui.html`；应在 preflight 检查 Dashboard 页面/工具清单完整性再启动。
+7. **E4 额度已耗尽**：本轮只此一次实验；后续任何真机测试必须重新授权新 ledger，且当前设备保持 stock，不再写镜像。
+
+### 48.8 最终答复（14 项）
+
+1. E4 是否成功？**成功**：v24.2-combined 真机起 5.15.216，单会话 566.881 s，无 panic/重启/断连，已恢复 stock。
+2. 写了几次镜像/分区？实验 boot 1 次 + 恢复 boot 1 次；其他分区/设备 0；E4 额度 `consumed=1 remaining=0`。
+3. Collector 参数与结果？1.3.0，`--preset full --duration 840 --reconnect-window 120 --usb-poll-interval 1 --stage-interval 10 --ping-interval 10 --pong-timeout 5`；session 7，1867 帧，584,687 B RX，0 CRC/坏帧/丢帧。
+4. 16 条命令是否全回？**16/16**，0 timeout；minimal 4/4、system 5/5、power 2/2、touch 2/2、extras 3/3。
+5. PING/PONG 与 RTT？56/56 PONG、0 超时；平均 179.245 ms、最大 1092.777 ms、末次 63.221 ms；最大 RX 间隔 1058.9 ms。
+6. USB 是否贯通？PHY/MTU3/UDC/Gadget/ACM 全 configured；Windows 识别 18d1:d6d6 COM8，HELLO 成功，真实 PING/PONG 成功。
+7. TOUCH 是否解决？**没有**：TOUCH 响应成功但 `driver none/driver_bound no/connected no/chip_id not_read`，硬件未绑定。
+8. 电池/温度/RTC？battery 77%、4.114 V、-92.72 mA、29.5 °C；thermal 29.5 °C；RTC 1798192362（09:52:42Z）。
+9. WDT/UFS/REGULATOR？UFS bound ufshcd-mtk、WDT bound mtk-wdt 正常；REGULATOR `unavailable`、WDT timeout/timeleft `?`，观测仍缺。
+10. 历史 btd/bwd panic 是否复现？**未复现**；无早期 panic、无 WDT reset、无重启循环、无断连；ERROR errors=0 warnings=1 仅 pinctrl 告警。
+11. Dashboard 是否真实 LIVE？是，LIVE 截图 17:58:50.950 T+418.4 s；但原始面板电池/触摸等因 tail-400 与文本解析缺陷未显示，已离线修复并用真实采集重放验证 21 tests OK；未重拍/未二次上机。
+12. 是否恢复 stock？18:02:09 gate 写回成功，18:03:28 `STOCK_RESTORED`；Linux 4.14.356-Suzaku、`boot_completed=1`、green、`PMIC_cold_reboot`、电池 97%/4.218 V/-288 mA/34.4 °C。
+13. pstore/截图？E4 无 panic，pstore 为空，旧 mqsas 文件不属 E4；真实 LIVE 截图 1 张，缺 UI 截图 1 张；首次/60/300 s 截图未捕获。
+14. 下一轮要做什么？补 touch 绑定与 chip_id、regulator summary/WDT 时间、Dashboard 工具完整性 preflight、在全新授权下用修复后的 Dashboard 做新真机验证；在此之前保持 stock、零写入设备。
+
+### 48.9 证据、提交与交付
+
+- 完整证据包：`__wsl/p36/real/expE4/package/`（32 文件）及原始 `__wsl/p36/real/expE4/usb_collector/session_007/`；主证据 `p3c26_e4_evidence.json` 102,970 B SHA256 `37c5db85149474c4a80ecbe8a4bf5b786b5bc0d67682406616651be258154c60`；命令表 `p3c26_e4_commands.csv` SHA256 `be5dd6f35c7fec11549d8b5ee712a09930ac31921d0a6a0a28da3ddbc9ddd890`；package 清单 `PACKAGE_SHA256SUMS.txt` SHA256 `bb0fe85d325b32730288cca3449d0c392e1382dc9b4abda6cdfb61f43cc992c3`。
+- 仓库派生快照：`docs/parts/p3c26_e4_evidence.json`、`p3c26_e4_commands.csv`、`p3c26_e4_session_summary.json`、`p3c26_dashboard_after_fix.json`。交付目录另有 `evidence/p3c26/` 原始包、Collector 证据、截图与日志。
+- D0 提交/CI/交付同步：**待回填**（本段在 D0 提交前写入；D1 更新为实际 commit/CI run 与 SHA256 校验结果）。
+- 结束时状态：target 保持 stock，E4 单次额度耗尽，不再写设备。
+

@@ -1,0 +1,60 @@
+{
+  "schema": "begonia-p3c26-e4-dashboard-offline-fix/1",
+  "observed_utc": "2026-12-25T10:29:00Z",
+  "target": "Dashboard 3.0 telemetry model replay of the real E4 usb_collector directory (offline; no live claim)",
+  "root_cause": [
+    "collect_telemetry read only the last 400 rows of session events.jsonl; the 16 early command responses (BATTERY, TOUCH, DRIVER_STATUS, RTC, REGULATOR, etc.) were pushed out by later HEARTBEAT/KLOG/STATUS rows",
+    "TOUCH and DRIVER_STATUS branches preferred flattened scalar fields over the rich text payload, reducing them to present=1"
+  ],
+  "fix": [
+    "server.py: _KEY_SESSION_EVENTS + _model_events keeps the last 400 events plus every key diagnostic event (deduplicated by line index)",
+    "server.py: TOUCH and DRIVER_STATUS parse fields.text first and derive touch_state/touch_driver/touch_present",
+    "tests/test_long_session_telemetry.py: regression fixture with 600 late HEARTBEAT events"
+  ],
+  "tests": {
+    "command": "python -m unittest discover -s tools/usb_diag_web/tests",
+    "ran": 21,
+    "result": "OK"
+  },
+  "files": {
+    "server.py_sha256": "e007d3dc2208cf18dcee76e57cde176ba8f99d390b560c65bf9ff5ff034f7a70",
+    "test_long_session_telemetry.py_sha256": "02a820913a5ca674ce7534dc4dce277e3540fc18a5855f2013b7e89f75904d59"
+  },
+  "replayed_model_after_fix": {
+    "battery": {
+      "percent": 77,
+      "voltage_uv": 4114000,
+      "current_ua": -92720,
+      "temp_c": 29.5,
+      "status": "Discharging",
+      "health": "Good",
+      "technology": "Li-ion"
+    },
+    "temperature": {
+      "c": 29.5,
+      "millideg_c": 29500
+    },
+    "rtc": {
+      "epoch_s": 1798192362,
+      "iso": "2026-12-25T09:52:42.000Z"
+    },
+    "regulator": {
+      "summary": "unavailable"
+    },
+    "touch": {
+      "state": "no",
+      "present": "1",
+      "driver": "none",
+      "text": "driver: none driver_bound: no (rc=0) input_registered: no handler: registered (rc=0) connected=no firmware: not requested yet board: reset_gpio=0 claimed=no irq_gpio=0 claimed=no power: pinctrl_active=not_selected pinctrl_suspend=absent vddi=absent avdd=absent chip_id: not_read touch: UP points=0 events=0 down=0 up=0 position: none trail:"
+    },
+    "driver_status": "begonia wakeup diagnostic (read-only) wakeup_count: 0 suspend_attempts: 0 resume_count: 0 last_suspend_ms: 0 last_resume_ms: 0 last_pm_action: 0 suspend_pending: -- resume_pending: -- sources (name active event_count active_count wakeup_count total_ms max_ms):  battery inactive 1 1 0 0 0  alarmtimer.0.auto inactive 0 0 0 0 0  mt6359-rtc inactive 0 0 0 0 0  musb-hdrc inactive 0 0 0 0 0 active_sources: 0",
+    "observations": {
+      "sessions_read": 1,
+      "events_read": 416,
+      "touch_events": 1,
+      "driver_status_events": 1
+    }
+  },
+  "device_writes": 0,
+  "note": "This is an offline replay of captured data; it is not a new live Dashboard screenshot or device session."
+}
