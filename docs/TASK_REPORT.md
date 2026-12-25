@@ -4298,6 +4298,9 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 - 完整证据包：`__wsl/p36/real/expE4/package/`（32 文件）及原始 `__wsl/p36/real/expE4/usb_collector/session_007/`；主证据 `p3c26_e4_evidence.json` 102,970 B SHA256 `37c5db85149474c4a80ecbe8a4bf5b786b5bc0d67682406616651be258154c60`；命令表 `p3c26_e4_commands.csv` SHA256 `be5dd6f35c7fec11549d8b5ee712a09930ac31921d0a6a0a28da3ddbc9ddd890`；package 清单 `PACKAGE_SHA256SUMS.txt` SHA256 `bb0fe85d325b32730288cca3449d0c392e1382dc9b4abda6cdfb61f43cc992c3`。
 - 仓库派生快照：`docs/parts/p3c26_e4_evidence.json`、`p3c26_e4_commands.csv`、`p3c26_e4_session_summary.json`、`p3c26_dashboard_after_fix.json`。交付目录另有 `evidence/p3c26/` 原始包、Collector 证据、截图与日志。
-- D0 提交/CI/交付同步：**待回填**（本段在 D0 提交前写入；D1 更新为实际 commit/CI run 与 SHA256 校验结果）。
+- D0：common 无改动（保持 `a712b6be6af50f5166de346f4bbf9c73d543ea6c`，tree `e14c7865ed2e6816e3917e614a5d516c005c62a4`）；project D0 提交 `a942f116623a3263a3e05a2869de174e13e1c188`（tree `887b4dfa352f92b39ef9273acb2bf6f9fcea6f98`），patch 仍为 0001–0072。
+- D0 CI：run `51772888371` **success 4/4**（created 2026-12-25T10:47:32Z，updated 2026-12-25T10:50:23Z）：`SECRET_SCAN: CLEAN`、`patch count: 72`、两次 `VERDICT: TREE_IDENTICAL`、`kernel/src snapshot: consistent`；日志 `evidence/p3c26/ci_d0_51772888371.log`。
+- D0 交付同步（docs 态）：`files=6542 sha_lines=6540 CHECK_RC=0 failed=0`；docs SHA256：TASK_REPORT `4c54fbc098e9a03ccc60731fde79128d5284bb6d99ae3a2176b52b2b6ccbfd50`、PROGRESS `5e9b1caa441abcdaa68d676ea95dbf36e61af360c362e9a8591a74f5181d0ee4`、README `2fd0f50a0bc03659712a7ae884450df4524e22bd127e000345701cadf6a0b983`；交付 `evidence/p3c26/package/` 的 evidence/commands/dashboard_after_fix 哈希与本地一致。
+- D1：仅把 D0 commit/CI/同步结果写入 §48.9 与 PROGRESS（不改代码、不改补丁/证据内容），随后做最终交付同步复验。
 - 结束时状态：target 保持 stock，E4 单次额度耗尽，不再写设备。
 

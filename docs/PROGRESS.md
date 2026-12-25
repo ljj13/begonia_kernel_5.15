@@ -1115,3 +1115,8 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 - 原始证据包 `__wsl/p36/real/expE4/package/` 32 文件；docs/parts 增加 p3c26_e4_evidence.json、p3c26_e4_commands.csv、p3c26_e4_session_summary.json、p3c26_dashboard_after_fix.json；`TASK_REPORT.md` 新增 §48（14 项答复、缺口、对比、恢复、证据哈希）。
 - 仍缺：触摸硬件未绑定（driver none/chip_id not_read）、REGULATOR unavailable、WDT timeout/timeleft `?`、首次/60/300 s LIVE 截图缺失、修复后 Dashboard 未再真机验证；pstore 为空因无 panic。
 
+## 更新 2026-12-25（P3-C.26 D1）
+- D0 提交 `a942f116623a3263a3e05a2869de174e13e1c188`（tree `887b4dfa352f92b39ef9273acb2bf6f9fcea6f98`）已推送；D0 CI `51772888371` **success 4/4**（updated 2026-12-25T10:50:23Z），`SECRET_SCAN: CLEAN`、`patch count: 72`、两次 `TREE_IDENTICAL`、`kernel/src snapshot: consistent`；日志 `p36/ci_d0_51772888371.log`。
+- D0 交付同步（docs 态）：`files=6542 sha_lines=6540 CHECK_RC=0 failed=0`；docs SHA256：TASK_REPORT `4c54fbc0…`、PROGRESS `5e9b1caa…`、README `2fd0f50a…`；`evidence/p3c26/package/` 哈希与本地一致。
+- D1 仅回填 D0 CI/同步记录到 `TASK_REPORT.md` §48.9 与本文件，不改代码/补丁/证据；随后做最终交付同步并复验 SHA256。
+
