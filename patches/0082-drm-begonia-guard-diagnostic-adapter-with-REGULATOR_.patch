@@ -1,0 +1,33 @@
+From 8e12ed8c94a74c40f84ec21273a14c293e8ce105 Mon Sep 17 00:00:00 2001
+From: Fog Local <fog@localhost>
+Date: Sat, 26 Dec 2026 04:21:57 +0800
+Subject: [PATCH] drm: begonia: guard diagnostic adapter with REGULATOR_DIAG
+ config
+
+---
+ drivers/gpu/drm/tiny/begonia_dash2.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/gpu/drm/tiny/begonia_dash2.c b/drivers/gpu/drm/tiny/begonia_dash2.c
+index cc955985f..db7ebd767 100644
+--- a/drivers/gpu/drm/tiny/begonia_dash2.c
++++ b/drivers/gpu/drm/tiny/begonia_dash2.c
+@@ -336,6 +336,7 @@ static u32 dash2_fingerprint(const struct begonia_d2_state *s)
+  * item that also serialises dash2_paint(); nothing else reads these.  The
+  * four vendor snapshots used to be ~2.7 KB of stack per refresh tick.
+  */
++#ifdef CONFIG_BEGONIA_REGULATOR_DIAG
+ static enum begonia_d2_st begonia_reg_diag_d2_state(unsigned int state)
+ {
+ 	switch (state) {
+@@ -349,6 +350,7 @@ static enum begonia_d2_st begonia_reg_diag_d2_state(unsigned int state)
+ 		return BEGONIA_D2_UNKNOWN;
+ 	}
+ }
++#endif /* CONFIG_BEGONIA_REGULATOR_DIAG */
+ 
+ static struct {
+ 	struct begonia_boot_meta meta;
+-- 
+2.43.0
+

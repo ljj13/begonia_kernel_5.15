@@ -336,6 +336,7 @@ static u32 dash2_fingerprint(const struct begonia_d2_state *s)
  * item that also serialises dash2_paint(); nothing else reads these.  The
  * four vendor snapshots used to be ~2.7 KB of stack per refresh tick.
  */
+#ifdef CONFIG_BEGONIA_REGULATOR_DIAG
 static enum begonia_d2_st begonia_reg_diag_d2_state(unsigned int state)
 {
 	switch (state) {
@@ -349,6 +350,7 @@ static enum begonia_d2_st begonia_reg_diag_d2_state(unsigned int state)
 		return BEGONIA_D2_UNKNOWN;
 	}
 }
+#endif /* CONFIG_BEGONIA_REGULATOR_DIAG */
 
 static struct {
 	struct begonia_boot_meta meta;
