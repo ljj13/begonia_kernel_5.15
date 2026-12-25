@@ -1,0 +1,458 @@
+{
+  "schema": "begonia.p3c27.v30_combined.build.v1",
+  "recorded_utc": "2026-12-25T12:34:38.889634+00:00",
+  "offline_only": true,
+  "device_operations": 0,
+  "target": "//common:kernel_aarch64_begonia_v30_combined_dist",
+  "dist": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c27_v30_combined_20261225_202722",
+  "build_log": "/home/Fog/projects/begonia-gki-5.15/logs/v30_combined_20261225_202722.log",
+  "build_log_sha256": "ab8ac506460284b5df96ecdc6cc94c79d44b3a600b1e1779b0d7a9a359672d6e",
+  "source": {
+    "common_upstream_baseline": "a712b6be6af50f5166de346f4bbf9c73d543ea6c",
+    "common_release": "5.15.216-android14-11-maybe-dirty",
+    "lto": "thin",
+    "local": true,
+    "jobs": 6
+  },
+  "result": {
+    "build_ok": true,
+    "bazel_elapsed_s": 375.268,
+    "proc_lifecycle_acceptance": "PASS",
+    "finalize": "FINALIZE_OK",
+    "manifest_entries": 77
+  },
+  "verdict_lines": [
+    "ld.lld: warning: drivers/gpu/drm/tiny/begonia_dash2.c:335:0: stack frame size (2720) exceeds limit (2048) in function 'dash2_refresh'",
+    "ld.lld: warning: drivers/regulator/begonia_regulator_diag.c:381:0: stack frame size (3440) exceeds limit (2048) in function 'begonia_reg_diag_proc_show.73645107ccd1b772a86d765794da3f67'",
+    "ld.lld: warning: drivers/regulator/begonia_regulator_diag.c:328:0: stack frame size (13440) exceeds limit (2048) in function 'begonia_reg_diag_get'",
+    "ld.lld: warning: drivers/soc/mediatek/begonia_dt_compat.c:1738:0: stack frame size (3184) exceeds limit (2048) in function 'begonia_i2c_normalize'",
+    "INFO: Elapsed time: 375.268s, Critical Path: 374.01s",
+    "INFO: Build completed successfully, 2 total actions",
+    "PROC_LIFECYCLE_ACCEPTANCE_PASS",
+    "FINALIZE_OK",
+    "BUILD_OK"
+  ],
+  "config": {
+    "CONFIG_SPI": "y",
+    "CONFIG_SPI_MASTER": "y",
+    "CONFIG_SPI_MT65XX": "y",
+    "CONFIG_SPI_SPIDEV": "<absent>",
+    "CONFIG_INPUT": "y",
+    "CONFIG_INPUT_EVDEV": "y",
+    "CONFIG_FW_LOADER": "y",
+    "CONFIG_OF": "y",
+    "CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS": "y",
+    "CONFIG_BEGONIA_TOUCH_DIAG": "y",
+    "CONFIG_BEGONIA_WAKEUP_DIAG": "y",
+    "CONFIG_I2C": "y",
+    "CONFIG_I2C_CHARDEV": "y",
+    "CONFIG_I2C_MT65XX": "y",
+    "CONFIG_BEGONIA_POWER_MON": "y",
+    "CONFIG_BEGONIA_BATTERY": "y",
+    "CONFIG_BEGONIA_REBOOT_DIAG": "y",
+    "CONFIG_BEGONIA_MT6360_VBUS": "y",
+    "CONFIG_BEGONIA_REGULATOR_DIAG": "y",
+    "CONFIG_BEGONIA_REGULATOR_AUDIT": "y",
+    "CONFIG_BEGONIA_ANDROID_DIAG": "y",
+    "CONFIG_WATCHDOG": "y",
+    "CONFIG_WATCHDOG_SYSFS": "<absent>",
+    "CONFIG_DEBUG_FS": "y",
+    "CONFIG_IKCONFIG": "y",
+    "CONFIG_MTK_IOMMU": "<absent>",
+    "CONFIG_DRM_MEDIATEK": "<absent>",
+    "CONFIG_MALI_MIDGARD": "<absent>"
+  },
+  "config_sha256": "4c58442b998d738909a3d51e4916ad01da99221c09af0368faa499c1ca572af6",
+  "artifacts": [
+    {
+      "name": ".config",
+      "bytes": 197357,
+      "sha256": "4c58442b998d738909a3d51e4916ad01da99221c09af0368faa499c1ca572af6"
+    },
+    {
+      "name": "6lowpan.ko",
+      "bytes": 65073,
+      "sha256": "fa78f4886d8b3d17620aaf0baa31377fa21f98113d5ebd660213882330c65eda"
+    },
+    {
+      "name": "8021q.ko",
+      "bytes": 90233,
+      "sha256": "a7369e014e1f3176b99b08b8f1384cec0a5930b2a95ea8195940f8238231e637"
+    },
+    {
+      "name": "Image",
+      "bytes": 41470464,
+      "sha256": "b3adc176a0ecbfae3cb8ad77c44e13e6dc1eb7f83beb5ba383cc2228a727ef84"
+    },
+    {
+      "name": "Image.gz",
+      "bytes": 16170948,
+      "sha256": "09afa65afb56cad9db374ae92aa52f891a66610ad438b4dad856509acae2729b"
+    },
+    {
+      "name": "Image.lz4",
+      "bytes": 19385652,
+      "sha256": "47231e58e744eabb1e4fe5952bef7d869e2a8acc4ded3a19f3e1dee567705a1c"
+    },
+    {
+      "name": "MANIFEST.txt",
+      "bytes": 2888,
+      "sha256": "bf62749aaac872506fc3c9e88cd6b58822ef868e82e05fb57bd13119c1ec0105"
+    },
+    {
+      "name": "Module.symvers",
+      "bytes": 911447,
+      "sha256": "4224f7ff72847b2610421c4fcf24d51bd295c662049bb00a0047504ecef5d3ec"
+    },
+    {
+      "name": "System.map",
+      "bytes": 10909894,
+      "sha256": "72f8482d00285a6d901d4a67c62f3c4b575059f3d56d3a13bf15d86a3cbf1f9e"
+    },
+    {
+      "name": "aqc111.ko",
+      "bytes": 60721,
+      "sha256": "699429b32aae073d25f07d12b6bc779e4d27887e7d95d62d15da4301ccf0204f"
+    },
+    {
+      "name": "asix.ko",
+      "bytes": 141329,
+      "sha256": "ed87f4df7b847aee0c8fed086dfcd97b9a3fcb23ae48fc6a3814121895acbf08"
+    },
+    {
+      "name": "ax88179_178a.ko",
+      "bytes": 85041,
+      "sha256": "12bbede2e244e959c1052afef8d969ec7f54f81d8f419fa43a6a300d6bb212fb"
+    },
+    {
+      "name": "bluetooth.ko",
+      "bytes": 1901257,
+      "sha256": "22c550f883e9a864c5513e6465ea183f160d04b208227d88b9a69aef500865da"
+    },
+    {
+      "name": "bsd_comp.ko",
+      "bytes": 28369,
+      "sha256": "947c02ae2bc849f0f754db2b2aead51f04a334b0f698801baf511fa7c63ffdf7"
+    },
+    {
+      "name": "btbcm.ko",
+      "bytes": 46041,
+      "sha256": "5dcccd4e4fb4b9df9554d9d6f07f9c8ac4d7241f91543ff957572079fd23da28"
+    },
+    {
+      "name": "btqca.ko",
+      "bytes": 52425,
+      "sha256": "6a1ec342a6382543fbb6e203eba5c232757299ddd11eeb81c11503aa7f52d052"
+    },
+    {
+      "name": "btsdio.ko",
+      "bytes": 39793,
+      "sha256": "5195512e8b03d0248308b0ad3b93f0e7c9cf7bf1b9b9289aebf9768b8dffe68c"
+    },
+    {
+      "name": "can-bcm.ko",
+      "bytes": 74857,
+      "sha256": "530f872bcc9f43982c58dabcc28584878dabc4782aae5c459d0a82ef0b04b1cc"
+    },
+    {
+      "name": "can-dev.ko",
+      "bytes": 95009,
+      "sha256": "4a1c9cc585e969cce397b2cab5cc52cfbe904fd046556ce2bfe50d868b82c4fb"
+    },
+    {
+      "name": "can-gw.ko",
+      "bytes": 56145,
+      "sha256": "d85001523f7b595ab870fbcfa334f6c140f060050a79afdd67e9898acc19e66f"
+    },
+    {
+      "name": "can-raw.ko",
+      "bytes": 65953,
+      "sha256": "f7bc0601d7f58033819f0214f55a4c9767a0017fe2d3655609716e74ee8f1839"
+    },
+    {
+      "name": "can.ko",
+      "bytes": 66057,
+      "sha256": "bd86a753a4e37cd8cc06b18f373977b61c4a798a6f4eb890d1e0b75b8d6e61fe"
+    },
+    {
+      "name": "cdc-acm.ko",
+      "bytes": 103697,
+      "sha256": "53bf82530fb684ae8313067120ec0e97bbd77e6199022ffdee32d061c348e303"
+    },
+    {
+      "name": "cdc_eem.ko",
+      "bytes": 25329,
+      "sha256": "f8cabb67e092bce884c66ee7ae136cb716da2eb50f2d039d5534d2c09a3260d6"
+    },
+    {
+      "name": "cdc_ether.ko",
+      "bytes": 58241,
+      "sha256": "7a5e3a95c47cca6b1804711b6a2b6158ad6fdfca90c0118c91540033203c5634"
+    },
+    {
+      "name": "cdc_ncm.ko",
+      "bytes": 100905,
+      "sha256": "a7fa8bd007cb9c1134d003e0eeea27c2cfc867c3ae2cae51f670ba02559d8c1e"
+    },
+    {
+      "name": "diag.ko",
+      "bytes": 19825,
+      "sha256": "19a89c6b46e4bff5f7be929aef753f423ff015db33877c25269fd5d8982c4c57"
+    },
+    {
+      "name": "ftdi_sio.ko",
+      "bytes": 193681,
+      "sha256": "535be3a3abccab315b108e3499eb4576463b01017d679af6c277878145f596f2"
+    },
+    {
+      "name": "hci_uart.ko",
+      "bytes": 277121,
+      "sha256": "607bc30c8781bf99f9c344d3ca563854ec2bc8ffb4089c4800ceedba6eb3d17f"
+    },
+    {
+      "name": "hidp.ko",
+      "bytes": 132577,
+      "sha256": "9b6afc8b541a4eed46816013b6435619dfb6d99163d46e093fecd56079c32f1b"
+    },
+    {
+      "name": "ieee802154.ko",
+      "bytes": 312049,
+      "sha256": "9f1e3502aee89cbe906f457efd313a9275a512d658dbe02d1fb08aca8db01b09"
+    },
+    {
+      "name": "ieee802154_6lowpan.ko",
+      "bytes": 62689,
+      "sha256": "039f19222d18be89d0a50a6ce64018c3ddf1fe0cb4d2f57cf1a94cb7450cbc0d"
+    },
+    {
+      "name": "ieee802154_socket.ko",
+      "bytes": 90673,
+      "sha256": "f93249dc6e64985b33cc11d66ecb2911ebbc100799aab3311a8e929bf51878d5"
+    },
+    {
+      "name": "kernel_aarch64_begonia_v30_combined_Module.symvers",
+      "bytes": 911447,
+      "sha256": "4224f7ff72847b2610421c4fcf24d51bd295c662049bb00a0047504ecef5d3ec"
+    },
+    {
+      "name": "kernel_aarch64_begonia_v30_combined_modules",
+      "bytes": 1514,
+      "sha256": "aa96156750c55fad1d83c6801c7ac23edca763a0ef5573c5b244b5630969fb05"
+    },
+    {
+      "name": "kheaders.ko",
+      "bytes": 3773649,
+      "sha256": "75a4cd1caf7fb1a9a4e561955e2c25f1e45ff2d0bed3395578984e4600c37f24"
+    },
+    {
+      "name": "l2tp_core.ko",
+      "bytes": 158553,
+      "sha256": "9ab3a1236195179fe5d5f8826c80679c2ed207b8167cefd72af6f644c33a05e4"
+    },
+    {
+      "name": "l2tp_ppp.ko",
+      "bytes": 89633,
+      "sha256": "26d47da29732c59f63e2423610442cbcf6e52cd49fcc384f76b25743418eca7c"
+    },
+    {
+      "name": "libarc4.ko",
+      "bytes": 15889,
+      "sha256": "12c04ee77044fea31932d5ad5aa64d440877df168b8257fa9568a8b324393106"
+    },
+    {
+      "name": "mac802154.ko",
+      "bytes": 273937,
+      "sha256": "dc65df6e59cd1114acdb407e881e3454acc1522be23ac606054a592403fc5e44"
+    },
+    {
+      "name": "mediatek-cpufreq-hw.ko",
+      "bytes": 28641,
+      "sha256": "6fd43b58176982d8f782c6d11dc5e6cac0406a0a7389890c51b1bcea9e63f466"
+    },
+    {
+      "name": "mii.ko",
+      "bytes": 33849,
+      "sha256": "700d831cd1ac8b6b27a3f29e27ef8c56e03e2a9e8ed52e1a6d2c6a1c1e9055b3"
+    },
+    {
+      "name": "modules.alias",
+      "bytes": 67944,
+      "sha256": "84d816be301e91d581d985c91962648198dd758568a3d881bdf4440ba584bd87"
+    },
+    {
+      "name": "modules.builtin",
+      "bytes": 23288,
+      "sha256": "52aaca3aa7a737e7d17e1622a7008225b491aad49ebf6f1f0d880db316645b0f"
+    },
+    {
+      "name": "modules.builtin.modinfo",
+      "bytes": 146979,
+      "sha256": "67c56ce95fb51074d3ef94304109e7e14d50f6b1678d67537f8b0e6988774180"
+    },
+    {
+      "name": "modules.dep",
+      "bytes": 1454,
+      "sha256": "f10543b44aa4495d7b96dae14bc35b28d7862e72c6e95ba55d573c50716051f4"
+    },
+    {
+      "name": "modules.symbols",
+      "bytes": 13924,
+      "sha256": "8c1d69642d350b52ab53f693dc6940eed7fc1a8cef5ba7e9df6d9e88cc8ac837"
+    },
+    {
+      "name": "mt6785-begonia.dtb",
+      "bytes": 14486,
+      "sha256": "32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4"
+    },
+    {
+      "name": "mt6785.dtb",
+      "bytes": 10416,
+      "sha256": "4afa1b5fce7f30f1449649bd9c4dc3b7150fb7f61b030939b076095c39395934"
+    },
+    {
+      "name": "nfc.ko",
+      "bytes": 340113,
+      "sha256": "0963c6b4646a4c06de09ed44adc8db52809d5332124a9a3c57a46c8e24fcaa4c"
+    },
+    {
+      "name": "nhc_dest.ko",
+      "bytes": 17433,
+      "sha256": "14100dfcf7534d965609aab594391a0e8a6a89135b0a6d96aedadea28559ed90"
+    },
+    {
+      "name": "nhc_fragment.ko",
+      "bytes": 17401,
+      "sha256": "fc1c4af865b6a13b9b0f5cde9ebb2e8249fa80b08801ac77d6adb5b60301cc1c"
+    },
+    {
+      "name": "nhc_hop.ko",
+      "bytes": 17361,
+      "sha256": "caf251cf088905b9abe619c8d67a1ab002c50180e69891837588c17f2d9e0756"
+    },
+    {
+      "name": "nhc_ipv6.ko",
+      "bytes": 17369,
+      "sha256": "dfdca488c0c4cfdd69a440b621b07b55197899d5f8095793b434b7322d08e8fd"
+    },
+    {
+      "name": "nhc_mobility.ko",
+      "bytes": 17401,
+      "sha256": "a4feb94bf95bcd39ecb69fca67b52e1180d5d94f38586dce0230e3faeba72992"
+    },
+    {
+      "name": "nhc_routing.ko",
+      "bytes": 17393,
+      "sha256": "c6c11c4147dc9b66d0956d12b60f6c0ab5a6b4e3eea65ecd2503ca4035a17a5c"
+    },
+    {
+      "name": "nhc_udp.ko",
+      "bytes": 24529,
+      "sha256": "19a82efb0b1e2beac7f1f77f0a2b2f66006111d69aa32aedf780a9530dd817a6"
+    },
+    {
+      "name": "ppp_deflate.ko",
+      "bytes": 26777,
+      "sha256": "31c5888c87ee527015c6c9677cd7e5c47dbd1cd588501a06288b7c869cea6890"
+    },
+    {
+      "name": "ppp_generic.ko",
+      "bytes": 147345,
+      "sha256": "bd4ddff9d5ac971dd728cbe51cd3fea306ead5a990d350e4b97faa6a63f77dbf"
+    },
+    {
+      "name": "ppp_mppe.ko",
+      "bytes": 27737,
+      "sha256": "2484e923bf07c88c23c159fa972f021281244fdf100d4d7cbf146f4c770ae62f"
+    },
+    {
+      "name": "pppox.ko",
+      "bytes": 27345,
+      "sha256": "2d6f4d6ac9be2b54a5fa4f2f592f2c92399d5c6eecc629c9a098715954c62f2a"
+    },
+    {
+      "name": "pptp.ko",
+      "bytes": 47105,
+      "sha256": "8c6eb7a7978d639e41b508b72d47fca6e3cb88056ff2ee672db129ea7825b441"
+    },
+    {
+      "name": "proc_lifecycle_acceptance.json",
+      "bytes": 2513,
+      "sha256": "2f9affaff60b81d8df6ba46577e77a1011f8da6966bf5f2ed22a965a1f49a7bd"
+    },
+    {
+      "name": "r8152.ko",
+      "bytes": 330969,
+      "sha256": "4a8afd8e7d844a63b6b0d75285f332ae41c35a9e73894a7c0fb725f6e9013583"
+    },
+    {
+      "name": "r8153_ecm.ko",
+      "bytes": 23425,
+      "sha256": "3d52bc44b136b515a0f2a55ea61f308fb3fd5350c0e4433d940c8b9ad89a37a5"
+    },
+    {
+      "name": "rfcomm.ko",
+      "bytes": 281737,
+      "sha256": "843a877d22e4ef2cc88e9a1ba8de0f7476e9c284dac79a60ae1a0c39a82ad143"
+    },
+    {
+      "name": "rfkill.ko",
+      "bytes": 77769,
+      "sha256": "a621af8d690d99e0fdd585c1fc5f782f593646c7a7b61b2562aa3eef29a37f96"
+    },
+    {
+      "name": "rtl8150.ko",
+      "bytes": 48529,
+      "sha256": "04b82d019a1f44a6493904c1f038c4b70df332c9dc7d0640d4309e4e7a5066c2"
+    },
+    {
+      "name": "slcan.ko",
+      "bytes": 42041,
+      "sha256": "3191e918de13983c9028f6b2616e1e9acba9f28257567f6eeff8ec7ca5f4e8ea"
+    },
+    {
+      "name": "slhc.ko",
+      "bytes": 24873,
+      "sha256": "59249b5f208cb962a291ca886d25f2585e6173d4d58d262ab56a7f2f72fc67e7"
+    },
+    {
+      "name": "tipc.ko",
+      "bytes": 911665,
+      "sha256": "ae95bc5a54c9df52db35e38fcfcae3ca07c65b3c288369825e1e7ebb190338c6"
+    },
+    {
+      "name": "usbnet.ko",
+      "bytes": 130793,
+      "sha256": "df0c89ae0c5986a74bbb6dc370ec8176688f4468874fc1ab65daf35c6e73364d"
+    },
+    {
+      "name": "usbserial.ko",
+      "bytes": 152545,
+      "sha256": "2fd3804d475752829ef873c55feab49d52c667d6029de9e1a4c839acf9d490ee"
+    },
+    {
+      "name": "vcan.ko",
+      "bytes": 22929,
+      "sha256": "428357f682b2f47aa83c7ec0e670ec052c81e988bb558b9d54564680d8efc232"
+    },
+    {
+      "name": "vmlinux",
+      "bytes": 551438872,
+      "sha256": "4489942d1514f6c5c15e1c5414f064a4930b84d67fd74427e9b49cfa9cbf8f38"
+    },
+    {
+      "name": "vmlinux.symvers",
+      "bytes": 887632,
+      "sha256": "8f296d14b1a1ecc51e09c9b55e7c4c5ea526641b1f4fd2d357e43eb9310e078e"
+    },
+    {
+      "name": "zram.ko",
+      "bytes": 78145,
+      "sha256": "f62edc02292784902a47416de68696ea9e6245b3954e4b1aa332d8c16f2429aa"
+    },
+    {
+      "name": "zsmalloc.ko",
+      "bytes": 84681,
+      "sha256": "8b6ddaa8c8885978adb1bb14d9ea528fe6cc8e8d71b8b0e8d98ac414d75c6f10"
+    }
+  ]
+}

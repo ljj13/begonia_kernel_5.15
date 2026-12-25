@@ -1,0 +1,52 @@
+$ final rebuild: changed GPU C files, kbase thin archive, ThinLTO and module
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'
+make[1]: Entering directory '/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/gpu/out_build'
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+  CC      /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.o
+  CC      /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o
+make[1]: Leaving directory '/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/gpu/out_build'
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'
+make[1]: Entering directory '/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/gpu/out_build'
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+mali MTK evironment, building r25p0 DDK
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY := y
+mtk-Kbuild CONFIG_MALI_PLATFORM_THIRDPARTY_NAME := mt6785
+*GPU defined GPU BM QoS 2.0
+  MODPOST /home/Fog/projects/kbase_attempt/midgard/Module.symvers
+  CC [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.o
+  LD [M]  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
+  BTF [M] /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
+Skipping BTF generation for /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko due to unavailability of vmlinux
+make[1]: Leaving directory '/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/gpu/out_build'
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/sources/gki/common'

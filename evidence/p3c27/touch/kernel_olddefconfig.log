@@ -1,0 +1,6 @@
+make[1]: Entering directory '/tmp/touch-kbuild'
+  GEN     Makefile
+#
+# No change to .config
+#
+make[1]: Leaving directory '/tmp/touch-kbuild'

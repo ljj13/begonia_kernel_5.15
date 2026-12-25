@@ -1,0 +1,54 @@
+{
+  "schema": "begonia.p3c27.watchreg.evidence.v1",
+  "observed_at": "2026-12-25T20:05:00+08:00",
+  "task": "P3 watchdog/regulator real read-only status and host verification",
+  "tree": "/home/Fog/projects/begonia-gki-5.15",
+  "common": "/home/Fog/projects/begonia-gki-5.15/sources/gki/common",
+  "common_head_at_start": "a712b6be6",
+  "device_operations": {"adb": false, "fastboot": false, "serial": false, "runner": false, "authorization_ledger": false, "partition_write": false, "watchdog_start_stop_ping": false, "regulator_disable_enable_trial": false},
+  "frozen_e4_v24_2_modified": false,
+  "git_committed": false,
+  "source_changes": [
+    {"file": "drivers/watchdog/mtk_wdt.c", "repo": "common", "added": 101, "deleted": 0, "purpose": "registered watchdog state mapping and /proc/begonia_wdt_diag read-only export", "existing_ops_changed": false},
+    {"file": "include/linux/begonia_wdt_status.h", "repo": "common", "status": "new", "lines": 147, "purpose": "pure WDT state mapping and stable text formatting with REAL/UNKNOWN/UNAVAILABLE"},
+    {"file": "drivers/regulator/core.c", "repo": "common", "added": 111, "deleted": 0, "purpose": "core class snapshot of live rdev state and actual consumer_list, gated by CONFIG_BEGONIA_REGULATOR_DIAG", "config_off_behavior": "all new core functions and unregister hook excluded by #ifdef; header static-inline stubs remain"},
+    {"file": "drivers/regulator/begonia_regulator_diag.c", "repo": "common", "added": 216, "deleted": 8, "purpose": "audit slot state, lifecycle invalidation, device refs, independent read-only /proc/begonia_regulator_diag renderer"},
+    {"file": "include/linux/begonia_regulator_diag.h", "repo": "common", "added": 41, "deleted": 0, "purpose": "public snapshot structures and config-off stubs"}
+  ],
+  "new_tools": {"dir": "/home/Fog/projects/begonia-gki-5.15/tools/watchreg_diag_test", "makefile": true, "test_wdt_lines": 11, "test_reg_lines": 36, "note": "shim is copied/extended from legacy regulator_diag_test interface; uncompiled binaries cleaned"},
+  "watchdog_contract": {
+    "path": "/proc/begonia_wdt_diag", "mode_octal": "0444", "read_only": true,
+    "binding_registered": "real only after successful watchdog registration; count 1",
+    "timeout": "registered watchdog_device.timeout seconds when nonzero; unset is UNKNOWN; no hardware decode",
+    "timeleft": "only watchdog_ops.get_timeleft if supplied by driver; mtk_wdt supplies none so UNKNOWN",
+    "count": "CONFIG_BEGONIA_BOOT_STATE existing exported begonia_boot_state_get_wdt ping_count; zero is real when supported",
+    "last_ping": "real only when boot state says active and count nonzero; unsupported/unseen UNKNOWN",
+    "hardware_raw_register_decode_added": false,
+    "device_runtime_values_claimed": false
+  },
+  "regulator_contract": {
+    "path": "/proc/begonia_regulator_diag", "mode_octal": "0444", "read_only": true,
+    "dependency_on_debugfs_regulator_summary": false,
+    "registered": "begonia_reg_diag_registered_count traverses regulator_class",
+    "relations": "actual rdev->consumer_list entries sampled under regulator_lock; supply name, device name, enable_count, internal_supply vs external_consumer; max 24 emitted with explicit truncation",
+    "constraints": "present with real boot_on/always_on/valid_ops_mask, otherwise unavailable/unknown",
+    "enabled": "same read-only _regulator_is_enabled used by prior diagnostics; negative rc becomes enabled=unknown with rc",
+    "legacy_declaration_metric": "init_data initial consumer supply count explicitly labeled legacy_initial_consumer_supplies, never presented as live relations",
+    "audit": "existing enable/disable behavior preserved; per-slot states pending/examined/skipped/disable_requested/disabled/disable_failed/unregistered with reason and enabled status",
+    "added_consumers": false, "per_rail_trial_shutdown": false
+  },
+  "host_tests": [
+    {"name": "new WDT mapping", "command": "make test (tools/watchreg_diag_test)", "result": "PASS", "exit_code": 0, "covers": ["registered real timeout/timeleft/count/last_ping", "unavailable discards stale input", "missing get_timeleft remains UNKNOWN", "unsupported count remains UNKNOWN even zero", "real callback zero distinguished", "unset timeout UNKNOWN"], "log": "evidence/p3c27/watchreg/wdt_host_test.log"},
+    {"name": "new regulator production renderer", "command": "make test (tools/watchreg_diag_test), production renderer compiled without BEGONIA_HOST_TEST", "result": "PASS", "exit_code": 0, "covers": ["live registered count 3 then 2", "external consumer relation", "internal supply relation", "real enabled/boot_on/always_on/mask", "unknown enabled from rc -95", "missing constraints unknown", "skipped always_on/audit_mode, pending and examined audit records", "unregistration accounting"], "limitations": "regulator core class traversal is supplied by fixture stub snapshots, not linked production core.c", "log": "evidence/p3c27/watchreg/reg_host_test.log"},
+    {"name": "legacy regulator diagnostics regression", "command": "make run (tools/regulator_diag_test)", "result": "PASS", "exit_code": 0, "covers": "legacy audit 33 checks 0 failures; normal 33 checks 0 failures; stub audit=0", "log": "evidence/p3c27/watchreg/existing_regdiag_test.log"}
+  ],
+  "build_status": {
+    "host_new_sources": "compiled and executed with Ubuntu 24.04 cc 13.3.0; new test build logs empty, make rc=0",
+    "kernel_build_performed_by_this_agent": false,
+    "lead_reported_cold_build_failure": "v30_qemu config both diag/audit disabled: registered_count/rdev_snapshot static inline stubs versus unguarded core definitions",
+    "fix_applied": "new core inventory functions and unregister call now under CONFIG_BEGONIA_REGULATOR_DIAG; disabled config falls back to header stubs",
+    "lead_rebuild_after_fix": "not yet reported to this agent",
+    "remaining_blocker": "kernel rebuild confirmation for final guarded source; no device-runtime validation allowed or performed"
+  },
+  "integration": {"build_files_changed": false, "configs_changed": false, "docs_changed": false, "required_integration_snippets": "none; uses existing CONFIG_WATCHDOG/MTK_WDT and CONFIG_BEGONIA_REGULATOR_DIAG/optional AUDIT/BOOT_STATE. Rebuild common with guarded core.c."}
+}

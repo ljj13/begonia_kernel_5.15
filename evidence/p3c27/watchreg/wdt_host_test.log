@@ -1,0 +1,15 @@
+begonia-wdt-diag v1 readonly=1 source=mtk_wdt_driver binding=registered registered_count=1 state=running active=1 timeout_s=real timeout_source=watchdog_device pretimeout_s=15 timeleft=real timeleft_source=watchdog_ops_get_timeleft count=real count_source=begonia_boot_state last_ping=real
+
+begonia-wdt-values v1 readonly=1 registered_count=1 timeout_s=31 timeleft_s=7 pings=10 hw_running=1 active=1 pretimeout_s=15 last_ping_ms=123456
+
+begonia-wdt-diag v1 readonly=1 source=mtk_wdt_driver binding=unavailable registered_count=0 timeout=unknown timeout_reason=not_registered timeleft=unknown timeleft_reason=not_registered count=unknown count_reason=not_registered last_ping=unknown
+
+begonia-wdt-values v1 readonly=1 registered_count=0 timeout_s=UNKNOWN timeleft_s=UNKNOWN pings=UNKNOWN hw_running=UNKNOWN active=UNKNOWN
+
+begonia-wdt-diag v1 readonly=1 source=mtk_wdt_driver binding=registered registered_count=1 state=stopped active=0 timeout_s=real timeout_source=watchdog_device pretimeout_s=15 timeleft=unknown timeleft_source=no_get_timeleft_callback count=real count_source=begonia_boot_state last_ping=unknown
+
+begonia-wdt-values v1 readonly=1 registered_count=1 timeout_s=31 timeleft_s=UNKNOWN:0 pings=0 hw_running=0 active=0 pretimeout_s=15 last_ping_ms=UNKNOWN:0
+
+begonia-wdt-values v1 readonly=1 registered_count=1 timeout_s=UNKNOWN:0 timeleft_s=0 pings=UNKNOWN:0 hw_running=0 active=0 pretimeout_s=0 last_ping_ms=UNKNOWN:0
+
+PASS wdt_host: real/unavailable/unknown mapping; missing callback never fabricated; real callback zero preserved

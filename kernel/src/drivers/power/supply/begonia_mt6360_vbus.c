@@ -2,14 +2,16 @@
 /*
  * begonia_mt6360_vbus.c - read-only MT6360 VBUS diagnostic for Xiaomi Begonia.
  *
- * The vendor 4.14 boot DT places the MT6360 sub-PMIC at:
- *   aliases { i2c5 = "/i2c5@11016000"; }
- *   i2c5@11016000 { reg = <0 0x11016000 ...>; subpmic@34 { ... }; }
- * The vendor controller node is normalized to "mediatek,mt6785-i2c" by
- * begonia_dt_compat.c.  The mainline i2c core honours the "i2c5" alias in
- * i2c_add_adapter(), so adapter number 5 is deterministic for this DT rather
- * than an enumeration guess.  This driver still verifies at attach time that
- * the adapter with nr 5 exists and reports its name and DT path.
+ * Vendor reference (begonia-dev_14.0): k85v1_64/cust.dtsi enables i2c5
+ * (i2c@11016000) with distinct children subpmic@34, subpmic_pmic@1a,
+ * subpmic_ldo@64 and usb_type_c@4e.  MT6360 PMU status is on the 0x34 slave.
+ * Vendor aliases { i2c5 = "/i2c5@11016000"; } make bus 5 a DT-derived intent,
+ * NOT a probe-time identity proof.  The GKI 5.15 in-tree mt6785.dtsi currently
+ * has no i2c controller nodes and mt6785-begonia.dts has no aliases/i2c5.
+ * Therefore nr=5 alone is never trusted: attach is allowed only when runtime
+ * adapter nr is 5 AND its OF node basename is i2c5@11016000 or i2c@11016000.
+ * Missing/unproven identity leaves state ADAPTER_IDENTITY_UNVERIFIED, with
+ * no client and no transfer.  No bus scan or fallback address is attempted.
  *
  * It creates one diagnostic i2c client at 0x34 and reads only four documented
  * status registers from the PMU slave.  It also registers a standard
@@ -32,6 +34,7 @@
 #include <linux/workqueue.h>
 
 #include "begonia_mt6360_diag.h"
+#include "begonia_mt6360_txn.h"
 
 #define BEGONIA_MT6360_I2C_BUS		5
 #define BEGONIA_MT6360_I2C_ADDR		0x34
@@ -59,27 +62,35 @@ static const char *g_state = "INIT";
  * Single 16-bit register-address write phase + single byte read phase.
  * The only I2C transfer issued by this driver.  No register-data write exists.
  */
+struct begonia_mt6360_xfer_ctx { struct i2c_adapter *adapter; };
+static int begonia_mt6360_xfer(void *priv, struct begonia_mt6360_wire_msg *wire, int count)
+{
+	struct begonia_mt6360_xfer_ctx *ctx = priv;
+	struct i2c_msg msg[2];
+	int i;
+	if (!ctx || !ctx->adapter || count != 2)
+		return -EINVAL;
+	for (i = 0; i < 2; i++) {
+		if (wire[i].flags & ~BEGONIA_MT6360_TXN_READ)
+			return -EINVAL;
+		msg[i].addr = wire[i].addr;
+		msg[i].flags = (wire[i].flags & BEGONIA_MT6360_TXN_READ) ? I2C_M_RD : 0;
+		msg[i].len = wire[i].len;
+		msg[i].buf = wire[i].buf;
+	}
+	return i2c_transfer(ctx->adapter, msg, count);
+}
 static int begonia_mt6360_read_reg(struct i2c_client *client, u16 reg, u8 *val)
 {
-	struct i2c_msg msgs[2];
-	u8 addr[2];
-	int ret;
-
-	addr[0] = (u8)(reg >> 8);
-	addr[1] = (u8)(reg & 0xff);
-	msgs[0].addr = client->addr;
-	msgs[0].flags = 0;
-	msgs[0].len = 2;
-	msgs[0].buf = addr;
-	msgs[1].addr = client->addr;
-	msgs[1].flags = I2C_M_RD;
-	msgs[1].len = 1;
-	msgs[1].buf = val;
-
-	ret = i2c_transfer(client->adapter, msgs, 2);
-	if (ret == 2)
-		return 0;
-	return ret < 0 ? ret : -EIO;
+	struct begonia_mt6360_xfer_ctx ctx = { .adapter = client->adapter };
+	return begonia_mt6360_read_reg_txn(&ctx, begonia_mt6360_xfer, client->addr, reg, val);
+}
+static bool begonia_mt6360_adapter_identity(struct i2c_adapter *adap)
+{
+	if (!adap || !adap->dev.of_node)
+		return false;
+	return begonia_mt6360_adapter_identity_nr(adap->nr,
+						 of_node_full_name(adap->dev.of_node));
 }
 
 static const char *begonia_mt6360_adapter_of_name(struct i2c_adapter *adap)
@@ -402,6 +413,16 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
 	g_state = "ATTACHING";
 	mutex_unlock(&g_diag_lock);
 
+	if (!begonia_mt6360_adapter_identity(adap)) {
+		i2c_put_adapter(adap);
+		mutex_lock(&g_diag_lock);
+		g_adapter_present = false;
+		g_state = "ADAPTER_IDENTITY_UNVERIFIED";
+		g_last_error = -ENODEV;
+		mutex_unlock(&g_diag_lock);
+		pr_info("begonia_mt6360_vbus: adapter nr/OF identity unproven; no client, no transfer\n");
+		return;
+	}
 	client = i2c_new_client_device(adap, &info);
 	i2c_put_adapter(adap);
 	if (IS_ERR(client)) {

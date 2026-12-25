@@ -122,7 +122,7 @@ jobs:
             echo "run_id=$GITHUB_RUN_ID"
             echo "runner_image=$ImageOS-$ImageVersion"
             echo "base=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c"
-              echo "expected_tree=e14c7865ed2e6816e3917e614a5d516c005c62a4"
+              echo "expected_tree=7d27f6092998db03a2c8a81696ca341c45c8186d"
             echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } | tee provenance/source_provenance.txt
 

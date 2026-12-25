@@ -4304,3 +4304,123 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 - D1：仅把 D0 commit/CI/同步结果写入 §48.9 与 PROGRESS（不改代码、不改补丁/证据内容），随后做最终交付同步复验。
 - 结束时状态：target 保持 stock，E4 单次额度耗尽，不再写设备。
 
+## 49. P3-C.27：六条只读诊断/依赖线路的源码实现、v30-combined 真实构建与补丁/CI 交付（2026-12-25）
+
+### 49.1 本轮结论、成熟度与不可跨越的边界
+
+**结论：本轮交付的是可审计的实现增量，不是可上机的触摸/电量计/GPU/DRM 修复。** 六条线路共落下了真实源码、配置片段、用户态观测/测试工具和证据；其中 `v30-combined` 完成一次真实的本机 Kleaf Thin-LTO 完整内核构建、modpost、最终链接与 dist 收口。全程没有 `adb`、`fastboot`、串口、runner 下发、设备镜像写入、重启或 QEMU 实机结论；冻结 E4/v24.2 镜像及既有真机证据未覆盖，仍保持 stock，E4 额度已耗尽，后续真机试验须重新授权。
+
+| 领域 | 已真实实现并落盘 | 最强证据 | 明确没有实现/不能声称 |
+|---|---|---|---|
+| Novatek touch + wakeup diag | 单一标准 `spi_driver`、直接探测、probe 所有权有界；ID/重置/传输诊断；固件门控与真实 IRQ 输入解码 | 189 项主机断言；两修改文件真实 arm64 编译零告警；v30-combined 整链 | E4 的 `driver:none` 具体根因、真实上电/GPIO/IRQ/固件/触摸恢复；board DT/ramoops 未改 |
+| Battery/MT6360 | 未标定双模型（原始电压暂测 + 独立库仑估算）；只读有界 MT6360 事务；fail-closed capacity/temp 等 | 73 项模型断言 + 35 项事务 mock；legacy 计算对照；整链 | 校准电量/OCV/内阻、真实电池 NTC、真实 PMIC auxadc、TG sensor 物理对应；充电控制；77%不是健康/准确度依据 |
+| Watchdog + regulator | 两个独立只读 `/proc` provider；真实绑定 WDT 与 live regulator/consumer 快照；config-off 修复 | WDT/真实 regulator renderer 主机 PASS；旧审计回归；整链与 proc 生命周期检查 PASS | MTK WDT 没有 `get_timeleft` 回调，timeleft 仍 UNKNOWN；旧 Collector/Dashboard 不自动消费新 `/proc`；真机冷启动/注销竞争未实测 |
+| GPU MT6785 | 外部 Midgard 树 `mt_gpufreq_get_cur_freq` 改走已有 CCF 的只读状态查询；PMU 对不可用时钟 fail-closed | 真正重编/重链的 `mali_kbase.ko`、符号与哈希 | 仅消除 1/4 stub；供电 enable/disable 与 GED last OPP 仍 fake/空；外部模块不在 v30-combined，不能上机 |
+| DRM/IOMMU/SMI | common 内 MT6785 SMI common/LARB 与 IOMMU M4U native data、TF_ID remap | 两对象真实 arm64 clang 编译 exit 0、nm 符号在 | 没有 MMSYS/OVL/RDMA/CMDQ/KMS/组件图/DT 集成；flags/coherence/gals/路由有未证实项；仍应视为 Route A 外研究，不能接管显示 DMA |
+| Android 无 ADB 观测 | 收窄已有探针、SELinux READY 与单次 mount 证据、13 里程碑纯状态模型、有界校验和 console v2 记录及离线解码器 | 共享核心头 C 主机断言 PASS；Python 17/17（含旧回归）；整链 | UDC 仲裁只是未接线纯策略；真实 vendor-hook 回调、console-ramoops 读回、服务 readiness、真实设备启动均未验证 |
+
+**证据等级：** 源码存在 < 单对象编译成功 < 完整内核链接成功 < 主机模型/mock 断言 < 真机运行。本轮最好只到第四层加真实整链（不是真机）；GPU 是独立外部模块真实全模块链接，DRM 是两对象编译，Android/watchreg 的运行时语义仍只能算待验证设计。不得把整链成功外推为任何驱动成功 probe 或系统功能恢复。
+
+### 49.2 实际变更、0073–0078 补丁序列与 CI 元数据
+
+- 基线：GKI common `a712b6be6af50f5166de346f4bbf9c73d543ea6c`；本轮 **6 个 common 提交**、23 个路径（既有修改 14 + 新增 9）。最终 common HEAD `68c395154f226fd56cbbe4946a0176df14cdec91`，tree `7d27f6092998db03a2c8a81696ca341c45c8186d`。`git diff --check` 无输出；本轮未修改 Git 身份配置或切换公共分支。
+- `patches/0001`–`0078` 共 **78** 个编号 mbox 补丁。新增补丁从 pinned upstream base 重建验证（本地 `fetch_base.sh`，用本机已有提交的本地仓库作为远端）：全系列应用成功，got tree `7d27f609…`，`kernel/src snapshot: consistent`，`VERDICT: TREE_IDENTICAL`。
+
+| 补丁 | common 提交 | 领域与主要文件 |
+|---|---|---|
+| `0073-touch-begonia-single-owner-Novatek-SPI-transport-and.patch` | `7637e432c3b23eb037c55a67428012254a67de9a` | touch：`nvt_ts_spi.c`、`nvt_ts_protocol.h`、`begonia_touch_diag.c/.h`、`begonia_gki_v30_touch.config` |
+| `0074-power-supply-begonia-uncalibrated-fail-closed-batter.patch` | `55daa4914b0ce0d4ed516001bf7c0061ce394972` | power：`begonia_battery.c`、`begonia_battery_model.h`、`begonia_mt6360_vbus.c`、`begonia_mt6360_txn.h`、`begonia_gki_v30_power.config` |
+| `0075-watchdog-regulator-begonia-readonly-WDT-and-live-reg.patch` | `c2f60069e78923424e8d858e3358bc30e635247f` | watchdog/regulator：`mtk_wdt.c`、`begonia_wdt_status.h`、`begonia_regulator_diag.c`、`regulator/core.c`、`begonia_regulator_diag.h` |
+| `0076-iommu-memory-add-MT6785-native-SMI-IOMMU-data-varian.patch` | `dbce61c5dc9a98f331332cbe6fe03b345abf6cd8` | MT6785 native SMI/IOMMU data：`mtk_iommu.c/.h`、`mtk-smi.c` |
+| `0077-soc-mediatek-begonia_android_diag-evidence-bound-And.patch` | `29048a2d4c364bba271c13c81acc6b36085c0a71` | Android observer：`begonia_android_diag.c`、`begonia_android_diag_core.h`、`begonia_gki_v30_android_diag.config` |
+| `0078-build-begonia-add-P3-C.27-v30-touch-power-android-co.patch` | `68c395154f226fd56cbbe4946a0176df14cdec91` | build：`BUILD.bazel` 增 v30 touch/power/android_diag/combined 四目标，`begonia_gki_v30_combined.config` |
+
+- 新补丁 SHA-256（按 0073→0078）：`b20a3dfb…f331`、`c683b6ab…5f0`、`6dd8bee2…b5a5`、`3d5aa9c5…6c`、`98de102c…d3ba54`、`3571f916…2ec`；精确见交付目录补丁原文件。GPU 改的是独立外部树 `/home/Fog/projects/kbase_attempt/midgard`，不是 common，因此**没有伪装成可应用到 common pinned base 的主线补丁**；其实际 unified diff 留 `evidence/p3c27/gpu/source.diff`，可独立审查。
+- `kernel/src` 公开源码快照只补本轮改动/新增路径，229 → **241** 个文件（含 `BUILD.bazel`）；没有把工具二进制、out/、产物大二进制纳入仓库。`docs/TASK_REPORT.md` 是本轮唯一维护的说明文档；不新建分散报告、不改写旧章节、不为 CI 反复制造多个文档-only 提交。机器证据仅放在 `evidence/p3c27/` 各领域 handoff/JSON/日志与 `tools/...` 自测。
+- CI 元数据已同步为：`.github/workflows/ci.yml` 中 `expected_tree=7d27f609…`；`full-build.yml` 的 `EXPECTED_TREE` 同值、手动默认 target 改为 `//common:kernel_aarch64_begonia_v30_combined_dist`、数组检查 `-eq 78`、父提交 `HEAD~78`；`scripts/fetch_base.sh` `EXP_TREE` 与 `scripts/ci_full_provenance.sh` 默认 expected tree/target 同值。旧 `README.md`/历史 `PROGRESS.md` 的旧树/72 计数为历史记录，不是 CI 判定常量，本轮不扩大改文档范围。
+
+### 49.3 Touch：单所有权 SPI 探测、读取与固件门控
+
+- **旧路线的结构性风险**：旧驱动使用 platform driver，只匹配 root `/ts_novatek`，再 `bus_find_device()` 借用一个尚未绑定、可能被其他 driver 所有的 SPI child。它既可能在 child 未创建/未绑定时 defer，也可能拿错所有权；E4 `driver: none`、`input_registered:no` 只证明没成功进入注册，不应仅凭旧日志缺口武断指定唯一根因。旧 driver setter 在 input 注册之后，`driver:none` 也不能单独证明从未进入 probe；缺固件名、GPIO/pinctrl/IRQ/regulator defer 等都需进一步实时验证。
+- **新实现**：最终只保留标准 `spi_driver`，匹配 `xiaomi,spi-for-tp` / `novatek,NVT-ts-spi` / `novatek,nt36672a`；直接消费真实 SPI child、受驱动绑定生命周期保护，不再借用未绑定设备或手工释放借来的引用。`/ts_novatek` 只作只读兼容 vendor 配置入口，不为单节点伪造可探测 child、不猜总线、不创建控制器。root-only 且无可探测 child 的旧形状保留为 fail-closed 的不可用候选项，不宣称可工作。
+- **ID/门控顺序**：有界 read/reset、chip ID 校验、trim 长度与短读防护；只有真实读取到允许的 chip ID 才能进入 firmware download 门。发布 gate 前 worker 重新确认 reset+ID，避免 probe 早期证明陈旧。全 `0xFF`、全 `0x00` 或非法长度立即拒绝；真实传输失败才走有限重试，不将有效 ID 当超时重试。
+- **诊断**：维护真实阶段状态机（未尝试/进行中/成功/不存在/defer/失败等），记录 ns 级首末时间、rc、尝试/defer/错误计数和稳定 detail；`IN_PROGRESS`/`DEFERRED` 不等于 READY，错误不覆盖成功证据，成功也不抹历史失败。旧输出键兼容追加。板级 GPIO 未确认时不伪造有效值。
+- **固件与输入**：不通过 gate 就不写下载 RAM/不释放固件；只有真实 FW-ready IRQ 才驱动解码器。通过真实 `input_mt` 回调报告候选触摸，input 子系统注册仅是诊断里程碑，不自动等于 T17 READY。协议 mock 使用实际共享协议头，覆盖 ID、allFF/00、timeout、短读、reset 和 6 字节触摸解码；**未覆盖真实 firmware/SRAM 下载/IRQ 时限/evdev 实测**。
+- **最终测试**：主机 GCC C11 `-Wall -Wextra -Werror` 189 checks / 7 groups 全 PASS；两修改对象在真实 arm64 clang 下 exit 0 无 warning；`v30-combined` 整链成功。E4 是否改善、触摸硬件是否恢复均未知，本轮未读硬件诊断、未上机。后续最小实物验证应只在新授权下先确认 board SPI child/驱动绑定、真实 chip ID 与 reset/IRQ 极性和时序；不要直接刷诊断候选冒充可用触屏。
+
+### 49.4 Battery 与 MT6360：未标定不是准确电量，只读不是充电支持
+
+- **E4 的 77%为何不能当校准结果**：当时 `charge_counter=3,465,616`、容量设计值约 `4,466,000`，比例约 77.6% 被截成 77%；这是库仑计数器/旧 formula 的显示，不是健康度或电量的独立真值。stock 97% 时电压/电流/温度与 E4 不同时刻、不同负载，差不能直接当模型偏差或校准量。PMIC die/TSX 温度也不等于电池 NTC。
+- **新电量计**：明确永久 `calibrated=false/not_calibrated`。原始电压只能作为未温补暂测；若要库仑增量估算，必须真实 ADC/OCV 和 CAR 锚点等条件成立、电流在安全范围、样本间隔/年龄/时间单调与容量范围都合格；否则明确 `ESTALE/ERANGE/ENODATA/UNKNOWN`，不偷偷锚在 0、不硬编码 stock。电压与库仑分支保留来源，不融合成大肆宣传的已校准 SOC。`/sys/kernel/begonia_power/battery_diag` 的属性和只读诊断暴露模型边界；标准 power_supply 对缺失/未验证项 fail-closed 返回 `-ENODATA` 或 UNKNOWN，真实电压/电流/状态仍透传。MT6359 电流 LSB 等 vendor 差异仅标 UNVERIFIED，禁止用不同 scale 的数字作已准确结论。
+- **MT6360**：仅接受真实匹配的 I2C 控制器/地址形状，明确启用范围；仅允许固定只读寄存器白名单，有界事务且验证长度/标志/错误后再发布结果。MT6360 的 adapter 路径与 MT6359 PMIC、TCPC 地址不同；不能扫描任意总线或误把 TCPC 当 charger。I2C/VBUS/热相关实现是离线模型或整链层面，无真实 transfer、IRQ、充电方向/电流、硬件 representation 实证；写充电寄存器 0。
+- `v30-combined` 中 battery/MT6360 等相关对象进入了真实整链，但当前精简 GKI/DT 的运行时节点与 adc/热通道尚未实证。后续必须重新授权真机并首先采集校准点/通道来源；本交付不提供可刷写镜像。
+
+### 49.5 Watchdog 与 Regulator：真实只读来源，UNKNOWN 与 0 分开
+
+- **WDT provider** `/proc/begonia_wdt_diag`（0444）：只在 `mtk_wdt` devm watchdog 注册成功后绑定本驱动拥有的对象；注册失败/未加载显示 unavailable，不向旧状态或空指针取值。timeout/pretimeout/active 来自实际 `watchdog_device`，timeout=0 不猜为真实零；`timeleft` 只有在存在真实回调且返回才发布，**真实回调 0 仍是 REAL 0，无回调是 UNKNOWN**。现有 GKI MTK WDT 及已搜索 vendor 参考没有 `get_timeleft`，因此不能从 COUNTER/LENGTH 随意换算。pings 来自真实 boot_state 数据源；没有足够语义的 last ping 不伪造。没有改喂狗/定时器/重启策略，也没有把旧 keepalive timer 复活。
+- **Regulator provider** `/proc/begonia_regulator_diag`（0444）：独立 proc，不依赖丢失的 debugfs `/sys/kernel/debug/regulator/regulator_summary`。通过 live `regulator_class` 枚举、`regulator_lock` 读真实 enabled 和 counts，负 rc→unknown；从真实 `constraints` 读 boot_on/always_on/mask，缺约束就 unavailable。实际 consumer relations 来自 core `rdev->consumer_list`，区分 external consumer 与 internal supply，可看到 supply/device/kind/enable_count；最多 24 条并显式报告截断，不把列表上限当全部关系。旧的静态 consumer 声明计数只保留为 legacy 名称，不当真实注册关系。
+- **生命周期与 config-off**：rdev 复制后使用 device ref 保护 unlock 后读取；注销钩子在 core 释放前使裸指针失效。头文件 config-off static inline、core 新增 inventory 与 unregister 调用均受 `CONFIG_BEGONIA_REGULATOR_DIAG` guard；修复了首轮冷编唯一硬错误（`proc_create_single` 的 show 回调必须返回 `int`，已改声明/定义与 mock shim）。真实整链 exit 0；旧 Collector/Dashboard 的 WDT/REGULATOR 文本不会自动变为新 provider 输出，若后续要展示需明确接入层，并把 UNKNOWN 与真实零区分。
+- **验证边界**：新 WDT mapping 与生产 regulator renderer 经主机 `-Werror` PASS，旧 regulator audit/normal 回归各 33 checks 0 failures；真实内核整链和旧 proc 生命周期静态验收 PASS。主机 regulator mock 替代 class 遍历，不是设备结果；真实注销并发、配置/挂起的 runtime 行为仍需硬件或更专门运行验证。
+
+### 49.6 GPU：只读实际 MFG 源频率与门控，仍不能安全上电
+
+- 外部 Midgard 源码改动：`include/mtk_gpufreq.h`、`platform/mtk_platform_common/mtk_vendor_stubs_5_15.c`、`mtk_mfg_counter.c`，总计 +119/-4 非注释逻辑（含头声明）——详细精确 diff 在证据 `source.diff`；**未修改 common/DT/config/Makefile，不是 v30-combined 的部分**。
+- 真实消除项只有 **`mt_gpufreq_get_cur_freq` 的 compile-only 固定返回 0**：新增内部 `mtk_gpu_clock_read_status()` 消费已有 common `clk-mt6785.c` 注册的 CCF provider。按 `mediatek,mt6785-topckgen` / `mediatek,mt6785-mfgcfg` 查找节点、从 provider 构造 clocks、查询 `TOP_MUX_MFG`（`mfg_sel`）的缓存源速率及整条门控状态（MFG gate 硬件状态 + mux gate 模型）。只有完整使能且速率为正才对旧 unsigned API 返回 kHz；错误/关闭返回 0 表示不可用。新 int API 保留负 errno；PMU caller 在失败或未使能时标 `PMU_NG`，不拿 0 猜频率。`rate_khz` 是选中的源时钟，不是请求频率、最后提交 OPP、电压或虚拟成功。没有写入 parent/divider/gate/电压。
+- **仍 stub**：`mt_gpufreq_power_control_enable/disable` 还是空函数，真实 MFG 上电需 SCPSYS/power domain/MTCMOS/SRAM/PMIC DVFS 协议，当前证据不足且错误写寄存器可能损坏硬件；`ged_dvfs_get_last_commit_idx` 仍 0，因无真实 GED/DVFS provider/有效 OPP 历史，不能用 kHz 冒充索引。SCPSYS callback 仍可能 raw MMIO 后调用空 stub 并设自己的 on 标志，因此模块可链接不等于可安全上电。
+- **证据**：最终模块通过强制刷新两个 obj、重建 ThinLTO archive/native object、重新 modpost 与最终链接获得，不能误用只跑 modpost 留下的旧返回 0 对象。最终 `mali_kbase.ko` 36,471,224 B，SHA-256 `c0e8c302bdd56ceeb237bc5d8341b7a71d5ee89a294c933b7872f58bb584b2f3`；先前本树可用旧模块 36,344,136 B `3d0559d9…`，仅说明本轮产物已变化，不把它武断标成 v28/v29。最终符号有定义的 `mtk_gpu_clock_read_status`、`mt_gpufreq_get_cur_freq`，并导入 CCF/OF 查询符号。vermagic `5.15.216-00061-g57c1481ff527-dirty … aarch64`，srcversion `A107726E322467640AB1FDB`，GPL；这是外部模块 build-only，未运行 probe、未生成设备 boot。`out_build/` 生成树已清理，证据保留 build log、diff、哈希/符号报告。
+
+### 49.7 DRM/IOMMU/SMI：真正新增的是 native data，不是显示栈
+
+- common 三文件 +61/-0：`drivers/memory/mtk-smi.c` 增 MT6785 SMI common/larb OF match 与数据，LARB 用既有 gen2 general callback，common `has_gals=false,bus_sel=0` 表示不在 resume 重写 vendor boot 选择，不等于硬件无路由或完整 gals provider；`drivers/iommu/mtk_iommu.c/.h` 增 `mt6785_data`、OF match、枚举。
+- M4U flags `HAS_SUB_COMM|OUT_ORDER_WR_EN|WR_THROT_EN|PGTABLE_PA_35_EN`、`inv_sel` GEN1、single_domain 与 larbid remap 来自 vendor TF_ID/中断位域/初始化证据；35-bit 宽 PA 与部分顺序/throttle flags 属保守推断。vendor MISC_CTRL coherence bits 与 native RESET_AXI 写 0 的差异未被证明，所以刻意不置 RESET_AXI/IOVA_34/4GB/BCLK 等未证能力；未迁完整时钟/PM/secure-bank/port-name。
+- 在既有 prepared output 的隔离临时 config 启用 `CONFIG_MTK_IOMMU/SMI` 后用真实 arm64 clang 17 编 `mtk_iommu.o` 与 `mtk-smi.o`，exit 0、无 warning、nm 确实含新增局部 data/OF ids；没有全子系统链接、没有主机组件图测试、没有加载/寄存器操作。临时对象已清理，日志/nm 保留。
+- **未写一行 DRM/KMS 组件**：无 MMSYS/mutex/overlay/RDMA/CMDQ/KMS 驱动、无组件拓扑主机测试、无 Route B DT、无 simpledrm 路由替换。未启用这两个 config 的 v30-combined 不含 native iommu，因此它只是依赖可编译候选，未来必须补齐真实 clocks/reset/power/IOMMU port/iova 语义后另立隔离基线验证；不能据此开启显示 DMA。
+
+### 49.8 Android：证据驱动的无 ADB 观测，不是伪造启动成功
+
+- **原始观测收窄**：保留 `sched_process_exec/exit`、`path_mount` 探针，但仅允许启动白名单对象/固定 token，任意用户命令/路径、argv/env、mount source/data 不采；comm/mount type 也限制固定类，避免日志注入和隐私泄露。共享的 `begonia_android_diag_core.h` 给内核与主机测试同一状态模型。
+- **三个真实证据**：① SELinux READY 只能来自注册成功的 restricted vendor hook `android_rvh_selinux_is_initialized` 且收到首次策略 commit 后回调；没注册/没开/没收到为 UNKNOWN，不能用旧原始流缺字段推断成功。② first-stage mount 只有真实 `path_mount` return 给证据；对 PID1 init、边界之前、一次实际返回成功记该次操作 READY，错误记 BLOCKED+errno 且保持 sticky，不抹成功计数。它不是全部 fstab/第一阶段完成。③ PID 生命周期/进程 exec-exit 仅给候选里程碑 EXECUTED/EXITED/REGISTERED（REGISTERED 是探针注册健康，不是服务）；heuristic init/服务路径不冒充阶段/服务就绪。Keymaster 仅白名单 basename exec，不证明 HAL/TEE/Keymaster 操作；APEX 仅 apexd exec；servicemanager/zygote/system_server 等不输出 READY。真实 exit 才 EXITED，非零退出单独计数；容量溢出时未知状态不伪造。内核 boot_state 的 Android init 仅写 UNVERIFIED observation，不改安全策略/AVB/TEE/FBE。
+- **持久化边界**：ring 扩为 512 条结构化事件；单个 system_wq worker 从独立追踪位置经现有 `pr_info` console 路径输出带 boot_id、seq、mono_ns、状态/token、FNV-1a 校验和的有界 v2 行。它**不注册 pstore/ramoops 后端，不写 reserved RAM，不保证硬件 console 留存**，只是利用平台已有 console sink 尽力输出；无持久 sink 时记录丢失只能 UNKNOWN。worker 未及输出就覆盖/缺口可计数；pstore/console 环之后真正擦除、撕裂、尾部丢失无法仅凭下游声称已计数。新离线解码器严格校验结构/checksum/token、按 boot_id 隔离、检测缺号/重复/乱序/截断，缺口标 `STALE_OR_UNKNOWN_GAPS`，缺失证据不能晋升 READY；`whole_boot_complete` 只表示已保留记录无明显缺口，不证明尾部完整或全系统启动。Python 新旧解析测试共 **17/17 OK**，其中持久化是合成 console 重启模拟，不是设备读回。
+- **UDC 仲裁**：纯策略 `adiag_udc_decide()` 只允许“诊断 requester + 明确专用预留 UDC + owner UNKNOWN + configfs UDC 为空”时诊断绑定；已有 Android/其他 owner 或非预留一律拒绝，所有分支均不解除、不替换、不抢占。但**运行时未接线**：未找到不改公共 configfs/gadget 归属即可截获的接口，驱动不调用策略，旧 userspace init/configfs 未改；实际仍由 gadget/UDC core 的 EBUSY 语义决定。`/proc` 明示 `NOT_WIRED_policy_model_only`。因此只能报告“策略与主机测试完成”，不能宣称“Android 优先已实现”或原子预留已上机。
+- 新 Android C 主机断言 PASS；整链证明所写代码在启用 `CONFIG_BEGONIA_ANDROID_DIAG` 的 v30-combined 中真实编译/链接，但限制性 vendor hook 的实际 ABI 注册、首次回调、真实 pstore 留存、服务判定需要后续专门运行/QEMU/真机证据，本轮没有。旧解析器不识别新 READY，不应把旧 `ready_observed=false` 等价为没有新证据。
+
+### 49.9 最终真实构建、验证清单与证据定位
+
+- **最终成功整链**：target `//common:kernel_aarch64_begonia_v30_combined_dist`，本机 Kleaf Thin-LTO `LOCAL=1,JOBS=6,CLEAN=0`，dist `artifacts/dist_p3c27_v30_combined_20261225_202722`，日志 `logs/v30_combined_20261225_202722.log`。最终 `exit 0` / `elapsed ≈376 s` / Bazel `375.268 s` / `BUILD_OK` / `FINALIZE_OK` / `manifest entries=77` / `PROC_LIFECYCLE_ACCEPTANCE_PASS`。首次失败日志/`BUILD_FAILED` 保留；成功来自修正 proc 回调并在同一真实树重新编译，不是只修 mock。
+- **实际全内核 dist 产物**：`vmlinux` 551,438,872 B SHA-256 `4489942d1514f6c5c15e1c5414f064a4930b84d67fd74427e9b49cfa9cbf8f38`；`Image` 41,470,464 B `b3adc176a0ecbfae3cb8ad77c44e13e6dc1eb7f83beb5ba383cc2228a727ef84`；`Image.gz` 16,170,948 B；`Image.lz4` 19,385,652 B；dtb 14,486/10,416 B；77 dist entries 的逐项哈希、`.config` 197,357 B SHA `4c58442b…`、最终命令行环境见 `evidence/p3c27/integration/build_v30_combined.json`。`vmlinux` 为 ELF64 aarch64 PIE/static/debug_info 未剥、BuildID `c9f342cf44f14da0d26805d81fe0860af184b5ca`；`Image`/dtb magic 核对正常。**没有制作 boot.img，没有声称可启动此 v30 Image。**
+- 实际 config 核对了关键符号（`IKCONFIG/DEBUG_FS/WATCHDOG/TOUCH/SPI_MT65XX/I2C_MT65XX/BEGONIA_POWER/BATTERY/REBOOT/VBUS/REGULATOR_INVENTORY/AUDIT/ANDROID_DIAG =y`；`WATCHDOG_SYSFS/SPI_SPIDEV` 未开；`MTK_IOMMU/DRM_MEDIATEK/MALI_MIDGARD` 未开）。整链证明 battery、MT6360/VBUS、regulator、WDT、Android、touch 等参与对象真实编译/链接并产出；**不是每个独立 v30 touch/power/android-diag specialization 都单独重建，也未证明每个对象运行 probe**。`android_diag` 等独立目标只新增配置，不外推独立整链/真机结果。
+- **静态链接告警如实保留 4 条**：`dash2_refresh` 2720 B、`begonia_reg_diag_proc_show` 3440 B、`begonia_reg_diag_get` 13440 B、`begonia_i2c_normalize` 3184 B，均超过 2048 B stack-frame limit 的 ld.lld warning；构建成功不等于实时栈/并发安全已验收。其中 regulator 巨型栈帧是后续应缩小对象/快照布局的重点风险，不能因为 host PASS 而隐去。
+- **测试总表**：Touch 主机 189 checks/7 groups PASS + arm64 两对象无告警；Battery 模型 73/0、MT6360 mock 35/0、legacy 对照及真实 production header 编译通过；WDT/Regulator provider 真实头/生产 renderer 主机 PASS、旧 regulator audit/normal 33×2 PASS；Android 共享核心 C 断言 PASS、Python 17/17 OK（含旧回归）；native DRM 两对象 arm64 exit 0 无告警；GPU 是独立模块最终重编成功。旧 E4/WDT/TOUCH 实测结果保持原文，不被本轮离线结果覆写。全部主机/mock 的局限见各 handoff，不将其包成设备通过数。
+- **证据包** `evidence/p3c27/{touch,battery,watchreg,gpu,drm,android}/`：每域交接、源码 diff/哈希/真实编译或主机测试日志；`integration/build_v30_combined.json` 为整链机器清单。新增主机测试工具：`tools/touch_test/`、`tools/battery_test/` 新两测试源、`tools/watchreg_diag_test/`、`tools/android_diag_bridge/parse_persistent_diag.py` 及新两测试。清理了隔离 GPU out_build、DRM 临时 `.o`、Android/watchreg/触摸/电池主机二进制（其中既有旧 battery_test 二进制为 ignored 历史本地产物，不进提交）；不再留存数 GB 构建复制。本地从 pinned base 重建核验输出 `/tmp/p3c27_fetch_verify` 仅是临时验证，不写进仓库；正式内核产物仍在 WSL artifacts，Windows 交付携带源/补丁/证据/必要归档与哈希清单，不夹带私钥/大二进制。
+- **零设备声明**：本轮无任何 `adb`/`fastboot`/串口连接、UFI/刷机/写分区/重启/监视器下发、无新 E4 申请或使用；无真实设备启动、无新 pstore/QEMU 运行数据。冻结 v24.2 仍保留为唯一有真机 E4 PASS 的候选，但其触摸未绑、电量只能读显示值、reg/WDT字段缺的结论不变。
+
+### 49.10 对原任务 22 个验收问题的直接答复
+
+1. **E3 全 FF 与 E4 `not_read` 的差异？** E3 是总线侧返回了无效数据（全 FF），E4 是没有读到 chip ID：`driver:none / driver_bound:no / input_registered:no`，初始化因果上更早就没有成功推进；二者采样时点、已执行的 reset/ID 阶段并不等同。全 FF 可能来自错误片选/复用、线路未驱稳、供电/复位或未知控制时序，现有日志不足以唯一归因；E4 也不能排除曾短暂进入 probe 后退出且旧诊断被重置。新驱动在这些前置条件未证实前 fail-closed，不把 E4 说成已修好。
+2. **SPI5 是否具备真实设备实例化路径？** 标准 MT65xx SPI controller + DT child + 正确 owner 的 `spi_driver` 路径在源码上具备，直接匹配真实子设备；本轮没有读取 E4 活 DT/注册表，也没有证明 SPI5 节点已 enable、controller 已成功注册、child 已产生或未被其他 driver 占用。旧的 root-only platform driver 借 unbound child 不构成可靠实例化，新驱动也不人为创建第二个同片选设备或伪造控制器。
+3. **Novatek probe 最早可能失败在哪里？** 旧实现首先要求 root `/ts_novatek` 与 platform driver 匹配，再查找可用 SPI child；child 不存在、尚未创建、属其他 owner、probe defer 或缺少关键 DT 属性都可能在 `nvt_ts_probe_common` 前结束。新路径最早可能在标准 SPI driver bind/probe 入口、获取/选择 pinctrl、GPIO/regulator/总线 setup；这些步骤未过就不 reset/ID/固件。E4 没有逐阶段证据，不能把任一项指称为已证实最早故障点。
+4. **mock SPI transport 是否真正实现？** 是。`tools/touch_test/mock_nvt_spi.c` 与共享的 `mock_nvt_spi.h` 是实际可链接的 fixture，与生产协议头一起编入主机测试，覆盖正常 ID、全 FF/00、timeout、短传输、无效 ID、reset 后读取、provider defer、未认 ID 不下载固件等；189 assertions / 7 groups PASS。它是主机 mock，不是设备控制器成功或真实固件下载证据。
+5. **触摸新增哪些实际驱动修改？** Common 五个源码/配置路径，其中四个源码/头文件 diff +1710/-391：把 `nvt_ts_spi.c` 改为单一标准 SPI driver 所有权、严格 reset/ID 与有限重试、固件门控、真实 FW-ready IRQ 后解码并调用 `input_mt`；新增 `nvt_ts_protocol.h` 与 `begonia_touch_diag` 结构化阶段/错误/defer 账本。另加 `begonia_gki_v30_touch.config`（+12）；加上构建配置后该领域共 +1722/-391。没有改板级 DT/GPIO/ramoops，没有已证实的真机触摸恢复。
+6. **MT6360 只读识别是否具备完整依赖？** 离线只读事务层、寄存器逻辑地址/长度/标志校验、白名单、有界重试、缺数据 fail-closed 与 mock I2C 35 assertions 已实现并通过，真实 arm64 对象进整链。但 adapter 5 身份、地址 `0x34` 的实测应答、I2C controller/DT、auxadc/VBUS/IRQ 的实际可达性尚无本轮设备证据，不能说具备完整运行依赖或已识别成功；不写充电寄存器，不做全总线扫描。
+7. **电池 77% 与 stock 的偏差如何解释？** E4 原始 `charge_counter=3,465,616` 除以设计容量约 `4,466,000` 的比例约 77.6%，截成 77%，是未校准计数器/旧 formula 的显示值，不证明真实 SOC 为 77% 或 max170xx 算法已生效。stock 97% 在另一时刻、另一负载/电流/温度下取得，E4 与 stock 电压/电流/温度不可直接相减当校准量；旧温度只是未验证来源的原始读数。
+8. **AUXADC_VBIF 是否接入？** 没有接入成已验证的电池测量通路。本轮离线实现 OCV/电压暂测与库仑估算分离、真实数据充分性检查、无效/过期 fail-closed、模型/诊断单位与锚点边界；没有证明 AUXADC_VBIF、具体 MT6359 channel、电池 NTC 或校准数据已实际可达，因此不输出“已校准 SOC”，只保留 real/copy/unknown 来源区别。
+9. **`thermal_zone0` 实际来源？** 未由本轮证明。E4 的 295／stock 344 只能按旧驱动报告的原始温度读，没有足够证据指定为电池 NTC 或某个精确 thermal_zone；PMIC die/TSX 等也可存在于别处，不能自动等同电池温度。新实现不硬编码这些读数当校准温度，真实 sensor/channel 与实际单位仍需新真机只读采样/DT 证据。
+10. **WDT 计数、timeout 是否具备真实来源？** E4 已有 `wdt_pings=5/10` 来自真实 boot_state 驱动侧计数；新 `/proc/begonia_wdt_diag` 只在 mtk_wdt watchdog_device 真正注册后读真实 active/timeout/pretimeout，缺值用 UNKNOWN。timeleft 只有驱动有 `get_timeleft` 回调才读，真实回调 0 保留 REAL 0；现有 MTK WDT 没有该回调，故不能把 COUNTER/LENGTH 擅算成剩余秒，实际运行时预期该字段未知而非 0。新 provider 已在整链链接但未真机读回。
+11. **Regulator 是否可独立只读观测？** 设计上可以。新增独立 0444 `/proc/begonia_regulator_diag`，不依赖 debugfs 挂载或旧的 `regulator_summary`；通过 live `regulator_class`、`regulator_lock`、真实 constraints/counts、`consumer_list` 和 device ref 保护导出状态与 internal/external 供需关系，列表截断显式标注。生产 renderer/真实共享头主机断言、旧 audit/normal 33×2 回归和整链通过；真机实际注册数/值/注销并发仍未验收，旧 Collector/Dashboard 要另行接入才显示新字段。
+12. **GPU 4 个 stub 实际消除多少？** 实际功能化 1 个：`mt_gpufreq_get_cur_freq` 不再无条件返回 0，改查询已有 CCF 的真实 mfg_sel 缓存源频率和整条 mux/gate 状态；无效/未使能仍 fail-closed。`mt_gpufreq_power_control_enable/disable` 仍空、`ged_dvfs_get_last_commit_idx` 仍占位 0；没有用 dummy 或固定频率谎报消除，所以是 **1/4 实质实现、3 个仍阻塞**。
+13. **GPU 是否新增真实 clock provider？** 没有新增 provider。真实 CCF provider 已由 5.15 common `clk-mt6785.c` 注册；本轮只在外部 Midgard 树新增消费其导出接口的只读查询/状态 API，查询 topckgen/mfgcfg 并报告速率、门控来源，不改 common provider、不注册第二套、不写时钟/电压。新 `mali_kbase.ko` 强制重链且符号/哈希变化，但仅 build-only，不能证明目标板实际找到节点、频率有效或能安全上电。
+14. **SMI/LARB/IOMMU 实际新增哪些代码？** Common 三文件真实追加 +61 行：`mtk-smi.c` 的 MT6785 SMI common/larb data 和两项 OF match（复用 gen2 general port callback，无伪造 direct-to-common/gals）；`mtk_iommu.c/.h` 的 `M4U_MT6785`、`mt6785_data`、OF match；M4U flags、single-domain、inv_sel、TF_ID comm/sub→larb remap 依据 vendor 初始化/寄存器。两对象真实 arm64 clang 编译、新增符号在 ELF。没有 MMSYS/DISP_MUTEX/OVL/RDMA/CMDQ/DRM/KMS 代码、没有 DT/Route B；coherence/gals/宽 PA 等假设及安全 GPIO/时钟依赖未运行验证。
+15. **Android 无 ADB 时如何判断阶段？** 仅以可证实信号归因：真实 SELinux restricted vendor-hook 回调给 READY；真实 PID1 init 的单次 `path_mount` 返回成功/失败给 READY/BLOCKED 且失败证据保持；白名单 exec/exit 只证明对应候选 EXECUTED/EXITED（探针 REGISTERED 非服务注册），其余 UNKNOWN。13 个里程碑用共享纯状态模型呈现，结构化事件经现有 printk console 尽力持久输出、按 boot_id/seq/时间/校验和离线解码并检测缺号/截断。没收到回调/没持久 sink/溢出/截断缺口不能晋升成功；UDC 优先仲裁只有未接线策略，真实 hook、服务、ramp 与 pstore 读回未实测。
+16. **v30 实际生成哪些可用候选？** 严格说没有经真机证明“可用”的新镜像。离线事实：`v30-combined` 实际整链 exit 0 并产出 77-entry dist（vmlinux/Image/压缩镜像/DTBs/模块等，无 boot.img）；`v30-touch`、`v30-power`、`v30-android-diag` 是已写入 BUILD/config 的独立可选 target，本轮没有逐个重建；`v30-gpu-build-only` 是外部树真实重链的独立 `mali_kbase.ko`，不在 combined；`v30-native-drm-build-only` 只有 SMI/IOMMU 两个 common object 的独立编译和数据，不是完整 DRM 可运行 target。绝不能把 build-only 加入可刷集合。
+17. **新增驱动代码行数及对应模块？** 六个 common 提交共改内核 `drivers/ include/` 18 个文件，Git numstat **+3695/-616，净 +3079 行**（含诊断、共享模型/头，不等于 3079 行全新可执行算法）。其中 Touch 四文件 +1710/-391；battery/MT6360 四文件 +527/-169；watchdog/regulator 五文件 +617/-8；MT6785 SMI/IOMMU data 三文件 +61/-0；Android observer/shared model 两文件 +780/-48（2+494 头文件计入）。另有三个领域配置片段分别 +12、+13、+4（合计 +29），以及 build 目标与 combined 配置 +221/-0；GPU 外部树三文件 +119/-4；主机工具/脚本单列不冒充内核驱动。实际对应模块与文件见 §49.2、§49.3–49.8。
+18. **哪些工作只进行了静态研究？** GPU 供电 enable/disable 的 SCPSYS/MTCMOS/regulator 安全协议、GED last-OPP provider/历史仅源码与证据研究，未编写；DRM MMSYS/mutex/OVL/RDMA/CMDQ/Route B DT 和部分 data flags/coherence 只做 vendor 对照/推断；battery AUXADC_VBIF/channel/NTC/thermal_zone0 只做源码单位/可行性研究未接入；MT6360 真正 live adapter/IRQ/依赖未实测；Android UDC intent 仅纯策略模型、未接运行线。GPU clock 查询与 SMI/IOMMU data 则不止静态（真实模块/对象编译）；不要混淆两种成熟度。
+19. **哪些项目仍有客观技术阻塞？** 没有新真机授权/设备证据且 E4 额度耗尽，无法确认 touch 绑定/芯片应答、校准 ADC/NTC、真实 regulator/WDT/provider、vendor hook/pstore；MTK WDT 无 timeleft 回调；GPU 真实 MFG 供电/DVFS-OPP 无完整可证协议；DRM 无完整寄存器/时钟/复位/电源/端口/flags 与 KMS 实现；Android 无运行仲裁接线且 vendor hook/console retention 未实测；四条 >2048 B stack-frame 链接告警也需后续静态/运行审查。离线代码可继续做且已做的已收口，不把设备依赖伪装为已解决。
+20. **E5 最应该使用哪一个镜像？** 当前不建议创建或消耗 E5：本任务明确未授权，且没有新的 boot-tested/可刷候选可以诚实推荐。现存唯一有连续 USB 真机 PASS 的是冻结 E4 的 v24.2，仍可作为恢复基线，但触摸未绑、电量未校准、新驱动默认未实证，直接重跑没有新增信息。若未来另行授权下一阶段验证，`v30-combined` 是唯一实际全链产出的**待审候选源码/构建结果**，仍需先检查可启动性、构建 boot.img/刷写清单、明确回滚与专项 gate；它不是本报告推荐的“可直接上机镜像”，也不是本任务已交付的 boot 镜像。
+21. **GitHub、CI、交付是否完整同步？** 代码与证据的送达方式见 §49.11：内层 common 六个提交和 0073–0078 产物已可重放；外层项目交付提交推送至真实 `origin/main` 触发 GitHub CI，Windows 领取同步副本并以文件清单/哈希核对。离线整链成功是本机事实，远端 GitHub 状态只在真实 run 返回后按 API 报告；本报告不把尚未观察到的远程成功提前写成事实，也不把本地产物同步等同 CI 通过。最终执行记录与任何远端失败/限制由最终答复如实列明。
+22. **是否全程零设备操作？** 是。本轮从冻结 E4 到离线实现/测试/构建/交付未进行 `adb`、`fastboot`、真实串口、runner、设备刷写/重启或新 E5；没有新真机运行证据，也没有改宿主 WSL 内存配置。GitHub 是正常联网交付与查看 CI，不属于设备操作；若未来要验证 touch/battery/GPU/DRM/Android 实机行为，须重新得到明确设备授权与可靠回滚基线。
+
+### 49.11 GitHub、CI、full-build 与交付的取证口径
+
+- **仓库与提交范围。** 真正的 GitHub `origin` 为 `https://github.com/ljj13/begonia_kernel_5.15.git`；本地权威 WSL 项目工作树 `/home/Fog/projects/begonia-gki-5.15` 与内层 common 分离：`sources/` 是项目忽略的内核源，common 有独立 `.git`，项目仓库携带构建层、`kernel/src` 快照、补丁/工具/证据/文档。本轮 common 的六个提交已在上述 HEAD 可达；项目层的代码、补丁、工具、CI 元数据、TASK_REPORT §49、清理后的证据和交付归档须作为正常项目提交送远端，而不是把 common 的本地哈希说成 GitHub 已收到。GPU 只交独立源码 diff/构建证据，不改其外部归属。
+- **CI 一致性。** 项目提交推送后由 `.github/workflows/ci.yml` 针对真实 main 运行：expected tree `7d27f609…`、78 补丁连续编号/重建与 SHA、源码快照一致、静态脚本、可信 provenance/安全扫描等按工作流实际结果；`full-build.yml` 是手动资源任务，默认目标 `//common:kernel_aarch64_begonia_v30_combined_dist`，需要单独 dispatch，不能把 push-triggered 普通 CI 写成 full-build 完成。若远端 run 失败、被排队/额度阻塞或 full-build 未完成，交付记录保留真实状态与链接，不补写虚假的成功编号。
+- **Windows 交付与远端结果。** WSL 权威目录同步到 Windows 交付目录时只带本轮项目提交可评审的源码差异、补丁 0073–0078、`kernel/src` 快照、小型文本/JSON/构建日志和报告，不夹带外层私钥、测试 ELF、隔离 out、冻结 v24.2 归档、大二进制内核产物或嵌套 sources；逐文件清单/哈希与任何明确保留的归档边界，以及真实 GitHub run 的状态/结论，按最终交付答复与交付清单核验。报告提交前不预填 run id/成功结论；最终答复给出实际可核对的远端结果，不反复创建仅回填编号的文档提交。

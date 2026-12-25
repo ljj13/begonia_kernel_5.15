@@ -5722,6 +5722,10 @@ void regulator_unregister(struct regulator_dev *rdev)
 
 	flush_work(&rdev->disable_work.work);
 
+#ifdef CONFIG_BEGONIA_REGULATOR_DIAG
+	begonia_reg_diag_unregister(rdev);
+#endif
+
 	mutex_lock(&regulator_list_mutex);
 
 	WARN_ON(rdev->open_count);
@@ -6272,6 +6276,113 @@ static int __init regulator_init_complete(void)
 	return 0;
 }
 late_initcall_sync(regulator_init_complete);
+
+#ifdef CONFIG_BEGONIA_REGULATOR_DIAG
+/*
+ * P3 read-only live inventory.  class_for_each_device supplies device
+ * lifetime protection; regulator_lock stabilises each sampled rdev.  This
+ * path only reads cached state and calls _regulator_is_enabled(), the same
+ * read used by the existing late-cleanup probe.  It never disables/enables.
+ */
+struct begonia_reg_diag_collect_ctx {
+	unsigned int index;
+	unsigned int wanted;
+	bool fill;
+	bool filled;
+	struct begonia_reg_diag_rdev_snapshot *out;
+};
+
+static int begonia_reg_diag_collect_one(struct device *dev, void *data)
+{
+	struct begonia_reg_diag_collect_ctx *ctx = data;
+	struct begonia_reg_diag_rdev_snapshot *out;
+	struct regulator_dev *rdev;
+	struct regulator *consumer;
+	const char *name;
+
+	if (ctx->index++ != ctx->wanted)
+		return 0;
+	if (!ctx->fill)
+		return 0;
+	rdev = dev_to_rdev(dev);
+	out = ctx->out;
+	memset(out, 0, sizeof(*out));
+	out->identity = rdev;
+	name = rdev_get_name(rdev);
+	strscpy(out->name, name && name[0] ? name : "unknown", sizeof(out->name));
+	if (rdev->supply_name)
+		strscpy(out->supply_lookup, rdev->supply_name, sizeof(out->supply_lookup));
+	regulator_lock(rdev);
+	if (rdev->supply && rdev->supply->rdev) {
+		name = rdev_get_name(rdev->supply->rdev);
+		if (name)
+			strscpy(out->supply_regulator, name, sizeof(out->supply_regulator));
+	}
+	out->enabled_rc = _regulator_is_enabled(rdev);
+	out->use_count = rdev->use_count;
+	out->open_count = rdev->open_count;
+	out->bypass_count = rdev->bypass_count;
+	if (rdev->constraints) {
+		out->constraints_present = true;
+		out->always_on = rdev->constraints->always_on;
+		out->boot_on = rdev->constraints->boot_on;
+		out->valid_ops_mask = rdev->constraints->valid_ops_mask;
+	}
+	list_for_each_entry(consumer, &rdev->consumer_list, list) {
+		bool internal = consumer->dev &&
+			consumer->dev->class == &regulator_class;
+		struct begonia_reg_diag_relation *rel;
+
+		out->relation_count++;
+		if (internal)
+			out->internal_relation_count++;
+		else
+			out->external_relation_count++;
+		if (out->relation_shown >= BEGONIA_REG_DIAG_REL_MAX) {
+			out->relations_truncated = true;
+			continue;
+		}
+		rel = &out->relations[out->relation_shown++];
+		strscpy(rel->supply, consumer->supply_name ? consumer->supply_name :
+			"unnamed", sizeof(rel->supply));
+		strscpy(rel->device, consumer->dev ? dev_name(consumer->dev) :
+			"deviceless", sizeof(rel->device));
+		rel->enable_count = READ_ONCE(consumer->enable_count);
+		rel->internal_supply = internal;
+	}
+	regulator_unlock(rdev);
+	ctx->filled = true;
+	return 1; /* stop traversal: only this rdev was requested */
+}
+
+unsigned int begonia_reg_diag_registered_count(void)
+{
+	struct begonia_reg_diag_collect_ctx ctx = {
+		.wanted = UINT_MAX,
+	};
+
+	class_for_each_device(&regulator_class, NULL, &ctx,
+			      begonia_reg_diag_collect_one);
+	return ctx.index;
+}
+
+int begonia_reg_diag_rdev_snapshot(unsigned int index,
+				   struct begonia_reg_diag_rdev_snapshot *out)
+{
+	struct begonia_reg_diag_collect_ctx ctx = {
+		.wanted = index,
+		.fill = true,
+		.out = out,
+	};
+
+	if (!out)
+		return 0;
+	class_for_each_device(&regulator_class, NULL, &ctx,
+			      begonia_reg_diag_collect_one);
+	return ctx.filled ? 1 : 0;
+}
+
+#endif /* CONFIG_BEGONIA_REGULATOR_DIAG: P3 live inventory */
 
 #ifdef CONFIG_BEGONIA_REGULATOR_DIAG
 int begonia_reg_diag_rdev_is_enabled(struct regulator_dev *rdev)

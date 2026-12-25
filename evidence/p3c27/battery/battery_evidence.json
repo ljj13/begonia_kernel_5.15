@@ -1,0 +1,35 @@
+{
+  "task": "p3c27 battery / MT6360 read-only offline port",
+  "date": "2026-12-25",
+  "hardware_access": false,
+  "common_head_observed": "a712b6be6",
+  "constraints_respected": ["no adb/fastboot", "no serial port", "no experiment runner or E4/E5 authorization", "no partition writes", "no git commit", "no public BUILD/Kconfig/config/DT edits", "no frozen E4/v24.2 artifact changes", "no register writes or bus scans"],
+  "sample_interpretation": {
+    "e4": {"capacity_percent":77,"voltage_uV":4114000,"current_uA":-92720,"temperature_tenths_c":295,"charge_counter_uAh":3465616,"design_uAh":4466000},
+    "stock_fields_supplied": {"capacity_percent":97,"voltage_uV":4218000,"current_uA":-288000,"trailing_344":"apparent temperature tenths if same ordering; timestamp and remaining fields not supplied"},
+    "e4_counter_ratio_percent_exact":77.6,
+    "e4_counter_floor_percent":77,
+    "simple_differences_not_calibration": {"capacity_points_stock_minus_e4":20,"voltage_uV_stock_minus_e4":10400,"current_uA_stock_minus_e4":-195280,"temperature_tenths_if_344_is_temp":49},
+    "reason":"different times/load and possibly temperature; negative vendor current sign means discharge. Resting OCV, IR sag, coulomb discharge and aging do not compare as same-time calibration residual.",
+    "legacy_capacity_path":"legacy begonia_battery.c computed CAPACITY solely from CHARGE_COUNTER/design capacity integer ratio; probe anchored OCV percent against a probe-time CAR; that trusted pairing is replaced by explicitly provisional, freshness-gated diagnostics."
+  },
+  "modified_tracked": [
+    {"path":"sources/gki/common/drivers/power/supply/begonia_battery.c","additions":251,"deletions":142,"final_lines":678,"sha256":"ea345dca18bb9603fe0be1d0b488977cd5ebda4239df5c7fdc0737b48f273d05"},
+    {"path":"sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c","additions":48,"deletions":27,"final_lines":522,"sha256":"c4a2a81c32bd52d5baebcab9a0d6e2f3959113b2894e1637d6b7a69de2687d86"}
+  ],
+  "new_files": [
+    {"path":"sources/gki/common/drivers/power/supply/begonia_battery_model.h","lines":162,"sha256":"2627a6fa8e50211d3de1c0325cd848d6799a9a0ff4d608065eedf917a066b7e2"},
+    {"path":"sources/gki/common/drivers/power/supply/begonia_mt6360_txn.h","lines":66,"sha256":"f916f40515f3e4800ce14f38e382cd03f0e2cfaf17fe9cd78c5b6cf6291c20bf"},
+    {"path":"tools/battery_test/battery_model_test.c","lines":79,"sha256":"9b501554eda4e102e4e3a7bcba86802c7b5488d464bddd06e3ea9c4d547242ca"},
+    {"path":"tools/battery_test/mt6360_txn_mock_test.c","lines":85,"sha256":"8ce12325b406dc1fbddf7ee858c824a752a00092ccef3f24b764fd189de163fd"}
+  ],
+  "unchanged_existing": ["tools/battery_test/shim/linux/errno.h","tools/battery_test/Makefile","tools/battery_test/battery_test.c","tools/battery_test/begonia_battery_calc.h","common/drivers/power/supply/Kconfig","common/drivers/power/supply/Makefile","common/arch/arm64/configs","docs/TASK_REPORT.md"],
+  "tests": [
+    {"name":"production battery model host tests","compiler":"gcc -O2 -g -std=gnu11 -Wall -Wextra -Werror -Ishim -I../../sources/gki/common/drivers/power/supply","compile_rc":0,"run_rc":0,"pass":73,"fail":0,"log":"battery_model_test.log","compile_log":"battery_model_compile.log"},
+    {"name":"executable mock MT6360 I2C + adapter identity host tests","compiler":"gcc -O2 -g -std=gnu11 -Wall -Wextra -Werror -Ishim -I../../sources/gki/common/drivers/power/supply","compile_rc":0,"run_rc":0,"pass":35,"fail":0,"log":"mt6360_mock_test.log","compile_log":"mt6360_mock_compile.log"},
+    {"name":"existing battery calculator regression","command":"make check","run_rc":0,"pass":82,"fail":0,"log":"legacy_calc_test.log"}
+  ],
+  "mock_coverage": ["actual begonia_mt6360_read_reg_txn helper","two wire messages: two-byte big-endian register address then one-byte read","PMU slave address 0x34 only","registers 0x0300,0x0327,0x034a,0x03e7 only","no callback for wrong reg, other slave 0x1a/0x64/0x4e/0x00/0x35","remote -EREMOTEIO propagated, short transfer yields -EIO, output untouched","NULL output/transport/context rejected","production begonia_mt6360_adapter_identity_nr predicate","adapter nr5 plus OF basename i2c5@11016000 or i2c@11016000 or i2c5","nr4/nr6/NULL/different controller/child node/prefix suffix spoof rejected"],
+  "not_verified": ["kernel object compile: no generated autoconf.h/config/auto.conf available in cleaned tree; only production headers compiled in host tests; driver C wrappers/read-only sysfs path were reviewed and diff-checked, not built", "live hardware raw values, live adapter identity, thermal_zone0 sensor", "authoritative MT6359 gauge register addresses/logical-to-physical mapping for ADC0 ADC3 CAR CON0/CON1 CUR_CON0", "vendors' current magnitude and unit pipeline; keep 610uA/LSB as LIVE_HW_UNVERIFIED pending audit", "OCV temperature compensation/profile selection on actual battery; no calibrated production CAR seed", "runtime VBIF28 calibrated voltage"],
+  "status": {"battery":"implemented offline, kernel build not executed","mt6360":"implemented offline, kernel build not executed","overall":"complete as offline source + host evidence; hardware integration blocked by listed unknowns"}
+}

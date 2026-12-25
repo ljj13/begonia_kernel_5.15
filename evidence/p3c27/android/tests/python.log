@@ -1,0 +1,22 @@
+test_blocked_negative_mount_remains_visible (tools.android_diag_bridge.tests.test_persistent_diag.PersistentTests.test_blocked_negative_mount_remains_visible) ... ok
+test_duplicate_does_not_double_evidence (tools.android_diag_bridge.tests.test_persistent_diag.PersistentTests.test_duplicate_does_not_double_evidence) ... ok
+test_exec_is_not_ready_and_probe_not_recorded (tools.android_diag_bridge.tests.test_persistent_diag.PersistentTests.test_exec_is_not_ready_and_probe_not_recorded) ... ok
+test_only_exact_trusted_ready_evidence (tools.android_diag_bridge.tests.test_persistent_diag.PersistentTests.test_only_exact_trusted_ready_evidence) ... ok
+test_overwrite_middle_gap_and_unknown_tail (tools.android_diag_bridge.tests.test_persistent_diag.PersistentTests.test_overwrite_middle_gap_and_unknown_tail) ... ok
+test_restart_keeps_old_boot_evidence_separate (tools.android_diag_bridge.tests.test_persistent_diag.PersistentTests.test_restart_keeps_old_boot_evidence_separate) ... ok
+test_truncation_checksum_and_tail_are_not_success (tools.android_diag_bridge.tests.test_persistent_diag.PersistentTests.test_truncation_checksum_and_tail_are_not_success) ... ok
+test_ambiguous_exec_not_claimed_as_system_server (tools.android_diag_bridge.tests.test_producer_semantics.ProducerSemanticsTests.test_ambiguous_exec_not_claimed_as_system_server) ... ok
+test_mount_stage_is_not_stage_completion (tools.android_diag_bridge.tests.test_producer_semantics.ProducerSemanticsTests.test_mount_stage_is_not_stage_completion) ... ok
+test_named_stage_is_labelled_host_heuristic (tools.android_diag_bridge.tests.test_producer_semantics.ProducerSemanticsTests.test_named_stage_is_labelled_host_heuristic) ... ok
+test_no_producer_stages_are_unknown (tools.android_diag_bridge.tests.test_producer_semantics.ProducerSemanticsTests.test_no_producer_stages_are_unknown) ... ok
+test_raw_events_and_meta_kept (tools.android_diag_bridge.tests.test_producer_semantics.ProducerSemanticsTests.test_raw_events_and_meta_kept) ... ok
+test_empty_or_missing_is_unknown_not_success (tools.android_diag_bridge.tests.test_boot_observer.BootObserverTests.test_empty_or_missing_is_unknown_not_success) ... ok
+test_exec_mount_and_never_ready (tools.android_diag_bridge.tests.test_boot_observer.BootObserverTests.test_exec_mount_and_never_ready) ... ok
+test_malformed_line_does_not_invent_event (tools.android_diag_bridge.tests.test_boot_observer.BootObserverTests.test_malformed_line_does_not_invent_event) ... ok
+test_meta_probe_failure_is_not_hidden (tools.android_diag_bridge.tests.test_boot_observer.BootObserverTests.test_meta_probe_failure_is_not_hidden) ... ok
+test_second_stage_by_system_path (tools.android_diag_bridge.tests.test_boot_observer.BootObserverTests.test_second_stage_by_system_path) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.008s
+
+OK

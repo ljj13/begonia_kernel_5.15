@@ -28,7 +28,10 @@
 #include <linux/types.h>
 #include <linux/watchdog.h>
 #include <linux/begonia_boot_state.h>
+#include <linux/begonia_wdt_status.h>
 #include <linux/interrupt.h>
+#include <linux/proc_fs.h>
+#include <linux/seq_file.h>
 
 #define WDT_MAX_TIMEOUT		31
 #define WDT_MIN_TIMEOUT		2
@@ -366,12 +369,85 @@ static void begonia_wdt_diag_dump(struct device *dev,
 		 mtk_wdt->wdt_dev.max_hw_heartbeat_ms);
 }
 
+/*
+ * P3 read-only status source.  This is driver-owned state exported via procfs,
+ * independent of CONFIG_WATCHDOG_SYSFS and debugfs.  It never opens the
+ * watchdog character device and never changes start/stop/ping state.  Only a
+ * get_timeleft callback supplied by a driver can prove timeleft; mtk_wdt has
+ * none, so that field is mapped to UNKNOWN rather than decoded heuristically
+ * from WDT_COUNTER (whose vendor users give no unit contract).
+ */
+static DEFINE_MUTEX(begonia_wdt_status_lock);
+static struct mtk_wdt_dev *begonia_wdt_status_bound;
+static struct proc_dir_entry *begonia_wdt_status_pde;
+
+static int begonia_wdt_status_show(struct seq_file *m, void *unused)
+{
+	struct begonia_wdt_status_input in = { };
+	struct begonia_wdt_status st;
+	struct mtk_wdt_dev *mtk_wdt;
+	char line[768];
+	int n;
+
+	mutex_lock(&begonia_wdt_status_lock);
+	mtk_wdt = begonia_wdt_status_bound;
+	if (mtk_wdt) {
+		struct watchdog_device *wdd = &mtk_wdt->wdt_dev;
+
+		in.registered = true;
+		in.hw_running = watchdog_hw_running(wdd);
+		in.active = watchdog_active(wdd);
+		in.timeout_sec = READ_ONCE(wdd->timeout);
+		in.pretimeout_sec = READ_ONCE(wdd->pretimeout);
+		if (wdd->ops && wdd->ops->get_timeleft) {
+			in.get_timeleft_present = true;
+			in.timeleft_sec = wdd->ops->get_timeleft(wdd);
+		}
+#if IS_ENABLED(CONFIG_BEGONIA_BOOT_STATE)
+		{
+			struct begonia_boot_wdt_status boot_wdt;
+
+			memset(&boot_wdt, 0, sizeof(boot_wdt));
+			begonia_boot_state_get_wdt(&boot_wdt);
+			in.pings_supported = true;
+			in.ping_count = boot_wdt.ping_count;
+			in.last_ping_supported = true;
+			in.last_ping_seen = boot_wdt.ping_count && boot_wdt.active;
+			in.last_ping_ms = boot_wdt.last_ping_ms;
+		}
+#endif
+	}
+	mutex_unlock(&begonia_wdt_status_lock);
+	begonia_wdt_status_map(&in, &st);
+	n = begonia_wdt_status_format(&st, line, sizeof(line));
+	seq_printf(m, "%s", line);
+	if (n > 0 && (size_t)n < sizeof(line)) {
+		begonia_wdt_status_format_values(&st, line, sizeof(line));
+		seq_printf(m, "%s", line);
+	}
+	return 0;
+}
+
+static void begonia_wdt_status_cleanup(void *unused)
+{
+	struct proc_dir_entry *pde;
+
+	mutex_lock(&begonia_wdt_status_lock);
+	begonia_wdt_status_bound = NULL;
+	pde = begonia_wdt_status_pde;
+	begonia_wdt_status_pde = NULL;
+	mutex_unlock(&begonia_wdt_status_lock);
+	if (pde)
+		proc_remove(pde);
+}
+
 static int mtk_wdt_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct mtk_wdt_dev *mtk_wdt;
 	const struct mtk_wdt_data *wdt_data;
 	int err, irq;
+	bool status_action_added = false;
 
 	mtk_wdt = devm_kzalloc(dev, sizeof(*mtk_wdt), GFP_KERNEL);
 	if (!mtk_wdt)
@@ -416,6 +492,11 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 	begonia_wdt_diag_dump(dev, mtk_wdt, "after_init");
 
 	watchdog_stop_on_reboot(&mtk_wdt->wdt_dev);
+	/* Register cleanup first: devres LIFO then clears export before unregister. */
+	if (!devm_add_action(dev, begonia_wdt_status_cleanup, NULL))
+		status_action_added = true;
+	else
+		dev_warn(dev, "wdt status export cleanup unavailable\n");
 	err = devm_watchdog_register_device(dev, &mtk_wdt->wdt_dev);
 	if (unlikely(err))
 		return err;
@@ -427,6 +508,26 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 				      mtk_wdt->wdt_dev.timeout ? mtk_wdt->wdt_dev.timeout * 1000u : 0,
 				      mtk_wdt->wdt_dev.max_hw_heartbeat_ms, 0, "registered");
 
+	if (status_action_added) {
+		struct proc_dir_entry *pde;
+
+		mutex_lock(&begonia_wdt_status_lock);
+		begonia_wdt_status_bound = mtk_wdt;
+		mutex_unlock(&begonia_wdt_status_lock);
+		pde = proc_create_single("begonia_wdt_diag", 0444, NULL,
+					  begonia_wdt_status_show);
+		if (pde) {
+			mutex_lock(&begonia_wdt_status_lock);
+			begonia_wdt_status_pde = pde;
+			mutex_unlock(&begonia_wdt_status_lock);
+			pr_info("BEGONIA-WDT-DIAG: exported /proc/begonia_wdt_diag read-only\n");
+		} else {
+			mutex_lock(&begonia_wdt_status_lock);
+			begonia_wdt_status_bound = NULL;
+			mutex_unlock(&begonia_wdt_status_lock);
+			pr_warn("BEGONIA-WDT-DIAG: proc status export unavailable\n");
+		}
+	}
 	wdt_data = of_device_get_match_data(dev);
 	if (wdt_data) {
 		err = toprgu_register_reset_controller(pdev,

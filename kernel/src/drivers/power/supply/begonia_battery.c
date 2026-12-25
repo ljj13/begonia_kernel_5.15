@@ -14,9 +14,12 @@
  *  - every probe stage emits BAT00..BAT10 with return codes; the latest stage
  *    and the first failure are exported through /sys/kernel/begonia_power/last_probe
  *    and boot_state.
- *  - presence is derived from successful ADC read + valid voltage, never from
- *    a failed register read; v23 adds the BAT_TEMP AUXADC NTC conversion and
- *    reports TEMP/HEALTH from real read-only hardware values.
+ *  - presence/voltage/current/STATUS are derived from successful register
+ *    reads.  Raw ADC0/ADC3/current/CAR words and monotonic timestamps are kept
+ *    for battery_diag.  TEMP is unavailable (nominal VBIF28/NTC conversion is
+ *    not calibrated); HEALTH is UNKNOWN.  CAPACITY/CHARGE_COUNTER/AVG are
+ *    unavailable: provisional OCV and coulomb estimates are separate read-only
+ *    diagnostics and are never fused into a published calibrated capacity.
  *  - inputs are never written; no charger/PMIC safety register is modified.
  */
 #include <linux/delay.h>
@@ -39,6 +42,7 @@
 #include <linux/begonia_boot_state.h>
 
 #include "begonia_battery_calc.h"
+#include "begonia_battery_model.h"
 
 #define BEGONIA_FG_REG_ADC0		0x1088
 #define BEGONIA_FG_REG_ADC3		0x108e
@@ -57,19 +61,22 @@ struct begonia_battery {
 	struct device *dev;
 	struct regmap *regmap;
 	struct power_supply *psy;
+	struct mutex lock;
 	struct begonia_bat_profile profile;
 	u32 r_fg_value;
 	s64 charge_full_uah;
-	bool anchored;
-	u32 base_permille;
-	u32 base_car;
-	int last_mv;
-	int last_ua;
-	int last_err;
-	bool present;
+	struct begonia_bat_model model;
+	/* Every field is the result of an actual read, not a generated sample. */
+	u32 raw_adc0_word, raw_adc3_word, raw_cur_word, raw_car_lo, raw_car_hi;
+	u32 raw_car;
+	s64 adc_ms, temp_ms, cur_ms, car_ms;
+	int last_mv, last_temp_tenths, last_ua, last_err;
+	s64 last_ocv_ms;
+	u32 last_ocv_permille;
 	char last_probe[192];
 };
 
+static DEFINE_MUTEX(g_bat_global_lock);
 static struct begonia_battery *g_bat;
 static char g_probe_stage[192] = "BAT00 driver registered";
 static char g_first_failure[192] = "(none yet)";
@@ -115,6 +122,64 @@ static struct kobj_attribute begonia_bat_probe_attr =
 
 static struct kobject *g_power_kobj;
 
+static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+{
+	struct begonia_battery *b;
+	struct begonia_bat_model m;
+	s64 now = div_s64(ktime_get_ns(), 1000000);
+	u32 ocv = 0, coul = 0;
+	s64 remaining = 0;
+	int est, off = 0;
+
+	mutex_lock(&g_bat_global_lock);
+	b = g_bat;
+	if (!b || !b->regmap) {
+		mutex_unlock(&g_bat_global_lock);
+		return sysfs_emit(buf, "calibration=not_calibrated sampling=no_sample driver_ready=0\n");
+	}
+	mutex_lock(&b->lock);
+	mutex_unlock(&g_bat_global_lock);
+	m = b->model;
+	est = begonia_bat_model_eval(&m, now, b->last_ocv_permille,
+				    b->charge_full_uah, &ocv, &coul, &remaining);
+	off += scnprintf(buf + off, PAGE_SIZE - off,
+		"driver=begonia_battery version=3 calibration=not_calibrated clock=ktime_monotonic ns_timestamp_ms=MONOTONIC_MILLISECONDS\n"
+		"reason=no_proven_ocv_temperature_compensation_or_production_CAR_seed\n"
+		"raw_adc0_word=0x%04x raw_adc0=0x%04x adc_rdy=%d adc_ms=%lld voltage_mv=%d voltage_quality=nominal_conversion\n",
+		b->raw_adc0_word, b->raw_adc0_word & BEGONIA_FG_ADC0_MASK,
+		!!(b->raw_adc0_word & BEGONIA_FG_ADC0_RDY), b->adc_ms, b->last_mv);
+	off += scnprintf(buf + off, PAGE_SIZE - off,
+		"raw_adc3_word=0x%04x raw_adc3=0x%03x bat_temp_rdy=%d temp_ms=%lld temp_tenths_nominal=%d temp_quality=not_calibrated_vbif28_nominal_2800mV_24000ohm\n",
+		b->raw_adc3_word, b->raw_adc3_word & BEGONIA_FG_ADC3_MASK,
+		!!(b->raw_adc3_word & BEGONIA_FG_ADC3_RDY), b->temp_ms,
+		b->last_temp_tenths);
+	off += scnprintf(buf + off, PAGE_SIZE - off,
+		"raw_cur_con0=0x%04x raw_cur_signed=%d cur_ms=%lld current_uA=%d current_direction=positive_charging vendor_CONFIRMED current_scale=610uA_LSB_LIVE_HW_UNVERIFIED vendor_arithmetic_requires_audit\n",
+		b->raw_cur_word, (s16)b->raw_cur_word, b->cur_ms, b->last_ua);
+	off += scnprintf(buf + off, PAGE_SIZE - off,
+		"raw_car_lo=0x%04x raw_car_hi=0x%04x raw_car=0x%08x raw_car_decimal=%u car_ms=%lld r_fg=%u profile_qmax_uAh=%lld profile_source=bootloader_mediatek_bat_gm30_battery0_profile_t1\n",
+		b->raw_car_lo, b->raw_car_hi, b->raw_car, b->raw_car,
+		b->car_ms, b->r_fg_value, b->charge_full_uah);
+	off += scnprintf(buf + off, PAGE_SIZE - off,
+		"model_anchored=%d model_calibrated=%d model_continuity=%d model_invalid=%d anchor_ms=%lld anchor_base_permille=%u anchor_base_car=%u delta_uah=%lld\n",
+		m.anchored, m.calibrated, m.continuity, m.invalid,
+		m.anchor_ms, m.base_permille, m.base_car, m.delta_uah);
+	off += scnprintf(buf + off, PAGE_SIZE - off,
+		"ocv_estimate_permille=%u ocv_ms=%lld ocv_quality=provisional_raw_voltage_no_temp_comp\n"
+		"coulomb_estimate_permille=%u coulomb_remaining_uAh_diagnostic=%lld coulomb_eval_rc=%d coulomb_quality=uncalibrated_diagnostic_only\n"
+		"mcu_charge_counter_raw=not_in_this_driver CAPACITY=unavailable CHARGE_COUNTER=unavailable TEMP=unavailable HEALTH=unknown\n",
+		ocv, b->last_ocv_ms, coul, remaining, est);
+	off += scnprintf(buf + off, PAGE_SIZE - off,
+		"last_err=%d attach=max_age_ms=%lld max_car_gap_ms=%lld anchor_ttl_ms=%lld relaxed_anchor_current_abs_uA=%d register_writes=0\n",
+		b->last_err, BEGONIA_BAT_SAMPLE_MAX_AGE_MS, BEGONIA_BAT_CAR_GAP_MS,
+		BEGONIA_BAT_ANCHOR_TTL_MS, BEGONIA_BAT_RELAX_CURRENT_UA);
+	mutex_unlock(&b->lock);
+	return off;
+}
+
+static struct kobj_attribute begonia_bat_diag_attr =
+	__ATTR(battery_diag, 0444, battery_diag_show, NULL);
+
 static int begonia_battery_read_adc(struct begonia_battery *b, int *mv)
 {
 	unsigned int raw;
@@ -126,6 +191,11 @@ static int begonia_battery_read_adc(struct begonia_battery *b, int *mv)
 			return ret;
 		if (raw & BEGONIA_FG_ADC0_RDY) {
 			ret = begonia_bat_adc_raw_to_mv(raw & BEGONIA_FG_ADC0_MASK, mv);
+			if (!ret) {
+				b->raw_adc0_word = raw & 0xffff;
+				b->adc_ms = div_s64(ktime_get_ns(), 1000000);
+				b->last_mv = *mv;
+			}
 			return ret;
 		}
 		usleep_range(1000, 2000);
@@ -142,9 +212,16 @@ static int begonia_battery_read_temp(struct begonia_battery *b, int *tenths)
 		ret = regmap_read(b->regmap, BEGONIA_FG_REG_ADC3, &raw);
 		if (ret)
 			return ret;
-		if (raw & BEGONIA_FG_ADC3_RDY)
-			return begonia_bat_temp_adc_raw_to_tenths(raw & BEGONIA_FG_ADC3_MASK,
-								   tenths);
+		if (raw & BEGONIA_FG_ADC3_RDY) {
+			ret = begonia_bat_temp_adc_raw_to_tenths(raw & BEGONIA_FG_ADC3_MASK,
+								 tenths);
+			if (!ret) {
+				b->raw_adc3_word = raw & 0xffff;
+				b->temp_ms = div_s64(ktime_get_ns(), 1000000);
+				b->last_temp_tenths = *tenths;
+			}
+			return ret;
+		}
 		usleep_range(1000, 2000);
 	}
 	return -ETIMEDOUT;
@@ -159,25 +236,44 @@ static int begonia_battery_read_current(struct begonia_battery *b, int *ua)
 	if (ret)
 		return ret;
 	ret = begonia_bat_cur_raw_to_ua(raw & BEGONIA_FG_CUR_MASK, ua);
-	if (ret)
-		return ret;
-	return 0;
+	if (!ret) {
+		b->raw_cur_word = raw & BEGONIA_FG_CUR_MASK;
+		b->cur_ms = div_s64(ktime_get_ns(), 1000000);
+		b->last_ua = *ua;
+	}
+	return ret;
 }
 
 static int begonia_battery_read_car(struct begonia_battery *b, u32 *car)
 {
-	unsigned int lo, hi;
-	int ret;
+	unsigned int hi1, lo, hi2;
+	int ret, tries;
 
-	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON0, &lo);
-	if (ret)
-		return ret;
-	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON1, &hi);
-	if (ret)
-		return ret;
-	return begonia_bat_car_combine(lo, hi, car);
+	/* Read high, low, high again.  Accept only an unchanged high half, so a
+	 * 16-bit boundary crossing between regmap reads cannot tear the counter. */
+	for (tries = 0; tries < 4; tries++) {
+		ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON1, &hi1);
+		if (ret)
+			return ret;
+		ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON0, &lo);
+		if (ret)
+			return ret;
+		ret = regmap_read(b->regmap, BEGONIA_FG_REG_CAR_CON1, &hi2);
+		if (ret)
+			return ret;
+		if ((hi1 & 0xffff) != (hi2 & 0xffff))
+			continue;
+		ret = begonia_bat_car_combine(lo, hi2, car);
+		if (ret)
+			return ret;
+		b->raw_car_lo = lo & 0xffff;
+		b->raw_car_hi = hi2 & 0xffff;
+		b->raw_car = *car;
+		b->car_ms = div_s64(ktime_get_ns(), 1000000);
+		return 0;
+	}
+	return -EAGAIN;
 }
-
 static int begonia_battery_load_profile(struct begonia_battery *b)
 {
 	struct device_node *np;
@@ -255,120 +351,112 @@ static int begonia_battery_get_property(struct power_supply *psy,
 					union power_supply_propval *val)
 {
 	struct begonia_battery *b = power_supply_get_drvdata(psy);
-	int ret, mv, ua;
-	u32 car, permille;
-	s64 duah = 0;
+	int ret = 0, mv, ua;
+	u32 car, permille = 0, ocv, coul;
+	s64 remaining;
 
 	if (!b || !b->regmap)
 		return -ENODEV;
+	mutex_lock(&b->lock);
 	switch (psp) {
 	case POWER_SUPPLY_PROP_PRESENT:
 		ret = begonia_battery_read_adc(b, &mv);
-		if (ret)
-			return ret;
-		val->intval = 1;
-		return 0;
+		if (!ret)
+			val->intval = 1;
+		break;
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
 		ret = begonia_battery_read_adc(b, &mv);
-		if (ret)
-			return ret;
-		val->intval = mv * 1000;
-		return 0;
+		if (!ret)
+			val->intval = mv * 1000;
+		break;
 	case POWER_SUPPLY_PROP_CURRENT_NOW:
 		ret = begonia_battery_read_current(b, &ua);
-		if (ret)
-			return ret;
-		val->intval = ua;
-		return 0;
-	case POWER_SUPPLY_PROP_CURRENT_AVG:
-		ret = begonia_battery_read_current(b, &ua);
-		if (ret)
-			return ret;
-		val->intval = ua;
-		return 0;
-	case POWER_SUPPLY_PROP_TEMP:
-		ret = begonia_battery_read_temp(b, &mv);
-		if (ret)
-			return ret;
-		val->intval = mv;
-		return 0;
-	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
-		if (b->profile.rows < 2)
-			return -ENODATA;
-		ret = begonia_battery_read_car(b, &car);
-		if (ret)
-			return ret;
-		if (!b->anchored)
-			return -ENODATA;
-		ret = begonia_bat_car_to_uah((s32)(car - b->base_car), b->r_fg_value, &duah);
-		if (ret)
-			return ret;
-		{
-			s64 uah;
-
-			ret = begonia_bat_estimate_uah(b->base_permille, duah,
-						      b->charge_full_uah, &uah);
-			if (ret)
-				return ret;
-			val->intval = (int)uah;
+		if (!ret) {
+			begonia_bat_model_set_current(&b->model, ua, b->cur_ms);
+			val->intval = ua; /* raw signed * 610: LIVE_HW_UNVERIFIED */
 		}
-		return 0;
+		break;
+	case POWER_SUPPLY_PROP_CURRENT_AVG:
+		/* Only instantaneous FG_CURRENT_OUT is read; do not call it AVG. */
+		ret = -ENODATA;
+		break;
+	case POWER_SUPPLY_PROP_TEMP:
+		/* Nominal 2.8V pull-up is not a measured/calibrated VBIF28. */
+		ret = -ENODATA;
+		break;
+	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
+		if (b->profile.rows < 2) {
+			ret = -ENODATA;
+			break;
+		}
+		ret = begonia_battery_read_car(b, &car);
+		if (!ret) {
+			begonia_bat_model_observe(&b->model, car, b->car_ms,
+						   b->r_fg_value, b->charge_full_uah,
+						   BEGONIA_BAT_CAR_GAP_MS);
+			/* Never expose the provisional diagnostic as a calibrated
+			 * charge counter.  Raw CAR and estimate are in battery_diag. */
+			ret = -ENODATA;
+		}
+		break;
 	case POWER_SUPPLY_PROP_CAPACITY:
-		if (b->profile.rows < 2)
-			return -ENODATA;
+		if (b->profile.rows < 2) {
+			ret = -ENODATA;
+			break;
+		}
 		ret = begonia_battery_read_adc(b, &mv);
 		if (ret)
-			return ret;
+			break;
 		ret = begonia_battery_read_car(b, &car);
 		if (ret)
-			return ret;
-		if (!b->anchored) {
-			ret = begonia_bat_ocv_permille(&b->profile, mv, &permille);
-			if (ret)
-				return ret;
-		} else {
-			ret = begonia_bat_car_to_uah((s32)(car - b->base_car), b->r_fg_value, &duah);
-			if (ret)
-				return ret;
-			ret = begonia_bat_estimate_permille(b->base_permille, duah,
-							    b->charge_full_uah, &permille);
-			if (ret)
-				return ret;
+			break;
+		begonia_bat_model_observe(&b->model, car, b->car_ms,
+					   b->r_fg_value, b->charge_full_uah,
+					   BEGONIA_BAT_CAR_GAP_MS);
+		ret = begonia_bat_ocv_permille(&b->profile, mv, &permille);
+		if (!ret) {
+			b->last_ocv_permille = permille;
+			b->last_ocv_ms = b->adc_ms;
+			begonia_bat_model_eval(&b->model, b->car_ms, permille,
+						b->charge_full_uah, &ocv, &coul,
+						&remaining);
 		}
-		ret = begonia_bat_permille_to_percent(permille, &val->intval);
-		if (ret)
-			return ret;
-		return 0;
+		/* No complete calibration => CAPACITY is intentionally unavailable.
+		 * The two independent provisional estimates are exported in diag. */
+		ret = -ENODATA;
+		break;
 	case POWER_SUPPLY_PROP_STATUS:
 		ret = begonia_battery_read_current(b, &ua);
-		if (ret)
-			return ret;
-		val->intval = begonia_bat_status_from_ua(ua);
-		return 0;
+		if (!ret) {
+			begonia_bat_model_set_current(&b->model, ua, b->cur_ms);
+			val->intval = begonia_bat_status_from_ua(ua);
+		}
+		break;
 	case POWER_SUPPLY_PROP_TECHNOLOGY:
 		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;
-		return 0;
+		break;
 	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
-		if (b->profile.rows < 2 || b->charge_full_uah <= 0)
-			return -ENODATA;
-		if (b->charge_full_uah > INT_MAX)
-			return -ERANGE;
+		if (b->profile.rows < 2 || b->charge_full_uah <= 0) {
+			ret = -ENODATA;
+			break;
+		}
+		if (b->charge_full_uah > INT_MAX) {
+			ret = -ERANGE;
+			break;
+		}
 		val->intval = (int)b->charge_full_uah;
-		return 0;
+		break;
 	case POWER_SUPPLY_PROP_HEALTH:
-		ret = begonia_battery_read_temp(b, &mv);
-		if (ret)
-			return ret;
-		if (mv < 0)
-			val->intval = POWER_SUPPLY_HEALTH_COLD;
-		else if (mv >= 500)
-			val->intval = POWER_SUPPLY_HEALTH_OVERHEAT;
-		else
-			val->intval = POWER_SUPPLY_HEALTH_GOOD;
-		return 0;
+		val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
+		break;
 	default:
-		return -ENODATA;
+		ret = -ENODATA;
+		break;
 	}
+	if (ret)
+		b->last_err = ret;
+	mutex_unlock(&b->lock);
+	return ret;
 }
 
 static enum power_supply_property begonia_battery_props[] = {
@@ -400,8 +488,9 @@ static int begonia_battery_probe(struct platform_device *pdev)
 	struct regmap *map = NULL;
 	struct power_supply_config cfg = {};
 	struct begonia_battery *b;
-	int ret, mv;
+	int ret, mv = 0, ua = 0, temp = 0, anch;
 	u32 permille = 0, car = 0;
+	bool have_mv = false, have_ocv = false, have_ua = false, have_temp = false, have_car = false;
 
 	bat_stage("BAT01", 0, "gauge device found device=%s", dev_name(dev));
 	bat_stage("BAT02", 0, "probe entered");
@@ -411,6 +500,8 @@ static int begonia_battery_probe(struct platform_device *pdev)
 	b->dev = dev;
 	b->r_fg_value = BEGONIA_BAT_DEFAULT_R_FG;
 	b->last_err = 0;
+	mutex_init(&b->lock);
+	begonia_bat_model_reset(&b->model);
 
 	/* BAT03: locate the PMIC/wrap device that owns the regmap. */
 	owner = begonia_find_regmap_owner(dev->parent ? dev->parent : dev, &map);
@@ -449,14 +540,6 @@ static int begonia_battery_probe(struct platform_device *pdev)
 		}
 		of_node_put(pmic_dt);
 		g_defer_retries++;
-		/*
-		 * The PMIC node exists, so pwrap/mt6397 can still probe later.
-		 * Never give up permanently on an init-order dependency: the
-		 * regulator/PMIC supplier may bind after several deferred
-		 * attempts.  Log the first three attempts and every 16th one
-		 * afterwards to keep the deferral visible without flooding the
-		 * console.
-		 */
 		if (g_defer_retries <= 3 || !(g_defer_retries & 15))
 			bat_stage("BAT03", -EPROBE_DEFER,
 				  "regmap owner not ready try=%d (PMIC node present)",
@@ -477,34 +560,50 @@ static int begonia_battery_probe(struct platform_device *pdev)
 
 	ret = begonia_battery_read_adc(b, &mv);
 	if (!ret) {
-		bat_stage("BAT06", 0, "voltage_mv=%d", mv);
+		have_mv = true;
+		bat_stage("BAT06", 0, "voltage_mv=%d raw=0x%04x", mv, b->raw_adc0_word);
 		ret = begonia_bat_ocv_permille(&b->profile, mv, &permille);
 		if (!ret) {
-			ret = begonia_battery_read_car(b, &car);
-			if (!ret) {
-				b->base_permille = permille;
-				b->base_car = car;
-				b->anchored = true;
-				bat_stage("BAT08", 0, "anchored permille=%u car=%u", permille, car);
-			} else {
-				bat_stage("BAT08", ret, "CAR read failed at anchor");
-			}
-		} else {
-			bat_stage("BAT08", ret, "OCV anchor failed mv=%d", mv);
+			have_ocv = true;
+			b->last_ocv_permille = permille;
+			b->last_ocv_ms = b->adc_ms;
 		}
 	} else {
 		bat_stage("BAT06", ret, "initial voltage read failed");
 	}
-	{
-		int ua = 0;
-		int cret = begonia_battery_read_current(b, &ua);
-
-		if (!cret) {
-			b->last_ua = ua;
-			bat_stage("BAT07", 0, "current_ua=%d", ua);
-		} else {
-			bat_stage("BAT07", cret, "current read failed");
-		}
+	/* Record the real nominal NTC reading without claiming calibration. */
+	ret = begonia_battery_read_temp(b, &temp);
+	if (!ret) {
+		have_temp = true;
+		bat_stage("BAT06T", 0, "temp_tenths_nominal=%d raw=0x%04x calibration=not_calibrated", temp, b->raw_adc3_word);
+	} else {
+		bat_stage("BAT06T", ret, "temperature read failed");
+	}
+	ret = begonia_battery_read_adc(b, &mv);
+	if (!ret)
+		have_mv = true;
+	ret = begonia_battery_read_current(b, &ua);
+	if (!ret) {
+		have_ua = true;
+		bat_stage("BAT07", 0, "current_ua=%d raw_signed=%d scale=LIVE_HW_UNVERIFIED", ua, (s16)b->raw_cur_word);
+	} else {
+		bat_stage("BAT07", ret, "current read failed");
+	}
+	if (b->profile.rows >= 2) {
+		ret = begonia_battery_read_car(b, &car);
+		if (!ret)
+			have_car = true;
+	}
+	/* Initialize freshness tracking on every probe; only a relaxed-current
+	 * reference is eligible. This remains explicitly not calibrated. */
+	anch = -ENODATA;
+	if (have_mv && have_ocv && have_ua && have_car && b->profile.rows >= 2)
+		anch = begonia_bat_model_anchor(&b->model, permille, car, ua,
+					      b->car_ms, b->r_fg_value, b->charge_full_uah);
+	if (!anch) {
+		bat_stage("BAT08", 0, "provisional anchor permille=%u car=%u current_ua=%d calibrated=0", permille, car, ua);
+	} else {
+		bat_stage("BAT08", anch, "not_anchored calibration=not_calibrated mv_ok=%d ua_ok=%d car_ok=%d temp_ok=%d", have_mv, have_ua, have_car, have_temp);
 	}
 	cfg.drv_data = b;
 	cfg.of_node = dev->of_node;
@@ -515,7 +614,9 @@ static int begonia_battery_probe(struct platform_device *pdev)
 		return ret;
 	}
 	bat_stage("BAT09", 0, "power_supply registered name=battery");
+	mutex_lock(&g_bat_global_lock);
 	g_bat = b;
+	mutex_unlock(&g_bat_global_lock);
 	platform_set_drvdata(pdev, b);
 	bat_stage("BAT10", 0, "first property query ready");
 	return 0;
@@ -523,8 +624,13 @@ static int begonia_battery_probe(struct platform_device *pdev)
 
 static int begonia_battery_remove(struct platform_device *pdev)
 {
-	if (g_bat && g_bat->dev == &pdev->dev)
+	mutex_lock(&g_bat_global_lock);
+	if (g_bat && g_bat->dev == &pdev->dev) {
+		mutex_lock(&g_bat->lock);
+		mutex_unlock(&g_bat->lock);
 		g_bat = NULL;
+	}
+	mutex_unlock(&g_bat_global_lock);
 	if (g_defer_retries)
 		g_defer_retries = 0;
 	return 0;
@@ -557,6 +663,9 @@ static int __init begonia_battery_init(void)
 
 		if (src)
 			pr_warn("BEGONIA-BAT BAT01 sysfs_create_file rc=%d\n", src);
+		src = sysfs_create_file(g_power_kobj, &begonia_bat_diag_attr.attr);
+		if (src)
+			pr_warn("BEGONIA-BAT BAT01 battery_diag sysfs_create_file rc=%d\n", src);
 	}
 	ret = platform_driver_register(&begonia_battery_driver);
 	if (ret)

@@ -1,0 +1,9 @@
+  2068 drivers/input/touchscreen/novatek/nvt_ts_spi.c
+   739 drivers/input/touchscreen/novatek/nvt_ts_protocol.h
+   622 drivers/input/touchscreen/begonia_touch_diag.c
+   155 include/linux/begonia_touch_diag.h
+   140 /home/Fog/projects/begonia-gki-5.15/tools/touch_test/mock_nvt_spi.c
+    50 /home/Fog/projects/begonia-gki-5.15/tools/touch_test/mock_nvt_spi.h
+   404 /home/Fog/projects/begonia-gki-5.15/tools/touch_test/test_touch.c
+    20 /home/Fog/projects/begonia-gki-5.15/tools/touch_test/Makefile
+  4198 total

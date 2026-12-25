@@ -1,0 +1,821 @@
+From c2f60069e78923424e8d858e3358bc30e635247f Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 25 Dec 2026 20:40:20 +0800
+Subject: [PATCH 75/78] watchdog: regulator: begonia: readonly WDT and live
+ regulator inventory providers (P3-C.27)
+
+Export independently bound watchdog status and core regulator snapshots through read-only proc files. Preserve REAL zero versus UNKNOWN, report no MTK get_timeleft callback honestly, expose actual consumer relations, and keep config-off build paths stubbed. Host tests and full kernel link are separate from runtime validation.
+---
+ drivers/regulator/begonia_regulator_diag.c | 225 ++++++++++++++++++++-
+ drivers/regulator/core.c                   | 111 ++++++++++
+ drivers/watchdog/mtk_wdt.c                 | 101 +++++++++
+ include/linux/begonia_regulator_diag.h     |  41 ++++
+ include/linux/begonia_wdt_status.h         | 147 ++++++++++++++
+ 5 files changed, 617 insertions(+), 8 deletions(-)
+ create mode 100644 include/linux/begonia_wdt_status.h
+
+diff --git a/drivers/regulator/begonia_regulator_diag.c b/drivers/regulator/begonia_regulator_diag.c
+index dcd998212..7704a2a02 100644
+--- a/drivers/regulator/begonia_regulator_diag.c
++++ b/drivers/regulator/begonia_regulator_diag.c
+@@ -16,12 +16,21 @@
+ #include <linux/regulator/driver.h>
+ #include <linux/regulator/machine.h>
+ #include <linux/string.h>
++#ifndef BEGONIA_HOST_TEST
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#endif
+ 
+ #define REG_DIAG_TAG "BEGONIA-REG:"
+ 
+ struct begonia_reg_slot {
+ 	struct regulator_dev *rdev;
+ 	char name[BEGONIA_REG_NAME_LEN];
++	bool always_on;
++	u32 declared_consumers;
++	char audit_state[24];
++	char audit_reason[24];
++	int audit_enabled;
+ };
+ 
+ static DEFINE_MUTEX(begonia_reg_diag_lock);
+@@ -31,6 +40,10 @@ static struct begonia_regulator_diag_status reg_st;
+ static unsigned int reg_examined, reg_skipped, reg_disabled, reg_failed;
+ static u64 reg_enter_ms;
+ 
++#ifndef BEGONIA_HOST_TEST
++static int begonia_reg_diag_proc_show(struct seq_file *m, void *unused);
++#endif
++
+ static const char *reg_diag_name(const struct regulator_dev *rdev)
+ {
+ 	if (rdev->desc && rdev->desc->name)
+@@ -57,30 +70,113 @@ static void reg_diag_set_last(const char *name, const char *action, int rc)
+ void begonia_reg_diag_register(struct regulator_dev *rdev,
+ 			       unsigned int consumers)
+ {
+-	unsigned int n;
++	unsigned int i, slot = BEGONIA_REG_DIAG_MAX;
+ 
+ 	if (!rdev)
+ 		return;
+ 	mutex_lock(&begonia_reg_diag_lock);
+-	n = reg_slot_count;
+-	if (n < BEGONIA_REG_DIAG_MAX) {
+-		reg_slots[n].rdev = rdev;
+-		strscpy(reg_slots[n].name, reg_diag_name(rdev),
+-			sizeof(reg_slots[n].name));
+-		n++;
+-		reg_slot_count = n;
++	for (i = 0; i < reg_slot_count; i++) {
++		if (!reg_slots[i].rdev) {
++			slot = i;
++			break;
++		}
++	}
++	if (slot == BEGONIA_REG_DIAG_MAX && reg_slot_count < BEGONIA_REG_DIAG_MAX)
++		slot = reg_slot_count++;
++	if (slot < BEGONIA_REG_DIAG_MAX) {
++		struct begonia_reg_slot *entry = &reg_slots[slot];
++
++		memset(entry, 0, sizeof(*entry));
++		entry->rdev = rdev;
++		strscpy(entry->name, reg_diag_name(rdev), sizeof(entry->name));
++		entry->declared_consumers = consumers;
++		entry->always_on = rdev->constraints && rdev->constraints->always_on;
++		entry->audit_enabled = -1;
++		strscpy(entry->audit_state, "pending", sizeof(entry->audit_state));
+ 	}
+ 	reg_st.registered++;
++	/* Kept as a legacy declaration metric, NOT the live relation inventory. */
+ 	reg_st.consumers += consumers;
+ 	if (rdev->constraints && rdev->constraints->always_on)
+ 		reg_st.always_on++;
+ 	mutex_unlock(&begonia_reg_diag_lock);
+ }
+ 
++/*
++ * Invalidate the diagnostic's raw rdev reference before device_unregister.
++ * Proc output never relies on this lifetime: it samples the core class list.
++ */
++void begonia_reg_diag_unregister(struct regulator_dev *rdev)
++{
++	unsigned int i;
++	bool found = false;
++
++	if (!rdev)
++		return;
++	mutex_lock(&begonia_reg_diag_lock);
++	if (reg_st.registered)
++		reg_st.registered--;
++	for (i = 0; i < reg_slot_count; i++) {
++		struct begonia_reg_slot *entry = &reg_slots[i];
++
++		if (entry->rdev != rdev)
++			continue;
++		found = true;
++		entry->rdev = NULL;
++		if (entry->always_on && reg_st.always_on)
++			reg_st.always_on--;
++		if (reg_st.consumers >= entry->declared_consumers)
++			reg_st.consumers -= entry->declared_consumers;
++		strscpy(entry->audit_state, "unregistered", sizeof(entry->audit_state));
++		break;
++	}
++	/* Overflow slots beyond BEGONIA_REG_DIAG_MAX are not expected on this SoC. */
++	if (!found && rdev->constraints && rdev->constraints->always_on &&
++	    reg_st.always_on)
++		reg_st.always_on--;
++	mutex_unlock(&begonia_reg_diag_lock);
++}
++
++static void reg_diag_mark_slot(struct regulator_dev *rdev, const char *state,
++			       const char *reason, int enabled)
++{
++	unsigned int i;
++
++	for (i = 0; i < reg_slot_count; i++) {
++		struct begonia_reg_slot *entry = &reg_slots[i];
++
++		if (entry->rdev != rdev)
++			continue;
++		strscpy(entry->audit_state, state ? state : "unknown",
++			sizeof(entry->audit_state));
++		strscpy(entry->audit_reason, reason ? reason : "",
++			sizeof(entry->audit_reason));
++		entry->audit_enabled = enabled;
++		return;
++	}
++}
++
+ void begonia_reg_diag_init_scheduled(u32 delay_ms)
+ {
+ 	u64 now = reg_diag_uptime_ms();
+ 
++#ifndef BEGONIA_HOST_TEST
++	{
++		static bool reg_proc_ready;
++		struct proc_dir_entry *pde;
++
++		if (!reg_proc_ready) {
++			pde = proc_create_single("begonia_regulator_diag", 0444,
++						 NULL, begonia_reg_diag_proc_show);
++			if (pde) {
++				reg_proc_ready = true;
++				pr_info(REG_DIAG_TAG " proc status export ready path=/proc/begonia_regulator_diag mode=0444\n");
++			} else {
++				pr_warn(REG_DIAG_TAG " proc status export unavailable\n");
++			}
++		}
++	}
++#endif
+ 	mutex_lock(&begonia_reg_diag_lock);
+ 	reg_st.cleanup_pending = true;
+ 	reg_st.cleanup_scheduled_ms = now + delay_ms;
+@@ -145,6 +241,7 @@ bool begonia_reg_diag_examine(struct regulator_dev *rdev, int enabled)
+ 	mutex_lock(&begonia_reg_diag_lock);
+ 	reg_examined++;
+ 	reg_diag_set_last(name, "candidate examined", enabled);
++	reg_diag_mark_slot(rdev, "examined", "", enabled);
+ 	mutex_unlock(&begonia_reg_diag_lock);
+ 	pr_info(REG_DIAG_TAG " REG03 candidate examined name=%s use_count=%u enabled=%d constraints_valid=%u always_on=%u boot_on=%u uptime=%llu ms\n",
+ 		name, use_count, enabled,
+@@ -163,6 +260,7 @@ void begonia_reg_diag_skip(struct regulator_dev *rdev, const char *reason)
+ 	mutex_lock(&begonia_reg_diag_lock);
+ 	reg_skipped++;
+ 	reg_diag_set_last(name, reason ? reason : "skipped", 0);
++	reg_diag_mark_slot(rdev, "skipped", reason, -1);
+ 	mutex_unlock(&begonia_reg_diag_lock);
+ 	pr_info(REG_DIAG_TAG " REG06 protected regulator skipped name=%s reason=%s use_count=%u always_on=%u boot_on=%u uptime=%llu ms rc=0\n",
+ 		name, reason ? reason : "unknown", use_count,
+@@ -176,6 +274,7 @@ void begonia_reg_diag_disable_requested(struct regulator_dev *rdev)
+ 
+ 	mutex_lock(&begonia_reg_diag_lock);
+ 	reg_diag_set_last(name, "disable requested", 0);
++	reg_diag_mark_slot(rdev, "disable_requested", "", -1);
+ 	mutex_unlock(&begonia_reg_diag_lock);
+ 	pr_info(REG_DIAG_TAG " REG04 disable requested name=%s use_count=%u uptime=%llu ms\n",
+ 		name, rdev->use_count, reg_diag_uptime_ms());
+@@ -191,6 +290,7 @@ void begonia_reg_diag_disable_returned(struct regulator_dev *rdev, int rc)
+ 	else
+ 		reg_failed++;
+ 	reg_diag_set_last(name, "disable returned", rc);
++	reg_diag_mark_slot(rdev, rc == 0 ? "disabled" : "disable_failed", "", rc == 0 ? 0 : -1);
+ 	mutex_unlock(&begonia_reg_diag_lock);
+ 	pr_info(REG_DIAG_TAG " REG05 disable returned name=%s rc=%d uptime=%llu ms\n",
+ 		name, rc, reg_diag_uptime_ms());
+@@ -238,6 +338,13 @@ void begonia_reg_diag_get(struct begonia_regulator_diag_status *out)
+ 	if (n > BEGONIA_REG_DIAG_MAX)
+ 		n = BEGONIA_REG_DIAG_MAX;
+ 	memcpy(slots, reg_slots, n * sizeof(slots[0]));
++#ifndef BEGONIA_HOST_TEST
++	/* Pin each copied rdev while unlocked; unregister invalidates under lock. */
++	for (i = 0; i < n; i++) {
++		if (slots[i].rdev)
++			get_device(&slots[i].rdev->dev);
++	}
++#endif
+ 	mutex_unlock(&begonia_reg_diag_lock);
+ 	for (i = 0; i < n; i++) {
+ 		int ret;
+@@ -257,6 +364,108 @@ void begonia_reg_diag_get(struct begonia_regulator_diag_status *out)
+ 			out->vcore_present = true;
+ 			out->vcore_enabled = ret > 0;
+ 		}
++#ifndef BEGONIA_HOST_TEST
++		put_device(&slots[i].rdev->dev);
++#endif
+ 	}
+ 	out->enabled = enabled;
+ }
++
++#ifndef BEGONIA_HOST_TEST
++/*
++ * Independent from debugfs regulator_summary and from CONFIG_WATCHDOG_SYSFS.
++ * Output format is stable text; "unknown" is emitted when a hardware status
++ * read fails and "constraints=unavailable" when init data was not attached.
++ */
++static int begonia_reg_diag_proc_show(struct seq_file *m, void *unused)
++{
++	struct begonia_regulator_diag_status st;
++	unsigned int n, registered, examined, skipped, disabled, failed;
++	unsigned int i;
++
++	mutex_lock(&begonia_reg_diag_lock);
++	st = reg_st;
++	n = reg_slot_count;
++	examined = reg_examined;
++	skipped = reg_skipped;
++	disabled = reg_disabled;
++	failed = reg_failed;
++	mutex_unlock(&begonia_reg_diag_lock);
++	registered = begonia_reg_diag_registered_count();
++	seq_printf(m,
++		"begonia-regulator-diag v1 readonly=1 source=live_regulator_core registered=%u legacy_registered_events=%u legacy_initial_consumer_supplies=%u legacy_always_on=%u\n",
++		registered, st.registered, st.consumers, st.always_on);
++	seq_printf(m,
++		"audit enabled=%u audit_mode=%u skipped=%u disabled=%u failed=%u examined=%u legacy_always_on=%u cleanup_pending=%u cleanup_started=%u cleanup_completed=%u scheduled_ms=%llu started_ms=%llu completed_ms=%llu last_name=%s last_action=%s last_rc=%d\n",
++		IS_ENABLED(CONFIG_BEGONIA_REGULATOR_AUDIT),
++		IS_ENABLED(CONFIG_BEGONIA_REGULATOR_AUDIT), skipped, disabled,
++		failed, examined, st.always_on, st.cleanup_pending,
++		st.cleanup_started, st.cleanup_completed,
++		st.cleanup_scheduled_ms, st.cleanup_started_ms,
++		st.cleanup_completed_ms, st.last_regulator, st.last_action,
++		st.last_rc);
++	seq_puts(m, "notice legacy_initial_consumer_supplies is only the DT init_data declaration count, not live consumer relations; live relations follow each regulator\n");
++
++	for (i = 0; ; i++) {
++		struct begonia_reg_diag_rdev_snapshot s;
++		char audit_state[24] = "not_examined";
++		char audit_reason[24] = "";
++		unsigned int shown, j;
++		int audit_enabled = -1;
++		int rc;
++
++		rc = begonia_reg_diag_rdev_snapshot(i, &s);
++		if (rc <= 0)
++			break;
++		mutex_lock(&begonia_reg_diag_lock);
++		for (j = 0; j < n && j < BEGONIA_REG_DIAG_MAX; j++) {
++			if (reg_slots[j].rdev != s.identity)
++				continue;
++			strscpy(audit_state, reg_slots[j].audit_state, sizeof(audit_state));
++			strscpy(audit_reason, reg_slots[j].audit_reason, sizeof(audit_reason));
++			audit_enabled = reg_slots[j].audit_enabled;
++			break;
++		}
++		mutex_unlock(&begonia_reg_diag_lock);
++		if (s.enabled_rc < 0)
++			seq_printf(m, "regulator index=%u name=%s enabled=unknown enabled_rc=%d use_count=%u open_count=%u bypass_count=%u constraints=%s",
++				   i, s.name, s.enabled_rc, s.use_count,
++				   s.open_count, s.bypass_count,
++				   s.constraints_present ? "present" : "unavailable");
++		else
++			seq_printf(m, "regulator index=%u name=%s enabled=%u enabled_rc=%d use_count=%u open_count=%u bypass_count=%u constraints=%s",
++				   i, s.name, s.enabled_rc > 0 ? 1u : 0u,
++				   s.enabled_rc, s.use_count, s.open_count,
++				   s.bypass_count, s.constraints_present ? "present" : "unavailable");
++		if (s.constraints_present)
++			seq_printf(m, " boot_on=%u always_on=%u valid_ops_mask=0x%x",
++				   s.boot_on ? 1u : 0u, s.always_on ? 1u : 0u,
++				   s.valid_ops_mask);
++		else
++			seq_puts(m, " boot_on=unknown always_on=unknown valid_ops_mask=unknown");
++		seq_printf(m, " supply_regulator=%s supply_lookup=%s relations=%u external=%u internal=%u",
++			   s.supply_regulator[0] ? s.supply_regulator : "none",
++			   s.supply_lookup[0] ? s.supply_lookup : "none",
++			   s.relation_count, s.external_relation_count,
++			   s.internal_relation_count);
++		if (audit_enabled < 0)
++			seq_printf(m, " audit_state=%s audit_reason=%s audit_enabled=unknown\n", audit_state, audit_reason[0] ? audit_reason : "none");
++		else
++			seq_printf(m, " audit_state=%s audit_reason=%s audit_enabled=%d\n", audit_state, audit_reason[0] ? audit_reason : "none", audit_enabled);
++		shown = s.relation_shown;
++		if (shown > BEGONIA_REG_DIAG_REL_MAX)
++			shown = BEGONIA_REG_DIAG_REL_MAX;
++		for (j = 0; j < shown; j++)
++			seq_printf(m, "relation regulator=%s supply=%s device=%s kind=%s enable_count=%u\n",
++				   s.name, s.relations[j].supply,
++				   s.relations[j].device,
++				   s.relations[j].internal_supply ? "internal_supply" : "external_consumer",
++				   s.relations[j].enable_count);
++		if (s.relations_truncated || s.relation_count > shown)
++			seq_printf(m, "relation_truncated regulator=%s shown=%u total=%u\n",
++				   s.name, shown, s.relation_count);
++	}
++	seq_puts(m, "END\n");
++	return 0;
++}
++#endif
+diff --git a/drivers/regulator/core.c b/drivers/regulator/core.c
+index ca251d172..16a8fd678 100644
+--- a/drivers/regulator/core.c
++++ b/drivers/regulator/core.c
+@@ -5722,6 +5722,10 @@ void regulator_unregister(struct regulator_dev *rdev)
+ 
+ 	flush_work(&rdev->disable_work.work);
+ 
++#ifdef CONFIG_BEGONIA_REGULATOR_DIAG
++	begonia_reg_diag_unregister(rdev);
++#endif
++
+ 	mutex_lock(&regulator_list_mutex);
+ 
+ 	WARN_ON(rdev->open_count);
+@@ -6273,6 +6277,113 @@ static int __init regulator_init_complete(void)
+ }
+ late_initcall_sync(regulator_init_complete);
+ 
++#ifdef CONFIG_BEGONIA_REGULATOR_DIAG
++/*
++ * P3 read-only live inventory.  class_for_each_device supplies device
++ * lifetime protection; regulator_lock stabilises each sampled rdev.  This
++ * path only reads cached state and calls _regulator_is_enabled(), the same
++ * read used by the existing late-cleanup probe.  It never disables/enables.
++ */
++struct begonia_reg_diag_collect_ctx {
++	unsigned int index;
++	unsigned int wanted;
++	bool fill;
++	bool filled;
++	struct begonia_reg_diag_rdev_snapshot *out;
++};
++
++static int begonia_reg_diag_collect_one(struct device *dev, void *data)
++{
++	struct begonia_reg_diag_collect_ctx *ctx = data;
++	struct begonia_reg_diag_rdev_snapshot *out;
++	struct regulator_dev *rdev;
++	struct regulator *consumer;
++	const char *name;
++
++	if (ctx->index++ != ctx->wanted)
++		return 0;
++	if (!ctx->fill)
++		return 0;
++	rdev = dev_to_rdev(dev);
++	out = ctx->out;
++	memset(out, 0, sizeof(*out));
++	out->identity = rdev;
++	name = rdev_get_name(rdev);
++	strscpy(out->name, name && name[0] ? name : "unknown", sizeof(out->name));
++	if (rdev->supply_name)
++		strscpy(out->supply_lookup, rdev->supply_name, sizeof(out->supply_lookup));
++	regulator_lock(rdev);
++	if (rdev->supply && rdev->supply->rdev) {
++		name = rdev_get_name(rdev->supply->rdev);
++		if (name)
++			strscpy(out->supply_regulator, name, sizeof(out->supply_regulator));
++	}
++	out->enabled_rc = _regulator_is_enabled(rdev);
++	out->use_count = rdev->use_count;
++	out->open_count = rdev->open_count;
++	out->bypass_count = rdev->bypass_count;
++	if (rdev->constraints) {
++		out->constraints_present = true;
++		out->always_on = rdev->constraints->always_on;
++		out->boot_on = rdev->constraints->boot_on;
++		out->valid_ops_mask = rdev->constraints->valid_ops_mask;
++	}
++	list_for_each_entry(consumer, &rdev->consumer_list, list) {
++		bool internal = consumer->dev &&
++			consumer->dev->class == &regulator_class;
++		struct begonia_reg_diag_relation *rel;
++
++		out->relation_count++;
++		if (internal)
++			out->internal_relation_count++;
++		else
++			out->external_relation_count++;
++		if (out->relation_shown >= BEGONIA_REG_DIAG_REL_MAX) {
++			out->relations_truncated = true;
++			continue;
++		}
++		rel = &out->relations[out->relation_shown++];
++		strscpy(rel->supply, consumer->supply_name ? consumer->supply_name :
++			"unnamed", sizeof(rel->supply));
++		strscpy(rel->device, consumer->dev ? dev_name(consumer->dev) :
++			"deviceless", sizeof(rel->device));
++		rel->enable_count = READ_ONCE(consumer->enable_count);
++		rel->internal_supply = internal;
++	}
++	regulator_unlock(rdev);
++	ctx->filled = true;
++	return 1; /* stop traversal: only this rdev was requested */
++}
++
++unsigned int begonia_reg_diag_registered_count(void)
++{
++	struct begonia_reg_diag_collect_ctx ctx = {
++		.wanted = UINT_MAX,
++	};
++
++	class_for_each_device(&regulator_class, NULL, &ctx,
++			      begonia_reg_diag_collect_one);
++	return ctx.index;
++}
++
++int begonia_reg_diag_rdev_snapshot(unsigned int index,
++				   struct begonia_reg_diag_rdev_snapshot *out)
++{
++	struct begonia_reg_diag_collect_ctx ctx = {
++		.wanted = index,
++		.fill = true,
++		.out = out,
++	};
++
++	if (!out)
++		return 0;
++	class_for_each_device(&regulator_class, NULL, &ctx,
++			      begonia_reg_diag_collect_one);
++	return ctx.filled ? 1 : 0;
++}
++
++#endif /* CONFIG_BEGONIA_REGULATOR_DIAG: P3 live inventory */
++
+ #ifdef CONFIG_BEGONIA_REGULATOR_DIAG
+ int begonia_reg_diag_rdev_is_enabled(struct regulator_dev *rdev)
+ {
+diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index 91cdd644a..d5fa99b26 100644
+--- a/drivers/watchdog/mtk_wdt.c
++++ b/drivers/watchdog/mtk_wdt.c
+@@ -28,7 +28,10 @@
+ #include <linux/types.h>
+ #include <linux/watchdog.h>
+ #include <linux/begonia_boot_state.h>
++#include <linux/begonia_wdt_status.h>
+ #include <linux/interrupt.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
+ 
+ #define WDT_MAX_TIMEOUT		31
+ #define WDT_MIN_TIMEOUT		2
+@@ -366,12 +369,85 @@ static void begonia_wdt_diag_dump(struct device *dev,
+ 		 mtk_wdt->wdt_dev.max_hw_heartbeat_ms);
+ }
+ 
++/*
++ * P3 read-only status source.  This is driver-owned state exported via procfs,
++ * independent of CONFIG_WATCHDOG_SYSFS and debugfs.  It never opens the
++ * watchdog character device and never changes start/stop/ping state.  Only a
++ * get_timeleft callback supplied by a driver can prove timeleft; mtk_wdt has
++ * none, so that field is mapped to UNKNOWN rather than decoded heuristically
++ * from WDT_COUNTER (whose vendor users give no unit contract).
++ */
++static DEFINE_MUTEX(begonia_wdt_status_lock);
++static struct mtk_wdt_dev *begonia_wdt_status_bound;
++static struct proc_dir_entry *begonia_wdt_status_pde;
++
++static int begonia_wdt_status_show(struct seq_file *m, void *unused)
++{
++	struct begonia_wdt_status_input in = { };
++	struct begonia_wdt_status st;
++	struct mtk_wdt_dev *mtk_wdt;
++	char line[768];
++	int n;
++
++	mutex_lock(&begonia_wdt_status_lock);
++	mtk_wdt = begonia_wdt_status_bound;
++	if (mtk_wdt) {
++		struct watchdog_device *wdd = &mtk_wdt->wdt_dev;
++
++		in.registered = true;
++		in.hw_running = watchdog_hw_running(wdd);
++		in.active = watchdog_active(wdd);
++		in.timeout_sec = READ_ONCE(wdd->timeout);
++		in.pretimeout_sec = READ_ONCE(wdd->pretimeout);
++		if (wdd->ops && wdd->ops->get_timeleft) {
++			in.get_timeleft_present = true;
++			in.timeleft_sec = wdd->ops->get_timeleft(wdd);
++		}
++#if IS_ENABLED(CONFIG_BEGONIA_BOOT_STATE)
++		{
++			struct begonia_boot_wdt_status boot_wdt;
++
++			memset(&boot_wdt, 0, sizeof(boot_wdt));
++			begonia_boot_state_get_wdt(&boot_wdt);
++			in.pings_supported = true;
++			in.ping_count = boot_wdt.ping_count;
++			in.last_ping_supported = true;
++			in.last_ping_seen = boot_wdt.ping_count && boot_wdt.active;
++			in.last_ping_ms = boot_wdt.last_ping_ms;
++		}
++#endif
++	}
++	mutex_unlock(&begonia_wdt_status_lock);
++	begonia_wdt_status_map(&in, &st);
++	n = begonia_wdt_status_format(&st, line, sizeof(line));
++	seq_printf(m, "%s", line);
++	if (n > 0 && (size_t)n < sizeof(line)) {
++		begonia_wdt_status_format_values(&st, line, sizeof(line));
++		seq_printf(m, "%s", line);
++	}
++	return 0;
++}
++
++static void begonia_wdt_status_cleanup(void *unused)
++{
++	struct proc_dir_entry *pde;
++
++	mutex_lock(&begonia_wdt_status_lock);
++	begonia_wdt_status_bound = NULL;
++	pde = begonia_wdt_status_pde;
++	begonia_wdt_status_pde = NULL;
++	mutex_unlock(&begonia_wdt_status_lock);
++	if (pde)
++		proc_remove(pde);
++}
++
+ static int mtk_wdt_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+ 	struct mtk_wdt_dev *mtk_wdt;
+ 	const struct mtk_wdt_data *wdt_data;
+ 	int err, irq;
++	bool status_action_added = false;
+ 
+ 	mtk_wdt = devm_kzalloc(dev, sizeof(*mtk_wdt), GFP_KERNEL);
+ 	if (!mtk_wdt)
+@@ -416,6 +492,11 @@ static int mtk_wdt_probe(struct platform_device *pdev)
+ 	begonia_wdt_diag_dump(dev, mtk_wdt, "after_init");
+ 
+ 	watchdog_stop_on_reboot(&mtk_wdt->wdt_dev);
++	/* Register cleanup first: devres LIFO then clears export before unregister. */
++	if (!devm_add_action(dev, begonia_wdt_status_cleanup, NULL))
++		status_action_added = true;
++	else
++		dev_warn(dev, "wdt status export cleanup unavailable\n");
+ 	err = devm_watchdog_register_device(dev, &mtk_wdt->wdt_dev);
+ 	if (unlikely(err))
+ 		return err;
+@@ -427,6 +508,26 @@ static int mtk_wdt_probe(struct platform_device *pdev)
+ 				      mtk_wdt->wdt_dev.timeout ? mtk_wdt->wdt_dev.timeout * 1000u : 0,
+ 				      mtk_wdt->wdt_dev.max_hw_heartbeat_ms, 0, "registered");
+ 
++	if (status_action_added) {
++		struct proc_dir_entry *pde;
++
++		mutex_lock(&begonia_wdt_status_lock);
++		begonia_wdt_status_bound = mtk_wdt;
++		mutex_unlock(&begonia_wdt_status_lock);
++		pde = proc_create_single("begonia_wdt_diag", 0444, NULL,
++					  begonia_wdt_status_show);
++		if (pde) {
++			mutex_lock(&begonia_wdt_status_lock);
++			begonia_wdt_status_pde = pde;
++			mutex_unlock(&begonia_wdt_status_lock);
++			pr_info("BEGONIA-WDT-DIAG: exported /proc/begonia_wdt_diag read-only\n");
++		} else {
++			mutex_lock(&begonia_wdt_status_lock);
++			begonia_wdt_status_bound = NULL;
++			mutex_unlock(&begonia_wdt_status_lock);
++			pr_warn("BEGONIA-WDT-DIAG: proc status export unavailable\n");
++		}
++	}
+ 	wdt_data = of_device_get_match_data(dev);
+ 	if (wdt_data) {
+ 		err = toprgu_register_reset_controller(pdev,
+diff --git a/include/linux/begonia_regulator_diag.h b/include/linux/begonia_regulator_diag.h
+index fc216e024..a610830c5 100644
+--- a/include/linux/begonia_regulator_diag.h
++++ b/include/linux/begonia_regulator_diag.h
+@@ -10,6 +10,39 @@
+ 
+ struct regulator_dev;
+ 
++/* P3 live, read-only core snapshot.  Relations are regulator_list handles
++ * actually attached to rdev->consumer_list, not the declaration count in DT. */
++#define BEGONIA_REG_DIAG_REL_MAX 24
++#define BEGONIA_REG_DIAG_SUPPLY_LEN 64
++#define BEGONIA_REG_DIAG_DEVICE_LEN 48
++struct begonia_reg_diag_relation {
++	char supply[BEGONIA_REG_DIAG_SUPPLY_LEN];
++	char device[BEGONIA_REG_DIAG_DEVICE_LEN];
++	u32 enable_count;
++	bool internal_supply;
++};
++
++struct begonia_reg_diag_rdev_snapshot {
++	const void *identity; /* comparison only; never exported as text */
++	char name[BEGONIA_REG_NAME_LEN];
++	char supply_regulator[BEGONIA_REG_NAME_LEN];
++	char supply_lookup[BEGONIA_REG_NAME_LEN];
++	bool constraints_present;
++	bool always_on;
++	bool boot_on;
++	u32 valid_ops_mask;
++	int enabled_rc;
++	u32 use_count;
++	u32 open_count;
++	u32 bypass_count;
++	u32 relation_count;
++	u32 internal_relation_count;
++	u32 external_relation_count;
++	u32 relation_shown;
++	bool relations_truncated;
++	struct begonia_reg_diag_relation relations[BEGONIA_REG_DIAG_REL_MAX];
++};
++
+ struct begonia_regulator_diag_status {
+ 	u32 registered;
+ 	u32 enabled;
+@@ -36,6 +69,10 @@ struct begonia_regulator_diag_status {
+ 
+ void begonia_reg_diag_register(struct regulator_dev *rdev,
+ 			       unsigned int consumers);
++void begonia_reg_diag_unregister(struct regulator_dev *rdev);
++unsigned int begonia_reg_diag_registered_count(void);
++int begonia_reg_diag_rdev_snapshot(unsigned int index,
++				   struct begonia_reg_diag_rdev_snapshot *out);
+ void begonia_reg_diag_init_scheduled(u32 delay_ms);
+ void begonia_reg_diag_cleanup_enter(void);
+ void begonia_reg_diag_cleanup_exit(void);
+@@ -51,6 +88,10 @@ int begonia_reg_diag_rdev_is_enabled(struct regulator_dev *rdev);
+ 
+ static inline void begonia_reg_diag_register(struct regulator_dev *rdev,
+ 					     unsigned int consumers) { }
++static inline void begonia_reg_diag_unregister(struct regulator_dev *rdev) { }
++static inline unsigned int begonia_reg_diag_registered_count(void) { return 0; }
++static inline int begonia_reg_diag_rdev_snapshot(unsigned int index,
++				struct begonia_reg_diag_rdev_snapshot *out) { return 0; }
+ static inline void begonia_reg_diag_init_scheduled(u32 delay_ms) { }
+ static inline void begonia_reg_diag_cleanup_enter(void) { }
+ static inline void begonia_reg_diag_cleanup_exit(void) { }
+diff --git a/include/linux/begonia_wdt_status.h b/include/linux/begonia_wdt_status.h
+new file mode 100644
+index 000000000..977281c2e
+--- /dev/null
++++ b/include/linux/begonia_wdt_status.h
+@@ -0,0 +1,147 @@
++#ifndef _LINUX_BEGONIA_WDT_STATUS_H
++#define _LINUX_BEGONIA_WDT_STATUS_H
++
++/*
++ * Pure status mapping shared by mtk_wdt's read-only proc provider and its
++ * host tests.  This file intentionally performs no register access and no
++ * watchdog start/stop/ping.  A value is REAL only when its source supplied
++ * it; an absent watchdog_device or unsupported callback is never mapped to 0.
++ */
++#ifdef BEGONIA_HOST_TEST
++#include <stdbool.h>
++#include <stdio.h>
++#include <stddef.h>
++#else
++#include <linux/types.h>
++#include <linux/kernel.h>
++#endif
++
++enum begonia_wdt_value_state {
++	BEGONIA_WDT_REAL = 0,
++	BEGONIA_WDT_UNKNOWN,
++	BEGONIA_WDT_UNAVAILABLE,
++};
++
++struct begonia_wdt_status_input {
++	bool registered;
++	bool hw_running;
++	bool active;
++	unsigned int timeout_sec;
++	unsigned int pretimeout_sec;
++	bool pings_supported;
++	unsigned int ping_count;
++	bool last_ping_supported;
++	bool last_ping_seen;
++	unsigned long long last_ping_ms;
++	bool get_timeleft_present;
++	unsigned int timeleft_sec;
++};
++
++struct begonia_wdt_status {
++	enum begonia_wdt_value_state binding;
++	bool registered;
++	unsigned int registered_count;
++	enum begonia_wdt_value_state timeout_state;
++	unsigned int timeout_sec;
++	enum begonia_wdt_value_state timeleft_state;
++	unsigned int timeleft_sec;
++	enum begonia_wdt_value_state count_state;
++	unsigned int ping_count;
++	enum begonia_wdt_value_state last_ping_state;
++	unsigned long long last_ping_ms;
++	bool hw_running;
++	bool active;
++	unsigned int pretimeout_sec;
++};
++
++static inline void begonia_wdt_status_map(
++	const struct begonia_wdt_status_input *in,
++	struct begonia_wdt_status *out)
++{
++	out->registered = in->registered;
++	out->registered_count = in->registered ? 1u : 0u;
++	out->binding = in->registered ? BEGONIA_WDT_REAL : BEGONIA_WDT_UNAVAILABLE;
++	out->hw_running = in->registered && in->hw_running;
++	out->active = in->registered && in->active;
++	out->pretimeout_sec = in->registered ? in->pretimeout_sec : 0u;
++	out->timeout_state = BEGONIA_WDT_UNAVAILABLE;
++	out->timeout_sec = 0u;
++	out->timeleft_state = BEGONIA_WDT_UNAVAILABLE;
++	out->timeleft_sec = 0u;
++	out->count_state = BEGONIA_WDT_UNAVAILABLE;
++	out->ping_count = 0u;
++	out->last_ping_state = BEGONIA_WDT_UNAVAILABLE;
++	out->last_ping_ms = 0u;
++	if (!in->registered)
++		return;
++	if (in->timeout_sec) {
++		out->timeout_state = BEGONIA_WDT_REAL;
++		out->timeout_sec = in->timeout_sec;
++	} else {
++		/* An unset watchdog_device.timeout is unknown, not a 0 s timeout. */
++		out->timeout_state = BEGONIA_WDT_UNKNOWN;
++	}
++	if (in->get_timeleft_present) {
++		out->timeleft_state = BEGONIA_WDT_REAL;
++		out->timeleft_sec = in->timeleft_sec;
++	} else {
++		out->timeleft_state = BEGONIA_WDT_UNKNOWN;
++	}
++	if (in->pings_supported) {
++		out->count_state = BEGONIA_WDT_REAL;
++		out->ping_count = in->ping_count;
++	} else {
++		out->count_state = BEGONIA_WDT_UNKNOWN;
++	}
++	if (in->last_ping_supported && in->last_ping_seen) {
++		out->last_ping_state = BEGONIA_WDT_REAL;
++		out->last_ping_ms = in->last_ping_ms;
++	} else if (in->pings_supported) {
++		out->last_ping_state = BEGONIA_WDT_UNKNOWN;
++	} else {
++		out->last_ping_state = BEGONIA_WDT_UNKNOWN;
++	}
++}
++
++static inline int begonia_wdt_status_format(const struct begonia_wdt_status *s,
++					    char *buf, size_t len)
++{
++	if (s->binding != BEGONIA_WDT_REAL)
++		return snprintf(buf, len,
++			"begonia-wdt-diag v1 readonly=1 source=mtk_wdt_driver binding=unavailable registered_count=0 timeout=unknown timeout_reason=not_registered timeleft=unknown timeleft_reason=not_registered count=unknown count_reason=not_registered last_ping=unknown\n");
++	return snprintf(buf, len,
++		"begonia-wdt-diag v1 readonly=1 source=mtk_wdt_driver binding=registered registered_count=%u state=%s active=%u timeout_s=%s timeout_source=watchdog_device pretimeout_s=%u timeleft=%s timeleft_source=%s count=%s count_source=begonia_boot_state last_ping=%s\n",
++		s->registered_count,
++		s->hw_running ? "running" : "stopped",
++		s->active ? 1u : 0u,
++		s->timeout_state == BEGONIA_WDT_REAL ? "real" : "unknown",
++		s->pretimeout_sec,
++		s->timeleft_state == BEGONIA_WDT_REAL ? "real" : "unknown",
++		s->timeleft_state == BEGONIA_WDT_REAL ? "watchdog_ops_get_timeleft" : "no_get_timeleft_callback",
++		s->count_state == BEGONIA_WDT_REAL ? "real" : "unknown",
++		s->last_ping_state == BEGONIA_WDT_REAL ? "real" : "unknown");
++}
++
++/* Numeric companion form avoids emitting ambiguous real/unknown labels. */
++static inline int begonia_wdt_status_format_values(
++	const struct begonia_wdt_status *s, char *buf, size_t len)
++{
++	if (s->binding != BEGONIA_WDT_REAL)
++		return snprintf(buf, len,
++			"begonia-wdt-values v1 readonly=1 registered_count=0 timeout_s=UNKNOWN timeleft_s=UNKNOWN pings=UNKNOWN hw_running=UNKNOWN active=UNKNOWN\n");
++	return snprintf(buf, len,
++		"begonia-wdt-values v1 readonly=1 registered_count=%u timeout_s=%s%u timeleft_s=%s%u pings=%s%u hw_running=%u active=%u pretimeout_s=%u last_ping_ms=%s%llu\n",
++		s->registered_count,
++		s->timeout_state == BEGONIA_WDT_REAL ? "" : "UNKNOWN:",
++		s->timeout_state == BEGONIA_WDT_REAL ? s->timeout_sec : 0u,
++		s->timeleft_state == BEGONIA_WDT_REAL ? "" : "UNKNOWN:",
++		s->timeleft_state == BEGONIA_WDT_REAL ? s->timeleft_sec : 0u,
++		s->count_state == BEGONIA_WDT_REAL ? "" : "UNKNOWN:",
++		s->count_state == BEGONIA_WDT_REAL ? s->ping_count : 0u,
++		s->hw_running ? 1u : 0u, s->active ? 1u : 0u,
++		s->pretimeout_sec,
++		s->last_ping_state == BEGONIA_WDT_REAL ? "" : "UNKNOWN:",
++		s->last_ping_state == BEGONIA_WDT_REAL ? s->last_ping_ms : 0ull);
++}
++
++#endif /* _LINUX_BEGONIA_WDT_STATUS_H */
+-- 
+2.43.0
+

@@ -1,0 +1,6 @@
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/drm/mtk_iommu.nm.log:---------------- d mt6785_data
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/drm/mtk_iommu.nm.log:---------------- d mtk_iommu_of_ids
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/drm/mtk-smi.nm.log:---------------- d mtk_smi_common_mt6785
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/drm/mtk-smi.nm.log:---------------- d mtk_smi_common_of_ids
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/drm/mtk-smi.nm.log:---------------- d mtk_smi_larb_mt6785
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/drm/mtk-smi.nm.log:---------------- d mtk_smi_larb_of_ids

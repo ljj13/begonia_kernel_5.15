@@ -1,0 +1,6 @@
+make[1]: Entering directory '/tmp/touch-kbuild'
+  GEN     Makefile
+  CALL    /home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/checksyscalls.sh
+  CALL    /home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/atomic/check-atomics.sh
+  CC      drivers/input/touchscreen/begonia_touch_diag.o
+make[1]: Leaving directory '/tmp/touch-kbuild'

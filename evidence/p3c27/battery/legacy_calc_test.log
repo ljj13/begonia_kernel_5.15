@@ -1,0 +1,2 @@
+./battery_test
+battery_calc tests: pass=82 fail=0

@@ -1,0 +1,4 @@
+ M drivers/input/touchscreen/begonia_touch_diag.c
+ M drivers/input/touchscreen/novatek/nvt_ts_spi.c
+ M include/linux/begonia_touch_diag.h
+?? drivers/input/touchscreen/novatek/nvt_ts_protocol.h

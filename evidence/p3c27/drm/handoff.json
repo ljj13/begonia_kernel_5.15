@@ -1,0 +1,45 @@
+{
+  "task": "P5 MT6785 SMI/IOMMU/MMSYS build-only native dependency support",
+  "status": "partial_build_only_smi_iommu_data_compiled_drm_not_implemented",
+  "constraints_observed": {
+    "device_operations": false,
+    "simpledrm_route_a_untouched": true,
+    "begonia_dt_compat_modified": false,
+    "build_bazel_modified": false,
+    "modules_bzl_modified": false,
+    "arch_configs_modified": false,
+    "makefile_kconfig_modified": false,
+    "docs_task_report_modified": false,
+    "git_commit": false,
+    "frozen_v24_2_modified": false
+  },
+  "source_changes": [
+    {"path": "sources/gki/common/drivers/memory/mtk-smi.c", "added_lines": 31, "deleted_lines": 0, "items": ["mtk_smi_larb_mt6785", "mediatek,mt6785-smi-larb OF match", "mtk_smi_common_mt6785", "mediatek,mt6785-smi-common OF match"]},
+    {"path": "sources/gki/common/drivers/iommu/mtk_iommu.c", "added_lines": 29, "deleted_lines": 0, "items": ["mt6785_data", "mediatek,mt6785-m4u OF match"]},
+    {"path": "sources/gki/common/drivers/iommu/mtk_iommu.h", "added_lines": 1, "deleted_lines": 0, "items": ["M4U_MT6785 enum"]}
+  ],
+  "total_added_lines": 61,
+  "total_deleted_lines": 0,
+  "smi": {
+    "larb": {"compatible": "mediatek,mt6785-smi-larb", "config_port": "mtk_smi_larb_config_port_gen2_general", "larb_direct_to_common_mask": 0},
+    "common": {"compatible": "mediatek,mt6785-smi-common", "gen": "MTK_SMI_GEN2", "has_gals": false, "bus_sel": 0},
+    "evidence": "vendor begonia-dev_14.0 SMI NON_SEC_CON 0x380+port*4, SMI_BUS_SEL 0x220; GEN2 variant return semantics checked; no MT6785 board-independent bus_sel value found",
+    "limitations": ["bootloader routing preserved on resume", "no gals clocks", "no direct-to-common LARB", "vendor command gap and bandwidth throttle writes not implemented", "not runtime validated"]
+  },
+  "iommu": {
+    "compatible": "mediatek,mt6785-m4u", "m4u_plat": "M4U_MT6785", "flags": ["HAS_SUB_COMM", "OUT_ORDER_WR_EN", "WR_THROT_EN", "PGTABLE_PA_35_EN"], "inv_sel_reg": "REG_MMU_INV_SEL_GEN1", "iova_region": "single_domain", "larbid_remap": [[0],[1],[2],[3],[5],[0],[7],[6]],
+    "tf_id_evidence": "vendor TF_LARB L0..L6 = 0,4,8,12,0(dummy),16,28; CCU larb7=24; TF_ID=(tf_larb<<7)|(port<<2), bits[11:2] exposed in INT_ID; native COMM=[11:9], SUB=[8:7], port=[6:2]; comm to physical larb 0->0,1->1,2->2,3->3,4->5,6->7,7->6",
+    "evidence_sources": ["sources/ref/begonia-dev_14.0/drivers/iommu/mtk_iommu_v2.c:4104-4163", "sources/ref/begonia-dev_14.0/drivers/iommu/mtk_iommu.c:203", "sources/ref/begonia-dev_14.0/drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/mt_iommu_plat.h:167-168,253", "sources/ref/begonia-dev_14.0/drivers/misc/mediatek/include/mt-plat/mt6785/include/mach/mt_iommu_port.h:23-55 and larb port table"],
+    "limitations": ["build-only inferred flags, not hardware validated", "PGTABLE_PA_35_EN and exact MISC_CTRL coherence handling require review", "RESET_AXI deliberately omitted", "IOVA_34_EN not enabled", "vendor clock/PM/secure-bank and complete port-name table not ported", "larb8/VPU other m4u instance not modeled"]
+  },
+  "build": {
+    "environment": "WSL Ubuntu-24.04, isolated copy /tmp/drm_mt6785_out of prepared Bazel output cache; upstream repo configs untouched", "toolchain": "sources/gki/prebuilts/clang/host/linux-x86/clang-r487747c/bin/clang (clang 17 bundled)", "arch": "arm64", "make_args": "O=/tmp/drm_mt6785_out ARCH=arm64 CC=clang LLVM=1 drivers/iommu/mtk_iommu.o drivers/memory/mtk-smi.o V=1", "isolated_config_changes": ["CONFIG_MTK_IOMMU=y", "CONFIG_MTK_SMI=y"], "exit_code": 0, "errors": 0, "warnings": 0, "compiled_objects": [{"path": "drivers/iommu/mtk_iommu.o", "bytes": 285308}, {"path": "drivers/memory/mtk-smi.o", "bytes": 195128}], "verified_local_symbols": ["mt6785_data", "mtk_iommu_of_ids", "mtk_smi_common_mt6785", "mtk_smi_larb_mt6785", "mtk_smi_common_of_ids", "mtk_smi_larb_of_ids"], "full_link_or_module_load": false, "attempt_logs": ["build_objects_attempt1_no_rule.log", "build_objects_attempt2_cmdline_only.log"], "success_log": "build_objects.log"
+  },
+  "not_implemented": {
+    "drm_mmsys_component_routing": true, "disp_mutex": true, "ovl": true, "rdma": true, "cmdq": true,
+    "standalone_dt_normalization_source": true, "drm_component_graph_host_test": true, "tools_drm_tests": true,
+    "reason": "no fabricated register/power topology; limited time prioritized compiling real SMI/IOMMU data variants and evidence"
+  },
+  "lead_integration": ["Apply changes.patch or the three driver additions; no public build/config changes made", "Full build must enable existing CONFIG_MTK_IOMMU and CONFIG_MTK_SMI when appropriate", "Do not add new compatibles to active Route A DT; runtime validation required before any Route B activation", "Review inferred IOMMU flags and SMI bus_sel/gals limitations before extending"],
+  "evidence_dir_wsl": "/home/Fog/projects/begonia-gki-5.15/evidence/p3c27/drm"
+}

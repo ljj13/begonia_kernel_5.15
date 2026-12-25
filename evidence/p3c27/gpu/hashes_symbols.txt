@@ -1,0 +1,26 @@
+=== final module and modified objects
+c0e8c302bdd56ceeb237bc5d8341b7a71d5ee89a294c933b7872f58bb584b2f3  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
+122cf5e2dbf9a825934403854a78d85ed1282c7211708690243745ec7caa06f6  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o
+8ae5b6535123985ae4fdf8f375f16b24cdbed50320be5097758c0b6a99ed7312  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.o
+36471224 bytes mtime=2026-12-25 20:07:42.101392319 +0800 /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
+148296 bytes mtime=2026-12-25 20:07:26.619677308 +0800 /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o
+93584 bytes mtime=2026-12-25 20:07:26.660540805 +0800 /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_mfg_counter.o
+=== preexisting midgard artifacts before edits (unverified against v28/v29)
+3d0559d98159c9d7c63c0c54372fbd6965ebd2002815bb5bf5220d416bb0912f  mali_kbase.ko 36344136 bytes mtime 05:13
+0fbfbcdedbf3985ad74af25f9213c24eb159e33371cfc65344f72e9affefa331  mtk_vendor_stubs_5_15.o 21388 bytes mtime 05:13
+5af8a460c2a9153db41d4b93ef7d85a9948335c57de6100359e2c54450dd0c8f  mtk_mfg_counter.o 92908 bytes mtime 05:13
+=== final module defined symbols
+0000000000046208 0000000000000070 T mt_gpufreq_get_cur_freq
+0000000000045fc0 0000000000000248 T mtk_gpu_clock_read_status
+=== final module undefined CCF/OF imports
+                 U __clk_get_hw
+                 U clk_get_rate
+                 U clk_hw_is_enabled
+                 U clk_put
+                 U of_clk_get_from_provider
+                 U of_find_compatible_node
+=== GPL module metadata
+license:        GPL
+vermagic:       5.15.216-00061-g57c1481ff527-dirty SMP preempt mod_unload modversions aarch64
+name:           mali_kbase
+srcversion:     A107726E322467640AB1FDB

@@ -1,0 +1,4 @@
+include/mtk_gpufreq.h: +15 -0
+platform/mtk_platform_common/mtk_vendor_stubs_5_15.c: +91 -3
+platform/mtk_platform_common/mtk_mfg_counter.c: +13 -1
+total additions 119; total deletions 4

@@ -18,9 +18,9 @@ v2 refactor over the P3-C.3 heuristic audit.  Changes:
     issue remains), and the top-20 actionable items are emitted.
 
 Usage:
-  python3 scripts/supplier_audit.py --dtb logs/p3c3_fdt_live_now.bin \
-      --config artifacts/dist_p3c3_v12_diag_.../.config \
-      --kernel sources/gki/common --log logs/p3c4/console-ramoops-v121.bin \
+  python3 scripts/supplier_audit.py --dtb /path/to/retained/fdt_live.bin \
+      --config /path/to/dist/.config \
+      --kernel sources/gki/common --log /path/to/retained/console-ramoops.bin \
       --out-json docs/parts/p3c4_supplier_audit.json \
       --out-csv docs/parts/p3c4_supplier_audit.csv
 """
@@ -330,14 +330,21 @@ def priority_of(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dtb", default="logs/p3c3_fdt_live_now.bin")
+    ap.add_argument("--dtb", default=None, help="real retained live FDT; auto-resolved and SHA256-checked when omitted")
     ap.add_argument("--config", default="")
     ap.add_argument("--kernel", default="sources/gki/common")
-    ap.add_argument("--log", default="logs/p3c4/console-ramoops-v121.bin")
+    ap.add_argument("--log", default="")
     ap.add_argument("--out-json", default="docs/parts/p3c4_supplier_audit.json")
     ap.add_argument("--out-csv", default="docs/parts/p3c4_supplier_audit.csv")
     args = ap.parse_args()
 
+    if not args.dtb:
+        import subprocess
+        probe = subprocess.run([os.path.join(HERE, "resolve_retained_fdt.sh")], text=True, capture_output=True)
+        if probe.returncode:
+            print(probe.stderr.strip() or "BLOCKED: retained live FDT unavailable")
+            return probe.returncode if probe.returncode == 77 else 77
+        args.dtb = probe.stdout.strip()
     with open(args.dtb, "rb") as f:
         dtb_data = f.read()
     parsed = parse_fdt(dtb_data)
@@ -890,4 +897,4 @@ def _count(it):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

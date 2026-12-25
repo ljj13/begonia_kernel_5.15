@@ -1,0 +1,30 @@
+mkdir -p build
+cc -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Ishim -I../../sources/gki/common/include -o build/test_wdt test_wdt.c
+cc -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -DCONFIG_BEGONIA_REGULATOR_DIAG -DCONFIG_BEGONIA_REGULATOR_AUDIT=1 -Ishim -I../../sources/gki/common/include -o build/test_reg test_reg.c ../../sources/gki/common/drivers/regulator/begonia_regulator_diag.c
+./build/test_wdt
+begonia-wdt-diag v1 readonly=1 source=mtk_wdt_driver binding=registered registered_count=1 state=running active=1 timeout_s=real timeout_source=watchdog_device pretimeout_s=15 timeleft=real timeleft_source=watchdog_ops_get_timeleft count=real count_source=begonia_boot_state last_ping=real
+
+begonia-wdt-values v1 readonly=1 registered_count=1 timeout_s=31 timeleft_s=7 pings=10 hw_running=1 active=1 pretimeout_s=15 last_ping_ms=123456
+
+begonia-wdt-diag v1 readonly=1 source=mtk_wdt_driver binding=unavailable registered_count=0 timeout=unknown timeout_reason=not_registered timeleft=unknown timeleft_reason=not_registered count=unknown count_reason=not_registered last_ping=unknown
+
+begonia-wdt-values v1 readonly=1 registered_count=0 timeout_s=UNKNOWN timeleft_s=UNKNOWN pings=UNKNOWN hw_running=UNKNOWN active=UNKNOWN
+
+begonia-wdt-diag v1 readonly=1 source=mtk_wdt_driver binding=registered registered_count=1 state=stopped active=0 timeout_s=real timeout_source=watchdog_device pretimeout_s=15 timeleft=unknown timeleft_source=no_get_timeleft_callback count=real count_source=begonia_boot_state last_ping=unknown
+
+begonia-wdt-values v1 readonly=1 registered_count=1 timeout_s=31 timeleft_s=UNKNOWN:0 pings=0 hw_running=0 active=0 pretimeout_s=15 last_ping_ms=UNKNOWN:0
+
+begonia-wdt-values v1 readonly=1 registered_count=1 timeout_s=UNKNOWN:0 timeleft_s=0 pings=UNKNOWN:0 hw_running=0 active=0 pretimeout_s=0 last_ping_ms=UNKNOWN:0
+
+PASS wdt_host: real/unavailable/unknown mapping; missing callback never fabricated; real callback zero preserved
+./build/test_reg
+begonia-regulator-diag v1 readonly=1 source=live_regulator_core registered=3 legacy_registered_events=3 legacy_initial_consumer_supplies=3 legacy_always_on=1
+audit enabled=1 audit_mode=1 skipped=2 disabled=0 failed=0 examined=1 legacy_always_on=1 cleanup_pending=0 cleanup_started=1 cleanup_completed=1 scheduled_ms=31000 started_ms=31000 completed_ms=31000 last_name=vcore last_action=cleanup completed last_rc=0
+notice legacy_initial_consumer_supplies is only the DT init_data declaration count, not live consumer relations; live relations follow each regulator
+regulator index=0 name=vs1 enabled=1 enabled_rc=1 use_count=1 open_count=0 bypass_count=0 constraints=present boot_on=1 always_on=1 valid_ops_mask=0x5f supply_regulator=vsys supply_lookup=vcharger relations=2 external=1 internal=1 audit_state=skipped audit_reason=always_on audit_enabled=unknown
+relation regulator=vs1 supply=charger-vs1 device=charger kind=external_consumer enable_count=1
+relation regulator=vs1 supply=regulator.3-SUPPLY device=regulator.3 kind=internal_supply enable_count=1
+regulator index=1 name=vcore enabled=unknown enabled_rc=-95 use_count=0 open_count=0 bypass_count=0 constraints=present boot_on=0 always_on=0 valid_ops_mask=0x0 supply_regulator=none supply_lookup=vcore_parent relations=0 external=0 internal=0 audit_state=skipped audit_reason=audit_mode audit_enabled=unknown
+regulator index=2 name=vaux enabled=0 enabled_rc=0 use_count=0 open_count=0 bypass_count=0 constraints=unavailable boot_on=unknown always_on=unknown valid_ops_mask=unknown supply_regulator=none supply_lookup=none relations=0 external=0 internal=0 audit_state=pending audit_reason=none audit_enabled=unknown
+END
+PASS regulator_host: live proc snapshot, external/internal relation, unknown hardware status, missing constraints, audit outcomes, unregister accounting

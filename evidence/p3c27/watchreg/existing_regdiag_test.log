@@ -1,0 +1,63 @@
+cc -O2 -g -Wall -Wextra -Wno-unused-parameter -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_REGULATOR_DIAG -Ishim -I../../sources/gki/common/include -DCONFIG_BEGONIA_REGULATOR_AUDIT=1 -o test_regdiag_audit test_regdiag.c ../../sources/gki/common/drivers/regulator/begonia_regulator_diag.c
+cc -O2 -g -Wall -Wextra -Wno-unused-parameter -DBEGONIA_HOST_TEST -DCONFIG_BEGONIA_REGULATOR_DIAG -Ishim -I../../sources/gki/common/include -DCONFIG_BEGONIA_REGULATOR_AUDIT=0 -o test_regdiag_normal test_regdiag.c ../../sources/gki/common/drivers/regulator/begonia_regulator_diag.c
+cc -O2 -g -Wall -Wextra -DBEGONIA_HOST_TEST -Ishim -I../../sources/gki/common/include -o test_regdiag_stub test_regdiag_stub.c
+In file included from test_regdiag_stub.c:1:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_register’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:89:68: warning: unused parameter ‘rdev’ [-Wunused-parameter]
+   89 | static inline void begonia_reg_diag_register(struct regulator_dev *rdev,
+      |                                              ~~~~~~~~~~~~~~~~~~~~~~^~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:90:59: warning: unused parameter ‘consumers’ [-Wunused-parameter]
+   90 |                                              unsigned int consumers) { }
+      |                                              ~~~~~~~~~~~~~^~~~~~~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_unregister’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:91:70: warning: unused parameter ‘rdev’ [-Wunused-parameter]
+   91 | static inline void begonia_reg_diag_unregister(struct regulator_dev *rdev) { }
+      |                                                ~~~~~~~~~~~~~~~~~~~~~~^~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_rdev_snapshot’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:93:63: warning: unused parameter ‘index’ [-Wunused-parameter]
+   93 | static inline int begonia_reg_diag_rdev_snapshot(unsigned int index,
+      |                                                  ~~~~~~~~~~~~~^~~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:94:72: warning: unused parameter ‘out’ [-Wunused-parameter]
+   94 |                                 struct begonia_reg_diag_rdev_snapshot *out) { return 0; }
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_init_scheduled’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:95:56: warning: unused parameter ‘delay_ms’ [-Wunused-parameter]
+   95 | static inline void begonia_reg_diag_init_scheduled(u32 delay_ms) { }
+      |                                                    ~~~~^~~~~~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_examine’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:99:67: warning: unused parameter ‘rdev’ [-Wunused-parameter]
+   99 | static inline bool begonia_reg_diag_examine(struct regulator_dev *rdev,
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~^~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:100:49: warning: unused parameter ‘enabled’ [-Wunused-parameter]
+  100 |                                             int enabled) { return false; }
+      |                                             ~~~~^~~~~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_skip’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:101:64: warning: unused parameter ‘rdev’ [-Wunused-parameter]
+  101 | static inline void begonia_reg_diag_skip(struct regulator_dev *rdev,
+      |                                          ~~~~~~~~~~~~~~~~~~~~~~^~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:102:54: warning: unused parameter ‘reason’ [-Wunused-parameter]
+  102 |                                          const char *reason) { }
+      |                                          ~~~~~~~~~~~~^~~~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_disable_requested’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:103:77: warning: unused parameter ‘rdev’ [-Wunused-parameter]
+  103 | static inline void begonia_reg_diag_disable_requested(struct regulator_dev *rdev) { }
+      |                                                       ~~~~~~~~~~~~~~~~~~~~~~^~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_disable_returned’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:104:76: warning: unused parameter ‘rdev’ [-Wunused-parameter]
+  104 | static inline void begonia_reg_diag_disable_returned(struct regulator_dev *rdev,
+      |                                                      ~~~~~~~~~~~~~~~~~~~~~~^~~~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:105:58: warning: unused parameter ‘rc’ [-Wunused-parameter]
+  105 |                                                      int rc) { }
+      |                                                      ~~~~^~
+../../sources/gki/common/include/linux/begonia_regulator_diag.h: In function ‘begonia_reg_diag_get’:
+../../sources/gki/common/include/linux/begonia_regulator_diag.h:106:79: warning: unused parameter ‘st’ [-Wunused-parameter]
+  106 | static inline void begonia_reg_diag_get(struct begonia_regulator_diag_status *st) { }
+      |                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+./test_regdiag_audit
+regulator_diag host (audit): 33 checks, 0 failures
+REGTEST_PASS
+./test_regdiag_normal
+regulator_diag host (normal): 33 checks, 0 failures
+REGTEST_PASS
+./test_regdiag_stub
+stub audit=0

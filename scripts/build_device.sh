@@ -55,6 +55,15 @@ say "JOBS=$JOBS  LOCAL=$LOCAL  LTO=$LTO  AFFINITY=${AFFINITY:-none}  BAZEL_FLAGS
 # dist dirs are writable build outputs; a finished build leaves MANIFEST.txt.
 # Refuse to clobber one unless the caller explicitly opts in.
 ALLOW_OVERWRITE="${ALLOW_OVERWRITE:-0}"
+# The E4-verified v24.2 dist is retained evidence, not a build output.  Refuse
+# it regardless of ALLOW_OVERWRITE (even if MANIFEST were ever missing).
+DIST_REAL=$(realpath -m "$DIST")
+case "$DIST_REAL" in
+  "$WS/artifacts/dist_p3c24_v242_combined_20261225_003053"|*/dist_p3c24_v242_combined_*)
+    say "FATAL: $DIST_REAL is frozen E4 baseline evidence; choose a fresh v30 dist dir"
+    say "BUILD_REFUSED_FROZEN_BASELINE"
+    exit 3;;
+esac
 if [ "$ALLOW_OVERWRITE" != "1" ] && [ -f "$DIST/MANIFEST.txt" ]; then
   say "FATAL: $DIST already holds a finished build (MANIFEST.txt present)."
   say "       Use a fresh DIST_DIR, or set ALLOW_OVERWRITE=1 to rebuild in place."

@@ -24,8 +24,6 @@
 #include <linux/io.h>
 #include <linux/begonia_dt_display.h>
 
-#define LIVE_DTB_DEFAULT "/home/Fog/projects/begonia-gki-5.15/logs/p3c3_fdt_live_now.bin"
-
 void *initial_boot_params;
 int shim_verbose;
 bool initcall_debug;
@@ -38,6 +36,7 @@ void *shim_va(unsigned long long pa)
 	return shim_va_area;
 }
 
+static int blocked;
 static int shim_alloc_count;
 static int shim_free_count;
 
@@ -190,6 +189,11 @@ static void run_live_test(const char *dtb_path)
 
 	f = fopen(dtb_path, "rb");
 	if (!f) {
+		if (errno == ENOENT) {
+			fprintf(stderr, "BLOCKED [%s]: retained real live FDT missing: %s\n", mode_name, dtb_path);
+			blocked++;
+			return;
+		}
 		fprintf(stderr, "FAIL [%s]: cannot open %s: %s\n",
 			mode_name, dtb_path, strerror(errno));
 		failures++;
@@ -307,14 +311,18 @@ int main(void)
 {
 	const char *dtb = getenv("LIVE_DTB");
 
-	if (!dtb || !*dtb)
-		dtb = LIVE_DTB_DEFAULT;
+	if (!dtb || !*dtb) {
+		fprintf(stderr, "BLOCKED: pass LIVE_DTB=/path/to/retained/fdt_live.bin from scripts/resolve_retained_fdt.sh; compiled DTB is not real live evidence\n");
+		return 77;
+	}
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	mode_name = "native ON";
 #else
 	mode_name = "native OFF / dashboard-safe";
 #endif
 	run_live_test(dtb);
+	if (blocked)
+		return 77;
 	if (failures) {
 		fprintf(stderr, "%s: %d failure(s)\n", mode_name, failures);
 		return 1;

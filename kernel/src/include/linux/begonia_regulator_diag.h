@@ -10,6 +10,39 @@
 
 struct regulator_dev;
 
+/* P3 live, read-only core snapshot.  Relations are regulator_list handles
+ * actually attached to rdev->consumer_list, not the declaration count in DT. */
+#define BEGONIA_REG_DIAG_REL_MAX 24
+#define BEGONIA_REG_DIAG_SUPPLY_LEN 64
+#define BEGONIA_REG_DIAG_DEVICE_LEN 48
+struct begonia_reg_diag_relation {
+	char supply[BEGONIA_REG_DIAG_SUPPLY_LEN];
+	char device[BEGONIA_REG_DIAG_DEVICE_LEN];
+	u32 enable_count;
+	bool internal_supply;
+};
+
+struct begonia_reg_diag_rdev_snapshot {
+	const void *identity; /* comparison only; never exported as text */
+	char name[BEGONIA_REG_NAME_LEN];
+	char supply_regulator[BEGONIA_REG_NAME_LEN];
+	char supply_lookup[BEGONIA_REG_NAME_LEN];
+	bool constraints_present;
+	bool always_on;
+	bool boot_on;
+	u32 valid_ops_mask;
+	int enabled_rc;
+	u32 use_count;
+	u32 open_count;
+	u32 bypass_count;
+	u32 relation_count;
+	u32 internal_relation_count;
+	u32 external_relation_count;
+	u32 relation_shown;
+	bool relations_truncated;
+	struct begonia_reg_diag_relation relations[BEGONIA_REG_DIAG_REL_MAX];
+};
+
 struct begonia_regulator_diag_status {
 	u32 registered;
 	u32 enabled;
@@ -36,6 +69,10 @@ struct begonia_regulator_diag_status {
 
 void begonia_reg_diag_register(struct regulator_dev *rdev,
 			       unsigned int consumers);
+void begonia_reg_diag_unregister(struct regulator_dev *rdev);
+unsigned int begonia_reg_diag_registered_count(void);
+int begonia_reg_diag_rdev_snapshot(unsigned int index,
+				   struct begonia_reg_diag_rdev_snapshot *out);
 void begonia_reg_diag_init_scheduled(u32 delay_ms);
 void begonia_reg_diag_cleanup_enter(void);
 void begonia_reg_diag_cleanup_exit(void);
@@ -51,6 +88,10 @@ int begonia_reg_diag_rdev_is_enabled(struct regulator_dev *rdev);
 
 static inline void begonia_reg_diag_register(struct regulator_dev *rdev,
 					     unsigned int consumers) { }
+static inline void begonia_reg_diag_unregister(struct regulator_dev *rdev) { }
+static inline unsigned int begonia_reg_diag_registered_count(void) { return 0; }
+static inline int begonia_reg_diag_rdev_snapshot(unsigned int index,
+				struct begonia_reg_diag_rdev_snapshot *out) { return 0; }
 static inline void begonia_reg_diag_init_scheduled(u32 delay_ms) { }
 static inline void begonia_reg_diag_cleanup_enter(void) { }
 static inline void begonia_reg_diag_cleanup_exit(void) { }

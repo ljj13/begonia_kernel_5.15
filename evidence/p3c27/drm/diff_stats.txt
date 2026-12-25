@@ -1,0 +1,7 @@
+ drivers/iommu/mtk_iommu.c | 29 +++++++++++++++++++++++++++++
+ drivers/iommu/mtk_iommu.h |  1 +
+ drivers/memory/mtk-smi.c  | 31 +++++++++++++++++++++++++++++++
+ 3 files changed, 61 insertions(+)
+29	0	drivers/iommu/mtk_iommu.c
+1	0	drivers/iommu/mtk_iommu.h
+31	0	drivers/memory/mtk-smi.c

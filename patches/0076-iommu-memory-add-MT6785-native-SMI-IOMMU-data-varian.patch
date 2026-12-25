@@ -1,0 +1,138 @@
+From dbce61c5dc9a98f331332cbe6fe03b345abf6cd8 Mon Sep 17 00:00:00 2001
+From: begonia-port <begonia-port@localhost>
+Date: Fri, 25 Dec 2026 20:40:20 +0800
+Subject: [PATCH 76/78] iommu: memory: add MT6785 native SMI/IOMMU data variant
+ (P3-C.27)
+
+Add MT6785 SMI gen2 common/LARB OF data and M4U data table plus remap derived from vendor evidence. Build-only native data candidate; no DRM/KMS implementation, DT edit, or hardware probe claim.
+---
+ drivers/iommu/mtk_iommu.c | 29 +++++++++++++++++++++++++++++
+ drivers/iommu/mtk_iommu.h |  1 +
+ drivers/memory/mtk-smi.c  | 31 +++++++++++++++++++++++++++++++
+ 3 files changed, 61 insertions(+)
+
+diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
+index 5448cfcc7..16bad9aa5 100644
+--- a/drivers/iommu/mtk_iommu.c
++++ b/drivers/iommu/mtk_iommu.c
+@@ -1103,6 +1103,34 @@ static const struct mtk_iommu_plat_data mt8192_data = {
+ 			   {0, 14, 16}, {0, 13, 18, 17}},
+ };
+ 
++/*
++ * MT6785 (vendor drivers/iommu/mtk_iommu_v2.c + mt6785 mt_iommu_plat.h /
++ * mt_iommu_port.h).  The fault ID is a ten-bit TF_ID: bits[13:7] carry
++ * TF_LARB, bits[6:2] carry the port.  vendor values TF_LARB_L0..L6 are
++ * 0, 4, 8, 12, 0(dummy L4), 16, 28; CCU (larb7) is 24.  Decode through
++ * COMM=[11:9], SUB=[8:7], then remap (comm -> physical larb):
++ * 0->0, 1->1, 2->2, 3->3, 4->5, 6->7, 7->6.  No populated port has a
++ * nonzero SUB.  Larb8 belongs to another m4u instance, not this decoder.
++ *
++ * Flags follow the registers actually touched by mtk_iommu_v2_hw_init:
++ *   - clear IN_ORDER_WR_EN in MISC_CTRL (OUT_ORDER_WR_EN);
++ *   - throttle-disable=0 in WR_LEN_CTRL (WR_THROT_EN);
++ *   - 35-bit page-table programming (PGTABLE_PA_35_EN).
++ * Invalidate selector is 0x038 (GEN1); fault status/VA/PA registers are the
++ * native 2-subbank layout.  RESET_AXI is deliberately absent: the vendor
++ * initializer preserves MISC_CTRL coherence bits rather than writing zero.
++ * This is build-only platform data; runtime programming remains unvalidated.
++ */
++static const struct mtk_iommu_plat_data mt6785_data = {
++	.m4u_plat      = M4U_MT6785,
++	.flags         = HAS_SUB_COMM | OUT_ORDER_WR_EN | WR_THROT_EN |
++			 PGTABLE_PA_35_EN,
++	.inv_sel_reg   = REG_MMU_INV_SEL_GEN1,
++	.iova_region   = single_domain,
++	.iova_region_nr = ARRAY_SIZE(single_domain),
++	.larbid_remap  = {{0}, {1}, {2}, {3}, {5}, {0}, {7}, {6}},
++};
++
+ static const struct of_device_id mtk_iommu_of_ids[] = {
+ 	{ .compatible = "mediatek,mt2712-m4u", .data = &mt2712_data},
+ 	{ .compatible = "mediatek,mt6779-m4u", .data = &mt6779_data},
+@@ -1110,6 +1138,7 @@ static const struct of_device_id mtk_iommu_of_ids[] = {
+ 	{ .compatible = "mediatek,mt8173-m4u", .data = &mt8173_data},
+ 	{ .compatible = "mediatek,mt8183-m4u", .data = &mt8183_data},
+ 	{ .compatible = "mediatek,mt8192-m4u", .data = &mt8192_data},
++	{ .compatible = "mediatek,mt6785-m4u", .data = &mt6785_data},
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, mtk_iommu_of_ids);
+diff --git a/drivers/iommu/mtk_iommu.h b/drivers/iommu/mtk_iommu.h
+index f413546ac..0a7972e8b 100644
+--- a/drivers/iommu/mtk_iommu.h
++++ b/drivers/iommu/mtk_iommu.h
+@@ -46,6 +46,7 @@ enum mtk_iommu_plat {
+ 	M4U_MT8173,
+ 	M4U_MT8183,
+ 	M4U_MT8192,
++	M4U_MT6785,
+ };
+ 
+ struct mtk_iommu_iova_region;
+diff --git a/drivers/memory/mtk-smi.c b/drivers/memory/mtk-smi.c
+index c5fb51f73..c33baa20a 100644
+--- a/drivers/memory/mtk-smi.c
++++ b/drivers/memory/mtk-smi.c
+@@ -280,6 +280,17 @@ static const struct mtk_smi_larb_gen mtk_smi_larb_mt8192 = {
+ 	.config_port                = mtk_smi_larb_config_port_gen2_general,
+ };
+ 
++/*
++ * MT6785: the vendor SMI driver programs the same GEN2 MMU enable word at
++ * NON_SEC_CON(port) = 0x380 + port * 4 (smi_reg.h / smi_drv.c).  Its MT6785
++ * configuration has no direct-to-common LARBs; report that explicitly rather
++ * than inheriting another SoC's mask.
++ */
++static const struct mtk_smi_larb_gen mtk_smi_larb_mt6785 = {
++	.config_port                = mtk_smi_larb_config_port_gen2_general,
++	.larb_direct_to_common_mask = 0,
++};
++
+ static const struct of_device_id mtk_smi_larb_of_ids[] = {
+ 	{
+ 		.compatible = "mediatek,mt8167-smi-larb",
+@@ -309,6 +320,10 @@ static const struct of_device_id mtk_smi_larb_of_ids[] = {
+ 		.compatible = "mediatek,mt8192-smi-larb",
+ 		.data = &mtk_smi_larb_mt8192
+ 	},
++	{
++		.compatible = "mediatek,mt6785-smi-larb",
++		.data = &mtk_smi_larb_mt6785
++	},
+ 	{}
+ };
+ 
+@@ -456,6 +471,18 @@ static const struct mtk_smi_common_plat mtk_smi_common_mt8192 = {
+ 		    F_MMU1_LARB(6),
+ };
+ 
++/*
++ * MT6785 SMI COMMON uses the GEN2 register bank (vendor SMI_BUS_SEL at
++ * 0x220).  No separate gals clocks are modeled here, and the vendor MT6785
++ * SMI configuration provides no board-independent BUS_SEL value, so bus_sel
++ * stays zero: resume preserves the bootloader-programmed routing.
++ */
++static const struct mtk_smi_common_plat mtk_smi_common_mt6785 = {
++	.gen      = MTK_SMI_GEN2,
++	.has_gals = false,
++	.bus_sel  = 0,
++};
++
+ static const struct of_device_id mtk_smi_common_of_ids[] = {
+ 	{
+ 		.compatible = "mediatek,mt8173-smi-common",
+@@ -485,6 +512,10 @@ static const struct of_device_id mtk_smi_common_of_ids[] = {
+ 		.compatible = "mediatek,mt8192-smi-common",
+ 		.data = &mtk_smi_common_mt8192,
+ 	},
++	{
++		.compatible = "mediatek,mt6785-smi-common",
++		.data = &mtk_smi_common_mt6785,
++	},
+ 	{}
+ };
+ 
+-- 
+2.43.0
+

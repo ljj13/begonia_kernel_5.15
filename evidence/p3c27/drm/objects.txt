@@ -1,0 +1,2 @@
+/tmp/drm_mt6785_out/drivers/iommu/mtk_iommu.o 285308 bytes
+/tmp/drm_mt6785_out/drivers/memory/mtk-smi.o 195128 bytes

@@ -16,6 +16,7 @@
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/string.h>
+#include <linux/timekeeping.h>
 
 #include <linux/begonia_touch_diag.h>
 
@@ -93,9 +94,51 @@ void begonia_touch_diag_set_board(int reset_gpio, int irq_gpio,
 	btd.info.avdd_present = avdd;
 	btd.info.reset_gpio_claimed = reset_claimed;
 	btd.info.irq_gpio_claimed = irq_claimed;
+	btd.info.board_known = 0;
+	if (reset_gpio >= 0)
+		btd.info.board_known |= BEGONIA_TOUCH_BOARD_RESET_VALID;
+	if (irq_gpio >= 0)
+		btd.info.board_known |= BEGONIA_TOUCH_BOARD_IRQ_VALID;
+	if (reset_claimed)
+		btd.info.board_known |= BEGONIA_TOUCH_BOARD_RESET_CLAIMED;
+	if (irq_claimed)
+		btd.info.board_known |= BEGONIA_TOUCH_BOARD_IRQ_CLAIMED;
+	if (pinctrl_active)
+		btd.info.board_known |= BEGONIA_TOUCH_BOARD_PINCTRL_ACTIVE;
+	if (pinctrl_suspend)
+		btd.info.board_known |= BEGONIA_TOUCH_BOARD_PINCTRL_SUSPEND;
+	if (vddi)
+		btd.info.board_known |= BEGONIA_TOUCH_BOARD_VDDI_HANDLE;
+	if (avdd)
+		btd.info.board_known |= BEGONIA_TOUCH_BOARD_AVDD_HANDLE;
 	spin_unlock_irqrestore(&btd_lock, flags);
 }
 EXPORT_SYMBOL_GPL(begonia_touch_diag_set_board);
+
+void begonia_touch_diag_set_board_ex(int reset_gpio, int irq_gpio,
+				     unsigned int known)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	if (known & BEGONIA_TOUCH_BOARD_RESET_VALID)
+		btd.info.reset_gpio = reset_gpio;
+	if (known & BEGONIA_TOUCH_BOARD_IRQ_VALID)
+		btd.info.irq_gpio = irq_gpio;
+	btd.info.board_known = known;
+	btd.info.reset_gpio_claimed =
+		!!(known & BEGONIA_TOUCH_BOARD_RESET_CLAIMED);
+	btd.info.irq_gpio_claimed =
+		!!(known & BEGONIA_TOUCH_BOARD_IRQ_CLAIMED);
+	btd.info.pinctrl_active_selected =
+		!!(known & BEGONIA_TOUCH_BOARD_PINCTRL_ACTIVE);
+	btd.info.pinctrl_suspend_available =
+		!!(known & BEGONIA_TOUCH_BOARD_PINCTRL_SUSPEND);
+	btd.info.vddi_present = !!(known & BEGONIA_TOUCH_BOARD_VDDI_HANDLE);
+	btd.info.avdd_present = !!(known & BEGONIA_TOUCH_BOARD_AVDD_HANDLE);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_board_ex);
 
 void begonia_touch_diag_set_chip_id(const u8 id[6], bool valid,
 				    unsigned int attempts, int rc)
@@ -111,6 +154,156 @@ void begonia_touch_diag_set_chip_id(const u8 id[6], bool valid,
 	spin_unlock_irqrestore(&btd_lock, flags);
 }
 EXPORT_SYMBOL_GPL(begonia_touch_diag_set_chip_id);
+
+void begonia_touch_diag_set_chip_id_ex(const u8 id[6], bool valid,
+				       unsigned int attempts, int rc,
+				       unsigned int result)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	if (id)
+		memcpy(btd.info.chip_id, id, sizeof(btd.info.chip_id));
+	btd.info.chip_id_valid = valid;
+	btd.info.id_attempts = attempts;
+	btd.info.chip_id_rc = rc;
+	btd.info.chip_id_result = result;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_chip_id_ex);
+
+void begonia_touch_diag_early_init(void)
+{
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	if (!btd.info.diag_initialized) {
+		nvt_trace_init(&btd.info.trace, now);
+		btd.info.diag_initialized = true;
+	}
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_early_init);
+
+void begonia_touch_diag_stage_begin(unsigned int stage, const char *detail)
+{
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_trace_begin(&btd.info.trace, stage, now, detail);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_stage_begin);
+
+void begonia_touch_diag_stage_result(unsigned int stage, int rc,
+				     const char *detail)
+{
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_trace_result(&btd.info.trace, stage, rc, now, detail);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_stage_result);
+
+void begonia_touch_diag_stage_state(unsigned int stage, unsigned int state,
+				    int rc, const char *detail)
+{
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_trace_set(&btd.info.trace, stage, state, rc, now, detail);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_stage_state);
+
+void begonia_touch_diag_reset_stage(unsigned int stage, const char *detail)
+{
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_trace_reset_stage(&btd.info.trace, stage, now, detail);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_reset_stage);
+
+void begonia_touch_diag_note_error(unsigned int stage, int rc,
+				   const char *detail)
+{
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_trace_note_error(&btd.info.trace, stage, rc, now, detail);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_note_error);
+
+void begonia_touch_diag_probe_begin(void)
+{
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_trace_probe_begin(&btd.info.trace, now);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_probe_begin);
+
+void begonia_touch_diag_probe_end(int rc)
+{
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+
+	spin_lock_irqsave(&btd_lock, flags);
+	nvt_trace_probe_end(&btd.info.trace, rc, now);
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_probe_end);
+
+void begonia_touch_diag_set_driver_registration(bool registered, int rc)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.info.driver_registered = registered;
+	btd.info.driver_register_rc = rc;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_driver_registration);
+
+void begonia_touch_diag_set_ownership(unsigned int controller_bus,
+				      unsigned int chip_select,
+				      unsigned int claims, int rc)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.info.ownership_controller_bus = controller_bus;
+	btd.info.ownership_chip_select = chip_select;
+	btd.info.ownership_claims = claims;
+	btd.info.ownership_rc = rc;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_ownership);
+
+void begonia_touch_diag_set_transport(unsigned int transfers,
+				      unsigned int retries, bool mock)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	btd.info.transport_transfers = transfers;
+	btd.info.transport_retries = retries;
+	btd.info.transport_mock = mock;
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+EXPORT_SYMBOL_GPL(begonia_touch_diag_set_transport);
 
 void begonia_touch_diag_get(struct begonia_touch_diag_info *info)
 {
@@ -277,10 +470,14 @@ static struct input_handler btd_handler = {
 
 static int btd_show(struct seq_file *m, void *v)
 {
-	struct begonia_touch_diag_info info;
+	struct begonia_touch_diag_info *pinfo;
 	int i;
 
-	begonia_touch_diag_get(&info);
+	pinfo = kmalloc(sizeof(*pinfo), GFP_KERNEL);
+	if (!pinfo)
+		return -ENOMEM;
+	begonia_touch_diag_get(pinfo);
+#define info (*pinfo)
 	seq_printf(m, "driver: %s\n", info.driver[0] ? info.driver : "none");
 	seq_printf(m, "driver_bound: %s (rc=%d)\n",
 		   info.driver_bound ? "yes" : "no", info.driver_rc);
@@ -296,9 +493,18 @@ static int btd_show(struct seq_file *m, void *v)
 			   info.fw_loaded ? "loaded" : "not loaded",
 			   info.firmware[0] ? info.firmware : "no name",
 			   info.fw_rc);
-	seq_printf(m, "board: reset_gpio=%d claimed=%s irq_gpio=%d claimed=%s\n",
-		   info.reset_gpio, info.reset_gpio_claimed ? "yes" : "no",
-		   info.irq_gpio, info.irq_gpio_claimed ? "yes" : "no");
+	seq_puts(m, "board: reset_gpio=");
+	if (info.board_known & BEGONIA_TOUCH_BOARD_RESET_VALID)
+		seq_printf(m, "%d", info.reset_gpio);
+	else
+		seq_puts(m, "unset");
+	seq_printf(m, " claimed=%s irq_gpio=",
+		   info.reset_gpio_claimed ? "yes" : "no");
+	if (info.board_known & BEGONIA_TOUCH_BOARD_IRQ_VALID)
+		seq_printf(m, "%d", info.irq_gpio);
+	else
+		seq_puts(m, "unset");
+	seq_printf(m, " claimed=%s\n", info.irq_gpio_claimed ? "yes" : "no");
 	seq_printf(m, "power: pinctrl_active=%s pinctrl_suspend=%s vddi=%s avdd=%s\n",
 		   info.pinctrl_active_selected ? "selected" : "not_selected",
 		   info.pinctrl_suspend_available ? "available" : "absent",
@@ -316,6 +522,10 @@ static int btd_show(struct seq_file *m, void *v)
 			   info.id_attempts, info.chip_id_rc);
 	else
 		seq_puts(m, "chip_id: not_read\n");
+	seq_printf(m, "id_gate: result=%s valid=%s attempts=%u rc=%d\n",
+		   nvt_id_result_name(info.chip_id_result),
+		   info.chip_id_valid ? "yes" : "no", info.id_attempts,
+		   info.chip_id_rc);
 	seq_printf(m, "touch: %s points=%u events=%u down=%u up=%u\n",
 		   info.touching ? "DOWN" : "UP", info.point_count,
 		   info.event_count, info.down_count, info.up_count);
@@ -327,6 +537,45 @@ static int btd_show(struct seq_file *m, void *v)
 	for (i = 0; i < info.trail_count; i++)
 		seq_printf(m, " %d,%d", info.trail_x[i], info.trail_y[i]);
 	seq_puts(m, "\n");
+	seq_printf(m, "diagnostic: initialized=%s at_ns=%llu\n",
+		   info.diag_initialized ? "yes" : "no",
+		   info.diag_initialized ? info.trace.initialized_ns : 0ULL);
+	seq_printf(m, "driver_registration: registered=%s rc=%d\n",
+		   info.driver_registered ? "yes" : "no", info.driver_register_rc);
+	seq_printf(m, "ownership: bus=%u chipselect=%u claims=%u rc=%d\n",
+		   info.ownership_controller_bus, info.ownership_chip_select,
+		   info.ownership_claims, info.ownership_rc);
+	seq_printf(m, "transport: transfers=%u retries=%u mock=%s\n",
+		   info.transport_transfers, info.transport_retries,
+		   info.transport_mock ? "yes" : "no");
+	seq_printf(m, "probe: state=%s active=%s attempts=%u rc=%d started_ns=%llu finished_ns=%llu deferred=%u\n",
+		   nvt_trace_state_name(info.trace.probe_state),
+		   info.trace.probe_active ? "yes" : "no",
+		   info.trace.probe_attempts, info.trace.probe_rc,
+		   info.trace.probe_started_ns, info.trace.probe_finished_ns,
+		   info.trace.deferred_count);
+	if (info.trace.error_count)
+		seq_printf(m, "pipeline_error: count=%u first_stage=T%02d first_rc=%d first_ns=%llu last_stage=T%02d last_rc=%d last_ns=%llu\n",
+			   info.trace.error_count,
+			   info.trace.first_error_stage,
+			   info.trace.first_error_rc, info.trace.first_error_ns,
+			   info.trace.last_error_stage,
+			   info.trace.last_error_rc, info.trace.last_error_ns);
+	else
+		seq_puts(m, "pipeline_error: count=0 first=none last=none\n");
+	for (i = 0; i < NVT_TOUCH_STAGE_COUNT; i++) {
+		const struct nvt_stage_record *s = &info.trace.stage[i];
+
+		seq_printf(m, "stage T%02d: %s state=%s rc=%d attempts=%u deferred=%u errors=%u first_error=%d last_error=%d at_ns=%llu first_error_ns=%llu last_error_ns=%llu detail=%s\n",
+			   i, nvt_stage_name(i), nvt_trace_state_name(s->state),
+			   s->rc, s->attempts, s->deferred_count,
+			   s->error_count, s->first_error, s->last_error,
+			   s->timestamp_ns, s->first_error_ns,
+			   s->last_error_ns,
+			   s->detail[0] ? s->detail : "none");
+	}
+#undef info
+	kfree(pinfo);
 	return 0;
 }
 
@@ -346,9 +595,7 @@ static int __init begonia_touch_diag_init(void)
 {
 	int ret;
 
-	btd.info.firmware[0] = 0;
-	btd.info.driver[0] = 0;
-	btd.info.fw_rc = 0;
+	begonia_touch_diag_early_init();
 	btd.handler_rc = 0;
 	ret = input_register_handler(&btd_handler);
 	btd.handler_registered = (ret == 0);
@@ -364,5 +611,12 @@ static int __init begonia_touch_diag_init(void)
 	pr_info("begonia_touch_diag: input handler registered\n");
 	return 0;
 }
+static int __init begonia_touch_diag_early_initcall(void)
+{
+	begonia_touch_diag_early_init();
+	return 0;
+}
+
+postcore_initcall(begonia_touch_diag_early_initcall);
 module_init(begonia_touch_diag_init);
 MODULE_LICENSE("GPL");

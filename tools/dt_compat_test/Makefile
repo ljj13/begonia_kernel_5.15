@@ -22,8 +22,10 @@ NATIVE_SRCS := test_dashboard_safe.c $(BC_SRCS) \
 	$(COMMON)/drivers/soc/mediatek/begonia_display_dt.c $(FDT_SRCS)
 
 SHIM_HDRS := shim/linux/*.h shim/asm/*.h
+# Retained real phone FDT only; explicit LIVE_DTB wins, missing => BLOCKED 77.
+LIVE_DTB ?= $(shell ../../scripts/resolve_retained_fdt.sh 2>/dev/null)
 
-.PHONY: all run run_safe_display clean
+.PHONY: all run run_live run_safe_display clean
 all: test_dt_compat
 
 test_dt_compat: $(SRCS) shim/linux/*.h shim/asm/*.h
@@ -32,6 +34,10 @@ test_dt_compat: $(SRCS) shim/linux/*.h shim/asm/*.h
 run: test_dt_compat
 	./test_dt_compat
 
+run_live: test_dt_compat
+	@if [ -z "$(LIVE_DTB)" ]; then echo "BLOCKED: retained real live FDT unavailable"; exit 77; fi
+	LIVE_DTB="$(LIVE_DTB)" ./test_dt_compat
+
 test_dashboard_safe: $(SAFE_SRCS) $(SHIM_HDRS)
 	$(CC) $(SAFE_CFLAGS) -o $@ $(SAFE_SRCS)
 
@@ -39,8 +45,9 @@ test_dashboard_native: $(NATIVE_SRCS) $(SHIM_HDRS)
 	$(CC) $(NATIVE_CFLAGS) -o $@ $(NATIVE_SRCS)
 
 run_safe_display: test_dashboard_safe test_dashboard_native
-	./test_dashboard_safe
-	./test_dashboard_native
+	@if [ -z "$(LIVE_DTB)" ]; then echo "BLOCKED: retained real live FDT unavailable"; exit 77; fi
+	LIVE_DTB="$(LIVE_DTB)" ./test_dashboard_safe
+	LIVE_DTB="$(LIVE_DTB)" ./test_dashboard_native
 
 clean:
 	rm -f test_dt_compat test_dashboard_safe test_dashboard_native
