@@ -1,0 +1,148 @@
+{
+  "suite": "p3d9-combined-protocol-v2-qemu-user",
+  "passed": 12,
+  "failed": 0,
+  "tests": [
+    {
+      "name": "protocol_commands",
+      "ok": true,
+      "detail": {
+        "frames": 202,
+        "ring_replayed": 53,
+        "heartbeats": 2,
+        "klog_filtered": 4
+      }
+    },
+    {
+      "name": "disconnect_reconnect",
+      "ok": true,
+      "detail": {
+        "sessions": 2,
+        "session2_replay": 60,
+        "session1_log_seq": 53,
+        "session2_log_seq": 60
+      }
+    },
+    {
+      "name": "host_inactivity",
+      "ok": true,
+      "detail": {
+        "ended_after_s": 1.06
+      }
+    },
+    {
+      "name": "udc_bind_failure",
+      "ok": true,
+      "detail": {
+        "bind_failed": true,
+        "errors": 1
+      }
+    },
+    {
+      "name": "gadget_config_failure",
+      "ok": true,
+      "detail": {
+        "config_ok": 0,
+        "errors": 1
+      }
+    },
+    {
+      "name": "ring_overflow",
+      "ok": true,
+      "detail": {
+        "log_seq": 356,
+        "dropped": 100,
+        "replayed": 256,
+        "retained_burst_first_index": 46
+      }
+    },
+    {
+      "name": "watchdog_revision_compat",
+      "ok": true,
+      "detail": {
+        "0037": "0037-keepalive",
+        "0038": "0038-core-diag"
+      }
+    },
+    {
+      "name": "screen_boot_state",
+      "ok": true,
+      "detail": {
+        "screen_frames": 4,
+        "reasons": [
+          "acm_open",
+          "cmd_screen",
+          "cmd_status",
+          "periodic"
+        ]
+      }
+    },
+    {
+      "name": "screen_fallbacks",
+      "ok": true,
+      "detail": {
+        "absent_proc_no_fb": {
+          "fb_ready": "0",
+          "dashboard_ready": "0",
+          "last_stage": "unknown",
+          "last_errno": "0",
+          "wdt_pings": "0",
+          "usb_phy": "UNKNOWN",
+          "mtu3": "UNKNOWN",
+          "udc": "UNKNOWN"
+        },
+        "deferred_display_with_fb0": {
+          "fb_ready": "1",
+          "dashboard_ready": "0",
+          "last_stage": "init",
+          "last_errno": "0",
+          "usb_phy": "INITIALIZING",
+          "mtu3": "NOT_STARTED",
+          "udc": "NOT_STARTED"
+        },
+        "fbtest_is_not_dashboard": {
+          "fb_ready": "1",
+          "dashboard_ready": "0",
+          "last_stage": "late",
+          "wdt_pings": "4",
+          "usb_phy": "FAILED",
+          "mtu3": "READY",
+          "udc": "DEFERRED"
+        }
+      }
+    },
+    {
+      "name": "rail_touch_unified",
+      "ok": true,
+      "detail": {
+        "status_frames": 3,
+        "heartbeat_frames": 1,
+        "vs1": "ENABLED",
+        "touch": "PASS",
+        "regulator_source": "/tmp/v301_combined_proto/rail_touch_unified/root/proc/begonia_regulator_diag"
+      }
+    },
+    {
+      "name": "rail_touch_absent",
+      "ok": true,
+      "detail": {
+        "vs1": "unknown",
+        "source": "/tmp/v301_combined_proto/rail_touch_absent/root/sys/kernel/debug/regulator/regulator_summary"
+      }
+    },
+    {
+      "name": "large_regulator_pagination",
+      "ok": true,
+      "detail": {
+        "chars": 9561,
+        "chunks": 10,
+        "max_chunk_payload_bytes": 1204,
+        "max_b3_envelope_bytes": 1659,
+        "seq_gaps_inside_command": 0,
+        "bound_chunks": 16,
+        "bound_chars": 16000,
+        "bound_truncated": true
+      }
+    }
+  ]
+}

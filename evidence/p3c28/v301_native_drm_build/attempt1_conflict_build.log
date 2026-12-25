@@ -1,0 +1,52 @@
+=== build_device.sh start 20261226_051545 ===
+TARGET=//common:kernel_aarch64_begonia_v301_native_drm_dist
+DIST=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051537
+LOG=/home/Fog/projects/begonia-gki-5.15/evidence/p3c28/v301_native_drm_build/build.log
+JOBS=6  LOCAL=1  LTO=thin  AFFINITY=none  BAZEL_FLAGS=none
+--- source state ---
+common HEAD    : 5f50d7cc2fc01a7ac1718750b6448010aa944999
+common branch  : port/begonia-5.15-bringup
+Makefile ver   : VERSION=5 PATCHLEVEL=15 SUBLEVEL=216 
+common dirty   : 1 files
+dirty files:
+ M BUILD.bazel
+host: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 / nproc=16 / 15 GiB RAM
+disk: 811G free on /
+--- building: //common:kernel_aarch64_begonia_v301_native_drm_dist (bazel extra: --jobs=6 --make_jobs=6 --lto=thin --config=local --cache_dir=/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache) ---
+Loading: 
+Loading: 
+Loading: 0 packages loaded
+Loading: 0 packages loaded
+    currently loading: common
+Analyzing: target //common:kernel_aarch64_begonia_v301_native_drm_dist (1 packages loaded)
+Analyzing: target //common:kernel_aarch64_begonia_v301_native_drm_dist (1 packages loaded, 0 targets configured)
+INFO: Analyzed target //common:kernel_aarch64_begonia_v301_native_drm_dist (1 packages loaded, 79186 targets configured).
+ checking cached actions
+INFO: Found 1 target...
+[0 / 7] [Prepa] BazelWorkspaceStatusAction stable-status.txt
+[265 / 270] Generating build config @//common:kernel_aarch64_begonia_v301_native_drm_build_config; 1s linux-sandbox
+[266 / 270] Creating build environment (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_native_drm.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v301_combined.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v301_native_drm_env; 0s linux-sandbox
+[267 / 270] Determining scmversion @//common:kernel_aarch64_begonia_v301_native_drm_config; 0s linux-sandbox ... (2 actions running)
+[268 / 270] Creating kernel config (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_native_drm.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v301_combined.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v301_native_drm_config; 2s local
+ERROR: /home/Fog/projects/begonia-gki-5.15/sources/gki/common/BUILD.bazel:4358:13: Creating kernel config (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_native_drm.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v301_combined.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v301_native_drm_config failed: (Exit 1): bash failed: error executing KernelConfig command (from target //common:kernel_aarch64_begonia_v301_native_drm_config) /bin/bash -c ... (remaining 1 argument skipped)
+ERROR: @//common:kernel_aarch64_begonia_v301_native_drm_config: 
+    CONFIG_DRM_MEDIATEK: actual 'CONFIG_DRM_MEDIATEK=y', expected '' from common/arch/arm64/configs/begonia_gki_dash2.config.
+    CONFIG_PHY_MTK_MIPI_DSI_MT6785: actual 'CONFIG_PHY_MTK_MIPI_DSI_MT6785=y', expected '# CONFIG_PHY_MTK_MIPI_DSI_MT6785 is not set' from common/arch/arm64/configs/begonia_gki_dash2.config.
+    CONFIG_DRM_PANEL_CSOT_NT36672A: actual 'CONFIG_DRM_PANEL_CSOT_NT36672A=y', expected '# CONFIG_DRM_PANEL_CSOT_NT36672A is not set' from common/arch/arm64/configs/begonia_gki_dash2.config.
+    CONFIG_BACKLIGHT_LM36273: actual 'CONFIG_BACKLIGHT_LM36273=y', expected '# CONFIG_BACKLIGHT_LM36273 is not set' from common/arch/arm64/configs/begonia_gki_dash2.config.
+    CONFIG_BEGONIA_DISPLAY_DT_NATIVE: actual 'CONFIG_BEGONIA_DISPLAY_DT_NATIVE=y', expected '' from common/arch/arm64/configs/begonia_gki_dash2.config.
+    Are they declared in Kconfig?
+Target //common:kernel_aarch64_begonia_v301_native_drm_dist failed to build
+Use --verbose_failures to see the command lines of failed build steps.
+ERROR: /home/Fog/projects/begonia-gki-5.15/sources/gki/common/BUILD.bazel:4393:17 Middleman _middlemen/common_Skernel_Uaarch64_Ubegonia_Uv301_Unative_Udrm_Udist-runfiles failed: (Exit 1): bash failed: error executing KernelConfig command (from target //common:kernel_aarch64_begonia_v301_native_drm_config) /bin/bash -c ... (remaining 1 argument skipped)
+INFO: Elapsed time: 27.326s, Critical Path: 13.32s
+INFO: 132 processes: 126 internal, 6 linux-sandbox.
+ERROR: Build did NOT complete successfully
+ERROR: Build failed. Not running target
+--- exit code: 1, elapsed: 28 s (0 min) ---
+--- peaks: RSS total 1736024 KB (~1695 MiB), procs 45, clang/lld 2 ---
+--- samples: /home/Fog/projects/begonia-gki-5.15/logs/device_build_20261226_051545_mem.txt ---
+--- out size: 36G ---
+--- artifacts ---
+total 0
+BUILD_FAILED

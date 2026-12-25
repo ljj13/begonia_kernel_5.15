@@ -1,0 +1,3 @@
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/mtk_vendor_stubs_5_15.o: LLVM IR bitcode
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.lto.o:                         ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), with debug_info, not stripped
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.o:                         LLVM IR bitcode

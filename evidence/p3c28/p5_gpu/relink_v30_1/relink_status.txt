@@ -1,0 +1,7 @@
+lto_exit=0
+/home/Fog/projects/kbase_attempt/relink_v30_1_work/mali_kbase.lto.o: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), with debug_info, not stripped
+36744968 /home/Fog/projects/kbase_attempt/relink_v30_1_work/mali_kbase.lto.o
+final_exit=0
+/home/Fog/projects/kbase_attempt/relink_v30_1_work/mali_kbase.ko: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), BuildID[sha1]=9c5a39838662339d38571135981cce59d624cb66, with debug_info, not stripped
+36477360 /home/Fog/projects/kbase_attempt/relink_v30_1_work/mali_kbase.ko
+postlink_exit=2

@@ -1,0 +1,10 @@
+name: mali_kbase 
+version: r26p0-01eac0 (UK version 11.27) 
+license: GPL 
+vermagic: 5.15.216-00061-g57c1481ff527-dirty SMP preempt mod_unload modversions aarch64 
+srcversion: A107726E322467640AB1FDB 
+depends:  
+alias: of:N*T*Carm,malit6xx of:N*T*Carm,malit6xxC* of:N*T*Carm,mali-midgard of:N*T*Carm,mali-midgardC* of:N*T*Carm,mali-bifrost of:N*T*Carm,mali-bifrostC* 
+parm: corestack_driver_control:Let the driver power on/off the GPU core stack independently without involving the Power Domain Controller. This should only be enabled on platforms for which integration of the PDC to the Mali GPU is known to be problematic. (bool) override_l2_hash:Override L2 hash config for testing (byte) override_l2_size:Override L2 size config for testing (byte) 
+signer: 
+sig_key: 

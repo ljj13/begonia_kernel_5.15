@@ -1,0 +1,2 @@
+unresolved_count=0
+All new module undefined symbols resolve by name in the same out-of-tree build's kernel Module.symvers.

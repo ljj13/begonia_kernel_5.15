@@ -1,0 +1,1004 @@
+=== UTC time
+2026-12-25 21:29:50 UTC
+=== dist path realpath
+/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705
+=== dist files all sha256
+79 /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/v301_native_drm_build/dist_sha256sums.txt
+82aa7afd4bfbee1832ebc361a98dc37f529e90074375d9f2ad7e2f468c7e193d  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/.config
+7fa7824051afd426401a0a95c757df0db2c0917e6afda1d953def184bf25229d  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/6lowpan.ko
+d9aa3f6bd916d6c91c17166f9ea1eb438ab8a72f5e28606f652606913ee03ac9  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/8021q.ko
+022dffafa6e59932024fa398925378ee972fca5faee92d2bb6effa5fe0cacd65  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image
+921de1b1c5ea338c9cc15a2f1e428e3759ceed4fdd6fd226133d0e8108970fac  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image.gz
+62aef0700343a1f9b45d63fe7deb2de3341e4e0f596169ab5ff4490de5835c9c  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image.lz4
+5cc12f57586b6fa7f0578548b694b44e597eb086c0f7bf5dfb6de12f3064a48f  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/MANIFEST.txt
+3e8ae0fa59c5333c3004172ab9be28d4a80a55b0a7239c74406959d7bf728f5a  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Module.symvers
+edc7b5c0b0e8a65f3f8e5332108befc828915bb441d52c7b6e6ee1a3c7539b91  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/System.map
+672bf9870b825ffe5ad9df29a6a52ce6aa134e3027858d2f48e1bbdfadbefa33  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/aqc111.ko
+f13a7c119bf08bc8ce6a37051595351ec52a492881dd775170d056f815ee2396  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/asix.ko
+6ae6777d0136a5d365d17bed6c6cb2f39c750c1b399d39821eef2b062d06ac51  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/ax88179_178a.ko
+4045022433409491b0bae7b234e6377344bad34e85ffce08910354a7ebba94c1  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/bluetooth.ko
+5310a99e0093e05d000ed9df003d5efb4b7dc9a8017c92d7baa06e1816d25bcf  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/bsd_comp.ko
+556dcff0900d5ec3766b93bea4ed7b695dafcf5859e263ece9a21c70c5062dd7  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/btbcm.ko
+246f6d576d418a5c904d6255487eb7ffe90180acbcc287a1fc23c55904ed58b2  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/btqca.ko
+474b8f792db157e42620f6fd1eb4cf567ad613a906e9d440cb043e92e5e6603f  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/btsdio.ko
+9c84bdacc0c29e5f4e446a5c0f738f953cb6b9eaff1898b31953368a356f492a  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/can-bcm.ko
+cbb586630f3867c9d06d9654564d40165dbe0db160b20c713076e6f68834ffc9  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/can-dev.ko
+0c1a08a39d56b6d444c6d2f6b248734045b9e1c350eb127b701cee9970a51e8c  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/can-gw.ko
+cd2ae47a4198584e93ca7a998770bda6b36d721c9bd329616dd2c0525ef3b3fa  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/can-raw.ko
+2bf536c7ef6e0d4aa0f52a447975ba8c21ae981e3c432af84360575185463cad  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/can.ko
+fba6de5c28400b325a716dede8b9c53763a1270459d5f8197ba5f46529cc389c  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/cdc-acm.ko
+61f8d3b006b59eede426cc98e71fbf7cc5e1bc4ac2d5660c00a57ad8fa516cc9  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/cdc_eem.ko
+f949b5c6b78a515164fd979889f1b4ebf5592c2bd473f6911a7577c70e94fde0  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/cdc_ether.ko
+2940e39df3fbd31a0b5e239e17e63d02c7d10577a42214c2f04336b9fd3b3056  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/cdc_ncm.ko
+f2b56e1fd9a95acf397d66b857b3377fde3505a5d874a552d8059185ae480806  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/diag.ko
+533de73059f453d03c1eea64f833976c290930d24b04a95ea0f62abeba066343  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/ftdi_sio.ko
+22c6c4c21a105b719178a3dc6c20afdd1c34062e39bf64094b5605114a5746fa  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/hci_uart.ko
+3b3c2bf4949963d6c67783f72f823756a0d5f05f84c0872bb5336235808e4e30  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/hidp.ko
+666da89143f55bd690766233ae40ffa5b808b070ed4ac9d6f84cc09ace5888c6  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/ieee802154.ko
+d4c7a79345e4f5b30145a9f15eb087fcb2d4397ac736a74c273a981f9499ee70  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/ieee802154_6lowpan.ko
+bbaf988cffa0378cb2eae0978fb0579afc59142423c55cabed9cb87285e2ff7c  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/ieee802154_socket.ko
+3e8ae0fa59c5333c3004172ab9be28d4a80a55b0a7239c74406959d7bf728f5a  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/kernel_aarch64_begonia_v301_native_drm_Module.symvers
+aa96156750c55fad1d83c6801c7ac23edca763a0ef5573c5b244b5630969fb05  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/kernel_aarch64_begonia_v301_native_drm_modules
+9eebb814534851f3356d0d86795a3061d09fb33a0b1b98f3dd15124fd147a633  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/kheaders.ko
+f1310d1299e20872da65f3ad11706c46188c883e2a2a7929072fa661445a62d9  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/l2tp_core.ko
+9cd9f08bb7bb938458bc6403e656331d4baa00d73b0528873433389bbf80222c  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/l2tp_ppp.ko
+a756d8e05b6e0708faa747db002b0d3ca49e1f70ec9f3694ce53cd60b4274861  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/libarc4.ko
+bb0813c57552f22dae74cba19dc1c8f0fda23679a4606de1828b35a8fa7a3c07  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/mac802154.ko
+2d46e967a93093b4c5bb2a494e4d1ec118c314c7e6f551fcc13dce2714873616  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/mediatek-cpufreq-hw.ko
+ece4195f557b1b6f600d9f7263b05f38aaa3926f7106dafa6a949218c7ad3771  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/mii.ko
+84d816be301e91d581d985c91962648198dd758568a3d881bdf4440ba584bd87  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.alias
+1359b8fd79111f9611130bcf6ca94b45a29699ea9472513329dcb12c7e0bd86d  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.builtin
+63adc0ce6662ab0679043a845501ae601385bc83849b9fa7bc9990587ec8a047  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.builtin.modinfo
+f10543b44aa4495d7b96dae14bc35b28d7862e72c6e95ba55d573c50716051f4  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.dep
+8c1d69642d350b52ab53f693dc6940eed7fc1a8cef5ba7e9df6d9e88cc8ac837  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.symbols
+32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/mt6785-begonia.dtb
+4afa1b5fce7f30f1449649bd9c4dc3b7150fb7f61b030939b076095c39395934  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/mt6785.dtb
+1f177d9e0c853a44932c73d282ff98d085da2e36e97cad8671b5834f40a628b1  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/nfc.ko
+97cc3e479da6f51681c6cec75da607fb3a0c23a591ce01c452022f4c66370bc6  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/nhc_dest.ko
+f6b23b7c6833f481faa6f786ec220d941cc17ecc0ec9ef2ea7d3b77776b3a746  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/nhc_fragment.ko
+3c1ff34e1f4410925550d00242167fe60077386f950a8aae2fa6af9b5b06fdc6  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/nhc_hop.ko
+7ad022670f8f394135a0e31f23bdeb5098e8d1178f9eece46223cb068b18f254  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/nhc_ipv6.ko
+d30a9ac07ed42cc0bbd42f63e3d0dedf418788a198c33677a4b9f0c54f2d83b5  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/nhc_mobility.ko
+b395325ce979a7b3117b1bf31aa028211527cb25a6b089cf66cb38a9ff54b872  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/nhc_routing.ko
+439a2572ee7656ff9fad3eb817dbd1003f3f0dda8855f14e60fd7640f8febceb  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/nhc_udp.ko
+06a64968a4fc1a8e3dc92fa91e395ad2fba5b2f462841206a5323ee901275d7c  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/ppp_deflate.ko
+502ec0e86881f9b5398230ded6c2b0c9399c1157e81550cfc308fc5caac88586  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/ppp_generic.ko
+9bbc43a696ccd31ca04c563c6869f4ee3870e40877492184540466debb730c0b  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/ppp_mppe.ko
+f1f45c7f4d8c65306d6af944fd22ed5b0297d2703099a809f07e269d36bcbba6  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/pppox.ko
+1455ad93c733f715e5fa103c4091d9a89f65a4deec3d96216478fd21ce652dd4  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/pptp.ko
+50d8e5149d64ba5bf475190e5756b4f2b11f5965637899d61e5bebdae53b5b41  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/proc_lifecycle_acceptance.json
+570eb1ff331c854ffc90d19e9062b7db03cf2e410e54b5a903115a400d1a40bc  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/r8152.ko
+28d80c1888455b3e17a5c414be56c2f781c1fdea9b199ba7318460e03db32c03  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/r8153_ecm.ko
+a74823793c63a94339e8726d3ca397f2d25437881d7855c7c9aa237bebb474c3  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/rfcomm.ko
+cdfc7f7179ec77d9afeb0f5495abfa28eac8704f09b202ea2685ba998a28cc23  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/rfkill.ko
+e8cc180deab3355f600dc2337557b48935934e711ae30976120c27e0aec612ae  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/rtl8150.ko
+3dfbad933f4af7f736dd7feeb8e3cda0e8dcecacd279abd05cb95f52221104d6  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/slcan.ko
+b16cffd3701b3d71b5d36357487263099465ac780a53faf88c1a37e29b560ad5  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/slhc.ko
+47ce5ed39220609a63305ab917b18d4483c667f685f79c3480e0fdb1245f1135  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/stack_frame_acceptance.json
+7bf706e5ea97d0c3e9b8d2a64af2734079d050b9f68ebec33873219ce5cfce6b  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/tipc.ko
+d4481f892a92113a656539e24be09cbde611521e30d64d0b7da3dbb9f79e31a1  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/usbnet.ko
+791d0d709ff39a58570fbb18223571d4578b9e45c2ac974a9f32108737f56c32  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/usbserial.ko
+2de59e94ff22e50cd2e940938ef550480ff6872b6046a56333cc2a82923f0517  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/vcan.ko
+8626ad4afe4009e9205e4e930a619ba864ab1229899c1071e8b073f0be112050  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/vmlinux
+32d6110a545ee35f1869ef671067f27189604ac814b097f1acf87ebb4bf28661  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/vmlinux.symvers
+f278cee8d66d26b02c478b662d861f3865c36b584da461e290260667d0bba5e9  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/zram.ko
+ab110722ce5b465f281b11c1c9a760778a4fbd594f3f00f6d13c40a1444d6e33  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/zsmalloc.ko
+=== key artifact sha256
+022dffafa6e59932024fa398925378ee972fca5faee92d2bb6effa5fe0cacd65  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image
+921de1b1c5ea338c9cc15a2f1e428e3759ceed4fdd6fd226133d0e8108970fac  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image.gz
+62aef0700343a1f9b45d63fe7deb2de3341e4e0f596169ab5ff4490de5835c9c  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image.lz4
+edc7b5c0b0e8a65f3f8e5332108befc828915bb441d52c7b6e6ee1a3c7539b91  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/System.map
+82aa7afd4bfbee1832ebc361a98dc37f529e90074375d9f2ad7e2f468c7e193d  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/.config
+3e8ae0fa59c5333c3004172ab9be28d4a80a55b0a7239c74406959d7bf728f5a  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Module.symvers
+3e8ae0fa59c5333c3004172ab9be28d4a80a55b0a7239c74406959d7bf728f5a  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/kernel_aarch64_begonia_v301_native_drm_Module.symvers
+aa96156750c55fad1d83c6801c7ac23edca763a0ef5573c5b244b5630969fb05  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/kernel_aarch64_begonia_v301_native_drm_modules
+1359b8fd79111f9611130bcf6ca94b45a29699ea9472513329dcb12c7e0bd86d  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.builtin
+f10543b44aa4495d7b96dae14bc35b28d7862e72c6e95ba55d573c50716051f4  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.dep
+84d816be301e91d581d985c91962648198dd758568a3d881bdf4440ba584bd87  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.alias
+8c1d69642d350b52ab53f693dc6940eed7fc1a8cef5ba7e9df6d9e88cc8ac837  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.symbols
+5cc12f57586b6fa7f0578548b694b44e597eb086c0f7bf5dfb6de12f3064a48f  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/MANIFEST.txt
+50d8e5149d64ba5bf475190e5756b4f2b11f5965637899d61e5bebdae53b5b41  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/proc_lifecycle_acceptance.json
+47ce5ed39220609a63305ab917b18d4483c667f685f79c3480e0fdb1245f1135  /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/stack_frame_acceptance.json
+=== image file
+/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image:     Linux kernel ARM64 boot executable Image, little-endian, 4K pages
+/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image.gz:  gzip compressed data, max compression, from Unix, original size modulo 2^32 41462272
+/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/Image.lz4: LZ4 compressed data (v0.1-v0.9)
+=== ko inventory
+6lowpan.ko
+8021q.ko
+aqc111.ko
+asix.ko
+ax88179_178a.ko
+bluetooth.ko
+bsd_comp.ko
+btbcm.ko
+btqca.ko
+btsdio.ko
+can-bcm.ko
+can-dev.ko
+can-gw.ko
+can-raw.ko
+can.ko
+cdc-acm.ko
+cdc_eem.ko
+cdc_ether.ko
+cdc_ncm.ko
+diag.ko
+ftdi_sio.ko
+hci_uart.ko
+hidp.ko
+ieee802154.ko
+ieee802154_6lowpan.ko
+ieee802154_socket.ko
+kheaders.ko
+l2tp_core.ko
+l2tp_ppp.ko
+libarc4.ko
+mac802154.ko
+mediatek-cpufreq-hw.ko
+mii.ko
+nfc.ko
+nhc_dest.ko
+nhc_fragment.ko
+nhc_hop.ko
+nhc_ipv6.ko
+nhc_mobility.ko
+nhc_routing.ko
+nhc_udp.ko
+ppp_deflate.ko
+ppp_generic.ko
+ppp_mppe.ko
+pppox.ko
+pptp.ko
+r8152.ko
+r8153_ecm.ko
+rfcomm.ko
+rfkill.ko
+rtl8150.ko
+slcan.ko
+slhc.ko
+tipc.ko
+usbnet.ko
+usbserial.ko
+vcan.ko
+zram.ko
+zsmalloc.ko
+ko_count=59
+=== all loadable modules identity
+checked=59 unexpected=0
+=== sample module file identities
+/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/diag.ko: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), BuildID[sha1]=9c7bc03a977156604a3b53b774db8e18a658bc4b, not stripped
+/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/bluetooth.ko: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), BuildID[sha1]=816d6beae31c8d48135174a5fd61658ea17fc8fe, not stripped
+/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/kheaders.ko: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), BuildID[sha1]=fe812477370448051274182ad4a260f6b2a97003, not stripped
+/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/mediatek-cpufreq-hw.ko: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), BuildID[sha1]=c3877cf88e66bca238bf94bf3bf8909c840aad92, not stripped
+=== modinfo availability
+/usr/sbin/modinfo
+--- modinfo diag.ko
+filename:       /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/diag.ko
+license:        Dual BSD/GPL
+alias:          net-pf-16-proto-4-type-30
+vermagic:       5.15.216-android14-11-maybe-dirty SMP preempt mod_unload modversions aarch64
+name:           diag
+intree:         Y
+depends:        tipc
+sig_id:         PKCS#7
+signer:         Build time autogenerated kernel key
+sig_key:        15:6F:E0:3B:4E:3D:09:A5:50:17:42:19:ED:DB:E2:58:7B:A1:D2:A9
+sig_hashalgo:   sha256
+--- modinfo bluetooth.ko
+filename:       /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/bluetooth.ko
+description:    Bluetooth Core ver 2.22
+license:        GPL
+alias:          net-pf-31
+vermagic:       5.15.216-android14-11-maybe-dirty SMP preempt mod_unload modversions aarch64
+name:           bluetooth
+intree:         Y
+depends:        rfkill
+sig_id:         PKCS#7
+signer:         Build time autogenerated kernel key
+sig_key:        15:6F:E0:3B:4E:3D:09:A5:50:17:42:19:ED:DB:E2:58:7B:A1:D2:A9
+sig_hashalgo:   sha256
+--- modinfo kheaders.ko
+filename:       /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/kheaders.ko
+license:        GPL v2
+description:    Echo the kernel header artifacts used to build the kernel
+vermagic:       5.15.216-android14-11-maybe-dirty SMP preempt mod_unload modversions aarch64
+name:           kheaders
+intree:         Y
+depends:        
+sig_id:         PKCS#7
+signer:         Build time autogenerated kernel key
+sig_key:        15:6F:E0:3B:4E:3D:09:A5:50:17:42:19:ED:DB:E2:58:7B:A1:D2:A9
+sig_hashalgo:   sha256
+--- modinfo mediatek-cpufreq-hw.ko
+filename:       /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/mediatek-cpufreq-hw.ko
+description:    Mediatek cpufreq-hw driver
+license:        GPL v2
+vermagic:       5.15.216-android14-11-maybe-dirty SMP preempt mod_unload modversions aarch64
+name:           mediatek_cpufreq_hw
+intree:         Y
+depends:        
+sig_id:         PKCS#7
+signer:         Build time autogenerated kernel key
+sig_key:        15:6F:E0:3B:4E:3D:09:A5:50:17:42:19:ED:DB:E2:58:7B:A1:D2:A9
+sig_hashalgo:   sha256
+=== sample ELF .modinfo/.this_module/.versions sections
+  [ 1] .rodata           PROGBITS        0000000000000000 000040 395c19 00 AMS  0   0  1
+  [ 2] .text             PROGBITS        0000000000000000 396000 000118 00 AXo  0   0 4096
+  [ 5] .text.ftrace_trampoline PROGBITS        0000000000000000 396122 000001 00  AX  0   0  1
+  [ 6] .hyp.text         PROGBITS        0000000000000000 397000 000000 00  AX  0   0 4096
+  [ 8] .hyp.rodata       PROGBITS        0000000000000000 397000 000000 00  AX  0   0 4096
+  [11] .rela.text.__cfi_check RELA            0000000000000000 3978c8 000180 18   I 33   2  8
+  [15] .init.text        PROGBITS        0000000000000000 397100 000044 00  AX  0   0  4
+  [16] .rela.init.text   RELA            0000000000000000 397bb8 0000d8 18   I 33  15  8
+  [17] .exit.text        PROGBITS        0000000000000000 397144 00002c 00  AX  0   0  4
+  [18] .rela.exit.text   RELA            0000000000000000 397c90 000078 18   I 33  17  8
+  [23] .modinfo          PROGBITS        0000000000000000 397180 0000e1 00   A  0   0  1
+  [27] .gnu.linkonce.this_module PROGBITS        0000000000000000 397300 000400 00  WA  0   0 64
+=== module metadata files
+   667 /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.builtin
+    59 /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.dep
+   342 /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.symbols
+  1268 /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705/modules.alias
+  2336 total
+--- builtin list
+kernel/lib/zlib_inflate/zlib_inflate.ko
+kernel/lib/zlib_deflate/zlib_deflate.ko
+kernel/lib/xz/xz_dec.ko
+kernel/arch/arm64/kvm/kvm.ko
+kernel/arch/arm64/crypto/sha2-ce.ko
+kernel/arch/arm64/crypto/sha512-ce.ko
+kernel/arch/arm64/crypto/ghash-ce.ko
+kernel/arch/arm64/crypto/polyval-ce.ko
+kernel/arch/arm64/crypto/aes-ce-cipher.ko
+kernel/arch/arm64/crypto/aes-glue-ce.ko
+kernel/arch/arm64/crypto/sha256-arm64.ko
+kernel/arch/arm64/crypto/sha512-arm64.ko
+kernel/arch/arm64/crypto/chacha-neon.ko
+kernel/arch/arm64/crypto/poly1305-neon.ko
+kernel/kernel/configs.ko
+kernel/fs/binfmt_misc.ko
+kernel/fs/binfmt_script.ko
+kernel/fs/binfmt_elf.ko
+kernel/fs/compat_binfmt_elf.ko
+kernel/fs/mbcache.ko
+kernel/fs/quota/quota_v2.ko
+kernel/fs/quota/quota_tree.ko
+kernel/fs/configfs/configfs.ko
+kernel/fs/ext4/ext4.ko
+kernel/fs/jbd2/jbd2.ko
+kernel/fs/fat/fat.ko
+kernel/fs/fat/vfat.ko
+kernel/fs/fat/msdos.ko
+kernel/fs/exfat/exfat.ko
+kernel/fs/exportfs/exportfs.ko
+kernel/fs/nls/nls_base.ko
+kernel/fs/nls/nls_cp437.ko
+kernel/fs/nls/nls_cp737.ko
+kernel/fs/nls/nls_cp775.ko
+kernel/fs/nls/nls_cp850.ko
+kernel/fs/nls/nls_cp852.ko
+kernel/fs/nls/nls_cp855.ko
+kernel/fs/nls/nls_cp857.ko
+kernel/fs/nls/nls_cp860.ko
+kernel/fs/nls/nls_cp861.ko
+kernel/fs/nls/nls_cp862.ko
+kernel/fs/nls/nls_cp863.ko
+kernel/fs/nls/nls_cp864.ko
+kernel/fs/nls/nls_cp865.ko
+kernel/fs/nls/nls_cp866.ko
+kernel/fs/nls/nls_cp869.ko
+kernel/fs/nls/nls_cp874.ko
+kernel/fs/nls/nls_cp932.ko
+kernel/fs/nls/nls_euc-jp.ko
+kernel/fs/nls/nls_cp936.ko
+kernel/fs/nls/nls_cp949.ko
+kernel/fs/nls/nls_cp950.ko
+kernel/fs/nls/nls_cp1250.ko
+kernel/fs/nls/nls_cp1251.ko
+kernel/fs/nls/nls_ascii.ko
+kernel/fs/nls/nls_iso8859-1.ko
+kernel/fs/nls/nls_iso8859-2.ko
+kernel/fs/nls/nls_iso8859-3.ko
+kernel/fs/nls/nls_iso8859-4.ko
+kernel/fs/nls/nls_iso8859-5.ko
+kernel/fs/nls/nls_iso8859-6.ko
+kernel/fs/nls/nls_iso8859-7.ko
+kernel/fs/nls/nls_cp1255.ko
+kernel/fs/nls/nls_iso8859-9.ko
+kernel/fs/nls/nls_iso8859-13.ko
+kernel/fs/nls/nls_iso8859-14.ko
+kernel/fs/nls/nls_iso8859-15.ko
+kernel/fs/nls/nls_koi8-r.ko
+kernel/fs/nls/nls_koi8-u.ko
+kernel/fs/nls/nls_koi8-ru.ko
+kernel/fs/nls/nls_utf8.ko
+kernel/fs/nls/mac-celtic.ko
+kernel/fs/nls/mac-centeuro.ko
+kernel/fs/nls/mac-croatian.ko
+kernel/fs/nls/mac-cyrillic.ko
+kernel/fs/nls/mac-gaelic.ko
+kernel/fs/nls/mac-greek.ko
+kernel/fs/nls/mac-iceland.ko
+kernel/fs/nls/mac-inuit.ko
+kernel/fs/nls/mac-romanian.ko
+kernel/fs/nls/mac-roman.ko
+kernel/fs/nls/mac-turkish.ko
+kernel/fs/unicode/unicode.ko
+kernel/fs/fuse/fuse.ko
+kernel/fs/fuse/virtiofs.ko
+kernel/fs/overlayfs/overlay.ko
+kernel/fs/incfs/incrementalfs.ko
+kernel/fs/f2fs/f2fs.ko
+kernel/fs/pstore/pstore.ko
+kernel/fs/pstore/ramoops.ko
+kernel/fs/erofs/erofs.ko
+kernel/crypto/crypto.ko
+kernel/crypto/crypto_engine.ko
+kernel/crypto/crypto_algapi.ko
+kernel/crypto/aead.ko
+kernel/crypto/geniv.ko
+kernel/crypto/skcipher.ko
+kernel/crypto/seqiv.ko
+kernel/crypto/echainiv.ko
+kernel/crypto/crypto_hash.ko
+kernel/crypto/akcipher.ko
+kernel/crypto/kpp.ko
+kernel/crypto/rsa_generic.ko
+kernel/crypto/crypto_acompress.ko
+kernel/crypto/cryptomgr.ko
+kernel/crypto/cmac.ko
+kernel/crypto/hmac.ko
+kernel/crypto/xcbc.ko
+kernel/crypto/crypto_null.ko
+kernel/crypto/md5.ko
+kernel/crypto/sha1_generic.ko
+kernel/crypto/sha256_generic.ko
+kernel/crypto/sha512_generic.ko
+kernel/crypto/blake2b_generic.ko
+kernel/crypto/gf128mul.ko
+kernel/crypto/ecb.ko
+kernel/crypto/cbc.ko
+kernel/crypto/cts.ko
+kernel/crypto/xts.ko
+kernel/crypto/ctr.ko
+kernel/crypto/xctr.ko
+kernel/crypto/hctr2.ko
+kernel/crypto/adiantum.ko
+kernel/crypto/nhpoly1305.ko
+kernel/crypto/gcm.ko
+kernel/crypto/ccm.ko
+kernel/crypto/chacha20poly1305.ko
+kernel/crypto/des_generic.ko
+kernel/crypto/aes_generic.ko
+kernel/crypto/chacha_generic.ko
+kernel/crypto/poly1305_generic.ko
+kernel/crypto/deflate.ko
+kernel/crypto/crc32c_generic.ko
+kernel/crypto/crc32_generic.ko
+kernel/crypto/authenc.ko
+kernel/crypto/authencesn.ko
+kernel/crypto/lzo.ko
+kernel/crypto/lzo-rle.ko
+kernel/crypto/lz4.ko
+kernel/crypto/rng.ko
+kernel/crypto/ansi_cprng.ko
+kernel/crypto/drbg.ko
+kernel/crypto/jitterentropy_rng.ko
+kernel/crypto/ghash-generic.ko
+kernel/crypto/polyval-generic.ko
+kernel/crypto/zstd.ko
+kernel/crypto/ecc.ko
+kernel/crypto/essiv.ko
+kernel/crypto/ecdh_generic.ko
+kernel/crypto/asymmetric_keys/asymmetric_keys.ko
+kernel/crypto/asymmetric_keys/public_key.ko
+kernel/crypto/asymmetric_keys/x509_key_parser.ko
+kernel/crypto/asymmetric_keys/pkcs7_message.ko
+kernel/block/bsg.ko
+kernel/block/mq-deadline.ko
+kernel/block/kyber-iosched.ko
+kernel/block/bfq.ko
+kernel/lib/math/rational.ko
+kernel/lib/crypto/libchacha.ko
+kernel/lib/crypto/libaes.ko
+kernel/lib/crypto/libblake2s.ko
+kernel/lib/crypto/libchacha20poly1305.ko
+kernel/lib/crypto/libcurve25519-generic.ko
+kernel/lib/crypto/libcurve25519.ko
+kernel/lib/crypto/libdes.ko
+kernel/lib/crypto/libpoly1305.ko
+kernel/lib/crypto/libsha256.ko
+kernel/lib/linear_ranges.ko
+kernel/lib/crc-ccitt.ko
+kernel/lib/crc16.ko
+kernel/lib/crc32.ko
+kernel/lib/libcrc32c.ko
+kernel/lib/crc8.ko
+kernel/lib/xxhash.ko
+kernel/lib/reed_solomon/reed_solomon.ko
+kernel/lib/lzo/lzo_compress.ko
+kernel/lib/lzo/lzo_decompress.ko
+kernel/lib/lz4/lz4_compress.ko
+kernel/lib/lz4/lz4hc_compress.ko
+kernel/lib/lz4/lz4_decompress.ko
+kernel/lib/zstd/zstd_compress.ko
+kernel/lib/zstd/zstd_decompress.ko
+kernel/lib/ts_kmp.ko
+kernel/lib/ts_bm.ko
+kernel/lib/ts_fsm.ko
+kernel/lib/glob.ko
+kernel/lib/mpi/mpi.ko
+kernel/lib/asn1_decoder.ko
+kernel/lib/fonts/font.ko
+kernel/lib/oid_registry.ko
+kernel/lib/ucs2_string.ko
+kernel/drivers/irqchip/irq-mbigen.ko
+kernel/drivers/bus/qcom-ebi2.ko
+kernel/drivers/bus/simple-pm-bus.ko
+kernel/drivers/phy/mediatek/phy-mtk-ufs.ko
+kernel/drivers/phy/mediatek/phy-mtk-mipi-dsi-drv.ko
+kernel/drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6785.ko
+kernel/drivers/pinctrl/pinctrl-single.ko
+kernel/drivers/pinctrl/mediatek/mtk-eint.ko
+kernel/drivers/pinctrl/mediatek/pinctrl-mtk-common-v2.ko
+kernel/drivers/pinctrl/mediatek/pinctrl-paris.ko
+kernel/drivers/pinctrl/mediatek/pinctrl-mt6785.ko
+kernel/drivers/gpio/gpio-generic.ko
+kernel/drivers/gpio/gpio-pl061.ko
+kernel/drivers/pci/endpoint/pci-epc-core.ko
+kernel/drivers/pci/endpoint/pci-epf-core.ko
+kernel/drivers/pci/endpoint/pci-epc-mem.ko
+kernel/drivers/pci/controller/pci-host-common.ko
+kernel/drivers/pci/controller/pci-host-generic.ko
+kernel/drivers/video/backlight/backlight.ko
+kernel/drivers/video/backlight/lm36273_bl.ko
+kernel/drivers/video/fbdev/core/fb.ko
+kernel/drivers/video/fbdev/core/cfbfillrect.ko
+kernel/drivers/video/fbdev/core/cfbcopyarea.ko
+kernel/drivers/video/fbdev/core/cfbimgblt.ko
+kernel/drivers/video/fbdev/core/sysfillrect.ko
+kernel/drivers/video/fbdev/core/syscopyarea.ko
+kernel/drivers/video/fbdev/core/sysimgblt.ko
+kernel/drivers/video/fbdev/core/fb_sys_fops.ko
+kernel/drivers/clk/clk-scpi.ko
+kernel/drivers/clk/hisilicon/crg-hi3516cv300.ko
+kernel/drivers/clk/hisilicon/clk-hi3519.ko
+kernel/drivers/clk/hisilicon/clk-hi3559a.ko
+kernel/drivers/clk/hisilicon/crg-hi3798cv200.ko
+kernel/drivers/clk/mediatek/clk-mtk.ko
+kernel/drivers/clk/mediatek/clk-pll.ko
+kernel/drivers/clk/mediatek/clk-gate.ko
+kernel/drivers/clk/mediatek/clk-apmixed.ko
+kernel/drivers/clk/mediatek/clk-cpumux.ko
+kernel/drivers/clk/mediatek/reset.ko
+kernel/drivers/clk/mediatek/clk-mux.ko
+kernel/drivers/dma/virt-dma.ko
+kernel/drivers/dma/mediatek/mtk-uart-apdma.ko
+kernel/drivers/soc/mediatek/mtk-pmic-wrap.ko
+kernel/drivers/soc/mediatek/begonia_android_obs.ko
+kernel/drivers/soc/qcom/qcom-geni-se.ko
+kernel/drivers/soc/sunxi/sunxi_sram.ko
+kernel/drivers/virtio/virtio.ko
+kernel/drivers/virtio/virtio_ring.ko
+kernel/drivers/regulator/fixed.ko
+kernel/drivers/regulator/mt6359-regulator.ko
+kernel/drivers/reset/hisilicon/hi6220_reset.ko
+kernel/drivers/reset/hisilicon/reset-hi3660.ko
+kernel/drivers/reset/reset-scmi.ko
+kernel/drivers/reset/reset-ti-syscon.ko
+kernel/drivers/tty/n_null.ko
+kernel/drivers/tty/serial/serial_core.ko
+kernel/drivers/tty/serial/8250/8250.ko
+kernel/drivers/tty/serial/8250/8250_base.ko
+kernel/drivers/tty/serial/8250/8250_pci.ko
+kernel/drivers/tty/serial/8250/8250_dw.ko
+kernel/drivers/tty/serial/8250/8250_mtk.ko
+kernel/drivers/tty/serial/8250/8250_of.ko
+kernel/drivers/tty/serial/amba-pl011.ko
+kernel/drivers/tty/serial/samsung_tty.ko
+kernel/drivers/tty/serial/qcom_geni_serial.ko
+kernel/drivers/tty/serial/sprd_serial.ko
+kernel/drivers/tty/serial/serial_mctrl_gpio.ko
+kernel/drivers/tty/serdev/serdev.ko
+kernel/drivers/tty/ttynull.ko
+kernel/drivers/char/hw_random/rng-core.ko
+kernel/drivers/char/hw_random/hisi-rng.ko
+kernel/drivers/char/hw_random/mtk-rng.ko
+kernel/drivers/char/hw_random/mt67xx-rng.ko
+kernel/drivers/char/hw_random/arm_smccc_trng.ko
+kernel/drivers/iommu/iova.ko
+kernel/drivers/gpu/drm/drm_kms_helper.ko
+kernel/drivers/gpu/drm/drm.ko
+kernel/drivers/gpu/drm/drm_mipi_dsi.ko
+kernel/drivers/gpu/drm/drm_panel_orientation_quirks.ko
+kernel/drivers/gpu/drm/ttm/ttm.ko
+kernel/drivers/gpu/drm/mediatek/mediatek-drm.ko
+kernel/drivers/gpu/drm/panel/panel-csot-nt36672a.ko
+kernel/drivers/base/firmware_loader/firmware_class.ko
+kernel/drivers/base/regmap/regmap-i2c.ko
+kernel/drivers/base/regmap/regmap-spi.ko
+kernel/drivers/base/regmap/regmap-spmi.ko
+kernel/drivers/base/regmap/regmap-mmio.ko
+kernel/drivers/block/brd.ko
+kernel/drivers/block/loop.ko
+kernel/drivers/mfd/act8945a.ko
+kernel/drivers/mfd/mfd-core.ko
+kernel/drivers/mfd/mt6397.ko
+kernel/drivers/nvdimm/libnvdimm.ko
+kernel/drivers/nvdimm/nd_pmem.ko
+kernel/drivers/nvdimm/nd_btt.ko
+kernel/drivers/nvdimm/of_pmem.ko
+kernel/drivers/dax/dax.ko
+kernel/drivers/dma-buf/heaps/deferred-free-helper.ko
+kernel/drivers/dma-buf/heaps/page_pool.ko
+kernel/drivers/scsi/scsi_mod.ko
+kernel/drivers/scsi/scsi_common.ko
+kernel/drivers/scsi/sd_mod.ko
+kernel/drivers/spi/spi-mt65xx.ko
+kernel/drivers/spmi/spmi.ko
+kernel/drivers/net/dummy.ko
+kernel/drivers/net/wireguard/wireguard.ko
+kernel/drivers/net/ifb.ko
+kernel/drivers/net/macsec.ko
+kernel/drivers/net/phy/mdio_devres.ko
+kernel/drivers/net/phy/phylink.ko
+kernel/drivers/net/phy/libphy.ko
+kernel/drivers/net/phy/ax88796b.ko
+kernel/drivers/net/phy/fixed_phy.ko
+kernel/drivers/net/mdio/fwnode_mdio.ko
+kernel/drivers/net/mdio/of_mdio.ko
+kernel/drivers/net/tun.ko
+kernel/drivers/net/veth.ko
+kernel/drivers/uio/uio.ko
+kernel/drivers/usb/common/usb-common.ko
+kernel/drivers/usb/core/usbcore.ko
+kernel/drivers/usb/dwc3/dwc3.ko
+kernel/drivers/usb/dwc3/dwc3-haps.ko
+kernel/drivers/usb/dwc3/dwc3-of-simple.ko
+kernel/drivers/usb/dwc3/dwc3-qcom.ko
+kernel/drivers/usb/host/ehci-hcd.ko
+kernel/drivers/usb/host/ehci-pci.ko
+kernel/drivers/usb/host/ehci-platform.ko
+kernel/drivers/usb/host/xhci-hcd.ko
+kernel/drivers/usb/host/xhci-pci.ko
+kernel/drivers/usb/host/xhci-pci-renesas.ko
+kernel/drivers/usb/host/xhci-plat-hcd.ko
+kernel/drivers/usb/storage/uas.ko
+kernel/drivers/usb/storage/usb-storage.ko
+kernel/drivers/usb/gadget/libcomposite.ko
+kernel/drivers/usb/gadget/udc/udc-core.ko
+kernel/drivers/usb/gadget/function/usb_f_acm.ko
+kernel/drivers/usb/gadget/function/u_serial.ko
+kernel/drivers/usb/gadget/function/usb_f_serial.ko
+kernel/drivers/usb/gadget/function/u_ether.ko
+kernel/drivers/usb/gadget/function/usb_f_ncm.ko
+kernel/drivers/usb/gadget/function/usb_f_ecm.ko
+kernel/drivers/usb/gadget/function/usb_f_eem.ko
+kernel/drivers/usb/gadget/function/usb_f_mass_storage.ko
+kernel/drivers/usb/gadget/function/usb_f_fs.ko
+kernel/drivers/usb/gadget/function/u_audio.ko
+kernel/drivers/usb/gadget/function/usb_f_uac2.ko
+kernel/drivers/usb/gadget/function/usb_f_uvc.ko
+kernel/drivers/usb/gadget/function/usb_f_midi.ko
+kernel/drivers/usb/gadget/function/usb_f_hid.ko
+kernel/drivers/usb/gadget/function/usb_f_accessory.ko
+kernel/drivers/usb/gadget/function/usb_f_audio_source.ko
+kernel/drivers/usb/typec/typec.ko
+kernel/drivers/usb/typec/altmodes/typec_displayport.ko
+kernel/drivers/usb/typec/tcpm/tcpm.ko
+kernel/drivers/usb/typec/tcpm/tcpci.ko
+kernel/drivers/usb/typec/ucsi/typec_ucsi.ko
+kernel/drivers/usb/roles/roles.ko
+kernel/drivers/input/serio/serio.ko
+kernel/drivers/input/serio/serport.ko
+kernel/drivers/input/serio/libps2.ko
+kernel/drivers/input/input-core.ko
+kernel/drivers/input/ff-memless.ko
+kernel/drivers/input/input-leds.ko
+kernel/drivers/input/evdev.ko
+kernel/drivers/input/keyboard/atkbd.ko
+kernel/drivers/input/keyboard/gpio_keys.ko
+kernel/drivers/input/joystick/xpad.ko
+kernel/drivers/input/touchscreen/novatek/nvt_ts_spi.ko
+kernel/drivers/input/touchscreen/begonia_touch_diag.ko
+kernel/drivers/input/misc/uinput.ko
+kernel/drivers/rtc/rtc-pl030.ko
+kernel/drivers/rtc/rtc-pl031.ko
+kernel/drivers/i2c/i2c-core.ko
+kernel/drivers/i2c/i2c-dev.ko
+kernel/drivers/i2c/algos/i2c-algo-bit.ko
+kernel/drivers/i2c/busses/i2c-mt65xx.ko
+kernel/drivers/i3c/i3c.ko
+kernel/drivers/media/i2c/ir-kbd-i2c.ko
+kernel/drivers/media/mc/mc.ko
+kernel/drivers/media/v4l2-core/videodev.ko
+kernel/drivers/media/v4l2-core/v4l2-dv-timings.ko
+kernel/drivers/media/v4l2-core/v4l2-mem2mem.ko
+kernel/drivers/media/rc/rc-core.ko
+kernel/drivers/media/cec/core/cec.ko
+kernel/drivers/media/common/videobuf2/videobuf2-common.ko
+kernel/drivers/media/common/videobuf2/videobuf2-v4l2.ko
+kernel/drivers/media/common/videobuf2/videobuf2-memops.ko
+kernel/drivers/media/common/videobuf2/videobuf2-vmalloc.ko
+kernel/drivers/media/common/videobuf2/videobuf2-dma-contig.ko
+kernel/drivers/media/common/videobuf2/videobuf2-dma-sg.ko
+kernel/drivers/media/usb/uvc/uvcvideo.ko
+kernel/drivers/media/usb/gspca/gspca_main.ko
+kernel/drivers/pps/pps_core.ko
+kernel/drivers/ptp/ptp.ko
+kernel/drivers/ptp/ptp_kvm.ko
+kernel/drivers/power/supply/power_supply.ko
+kernel/drivers/power/supply/begonia_power_mon.ko
+kernel/drivers/power/supply/begonia_battery.ko
+kernel/drivers/power/supply/begonia_wakeup_diag.ko
+kernel/drivers/power/supply/begonia_mt6360_vbus.ko
+kernel/drivers/thermal/hisi_thermal.ko
+kernel/drivers/thermal/mtk_thermal.ko
+kernel/drivers/watchdog/watchdog.ko
+kernel/drivers/watchdog/mtk_wdt.ko
+kernel/drivers/md/dm-mod.ko
+kernel/drivers/md/dm-bufio.ko
+kernel/drivers/md/dm-crypt.ko
+kernel/drivers/md/dm-default-key.ko
+kernel/drivers/md/dm-snapshot.ko
+kernel/drivers/md/dm-verity.ko
+kernel/drivers/md/dm-bow.ko
+kernel/drivers/md/dm-user.ko
+kernel/drivers/edac/edac_core.ko
+kernel/drivers/cpufreq/freq_table.ko
+kernel/drivers/cpufreq/cpufreq_performance.ko
+kernel/drivers/cpufreq/cpufreq_powersave.ko
+kernel/drivers/cpufreq/cpufreq_conservative.ko
+kernel/drivers/cpufreq/scmi-cpufreq.ko
+kernel/drivers/cpufreq/scpi-cpufreq.ko
+kernel/drivers/mmc/core/mmc_core.ko
+kernel/drivers/mmc/core/mmc_block.ko
+kernel/drivers/mmc/host/sdhci.ko
+kernel/drivers/mmc/host/mtk-sd.ko
+kernel/drivers/mmc/host/sdhci-pltfm.ko
+kernel/drivers/mmc/host/cqhci.ko
+kernel/drivers/ufs/core/ufshcd-core.ko
+kernel/drivers/ufs/host/tc-dwc-g210-pltfrm.ko
+kernel/drivers/ufs/host/ufshcd-dwc.ko
+kernel/drivers/ufs/host/tc-dwc-g210.ko
+kernel/drivers/ufs/host/ufshcd-pci.ko
+kernel/drivers/ufs/host/ufshcd-pltfrm.ko
+kernel/drivers/ufs/host/ufs-hisi.ko
+kernel/drivers/ufs/host/ufs-mediatek.ko
+kernel/drivers/leds/led-class.ko
+kernel/drivers/leds/led-class-flash.ko
+kernel/drivers/leds/trigger/ledtrig-timer.ko
+kernel/drivers/leds/trigger/ledtrig-transient.ko
+kernel/drivers/firmware/arm_scpi.ko
+kernel/drivers/firmware/arm_scmi/scmi-module.ko
+kernel/drivers/firmware/efi/efi-pstore.ko
+kernel/drivers/hid/hid.ko
+kernel/drivers/hid/uhid.ko
+kernel/drivers/hid/hid-generic.ko
+kernel/drivers/hid/hid-apple.ko
+kernel/drivers/hid/hid-elecom.ko
+kernel/drivers/hid/hid-logitech.ko
+kernel/drivers/hid/hid-lg-g15.ko
+kernel/drivers/hid/hid-logitech-dj.ko
+kernel/drivers/hid/hid-logitech-hidpp.ko
+kernel/drivers/hid/hid-magicmouse.ko
+kernel/drivers/hid/hid-microsoft.ko
+kernel/drivers/hid/hid-multitouch.ko
+kernel/drivers/hid/hid-nintendo.ko
+kernel/drivers/hid/hid-prodikeys.ko
+kernel/drivers/hid/hid-picolcd.ko
+kernel/drivers/hid/hid-plantronics.ko
+kernel/drivers/hid/hid-playstation.ko
+kernel/drivers/hid/hid-roccat.ko
+kernel/drivers/hid/hid-roccat-common.ko
+kernel/drivers/hid/hid-roccat-arvo.ko
+kernel/drivers/hid/hid-roccat-isku.ko
+kernel/drivers/hid/hid-roccat-kone.ko
+kernel/drivers/hid/hid-roccat-koneplus.ko
+kernel/drivers/hid/hid-roccat-konepure.ko
+kernel/drivers/hid/hid-roccat-kovaplus.ko
+kernel/drivers/hid/hid-roccat-lua.ko
+kernel/drivers/hid/hid-roccat-pyra.ko
+kernel/drivers/hid/hid-roccat-ryos.ko
+kernel/drivers/hid/hid-roccat-savu.ko
+kernel/drivers/hid/hid-sony.ko
+kernel/drivers/hid/hid-steam.ko
+kernel/drivers/hid/hid-uclogic.ko
+kernel/drivers/hid/wacom.ko
+kernel/drivers/hid/hid-wiimote.ko
+kernel/drivers/hid/usbhid/usbhid.ko
+kernel/drivers/vhost/vhost_vsock.ko
+kernel/drivers/vhost/vhost.ko
+kernel/drivers/vhost/vhost_iotlb.ko
+kernel/drivers/staging/android/debug_kinfo.ko
+kernel/drivers/mailbox/hi3660-mailbox.ko
+kernel/drivers/mailbox/hi6220-mailbox.ko
+kernel/drivers/mailbox/sun6i-msgbox.ko
+kernel/drivers/hwspinlock/hwspinlock_core.ko
+kernel/drivers/remoteproc/remoteproc.ko
+kernel/drivers/rpmsg/rpmsg_core.ko
+kernel/drivers/rpmsg/rpmsg_char.ko
+kernel/drivers/rpmsg/rpmsg_ctrl.ko
+kernel/drivers/devfreq/governor_simpleondemand.ko
+kernel/drivers/devfreq/governor_performance.ko
+kernel/drivers/devfreq/governor_powersave.ko
+kernel/drivers/devfreq/governor_userspace.ko
+kernel/drivers/devfreq/governor_passive.ko
+kernel/drivers/extcon/extcon-core.ko
+kernel/drivers/memory/mtk-smi.ko
+kernel/drivers/iio/industrialio.ko
+kernel/drivers/powercap/powercap_sys.ko
+kernel/drivers/android/binder.ko
+kernel/drivers/android/android_debug_symbols.ko
+kernel/drivers/nvmem/nvmem_core.ko
+kernel/drivers/gnss/gnss.ko
+kernel/drivers/interconnect/icc-core.ko
+kernel/sound/soundcore.ko
+kernel/sound/core/snd.ko
+kernel/sound/core/snd-hwdep.ko
+kernel/sound/core/snd-timer.ko
+kernel/sound/core/snd-hrtimer.ko
+kernel/sound/core/snd-pcm.ko
+kernel/sound/core/snd-pcm-dmaengine.ko
+kernel/sound/core/snd-rawmidi.ko
+kernel/sound/core/snd-compress.ko
+kernel/sound/usb/snd-usb-audio.ko
+kernel/sound/usb/snd-usbmidi-lib.ko
+kernel/sound/soc/snd-soc-core.ko
+kernel/net/core/selftests.ko
+kernel/net/llc/llc.ko
+kernel/net/802/p8022.ko
+kernel/net/802/psnap.ko
+kernel/net/802/stp.ko
+kernel/net/sched/act_police.ko
+kernel/net/sched/act_gact.ko
+kernel/net/sched/act_mirred.ko
+kernel/net/sched/act_skbedit.ko
+kernel/net/sched/act_bpf.ko
+kernel/net/sched/sch_htb.ko
+kernel/net/sched/sch_ingress.ko
+kernel/net/sched/sch_sfq.ko
+kernel/net/sched/sch_tbf.ko
+kernel/net/sched/sch_prio.ko
+kernel/net/sched/sch_multiq.ko
+kernel/net/sched/sch_netem.ko
+kernel/net/sched/sch_codel.ko
+kernel/net/sched/sch_fq_codel.ko
+kernel/net/sched/sch_fq.ko
+kernel/net/sched/cls_u32.ko
+kernel/net/sched/cls_fw.ko
+kernel/net/sched/cls_basic.ko
+kernel/net/sched/cls_flow.ko
+kernel/net/sched/cls_bpf.ko
+kernel/net/sched/cls_matchall.ko
+kernel/net/sched/em_cmp.ko
+kernel/net/sched/em_nbyte.ko
+kernel/net/sched/em_u32.ko
+kernel/net/sched/em_meta.ko
+kernel/net/sched/em_text.ko
+kernel/net/netfilter/nfnetlink.ko
+kernel/net/netfilter/nfnetlink_queue.ko
+kernel/net/netfilter/nfnetlink_log.ko
+kernel/net/netfilter/nf_conntrack.ko
+kernel/net/netfilter/nf_conntrack_netlink.ko
+kernel/net/netfilter/nf_conntrack_amanda.ko
+kernel/net/netfilter/nf_conntrack_ftp.ko
+kernel/net/netfilter/nf_conntrack_h323.ko
+kernel/net/netfilter/nf_conntrack_irc.ko
+kernel/net/netfilter/nf_conntrack_broadcast.ko
+kernel/net/netfilter/nf_conntrack_netbios_ns.ko
+kernel/net/netfilter/nf_conntrack_pptp.ko
+kernel/net/netfilter/nf_conntrack_sane.ko
+kernel/net/netfilter/nf_conntrack_tftp.ko
+kernel/net/netfilter/nf_nat.ko
+kernel/net/netfilter/nf_nat_amanda.ko
+kernel/net/netfilter/nf_nat_ftp.ko
+kernel/net/netfilter/nf_nat_irc.ko
+kernel/net/netfilter/nf_nat_tftp.ko
+kernel/net/netfilter/nf_conncount.ko
+kernel/net/netfilter/x_tables.ko
+kernel/net/netfilter/xt_tcpudp.ko
+kernel/net/netfilter/xt_mark.ko
+kernel/net/netfilter/xt_connmark.ko
+kernel/net/netfilter/xt_nat.ko
+kernel/net/netfilter/xt_CLASSIFY.ko
+kernel/net/netfilter/xt_CONNSECMARK.ko
+kernel/net/netfilter/xt_CT.ko
+kernel/net/netfilter/xt_DSCP.ko
+kernel/net/netfilter/xt_NETMAP.ko
+kernel/net/netfilter/xt_NFLOG.ko
+kernel/net/netfilter/xt_NFQUEUE.ko
+kernel/net/netfilter/xt_REDIRECT.ko
+kernel/net/netfilter/xt_MASQUERADE.ko
+kernel/net/netfilter/xt_SECMARK.ko
+kernel/net/netfilter/xt_TPROXY.ko
+kernel/net/netfilter/xt_TCPMSS.ko
+kernel/net/netfilter/xt_TEE.ko
+kernel/net/netfilter/xt_TRACE.ko
+kernel/net/netfilter/xt_IDLETIMER.ko
+kernel/net/netfilter/xt_bpf.ko
+kernel/net/netfilter/xt_comment.ko
+kernel/net/netfilter/xt_connbytes.ko
+kernel/net/netfilter/xt_connlimit.ko
+kernel/net/netfilter/xt_conntrack.ko
+kernel/net/netfilter/xt_dscp.ko
+kernel/net/netfilter/xt_ecn.ko
+kernel/net/netfilter/xt_esp.ko
+kernel/net/netfilter/xt_hashlimit.ko
+kernel/net/netfilter/xt_helper.ko
+kernel/net/netfilter/xt_hl.ko
+kernel/net/netfilter/xt_iprange.ko
+kernel/net/netfilter/xt_l2tp.ko
+kernel/net/netfilter/xt_length.ko
+kernel/net/netfilter/xt_limit.ko
+kernel/net/netfilter/xt_mac.ko
+kernel/net/netfilter/xt_multiport.ko
+kernel/net/netfilter/xt_owner.ko
+kernel/net/netfilter/xt_pkttype.ko
+kernel/net/netfilter/xt_policy.ko
+kernel/net/netfilter/xt_quota.ko
+kernel/net/netfilter/xt_quota2.ko
+kernel/net/netfilter/xt_socket.ko
+kernel/net/netfilter/xt_state.ko
+kernel/net/netfilter/xt_statistic.ko
+kernel/net/netfilter/xt_string.ko
+kernel/net/netfilter/xt_time.ko
+kernel/net/netfilter/xt_u32.ko
+kernel/net/ipv4/ip_tunnel.ko
+kernel/net/ipv4/ipip.ko
+kernel/net/ipv4/gre.ko
+kernel/net/ipv4/ip_gre.ko
+kernel/net/ipv4/udp_tunnel.ko
+kernel/net/ipv4/ip_vti.ko
+kernel/net/ipv4/esp4.ko
+kernel/net/ipv4/tunnel4.ko
+kernel/net/ipv4/netfilter/nf_defrag_ipv4.ko
+kernel/net/ipv4/netfilter/nf_socket_ipv4.ko
+kernel/net/ipv4/netfilter/nf_tproxy_ipv4.ko
+kernel/net/ipv4/netfilter/nf_reject_ipv4.ko
+kernel/net/ipv4/netfilter/nf_nat_h323.ko
+kernel/net/ipv4/netfilter/nf_nat_pptp.ko
+kernel/net/ipv4/netfilter/ip_tables.ko
+kernel/net/ipv4/netfilter/iptable_filter.ko
+kernel/net/ipv4/netfilter/iptable_mangle.ko
+kernel/net/ipv4/netfilter/iptable_nat.ko
+kernel/net/ipv4/netfilter/iptable_raw.ko
+kernel/net/ipv4/netfilter/iptable_security.ko
+kernel/net/ipv4/netfilter/ipt_REJECT.ko
+kernel/net/ipv4/netfilter/arp_tables.ko
+kernel/net/ipv4/netfilter/arpt_mangle.ko
+kernel/net/ipv4/netfilter/arptable_filter.ko
+kernel/net/ipv4/netfilter/nf_dup_ipv4.ko
+kernel/net/ipv4/inet_diag.ko
+kernel/net/ipv4/tcp_diag.ko
+kernel/net/ipv4/udp_diag.ko
+kernel/net/ipv4/tcp_cubic.ko
+kernel/net/xfrm/xfrm_algo.ko
+kernel/net/xfrm/xfrm_user.ko
+kernel/net/xfrm/xfrm_ipcomp.ko
+kernel/net/xfrm/xfrm_interface.ko
+kernel/net/unix/unix.ko
+kernel/net/ipv6/ipv6.ko
+kernel/net/ipv6/esp6.ko
+kernel/net/ipv6/ipcomp6.ko
+kernel/net/ipv6/xfrm6_tunnel.ko
+kernel/net/ipv6/tunnel6.ko
+kernel/net/ipv6/mip6.ko
+kernel/net/ipv6/netfilter/ip6_tables.ko
+kernel/net/ipv6/netfilter/ip6table_filter.ko
+kernel/net/ipv6/netfilter/ip6table_mangle.ko
+kernel/net/ipv6/netfilter/ip6table_raw.ko
+kernel/net/ipv6/netfilter/nf_defrag_ipv6.ko
+kernel/net/ipv6/netfilter/nf_socket_ipv6.ko
+kernel/net/ipv6/netfilter/nf_tproxy_ipv6.ko
+kernel/net/ipv6/netfilter/nf_reject_ipv6.ko
+kernel/net/ipv6/netfilter/nf_dup_ipv6.ko
+kernel/net/ipv6/netfilter/ip6t_rpfilter.ko
+kernel/net/ipv6/netfilter/ip6t_REJECT.ko
+kernel/net/ipv6/ip6_vti.ko
+kernel/net/ipv6/sit.ko
+kernel/net/ipv6/ip6_tunnel.ko
+kernel/net/ipv6/ip6_gre.ko
+kernel/net/ipv6/ip6_udp_tunnel.ko
+kernel/net/packet/af_packet.ko
+kernel/net/key/af_key.ko
+kernel/net/bridge/bridge.ko
+kernel/net/vmw_vsock/vsock.ko
+kernel/net/vmw_vsock/vsock_diag.ko
+kernel/net/vmw_vsock/vmw_vsock_virtio_transport_common.ko
+kernel/net/vmw_vsock/vsock_loopback.ko
+kernel/virt/lib/irqbypass.ko
+=== native DRM builtins (authoritative list)
+kernel/drivers/phy/mediatek/phy-mtk-mipi-dsi-mt6785.ko
+kernel/drivers/video/backlight/lm36273_bl.ko
+kernel/drivers/soc/mediatek/begonia_android_obs.ko
+kernel/drivers/gpu/drm/drm_kms_helper.ko
+kernel/drivers/gpu/drm/drm.ko
+kernel/drivers/gpu/drm/drm_mipi_dsi.ko
+kernel/drivers/gpu/drm/mediatek/mediatek-drm.ko
+kernel/drivers/gpu/drm/panel/panel-csot-nt36672a.ko
+=== absence real DRM module files in dist
+absent-as-standalone mediatek-drm.ko (listed in modules.builtin)
+absent-as-standalone drm.ko (listed in modules.builtin)
+absent-as-standalone panel-csot-nt36672a.ko (listed in modules.builtin)
+absent-as-standalone phy-mtk-mipi-dsi-mt6785.ko (listed in modules.builtin)
+absent-as-standalone lm36273_bl.ko (listed in modules.builtin)
+=== System.map symbol proof
+ffffffc0087eb964 t mtk_mipi_tx_probe
+ffffffc0087ec704 t mt6785_mipi_tx_probe
+ffffffc00889379c t mtk_mmsys_probe
+ffffffc008893ec4 t mtk_mutex_probe
+ffffffc0089986b8 t mtk_dither_config
+ffffffc00899a388 t mtk_dsi_probe
+ffffffc009932784 d mt6785_color_driver_data
+ffffffc009932f14 d mt6785_ovl_driver_data
+ffffffc009933340 d mt6785_rdma_driver_data
+ffffffc0099374f0 d mt6785_dsi_driver_data
+=== count native DRM component data symbols
+mt6785_color_driver_data=1
+mt6785_ovl_driver_data=1
+mt6785_rdma_driver_data=1
+mtk_mipi_tx_probe=1
+mtk_mmsys_probe=1
+mtk_mutex_probe=1
+mtk_dsi_probe=1
+mtk_dither_config=1
+=== Image version
+Linux version 5.15.216-android14-11-maybe-dirty (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362), LLD 17.0.2) #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970
+=== attempt2 clean log key lines
+221 /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/v301_native_drm_build/attempt2_build.log
+1:=== build_device.sh start 20261226_051713 ===
+45:Target //common:kernel_aarch64_begonia_v301_native_drm_dist up-to-date:
+47:INFO: Elapsed time: 677.355s, Critical Path: 640.48s
+123:--- exit code: 0, elapsed: 678 s (11 min) ---
+124:--- peaks: RSS total 8755416 KB (~8550 MiB), procs 78, clang/lld 13 ---
+126:--- out size: 40G ---
+129:PROC_LIFECYCLE_ACCEPTANCE_PASS
+131:STACK_FRAME_ACCEPTANCE_PASS limit=2048 log=scanned elf=measured=239
+132:STACK_FRAME_ACCEPTANCE_PASS
+133:=== finalize_dist: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051705 ===
+221:BUILD_OK
+=== modpost-related lines
+=== build driver stderr/stdout tail
+-rwxr-xr-x 1 Fog Fog    130793 Dec 26 05:28 usbnet.ko
+-rwxr-xr-x 1 Fog Fog    152545 Dec 26 05:28 usbserial.ko
+-rwxr-xr-x 1 Fog Fog     22929 Dec 26 05:28 vcan.ko
+-rwxr-xr-x 1 Fog Fog 552449672 Dec 26 05:28 vmlinux
+-rwxr-xr-x 1 Fog Fog    888361 Dec 26 05:28 vmlinux.symvers
+-rwxr-xr-x 1 Fog Fog     78145 Dec 26 05:28 zram.ko
+-rwxr-xr-x 1 Fog Fog     84681 Dec 26 05:28 zsmalloc.ko
+BUILD_OK
+=== cleanup + repository state
+revert_git_apply_rc=0
+post_cleanup_utc=2026-12-25T21:28:39Z
+c367e2160fd9c1a3d3a82d7f19f8953804cdb3960f593bab9c6eeedac38d6caf  BUILD.bazel
+0
+5f50d7cc2fc01a7ac1718750b6448010aa944999
+c367e2160fd9c1a3d3a82d7f19f8953804cdb3960f593bab9c6eeedac38d6caf  /home/Fog/projects/begonia-gki-5.15/sources/gki/common/BUILD.bazel
+sha256sum: /home/Fog/projects/begonia-gki-5.15/sources/gki/kernel/src/BUILD.bazel: No such file or directory
+0
+=== evidence tree
+BUILD.bazel.modified 146447 bytes
+BUILD.bazel.orig 144473 bytes
+attempt1_conflict_BUILD.bazel.modified 146906 bytes
+attempt1_conflict_build.log 5392 bytes
+attempt1_conflict_build_driver.stdout 5392 bytes
+attempt1_conflict_build_exit_code.txt 2 bytes
+attempt1_conflict_build_meta.txt 188 bytes
+attempt1_conflict_status_after_apply.txt 15 bytes
+attempt1_conflict_v301_native_drm_target.patch 2616 bytes
+attempt2_build.log 20594 bytes
+attempt2_preflight.txt 416 bytes
+build.log 25986 bytes
+build_driver.stdout 20594 bytes
+build_exit_code.txt 2 bytes
+build_meta.txt 198 bytes
+dist_ko_inventory.txt 679 bytes
+dist_sha256sums.txt 13292 bytes
+identity_checks.log 49033 bytes
+post_cleanup.txt 118 bytes
+preflight.txt 835 bytes
+revert.log 22 bytes
+status_after_apply.txt 15 bytes
+v301_native_drm_target.patch 2149 bytes

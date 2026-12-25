@@ -1,0 +1,7 @@
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko: OK
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.lto.o: OK
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.o: OK
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.o: OK
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.c: OK
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o: OK
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/mtk_vendor_stubs_5_15.o: OK

@@ -1,0 +1,818 @@
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x411fd070]
+[    0.000000][    T0] Linux version 5.15.216-android14-11-maybe-dirty (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362), LLD 17.0.2) #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970
+[    0.000000][    T0] random: crng init done
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] Stack Depot is disabled
+[    0.000000][    T0] KVM is not available. Ignoring kvm-arm.mode
+[    0.000000][    T0] earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+[    0.000000][    T0] printk: bootconsole [pl11] enabled
+[    0.000000][    T0] Enabling dynamic shadow call stack
+[    0.000000][    T0] efi: UEFI not found.
+[    0.000000][    T0] Zone ranges:
+[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0]   Normal   empty
+[    0.000000][    T0] Movable zone start for each node
+[    0.000000][    T0] Early memory node ranges
+[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] cma: Reserved 16 MiB at 0x00000000bc800000
+[    0.000000][    T0] psci: probing for conduit method from DT.
+[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] psci: Trusted OS migration not required
+[    0.000000][    T0] psci: SMC Calling Convention v1.0
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    0.000000][    T0] percpu: Embedded 30 pages/cpu s85016 r8192 d29672 u122880
+[    0.000000][    T0] Detected PIPT I-cache on CPU0
+[    0.000000][    T0] CPU features: SYS_ID_AA64MMFR1_EL1[11:8]: already set to 0
+[    0.000000][    T0] CPU features: detected: Spectre-v2
+[    0.000000][    T0] CPU features: detected: Spectre-v3a
+[    0.000000][    T0] CPU features: detected: Spectre-v4
+[    0.000000][    T0] CPU features: detected: Spectre-BHB
+[    0.000000][    T0] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000][    T0] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000][    T0] CPU features: detected: ARM erratum 834220
+[    0.000000][    T0] CPU features: detected: ARM erratum 1742098
+[    0.000000][    T0] CPU features: detected: ARM erratum 832075
+[    0.000000][    T0] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 516096
+[    0.000000][    T0] Kernel command line: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.page_alloc.sample=10 kasan.stacktrace=off bootconfig ioremap_guard kvm-arm.mode=protected console=ttyAMA0 earlycon=pl011,0x09000000 rdinit=/init qemu_smoke.duration=600 panic=-1
+[    0.000000][    T0] cgroup: Disabling pressure control group feature
+[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] Memory: 1997860K/2097152K available (17216K kernel code, 2378K rwdata, 15492K rodata, 4608K init, 736K bss, 82908K reserved, 16384K cma-reserved)
+[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.000000][    T0] trace event string verifier disabled
+[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] rcu: 	RCU dyntick-idle grace-period acceleration is enabled.
+[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=2.
+[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] Root IRQ handler: gic_handle_irq.c6b8688fc250b18877f172ddacb58c00.cfi_jt
+[    0.000000][    T0] GICv2m: range[mem 0x08020000-0x08020fff], SPI[80:143]
+[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: (none).
+[    0.000000][    T0] kfence: initialized - using 524288 bytes for 63 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.000000][    T0] arch_timer: cp15 timer(s) running at 62.50MHz (virt).
+[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x1cd42e208c, max_idle_ns: 881590405314 ns
+[    0.000099][    T0] sched_clock: 56 bits at 62MHz, resolution 16ns, wraps every 4398046511096ns
+[    0.011083][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 125.00 BogoMIPS (lpj=250000)
+[    0.011631][    T0] pid_max: default: 32768 minimum: 301
+[    0.013645][    T0] LSM: Security Framework initializing
+[    0.015561][    T0] SELinux:  Initializing.
+[    0.020360][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.020695][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.076190][    T1] /cpus/cpu-map: empty cluster
+[    0.099723][    T1] rcu: Hierarchical SRCU implementation.
+[    0.119091][    T1] EFI services will not be available.
+[    0.124909][    T1] smp: Bringing up secondary CPUs ...
+[    0.141101][    T0] Detected PIPT I-cache on CPU1
+[    0.142636][    T0] CPU1: Booted secondary processor 0x0000000001 [0x411fd070]
+[    0.151137][    T1] smp: Brought up 1 node, 2 CPUs
+[    0.151988][    T1] SMP: Total of 2 processors activated.
+[    0.152225][    T1] CPU features: detected: 32-bit EL0 Support
+[    0.152475][    T1] CPU features: detected: 32-bit EL1 Support
+[    0.152732][    T1] CPU features: detected: CRC32 instructions
+[    0.162816][    T1] CPU features: emulated: Privileged Access Never (PAN) using TTBR0_EL1 switching
+[    0.612409][    T1] CPU: All CPU(s) started at EL1
+[    0.613679][   T19] alternatives: patching kernel code
+[    0.646215][    T1] devtmpfs: initialized
+[    0.675724][    T1] KASLR enabled
+[    0.678083][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.679054][    T1] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    0.688412][    T1] pinctrl core: initialized pinctrl subsystem
+[    0.693683][    T1] BEGONIA-DIAG-v5: core_initcall entered (diag_level=2)
+[    0.693957][    T1] BEGONIA-DIAG-v5: fdt_ptr=fffffffdfdc00000 fdt_totalsize=1048576
+[    0.694247][    T1] BEGONIA-DIAG-v5: machine=linux,dummy-virt
+[    0.694466][    T1] BEGONIA-DIAG-v5: root_compatible=linux,dummy-virt
+[    0.694683][    T1] BEGONIA-DIAG-v5: chosen.bootargs=console=ttyAMA0 earlycon=pl011,0x09000000 rdinit=/init qemu_smoke.duration=600 panic=-1
+[    0.694984][    T1] BEGONIA-DIAG-v5: saved_cmdline=console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.page_alloc.sample=10 kasan.stacktrace=off bootconfig ioremap_guard kvm-arm.mode=protected console=ttyAMA0 earlycon=pl011,0x09000000 rdinit=/init qemu_smoke.duration=600 panic=-1
+[    0.696021][    T1] BEGONIA-DIAG-v5: nodes pinctrl@10005000=0 /pinctrl=0 topckgen@10000000=0 syscon@10000000=0 __symbols__=0 mblock13=0 mblock12=0
+[    0.722416][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.750780][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    0.754247][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.755199][    T1] audit: initializing netlink subsys (disabled)
+[    0.760826][   T33] audit: type=2000 audit(0.688:1): state=initialized audit_enabled=0 res=1
+[    0.762843][    T1] BEGONIA-DIAG-v5: initcall stage=postcore reached
+[    0.771727][    T1] thermal_sys: Registered thermal governor 'step_wise'
+[    0.771837][    T1] thermal_sys: Registered thermal governor 'user_space'
+[    0.772072][    T1] thermal_sys: Registered thermal governor 'power_allocator'
+[    0.774457][    T1] cpuidle: using governor menu
+[    0.778328][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.781305][    T1] ASID allocator initialised with 32768 entries
+[    0.783126][    T1] clk-mt6785: no mediatek,sleep node; CAM power state unknown, CAMSYS gating disabled
+[    0.785240][    T1] BEGONIA-DIAG-v5: initcall stage=arch reached
+[    0.785547][    T1] BEGONIA-DIAG-v5: sysirq node=0000000000000000 irq_domain=0000000000000000
+[    0.785847][    T1] BEGONIA-DIAG-v5: pinctrl node not found
+[    0.786044][    T1] BEGONIA-DIAG-v5: pmic mfd node=<null>
+[    0.786242][    T1] BEGONIA-DIAG-v5: regulators container=missing
+[    0.786433][    T1] BEGONIA-DIAG-v5: regulators/buck_vs1=missing
+[    0.787200][    T1] Serial: AMBA PL011 UART driver
+[    0.842815][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 47, base_baud = 0) is a PL011 rev1
+[    0.845232][    T1] printk: console [ttyAMA0] enabled
+[    0.845232][    T1] printk: console [ttyAMA0] enabled
+[    0.845924][    T1] printk: bootconsole [pl11] disabled
+[    0.845924][    T1] printk: bootconsole [pl11] disabled
+[    0.922067][    T1] BEGONIA-DIAG-v5: initcall stage=subsys reached
+[    0.922987][    T1] iommu: Default domain type: Translated 
+[    0.923173][    T1] iommu: DMA domain TLB invalidation policy: strict mode 
+[    0.930584][    T1] SCSI subsystem initialized
+[    0.932099][    T1] usbcore: registered new interface driver usbfs
+[    0.932611][    T1] usbcore: registered new interface driver hub
+[    0.932993][    T1] usbcore: registered new device driver usb
+[    0.935150][    T1] mc: Linux media interface: v0.10
+[    0.935500][    T1] videodev: Linux video capture interface: v2.00
+[    0.936995][    T1] pps_core: LinuxPPS API ver. 1 registered
+[    0.937365][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.937954][    T1] PTP clock support registered
+[    0.938756][    T1] EDAC MC: Ver: 3.0.0
+[    0.948144][    T1] Advanced Linux Sound Architecture Driver Initialized.
+[    0.968941][    T1] clocksource: Switched to clocksource arch_sys_counter
+[    1.135589][    T1] VFS: Disk quotas dquot_6.6.0
+[    1.136585][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    1.139429][    T1] BEGONIA-DIAG-v5: initcall stage=fs reached
+[    1.151398][    T1] NET: Registered PF_INET protocol family
+[    1.153998][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    1.166908][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    1.168879][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    1.169380][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    1.171127][    T1] TCP bind hash table entries: 16384 (order: 6, 262144 bytes, linear)
+[    1.171641][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+[    1.174000][    T1] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    1.174635][    T1] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    1.176612][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    1.177435][    T1] NET: Registered PF_XDP protocol family
+[    1.177857][    T1] PCI: CLS 0 bytes, default 64
+[    1.186540][    T8] Trying to unpack rootfs image as initramfs...
+[    1.194049][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 counters available
+[    1.197715][    T1] kvm [1]: HYP mode not available
+[    1.205988][    T1] Initialise system trusted keyrings
+[    1.212945][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[    1.243048][    T1] fuse: init (API version 7.34)
+[    1.255747][    T8] Freeing initrd memory: 532K
+[    1.301960][    T1] Key type asymmetric registered
+[    1.302376][    T1] Asymmetric key parser 'x509' registered
+[    1.303269][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 238)
+[    1.304594][    T1] io scheduler mq-deadline registered
+[    1.304853][    T1] io scheduler kyber registered
+[    1.305554][    T1] io scheduler bfq registered
+[    1.317970][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    1.320493][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    1.321778][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    1.322797][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    1.323124][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    1.324637][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    1.326863][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    1.330145][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    1.330804][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    1.331062][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    1.331256][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    1.331423][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    1.335631][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000
+[    1.347399][    T1] BEGONIA-DIAG-v5: initcall stage=device reached
+[    1.347665][    T1] BEGONIA-DIAG-v5: summary stage=device uart_defer=0 supplier_dormant=0
+[    1.357404][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing disabled
+[    1.368713][    T1] printk: console [ttynull0] enabled
+[    1.374284][   T22] cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    1.439701][    T1] brd: module loaded
+[    1.490226][    T1] loop: module loaded
+[    1.499755][    T1] wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[    1.500318][    T1] wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+[    1.504017][    T1] MACsec IEEE 802.1AE
+[    1.508903][    T1] tun: Universal TUN/TAP device driver, 1.6
+[    1.514138][    T1] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    1.514852][    T1] ehci-pci: EHCI PCI platform driver
+[    1.515335][    T1] ehci-platform: EHCI generic platform driver
+[    1.518711][    T1] usbcore: registered new interface driver uas
+[    1.519611][    T1] usbcore: registered new interface driver usb-storage
+[    1.526502][    T1] usbcore: registered new interface driver xpad
+[    1.526879][    T1] begonia_touch_diag: input handler registered
+[    1.535312][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+[    1.537843][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-12-25T20:15:21 UTC (1798229721)
+[    1.540378][    T1] usbcore: registered new interface driver uvcvideo
+[    1.540648][    T1] gspca_main: v2.14.0 registered
+[    1.542795][    T1] begonia_wakeup: diagnostic interface registered
+[    1.544523][    T1] device-mapper: uevent: version 1.0.3
+[    1.546606][    T1] device-mapper: ioctl: 4.45.0-ioctl (2021-03-22) initialised: dm-devel@redhat.com
+[    1.554697][    T1] sdhci: Secure Digital Host Controller Interface driver
+[    1.554944][    T1] sdhci: Copyright(c) Pierre Ossman
+[    1.555402][    T1] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.559090][    T1] hid: raw HID events driver (C) Jiri Kosina
+[    1.566086][    T1] usbcore: registered new interface driver usbhid
+[    1.566320][    T1] usbhid: USB HID core driver
+[    1.569319][    T1] ashmem: initialized
+[    1.570756][    T1] gnss: GNSS driver registered with major 507
+[    1.577442][    T1] usbcore: registered new interface driver snd-usb-audio
+[    1.581382][    T1] GACT probability NOT on
+[    1.581917][    T1] Mirror/redirect action on
+[    1.582639][    T1] netem: version 1.3
+[    1.583810][    T1] u32 classifier
+[    1.584683][    T1]     input device check on
+[    1.584836][    T1]     Actions configured
+[    1.600893][    T1] xt_time: kernel timezone is -0000
+[    1.602167][    T1] ipip: IPv4 and MPLS over IPv4 tunneling driver
+[    1.606935][    T1] gre: GRE over IPv4 demultiplexor driver
+[    1.607222][    T1] ip_gre: GRE over IPv4 tunneling driver
+[    1.613803][    T1] IPv4 over IPsec tunneling driver
+[    1.619547][    T1] Initializing XFRM netlink socket
+[    1.620570][    T1] IPsec XFRM device driver
+[    1.622711][    T1] NET: Registered PF_INET6 protocol family
+[    1.644710][    T1] Segment Routing with IPv6
+[    1.645121][    T1] In-situ OAM (IOAM) with IPv6
+[    1.647018][    T1] mip6: Mobile IPv6
+[    1.651879][    T1] sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[    1.657024][    T1] ip6_gre: GRE over IPv6 tunneling driver
+[    1.659597][    T1] NET: Registered PF_PACKET protocol family
+[    1.660618][    T1] NET: Registered PF_KEY protocol family
+[    1.663265][    T1] NET: Registered PF_VSOCK protocol family
+[    1.671045][    T1] registered taskstats version 1
+[    1.671489][    T1] Loading compiled-in X.509 certificates
+[    1.699207][    T1] Loaded X.509 cert 'Build time autogenerated kernel key: e4a42d7d7273e63eb8c731b223dbec886d22987c'
+[    1.704695][    T1] page_owner is disabled
+[    1.705961][    T1] Key type .fscrypt registered
+[    1.706111][    T1] Key type fscrypt-provisioning registered
+[    1.712988][    T1] BEGONIA-DIAG-v5: initcall stage=late reached
+[    1.713491][    T1] BEGONIA-DIAG-v5: summary stage=late uart_defer=0 supplier_dormant=0
+[    1.717391][    T1] begonia-boot-state: summary recorded=17/17 ready=2 deferred=0 failed=0 unverified=15 msgs=15 stage=late last_errno=0 wdt_pings=0
+[    1.762910][    T1] BEGONIA_ANDROID_OBS registered exec=0 exit=0 mount=0 selinux=0 kmsg=0
+[    1.765095][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=1 boot_ns=1631367920 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=sched_process_exec flags=0x0 ret=0 fnv1a=a856601c
+[    1.765951][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=2 boot_ns=1631999728 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=sched_process_exit flags=0x0 ret=0 fnv1a=2a77b929
+[    1.766363][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=3 boot_ns=1674278672 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=kretprobe:path_mount flags=0x0 ret=0 fnv1a=b0206be8
+[    1.766733][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=4 boot_ns=1674753696 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=android_rvh_selinux_is_initialized flags=0x0 ret=0 fnv1a=d1fd1bf9
+[    1.767129][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=5 boot_ns=1674925904 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=kmsg_dump flags=0x0 ret=0 fnv1a=e307e8bd
+[    1.782589][    T1] input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    1.797799][    T1] clk: Disabling unused clocks
+[    1.799021][    T1] ALSA device list:
+[    1.799367][    T1]   No soundcards found.
+[    1.805881][    T1] uart-pl011 9000000.pl011: no DMA platform data
+[    1.899789][    T1] Freeing unused kernel memory: 4608K
+[    1.903438][    T1] Run /init as init process
+[    1.903775][    T1]   with arguments:
+[    1.903932][    T1]     /init
+[    1.904775][    T1]   with environment:
+[    1.905094][    T1]     HOME=/
+[    1.905327][    T1]     TERM=linux
+[    1.950297][   T32] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=6 boot_ns=1861494560 kind=EXEC stage=first-stage init state=EXECUTED pid=1 tgid=1 comm=init name=/init flags=0x0 ret=0 fnv1a=28808c50
+QEMU_SMOKE_BEGIN banner arch=aarch64 pid=1
+[    2.001608][    T1] qemu_smoke: QEMU_SMOKE_BEGIN banner arch=aarch64 pid=1
+QEMU_SMOKE_EVENT check=pid1 result=PASS pid=1
+[    2.006532][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=pid1 result=PASS pid=1
+[    2.017260][   T32] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=7 boot_ns=1927895904 kind=MOUNT stage=first-stage mount state=READY pid=1 tgid=1 comm=init name=/proc flags=0x0 ret=0 fnv1a=d673525c
+[    2.023049][   T32] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=8 boot_ns=1934988080 kind=MOUNT stage=first-stage mount state=READY pid=1 tgid=1 comm=init name=/sys flags=0x0 ret=0 fnv1a=c7a20792
+[    2.024956][   T32] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=9 boot_ns=1936913040 kind=MOUNT stage=first-stage mount state=READY pid=1 tgid=1 comm=init name=/dev flags=0x0 ret=0 fnv1a=605d6667
+QEMU_SMOKE_EVENT start duration_s=600
+[    2.035163][    T1] qemu_smoke: QEMU_SMOKE_EVENT start duration_s=600
+QEMU_SMOKE_EVENT check=proc_version result=PASS bytes=313 text=Linux version 5.15.216-android14-11-maybe-dirty (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362), LLD 17.0.2) #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970
+
+[    2.040885][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=proc_version result=PASS bytes=313 text=Linux version 5.15.216-android14-11-maybe-dirty (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362), LLD 17.0.2) #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970
+[    2.040885][    T1] 
+QEMU_SMOKE_VERSION Linux version 5.15.216-android14-11-maybe-dirty (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362), LLD 17.0.2) #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970
+[    2.043380][    T1] qemu_smoke: QEMU_SMOKE_VERSION Linux version 5.15.216-android14-11-maybe-dirty (build-user@build-host) (Android (10087095, +pgo, +bolt, +lto, -mlgo, based on r487747c) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362), LLD 17.0.2) #1 SMP PREEMPT Thu Jan 1 00:00:00 UTC 1970
+QEMU_SMOKE_EVENT check=sysfs_dt_compatible result=PASS bytes=17
+[    2.049487][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=sysfs_dt_compatible result=PASS bytes=17
+QEMU_SMOKE_DT_COMPATIBLE linux,dummy-virt
+[    2.050954][    T1] qemu_smoke: QEMU_SMOKE_DT_COMPATIBLE linux,dummy-virt
+QEMU_SMOKE_EVENT check=sysfs_cpu_online result=PASS bytes=4 text=0-1
+
+[    2.057071][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=sysfs_cpu_online result=PASS bytes=4 text=0-1
+[    2.057071][    T1] 
+QEMU_SMOKE_EVENT check=proc_boot_state result=PASS bytes=1847
+[    2.062357][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=proc_boot_state result=PASS bytes=1847
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[    2.063947][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[    2.065700][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+meta event_seq=25 msg_seq=15 stage_id=8 stage=late stage_ts_ms=1625 last_errno=0 wdt_pings=0
+subsystem cpu_smp READY 0 1626 8 2/2 CPUs online
+subsystem memory READY 0 1627 8 total 1967 MiB, available 1836 MiB
+subsystem pinctrl UNVERIFIED 0 1627 8 not observed by kernel
+subsystem pmic UNVERIFIED 0 1627 8 not observed by kernel
+subsystem regulator UNVERIFIED 0 1627 8 not observed by kernel
+subsystem watchdog UNVERIFIED 0 1627 8 not observed by kernel
+subsystem ufs_phy UNVERIFIED 0 1627 8 not observed by kernel
+subsystem ufs_link UNVERIFIED 0 1627 8 not observed by kernel
+subsystem ufs_lun UNVERIFIED 0 1627 8 not observed by kernel
+subsystem gpt UNVERIFIED 0 1627 8 GPT partition scan not observed
+
+QEMU_SMOKE_END boot_state
+[    2.183618][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_EVENT check=timerfd_create result=PASS fd=4
+[    2.187463][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=timerfd_create result=PASS fd=4
+QEMU_SMOKE_EVENT check=timerfd_expire result=PASS settime_rc=0 read=8 expirations=1
+[    2.297464][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=timerfd_expire result=PASS settime_rc=0 read=8 expirations=1
+QEMU_SMOKE_EVENT check=nanosleep_150ms result=PASS elapsed_ms=152
+[    2.452973][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=nanosleep_150ms result=PASS elapsed_ms=152
+QEMU_SMOKE_EVENT check=proc_interrupts result=PASS bytes=775
+[    2.458042][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=proc_interrupts result=PASS bytes=775
+QEMU_SMOKE_EVENT file=interrupts path=/proc/interrupts bytes=775 head_only=0
+[    2.459405][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=interrupts path=/proc/interrupts bytes=775 head_only=0
+QEMU_SMOKE_BEGIN interrupts
+[    2.461624][    T1] qemu_smoke: QEMU_SMOKE_BEGIN interrupts
+           CPU0       CPU1       
+ 11:        399        438     GIC-0  27 Level     arch_timer
+ 46:          0          0     GIC-0  34 Level     rtc-pl031
+ 47:          0          0     GIC-0  33 Level     uart-pl011
+ 48:          0          0     GIC-0  23 Level     arm-pmu
+ 49:          0          0  9030000.pl061   3 Edge      GPIO Key Poweroff
+IPI0:        13         27       Rescheduling interrupts
+IPI1:       131        126       Function call interrupts
+QEMU_SMOKE_END interrupts
+[    2.529012][    T1] qemu_smoke: QEMU_SMOKE_END interrupts
+QEMU_SMOKE_EVENT check=proc_softirqs result=PASS bytes=403
+[    2.531763][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=proc_softirqs result=PASS bytes=403
+QEMU_SMOKE_EVENT file=proc_timer_list exists=yes bytes=6983
+[    2.538734][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=proc_timer_list exists=yes bytes=6983
+QEMU_SMOKE_EVENT file=timer_list path=/proc/timer_list bytes=6983 head_only=1
+[    2.539979][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=timer_list path=/proc/timer_list bytes=6983 head_only=1
+QEMU_SMOKE_BEGIN timer_list
+[    2.541751][    T1] qemu_smoke: QEMU_SMOKE_BEGIN timer_list
+Timer List Version: v0.9
+HRTIMER_MAX_CLOCK_BASES: 8
+now at 2445810656 nsecs
+
+cpu: 0
+ clock 0:
+
+QEMU_SMOKE_END timer_list
+[    2.558285][    T1] qemu_smoke: QEMU_SMOKE_END timer_list
+QEMU_SMOKE_EVENT check=sysfs_workqueue result=PASS entries=5
+[    2.569136][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=sysfs_workqueue result=PASS entries=5
+QTEST_CHILD_EXEC_OK pid=child
+QEMU_SMOKE_EVENT check=fork_exec_wait result=PASS child_pid=58 wait_rc=58 status=10752
+[    2.634466][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=fork_exec_wait result=PASS child_pid=58 wait_rc=58 status=10752
+QEMU_SMOKE_EVENT check=touch_diag result=PASS when=early bytes=6364
+[    5.642699][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=touch_diag result=PASS when=early bytes=6364
+QEMU_SMOKE_EVENT check=touch_diag result=PASS when=early has_begonia_marker=1
+[    5.646699][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=touch_diag result=PASS when=early has_begonia_marker=1
+QEMU_SMOKE_EVENT file=touch_diag_early path=/proc/begonia_touch_diag bytes=6364 head_only=1
+[    5.649485][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=touch_diag_early path=/proc/begonia_touch_diag bytes=6364 head_only=1
+QEMU_SMOKE_BEGIN touch_diag_early
+[    5.653449][    T1] qemu_smoke: QEMU_SMOKE_BEGIN touch_diag_early
+driver: none
+driver_bound: no (rc=0)
+input_registered: no
+handler: registered (rc=0) connected=no
+firmware: not requested yet
+board: reset_gpio=unset claimed=no irq_gpio=unset claimed=no
+power: pinctrl_active=not_selected pinctrl_suspend=absent vddi=absent avdd=absent
+chip_id: not_read
+id_gate: result=not_read valid=no attempts=0 rc=0
+touch: UP points=0 events=0 down=0 up=0
+position: none
+trail:
+diagnostic: initialized=yes at_ns=696000000
+driver_registration: registered=no rc=0
+
+QEMU_SMOKE_END touch_diag_early
+[    5.740048][    T1] qemu_smoke: QEMU_SMOKE_END touch_diag_early
+QEMU_SMOKE_EVENT check=wakeup_diag result=PASS when=early bytes=351
+[    5.744983][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=wakeup_diag result=PASS when=early bytes=351
+QEMU_SMOKE_EVENT check=wakeup_diag result=PASS when=early has_begonia_marker=1
+[    5.746108][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=wakeup_diag result=PASS when=early has_begonia_marker=1
+QEMU_SMOKE_EVENT file=wakeup_diag_early path=/proc/begonia_wakeup_diag bytes=351 head_only=0
+[    5.747348][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=wakeup_diag_early path=/proc/begonia_wakeup_diag bytes=351 head_only=0
+QEMU_SMOKE_BEGIN wakeup_diag_early
+[    5.749249][    T1] qemu_smoke: QEMU_SMOKE_BEGIN wakeup_diag_early
+begonia wakeup diagnostic (read-only)
+wakeup_count: 0
+suspend_attempts: 0
+resume_count: 0
+last_suspend_ms: 0
+last_resume_ms: 0
+last_pm_action: 0
+suspend_pending: --
+resume_pending: --
+sources (name active event_count active_count wakeup_count total_ms max_ms):
+ alarmtimer.0.auto inactive 0 0 0 0 0
+ 9010000.pl031 inactive 0 0 0 0 0
+active_sources: 0
+QEMU_SMOKE_END wakeup_diag_early
+[    5.801394][    T1] qemu_smoke: QEMU_SMOKE_END wakeup_diag_early
+QEMU_SMOKE_EVENT check=android_obs_diag result=PASS when=early bytes=6249
+[    5.809426][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=android_obs_diag result=PASS when=early bytes=6249
+QEMU_SMOKE_EVENT check=android_obs_diag result=PASS when=early has_begonia_marker=1
+[    5.810936][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=android_obs_diag result=PASS when=early has_begonia_marker=1
+QEMU_SMOKE_EVENT check=android_obs_schema result=PASS when=early header_and_probe_metadata=1 bytes=6249
+[    5.814227][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=android_obs_schema result=PASS when=early header_and_probe_metadata=1 bytes=6249
+QEMU_SMOKE_EVENT file=android_obs_diag_early path=/proc/begonia_android_obs bytes=6249 head_only=1
+[    5.817884][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=android_obs_diag_early path=/proc/begonia_android_obs bytes=6249 head_only=1
+QEMU_SMOKE_BEGIN android_obs_diag_early
+[    5.819334][    T1] qemu_smoke: QEMU_SMOKE_BEGIN android_obs_diag_early
+# begonia_android_obs v1 (P7 kernel observation)
+# semantics: EXEC=executed(image_replaced); READY=selinux_policy_initialized_or_mount_ret0; BLOCKED=negative_mount_return(sticky); service_registration=userspace-only
+META	format_version	3
+META	boot_id	6087ff2f67f69e76
+META	ring_capacity	512
+META	ring_stored	9
+META	ring_first_seq	1
+META	next_seq	10
+META	ring_overwritten	0
+META	life_capacity	256
+META	life_used	9
+META	life_overflows	0
+META	exit_track_capacity	64
+META	exit_track_used	1
+META	exit_track_overflows	0
+META	probe_exec	REGISTERED(0)
+META	probe_exit	REGISTERED(0)
+META	probe_mount	REGISTERED(0)
+
+QEMU_SMOKE_END android_obs_diag_early
+[    5.928843][    T1] qemu_smoke: QEMU_SMOKE_END android_obs_diag_early
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QEMU_SMOKE_EVENT concurrent_read when=early readers=4 reader_rounds=24 proc_nodes=3 producers=4 produce_rounds=8 completed=8 failed=0 parent_pid=1
+[    6.471083][    T1] qemu_smoke: QEMU_SMOKE_EVENT concurrent_read when=early readers=4 reader_rounds=24 proc_nodes=3 producers=4 produce_rounds=8 completed=8 failed=0 parent_pid=1
+QEMU_SMOKE_EVENT check=android_obs_concurrent_read result=PASS when=early completed=8/8 failed=0 readers=4 rounds=24 producers=4 execs=32
+[    6.473959][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=android_obs_concurrent_read result=PASS when=early completed=8/8 failed=0 readers=4 rounds=24 producers=4 execs=32
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[    6.477612][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[    6.478772][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[    6.485351][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=0 uptime_cs=640 rss_kb=0
+[    6.494491][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=0 uptime_cs=640 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[    7.502731][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[    7.503873][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[    7.510861][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=1 uptime_cs=742 rss_kb=0
+[    7.513880][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=1 uptime_cs=742 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[    8.522937][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[    8.525108][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[    8.535440][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=2 uptime_cs=844 rss_kb=0
+[    8.538689][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=2 uptime_cs=844 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[   36.663674][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[   36.666633][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[   36.673176][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=30 uptime_cs=3658 rss_kb=0
+[   36.675140][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=30 uptime_cs=3658 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[   66.559316][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[   66.562101][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[   66.567323][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=60 uptime_cs=6648 rss_kb=0
+[   66.569864][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=60 uptime_cs=6648 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[   96.710650][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[   96.711954][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[   96.718957][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=90 uptime_cs=9663 rss_kb=0
+[   96.722874][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=90 uptime_cs=9663 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  126.603175][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  126.604761][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  126.609445][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=120 uptime_cs=12652 rss_kb=0
+[  126.611324][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=120 uptime_cs=12652 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  156.486641][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  156.487961][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  156.493498][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=150 uptime_cs=15640 rss_kb=0
+[  156.497704][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=150 uptime_cs=15640 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  186.637876][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  186.639347][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  186.646938][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=180 uptime_cs=18655 rss_kb=0
+[  186.650216][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=180 uptime_cs=18655 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  216.522909][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  216.525586][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  216.537694][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=210 uptime_cs=21645 rss_kb=0
+[  216.541727][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=210 uptime_cs=21645 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  246.669797][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  246.670982][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  246.675962][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=240 uptime_cs=24659 rss_kb=0
+[  246.681287][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=240 uptime_cs=24659 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  276.554654][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  276.555851][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  276.561304][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=270 uptime_cs=27647 rss_kb=0
+[  276.563419][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=270 uptime_cs=27647 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  306.699117][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  306.701086][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  306.706214][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=300 uptime_cs=30661 rss_kb=0
+[  306.708905][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=300 uptime_cs=30661 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  336.570826][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  336.572799][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  336.579025][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=330 uptime_cs=33649 rss_kb=0
+[  336.582541][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=330 uptime_cs=33649 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  366.718310][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  366.719763][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  366.726778][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=360 uptime_cs=36664 rss_kb=0
+[  366.730143][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=360 uptime_cs=36664 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  396.606531][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  396.607734][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  396.614636][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=390 uptime_cs=39652 rss_kb=0
+[  396.617741][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=390 uptime_cs=39652 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  426.497309][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  426.498471][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  426.505031][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=420 uptime_cs=42641 rss_kb=0
+[  426.507689][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=420 uptime_cs=42641 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  456.638099][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  456.639343][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  456.645622][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=450 uptime_cs=45655 rss_kb=0
+[  456.648939][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=450 uptime_cs=45655 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  486.527339][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  486.530466][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  486.535557][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=480 uptime_cs=48644 rss_kb=0
+[  486.538156][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=480 uptime_cs=48644 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  516.666124][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  516.667522][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  516.673407][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=510 uptime_cs=51658 rss_kb=0
+[  516.675358][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=510 uptime_cs=51658 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  546.565790][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  546.569876][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  546.576086][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=540 uptime_cs=54649 rss_kb=0
+[  546.581279][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=540 uptime_cs=54649 rss_kb=0
+QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+[  576.722791][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=boot_state path=/proc/begonia_boot_state bytes=1847 head_only=1
+QEMU_SMOKE_BEGIN boot_state
+[  576.723926][    T1] qemu_smoke: QEMU_SMOKE_BEGIN boot_state
+# begonia-boot-state v1
+
+QEMU_SMOKE_END boot_state
+[  576.730415][    T1] qemu_smoke: QEMU_SMOKE_END boot_state
+QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=570 uptime_cs=57664 rss_kb=0
+[  576.733506][    T1] qemu_smoke: QEMU_SMOKE_HEARTBEAT pid=1 alive=yes elapsed_s=570 uptime_cs=57664 rss_kb=0
+QEMU_SMOKE_EVENT duration_elapsed requested_s=600 actual_ms=600137
+[  606.613301][    T1] qemu_smoke: QEMU_SMOKE_EVENT duration_elapsed requested_s=600 actual_ms=600137
+QEMU_SMOKE_EVENT check=still_alive_after_duration result=PASS pid=1 uptime_cs=60652
+[  606.615609][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=still_alive_after_duration result=PASS pid=1 uptime_cs=60652
+QEMU_SMOKE_EVENT check=touch_diag result=PASS when=late bytes=6364
+[  606.619676][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=touch_diag result=PASS when=late bytes=6364
+QEMU_SMOKE_EVENT check=touch_diag result=PASS when=late has_begonia_marker=1
+[  606.621816][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=touch_diag result=PASS when=late has_begonia_marker=1
+QEMU_SMOKE_EVENT file=touch_diag_late path=/proc/begonia_touch_diag bytes=6364 head_only=1
+[  606.623063][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=touch_diag_late path=/proc/begonia_touch_diag bytes=6364 head_only=1
+QEMU_SMOKE_BEGIN touch_diag_late
+[  606.624747][    T1] qemu_smoke: QEMU_SMOKE_BEGIN touch_diag_late
+driver: none
+driver_bound: no (rc=0)
+input_registered: no
+handler: registered (rc=0) connected=no
+firmware: not requested yet
+board: reset_gpio=unset claimed=no irq_gpio=unset claimed=no
+power: pinctrl_active=not_selected pinctrl_suspend=absent vddi=absent avdd=absent
+chip_id: not_read
+id_gate: result=not_read valid=no attempts=0 rc=0
+touch: UP points=0 events=0 down=0 up=0
+position: none
+trail:
+diagnostic: initialized=yes at_ns=696000000
+driver_registration: registered=no rc=0
+
+QEMU_SMOKE_END touch_diag_late
+[  606.705562][    T1] qemu_smoke: QEMU_SMOKE_END touch_diag_late
+QEMU_SMOKE_EVENT check=wakeup_diag result=PASS when=late bytes=351
+[  606.707434][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=wakeup_diag result=PASS when=late bytes=351
+QEMU_SMOKE_EVENT check=wakeup_diag result=PASS when=late has_begonia_marker=1
+[  606.709383][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=wakeup_diag result=PASS when=late has_begonia_marker=1
+QEMU_SMOKE_EVENT file=wakeup_diag_late path=/proc/begonia_wakeup_diag bytes=351 head_only=0
+[  606.710680][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=wakeup_diag_late path=/proc/begonia_wakeup_diag bytes=351 head_only=0
+QEMU_SMOKE_BEGIN wakeup_diag_late
+[  606.711725][    T1] qemu_smoke: QEMU_SMOKE_BEGIN wakeup_diag_late
+begonia wakeup diagnostic (read-only)
+wakeup_count: 0
+suspend_attempts: 0
+resume_count: 0
+last_suspend_ms: 0
+last_resume_ms: 0
+last_pm_action: 0
+suspend_pending: --
+resume_pending: --
+sources (name active event_count active_count wakeup_count total_ms max_ms):
+ alarmtimer.0.auto inactive 0 0 0 0 0
+ 9010000.pl031 inactive 0 0 0 0 0
+active_sources: 0
+QEMU_SMOKE_END wakeup_diag_late
+[  606.769032][    T1] qemu_smoke: QEMU_SMOKE_END wakeup_diag_late
+QEMU_SMOKE_EVENT check=android_obs_diag result=PASS when=late bytes=6249
+[  606.771324][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=android_obs_diag result=PASS when=late bytes=6249
+QEMU_SMOKE_EVENT check=android_obs_diag result=PASS when=late has_begonia_marker=1
+[  606.773120][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=android_obs_diag result=PASS when=late has_begonia_marker=1
+QEMU_SMOKE_EVENT check=android_obs_schema result=PASS when=late header_and_probe_metadata=1 bytes=6249
+[  606.774315][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=android_obs_schema result=PASS when=late header_and_probe_metadata=1 bytes=6249
+QEMU_SMOKE_EVENT file=android_obs_diag_late path=/proc/begonia_android_obs bytes=6249 head_only=1
+[  606.775400][    T1] qemu_smoke: QEMU_SMOKE_EVENT file=android_obs_diag_late path=/proc/begonia_android_obs bytes=6249 head_only=1
+QEMU_SMOKE_BEGIN android_obs_diag_late
+[  606.777397][    T1] qemu_smoke: QEMU_SMOKE_BEGIN android_obs_diag_late
+# begonia_android_obs v1 (P7 kernel observation)
+# semantics: EXEC=executed(image_replaced); READY=selinux_policy_initialized_or_mount_ret0; BLOCKED=negative_mount_return(sticky); service_registration=userspace-only
+META	format_version	3
+META	boot_id	6087ff2f67f69e76
+META	ring_capacity	512
+META	ring_stored	9
+META	ring_first_seq	1
+META	next_seq	10
+META	ring_overwritten	0
+META	life_capacity	256
+META	life_used	9
+META	life_overflows	0
+META	exit_track_capacity	64
+META	exit_track_used	1
+META	exit_track_overflows	0
+META	probe_exec	REGISTERED(0)
+META	probe_exit	REGISTERED(0)
+META	probe_mount	REGISTERED(0)
+
+QEMU_SMOKE_END android_obs_diag_late
+[  606.872546][    T1] qemu_smoke: QEMU_SMOKE_END android_obs_diag_late
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QTEST_CHILD_EXEC_OK pid=child
+QEMU_SMOKE_EVENT concurrent_read when=late readers=4 reader_rounds=24 proc_nodes=3 producers=4 produce_rounds=8 completed=8 failed=0 parent_pid=1
+[  607.423854][    T1] qemu_smoke: QEMU_SMOKE_EVENT concurrent_read when=late readers=4 reader_rounds=24 proc_nodes=3 producers=4 produce_rounds=8 completed=8 failed=0 parent_pid=1
+QEMU_SMOKE_EVENT check=android_obs_concurrent_read result=PASS when=late completed=8/8 failed=0 readers=4 rounds=24 producers=4 execs=32
+[  607.429061][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=android_obs_concurrent_read result=PASS when=late completed=8/8 failed=0 readers=4 rounds=24 producers=4 execs=32
+QEMU_SMOKE_EVENT check=boot_state_after_duration result=PASS bytes=1847
+[  607.434913][    T1] qemu_smoke: QEMU_SMOKE_EVENT check=boot_state_after_duration result=PASS bytes=1847
+QEMU_SMOKE_END status=PASS failures=0 duration_s=600 uptime_cs=60734
+[  607.438547][    T1] qemu_smoke: QEMU_SMOKE_END status=PASS failures=0 duration_s=600 uptime_cs=60734
+[  608.444654][    T1] reboot: Power down
+[  608.445292][    T1] BEGONIA_ANDROID_OBS_DUMP_BEGIN reason=4 boot=6087ff2f67f69e76 stored=9 first_seq=1 last_seq=9 f
+[  608.445427][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=1 boot_ns=1631367920 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=sched_process_exec flags=0x0 ret=0 fnv1a=a856601c
+[  608.446207][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=2 boot_ns=1631999728 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=sched_process_exit flags=0x0 ret=0 fnv1a=2a77b929
+[  608.446601][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=3 boot_ns=1674278672 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=kretprobe:path_mount flags=0x0 ret=0 fnv1a=b0206be8
+[  608.446968][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=4 boot_ns=1674753696 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=android_rvh_selinux_is_initialized flags=0x0 ret=0 fnv1a=d1fd1bf9
+[  608.447400][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=5 boot_ns=1674925904 kind=REGISTERED stage=none state=REGISTERED pid=0 tgid=0 comm=observer name=kmsg_dump flags=0x0 ret=0 fnv1a=e307e8bd
+[  608.447768][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=6 boot_ns=1861494560 kind=EXEC stage=first-stage init state=EXECUTED pid=1 tgid=1 comm=init name=/init flags=0x0 ret=0 fnv1a=28808c50
+[  608.448507][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=7 boot_ns=1927895904 kind=MOUNT stage=first-stage mount state=READY pid=1 tgid=1 comm=init name=/proc flags=0x0 ret=0 fnv1a=d673525c
+[  608.448897][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=8 boot_ns=1934988080 kind=MOUNT stage=first-stage mount state=READY pid=1 tgid=1 comm=init name=/sys flags=0x0 ret=0 fnv1a=c7a20792
+[  608.449243][    T1] BEGONIA_ANDROID_OBS_V1 boot=6087ff2f67f69e76 seq=9 boot_ns=1936913040 kind=MOUNT stage=first-stage mount state=READY pid=1 tgid=1 comm=init name=/dev flags=0x0 ret=0 fnv1a=605d6667
+[  608.449647][    T1] BEGONIA_ANDROID_OBS_DUMP_END stored=9

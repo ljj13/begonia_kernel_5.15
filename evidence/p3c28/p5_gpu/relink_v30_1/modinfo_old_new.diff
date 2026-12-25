@@ -1,0 +1,8 @@
+--- /home/Fog/projects/kbase_attempt/relink_v30_1_work/verify/modinfo_old.txt	2026-12-26 05:16:28.962554358 +0800
++++ /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/modinfo_new.txt	2026-12-26 05:16:28.924148855 +0800
+@@ -1,4 +1,4 @@
+-filename:       /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
++filename:       /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+ license:        GPL
+ version:        r26p0-01eac0 (UK version 11.27)
+ import_ns:      VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver

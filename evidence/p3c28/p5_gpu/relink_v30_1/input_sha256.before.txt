@@ -1,0 +1,7 @@
+c0e8c302bdd56ceeb237bc5d8341b7a71d5ee89a294c933b7872f58bb584b2f3  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
+fd98c7cc01e86365ae6c13a0faa07a2b805e63a1f924dc0ff7601804bd21d8b4  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.lto.o
+f7e1717dd156fbb468c6459526ef96e6d82f7255378ff71d6bf333364dc607e2  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.o
+5c5528dcc3b246fb779b340baa1973aa3b18e1438e122a419baaa32aa5d124ce  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.o
+6070597f89e6405af6d21337c7e4864caf00305af47001b20803f23d6358dda5  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.c
+122cf5e2dbf9a825934403854a78d85ed1282c7211708690243745ec7caa06f6  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o
+cad82e892212a0e4f9c079b92c89ce5744f84d4b6499aef472d50057938f1fc1  /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/mtk_vendor_stubs_5_15.o

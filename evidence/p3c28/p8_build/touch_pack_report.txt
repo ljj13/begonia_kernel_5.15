@@ -1,0 +1,26 @@
+=== pack_boot_offline.py experimental pack (OFFLINE ONLY / UNTESTED) ===
+DATE=20261226_043817
+MODE=pack
+STOCK=/mnt/d/Project/REDMI/__boot_stock.img
+KERNEL_SRC=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_touch_20261226_042149/Image.gz
+KERNEL_FORMAT=gzip
+KERNEL_BYTES=16074850
+KERNEL_PAYLOAD_BYTES=16089336
+RAMDISK_SRC=/home/Fog/projects/begonia-gki-5.15/artifacts/p3c28_v301_ramdisks/legacy_v201_diag.cpio.gz
+RAMDISK_BYTES=257244
+DTB_SRC=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_touch_20261226_042149/mt6785-begonia.dtb
+DTB_BYTES=14486
+MTK_TRAILING_DTB_IN_KERNEL=yes
+BUILD_ENGINE=internal-v2
+PACK_IMAGE=/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c28_v301_touch/pack_20261226_043817/boot_EXPERIMENTAL_OFFLINE_ONLY.img
+PACK_BYTES=16367616
+PACK_GEOMETRY_MATCH=6/6
+PACK_OS_VERSION=16.0.0 PACK_OS_PATCH=2025-11
+PACK_CMDLINE=bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540
+PACK_CMDLINE_APPENDED=ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540
+PACK_PARTITION_LIMIT=67108864
+PACK_BUDGET=OK
+PACK_MARGIN_BYTES=50741248
+PACK_WARN=trailing DTB appended to kernel blob (Stock-style Image.gz-dtb)
+README=/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c28_v301_touch/pack_20261226_043817/README_OFFLINE.md
+PACK_STATUS=OK

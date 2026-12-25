@@ -1,0 +1,22 @@
+=== postlink layout diagnosis and retry 2026-12-26T05:15:18+08:00 ===
+Initial invocation cwd=/home/Fog/projects/kbase_attempt/out_p3c18_v24: missing scripts/Kbuild.include (exit 2); no ELF changed.
+The Makefile.postlink file needs both relative paths: scripts/Kbuild.include and include/config/auto.conf.
+-rw-r--r-- 1 Fog Fog 54361 Dec 21 23:32 /home/Fog/projects/kbase_attempt/out_p3c18_v24/include/config/auto.conf
+-rw-r--r-- 1 Fog Fog 10392 Nov 11 23:48 /home/Fog/projects/begonia-gki-5.15/sources/gki/common/scripts/Kbuild.include
+Pre-postlink artifact:
+df757c5eb91cff3cbac475d87d41999372a39cc440d33d496744abef1b2b05af  /home/Fog/projects/kbase_attempt/relink_v30_1_work/mali_kbase.ko
+postlink_retry_exit=0
+df757c5eb91cff3cbac475d87d41999372a39cc440d33d496744abef1b2b05af  /home/Fog/projects/kbase_attempt/relink_v30_1_work/mali_kbase.ko
+Postlink was a true NOP: ELF byte hash unchanged.
+=== publish new artifact; never overwrite any input ===
+df757c5eb91cff3cbac475d87d41999372a39cc440d33d496744abef1b2b05af  /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+36477360 /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+=== recheck immutable historical and new inputs ===
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko: OK
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.lto.o: OK
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.o: OK
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.o: OK
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.c: OK
+/home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o: OK
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/mtk_vendor_stubs_5_15.o: OK
+=== POSTLINK_AND_PUBLISH_OK ===

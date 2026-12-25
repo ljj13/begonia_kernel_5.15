@@ -1,0 +1,24 @@
+{
+  "gate": "begonia_stack_frames",
+  "limit": 2048,
+  "log": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/logs/v301_touch_20261226_042149.log",
+    "warnings": []
+  },
+  "elf": {
+    "path": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_touch_20261226_042149/vmlinux",
+    "measured": 210,
+    "skipped": 0,
+    "largest": {
+      "function": "bwd_show",
+      "frame": 1184
+    },
+    "sections": [
+      ".text",
+      ".init.text",
+      ".exit.text"
+    ],
+    "over_limit": []
+  },
+  "failures": []
+}

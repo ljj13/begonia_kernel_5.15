@@ -1,0 +1,11 @@
+--- /home/Fog/projects/kbase_attempt/relink_v30_1_work/verify/old.global.defined	2026-12-26 05:16:28.993278760 +0800
++++ /home/Fog/projects/kbase_attempt/relink_v30_1_work/verify/new.global.defined	2026-12-26 05:16:29.012481512 +0800
+@@ -1380,6 +1380,8 @@
+ T mtk_get_ged_dvfs_last_commit_idx
+ T mtk_get_vgpu_power_on_flag
+ T mtk_gpu_clock_read_status
++T mtk_gpu_power_control_apply
++T mtk_gpu_power_control_last_rc
+ T mtk_kbase_dump_gpu_memory_usage
+ T mtk_kbase_dump_gpu_memory_usage.cfi_jt
+ T mtk_kbase_gpu_debug_log

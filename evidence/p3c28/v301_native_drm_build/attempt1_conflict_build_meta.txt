@@ -1,0 +1,4 @@
+stamp=20261226_051537
+dist=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_native_drm_20261226_051537
+started_local=2026-12-26T05:15:37+0800
+started_utc=2026-12-25T21:15:37Z

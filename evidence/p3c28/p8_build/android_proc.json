@@ -1,0 +1,71 @@
+{
+  "schema": "begonia-p3c24-proc-lifecycle/1",
+  "checks": [],
+  "elf": {
+    "vmlinux": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_android_diag_final_20261226_045616/vmlinux",
+    "system_map": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_android_diag_final_20261226_045616/System.map",
+    "symbols": [
+      {
+        "name": "btd_proc_open",
+        "value_hex": "0xffffffc008b21198",
+        "size": 44,
+        "type": "FUNC",
+        "bind": "LOCAL",
+        "section": ".text",
+        "section_addr_hex": "0xffffffc008010000",
+        "section_size_hex": "0x10c06d0",
+        "section_flags": "WAXo",
+        "system_map_addr_hex": "0xffffffc008b21198",
+        "system_map_type": "t"
+      },
+      {
+        "name": "bwd_proc_open",
+        "value_hex": "0xffffffc008ba1154",
+        "size": 44,
+        "type": "FUNC",
+        "bind": "LOCAL",
+        "section": ".text",
+        "section_addr_hex": "0xffffffc008010000",
+        "section_size_hex": "0x10c06d0",
+        "section_flags": "WAXo",
+        "system_map_addr_hex": "0xffffffc008ba1154",
+        "system_map_type": "t"
+      },
+      {
+        "name": "btd_proc_ops",
+        "value_hex": "0xffffffc0098fd3b0",
+        "size": 96,
+        "type": "OBJECT",
+        "bind": "LOCAL",
+        "section": ".rodata",
+        "section_addr_hex": "0xffffffc0090e0000",
+        "section_size_hex": "0x96ed23",
+        "section_flags": "WAMS",
+        "system_map_addr_hex": "0xffffffc0098fd3b0",
+        "system_map_type": "d"
+      },
+      {
+        "name": "bwd_proc_ops",
+        "value_hex": "0xffffffc00990fc08",
+        "size": 96,
+        "type": "OBJECT",
+        "bind": "LOCAL",
+        "section": ".rodata",
+        "section_addr_hex": "0xffffffc0090e0000",
+        "section_size_hex": "0x96ed23",
+        "section_flags": "WAMS",
+        "system_map_addr_hex": "0xffffffc00990fc08",
+        "system_map_type": "d"
+      }
+    ],
+    "init_sections_checked": [
+      ".exit.text",
+      ".init.data",
+      ".init.text"
+    ],
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "errors": [],
+  "verdict": "PASS"
+}

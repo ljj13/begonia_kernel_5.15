@@ -1,0 +1,18 @@
+filename:       /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+license:        GPL
+version:        r26p0-01eac0 (UK version 11.27)
+import_ns:      VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver
+import_ns:      VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver
+vermagic:       5.15.216-00061-g57c1481ff527-dirty SMP preempt mod_unload modversions aarch64
+name:           mali_kbase
+depends:        
+alias:          of:N*T*Carm,malit6xx
+alias:          of:N*T*Carm,malit6xxC*
+alias:          of:N*T*Carm,mali-midgard
+alias:          of:N*T*Carm,mali-midgardC*
+alias:          of:N*T*Carm,mali-bifrost
+alias:          of:N*T*Carm,mali-bifrostC*
+srcversion:     A107726E322467640AB1FDB
+parm:           corestack_driver_control:Let the driver power on/off the GPU core stack independently without involving the Power Domain Controller. This should only be enabled on platforms for which integration of the PDC to the Mali GPU is known to be problematic. (bool)
+parm:           override_l2_hash:Override L2 hash config for testing (byte)
+parm:           override_l2_size:Override L2 size config for testing (byte)

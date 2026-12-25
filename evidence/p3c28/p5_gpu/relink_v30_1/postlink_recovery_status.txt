@@ -1,0 +1,2 @@
+postlink_retry_exit=0
+Postlink was a true NOP: ELF byte hash unchanged.

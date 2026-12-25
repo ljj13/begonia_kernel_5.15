@@ -1,0 +1,84 @@
+{
+  "schema": "begonia-p3c24-proc-lifecycle/1",
+  "checks": [],
+  "elf": {
+    "vmlinux": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_power_20261226_043459/vmlinux",
+    "system_map": "/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_v301_power_20261226_043459/System.map",
+    "symbols": [
+      {
+        "name": "btd_proc_open",
+        "value_hex": "0xffffffc008b1ccf8",
+        "size": 44,
+        "type": "FUNC",
+        "bind": "LOCAL",
+        "section": ".text",
+        "section_addr_hex": "0xffffffc008010000",
+        "section_size_hex": "0x10c36e0",
+        "section_flags": "WAXo",
+        "system_map_addr_hex": "0xffffffc008b1ccf8",
+        "system_map_type": "t"
+      },
+      {
+        "name": "bwd_proc_open",
+        "value_hex": "0xffffffc008ba3480",
+        "size": 44,
+        "type": "FUNC",
+        "bind": "LOCAL",
+        "section": ".text",
+        "section_addr_hex": "0xffffffc008010000",
+        "section_size_hex": "0x10c36e0",
+        "section_flags": "WAXo",
+        "system_map_addr_hex": "0xffffffc008ba3480",
+        "system_map_type": "t"
+      },
+      {
+        "name": "btd_proc_ops",
+        "value_hex": "0xffffffc0098ff170",
+        "size": 96,
+        "type": "OBJECT",
+        "bind": "LOCAL",
+        "section": ".rodata",
+        "section_addr_hex": "0xffffffc0090e0000",
+        "section_size_hex": "0x972303",
+        "section_flags": "WAMS",
+        "system_map_addr_hex": "0xffffffc0098ff170",
+        "system_map_type": "d"
+      },
+      {
+        "name": "bwd_proc_ops",
+        "value_hex": "0xffffffc009912b48",
+        "size": 96,
+        "type": "OBJECT",
+        "bind": "LOCAL",
+        "section": ".rodata",
+        "section_addr_hex": "0xffffffc0090e0000",
+        "section_size_hex": "0x972303",
+        "section_flags": "WAMS",
+        "system_map_addr_hex": "0xffffffc009912b48",
+        "system_map_type": "d"
+      },
+      {
+        "name": "begonia_mt6360_proc_open",
+        "value_hex": "0xffffffc008ba4260",
+        "size": 44,
+        "type": "FUNC",
+        "bind": "LOCAL",
+        "section": ".text",
+        "section_addr_hex": "0xffffffc008010000",
+        "section_size_hex": "0x10c36e0",
+        "section_flags": "WAXo",
+        "system_map_addr_hex": "0xffffffc008ba4260",
+        "system_map_type": "t"
+      }
+    ],
+    "init_sections_checked": [
+      ".exit.text",
+      ".init.data",
+      ".init.text"
+    ],
+    "errors": [],
+    "verdict": "PASS"
+  },
+  "errors": [],
+  "verdict": "PASS"
+}

@@ -1,0 +1,65 @@
+[PASS] magic_ANDROID
+[PASS] header_version_2 2
+[PASS] page_size_2048 2048
+[PASS] header_size_1660 1660
+[PASS] header_zero_padding bytes[1660:2048] all zero
+[PASS] second_payload_absent
+[PASS] recovery_dtbo_absent
+[PASS] extra_cmdline_empty
+[PASS] name_matches_stock ''
+[PASS] geometry_matches_stock_6_of_6 page_size=0x800 header_version=0x2 kernel_addr=0x40080000 ramdisk_addr=0x47c80000 tags_addr=0x4bc80000 dtb_addr=0x4bc80000
+[PASS] os_version_matches_stock 0x2000019b
+[PASS] file_length_equals_declared_end bytes=16367616 declared_end=16367616
+[PASS] all_inter_payload_padding_zero kernel/ramdisk/dtb tail padding
+[PASS] fits_partition_64MiB bytes=16367616 margin=50741248
+[PASS] no_avb_footer AVBf absent from final 64 bytes
+[PASS] kernel_segment_is_gz_plus_dtb gzip=16074850 dtb=14486 sum=16089336 segment=16089336
+[PASS] dtb_segment_matches_board_dtb bytes=14486 sha256=32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4
+[PASS] ramdisk_segment_matches_expected_initramfs bytes=257244 sha256=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a
+[PASS] ramdisk_sha256_matches_expected_built_file embedded=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a built_file=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a
+[PASS] ramdisk_sha256_matches_declared_expected_sha256 embedded=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a declared=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a
+[PASS] ramdisk_segment_is_not_stock_ramdisk diagnostic profile requires a non-stock ramdisk
+[PASS] header_id_matches_v2_sha1 0d87137963456a3270ca2d8e20c9a36bcadd8405
+[PASS] kernel_gzip_crc_ok decompressed=41191936
+[PASS] decompressed_kernel_is_ARM64_Image magic@56=41524d64
+[PASS] decompressed_kernel_equals_raw_artifact raw_bytes=41191936 raw_sha256=b21de7467e99504027f4a2d6e445947ff88e4164ffbda8305cef82196fa6999a
+[PASS] kernel_payload_decompresses_to_ARM64_Image
+[PASS] dtb_is_FDT 0xd00dfeed
+[PASS] dtb_totalsize_matches_segment 14486
+[PASS] ramdisk_gzip_crc_ok cpio_bytes=600064
+[PASS] ramdisk_gzip_mtime_zero
+[PASS] cpio_newc_magic
+[PASS] cpio_trailer_and_zero_block_padding archive=600064 bytes; trailer ends at 599768
+[PASS] cpio_names_unique records=16
+[PASS] cpio_names_relative_and_safe
+[PASS] cpio_exact_expected_member_set members=15 expected=15
+[PASS] cpio_all_owned_by_root_mtime_zero_checksum_zero
+[PASS] cpio_directories_are_0755 directories=6
+[PASS] cpio_init_is_regular_0755_exact_binary bytes=597856 sha256=12fb4c0fe6554aee97625039c50d4c220a0f85dd4611a76cd96bfe5d3717b5b8
+[PASS] cpio_static_char_nodes_exact_types_modes_rdev dev/console=5:1/0600 dev/null=1:3/0666 dev/zero=1:5/0666 dev/full=1:7/0666 dev/random=1:8/0666 dev/urandom=1:9/0666 dev/kmsg=1:11/0600 dev/ttyS0=4:64/0600 dev/ttyS1=4:65/0600
+[PASS] ramdisk_contains_no_shared_libraries_or_modules only init + directories + character devices
+[PASS] init_elf64_little_endian_AArch64 EM_AARCH64=183
+[PASS] init_elf_ET_EXEC_non_PIE e_type=2 entry=0x400bc0
+[PASS] init_elf_no_PT_INTERP
+[PASS] init_elf_no_PT_DYNAMIC PT_LOAD count=2
+[PASS] init_elf_no_PT_LOAD_without_executable_code
+[PASS] init_elf_entry_inside_executable_PT_LOAD
+[PASS] init_elf_GNU_STACK_non_executable
+[PASS] init_in_cpio_identical_to_expected_binary embedded init == expected built production ELF
+[PASS] init_binary_is_production_build production marker present; simulation marker absent
+[PASS] init_binary_contains_profile_identity version=p3e8-v201-control-1.0 identity_markers=['BEGONIA-V201', 'begonia_dash2_usb', 'begonia_boot_state', 'v201.timeout', 'v201.milestones', 'MILESTONE']
+[PASS] init_binary_contains_runtime_option_names runtime option/ready/poweroff identity strings present
+[PASS] ldd_not_a_dynamic_executable 'not a dynamic executable'
+[PASS] cmdline_matches_stock_plus_declared_append len=332
+[PASS] cmdline_fits_BOOT_ARGS_SIZE_minus_1 bytes=332 limit=511
+[PASS] cmdline_enables_unratelimited_devkmsg
+[PASS] cmdline_has_required_diagnostic_boot_contract missing=none
+[PASS] cmdline_has_no_forbidden_debug_shell_tokens forbidden=none
+layout={"header":{"start":0,"end":2048,"bytes":2048},"kernel":{"start":2048,"end":16091384,"bytes":16089336},"ramdisk":{"start":16093184,"end":16350428,"bytes":257244},"second":{"start":16351232,"end":16351232,"bytes":0},"recovery":{"start":16351232,"end":16351232,"bytes":0},"dtb":{"start":16351232,"end":16365718,"bytes":14486},"declared_end":{"start":16367616,"end":16367616,"bytes":0}}
+image_sha256=7817347bf692cb46f71ba83d9046f7098a9e14a5a0277a7ca93389012cd13693 image_bytes=16367616
+ramdisk_sha256=ef67d4a0addf6c0b96e2521b3de5f2fae87e419446c373e9d23448acbc7c301a ramdisk_bytes=257244
+boot_id_sha1=0d87137963456a3270ca2d8e20c9a36bcadd8405
+cmdline=bootopt=64S3,32N2,64N2 androidboot.super_partition=system androidboot.init_fatal_reboot_target=recovery androidboot.super_partition=system ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init v201.timeout=600 v201.milestones=5,15,25,30,32,35,45,60,90,120,180,240,300,420,540
+ramdisk_entries=15 cpio_bytes=600064 init_sha256=12fb4c0fe6554aee97625039c50d4c220a0f85dd4611a76cd96bfe5d3717b5b8
+verdict=DIAGNOSTIC_IMAGE_VERIFY_PASS passed=57/57 failed=0
+json=/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c28_v301_touch/verify_control.json

@@ -1,0 +1,158 @@
+=== v30.1 final ELF and metadata verification 2026-12-26T05:16:27+08:00 ===
+df757c5eb91cff3cbac475d87d41999372a39cc440d33d496744abef1b2b05af  /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+c0e8c302bdd56ceeb237bc5d8341b7a71d5ee89a294c933b7872f58bb584b2f3  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko size=36477360 bytes mtime=2026-12-26 05:15:18.373836416 +0800
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko size=36471224 bytes mtime=2026-12-25 20:07:42.101392319 +0800
+=== file(1) ===
+/home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), BuildID[sha1]=9c5a39838662339d38571135981cce59d624cb66, with debug_info, not stripped
+/home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko:                               ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), BuildID[sha1]=5f30a652499bf489e6a61495b8f5d2dd25f2332c, with debug_info, not stripped
+=== ELF header (new) ===
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              REL (Relocatable file)
+  Machine:                           AArch64
+  Version:                           0x1
+  Entry point address:               0x0
+  Start of program headers:          0 (bytes into file)
+  Start of section headers:          36472240 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           0 (bytes)
+  Number of program headers:         0
+  Size of section headers:           64 (bytes)
+  Number of section headers:         80
+  Section header string table index: 78
+=== ELF build-id notes old/new ===
+  Owner                Data size 	Description
+  Owner                Data size 	Description
+    Build ID: 5f30a652499bf489e6a61495b8f5d2dd25f2332c
+  Owner                Data size 	Description
+  Owner                Data size 	Description
+  Owner                Data size 	Description
+    Build ID: 9c5a39838662339d38571135981cce59d624cb66
+  Owner                Data size 	Description
+=== key sections (new) ===
+  [ 6] .bss              NOBITS          0000000000000000 00b448 0006b1 00  WA  0   0  8
+  [ 7] .data             PROGBITS        0000000000000000 00b450 003190 00  WA  0   0 16
+  [ 8] .rodata           PROGBITS        0000000000000000 00e5e0 01e57c 00 AMS  0   0 16
+  [ 9] .text             PROGBITS        0000000000000000 02d000 054ee4 00 AXo  0   0 4096
+  [12] .text.ftrace_trampoline PROGBITS        0000000000000000 081ef2 000001 00  AX  0   0  1
+  [18] .rela.text.__cfi_check RELA            0000000000000000 09b7c8 048498 18   I 77   9  8
+  [20] .rela.eh_frame    RELA            0000000000000000 0e3d20 006c78 18   I 77  17  8
+  [24] .rela.altinstructions RELA            0000000000000000 10a0f8 010da0 18   I 77   3  8
+  [27] .rela.data.kprcs_ktype RELA            0000000000000000 122398 002b08 18   I 77   7  8
+  [28] .rela.rodata.kprcs_group RELA            0000000000000000 124ea0 00ee98 18   I 77   8  8
+  [30] .rela.debug_loc   RELA            0000000000000000 275070 05cdf0 18   I 77  29  8
+  [32] .debug_info       PROGBITS        0000000000000000 2eed7b 9b735f 00      0   0  1
+  [33] .rela.debug_info  RELA            0000000000000000 ca60e0 12f3f90 18   I 77  32  8
+  [35] .rela.debug_ranges RELA            0000000000000000 1fdb1b0 08c2e0 18   I 77  34  8
+  [38] .rela.debug_line  RELA            0000000000000000 2245dc8 006c48 18   I 77  37  8
+  [41] .modinfo          PROGBITS        0000000000000000 0957c0 0003e0 00   A  0   0  1
+  [43] .rela.fixup       RELA            0000000000000000 224cb30 000078 18   I 77  42  8
+  [52] .rela.init.text   RELA            0000000000000000 224d3d0 000078 18   I 77  51  8
+  [54] .rela.exit.text   RELA            0000000000000000 224d448 000048 18   I 77  53  8
+  [56] .rela.init.data   RELA            0000000000000000 224d490 000048 18   I 77  55  8
+  [58] .rela.exit.data   RELA            0000000000000000 224d4d8 000018 18   I 77  57  8
+  [65] .rela.ref.data    RELA            0000000000000000 224d8b0 000900 18   I 77  64  8
+  [71] .gnu.linkonce.this_module PROGBITS        0000000000000000 0968c0 000400 00  WA  0   0 64
+  [72] .rela.gnu.linkonce.this_module RELA            0000000000000000 224e558 000030 18   I 77  71  8
+  [77] .symtab           SYMTAB          0000000000000000 224e588 04dce8 18     79 11350  8
+  [79] .strtab           STRTAB          0000000000000000 229c725 02be88 00      0   0  1
+=== section count and relocation count ===
+section_headers=80
+relocation_sections=28
+=== full modinfo (new) ===
+filename:       /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+license:        GPL
+version:        r26p0-01eac0 (UK version 11.27)
+import_ns:      VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver
+import_ns:      VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver
+vermagic:       5.15.216-00061-g57c1481ff527-dirty SMP preempt mod_unload modversions aarch64
+name:           mali_kbase
+depends:        
+alias:          of:N*T*Carm,malit6xx
+alias:          of:N*T*Carm,malit6xxC*
+alias:          of:N*T*Carm,mali-midgard
+alias:          of:N*T*Carm,mali-midgardC*
+alias:          of:N*T*Carm,mali-bifrost
+alias:          of:N*T*Carm,mali-bifrostC*
+srcversion:     A107726E322467640AB1FDB
+parm:           corestack_driver_control:Let the driver power on/off the GPU core stack independently without involving the Power Domain Controller. This should only be enabled on platforms for which integration of the PDC to the Mali GPU is known to be problematic. (bool)
+parm:           override_l2_hash:Override L2 hash config for testing (byte)
+parm:           override_l2_size:Override L2 size config for testing (byte)
+=== required modinfo fields (new) ===
+name: mali_kbase 
+version: r26p0-01eac0 (UK version 11.27) 
+license: GPL 
+vermagic: 5.15.216-00061-g57c1481ff527-dirty SMP preempt mod_unload modversions aarch64 
+srcversion: A107726E322467640AB1FDB 
+depends:  
+alias: of:N*T*Carm,malit6xx of:N*T*Carm,malit6xxC* of:N*T*Carm,mali-midgard of:N*T*Carm,mali-midgardC* of:N*T*Carm,mali-bifrost of:N*T*Carm,mali-bifrostC* 
+parm: corestack_driver_control:Let the driver power on/off the GPU core stack independently without involving the Power Domain Controller. This should only be enabled on platforms for which integration of the PDC to the Mali GPU is known to be problematic. (bool) override_l2_hash:Override L2 hash config for testing (byte) override_l2_size:Override L2 size config for testing (byte) 
+signer: 
+sig_key: 
+=== modinfo old vs new (only filename expected to differ) ===
+--- /home/Fog/projects/kbase_attempt/relink_v30_1_work/verify/modinfo_old.txt	2026-12-26 05:16:28.962554358 +0800
++++ /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/modinfo_new.txt	2026-12-26 05:16:28.924148855 +0800
+@@ -1,4 +1,4 @@
+-filename:       /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
++filename:       /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+ license:        GPL
+ version:        r26p0-01eac0 (UK version 11.27)
+ import_ns:      VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver
+modinfo_body_difference_lines=0
+=== global defined symbol sets old/new ===
+old_global_defined=1629 new_global_defined=1631
+--- /home/Fog/projects/kbase_attempt/relink_v30_1_work/verify/old.global.defined	2026-12-26 05:16:28.993278760 +0800
++++ /home/Fog/projects/kbase_attempt/relink_v30_1_work/verify/new.global.defined	2026-12-26 05:16:29.012481512 +0800
+@@ -1380,6 +1380,8 @@
+ T mtk_get_ged_dvfs_last_commit_idx
+ T mtk_get_vgpu_power_on_flag
+ T mtk_gpu_clock_read_status
++T mtk_gpu_power_control_apply
++T mtk_gpu_power_control_last_rc
+ T mtk_kbase_dump_gpu_memory_usage
+ T mtk_kbase_dump_gpu_memory_usage.cfi_jt
+ T mtk_kbase_gpu_debug_log
+=== GPU bridge symbols with sizes in new ELF, absent/present in old ===
+000000000004638c 0000000000000008 T ged_dvfs_get_last_commit_idx
+000000000004631c 0000000000000070 T mt_gpufreq_get_cur_freq
+0000000000046064 0000000000000044 T mt_gpufreq_power_control_disable
+0000000000046020 0000000000000044 T mt_gpufreq_power_control_enable
+00000000000460a8 0000000000000274 T mtk_gpu_clock_read_status
+0000000000045fb8 0000000000000060 T mtk_gpu_power_control_apply
+0000000000046018 0000000000000008 T mtk_gpu_power_control_last_rc
+--- old ---
+0000000000046278 0000000000000008 T ged_dvfs_get_last_commit_idx
+0000000000046208 0000000000000070 T mt_gpufreq_get_cur_freq
+0000000000045fbc 0000000000000004 T mt_gpufreq_power_control_disable
+0000000000045fb8 0000000000000004 T mt_gpufreq_power_control_enable
+0000000000045fc0 0000000000000248 T mtk_gpu_clock_read_status
+=== symbol acceptance checks ===
+mtk_gpu_power_control_apply: old_defined=0 new_defined=1
+mtk_gpu_power_control_last_rc: old_defined=0 new_defined=1
+=== undefined imports and kernel export resolution ===
+old_unique_undefined=298 new_unique_undefined=298
+undefined type counts (new):
+    298 U
+0 /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/undefined_old_new.diff
+kernel_export_count=15111
+unresolved_count=0
+All new module undefined symbols resolve by name in the same out-of-tree build's kernel Module.symvers.
+=== imports resolved but only present in historical module? side-by-side proof above ===
+=== copy substitution manifests and recipe inputs to evidence ===
+=== final immutable input + output hash snapshot ===
+df757c5eb91cff3cbac475d87d41999372a39cc440d33d496744abef1b2b05af  /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+c0e8c302bdd56ceeb237bc5d8341b7a71d5ee89a294c933b7872f58bb584b2f3  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.ko
+fd98c7cc01e86365ae6c13a0faa07a2b805e63a1f924dc0ff7601804bd21d8b4  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.lto.o
+f7e1717dd156fbb468c6459526ef96e6d82f7255378ff71d6bf333364dc607e2  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.o
+5c5528dcc3b246fb779b340baa1973aa3b18e1438e122a419baaa32aa5d124ce  /home/Fog/projects/kbase_attempt/midgard/mali_kbase.mod.o
+122cf5e2dbf9a825934403854a78d85ed1282c7211708690243745ec7caa06f6  /home/Fog/projects/kbase_attempt/midgard/platform/mtk_platform_common/mtk_vendor_stubs_5_15.o
+cad82e892212a0e4f9c079b92c89ce5744f84d4b6499aef472d50057938f1fc1  /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/mtk_vendor_stubs_5_15.o
+df757c5eb91cff3cbac475d87d41999372a39cc440d33d496744abef1b2b05af  /home/Fog/projects/begonia-gki-5.15/evidence/p3c28/p5_gpu/relink_v30_1/mali_kbase.ko
+=== VERIFY_OK ===

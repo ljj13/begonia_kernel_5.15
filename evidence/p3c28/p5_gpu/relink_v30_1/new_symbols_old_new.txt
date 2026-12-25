@@ -1,0 +1,2 @@
+mtk_gpu_power_control_apply: old_defined=0 new_defined=1
+mtk_gpu_power_control_last_rc: old_defined=0 new_defined=1

@@ -1,0 +1,32 @@
+{
+  "suite": "p3d6-usbdiag-qemu-user",
+  "passed": 4,
+  "failed": 0,
+  "tests": [
+    {
+      "name": "ready_eacm",
+      "exit": 0,
+      "elapsed_s": 2.034,
+      "kmsg_lines": 62,
+      "reports": 2
+    },
+    {
+      "name": "no_udc_error_record",
+      "exit": 0,
+      "elapsed_s": 1.02,
+      "recorded_errors": 1
+    },
+    {
+      "name": "late_udc_hot_bind",
+      "exit": 0,
+      "elapsed_s": 4.026,
+      "late_bind": true
+    },
+    {
+      "name": "cmdline_validation_and_udc_fallback",
+      "exit": 0,
+      "elapsed_s": 1.028,
+      "warnings": 6
+    }
+  ]
+}

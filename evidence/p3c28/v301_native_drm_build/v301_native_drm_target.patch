@@ -1,0 +1,60 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4338,4 +4338,57 @@
+     flat = True,
+ )
+ 
++
++# --- BEGIN begonia P3-C.28 v301 native DRM build-only candidate ---
++# P3-C.28 v30.1 offline-only native DRM candidate. Uses the audited v30
++# opt-in fragment plus v301 opt-ins, with the existing P3-E.4.2 native DRM
++# fragment last. Deliberately excludes begonia_gki_dash2.config: that
++# dashboard target explicitly disables native DRM/D-PHY/panel/backlight.
++# Built-in MT6785 DRM/KMS is the only KMS driver in this candidate; this
++# target is never part of the normal diagnostic image.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v301_native_drm_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v301_native_drm",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v301_native_drm_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v301_native_drm_dist",
++    data = [
++        ":kernel_aarch64_begonia_v301_native_drm",
++    ],
++    flat = True,
++)
++# --- END begonia P3-C.28 v301 native DRM build-only candidate ---
++
+ # --- END begonia P3-C.28 v301 set ---

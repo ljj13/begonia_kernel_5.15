@@ -1,0 +1,19 @@
+[PASS] magic_ANDROID
+[PASS] header_version_2
+[PASS] page_size_2048
+[PASS] kernel_is_gzip
+[PASS] kernel_prefix_matches_image_gz
+[PASS] kernel_trailing_is_board_dtb
+[PASS] dtb_segment_declared
+[PASS] dtb_segment_matches_board_dtb
+[PASS] dtb_addr_matches_stock
+[PASS] dtb_offset_page_aligned
+[PASS] ramdisk_matches_stock_payload
+[PASS] tail_is_zero_padding
+[PASS] no_avb_footer
+[PASS] fits_partition_64MiB
+[PASS] stock_layout_same_shape
+layout={'kernel': {'start': 2048, 'end': 15901918, 'bytes': 15899870}, 'ramdisk': {'start': 15902720, 'end': 17721982, 'bytes': 1819262}, 'second': {'start': 17723392, 'end': 17723392, 'bytes': 0}, 'dtb': {'start': 17723392, 'end': 17737878, 'bytes': 14486}, 'tail': {'start': 17737878, 'end': 17739776, 'bytes': 1898}}
+stock_layout={'kernel': {'start': 2048, 'end': 19473631, 'bytes': 19471583}, 'ramdisk': {'start': 19474432, 'end': 21293694, 'bytes': 1819262}, 'second': {'start': 21295104, 'end': 21295104, 'bytes': 0}, 'dtb': {'start': 21295104, 'end': 21460318, 'bytes': 165214}, 'tail': {'start': 21460318, 'end': 67108864, 'bytes': 45648546}}
+BOOT_IMAGE_STRUCTURE_PASS passed=15/15
+json=/home/Fog/projects/begonia-gki-5.15/artifacts/bootimg_p3c28_v301_android_diag/pack_20261226_050604/verify_android.json
