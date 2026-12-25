@@ -1,0 +1,217 @@
+=== build_device.sh start 20261226_003735 ===
+TARGET=//common:kernel_aarch64_begonia_v30_combined_dist
+DIST=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735
+LOG=/home/Fog/projects/begonia-gki-5.15/logs/p0_stack_20261226_003735.log
+JOBS=6  LOCAL=1  LTO=thin  AFFINITY=none  BAZEL_FLAGS=none
+--- source state ---
+common HEAD    : 68c395154f226fd56cbbe4946a0176df14cdec91
+common branch  : port/begonia-5.15-bringup
+Makefile ver   : VERSION=5 PATCHLEVEL=15 SUBLEVEL=216 
+common dirty   : 4 files
+dirty files:
+ M drivers/gpu/drm/tiny/begonia_dash2.c
+ M drivers/regulator/begonia_regulator_diag.c
+ M drivers/soc/mediatek/begonia_dt_compat.c
+ M include/linux/begonia_regulator_diag.h
+host: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64 / nproc=16 / 15 GiB RAM
+disk: 843G free on /
+--- building: //common:kernel_aarch64_begonia_v30_combined_dist (bazel extra: --jobs=6 --make_jobs=6 --lto=thin --config=local --cache_dir=/home/Fog/projects/begonia-gki-5.15/sources/gki/out/cache) ---
+Starting local Bazel server and connecting to it...
+Loading: 
+Loading: 
+Loading: 
+Loading: 1 packages loaded
+Loading: 1 packages loaded
+    currently loading: common
+Analyzing: target //common:kernel_aarch64_begonia_v30_combined_dist (2 packages loaded)
+Analyzing: target //common:kernel_aarch64_begonia_v30_combined_dist (2 packages loaded, 0 targets configured)
+Analyzing: target //common:kernel_aarch64_begonia_v30_combined_dist (54 packages loaded, 87739 targets configured)
+INFO: Analyzed target //common:kernel_aarch64_begonia_v30_combined_dist (54 packages loaded, 87751 targets configured).
+ checking cached actions
+INFO: Found 1 target...
+[0 / 7] [Prepa] BazelWorkspaceStatusAction stable-status.txt
+[164 / 265] checking cached actions
+[265 / 266] [Prepa] Building kernel (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v30_combined
+[265 / 266] Building kernel (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v30_combined; 1s local
+[265 / 266] Building kernel (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v30_combined; 9s local
+[265 / 266] Building kernel (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v30_combined; 39s local
+[265 / 266] Building kernel (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v30_combined; 99s local
+[265 / 266] Building kernel (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v30_combined; 159s local
+[265 / 266] Building kernel (begonia_gki;begonia_gki_dash2.config;begonia_gki_diag.config;begonia_gki_v201_power.config;begonia_gki_v201_usb.config;begonia_gki_v21_drivers.config;begonia_gki_v22_reg_audit.config;begonia_gki_v23_touch_wakeup.config;begonia_gki_v27_i2c.config;begonia_gki_v27_mt6360.config;begonia_gki_v28_android_diag.config;begonia_gki_v30_combined.config;lto=thin;notrim) @//common:kernel_aarch64_begonia_v30_combined; 219s local
+Target //common:kernel_aarch64_begonia_v30_combined_dist up-to-date:
+  bazel-bin/common/kernel_aarch64_begonia_v30_combined_dist
+INFO: Elapsed time: 298.592s, Critical Path: 260.86s
+INFO: 2 processes: 1 internal, 1 local.
+INFO: Build completed successfully, 2 total actions
+INFO: Running command line: bazel-bin/common/kernel_aarch64_begonia_v30_combined_dist '--dist_dir=/home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735'
+[dist] INFO: Copying to /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/System.map
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/modules.builtin
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/modules.builtin.modinfo
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/vmlinux
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/vmlinux.symvers
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/Image
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/Image.lz4
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/Image.gz
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/mt6785.dtb
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/mt6785-begonia.dtb
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/zram.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/btbcm.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/btqca.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/btsdio.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/hci_uart.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/can-dev.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/slcan.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/vcan.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/mii.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/bsd_comp.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/ppp_deflate.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/ppp_generic.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/ppp_mppe.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/pppox.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/pptp.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/slhc.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/aqc111.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/asix.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/ax88179_178a.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/cdc_eem.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/cdc_ether.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/cdc_ncm.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/r8152.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/r8153_ecm.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/rtl8150.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/usbnet.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/cdc-acm.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/ftdi_sio.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/usbserial.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/kheaders.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/libarc4.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/zsmalloc.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/6lowpan.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/nhc_dest.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/nhc_fragment.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/nhc_hop.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/nhc_ipv6.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/nhc_mobility.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/nhc_routing.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/nhc_udp.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/8021q.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/bluetooth.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/hidp.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/rfcomm.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/can.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/can-bcm.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/can-gw.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/can-raw.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/ieee802154_6lowpan.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/ieee802154.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/ieee802154_socket.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/l2tp_core.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/l2tp_ppp.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/mac802154.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/nfc.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/rfkill.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/diag.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/tipc.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/mediatek-cpufreq-hw.ko
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/kernel_aarch64_begonia_v30_combined_modules
+[dist] DEBUG: Copying file: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735/kernel_aarch64_begonia_v30_combined_Module.symvers
+--- exit code: 0, elapsed: 299 s (4 min) ---
+--- peaks: RSS total 9315376 KB (~9097 MiB), procs 53, clang/lld 3 ---
+--- samples: /home/Fog/projects/begonia-gki-5.15/logs/device_build_20261226_003735_mem.txt ---
+--- out size: 9.4G ---
+--- P3-C.25 proc lifecycle acceptance ---
+{"verdict": "PASS", "errors": []}
+PROC_LIFECYCLE_ACCEPTANCE_PASS
+--- P3-C.28 stack frame acceptance ---
+STACK_FRAME_ACCEPTANCE_PASS limit=2048 log=scanned elf=measured=252
+STACK_FRAME_ACCEPTANCE_PASS
+=== finalize_dist: /home/Fog/projects/begonia-gki-5.15/artifacts/dist_p3c28_p0_stack_20261226_003735 ===
+copied Module.symvers (911447 B)
+copied .config (197357 B, 7250 lines)
+kernel release: 5.15.216-android14-11-maybe-dirty
+depmod OK: modules.dep 59 lines
+manifest: 78 entries
+total files in dist: 78
+FINALIZE_OK
+--- artifacts ---
+total 638784
+-rwxr-xr-x 1 Fog Fog     65081 Dec 26 00:42 6lowpan.ko
+-rwxr-xr-x 1 Fog Fog     90217 Dec 26 00:42 8021q.ko
+-rwxr-xr-x 1 Fog Fog  41470464 Dec 26 00:42 Image
+-rwxr-xr-x 1 Fog Fog  16171464 Dec 26 00:42 Image.gz
+-rwxr-xr-x 1 Fog Fog  19387863 Dec 26 00:42 Image.lz4
+-rw-r--r-- 1 Fog Fog      2937 Dec 26 00:42 MANIFEST.txt
+-rwxr-xr-x 1 Fog Fog    911447 Dec 26 00:42 Module.symvers
+-rwxr-xr-x 1 Fog Fog  10910027 Dec 26 00:42 System.map
+-rwxr-xr-x 1 Fog Fog     60721 Dec 26 00:42 aqc111.ko
+-rwxr-xr-x 1 Fog Fog    141369 Dec 26 00:42 asix.ko
+-rwxr-xr-x 1 Fog Fog     85081 Dec 26 00:42 ax88179_178a.ko
+-rwxr-xr-x 1 Fog Fog   1901273 Dec 26 00:42 bluetooth.ko
+-rwxr-xr-x 1 Fog Fog     28353 Dec 26 00:42 bsd_comp.ko
+-rwxr-xr-x 1 Fog Fog     46033 Dec 26 00:42 btbcm.ko
+-rwxr-xr-x 1 Fog Fog     52409 Dec 26 00:42 btqca.ko
+-rwxr-xr-x 1 Fog Fog     39745 Dec 26 00:42 btsdio.ko
+-rwxr-xr-x 1 Fog Fog     74873 Dec 26 00:42 can-bcm.ko
+-rwxr-xr-x 1 Fog Fog     95025 Dec 26 00:42 can-dev.ko
+-rwxr-xr-x 1 Fog Fog     56129 Dec 26 00:42 can-gw.ko
+-rwxr-xr-x 1 Fog Fog     65905 Dec 26 00:42 can-raw.ko
+-rwxr-xr-x 1 Fog Fog     66065 Dec 26 00:42 can.ko
+-rwxr-xr-x 1 Fog Fog    103737 Dec 26 00:42 cdc-acm.ko
+-rwxr-xr-x 1 Fog Fog     25377 Dec 26 00:42 cdc_eem.ko
+-rwxr-xr-x 1 Fog Fog     58225 Dec 26 00:42 cdc_ether.ko
+-rwxr-xr-x 1 Fog Fog    100961 Dec 26 00:42 cdc_ncm.ko
+-rwxr-xr-x 1 Fog Fog     19833 Dec 26 00:42 diag.ko
+-rwxr-xr-x 1 Fog Fog    193673 Dec 26 00:42 ftdi_sio.ko
+-rwxr-xr-x 1 Fog Fog    277105 Dec 26 00:42 hci_uart.ko
+-rwxr-xr-x 1 Fog Fog    132609 Dec 26 00:42 hidp.ko
+-rwxr-xr-x 1 Fog Fog    312057 Dec 26 00:42 ieee802154.ko
+-rwxr-xr-x 1 Fog Fog     62633 Dec 26 00:42 ieee802154_6lowpan.ko
+-rwxr-xr-x 1 Fog Fog     90657 Dec 26 00:42 ieee802154_socket.ko
+-rwxr-xr-x 1 Fog Fog    911447 Dec 26 00:42 kernel_aarch64_begonia_v30_combined_Module.symvers
+-rwxr--r-- 1 Fog Fog      1514 Dec 25 20:18 kernel_aarch64_begonia_v30_combined_modules
+-rwxr-xr-x 1 Fog Fog   3773649 Dec 26 00:42 kheaders.ko
+-rwxr-xr-x 1 Fog Fog    158505 Dec 26 00:42 l2tp_core.ko
+-rwxr-xr-x 1 Fog Fog     89665 Dec 26 00:42 l2tp_ppp.ko
+-rwxr-xr-x 1 Fog Fog     15889 Dec 26 00:42 libarc4.ko
+-rwxr-xr-x 1 Fog Fog    273897 Dec 26 00:42 mac802154.ko
+-rwxr-xr-x 1 Fog Fog     28609 Dec 26 00:42 mediatek-cpufreq-hw.ko
+-rwxr-xr-x 1 Fog Fog     33809 Dec 26 00:42 mii.ko
+-rw-r--r-- 1 Fog Fog     67944 Dec 26 00:42 modules.alias
+-rwxr-xr-x 1 Fog Fog     23288 Dec 26 00:42 modules.builtin
+-rwxr-xr-x 1 Fog Fog    146979 Dec 26 00:42 modules.builtin.modinfo
+-rw-r--r-- 1 Fog Fog      1454 Dec 26 00:42 modules.dep
+-rw-r--r-- 1 Fog Fog     13924 Dec 26 00:42 modules.symbols
+-rwxr-xr-x 1 Fog Fog     14486 Dec 26 00:42 mt6785-begonia.dtb
+-rwxr-xr-x 1 Fog Fog     10416 Dec 26 00:42 mt6785.dtb
+-rwxr-xr-x 1 Fog Fog    340129 Dec 26 00:42 nfc.ko
+-rwxr-xr-x 1 Fog Fog     17433 Dec 26 00:42 nhc_dest.ko
+-rwxr-xr-x 1 Fog Fog     17465 Dec 26 00:42 nhc_fragment.ko
+-rwxr-xr-x 1 Fog Fog     17425 Dec 26 00:42 nhc_hop.ko
+-rwxr-xr-x 1 Fog Fog     17369 Dec 26 00:42 nhc_ipv6.ko
+-rwxr-xr-x 1 Fog Fog     17465 Dec 26 00:42 nhc_mobility.ko
+-rwxr-xr-x 1 Fog Fog     17393 Dec 26 00:42 nhc_routing.ko
+-rwxr-xr-x 1 Fog Fog     24537 Dec 26 00:42 nhc_udp.ko
+-rwxr-xr-x 1 Fog Fog     26785 Dec 26 00:42 ppp_deflate.ko
+-rwxr-xr-x 1 Fog Fog    147305 Dec 26 00:42 ppp_generic.ko
+-rwxr-xr-x 1 Fog Fog     27713 Dec 26 00:42 ppp_mppe.ko
+-rwxr-xr-x 1 Fog Fog     27297 Dec 26 00:42 pppox.ko
+-rwxr-xr-x 1 Fog Fog     47105 Dec 26 00:42 pptp.ko
+-rw-r--r-- 1 Fog Fog      2505 Dec 26 00:42 proc_lifecycle_acceptance.json
+-rwxr-xr-x 1 Fog Fog    330945 Dec 26 00:42 r8152.ko
+-rwxr-xr-x 1 Fog Fog     23425 Dec 26 00:42 r8153_ecm.ko
+-rwxr-xr-x 1 Fog Fog    281737 Dec 26 00:42 rfcomm.ko
+-rwxr-xr-x 1 Fog Fog     77753 Dec 26 00:42 rfkill.ko
+-rwxr-xr-x 1 Fog Fog     48553 Dec 26 00:42 rtl8150.ko
+-rwxr-xr-x 1 Fog Fog     42025 Dec 26 00:42 slcan.ko
+-rwxr-xr-x 1 Fog Fog     24825 Dec 26 00:42 slhc.ko
+-rw-r--r-- 1 Fog Fog       526 Dec 26 00:42 stack_frame_acceptance.json
+-rwxr-xr-x 1 Fog Fog    911697 Dec 26 00:42 tipc.ko
+-rwxr-xr-x 1 Fog Fog    130753 Dec 26 00:42 usbnet.ko
+-rwxr-xr-x 1 Fog Fog    152513 Dec 26 00:42 usbserial.ko
+-rwxr-xr-x 1 Fog Fog     22985 Dec 26 00:42 vcan.ko
+-rwxr-xr-x 1 Fog Fog 551447632 Dec 26 00:42 vmlinux
+-rwxr-xr-x 1 Fog Fog    887632 Dec 26 00:42 vmlinux.symvers
+-rwxr-xr-x 1 Fog Fog     78185 Dec 26 00:42 zram.ko
+-rwxr-xr-x 1 Fog Fog     84705 Dec 26 00:42 zsmalloc.ko
+BUILD_OK

@@ -1,0 +1,216 @@
+=== begonia P3 admission gate (P2.32, OFFLINE ONLY) ===
+TIME=2026-12-26T01:53:55+08:00
+ROOT=<WS>
+DIST=artifacts/dist_p3c28_p0_stack_20261226_003735
+DIST_SELECTION: traceable=True provenance=artifacts/provenance_p3c28_p0_stack_20261226_003735.txt ignored_newer=none
+DTB=artifacts/dist_p3c28_p0_stack_20261226_003735/mt6785-begonia.dtb
+BOOT=-
+PROVENANCE=artifacts/provenance_p3c28_p0_stack_20261226_003735.txt
+OFFLINE_VERIFY=none fresh=False
+
+STORAGE TOPOLOGY: primary=UFS votes={'UFS': 6, 'EMMC': 0}
+  rule: UFS>=5 且领先>=3 => UFS；EMMC>=5 且领先>=3 => EMMC；否则 UNKNOWN
+  evidence: DTB: ufshci@11270000 status=okay
+  evidence: DTB: 无 ufs_mphy@11fa0000 节点（同样只是本构建缺描述）
+  evidence: DTB: mmc@11230000 status=disabled；源码注释称 msdc0=eMMC，但这是移植假设，旧版把它当系统存储正是本次要修掉的口径
+  evidence: BOOT_CHAIN_ANALYSIS.md: boot -> /dev/block/sdc34
+  evidence: BOOT_CHAIN_ANALYSIS.md: by-name boot 的 sha256 与 stock boot 一致
+  mmc_role: mmc@11230000 是本 5.15 DT 的 MSDC0 候选（status=disabled），不是系统存储证据
+
+LEVELS (all):
+LEVEL P3-A: NOT_READY - buildable（可构建、可装载）
+  blockers:
+    - A5_boot_image: unverified - [UNVERIFIED] G11_boot_header: 无可用 boot*.img
+  evidence:
+    - [pass] A1_build 构建退出码与产物可溯源: [PASS] O01_build_exit: provenance=artifacts/provenance_p3c28_p0_stack_20261226_003735.txt build_log_verdict=BUILD_OK image_sha_match=yes build_log=logs/p0_stack_20261226_003735.log
+    - [pass] A2_artifacts_arch 产物齐全 + 架构/版本自洽: [PASS] O02_artifacts_present: dist=artifacts/dist_p3c28_p0_stack_20261226_003735 Image=41470464B Image.gz=16171464B Image.lz4=19387863B vmlinux=551447632B System.map=10910027B Module.symvers=911447B .config=197357B dtb=artifacts/dist_p3c28_p0_stack_20261226_003735/mt6785-begonia.dtb
+    - [pass] A3_dts_compile DTS 可编译（dtc/cpp）: [PASS] O08_dts_compile: compiled=2/2 failures=0 dtc_warnings=0 roundtrip=identical details=none（编译≠硬件启动）
+    - [pass] A4_uart_early 串口/早期日志通路: [PASS] G05_uart_early: serial@11002000 status=okay stdout-path="serial0:921600n8" console=ttyS0=True（仅 DT 通路，无串口实机日志）
+    - [unverified] A5_boot_image boot 头/载荷/压缩/装载预算自洽: [UNVERIFIED] G11_boot_header: 无可用 boot*.img
+    - [pass] A6_dtb_roundtrip DTB round-trip 一致: [PASS] G09_dtb_roundtrip: dtb=artifacts/dist_p3c28_p0_stack_20261226_003735/mt6785-begonia.dtb recompile_same=True rc=0/0 err=<tmp>/a.dts:415.3-24: Warning (clocks_property): /pwrap@1000d000:clocks: cell 0 is not a phandle reference <tmp>/a.dts:415.3-24: Warning (c…（只证明序列化稳定，不是硬件验证）
+    - [support:PASS] O14_build_current: 最新构建尝试: device_build_20261226_003735.log=OK(rc=0); device_build_20261225_200317.log=OK(rc=0); device_build_20261225_195513.log=FAILED(rc=1)；最新完成≠dist 溯源，仅作并行构建状态提示
+    - [support:PASS] O10_image_budget: Image.gz=16171464/47185920 Image.lz4=19387863/53477376 Image=41470464/67108864 all_within_GKI_budget
+    - [support:PASS] O12_warnings: total=0 source=logs/p0_stack_20261226_003735.log（0 warning 也只是编译静态结果）
+    - [support:UNVERIFIED] O11_boot_roundtrip: 无 logs/offline/boot_roundtrip_*.txt
+    - [support:PASS] G02_artifact_trace: provenance=artifacts/provenance_p3c28_p0_stack_20261226_003735.txt complete=YES dist_files=79 image_sha_match=yes
+    - [support:UNVERIFIED] HW01_boot_attempt: 未发现本内核的串口/earlycon/ramoops 实机日志；logs/bootchain 下的 ufshcd/sd 日志来自原厂内核，不能当作本内核已启动的证据
+
+LEVEL P3-B: NOT_READY - bringup-ready（SoC 基础驱动 + UFS host/PHY 静态就绪）
+  blockers:
+    - 前置 P3-A 状态为 NOT_READY，本级不能判 GO
+  evidence:
+    - [pass] B1_soc_basic SoC 基础节点集合: [PASS] G03_soc_basic: psci/timer/gic/cpus=ok（DT 静态拓扑，不等于 CPU 已起）
+    - [pass] B2_clock clock provider 与消费关系: [PASS] G04_clock_provider: providers=ok uart0=<0x0c 0x0d 0x15>（provider 存在≠clock probe 成功）
+    - [pass] B3_pinctrl_eint pinctrl/eint 表与节点: [PASS] G06_pinctrl_eint: pinctrl@10005000 present=True reg-names_has_eint=True gpio-ranges=<0x0b 0x00 0x00 0xd2>（静态节点，未验证 eint probe）
+    - [pass] B4_pwrap pwrap/PMIC regulator: [PASS] G07_pmic_regulator: pwrap status=okay mt6359=True rails=41（静态 regulator 表，未验证 pwrap 读写）
+    - [pass] B5_ufs_host_dt UFS host DT（ufshci@11270000）: [PASS] C02_ufs_host_dt: ufshci@11270000 source=sources/gki/common/arch/arm64/boot/dts/mediatek/mt6785.dtsi:636 dtb=present status=okay compatible="mediatek,mt8183-ufshci" missing=none
+    - [pass] B6_ufs_phy_dt UFS PHY DT（ufs-phy@11fa0000）: [PASS] C03_ufs_phy_dt: ufs-phy@11fa0000 source=sources/gki/common/arch/arm64/boot/dts/mediatek/mt6785.dtsi:662 dtb=present status=okay missing=none
+    - [pass] B7_ufs_config MediaTek UFS host/PHY 驱动配置: [PASS] C04_ufs_host_driver: CONFIG_SCSI_UFS_MEDIATEK source=y dist=y source_files=sources/gki/common/arch/arm64/configs/begonia_gki_defconfig
+    - [support:PASS] O05_config_diff: added=5078 removed=0 changed=3 same=740 ref=sources/gki/common/arch/arm64/configs/gki_defconfig dist=artifacts/dist_p3c28_p0_stack_20261226_003735/.config（仅统计差异，不代表配置正确）
+    - [support:PASS] O07_module_deps: entries=59 deps_missing=0 ko=59
+    - [support:UNVERIFIED] O06_kmi_symbols: 无 logs/gki/kmi_verify_*.log
+    - [support:UNVERIFIED] O13_link_symbols: 无 link_symbols 报告
+    - [support:UNVERIFIED] HW02_soc_probe_log: 未发现本内核 dmesg 中 clk/pinctrl/pwrap 的 probe 成功记录；DT 节点和链接符号都不是运行时验证
+
+LEVEL P3-C: NOT_READY - storage/runtime（UFS 系统存储的目标内核运行时识别）
+  blockers:
+    - C1_ufs_runtime: unverified - [PASS] C01_storage_topology: primary=UFS votes={'UFS': 6, 'EMMC': 0} rule=UFS>=5 且领先>=3 => UFS；EMMC>=5 且领先>=3 => EMMC；否则 UNKNOWN
+    - 前置 P3-B 状态为 NOT_READY，本级不能判 GO
+  evidence:
+    - [unverified] C1_ufs_runtime 目标内核 UFS 运行时识别: [PASS] C01_storage_topology: primary=UFS votes={'UFS': 6, 'EMMC': 0} rule=UFS>=5 且领先>=3 => UFS；EMMC>=5 且领先>=3 => EMMC；否则 UNKNOWN
+    - [support:FAIL] G08_mmc_deps: mmc@11230000 status=disabled vmmc=yes vqmmc=no pinctrl-names="default\0state_uhs" topology=UFS -> 仅旧口径证据，UFS/UNKNOWN 下不阻断
+    - [support:PASS] C07_scsi_block: SCSI/BLK_DEV_SD/SCSI_UFSHCD/PLATFORM=SCSI=y,BLK_DEV_SD=y,SCSI_UFSHCD=y,SCSI_UFSHCD_PLATFORM=y
+
+LEVEL P3-D: NOT_READY - first-stage-boot（Android init 与 platform/bootdevice 挂载）
+  blockers:
+    - D2_android_init: unverified - [UNVERIFIED] HW04_android_init_log: 未发现本内核启动到 Android init、解析 fstab 并挂载 /system /vendor /data 的日志
+    - 前置 P3-C 状态为 NOT_READY，本级不能判 GO
+  evidence:
+    - [pass] D1_bootdevice_path platform/bootdevice/by-name 路径兼容: [PASS] D03_bootdevice_path: stock fstab platform/bootdevice path=no; ufs-mediatek.c device_rename/bootdevice=yes; DTS bootdevice=no; 5.15 原厂 ufs-mediatek 无 device_rename，本项目已按 4.14 ref 增补 (ufs-mediatek.c:1572；device_rename 在 core.c:4297 导出)；满足 platform/bootdevice 命名
+    - [unverified] D2_android_init 目标内核启动到 Android init 并挂载: [UNVERIFIED] HW04_android_init_log: 未发现本内核启动到 Android init、解析 fstab 并挂载 /system /vendor /data 的日志
+    - [support:UNVERIFIED] D01_fstab: 无 logs/bootchain/parse4.log
+    - [support:PASS] D02_partition_table: by-name_names=1 table_entries=11 boot_source=sdc34 doc_says_52=True（stock 真机读取，只作静态输入）
+
+CRITERIA (16 counted in scope; state rule: contradiction=fail, target-runtime=unverified, deterministic=pass):
+  [PASS] A1_build 构建退出码与产物可溯源
+    source: artifacts/provenance_*.txt; logs/device_build_*.log; artifacts/dist_begonia/Image
+    severity=blocker blocks=O01_build_exit
+    evidence: [PASS] O01_build_exit: provenance=artifacts/provenance_p3c28_p0_stack_20261226_003735.txt build_log_verdict=BUILD_OK image_sha_match=yes build_log=logs/p0_stack_20261226_003735.log
+  [PASS] A2_artifacts_arch 产物齐全 + 架构/版本自洽
+    source: dist/Image; dist/.config; dist/vmlinux; dist/System.map
+    severity=blocker blocks=O02_artifacts_present,O03_arch_check,O04_version_check
+    evidence: [PASS] O02_artifacts_present: dist=artifacts/dist_p3c28_p0_stack_20261226_003735 Image=41470464B Image.gz=16171464B Image.lz4=19387863B vmlinux=551447632B System.map=10910027B Module.symvers=911447B .config=197357B dtb=artifacts/dist_p3c28_p0_stack_20261226_003735/mt6785-begonia.dtb
+    evidence: [PASS] O03_arch_check: vmlinux=ELF64/LSB/e_machine=183; Image magic=b'ARMd' image_size=42336256
+    evidence: [PASS] O04_version_check: version=5.15.216-android14-11-maybe-dirty source=vmlinux@24562368 expected=5.15.216*
+  [PASS] A3_dts_compile DTS 可编译（dtc/cpp）
+    source: sources/gki/common/arch/arm64/boot/dts/mediatek/mt6785*.dts*
+    severity=blocker blocks=O08_dts_compile
+    evidence: [PASS] O08_dts_compile: compiled=2/2 failures=0 dtc_warnings=0 roundtrip=identical details=none（编译≠硬件启动）
+  [PASS] A4_uart_early 串口/早期日志通路
+    source: DTB chosen/stdout-path; DTB serial@11002000; cmdline console=
+    severity=blocker blocks=G05_uart_early
+    evidence: [PASS] G05_uart_early: serial@11002000 status=okay stdout-path="serial0:921600n8" console=ttyS0=True（仅 DT 通路，无串口实机日志）
+  [UNVERIFIED] A5_boot_image boot 头/载荷/压缩/装载预算自洽
+    source: logs/offline/boot/pack_*/boot*.img; dist/Image*; boot_roundtrip_*.txt
+    severity=blocker blocks=G11_boot_header,G12_compression,G13_load_budget
+    evidence: [UNVERIFIED] G11_boot_header: 无可用 boot*.img
+    evidence: [PASS] G12_compression: gz_magic=1f8b decompressed_equal=True lz4_magic=02214c18 legacy=True
+    evidence: [PASS] G13_load_budget: Image=41470464B load=0x40080000 end=0x4280ca00 load_limit=0x47c80000 budget=0x7c00000 ok=True
+  [PASS] A6_dtb_roundtrip DTB round-trip 一致
+    source: dist/mt6785-begonia.dtb; dtc -I dtb -O dts
+    severity=blocker blocks=G09_dtb_roundtrip
+    evidence: [PASS] G09_dtb_roundtrip: dtb=artifacts/dist_p3c28_p0_stack_20261226_003735/mt6785-begonia.dtb recompile_same=True rc=0/0 err=<tmp>/a.dts:415.3-24: Warning (clocks_property): /pwrap@1000d000:clocks: cell 0 is not a phandle reference <tmp>/a.dts:415.3-24: Warning (c…（只证明序列化稳定，不是硬件验证）
+  [PASS] B1_soc_basic SoC 基础节点集合
+    source: DTB topckgen/infracfg/apmix/pwrap/serial
+    severity=blocker blocks=G03_soc_basic
+    evidence: [PASS] G03_soc_basic: psci/timer/gic/cpus=ok（DT 静态拓扑，不等于 CPU 已起）
+  [PASS] B2_clock clock provider 与消费关系
+    source: DTB clock-controller; drivers/clk/mediatek/clk-mt6785.c
+    severity=blocker blocks=G04_clock_provider
+    evidence: [PASS] G04_clock_provider: providers=ok uart0=<0x0c 0x0d 0x15>（provider 存在≠clock probe 成功）
+  [PASS] B3_pinctrl_eint pinctrl/eint 表与节点
+    source: DTB pinctrl/eint; pinctrl-mt6785.c/.h
+    severity=blocker blocks=G06_pinctrl_eint,O09_pinctrl_tables
+    evidence: [PASS] G06_pinctrl_eint: pinctrl@10005000 present=True reg-names_has_eint=True gpio-ranges=<0x0b 0x00 0x00 0xd2>（静态节点，未验证 eint probe）
+    evidence: [PASS] O09_pinctrl_tables: reg_cals=13(expect 13) pins=211(expect 211) functions=1005(expect 1005) eint_functions=211（表完整≠pinctrl probe 成功）
+  [PASS] B4_pwrap pwrap/PMIC regulator
+    source: DTB pwrap; mt6359.dtsi; CONFIG_MTK_PMIC_WRAP
+    severity=blocker blocks=G07_pmic_regulator
+    evidence: [PASS] G07_pmic_regulator: pwrap status=okay mt6359=True rails=41（静态 regulator 表，未验证 pwrap 读写）
+  [PASS] B5_ufs_host_dt UFS host DT（ufshci@11270000）
+    source: DTS ufshci@11270000; drivers/ufs/host/ufs-mediatek.c binding
+    severity=blocker blocks=C02_ufs_host_dt,C06_ufs_supplies
+    evidence: [PASS] C02_ufs_host_dt: ufshci@11270000 source=sources/gki/common/arch/arm64/boot/dts/mediatek/mt6785.dtsi:636 dtb=present status=okay compatible="mediatek,mt8183-ufshci" missing=none
+    evidence: [PASS] C06_ufs_supplies: vcc-supply=yes clocks=yes resets=yes
+  [PASS] B6_ufs_phy_dt UFS PHY DT（ufs-phy@11fa0000）
+    source: DTS ufs_mphy@11fa0000; drivers/phy/mediatek/phy-mtk-ufs.c binding
+    severity=blocker blocks=C03_ufs_phy_dt
+    evidence: [PASS] C03_ufs_phy_dt: ufs-phy@11fa0000 source=sources/gki/common/arch/arm64/boot/dts/mediatek/mt6785.dtsi:662 dtb=present status=okay missing=none
+  [PASS] B7_ufs_config MediaTek UFS host/PHY 驱动配置
+    source: .config; arch/arm64/configs/*begonia*defconfig
+    severity=blocker blocks=C04_ufs_host_driver,C05_ufs_phy_driver
+    evidence: [PASS] C04_ufs_host_driver: CONFIG_SCSI_UFS_MEDIATEK source=y dist=y source_files=sources/gki/common/arch/arm64/configs/begonia_gki_defconfig
+    evidence: [PASS] C05_ufs_phy_driver: CONFIG_PHY_MTK_UFS source=n dist=y (selected by SCSI_UFS_MEDIATEK, verified in dist)
+  [UNVERIFIED] C1_ufs_runtime 目标内核 UFS 运行时识别
+    source: /sys/class/scsi_host/; /sys/bus/platform/drivers/ufshcd*; /proc/partitions; /dev/block/by-name/boot
+    severity=blocker blocks=C01_storage_topology,C08_ufs_host_sysfs,C09_ufs_driver_bound,C10_ufs_partitions,C11_boot_android_magic,HW03_storage_probe_log
+    evidence: [PASS] C01_storage_topology: primary=UFS votes={'UFS': 6, 'EMMC': 0} rule=UFS>=5 且领先>=3 => UFS；EMMC>=5 且领先>=3 => EMMC；否则 UNKNOWN
+    evidence: [UNVERIFIED] C08_ufs_host_sysfs: 需要目标内核 /sys/class/scsi_host/*/proc_name=ufshcd；当前无目标内核运行日志
+    evidence: [UNVERIFIED] C09_ufs_driver_bound: 需要目标内核 /sys/bus/platform/drivers/ufshcd* 有绑定；静态 DT/配置不能替代
+    evidence: [UNVERIFIED] C10_ufs_partitions: 需要目标内核 /proc/partitions 出现 sda/sdb/sdc；stock proc_partitions 只证明硬件
+    evidence: [UNVERIFIED] C11_boot_android_magic: 需要目标内核 /dev/block/by-name/boot -> sdc34 可读且首 8 字节 ANDROID!；stock by-name 只作拓扑证据
+    evidence: [UNVERIFIED] HW03_storage_probe_log: 未发现本内核 UFS/MSDC 枚举与块设备注册日志；stock 内核能挂载 /data 只证明硬件可用，不证明本内核能识别
+  [PASS] D1_bootdevice_path platform/bootdevice/by-name 路径兼容
+    source: drivers/ufs/host/ufs-mediatek.c; DTS bootdevice; logs/bootchain/parse4.log
+    severity=blocker blocks=D03_bootdevice_path
+    evidence: [PASS] D03_bootdevice_path: stock fstab platform/bootdevice path=no; ufs-mediatek.c device_rename/bootdevice=yes; DTS bootdevice=no; 5.15 原厂 ufs-mediatek 无 device_rename，本项目已按 4.14 ref 增补 (ufs-mediatek.c:1572；device_rename 在 core.c:4297 导出)；满足 platform/bootdevice 命名
+  [UNVERIFIED] D2_android_init 目标内核启动到 Android init 并挂载
+    source: serial/earlycon/dmesg; init mount logs; AVB/userdata 策略
+    severity=blocker blocks=HW04_android_init_log
+    evidence: [UNVERIFIED] HW04_android_init_log: 未发现本内核启动到 Android init、解析 fstab 并挂载 /system /vendor /data 的日志
+
+AUXILIARY (5; NOT counted, NEVER rendered as PASS):
+  [OBSERVED] G01_host_reliability 构建主机稳定性（环境旁证）
+    source: docs/parts/p2_host.md severity=info
+    evidence: HOST_VERDICT=STABLE reason=16GB 内存上限 + 8GB swap 配置下，03:06–04:45 观测窗口内连续 5 次干净完整构建（累计 >60 分钟构建负载）零 panic、零新增转储、采样无空洞；pagefile 仍为固定 9079 MB，根因未确证，故"稳定"仅限本轮窗口与配置
+  [UNVERIFIED] G10_reserved_mem reserved-memory 冲突（需目标内核日志）
+    source: DTB reserved-memory; target dmesg severity=warn
+    evidence: reserved-memory children≈9 size_props=9；静态 DT 不能证明 启动后保留区不与 kernel/DTB 冲突，需实机 memblock/dmesg 核对
+  [UNVERIFIED] G14_avb AVB 只读检查（自编 boot 未重签）
+    source: boot_roundtrip AVB_FOOTER; vbmeta severity=warn
+    evidence: 未找到 AVB_FOOTER 证据；结论：自编 boot 未重签，AVB 校验会失败，需重签 vbmeta 或关闭验证；未实机验证
+  [UNVERIFIED] G15_recovery 失败恢复路径（未实机演练）
+    source: stock boot 备份; fastboot/串口 severity=warn
+    evidence: 未发现本项目的实机恢复记录；离线规则禁止 fastboot/刷机，恢复路径（stock boot 备份、fastboot 回刷、串口中断）均未在设备上演练
+  [UNVERIFIED] G16_user_data userdata 格式化/加密策略
+    source: fstab; stock 分区表 severity=warn
+    evidence: userdata 分区与 f2fs 挂载只在 stock 日志/分区表中可见；本内核的格式化、加密与首次启动策略未验证
+
+OPERATIONAL_GATES (8; independent of P3-A..D, never counted as P3 criteria):
+  [UNVERIFIED] HOST_READY 宿主稳定性（构建/日志主机可连续工作）
+    source: logs/**/*stability*; logs/**/HOST_READY*; docs/parts/p2_host.md（旁证）
+    evidence: logs/ 下未见稳定性验证结果文件（*stability*、HOST_READY*、stability/*）；旁证 docs/parts/p2_host.md: HOST_VERDICT=STABLE
+  [PASS] ARTIFACT_READY 构建产物身份与完整性（provenance + SHA 清单）
+    source: artifacts/p2_27/<dist>.sha256; artifacts/<dist>/{SHA256SUMS,MANIFEST.txt}
+    evidence: identity OK: provenance=artifacts/provenance_p3c28_p0_stack_20261226_003735.txt；manifest=artifacts/dist_p3c28_p0_stack_20261226_003735/MANIFEST.txt checked=78 missing=0 mismatch=0
+  [UNVERIFIED] RESMEM_READY reserved-memory 风险复核（目标内核证据）
+    source: docs/parts/p2_32_resmem.md; docs/parts/p2_32_recovery.md; docs/parts/p2_dts*.md
+    evidence: 未找到 RESMEM_READY/RESMEM_VERDICT 显式结论；docs/parts 下提及 reserved-memory 的旁证：docs/parts/p2_32_recovery.md, docs/parts/p2_bringup_boot_stage.md, docs/parts/p2_dts.md, docs/parts/p2_dts2.md, docs/parts/p2_gate.md
+  [UNVERIFIED] OBSERVE_READY 启动验证机制与早期日志可观察性
+    source: docs/parts/p2_32_recovery.md
+    evidence: docs/parts/p2_32_recovery.md 存在，但未找到 OBSERVE_READY/OBSERVE_VERDICT/OBSERVABILITY_READY/OBSERVABILITY_VERDICT 的显式结论
+  [UNVERIFIED] RECOVERY_READY 失败恢复路径（stock boot / fastboot / 串口）
+    source: docs/parts/p2_32_recovery.md
+    evidence: docs/parts/p2_32_recovery.md 存在，但未找到 RECOVERY_READY/RECOVERY_VERDICT/RECOVERY_PATH_READY 的显式结论
+  [UNVERIFIED] DATA_SAFE 用户数据保护方案（不格式化/不清 userdata）
+    source: docs/parts/p2_32_recovery.md
+    evidence: docs/parts/p2_32_recovery.md 存在，但未找到 DATA_SAFE/DATA_SAFE_VERDICT/USER_DATA_SAFE/USERDATA_SAFE 的显式结论
+  [UNVERIFIED] AUTHORIZED 用户是否已明确授权真机启动
+    source: env BEGONIA*_AUTHORIZED; docs/parts/p2_32_authorization.txt
+    evidence: 默认 UNVERIFIED；env 已检查 未设置；文件未发现 AUTHORIZED=YES （docs/parts/p2_32_authorization.txt / docs/parts/p2_32_authorization.md / docs/parts/p2_32_authorized.txt / artifacts/p2_32_authorization.txt / artifacts/p2_32_authorization.md / logs/p2_32_authorization.txt / logs/p2_32_authorization.md）
+  [UNVERIFIED] RUNTIME_VERIFIED 目标内核运行期验证状态
+    source: P3-C/P3-D level status; logs/p2_32_runtime_verified.txt
+    evidence: P3-C=NOT_READY P3-D=NOT_READY；未发现目标内核启动后的运行验证记录（stock 内核日志不算）
+
+CRITERIA COUNTS: PASS=13 FAIL=0 UNVERIFIED=3 total=16
+AUXILIARY COUNTS: {'observed': 1, 'unverified': 4}
+NOTE: UNVERIFIED 永远不计 PASS；DTB/符号/配置/链接均不是硬件运行验证。
+LEGACY P3 OVERALL (all four levels GO; NOT used for admission): NO-GO
+P3 LEVELS: P3-A=NOT_READY P3-B=NOT_READY P3-C=NOT_READY P3-D=NOT_READY
+
+STATIC_READY: NOT_READY (P3-A=NOT_READY, P3-B=NOT_READY; P3-C/P3-D runtime excluded: P3-C=NOT_READY, P3-D=NOT_READY)
+OPERATIONAL_READY: NOT_READY (PASS=1 FAIL=0 UNVERIFIED=7 total=8)
+BLOCKERS:
+  none
+CONDITIONS (UNVERIFIED / not yet proven; non-hard-blocking):
+  - STATIC P3-A=NOT_READY
+  - STATIC P3-B=NOT_READY
+  - STATIC A5_boot_image: UNVERIFIED
+  - HOST_READY: UNVERIFIED
+  - RESMEM_READY: UNVERIFIED
+  - OBSERVE_READY: UNVERIFIED
+  - RECOVERY_READY: UNVERIFIED
+  - DATA_SAFE: UNVERIFIED
+  - AUTHORIZED: UNVERIFIED
+  - RUNTIME_VERIFIED: UNVERIFIED
+FINAL_VERDICT: CONDITIONAL_READY

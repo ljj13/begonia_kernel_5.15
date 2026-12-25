@@ -4477,10 +4477,12 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 7. **dist 是否含 boot.img？** 否，79 项 MANIFEST 无 boot.img；没有创建或消耗 E5。
 8. **是否更新 CI 常量？** 已更新：`expected_tree` 由 `7d27f609…` 改为 `ca309628cbc37b9e2fdfc987c5b14d71cb995d69`（`.github/workflows/ci.yml:125`、`.github/workflows/full-build.yml:55`、`scripts/ci_full_provenance.sh:22`、`scripts/fetch_base.sh:10`），`full-build.yml` patch 数 78→79；本地 `fetch_base.sh /tmp/begonia-5.15-p3c28` 预演 `TREE_IDENTICAL`，dts/config 检查 PASS。真实 CI run 结果在 §50.5 回填。离线 gate 实跑：`p3_gate.py --no-write --dist artifacts/dist_p3c28_p0_stack_20261226_003735`（配 `artifacts/provenance_p3c28_p0_stack_20261226_003735.txt`，build_log_verdict=BUILD_OK、image_sha_match=yes）→ **PASS=13 FAIL=0 UNVERIFIED=3 total=16**，`FINAL_VERDICT: CONDITIONAL_READY`；UNVERIFIED 3 项 = G11_boot_header（无 boot*.img）、HW04_android_init_log、D2_android_init（无本内核 Android init 日志）。相比 P3-C.27，A1_build 由 UNVERIFIED→PASS（provenance 到位）。默认无 dist 的 CI report-only 口径 PASS=2 FAIL=1(A2_artifacts_arch) UNVERIFIED=13，与旧 CI 成功记录一致。 <!-- P3C28_GATE_BACKFILL -->
 
-### 50.5 CI 回填
+### 50.5 CI 回填（2026-12-26）
 
-- 外层提交：（待填）
-- CI run：（待填）
-- gate（CI report-only 口径）：（待填）
+- **外层提交**：`4e49d10862daf33b8babffece70a78203ff56899`（WSL 提交 → bundle → Windows 克隆 `D:\Project\REDMI\repo` 用 Windows 凭据推送；WSL 内 `git push` 无凭据助手会挂起，已改走此路径）。common 提交 `cc867061b887`，tree `ca309628cbc3`。
+- **CI run**：[`ci` #51824952368](https://github.com/ljj13/begonia_kernel_5.15/actions/runs/51824952368)，`conclusion=success`，4 个 job 全部 success：source identity & patch reproduction、source provenance & sha256 manifest、dts build & kconfig checks、P3 gate (static report)。`VERDICT: TREE_IDENTICAL`（expect `ca309628…`），`patch series: 79 numbered patches`，`kernel/src snapshot: consistent`。
+- **gate（CI report-only 口径，无 dist）**：`CRITERIA COUNTS: PASS=0 FAIL=2 UNVERIFIED=14 total=16`，`FINAL_VERDICT: BLOCKED`，`gate_rc=0`；唯一 BLOCKER = `A2_artifacts_arch`（dist 目录不存在，产物不入库，属预期）。与上一次成功 run #51789390603（b3ae497a）逐项一致（同为 PASS=0 FAIL=2 UNVERIFIED=14 / BLOCKED）。CI 的 tail -60 只显示 OPERATIONAL_GATES 段，FAIL=2 的第二条落在被截断的 P3 表里，两 run 相同，非本轮新增。
+- **本地 gate（带 dist + provenance）**：`PASS=13 FAIL=0 UNVERIFIED=3 total=16`，`FINAL_VERDICT: CONDITIONAL_READY`；报告与 provenance 已脱敏存入 `evidence/p3c28/stack_gate/{p3_gate_local.log, provenance_p0_stack.txt, p0_stack_build.log}`。
+- **状态**：D1 完成。`device_operations=0`，无 boot.img，无 E5；下一步仍是真机授权后的 D2。
 
 <!-- P3C28_CI_BACKFILL -->
