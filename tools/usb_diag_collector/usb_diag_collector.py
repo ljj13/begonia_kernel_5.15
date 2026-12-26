@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import base64
 import collections
+import copy
 import csv
 import ctypes
 import datetime as dt
@@ -37,15 +38,21 @@ from p329_detail import (
     empty_telemetry as p329_empty_telemetry,
     make_latest_telemetry as p329_make_latest_telemetry,
 )
+from p330_periodic import (
+    DEFAULT_DETAIL_PERIODS, DEFAULT_STALE_AFTER_PERIODS, DETAIL_PERIOD_OPTIONS,
+    PeriodicDetailScheduler, make_periodic_config,
+)
 
 TOOL = "begonia-usbdiag-collector"
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 COMMANDS_SCHEMA = "begonia-usbdiag-commands/1"
 LIVE_STATUS_SCHEMA = "begonia-usbdiag-live-status/1"
 COLLECTOR_CAPABILITIES = ("command_queue", "command_presets", "staged_commands",
                           "disconnect_classification", "active_duration", "live_status",
                           "detail_protocol", "detail_reassembly", "detail_telemetry",
-                          "latest_telemetry", "simulated_marking")
+                          "latest_telemetry", "simulated_marking",
+                          "periodic_detail_samples", "bounded_detail_backpressure",
+                          "detail_freshness")
 MANIFEST_SCHEMA = "begonia-usbdiag-collector-manifest/1"
 SESSION_SCHEMA = "begonia-usbdiag-collector-session/1"
 USB_EVENTS_SCHEMA = "begonia-usbdiag-usb-events/1"
@@ -1758,6 +1765,7 @@ class CommandQueue:
     host tests and by time.monotonic() on a real session.
     """
     SCHEMA = COMMANDS_SCHEMA
+    PERIODIC_HISTORY_LIMIT = 128
 
     def __init__(self, plan: dict, timeout: float = DEFAULT_COMMAND_TIMEOUT,
                  stage_interval: float = DEFAULT_STAGE_INTERVAL, on_record=None,
@@ -1782,6 +1790,8 @@ class CommandQueue:
         self.next_send_not_before = None
         self._prev_send_mono = None
         self.items = []
+        self._next_item_index = 1
+        self.periodic_items_dropped = 0
         self.stages = []
         for stage in (self.plan.get("stages") or []):
             st = {"name": stage.get("name"), "commands": list(stage.get("commands") or []),
@@ -1812,8 +1822,47 @@ class CommandQueue:
                 })
         for item in self.items:
             self._emit(item, "command_queued")
+        self._next_item_index = len(self.items) + 1
         if self.items:
             self._emit_plan()
+
+    def append_periodic(self, command, round_no, period_s):
+        """Append one bounded periodic detail attempt after the initial sweep.
+
+        Called by PeriodicDetailScheduler only when the queue is drained.  A
+        periodic item has no preset stage, so it never changes the terminal
+        accounting of the original stages.
+        """
+        if self.finished or self.mode != "queued":
+            raise RuntimeError("periodic detail requires an active queued session")
+        cmd = str(command).upper()
+        while sum(1 for it in self.items if it.get("periodic")) >= self.PERIODIC_HISTORY_LIMIT:
+            old = next((it for it in self.items if it.get("periodic")
+                        and it.get("result") not in ("queued", "awaiting_response")), None)
+            if old is None:
+                break
+            self.items.remove(old)
+            self.periodic_items_dropped += 1
+        item = {
+            "_stage_idx": None, "index": self._next_item_index, "command": cmd,
+            "stage": "periodic_detail", "periodic": True, "periodic_round": int(round_no),
+            "period_seconds": float(period_s), "scheduled_due_mono_s": None,
+            "sent": False, "sent_mono_s": None, "sent_utc": None,
+            "send_offset_ms": None, "interval_since_prev_send_ms": None,
+            "received": False, "received_mono_s": None, "received_utc": None,
+            "receive_offset_ms": None, "elapsed_ms": None, "waited_ms": None,
+            "timeout_ms": round(self.detail_timeout_s * 1000.0, 3),
+            "timeout_s": self.detail_timeout_s, "timeout_policy": "detail_progress",
+            "deadline_mono_s": None, "hard_deadline_mono_s": None,
+            "progress_frames": 0, "progress_extensions": 0,
+            "last_progress_mono_s": None, "timed_out": False, "result": "queued",
+            "response_event": None, "detail": None,
+            "expected_responses": list(command_response_types(cmd)),
+        }
+        self._next_item_index += 1
+        self.items.append(item)
+        self._emit(item, "periodic_queued")
+        return item
 
     def _emit_plan(self):
         if self.on_record:
@@ -1849,6 +1898,9 @@ class CommandQueue:
                "sent_utc": item["sent_utc"], "received_utc": item["received_utc"],
                "elapsed_ms": item["elapsed_ms"], "waited_ms": item["waited_ms"],
                "timeout_ms": item["timeout_ms"], "response_event": item["response_event"]}
+        if item.get("periodic"):
+            rec.update({"periodic": True, "periodic_round": item["periodic_round"],
+                        "period_seconds": item["period_seconds"]})
         if detail is not None:
             rec["detail"] = detail
         try:
@@ -1861,6 +1913,8 @@ class CommandQueue:
         return self.items[st["first_index"] - 1:st["first_index"] - 1 + len(st["commands"])]
 
     def _maybe_complete_stage(self, idx, now):
+        if idx is None:
+            return
         st = self.stages[idx]
         if st["completed"]:
             return
@@ -1905,10 +1959,10 @@ class CommandQueue:
     def mark_sent(self, item, now):
         now = float(now)
         idx = item["_stage_idx"]
-        st = self.stages[idx]
         if self.started_mono is None:
             self.started_mono = now
-        if not st["begun"]:
+        if idx is not None and not self.stages[idx]["begun"]:
+            st = self.stages[idx]
             st["begun"] = True
             st["started_mono_s"] = now
             planned_s = sum(it["timeout_s"] + self.stage_interval_s
@@ -2166,6 +2220,9 @@ class CommandQueue:
             "timeout_ms": round(self.timeout_s * 1000.0, 3),
             "detail_command_timeout_s": self.detail_timeout_s,
             "detail_command_hard_timeout_s": self.detail_hard_timeout_s,
+            "periodic_history_limit": self.PERIODIC_HISTORY_LIMIT,
+            "periodic_items_dropped": self.periodic_items_dropped,
+            "periodic_items_retained": sum(1 for it in items if it.get("periodic")),
             "detail_progress_frames": self.detail_progress_events,
             "stage_interval_s": self.stage_interval_s,
             "started_mono_s": self.started_mono,
@@ -2367,6 +2424,7 @@ class SessionWriter:
         # P3-C.29 additive detail telemetry (in-memory bounded reassembly;
         # persisted only after HELLO acceptance along with the raw evidence).
         self.detail = P329DetailTracker(simulated=self.simulated)
+        self.detail_periodic: PeriodicDetailScheduler | None = None
         self._telemetry_dirty = False
         self.final_dir = run_root / ("session_%03d" % session_no)
         self.tmp_dir = run_root / (".session_%03d.partial" % session_no)
@@ -2502,12 +2560,17 @@ class SessionWriter:
     def arm_command_queue(self, plan: dict, timeout: float = DEFAULT_COMMAND_TIMEOUT,
                           stage_interval: float = DEFAULT_STAGE_INTERVAL,
                           detail_timeout: float = DEFAULT_DETAIL_COMMAND_TIMEOUT,
-                          detail_hard_timeout: float = DETAIL_COMMAND_HARD_TIMEOUT) -> CommandQueue:
+                          detail_hard_timeout: float = DETAIL_COMMAND_HARD_TIMEOUT,
+                          periodic_config: dict | None = None) -> CommandQueue:
         """Attach the collector 1.3.0 ordered command queue to this session."""
         self.command_queue = CommandQueue(plan, timeout=timeout, stage_interval=stage_interval,
                                           on_record=self.note_command,
                                           detail_timeout=detail_timeout,
                                           detail_hard_timeout=detail_hard_timeout)
+        if periodic_config is not None:
+            self.detail_periodic = PeriodicDetailScheduler(
+                periodic_config, self.accepted_mono if self.accepted_mono is not None else time.monotonic(),
+                self.connected_utc)
         return self.command_queue
 
     def note_keepalive(self, event: str, **fields) -> dict:
@@ -2596,7 +2659,15 @@ class SessionWriter:
 
     def telemetry_status(self) -> dict:
         """P3-C.29 derived diagnostic domain telemetry (never raw evidence)."""
-        return self.detail.telemetry(simulated=bool(self.simulated or self.detail.simulated))
+        doc = self.detail.telemetry(simulated=bool(self.simulated or self.detail.simulated))
+        if self.detail_periodic is not None:
+            doc["periodic_detail"] = self.detail_periodic.status(time.monotonic())
+        return doc
+
+    def periodic_status(self, now=None) -> dict | None:
+        if self.detail_periodic is None:
+            return None
+        return self.detail_periodic.status(time.monotonic() if now is None else now)
 
     def _write_telemetry_update(self) -> None:
         self._telemetry_dirty = True
@@ -2857,6 +2928,7 @@ class SessionWriter:
             "partial": True, "mode": self.mode,
             "simulated": bool(self.simulated or self.detail.simulated),
             "telemetry": self.telemetry_status(),
+            "periodic_detail": self.periodic_status(now),
         }
 
     def finalize(self, close_reason: str) -> dict | None:
@@ -2878,6 +2950,13 @@ class SessionWriter:
         # incomplete) and persist the final telemetry snapshot inside the
         # session directory before hashing files.
         self.detail.finalize(close_reason)
+        if self.detail_periodic is not None:
+            # Observe terminal initial/periodic attempts using finalized
+            # telemetry, then freeze ages/counters at this session end.
+            self.detail_periodic.finish(
+                ended_mono, self.command_queue,
+                self.detail.telemetry(simulated=bool(self.simulated or self.detail.simulated)),
+                close_reason)
         self._write_telemetry_update()
         telemetry_doc = self.telemetry_status()
         (self.tmp_dir / "telemetry.json").write_text(
@@ -2917,6 +2996,7 @@ class SessionWriter:
             "simulated": bool(self.simulated or self.detail.simulated),
             "telemetry_schema": P329_DETAIL_SCHEMA,
             "telemetry": telemetry_doc,
+            "periodic_detail": self.periodic_status(ended_mono),
             "boot_evidence": self.boot_evidence_status(),
             "event_counts": dict(sorted(self.counts.items())), "files": files,
             "end_frame": self.end_event,
@@ -3333,6 +3413,7 @@ class RunContext:
                 connected=bool(tel_entry.get("connected")))
             latest["tool"] = TOOL
             latest["version"] = VERSION
+            latest["periodic_detail"] = copy.deepcopy(tel_doc.get("periodic_detail"))
             doc = {
                 "schema": LIVE_STATUS_SCHEMA, "tool": TOOL, "version": VERSION,
                 "mode": self.mode, "out_dir": str(self.out_dir),
@@ -3346,6 +3427,7 @@ class RunContext:
                                      "path": "latest_telemetry.json",
                                      "session": tel_entry.get("session"),
                                      "interfaces": tel_doc.get("states", {})},
+                "periodic_detail": copy.deepcopy(tel_doc.get("periodic_detail")),
                 "note": "host-derived realtime view; an incomplete session (partial=true) is LIVE only while connected",
             }
             tmp = self.out_dir / ".live_status.json.tmp"
@@ -3501,6 +3583,15 @@ class RunContext:
                 "default_keepalive_interval_s": DEFAULT_PING_INTERVAL,
                 "default_pong_timeout_s": DEFAULT_PONG_TIMEOUT,
                 "same_session_for_all_stages": True,
+                "detail_periodic": {
+                    "mode": (getattr(self.args, "_periodic_config", None) or {}).get("mode", "auto"),
+                    "enabled": (getattr(self.args, "_periodic_config", None) or {}).get("enabled", False),
+                    "reason": (getattr(self.args, "_periodic_config", None) or {}).get("reason", "not_configured"),
+                    "periods_s": (getattr(self.args, "_periodic_config", None) or {}).get("periods", {}),
+                    "stale_after_periods": (getattr(self.args, "_periodic_config", None) or {}).get(
+                        "stale_after_periods", DEFAULT_STALE_AFTER_PERIODS),
+                    "max_pending_per_source": 1, "max_in_flight": 1, "no_catch_up": True,
+                },
             },
             "command_plan": self.command_plan,
             "disconnect_classifications": [
@@ -3541,6 +3632,15 @@ def collect_live(args: argparse.Namespace) -> int:
         print("invalid command plan: %s" % exc, file=sys.stderr)
         return 2
     args._command_plan = command_plan
+    try:
+        periodic_periods = {cmd: getattr(args, opt) for cmd, opt in DETAIL_PERIOD_OPTIONS.items()}
+        periodic_config = make_periodic_config(
+            getattr(args, "detail_periodic", "auto"), command_plan, periodic_periods,
+            getattr(args, "detail_stale_after_periods", DEFAULT_STALE_AFTER_PERIODS))
+    except ValueError as exc:
+        print("invalid periodic detail configuration: %s" % exc, file=sys.stderr)
+        return 2
+    args._periodic_config = periodic_config
     auto_commands = command_plan["mode"] == "legacy_pipelined"
     commands = list(command_plan["commands"])
     explicit = ((normalize_port(args.port) if IS_WINDOWS else args.port.strip())
@@ -3553,6 +3653,9 @@ def collect_live(args: argparse.Namespace) -> int:
     ctx.log("COMMAND_PLAN_CONFIG requested_commands=%s requested_preset=%s mode=%s preset=%s protocol_plan=%s commands=%d description=%s" %
             (getattr(args, "commands", None), getattr(args, "preset", None), command_plan["mode"],
              command_plan.get("preset"), command_plan.get("protocol"), len(commands), command_plan.get("description")))
+    ctx.log("DETAIL_PERIODIC_CONFIG mode=%s enabled=%d reason=%s periods_s=%s stale_after_periods=%.3f" %
+            (periodic_config["mode"], int(periodic_config["enabled"]), periodic_config["reason"],
+             json.dumps(periodic_periods, sort_keys=True), periodic_config["stale_after_periods"]))
     run_deadline = time.monotonic() + args.duration if args.duration > 0 else None
     if not getattr(args, "no_usb_events", False):
         ctx.start_usb_monitor(getattr(args, "usb_poll_interval", DEFAULT_USB_POLL_INTERVAL))
@@ -3739,7 +3842,8 @@ def collect_live(args: argparse.Namespace) -> int:
                                         timeout=getattr(args, "command_timeout", DEFAULT_COMMAND_TIMEOUT),
                                         stage_interval=getattr(args, "stage_interval", DEFAULT_STAGE_INTERVAL),
                                         detail_timeout=getattr(args, "detail_command_timeout", DEFAULT_DETAIL_COMMAND_TIMEOUT),
-                                        detail_hard_timeout=getattr(args, "detail_hard_timeout", DETAIL_COMMAND_HARD_TIMEOUT))
+                                        detail_hard_timeout=getattr(args, "detail_hard_timeout", DETAIL_COMMAND_HARD_TIMEOUT),
+                                        periodic_config=periodic_config if queue_plan["mode"] == "queued" else None)
                                     ctx.log("COMMAND_PLAN port=%s mode=%s preset=%s protocol=%s stages=%d commands=%d one_in_flight=%d same_session=1 command_timeout_s=%.3f stage_interval_s=%.3f" %
                                             (port, queue_plan["mode"], queue_plan.get("preset"), writer.hello_fields.get("proto"),
                                              len(queue_plan["stages"]), len(send_commands),
@@ -3812,6 +3916,10 @@ def collect_live(args: argparse.Namespace) -> int:
                         # in-flight command, response/timeout before the next.
                         pump_now = time.monotonic()
                         if writer.accepted and commands_sent and command_queue is not None:
+                            if writer.detail_periodic is not None:
+                                writer.detail_periodic.tick(
+                                    pump_now, command_queue, writer.telemetry_status(),
+                                    keepalive=keepalive)
                             while True:
                                 item = command_queue.next_send(pump_now)
                                 if item is None:
@@ -4116,6 +4224,15 @@ def build_parser() -> argparse.ArgumentParser:
                    help="initial and per-progress idle timeout for WDT_DETAIL/REGULATOR_DETAIL/BATTERY_DETAIL/MT6360/VBIF/TOUCH_DETAIL/ANDROID_OBS in queued mode; every validated META/chunk/DECODED extends it (default %.1f)" % DEFAULT_DETAIL_COMMAND_TIMEOUT)
     c.add_argument("--detail-hard-timeout", type=float, default=DETAIL_COMMAND_HARD_TIMEOUT, metavar="SECONDS",
                    help="absolute cap from send time for a progress-extended detail command (default %.1f)" % DETAIL_COMMAND_HARD_TIMEOUT)
+    c.add_argument("--detail-periodic", choices=("auto", "on", "off"), default="auto",
+                   help="bounded periodic resampling of detail commands after the first sweep; auto enables for queued full/staged/all/detail plans, off for legacy/custom/minimal (default auto)")
+    for _cmd, _option in DETAIL_PERIOD_OPTIONS.items():
+        _flag = "--detail-" + _cmd.lower().replace("_detail", "").replace("_", "-") + "-period"
+        _dest = _option
+        c.add_argument(_flag, dest=_dest, type=float, default=DEFAULT_DETAIL_PERIODS[_cmd], metavar="SECONDS",
+                       help="host seconds between %s samples (strictly > 0; default %.1f)" % (_cmd, DEFAULT_DETAIL_PERIODS[_cmd]))
+    c.add_argument("--detail-stale-after-periods", type=float, default=DEFAULT_STALE_AFTER_PERIODS, metavar="MULTIPLIER",
+                   help="freshness threshold = source period * multiplier; stale/closed samples are never current (default %.1f)" % DEFAULT_STALE_AFTER_PERIODS)
     c.add_argument("--stage-interval", type=float, default=DEFAULT_STAGE_INTERVAL, metavar="SECONDS",
                    help="optional gap between completed stages of the same session; 0 = next stage immediately after the previous stage's last response/timeout (default %.1f)" % DEFAULT_STAGE_INTERVAL)
     c.add_argument("--no-hello-challenge", action="store_true", help="do not send read-only HELLO challenges after opening a candidate port")

@@ -4398,3 +4398,63 @@ copy_to_dist_dir(
 )
 
 # --- END begonia P3-C.29 v302 set ---
+
+# --- BEGIN begonia P3-C.30 v303 set ---
+# Independent offline preparation candidate. Inherits the verified v30.2
+# feature set and enables only the reviewed Touch pinctrl ownership fix.
+# Does not replace any frozen artifact or add GPU/native DRM to the image.
+kernel_build_config(
+    name = "kernel_aarch64_begonia_v303_combined_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_v303_combined",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_v303_combined_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_dash2.config",
+        "arch/arm64/configs/begonia_gki_v21_drivers.config",
+        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
+        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
+        "arch/arm64/configs/begonia_gki_v201_power.config",
+        "arch/arm64/configs/begonia_gki_v201_usb.config",
+        "arch/arm64/configs/begonia_gki_v27_i2c.config",
+        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
+        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
+        "arch/arm64/configs/begonia_gki_v30_combined.config",
+        "arch/arm64/configs/begonia_gki_v301_combined.config",
+        "arch/arm64/configs/begonia_gki_v302_combined.config",
+        "arch/arm64/configs/begonia_gki_v303_combined.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_v303_combined_dist",
+    data = [
+        ":kernel_aarch64_begonia_v303_combined",
+    ],
+    flat = True,
+)
+
+# --- END begonia P3-C.30 v303 set ---

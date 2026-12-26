@@ -10,7 +10,7 @@ BASE=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
 # 2026-12-26 P3-C.29: authoritative common HEAD 69c50900c436c7d771fef9aa5c8937c79d4bda32
 # rebuilt from the pinned base + the 84 published patches.  The snapshot and
 # patch series must reproduce this exact tree; this is not derived from CI.
-EXP_TREE=0612b46e7103a7ad0c2e823954082401b360fd3f
+EXP_TREE=077ae6e9ffafeda60a443a11be28df1194901dc9
 REMOTE=${KERNEL_REMOTE:-https://android.googlesource.com/kernel/common}
 DEST=${1:-begonia-5.15}
 HERE=$(cd "$(dirname "$0")/.." && pwd)

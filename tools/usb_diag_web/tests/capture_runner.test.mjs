@@ -13,7 +13,7 @@ const anchorAt = (epoch) => ({
 });
 
 test("runner version and CLI defaults are explicit", () => {
-  assert.equal(RUNNER_VERSION, "1.0.2");
+  assert.equal(RUNNER_VERSION, "1.0.3");
   const parsed = parseArgs(["--out", "x", "--evidence", "y"]);
   assert.equal(parsed.pollMs, 500);
   assert.equal(parsed.lateGraceS, 15);

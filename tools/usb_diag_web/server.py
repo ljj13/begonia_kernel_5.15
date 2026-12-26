@@ -32,10 +32,10 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import diagnostics as diag_engine  # noqa: E402  (sibling module, stdlib-only)
 
-VERSION = "3.1.0"
+VERSION = "3.2.0"
 DASHBOARD_SCHEMA = "begonia-usbdiag-dashboard/3"
 DASHBOARD_VERSION = VERSION
-COLLECTOR_TARGET_VERSION = "1.3.0"
+COLLECTOR_TARGET_VERSION = "1.5.0"
 LOOPBACK_HOST = "127.0.0.1"
 HOST = LOOPBACK_HOST
 DEFAULT_PORT = 8765
@@ -1235,7 +1235,17 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     stack_base = {"capture_clock": capture_clock, "telemetry": telemetry, "sessions": sessions,
                   "keepalive": keepalive, "kernel_log": kernel_log, "anomalies": anomalies,
                   "timeline": timeline, "heartbeat_age_s": heartbeat_age_s}
-    diagnostics = diag_engine.build(diag_state, stack_base, latest_doc)
+    # P3-C.30 periodic detail samples: prefer latest_telemetry.json, fall back to
+    # a session-aligned live_status.json. A live status that has already moved
+    # to a newer session than latest_telemetry.json suppresses the old doc so a
+    # device/session restart can never show the previous session's details.
+    periodic_meta, periodic_session, periodic_origin, periodic_note = diag_engine.select_periodic(
+        latest_doc, status if status_provenance else None)
+    sampling_session_mismatch = periodic_note == "session_mismatch"
+    diagnostics = diag_engine.build(
+        diag_state, stack_base, None if sampling_session_mismatch else latest_doc,
+        periodic=periodic_meta, periodic_session=periodic_session,
+        periodic_origin=periodic_origin, periodic_note=periodic_note)
     latest_finished = latest_doc.get("finished") if latest_doc and isinstance(latest_doc.get("finished"), bool) else None
     heartbeat_finished = status.get("finished") if status is not None and isinstance(status.get("finished"), bool) else None
     experiment_finished = True if (latest_finished is True or heartbeat_finished is True) else (
@@ -1295,6 +1305,7 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
         },
         "telemetry": telemetry,
         "diagnostics": diagnostics,
+        "sampling": diagnostics["sampling"],
         "capture_clock": capture_clock,
         "experiment_finished": experiment_finished,
         "latest_telemetry": {
@@ -1430,6 +1441,12 @@ def make_handler(out_dir, simulation=False, poll_ms=1000, replay=False, stale_af
                     # same sanitized inline UI with the server-owned poll placeholder resolved.
                     html = _ui_html().replace("__POLL_MS__", str(max(250, _int(state["poll_ms"], 1000))))
                     self._send(200, html, "text/html; charset=utf-8", head=head)
+                elif path == "/ui_live_model.js":
+                    # P3-C.30: same-origin, read-only view-model helpers (freshness
+                    # presentation + same-session deltas). No data, no hardware
+                    # access; CSP script-src 'self' permits this static asset.
+                    asset = Path(__file__).with_name("ui_live_model.js").read_bytes()
+                    self._send(200, asset, "application/javascript; charset=utf-8", head=head)
                 elif path == "/api/status":
                     model = _public_model(self._model())
                     self._send(200, json.dumps(model, ensure_ascii=False), head=head)

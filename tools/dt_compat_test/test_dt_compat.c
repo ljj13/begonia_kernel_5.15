@@ -68,6 +68,8 @@ bool early_init_dt_verify(void *params)
 extern void begonia_dt_compat_early_fixup(void);
 static void check_display_simplefb(void *fdt);
 static void check_display_drm(void *fdt);
+static void check_touch_states(void *fdt, int node, bool present);
+static bool touch_u32_is(void *fdt, int node, const char *name, u32 want);
 
 static int failures;
 
@@ -98,6 +100,21 @@ static void put_le32(u8 *p, u32 v)
 
 #define BIG_CAP		(256 * 1024)
 #define RAILS_MAX	80
+
+enum touch_fixture_mode {
+	TOUCH_FIX_NONE,
+	TOUCH_FIX_NEITHER,
+	TOUCH_FIX_ROOT_ONLY,
+	TOUCH_FIX_CHILD_ONLY,
+	TOUCH_FIX_BOTH_IDENTICAL,
+	TOUCH_FIX_BOTH_CONFLICT,
+	TOUCH_FIX_NO_SUSPEND,
+	TOUCH_FIX_CHILD_PARTIAL,
+	TOUCH_FIX_BAD_NAMES,
+	TOUCH_FIX_BAD_PHANDLE,
+	TOUCH_FIX_DUPLICATE_PHANDLE,
+	TOUCH_FIX_ONE_CELL,
+};
 
 struct cfg {
 	bool with_pmic;
@@ -132,6 +149,7 @@ struct cfg {
 	bool with_plan_a_rails;
 	bool regsafe_no_targets;
 	bool regsafe_drop_vs1;
+	int touch_mode;
 	int rail_count;
 	bool big_rails;
 	int rail_payload;
@@ -474,6 +492,79 @@ static void add_extra_nodes(void *fdt)
 	F(fdt_end_node(fdt));
 }
 
+static const char touch_fixture_names[] =
+	"pmx_ts_active\0pmx_ts_suspend";
+
+static void add_touch_nodes(void *fdt, const struct cfg *c)
+{
+	int mode = c->touch_mode;
+	bool root_owns = mode == TOUCH_FIX_ROOT_ONLY ||
+			 mode == TOUCH_FIX_BOTH_IDENTICAL ||
+			 mode == TOUCH_FIX_BOTH_CONFLICT ||
+			 mode == TOUCH_FIX_NO_SUSPEND ||
+			 mode == TOUCH_FIX_CHILD_PARTIAL ||
+			 mode == TOUCH_FIX_BAD_NAMES ||
+			 mode == TOUCH_FIX_BAD_PHANDLE ||
+			 mode == TOUCH_FIX_DUPLICATE_PHANDLE ||
+			 mode == TOUCH_FIX_ONE_CELL;
+	bool child_owns = mode == TOUCH_FIX_CHILD_ONLY ||
+			  mode == TOUCH_FIX_BOTH_IDENTICAL ||
+			  mode == TOUCH_FIX_BOTH_CONFLICT ||
+			  mode == TOUCH_FIX_CHILD_PARTIAL;
+	u32 active[2] = { cpu_to_be32(0x180), cpu_to_be32(0x181) };
+	u32 suspend[2] = { cpu_to_be32(0x182), cpu_to_be32(0x183) };
+
+	if (mode == TOUCH_FIX_NONE)
+		return;
+
+	F(fdt_begin_node(fdt, "ts_novatek"));
+	F(fdt_property_string(fdt, "compatible", "novatek,NVT-ts-spi"));
+	F(fdt_property_u32(fdt, "novatek,fixture-root-marker", 0x12345678));
+	if (root_owns) {
+		F(fdt_property(fdt, "pinctrl-names",
+			       mode == TOUCH_FIX_BAD_NAMES ?
+			       "pmx_ts_active\0pmx_ts_bogus" :
+			       touch_fixture_names,
+			       mode == TOUCH_FIX_BAD_NAMES ?
+			       sizeof("pmx_ts_active\0pmx_ts_bogus") :
+			       sizeof(touch_fixture_names)));
+		F(fdt_property(fdt, "pinctrl-0", active,
+			       mode == TOUCH_FIX_ONE_CELL ?
+			       sizeof(active[0]) : sizeof(active)));
+		if (mode != TOUCH_FIX_NO_SUSPEND)
+			F(fdt_property(fdt, "pinctrl-1", suspend,
+				       sizeof(suspend)));
+	}
+	F(fdt_end_node(fdt));
+
+	F(fdt_begin_node(fdt, "spi5@11019000"));
+	F(fdt_property_string(fdt, "compatible", "mediatek,mt6765-spi"));
+	F(fdt_begin_node(fdt, "touch_spi@0"));
+	F(fdt_property_string(fdt, "compatible", "xiaomi,spi-for-tp"));
+	F(fdt_property_u32(fdt, "reg", 0));
+	F(fdt_property_u32(fdt, "spi-max-frequency", 10000000));
+	F(fdt_property_u32(fdt, "novatek,fixture-child-marker", 0x87654321));
+	if (child_owns) {
+		u32 c0[2] = { active[0], active[1] };
+		u32 c1[2] = { suspend[0], suspend[1] };
+
+		if (mode == TOUCH_FIX_BOTH_CONFLICT) {
+			c0[0] = suspend[0];
+			c0[1] = suspend[1];
+			c1[0] = active[0];
+			c1[1] = active[1];
+		}
+		F(fdt_property(fdt, "pinctrl-names",
+			       touch_fixture_names,
+			       sizeof(touch_fixture_names)));
+		F(fdt_property(fdt, "pinctrl-0", c0, sizeof(c0)));
+		if (mode != TOUCH_FIX_CHILD_PARTIAL)
+			F(fdt_property(fdt, "pinctrl-1", c1, sizeof(c1)));
+	}
+	F(fdt_end_node(fdt));
+	F(fdt_end_node(fdt));
+}
+
 static void *build_dt(const struct cfg *c)
 {
 	void *buf = calloc(1, BIG_CAP);
@@ -534,6 +625,26 @@ static void *build_dt(const struct cfg *c)
 		F(fdt_property(buf, "reg_base_eint", &eint, sizeof(eint)));
 	}
 	F(fdt_property_u32(buf, "interrupts", 0xcc));
+	if (c->touch_mode != TOUCH_FIX_NONE) {
+		static const char * const states[] = {
+			"ts_int_active", "ts_int_suspend",
+			"ts_reset_active", "ts_reset_suspend",
+		};
+		int i;
+
+		for (i = 0; i < 4; i++) {
+			if (c->touch_mode == TOUCH_FIX_BAD_PHANDLE && i == 3)
+				continue;
+			F(fdt_begin_node(buf, states[i]));
+			F(fdt_property_u32(buf, "phandle", 0x180 + i));
+			F(fdt_end_node(buf));
+		}
+		if (c->touch_mode == TOUCH_FIX_DUPLICATE_PHANDLE) {
+			F(fdt_begin_node(buf, "ts_duplicate"));
+			F(fdt_property_u32(buf, "phandle", 0x181));
+			F(fdt_end_node(buf));
+		}
+	}
 	F(fdt_end_node(buf));
 
 	F(fdt_begin_node(buf, "pwrap@1000d000"));
@@ -583,6 +694,7 @@ static void *build_dt(const struct cfg *c)
 	add_ufs_nodes(buf, c);
 	add_uart_nodes(buf, c);
 	add_usb_nodes(buf, c);
+	add_touch_nodes(buf, c);
 	F(fdt_end_node(buf));
 	F(fdt_end_node(buf));
 	F(fdt_finish(buf));
@@ -1086,8 +1198,10 @@ static void test_live_dtb(void)
 	initial_boot_params = buf;
 	begonia_dt_compat_early_fixup();
 	CHECK(initial_boot_params != buf);
-	CHECK(shim_alloc_count == 2);
-	CHECK(shim_free_count == 1);
+	/* Exact retained p3c29 bytes: existing normalizers allocate/free 4/3;
+	 * this patch's one transactional touch snapshot adds one to each. */
+	CHECK(shim_alloc_count == 5);
+	CHECK(shim_free_count == 4);
 	check_pinctrl((void *)initial_boot_params);
 	check_ufs((void *)initial_boot_params);
 	check_uart_dma((void *)initial_boot_params);
@@ -1095,6 +1209,22 @@ static void test_live_dtb(void)
 	check_display_simplefb((void *)initial_boot_params);
 	check_display_drm((void *)initial_boot_params);
 	check_watchdog((void *)initial_boot_params);
+	{
+		int root = fdt_path_offset((void *)initial_boot_params,
+					   "/ts_novatek");
+		int bus = fdt_path_offset((void *)initial_boot_params,
+					  "/spi5@11019000");
+		int child = fdt_subnode_offset((void *)initial_boot_params, bus,
+					       "touch_spi@0");
+
+		CHECK(root >= 0);
+		CHECK(bus >= 0);
+		CHECK(child >= 0);
+		check_touch_states((void *)initial_boot_params, root, true);
+		check_touch_states((void *)initial_boot_params, child, true);
+		CHECK(touch_u32_is((void *)initial_boot_params, child,
+				   "spi-max-frequency", 10000000));
+	}
 	{
 		int rtc = fdt_path_offset((void *)initial_boot_params,
 			"/pwrap@1000d000/mt6359-pmic/mt6359_rtc");
@@ -3474,6 +3604,333 @@ static void test_plan_a_vs1(void)
 	free(fdt);
 }
 
+static bool touch_u32_is(void *fdt, int node, const char *name, u32 want)
+{
+	const __be32 *p;
+	int len;
+
+	p = fdt_getprop(fdt, node, name, &len);
+	return p && len == (int)sizeof(*p) && fdt32_to_cpu(*p) == want;
+}
+
+static void check_touch_other_props(void *fdt)
+{
+	int root = fdt_path_offset(fdt, "/ts_novatek");
+	int bus = fdt_path_offset(fdt, "/spi5@11019000");
+	int child = fdt_subnode_offset(fdt, bus, "touch_spi@0");
+
+	CHECK(root >= 0);
+	CHECK(bus >= 0);
+	CHECK(child >= 0);
+	CHECK(compat_has(fdt, root, "novatek,NVT-ts-spi"));
+	CHECK(compat_has(fdt, bus, "mediatek,mt6765-spi"));
+	CHECK(compat_has(fdt, child, "xiaomi,spi-for-tp"));
+	CHECK(touch_u32_is(fdt, root, "novatek,fixture-root-marker",
+			   0x12345678));
+	CHECK(touch_u32_is(fdt, child, "novatek,fixture-child-marker",
+			   0x87654321));
+	CHECK(touch_u32_is(fdt, child, "spi-max-frequency", 10000000));
+}
+
+static void check_touch_pair(void *fdt, int node, const char *prop,
+			     u32 first, u32 second)
+{
+	const __be32 *p;
+	int len;
+
+	p = fdt_getprop(fdt, node, prop, &len);
+	CHECK(p != NULL);
+	CHECK(len == 2 * (int)sizeof(*p));
+	CHECK(fdt32_to_cpu(p[0]) == first);
+	CHECK(fdt32_to_cpu(p[1]) == second);
+}
+
+static void check_touch_states(void *fdt, int node, bool present)
+{
+	const char *names;
+	int len;
+
+	names = fdt_getprop(fdt, node, "pinctrl-names", &len);
+	if (!present) {
+		CHECK(names == NULL);
+		CHECK(fdt_getprop(fdt, node, "pinctrl-0", NULL) == NULL);
+		CHECK(fdt_getprop(fdt, node, "pinctrl-1", NULL) == NULL);
+		return;
+	}
+	CHECK(names != NULL);
+	CHECK(len == (int)sizeof(touch_fixture_names));
+	CHECK(memcmp(names, touch_fixture_names, len) == 0);
+	check_touch_pair(fdt, node, "pinctrl-0", 0x180, 0x181);
+	check_touch_pair(fdt, node, "pinctrl-1", 0x182, 0x183);
+}
+
+static void *touch_fixture(int mode)
+{
+	struct cfg c = { .pinctrl_already = true, .touch_mode = mode };
+
+	return build_dt(&c);
+}
+
+/* Root owns the complete binding; only the consumer gets the three props. */
+static void test_touch_pinctrl_root_only(void)
+{
+	void *dt, *fdt;
+	int root, bus, child;
+
+	dt = touch_fixture(TOUCH_FIX_ROOT_ONLY);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
+	CHECK(fdt_check_header(fdt) == 0);
+	check_touch_other_props(fdt);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	bus = fdt_path_offset(fdt, "/spi5@11019000");
+	child = fdt_subnode_offset(fdt, bus, "touch_spi@0");
+	check_touch_states(fdt, root, true);
+	check_touch_states(fdt, child, true);
+	free(fdt);
+}
+
+static void test_touch_pinctrl_child_only(void)
+{
+	void *dt, *fdt;
+	int root, child;
+
+	dt = touch_fixture(TOUCH_FIX_CHILD_ONLY);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(shim_free_count == 0);
+	check_touch_other_props(fdt);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	check_touch_states(fdt, root, false);
+	check_touch_states(fdt, child, true);
+	free(dt);
+}
+
+static void test_touch_pinctrl_both_identical(void)
+{
+	void *dt, *fdt;
+	int root, child;
+
+	dt = touch_fixture(TOUCH_FIX_BOTH_IDENTICAL);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(shim_free_count == 0);
+	check_touch_other_props(fdt);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	check_touch_states(fdt, root, true);
+	check_touch_states(fdt, child, true);
+	free(dt);
+}
+
+static void test_touch_pinctrl_both_conflict(void)
+{
+	struct cfg c = { .pinctrl_already = true,
+			 .touch_mode = TOUCH_FIX_BOTH_CONFLICT };
+	void *dt = build_dt(&c), *fdt;
+	int root, child;
+
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 1);
+	CHECK(shim_free_count == 1);
+	check_touch_other_props(fdt);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	check_touch_states(fdt, root, true);
+	/* Child keeps its conflicting assignment: active/suspend are swapped. */
+	check_touch_pair(fdt, child, "pinctrl-0", 0x182, 0x183);
+	check_touch_pair(fdt, child, "pinctrl-1", 0x180, 0x181);
+	free(dt);
+}
+
+static void test_touch_pinctrl_neither(void)
+{
+	void *dt, *fdt;
+	int root, child;
+
+	dt = touch_fixture(TOUCH_FIX_NEITHER);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(shim_free_count == 0);
+	check_touch_other_props(fdt);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	check_touch_states(fdt, root, false);
+	check_touch_states(fdt, child, false);
+	free(dt);
+}
+
+static void test_touch_pinctrl_no_suspend(void)
+{
+	void *dt, *fdt;
+	int root, child;
+
+	dt = touch_fixture(TOUCH_FIX_NO_SUSPEND);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 1);
+	CHECK(shim_free_count == 1);
+	check_touch_other_props(fdt);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	CHECK(fdt_getprop(fdt, root, "pinctrl-names", NULL) != NULL);
+	check_touch_pair(fdt, root, "pinctrl-0", 0x180, 0x181);
+	CHECK(fdt_getprop(fdt, root, "pinctrl-1", NULL) == NULL);
+	check_touch_states(fdt, child, false);
+	free(dt);
+}
+
+static void test_touch_pinctrl_child_partial(void)
+{
+	void *dt, *fdt;
+	int root, child;
+	const char *names;
+	int len;
+
+	dt = touch_fixture(TOUCH_FIX_CHILD_PARTIAL);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 1);
+	CHECK(shim_free_count == 1);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	check_touch_states(fdt, root, true);
+	names = fdt_getprop(fdt, child, "pinctrl-names", &len);
+	CHECK(names != NULL);
+	CHECK(len == (int)sizeof(touch_fixture_names));
+	CHECK(memcmp(names, touch_fixture_names, len) == 0);
+	check_touch_pair(fdt, child, "pinctrl-0", 0x180, 0x181);
+	CHECK(fdt_getprop(fdt, child, "pinctrl-1", NULL) == NULL);
+	free(dt);
+}
+
+static void test_touch_pinctrl_bad_names(void)
+{
+	void *dt, *fdt;
+	int root, child;
+	const char *names;
+	int len;
+
+	dt = touch_fixture(TOUCH_FIX_BAD_NAMES);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 1);
+	CHECK(shim_free_count == 1);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	names = fdt_getprop(fdt, root, "pinctrl-names", &len);
+	CHECK(names != NULL);
+	CHECK(len == (int)sizeof("pmx_ts_active\0pmx_ts_bogus"));
+	CHECK(memcmp(names, "pmx_ts_active\0pmx_ts_bogus", len) == 0);
+	check_touch_pair(fdt, root, "pinctrl-0", 0x180, 0x181);
+	check_touch_pair(fdt, root, "pinctrl-1", 0x182, 0x183);
+	check_touch_states(fdt, child, false);
+	free(dt);
+}
+
+static void check_touch_rejected(int mode)
+{
+	void *dt, *fdt;
+	int root, child;
+
+	dt = touch_fixture(mode);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 1);
+	CHECK(shim_free_count == 1);
+	check_touch_other_props(fdt);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	CHECK(fdt_getprop(fdt, root, "pinctrl-names", NULL) != NULL);
+	CHECK(fdt_getprop(fdt, root, "pinctrl-0", NULL) != NULL);
+	CHECK(fdt_getprop(fdt, root, "pinctrl-1", NULL) != NULL);
+	check_touch_states(fdt, child, false);
+	free(dt);
+}
+
+static void test_touch_pinctrl_bad_phandle(void)
+{
+	check_touch_rejected(TOUCH_FIX_BAD_PHANDLE);
+}
+
+static void test_touch_pinctrl_duplicate_phandle(void)
+{
+	check_touch_rejected(TOUCH_FIX_DUPLICATE_PHANDLE);
+}
+
+static void test_touch_pinctrl_one_cell(void)
+{
+	check_touch_rejected(TOUCH_FIX_ONE_CELL);
+}
+
+static void test_touch_pinctrl_idempotent(void)
+{
+	void *dt, *first, *again;
+	void *before;
+	u32 size;
+	int bus, child;
+
+	dt = touch_fixture(TOUCH_FIX_ROOT_ONLY);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	first = (void *)initial_boot_params;
+	CHECK(first != dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
+	size = fdt_totalsize(first);
+	before = malloc(size);
+	CHECK(before != NULL);
+	memcpy(before, first, size);
+	reset_counters();
+	initial_boot_params = first;
+	begonia_dt_compat_early_fixup();
+	again = (void *)initial_boot_params;
+	CHECK(again == first);
+	CHECK(shim_alloc_count == 0);
+	CHECK(shim_free_count == 0);
+	CHECK(memcmp(before, again, size) == 0);
+	bus = fdt_path_offset(again, "/spi5@11019000");
+	child = fdt_subnode_offset(again, bus, "touch_spi@0");
+	check_touch_states(again, child, true);
+	free(before);
+	free(first);
+}
+
 int main(void)
 {
 	struct test tests[] = {
@@ -3548,6 +4005,18 @@ int main(void)
 		{ "regulator_safe_idempotent", test_regulator_safe_idempotent },
 		{ "regulator_safe_non_target", test_regulator_safe_non_target },
 		{ "plan_a_vs1", test_plan_a_vs1 },
+		{ "touch_pinctrl_root_only", test_touch_pinctrl_root_only },
+		{ "touch_pinctrl_child_only", test_touch_pinctrl_child_only },
+		{ "touch_pinctrl_both_identical", test_touch_pinctrl_both_identical },
+		{ "touch_pinctrl_both_conflict", test_touch_pinctrl_both_conflict },
+		{ "touch_pinctrl_neither", test_touch_pinctrl_neither },
+		{ "touch_pinctrl_no_suspend", test_touch_pinctrl_no_suspend },
+		{ "touch_pinctrl_child_partial", test_touch_pinctrl_child_partial },
+		{ "touch_pinctrl_bad_names", test_touch_pinctrl_bad_names },
+		{ "touch_pinctrl_bad_phandle", test_touch_pinctrl_bad_phandle },
+		{ "touch_pinctrl_duplicate_phandle", test_touch_pinctrl_duplicate_phandle },
+		{ "touch_pinctrl_one_cell", test_touch_pinctrl_one_cell },
+		{ "touch_pinctrl_idempotent", test_touch_pinctrl_idempotent },
 	};
 	int i, n = sizeof(tests) / sizeof(tests[0]);
 	int before;

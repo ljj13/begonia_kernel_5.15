@@ -915,6 +915,12 @@ def parse_touch(state):
     if irq:
         irq_info = {"number": irq[0], "trigger": irq[1], "requested": irq[2], "enabled": irq[3]}
         m.append(metric("irq", "Touch IRQ", f"num {irq[0]} · trigger {irq[1]}", unit="text", source=src + ".irq", quality=f"requested={irq[2]} enabled={irq[3]}"))
+        # P3-C.30: requested/enabled are evidence in their own right.  Keep the
+        # controller's raw yes/no token (never turn "enabled=yes" into a count).
+        for _k, _label in (("number", "Touch IRQ number"), ("requested", "Touch IRQ requested"), ("enabled", "Touch IRQ enabled")):
+            m.append(metric("irq_" + _k, _label, irq_info[_k], unit="text", source=src + ".irq." + _k,
+                            state="UNKNOWN" if str(irq_info[_k]).lower() in ("unknown", "unavailable") else "REAL",
+                            raw_token=irq_info[_k]))
     elif chip.get("id_gate"):
         # Newer live driver output does not expose a Linux IRQ number.  Do not
         # invent requested/enabled state; only retain what the source claims.
@@ -926,6 +932,8 @@ def parse_touch(state):
     if touch:
         touch_info = {"state": touch[0], "points": int(touch[1]), "events": int(touch[2]), "down": int(touch[3]), "up": int(touch[4])}
         m.append(metric("touch_phase", "Last touch phase", touch[0], unit="text", source=src + ".touch", quality=f"points={touch[1]} events={touch[2]} down={touch[3]} up={touch[4]}"))
+        for _k in ("events", "down", "up"):
+            m.append(metric("touch_" + _k, "Touch phase " + _k + " count", int(touch_info[_k]), source=src + ".touch." + _k))
     events = one(r"\bevents(?::\s*|\s+)frames=(\d+)\s+touches=(\d+)\s+errors=(\d+)\s+crc_errors=(\d+)\s+short_reads=(\d+)\s+timeouts=(\d+)\s+transfers=(\d+)")
     event_info = {}
     if events:
@@ -936,6 +944,18 @@ def parse_touch(state):
     else:
         for k, label in (("frames", "Touch frames"), ("touches", "Touch reports"), ("errors", "Touch errors"), ("crc_errors", "Touch CRC errors")):
             m.append(missing(k, label, source=src, reason="events: not reported"))
+    # P3-C.30: newer P.329 detail may append irq=<n> to the events line or
+    # emit explicit irq_count/irq_fired/irq_events counters.  These are
+    # cumulative device counters, not a per-sample rate; the dashboard derives
+    # a same-session delta between two polls.  Absence stays absent (no zero).
+    event_info["irq"] = {}
+    for _k in ("irq_count", "irq_fired", "irq_events"):
+        _mm = one(r"\b" + _k + r"=(\d+)")
+        if _mm is None and _k == "irq_count":
+            _mm = one(r"(?<![A-Za-z0-9_])irq=(\d+)")
+        if _mm is not None:
+            event_info["irq"][_k] = int(_mm[0])
+            m.append(metric(_k, "Touch " + _k.replace("_", " "), int(_mm[0]), source=src + ".events." + _k))
     coords = one(r"\blast_coords(?::\s*|\s+)x=(\d+)\s+y=(\d+)\s+points=(\d+)")
     pos = one(r"\bposition:\s*x=(-?\d+)\s+y=(-?\d+)")
     last_coords_none = bool(re.search(r"\blast_coords:\s*none", text))
@@ -1019,12 +1039,31 @@ def parse_touch(state):
                 why.append("no touch down and IRQ configuration not observed")
             elif not explicit_irq:
                 why.append("no touch down; IRQ not requested/enabled")
+    # The collector's validated decoder summarizes the same raw snapshot. When
+    # it names a recognised touch category, use it as the canonical label (for
+    # example events.touches>0 with a lifted finger is still real_touch, not
+    # UNKNOWN). Other raw-derived states such as PROBE_FAIL/ALL_FF remain
+    # available whenever no decoded category is attached (legacy snapshots).
+    decoded_state = str((ev.get("meta") or {}).get("decoded_state") or "").strip().lower()
+    canonical_touch = {
+        "real_touch": "REAL_TOUCH", "unbound": "UNBOUND", "probe_failed": "PROBE_FAIL",
+        "all_ff": "ALL_FF", "all_00": "ALL_00", "no_firmware": "NO_FIRMWARE",
+        "irq_not_triggered": "IRQ_NOT_TRIGGERED", "irq_not_requested": "IRQ_NOT_REQUESTED",
+        "irq_disabled": "IRQ_DISABLED", "no_touch_irq_zero": "NO_TOUCH_IRQ_ZERO",
+        "probe_active": "PROBE_ACTIVE", "deferred": "DEFERRED",
+    }
+    if decoded_state in canonical_touch:
+        classification = canonical_touch[decoded_state]
+        derived = (ev.get("meta") or {}).get("decoded_state_evidence") or []
+        why = ["collector decoded summary.state=" + decoded_state
+               + (("; " + "; ".join(str(x) for x in derived)) if derived else "")]
     if not why:
         why.append("snapshot does not yet prove a more specific state; available evidence shown without inference")
     # Notes from state lines preserve reason/errno.
     classifier = {"id": "touch_state", "label": "Touch phase / evidence classification", "value": classification, "state": classification, "display": classification, "source": src, "why": why}
     return _pack("touch", "Touch · T00–T17 bring-up ladder & real coordinates", ev, m, stages=stage_list, stages_observed=sum(1 for x in stage_list if x["observed"]),
                  classification=classification, classification_why=why, irq_info=irq_info, touch_info=touch_info, coords=coord,
+                 irq_counts=event_info.get("irq", {}),
                  chip_state=chip_state, classifier=classifier, probe_state=probe_state)
 
 
@@ -1044,6 +1083,442 @@ def parse_android(state):
 
 def parse_watchdog_alias(state):
     return parse_wdt(state)
+
+
+PERIODIC_SCHEMA = "begonia-usbdiag-periodic-detail/1"
+SAMPLING_SCHEMA = "begonia-usbdiag-sampling-view/1"
+# (collector command / periodic_detail key, diagnostics kind, section id, label)
+PERIODIC_SOURCES = (
+    ("WDT_DETAIL", "wdt", "watchdog", "Watchdog"),
+    ("REGULATOR_DETAIL", "regulator", "regulator", "Regulator"),
+    ("BATTERY_DETAIL", "battery", "battery", "Battery"),
+    ("VBIF", "analog", "analog", "VBIF / NTC / ADC"),
+    ("MT6360", "mt6360", "mt6360", "MT6360"),
+    ("TOUCH_DETAIL", "touch", "touch", "Touch"),
+    ("ANDROID_OBS", "android", "android", "Android obs"),
+)
+_PERIODIC_COUNTS = (
+    "queued_count", "attempt_count", "success_count", "failure_count", "timeout_count",
+    "unsupported_count", "write_failed_count", "invalid_sample_count", "cancelled_count",
+    "deferred_count", "coalesced_count",
+)
+_PERIODIC_SEQUENCES = ("sample_seq", "attempt_seq")
+_AUTO_PERIODIC = object()
+
+
+def _p_bool(value):
+    return value if isinstance(value, bool) else None
+
+
+def _p_str(value):
+    return value if isinstance(value, str) else None
+
+
+def _p_int(value):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _p_num(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        return value if math.isfinite(float(value)) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _p_strings(value, limit=24):
+    if not isinstance(value, list):
+        return []
+    return [s[:300] for s in value if isinstance(s, str)][:limit]
+
+
+def _p_json(value, depth=0):
+    """Small JSON-safe copy for bounded policy/consistency metadata."""
+    if value is None or isinstance(value, (bool, str)):
+        return value[:400] if isinstance(value, str) else value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return _p_num(value)
+    if depth >= 4:
+        return None
+    if isinstance(value, list):
+        return [_p_json(v, depth + 1) for v in value[:40]]
+    if isinstance(value, dict):
+        out = {}
+        for k, v in list(value.items())[:40]:
+            if isinstance(k, str):
+                out[k[:80]] = _p_json(v, depth + 1)
+        return out
+    return None
+
+
+def _valid_periodic(meta):
+    return (isinstance(meta, dict) and meta.get("schema") == PERIODIC_SCHEMA
+            and isinstance(meta.get("sources"), dict))
+
+
+def select_periodic(latest=None, status=None):
+    """Pick periodic metadata belonging to the current session, defensively.
+
+    Returns (periodic_detail|None, session, origin, note). `latest_telemetry.json`
+    is authoritative. `live_status.json` is a fallback only while its session
+    agrees with the latest snapshot; a live status for a newer session than the
+    latest document never lets the previous session look current.
+    """
+    latest = latest if isinstance(latest, dict) else None
+    status = status if isinstance(status, dict) else None
+    note = None
+    doc_session = latest.get("session") if latest else None
+    active = status.get("active_session") if status and status.get("active") is True else None
+    if active is not None and doc_session is not None and active != doc_session:
+        return None, doc_session, None, "session_mismatch"
+    if latest:
+        candidates = [latest.get("periodic_detail")]
+        tele = latest.get("telemetry")
+        if isinstance(tele, dict):
+            candidates.append(tele.get("periodic_detail"))
+        for candidate in candidates:
+            if _valid_periodic(candidate):
+                return candidate, doc_session, "latest_telemetry", None
+            if candidate is not None and note is None:
+                note = "unsupported_periodic_schema"
+    if status:
+        status_session = active
+        if status_session is None:
+            lt = status.get("latest_telemetry")
+            if isinstance(lt, dict):
+                status_session = lt.get("session")
+        sessions = status.get("sessions")
+        if status_session is None and isinstance(sessions, list) and sessions:
+            last_entry = sessions[-1]
+            if isinstance(last_entry, dict):
+                status_session = last_entry.get("session")
+        if doc_session is not None and status_session is not None and doc_session != status_session:
+            return None, status_session, None, "session_mismatch"
+        candidate = status.get("periodic_detail")
+        if _valid_periodic(candidate):
+            return candidate, status_session if status_session is not None else doc_session, "live_status", None
+        if candidate is not None and note is None:
+            note = "unsupported_periodic_schema"
+        if isinstance(sessions, list):
+            for entry in reversed(sessions):
+                if not isinstance(entry, dict):
+                    continue
+                if status_session is not None and entry.get("session") != status_session:
+                    continue
+                candidate = entry.get("periodic_detail")
+                if _valid_periodic(candidate):
+                    return candidate, entry.get("session"), "live_status.sessions", None
+                break
+    return None, doc_session, None, note
+
+
+def _normalize_last_success(raw_success):
+    """Return (summary_without_raw, raw_or_None). Invalid caches are not usable."""
+    if not isinstance(raw_success, dict):
+        return None, None
+    validity = raw_success.get("validity") if isinstance(raw_success.get("validity"), dict) else {}
+    summary = {
+        "kind": _p_str(raw_success.get("kind")),
+        "round": _p_int(raw_success.get("round")),
+        "sample_seq": _p_int(raw_success.get("sample_seq")),
+        "attempt_seq": _p_int(raw_success.get("attempt_seq")),
+        "host_receive_mono_s": _p_num(raw_success.get("host_receive_mono_s")),
+        "host_receive_utc": _p_str(raw_success.get("host_receive_utc")),
+        "host_first_rx_utc": _p_str(raw_success.get("host_first_rx_utc")),
+        "host_last_rx_utc": _p_str(raw_success.get("host_last_rx_utc")),
+        "device_timestamp_ms": _p_num(raw_success.get("device_timestamp_ms")),
+        "started_ms": _p_num(raw_success.get("started_ms")),
+        "ended_ms": _p_num(raw_success.get("ended_ms")),
+        "timestamp_unit": _p_str(raw_success.get("timestamp_unit")),
+        "timestamp_clock": _p_str(raw_success.get("timestamp_clock")),
+        "source": _p_str(raw_success.get("source")),
+        "present": _p_bool(raw_success.get("present")),
+        "errno": _p_num(raw_success.get("errno")),
+        "validity": {
+            "flag": _p_str(validity.get("flag")),
+            "valid": _p_bool(validity.get("valid")),
+            "capture_complete": _p_bool(validity.get("capture_complete")),
+            "raw_bytes_complete": _p_bool(validity.get("raw_bytes_complete")),
+            "device_complete": _p_bool(validity.get("device_complete")),
+        },
+        "state": _p_str(raw_success.get("state")),
+        "complete": _p_bool(raw_success.get("complete")),
+        "assembled": _p_bool(raw_success.get("assembled")),
+        "raw_sha256": _p_str(raw_success.get("raw_sha256")),
+        "raw_length": _p_int(raw_success.get("raw_length")),
+        "chunks": _p_json(raw_success.get("chunks")) if isinstance(raw_success.get("chunks"), dict) else None,
+        "errors": _p_strings(raw_success.get("errors")),
+        "warnings": _p_strings(raw_success.get("warnings")),
+        "simulated": _p_bool(raw_success.get("simulated")),
+    }
+    raw = raw_success.get("raw")
+    usable = (raw_success.get("assembled") is True
+              and isinstance(raw, str)
+              and raw_success.get("state") in ("complete", "empty")
+              and validity.get("valid") is True
+              and isinstance(raw_success.get("raw_sha256"), str)
+              and bool(raw_success.get("raw_sha256")))
+    return summary, raw if usable else None
+
+
+def _normalize_last_attempt(raw_attempt):
+    if not isinstance(raw_attempt, dict):
+        return None
+    return {
+        "kind": _p_str(raw_attempt.get("kind")),
+        "round": _p_int(raw_attempt.get("round")),
+        "attempt_seq": _p_int(raw_attempt.get("attempt_seq")),
+        "sent_mono_s": _p_num(raw_attempt.get("sent_mono_s")),
+        "sent_utc": _p_str(raw_attempt.get("sent_utc")),
+        "resolved_mono_s": _p_num(raw_attempt.get("resolved_mono_s")),
+        "resolved_utc": _p_str(raw_attempt.get("resolved_utc")),
+        "result": _p_str(raw_attempt.get("result")),
+        "success": _p_bool(raw_attempt.get("success")),
+        "sample_state": _p_str(raw_attempt.get("sample_state")),
+        "failure_reason": _p_str(raw_attempt.get("failure_reason")),
+        "raw_sha256": _p_str(raw_attempt.get("raw_sha256")),
+        "validity": _p_str(raw_attempt.get("validity")),
+        "errno": _p_num(raw_attempt.get("errno")),
+        "present": _p_bool(raw_attempt.get("present")),
+        "device_timestamp_ms": _p_num(raw_attempt.get("device_timestamp_ms")),
+        "host_first_rx_utc": _p_str(raw_attempt.get("host_first_rx_utc")),
+        "host_last_rx_utc": _p_str(raw_attempt.get("host_last_rx_utc")),
+    }
+
+
+def _display_freshness(freshness, current, enabled, tracked):
+    """Dashboard vocabulary; collector freshness stays available separately."""
+    if freshness == "fresh":
+        return "FRESH" if current is True else "UNKNOWN"
+    if freshness == "awaiting_first_success":
+        return "STALE" if (enabled is True or tracked) else "UNKNOWN"
+    if freshness == "stale":
+        return "STALE"
+    if freshness == "session_closed":
+        return "STALE" if enabled is True else "DISABLED"
+    if freshness == "disabled":
+        return "DISABLED"
+    if freshness is None and enabled is False:
+        return "DISABLED"
+    return "UNKNOWN"
+
+
+def _empty_sampling(session, origin, note):
+    reason = note or "not_reported"
+    return {
+        "schema": SAMPLING_SCHEMA, "source_schema": PERIODIC_SCHEMA, "validated": False,
+        "available": False, "unavailable_reason": reason, "origin": origin, "session": session,
+        "enabled": None, "mode": None, "enable_reason": None, "finished": None,
+        "finish_reason": None, "as_of_utc": None, "as_of_mono_s": None, "started_utc": None,
+        "finished_utc": None, "stale_after_periods": None,
+        "sources": [],
+        "summary": {"total": 0, "tracked": 0, "with_value": 0, "fresh": 0, "stale": 0,
+                    "disabled": 0, "unknown": 0, "reported": 0},
+        "stale_keys": [], "any_stale": False, "all_fresh": False,
+        "battery_diag_consistency": None, "policy": None, "counts": None,
+        "notice": "Per-source periodic freshness metadata is unavailable for this snapshot"
+                  + (" (" + reason + ")" if reason != "not_reported" else "")
+                  + ". Legacy/one-shot values are shown without an inferred freshness age.",
+    }
+
+
+def normalize_periodic(periodic, session=None, origin=None, note=None):
+    """Typed, bounded, JSON-safe view of collector periodic_detail (no raw bytes)."""
+    if not _valid_periodic(periodic):
+        return _empty_sampling(session, origin, note)
+    rows = []
+    raw_sessions = periodic.get("sources") or {}
+    stale_after_periods = _p_num(periodic.get("stale_after_periods"))
+    for command, kind, section, label in PERIODIC_SOURCES:
+        src = raw_sessions.get(command)
+        if not isinstance(src, dict):
+            rows.append({
+                "key": command, "command": command, "interface": command, "kind": kind,
+                "section": section, "label": label, "reported": False, "enabled": None,
+                "state": None, "freshness": None, "display_freshness": "UNKNOWN", "current": None,
+                "period_s": None, "stale_after_s": None, "age_s": None, "next_due_mono_s": None,
+                "sample_seq": None, "attempt_seq": None, "tracked": False, "usable": False,
+                "has_value": False, "last_success_rejected": False, "raw_length": None,
+                "raw_sha256": None, "last_success": None, "last_attempt": None,
+                "last_success_mono_s": None, "last_success_utc": None, "last_attempt_mono_s": None,
+                "last_attempt_utc": None, "last_attempt_result": None, "last_attempt_success": None,
+                "stale_reason": "source metadata missing from periodic_detail.sources", "session": session,
+                **{c: None for c in _PERIODIC_COUNTS},
+            })
+            continue
+        enabled = _p_bool(src.get("enabled"))
+        current = _p_bool(src.get("current"))
+        freshness = _p_str(src.get("freshness"))
+        last_success, raw = _normalize_last_success(src.get("last_success"))
+        has_value = raw is not None
+        last_success_rejected = isinstance(src.get("last_success"), dict) and not has_value
+        counts = {c: _p_int(src.get(c)) for c in _PERIODIC_COUNTS}
+        counts.update({c: _p_int(src.get(c)) for c in _PERIODIC_SEQUENCES})
+        tracked = bool(enabled is True or any(counts.get(c) for c in (
+            "sample_seq", "attempt_seq", "attempt_count", "success_count", "failure_count")))
+        display = _display_freshness(freshness, current, enabled, tracked)
+        stale_reason = None
+        period_s = _p_num(src.get("period_s"))
+        stale_after_s = _p_num(src.get("stale_after_s"))
+        if display == "STALE":
+            if freshness == "awaiting_first_success":
+                stale_reason = "no validated successful sample yet"
+            elif freshness == "stale":
+                bits = []
+                if stale_after_s is not None:
+                    bits.append("limit " + str(stale_after_s) + " s")
+                if period_s is not None:
+                    bits.append("period " + str(period_s) + " s")
+                stale_reason = "last validated sample is overdue" + (" (" + ", ".join(bits) + ")" if bits else "")
+            elif freshness == "session_closed":
+                stale_reason = "session closed; last good sample is historical, not current"
+            else:
+                stale_reason = "collector reports stale freshness"
+        elif display == "UNKNOWN":
+            if freshness == "fresh" and current is not True:
+                stale_reason = "collector freshness/current flags disagree; not treated as fresh"
+            else:
+                stale_reason = "freshness not reported by collector"
+        elif display == "DISABLED":
+            stale_reason = "periodic sampling disabled for this source"
+        elif display == "FRESH" and has_value is False:
+            # A fresh claim without a validated cache is contradictory: never show it as fresh.
+            display = "UNKNOWN"
+            stale_reason = "collector reports fresh but no validated last_success is usable"
+        last_attempt_meta = _normalize_last_attempt(src.get("last_attempt"))
+        last_success_mono = _p_num(src.get("last_success_mono_s"))
+        last_success_utc = _p_str(src.get("last_success_utc"))
+        row = {
+            "key": command, "command": command, "interface": command, "kind": kind,
+            "section": section, "label": label, "reported": True, "enabled": enabled,
+            "state": _p_str(src.get("state")), "freshness": freshness,
+            "display_freshness": display, "current": current,
+            "period_s": period_s, "stale_after_s": stale_after_s,
+            "age_s": _p_num(src.get("age_s")), "next_due_mono_s": _p_num(src.get("next_due_mono_s")),
+            "tracked": tracked, "usable": bool(tracked and has_value), "has_value": has_value,
+            "last_success_rejected": last_success_rejected,
+            "raw_length": last_success.get("raw_length") if last_success else None,
+            "raw_sha256": (last_success or {}).get("raw_sha256"),
+            "last_success": last_success, "last_attempt": last_attempt_meta,
+            "last_success_mono_s": last_success_mono, "last_success_utc": last_success_utc,
+            "last_attempt_mono_s": _p_num(src.get("last_attempt_mono_s")),
+            "last_attempt_utc": _p_str(src.get("last_attempt_utc")),
+            "last_attempt_result": _p_str(src.get("last_attempt_result")),
+            "last_attempt_success": _p_bool(src.get("last_attempt_success")),
+            "stale_reason": stale_reason, "session": session,
+            **counts,
+        }
+        if row["raw_sha256"] is None and last_attempt_meta:
+            row["raw_sha256"] = last_attempt_meta.get("raw_sha256")
+        rows.append(row)
+    by_display = {"FRESH": 0, "STALE": 0, "DISABLED": 0, "UNKNOWN": 0}
+    for row in rows:
+        by_display[row["display_freshness"]] = by_display.get(row["display_freshness"], 0) + 1
+    stale_keys = [r["key"] for r in rows if r["display_freshness"] == "STALE"]
+    summary = {
+        "total": len(rows), "reported": sum(1 for r in rows if r["reported"]),
+        "tracked": sum(1 for r in rows if r["tracked"]),
+        "with_value": sum(1 for r in rows if r["has_value"]),
+        "fresh": by_display["FRESH"], "stale": by_display["STALE"],
+        "disabled": by_display["DISABLED"], "unknown": by_display["UNKNOWN"],
+    }
+    all_fresh = bool(rows) and by_display["FRESH"] == len(rows)
+    any_stale = by_display["STALE"] > 0
+    if all_fresh:
+        notice = "All %d periodic detail sources have a fresh validated sample." % len(rows)
+    elif any_stale:
+        notice = ("STALE periodic detail sample%s: " % ("s" if len(stale_keys) != 1 else "")
+                  + ", ".join(stale_keys)
+                  + ". Cached last-good values are historical and never current; missing values stay missing.")
+    elif not periodic.get("enabled"):
+        notice = "Periodic detail sampling is disabled for this session; values are one-shot, legacy or awaiting initial capture."
+    else:
+        notice = ("Periodic detail metadata validated: %d fresh, %d disabled, %d unknown."
+                  % (by_display["FRESH"], by_display["DISABLED"], by_display["UNKNOWN"]))
+    consistency_raw = periodic.get("battery_diag_consistency")
+    consistency = _p_json(consistency_raw) if isinstance(consistency_raw, dict) else None
+    return {
+        "schema": SAMPLING_SCHEMA, "source_schema": PERIODIC_SCHEMA, "validated": True,
+        "available": True, "unavailable_reason": None, "origin": origin, "session": session,
+        "enabled": _p_bool(periodic.get("enabled")), "mode": _p_str(periodic.get("mode")),
+        "enable_reason": _p_str(periodic.get("reason")),
+        "finished": _p_bool(periodic.get("finished")), "finish_reason": _p_str(periodic.get("finish_reason")),
+        "started_utc": _p_str(periodic.get("started_utc")),
+        "started_mono_s": _p_num(periodic.get("started_mono_s")),
+        "finished_utc": _p_str(periodic.get("finished_utc")),
+        "finished_mono_s": _p_num(periodic.get("finished_mono_s")),
+        "as_of_utc": _p_str(periodic.get("as_of_utc")),
+        "as_of_mono_s": _p_num(periodic.get("as_of_mono_s")),
+        "stale_after_periods": stale_after_periods,
+        "sources": rows, "summary": summary, "stale_keys": stale_keys,
+        "any_stale": any_stale, "all_fresh": all_fresh,
+        "battery_diag_consistency": consistency,
+        "policy": _p_json(periodic.get("policy")) if isinstance(periodic.get("policy"), dict) else None,
+        "counts": _p_json(periodic.get("counts")) if isinstance(periodic.get("counts"), dict) else None,
+        "notice": notice,
+    }
+
+
+def _adopt_periodic(state, sampling, periodic):
+    """Replace provisional/event values with the collector's last validated periodic sample.
+
+    For a source tracked by the periodic scheduler, the latest wire/event data is
+    NEVER allowed to masquerade as the current detail value: if no validated
+    last_success exists (awaiting first sample, failed initial attempt, new
+    session) the prior in-memory value is removed. Untracked (disabled) sources
+    keep legacy one-shot adoption.
+    """
+    if not sampling.get("validated"):
+        return
+    adopted = state.setdefault("latest_adopted", [])
+    governed = {row["kind"] for row in sampling["sources"] if row.get("tracked")}
+    adopted[:] = [a for a in adopted if not (isinstance(a, dict) and a.get("kind") in governed)]
+    raw_sources = periodic.get("sources") if isinstance(periodic, dict) else {}
+    for row in sampling["sources"]:
+        if not row.get("tracked"):
+            continue
+        kind, command = row["kind"], row["command"]
+        state.setdefault("latest", {}).pop(kind, None)
+        state.setdefault("invalid", {}).pop(kind, None)
+        if not row.get("has_value"):
+            continue
+        src = raw_sources.get(command) if isinstance(raw_sources, dict) else None
+        raw_success = src.get("last_success") if isinstance(src, dict) else None
+        raw = raw_success.get("raw") if isinstance(raw_success, dict) else None
+        ls = row.get("last_success") or {}
+        if not isinstance(raw, str) or not ls:
+            continue
+        validity = ls.get("validity") or {}
+        flag = str(validity.get("flag") or "VALID").upper()
+        # Collector-decoded summary is optional supplemental classification
+        # evidence from the same validated raw sample. It never replaces the
+        # raw-backed metrics or adds fields the decoded payload did not carry.
+        decoded = raw_success.get("decoded")
+        decoded_summary = decoded.get("summary") if isinstance(decoded, dict) else None
+        decoded_state = _p_str(decoded_summary.get("state")) if isinstance(decoded_summary, dict) else None
+        decoded_evidence = _p_strings(decoded_summary.get("state_evidence")) if isinstance(decoded_summary, dict) else []
+        meta = {
+            "event": "periodic_detail.sources.%s.last_success" % command,
+            "source_kind": "collector_periodic_last_success",
+            "source": ls.get("source"), "validity": flag, "complete": ls.get("complete"),
+            "truncated": False, "raw_length": ls.get("raw_length"), "raw_sha256": ls.get("raw_sha256"),
+            "present": ls.get("present"), "errno": ls.get("errno"),
+            "capture_complete": validity.get("capture_complete"),
+            "sample_state": ls.get("state"), "host_receive_utc": ls.get("host_receive_utc"),
+            "host_receive_mono_s": ls.get("host_receive_mono_s"),
+            "sample_kind": ls.get("kind"), "round": ls.get("round"), "sample_seq": ls.get("sample_seq"),
+            "freshness": row.get("freshness"), "age_s": row.get("age_s"),
+            "current": row.get("current"), "periodic_session": sampling.get("session"),
+            "decoded_state": decoded_state, "decoded_state_evidence": decoded_evidence[:6],
+        }
+        _accept(state, kind, meta["event"], raw, meta, {"decoded_records": None})
+        adopted.append({"kind": kind, "command": command, "validity": flag, "raw_length": len(raw),
+                        "truncated": False, "updated_utc": ls.get("host_receive_utc"),
+                        "origin": "periodic_detail.last_success", "sample_seq": ls.get("sample_seq"),
+                        "freshness": row.get("freshness"), "age_s": row.get("age_s")})
 
 
 def _latest_interfaces(latest):
@@ -1118,14 +1593,26 @@ def _adopt_latest(state, latest):
     state["latest_adopted"] = adopted
 
 
-def build(state, base, latest=None):
+def build(state, base, latest=None, periodic=_AUTO_PERIODIC, periodic_session=None,
+          periodic_origin=None, periodic_note=None):
     """Return complete diagnostics block. `base` supplies host observations.
 
     Raw event wire is the lossless primary evidence. The collector's typed
     latest snapshot is cross-checked and surfaced independently; it is never
     trusted when incomplete, invalid, or mismatched in provenance.
     """
+    if periodic is _AUTO_PERIODIC:
+        auto_meta, auto_session, auto_origin, auto_note = select_periodic(latest)
+        periodic = auto_meta
+        if periodic_session is None:
+            periodic_session = auto_session
+        if periodic_origin is None:
+            periodic_origin = auto_origin
+        if periodic_note is None:
+            periodic_note = auto_note
+    sampling = normalize_periodic(periodic, periodic_session, periodic_origin, periodic_note)
     _adopt_latest(state, latest)
+    _adopt_periodic(state, sampling, periodic)
     clock = base.get("capture_clock") or {}
     tel = base.get("telemetry") or {}
     sections = {
@@ -1135,10 +1622,54 @@ def build(state, base, latest=None):
         "mt6360": parse_mt6360(state), "touch": parse_touch(state),
         "other": build_other(state, base), "android": parse_android(state),
     }
+    by_command = {}
+    for row in sampling.get("sources") or []:
+        by_command[row.get("command")] = row
+        section = sections.get(row.get("section"))
+        if isinstance(section, dict):
+            section["sample"] = row
+    # VBIF and BATTERY_DETAIL are independent periodic samples (never one
+    # capture), and parse_analog renders measured VBIF together with the NTC /
+    # raw-ADC detail from BATTERY_DETAIL.  A section badge therefore needs
+    # BOTH member rows: one fresh VBIF sample must not promote stale battery
+    # NTC/temperature values to "FRESH".  Freshness here is presentation
+    # metadata only; the collector's per-source rows remain authoritative.
+    _compact_sample_keys = ("command", "key", "enabled", "freshness", "display_freshness", "current",
+                            "age_s", "period_s", "stale_after_s", "stale_reason", "has_value",
+                            "last_success_utc", "last_success_mono_s", "last_attempt_utc",
+                            "last_attempt_result", "sample_seq", "attempt_seq", "success_count",
+                            "failure_count", "timeout_count")
+    for _name, _row in list(by_command.items()):
+        _sec = sections.get(_row.get("section"))
+        if isinstance(_sec, dict):
+            _sec["sample_members"] = [{k: _row.get(k) for k in _compact_sample_keys}]
+    _analog = sections.get("analog")
+    if isinstance(_analog, dict) and by_command:
+        _members = []
+        for _cmd in ("VBIF", "BATTERY_DETAIL"):
+            if isinstance(by_command.get(_cmd), dict):
+                _members.append({k: by_command[_cmd].get(k) for k in _compact_sample_keys})
+        if _members:
+            _analog["sample_members"] = _members
+    for _sec in sections.values():
+        _members = _sec.get("sample_members") if isinstance(_sec, dict) else None
+        if not _members:
+            continue
+        _shows = [m.get("display_freshness") for m in _members]
+        if any(x == "STALE" for x in _shows):
+            _combined = "STALE"
+        elif _shows and all(x == "FRESH" for x in _shows):
+            _combined = "FRESH"
+        elif _shows and all(x == "DISABLED" for x in _shows):
+            _combined = "DISABLED"
+        else:
+            _combined = "UNKNOWN"
+        _sec["sample_freshness"] = _combined
     interfaces, validated_latest = _latest_interfaces(latest)
     return {"schema": SCHEMA, "readonly": True, "sections": sections,
             "order": ["liveness", "usb", "watchdog", "regulator", "battery", "analog", "mt6360", "touch", "other", "android"],
             "clock": clock,
+            "sampling": sampling,
             "collector_snapshot": {
                 "validated": validated_latest is not None,
                 "updated_utc": validated_latest.get("updated_utc") if validated_latest else None,
@@ -1148,12 +1679,22 @@ def build(state, base, latest=None):
                 "evidence_class": validated_latest.get("evidence_class") if validated_latest else None,
                 "interfaces": interfaces,
                 "adopted_raw": list(state.get("latest_adopted") or []),
-                "trust": "Only schema/tool-validated interface records in complete/empty/truncated/read_error states with validity metadata are listed. Complete assembled latest raw snapshots are preferred over earlier event wire snapshots; invalid, incomplete and metadata-only records never replace observed raw evidence.",
+                "periodic_sampling": {
+                    "schema": sampling.get("source_schema"),
+                    "validated": sampling.get("validated"), "origin": sampling.get("origin"),
+                    "session": sampling.get("session"), "summary": sampling.get("summary"),
+                    "stale_keys": sampling.get("stale_keys"),
+                },
+                "trust": ("Only schema/tool-validated interface records in complete/empty/truncated/read_error states with validity metadata are listed. "
+                          "For sources tracked by the periodic scheduler, only periodic_detail.sources[CMD].last_success with a validated "
+                          "complete/empty assembled raw payload is adopted; interim interfaces[CMD] wire state and old events never masquerade "
+                          "as the current detail value. Freshness/current/age are collector-computed; the dashboard never substitutes zero."),
             },
             "semantics": {"missing": "UNKNOWN/UNAVAILABLE/NOT_ENABLED/NOT_READ are never substituted with zero or nominal values.",
                           "estimated": "ESTIMATED values are explicitly uncalibrated/provisional diagnostics.",
                           "nominal": "NOMINAL values are model constants, not measurements.",
-                          "evidence": "Raw diagnostic text is retained under evidence; snapshot validity/truncated metadata is preserved."},
+                          "evidence": "Raw diagnostic text is retained under evidence; snapshot validity/truncated metadata is preserved.",
+                          "freshness": "Per-source display_freshness is FRESH only when collector freshness='fresh' and current=true with a validated last_success; stale/awaiting/session_closed are STALE, disabled is DISABLED, anything missing is UNKNOWN."},
             "kernel_alerts": build_kernel_alerts(base)}
 
 

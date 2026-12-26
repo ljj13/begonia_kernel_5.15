@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const RUNNER_VERSION = "1.0.2";
+export const RUNNER_VERSION = "1.0.3";
 // Monotonic clocks have unrelated epochs on Windows, WSL and separate boots.
 // An elapsed reading is usable only when it also agrees with the HELLO's UTC
 // wall time as observed by this runner. Five seconds allows normal polling,
@@ -284,7 +284,7 @@ class Cdp {
     });
     return new Cdp(ws);
   }
-  send(method, params = {}, timeoutMs = 20000) {
+  send(method, params = {}, timeoutMs = 120000) {
     if (this.closed) return Promise.reject(new Error(this.closeReason || "CDP closed"));
     return new Promise((resolve, reject) => {
       const id = this.next++;
@@ -358,7 +358,7 @@ class EvidenceSession {
       const shot = await cdp.send("Page.captureScreenshot", {
         format: "png", fromSurface: true, captureBeyondViewport: true,
         clip: { x: 0, y: 0, width, height, scale: 1 }
-      }, 30000);
+      }, 120000);
       const png = Buffer.from(shot.data, "base64");
       const signature = "89504e470d0a1a0a";
       if (png.length < 33 || png.subarray(0, 8).toString("hex") !== signature || png.subarray(12, 16).toString("ascii") !== "IHDR") {
@@ -445,7 +445,9 @@ async function main(argv = process.argv.slice(2)) {
       await waitHttp(serverUrl + "/api/health", 10000);
     } else {
       const port = await freePort();
-      const serverArgs = [path.join(here, "server.py"), "--out", path.resolve(opts.out), "--port", String(port), "--poll-ms", "250"];
+      // One-second sampling makes a full evidence-rich page refresh
+      // sustainable. Captures explicitly wait for a fresh forced render.
+      const serverArgs = [path.join(here, "server.py"), "--out", path.resolve(opts.out), "--port", String(port), "--poll-ms", "1000"];
       if (opts.simulated) serverArgs.push("--simulated");
       if (opts.replay) serverArgs.push("--replay");
       serverChild = spawnLogged(opts.python, serverArgs, stderrRing);

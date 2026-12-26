@@ -1671,6 +1671,246 @@ static bool __init begonia_rtc_needs_normalize(const void *fdt)
 	return !begonia_dt_compat_has(compat, len, "mediatek,mt6358-rtc");
 }
 
+/*
+ * Touch pinctrl ownership (P3-C.30).
+ *
+ * The vendor 4.14 DTS puts the two Novatek pinctrl states on the
+ * "novatek,NVT-ts-spi" platform node (/ts_novatek) and binds the vendor
+ * driver to that node; its SPI transfers use a separate xiaomi,spi-for-tp
+ * child.  The 5.15 xiaomi-spi-tp driver instead binds the SPI child, while
+ * nvt_ts_spi.c still asks devm_pinctrl_get(ts->dev) for the touch device's
+ * states.  Only the three pinctrl binding properties belong on the consumer:
+ * reset/irq GPIOs, supplies, controller configuration and firmware choices
+ * are deliberately not copied or rewritten here.
+ *
+ * Require the exact retained DT topology and compatible strings.  The root
+ * must own all three expected properties (names: pmx_ts_active followed by
+ * pmx_ts_suspend; two phandles in each state) and every referenced phandle
+ * must resolve to exactly one FDT node.  The SPI child must own none of the
+ * three before we add them.  Existing identical properties are idempotent;
+ * partial or conflicting child ownership is never overwritten.  A failure
+ * after the first property write restores the caller's FDT snapshot.
+ */
+static const char begonia_touch_pinctrl_names[] =
+	"pmx_ts_active\0pmx_ts_suspend";
+
+static const char * const begonia_touch_pinctrl_props[] = {
+	"pinctrl-names",
+	"pinctrl-0",
+	"pinctrl-1",
+};
+
+static bool __init begonia_touch_node_available(const void *fdt, int node)
+{
+	const char *status;
+	int len;
+
+	status = fdt_getprop(fdt, node, "status", &len);
+	if (!status || len <= 0)
+		return true;
+	if (status[len - 1] != '\0')
+		return false;
+	return !strcmp(status, "ok") || !strcmp(status, "okay");
+}
+
+static bool __init begonia_touch_pinctrl_endpoints(const void *fdt,
+						   int *root_out,
+						   int *child_out)
+{
+	const void *compat, *reg;
+	int root, bus, child, len;
+
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	if (root < 0 || !begonia_touch_node_available(fdt, root))
+		return false;
+	compat = fdt_getprop(fdt, root, "compatible", &len);
+	if (!begonia_dt_compat_has(compat, len, "novatek,NVT-ts-spi"))
+		return false;
+
+	bus = fdt_path_offset(fdt, "/spi5@11019000");
+	if (bus < 0 || !begonia_touch_node_available(fdt, bus))
+		return false;
+	compat = fdt_getprop(fdt, bus, "compatible", &len);
+	if (!begonia_dt_compat_has(compat, len, "mediatek,mt6765-spi"))
+		return false;
+	child = fdt_subnode_offset(fdt, bus, "touch_spi@0");
+	if (child < 0 || !begonia_touch_node_available(fdt, child))
+		return false;
+	compat = fdt_getprop(fdt, child, "compatible", &len);
+	if (!begonia_dt_compat_has(compat, len, "xiaomi,spi-for-tp"))
+		return false;
+	reg = fdt_getprop(fdt, child, "reg", &len);
+	if (!reg || len != (int)sizeof(u32) ||
+	    fdt32_to_cpu(*(const __be32 *)reg) != 0)
+		return false;
+
+	*root_out = root;
+	*child_out = child;
+	return true;
+}
+
+static unsigned int __init begonia_touch_pinctrl_mask(const void *fdt,
+						       int node)
+{
+	unsigned int mask = 0;
+	unsigned int i;
+	int len;
+
+	for (i = 0; i < ARRAY_SIZE(begonia_touch_pinctrl_props); i++) {
+		if (fdt_getprop(fdt, node, begonia_touch_pinctrl_props[i],
+				&len))
+			mask |= 1U << i;
+	}
+	return mask;
+}
+
+static bool __init begonia_touch_pinctrl_equal(const void *fdt, int root,
+					       int child)
+{
+	unsigned int i;
+	int root_len, child_len;
+	const void *root_prop, *child_prop;
+
+	for (i = 0; i < ARRAY_SIZE(begonia_touch_pinctrl_props); i++) {
+		root_prop = fdt_getprop(fdt, root,
+				       begonia_touch_pinctrl_props[i], &root_len);
+		child_prop = fdt_getprop(fdt, child,
+					begonia_touch_pinctrl_props[i], &child_len);
+		if (!root_prop || !child_prop || root_len != child_len ||
+		    memcmp(root_prop, child_prop, root_len))
+			return false;
+	}
+	return true;
+}
+
+static bool __init begonia_touch_phandle_unique(const void *fdt, u32 phandle)
+{
+	int node = -1, matches = 0;
+
+	if (!phandle)
+		return false;
+	while ((node = fdt_next_node(fdt, node, NULL)) >= 0) {
+		if (fdt_get_phandle(fdt, node) == phandle && ++matches > 1)
+			return false;
+	}
+	return matches == 1;
+}
+
+static bool __init begonia_touch_pinctrl_needs_normalize(const void *fdt)
+{
+	int root, child;
+	unsigned int root_mask, child_mask;
+
+	if (!begonia_touch_pinctrl_endpoints(fdt, &root, &child))
+		return false;
+	root_mask = begonia_touch_pinctrl_mask(fdt, root);
+	child_mask = begonia_touch_pinctrl_mask(fdt, child);
+	if (!root_mask)
+		return false;
+	if (!child_mask)
+		return true;
+	if (child_mask != (1U << ARRAY_SIZE(begonia_touch_pinctrl_props)) - 1U)
+		return true;
+	return !begonia_touch_pinctrl_equal(fdt, root, child);
+}
+
+static int __init begonia_touch_pinctrl_normalize(void *fdt,
+						   int *changed_out)
+{
+	const void *prop;
+	const __be32 *cells;
+	void *snap;
+	int root, child, len, size, err;
+	unsigned int root_mask, child_mask, i;
+	__be32 state0[2], state1[2];
+
+	*changed_out = 0;
+	if (!begonia_touch_pinctrl_endpoints(fdt, &root, &child))
+		return 0;
+	root_mask = begonia_touch_pinctrl_mask(fdt, root);
+	child_mask = begonia_touch_pinctrl_mask(fdt, child);
+	if (!root_mask)
+		return 0;
+	if (child_mask) {
+		if (child_mask ==
+		    (1U << ARRAY_SIZE(begonia_touch_pinctrl_props)) - 1U &&
+		    begonia_touch_pinctrl_equal(fdt, root, child))
+			return 0;
+		begonia_diag(1, "%s: touch pinctrl child already owns conflicting/partial properties (mask=0x%x); unchanged\n",
+			     BEGONIA_DT_TAG, child_mask);
+		return -EEXIST;
+	}
+	if (root_mask !=
+	    (1U << ARRAY_SIZE(begonia_touch_pinctrl_props)) - 1U) {
+		begonia_diag(1, "%s: touch pinctrl root binding incomplete (mask=0x%x); unchanged\n",
+			     BEGONIA_DT_TAG, root_mask);
+		return -EINVAL;
+	}
+
+	prop = fdt_getprop(fdt, root, "pinctrl-names", &len);
+	if (!prop || len != (int)sizeof(begonia_touch_pinctrl_names) ||
+	    memcmp(prop, begonia_touch_pinctrl_names, len)) {
+		begonia_diag(1, "%s: touch pinctrl root names are not the retained vendor pair; unchanged\n",
+			     BEGONIA_DT_TAG);
+		return -EINVAL;
+	}
+	cells = fdt_getprop(fdt, root, "pinctrl-0", &len);
+	if (!cells || len != 2 * (int)sizeof(u32)) {
+		begonia_diag(1, "%s: touch pinctrl-0 is not two phandles; unchanged\n",
+			     BEGONIA_DT_TAG);
+		return -EINVAL;
+	}
+	memcpy(state0, cells, sizeof(state0));
+	cells = fdt_getprop(fdt, root, "pinctrl-1", &len);
+	if (!cells || len != 2 * (int)sizeof(u32)) {
+		begonia_diag(1, "%s: touch pinctrl-1 is not two phandles; unchanged\n",
+			     BEGONIA_DT_TAG);
+		return -EINVAL;
+	}
+	memcpy(state1, cells, sizeof(state1));
+	for (i = 0; i < 2; i++) {
+		if (!begonia_touch_phandle_unique(fdt,
+						 fdt32_to_cpu(state0[i])) ||
+		    !begonia_touch_phandle_unique(fdt,
+						 fdt32_to_cpu(state1[i]))) {
+			begonia_diag(1, "%s: touch pinctrl state phandle invalid or ambiguous (pinctrl-0[%d]=0x%x, pinctrl-1[%d]=0x%x); unchanged\n",
+				     BEGONIA_DT_TAG, i, fdt32_to_cpu(state0[i]),
+				     i, fdt32_to_cpu(state1[i]));
+			return -EINVAL;
+		}
+	}
+
+	size = fdt_totalsize(fdt);
+	snap = memblock_alloc(size, 8);
+	if (!snap)
+		return -ENOMEM;
+	memcpy(snap, fdt, size);
+
+	err = fdt_setprop(fdt, child, "pinctrl-names",
+			  begonia_touch_pinctrl_names,
+			  sizeof(begonia_touch_pinctrl_names));
+	if (!err)
+		err = fdt_setprop(fdt, child, "pinctrl-0", state0,
+				  sizeof(state0));
+	if (!err)
+		err = fdt_setprop(fdt, child, "pinctrl-1", state1,
+				  sizeof(state1));
+	if (err) {
+		memcpy(fdt, snap, size);
+		begonia_diag(1, "%s: touch pinctrl ownership copy failed (%d); rolled back\n",
+			     BEGONIA_DT_TAG, err);
+	} else {
+		*changed_out = 1;
+		begonia_diag(1, "%s: touch pinctrl ownership copied to SPI consumer (pinctrl-0=<0x%x 0x%x>, pinctrl-1=<0x%x 0x%x>); root and all other properties untouched\n",
+			     BEGONIA_DT_TAG, fdt32_to_cpu(state0[0]),
+			     fdt32_to_cpu(state0[1]),
+			     fdt32_to_cpu(state1[0]),
+			     fdt32_to_cpu(state1[1]));
+	}
+	memblock_free_ptr(snap, size);
+	return err;
+}
+
 
 /*
  * MT6785 I2C controller compatibility (P3-C.21).
@@ -1845,6 +2085,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	int need_uart = 0, uart_changed = 0, uart_err = 0;
 	int need_usb = 0, usb_changed = 0, usb_err = 0;
 	int need_i2c = 0, i2c_changed = 0, i2c_err = 0;
+	int touch_changed = 0, touch_err = 0;
 	int need_display = 0, display_changed = 0;
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	int need_drm = 0, drm_err = 0;
@@ -1863,6 +2104,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	bool need_teei = false;
 	bool need_wdt = false;
 	bool need_rtc = false;
+	bool need_touch = false;
 	bool need_regsafe = false;
 	void *snap = NULL;
 	const void *compat;
@@ -1932,6 +2174,7 @@ void __init begonia_dt_compat_early_fixup(void)
 	need_wdt = begonia_wdt_needs_normalize(fdt);
 	need_rtc = begonia_rtc_needs_normalize(fdt);
 	need_i2c = begonia_i2c_needs_normalize(fdt);
+	need_touch = begonia_touch_pinctrl_needs_normalize(fdt);
 #ifdef CONFIG_BEGONIA_REGULATOR_SAFE
 	need_regsafe = begonia_regulator_needs_protect(fdt);
 #endif
@@ -1942,6 +2185,8 @@ void __init begonia_dt_compat_early_fixup(void)
 	begonia_early_marker("BEGONIA-BOOT: phase=fixup_scan pinctrl=%d pmic=%d reg=%d uart=%d ufs=%d usb=%d\n",
 			     need_pinctrl, need_pmic, need_reg, need_uart,
 			     ufs_present, need_usb);
+	begonia_early_marker("BEGONIA-BOOT: phase=touch_scan needed=%d\n",
+			     need_touch);
 
 	if (need_pinctrl)
 		begonia_boot_state_set(BEGONIA_BOOT_SUBSYS_PINCTRL,
@@ -1982,7 +2227,7 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_present &&
 	    !need_uart && !need_usb && !need_display && !need_wdt && !need_rtc &&
-	    !need_i2c && !need_regsafe &&
+	    !need_i2c && !need_touch && !need_regsafe &&
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	    !need_drm &&
 #endif
@@ -2138,6 +2383,16 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (need_pinctrl)
 		begonia_early_marker("BEGONIA-BOOT: phase=pinctrl_done\n");
+
+	if (need_touch) {
+		touch_err = begonia_touch_pinctrl_normalize(newfdt,
+							    &touch_changed);
+		if (touch_err)
+			begonia_diag(1, "%s: touch pinctrl ownership normalization incomplete (%d); consumer and root left unchanged\n",
+				     BEGONIA_DT_TAG, touch_err);
+		begonia_early_marker("BEGONIA-BOOT: phase=touch_done changed=%d err=%d\n",
+				     touch_changed, touch_err);
+	}
 
 	if (need_pmic) {
 		pmic = begonia_find_pmic(newfdt);
@@ -2324,7 +2579,7 @@ void __init begonia_dt_compat_early_fixup(void)
 
 	if (!need_pinctrl && !need_pmic && !need_reg && !ufs_changed &&
 	    !uart_changed && !usb_changed && !display_changed && !wdt_changed &&
-    !rtc_changed && !i2c_changed &&
+	    !rtc_changed && !i2c_changed && !touch_changed &&
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	    !drm_changed &&
 #endif
@@ -2380,6 +2635,9 @@ void __init begonia_dt_compat_early_fixup(void)
 	if (i2c_changed)
 		begonia_diag(1, "%s: I2C compatible added (mediatek,mt6785-i2c, %d nodes)\n",
 			     BEGONIA_DT_TAG, i2c_changed);
+	if (touch_changed)
+		begonia_diag(1, "%s: touch pinctrl-names/-0/-1 copied from /ts_novatek to /spi5@11019000/touch_spi@0 only\n",
+			     BEGONIA_DT_TAG);
 
 fixup_done:
 	{
@@ -2407,6 +2665,8 @@ fixup_done:
 #endif
 		else if (i2c_err)
 			fixup_err = i2c_err;
+		else if (touch_err)
+			fixup_err = touch_err;
 		else if (teei_err)
 			fixup_err = teei_err;
 

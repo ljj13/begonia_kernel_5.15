@@ -21,7 +21,7 @@ on:
       target:
         description: "Kleaf dist target"
         required: false
-        default: "//common:kernel_aarch64_begonia_v302_combined_dist"
+        default: "//common:kernel_aarch64_begonia_v303_combined_dist"
         type: string
       lto:
         description: "LTO mode (thin recommended)"
@@ -52,7 +52,7 @@ permissions:
 
 env:
   BASE_COMMIT: afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
-  EXPECTED_TREE: 0612b46e7103a7ad0c2e823954082401b360fd3f
+  EXPECTED_TREE: 077ae6e9ffafeda60a443a11be28df1194901dc9
 
 jobs:
   # ---------------------------------------------------------------- 资源探测
@@ -146,7 +146,7 @@ jobs:
       WORK_ROOT: ${{ needs.preflight.outputs.root }}
       GKI: ${{ needs.preflight.outputs.root }}/sources/gki
       DIST: ${{ needs.preflight.outputs.root }}/dist
-      TARGET: ${{ inputs.target || '//common:kernel_aarch64_begonia_v302_combined_dist' }}
+      TARGET: ${{ inputs.target || '//common:kernel_aarch64_begonia_v303_combined_dist' }}
       LTO: ${{ inputs.lto || 'thin' }}
       JOBS: ${{ inputs.jobs || '4' }}
     steps:
@@ -233,7 +233,7 @@ jobs:
           git config user.email "begonia-ci@users.noreply.github.com"
           patches=("$GITHUB_WORKSPACE"/patches/*.patch)
           echo "patch count: ${#patches[@]}"
-          test "${#patches[@]}" -eq 84
+          test "${#patches[@]}" -eq 85
           if ! git am --whitespace=nowarn "${patches[@]}"; then
             echo "::error::git am failed; showing current patch"
             git am --show-current-patch=diff || true
@@ -241,7 +241,7 @@ jobs:
           fi
           head=$(git rev-parse HEAD)
           tree=$(git rev-parse 'HEAD^{tree}')
-          parent=$(git rev-parse HEAD~84)
+          parent=$(git rev-parse HEAD~85)
           echo "common HEAD=$head"
           echo "common tree=$tree"
           echo "base parent=$parent"

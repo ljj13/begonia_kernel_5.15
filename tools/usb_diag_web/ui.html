@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Begonia USB Diagnostics · Dashboard 3.0</title>
+<title>Begonia USB Diagnostics · Dashboard 3.2</title>
 <style>
 :root{
   --bg:#060a12; --panel:rgba(14,23,40,.86); --panel-2:rgba(11,18,32,.9);
@@ -284,6 +284,34 @@ body::before{
 .diag-alert .da-tag{flex:none; font-weight:750; letter-spacing:.05em}
 .diag-alert .da-time{flex:none; color:#7f90a8}
 .diag-alert .da-text{min-width:0; overflow-wrap:anywhere}
+/* P3-C.30 periodic detail sampling: per-source freshness, age, counters. */
+.sampling-panel{margin:0 0 12px; padding:10px 11px 11px; border:1px solid var(--line); border-radius:11px; background:rgba(2,6,15,.32)}
+.sampling-panel[data-feed="lost"]{border-color:rgba(251,113,133,.42)}
+.sampling-head{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px}
+.sampling-kicker{font:700 9px/1.4 var(--mono); letter-spacing:.09em; color:#8fa6c4}
+.sampling-summary{font:600 10px/1.5 var(--mono); color:#d7e4f5; margin-left:8px; overflow-wrap:anywhere}
+.sampling-mode{display:inline-flex; flex-wrap:wrap; gap:5px; align-items:center; font:600 9px/1.5 var(--mono); color:#9fb3ce}
+.sampling-note{margin-top:5px; font:500 9.5px/1.55 var(--mono); color:#8fa1ba; overflow-wrap:anywhere}
+.sampling-note.stale{color:#fdba74}
+.sampling-feed-note{margin-top:6px; padding:6px 8px; border-left:2px solid #fb7185; border-radius:0 6px 6px 0; background:rgba(136,19,55,.22); color:#fecdd3; font:600 9.5px/1.55 var(--mono)}
+.sampling-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(205px,1fr)); gap:6px; margin-top:8px}
+.sampling-panel[data-feed="lost"] .sample-card{opacity:.72}
+.sample-card{min-width:0; padding:7px 8px; border:1px solid var(--line); border-left:2px solid #64748b; border-radius:8px; background:rgba(15,23,42,.42)}
+.sample-card.fresh{border-left-color:#34d399}.sample-card.stale{border-left-color:#fbbf24}.sample-card.disabled{border-left-color:#64748b}.sample-card.unknown{border-left-color:#94a3b8}
+.sample-top{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px}
+.sample-name{font:700 10px/1.4 var(--sans); color:#e2ecf9}
+.sample-command{font:500 8.5px/1.45 var(--mono); color:#7287a3; letter-spacing:.02em}
+.sample-badge{display:inline-flex; align-items:center; border:1px solid var(--line-strong); border-radius:999px; padding:1px 6px; font:700 8.5px/1.5 var(--mono); white-space:nowrap}
+.sample-badge.fresh,.diag-pill.sample-fresh{color:#6ee7b7; border-color:rgba(52,211,153,.4); background:rgba(5,150,105,.12)}
+.sample-badge.stale,.diag-pill.sample-stale{color:#fcd34d; border-color:rgba(251,191,36,.42); background:rgba(180,83,9,.15)}
+.sample-badge.disabled,.diag-pill.sample-disabled{color:#94a3b8; border-color:rgba(148,163,184,.3); background:rgba(30,41,59,.4)}
+.sample-badge.unknown,.diag-pill.sample-unknown{color:#cbd5e1; border-color:rgba(148,163,184,.3); background:rgba(51,65,85,.4)}
+.sample-stats{margin-top:4px; font:500 9px/1.5 var(--mono); color:#b6c6db; overflow-wrap:anywhere}
+.sample-sub{margin-top:2px; font:500 8.5px/1.5 var(--mono); color:#7f93ae; overflow-wrap:anywhere}
+.sample-sub.stale{color:#fcd34d}
+.sample-chips{display:flex; flex-wrap:wrap; gap:5px; margin:0 0 8px}
+.sample-chips .diag-pill{gap:4px}
+.sample-chips .sample-age{color:#8fa6c4; font-weight:500}
 @media (max-width:1250px){.diag-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:760px){.diag-metrics{grid-template-columns:repeat(1,minmax(0,1fr))}.diag-shell{padding:10px}.diag-tab{font-size:9px; padding:6px 8px}}
 </style>
@@ -299,7 +327,7 @@ body::before{
       </div>
       <div>
         <h1>BEGONIA<span>USB DIAGNOSTICS</span></h1>
-        <div class="brand-sub"><b>read-only host viewer</b> · Dashboard 3.0 · Collector 1.3 lane</div>
+        <div class="brand-sub"><b>read-only host viewer</b> · Dashboard 3.2 · Collector 1.5 lane</div>
       </div>
     </div>
     <div class="header-right">
@@ -344,6 +372,13 @@ body::before{
     <section class="section" aria-labelledby="live-title" id="diagnostics-section">
       <div class="section-head"><span class="section-num">02</span><h2 class="section-title" id="live-title">Live diagnostics · ten evidence areas</h2><span class="section-rule"></span><span class="section-hint">real values only · missing stays missing</span></div>
       <div class="diag-shell">
+        <div class="sampling-panel" id="sampling-panel" data-validated="false" data-feed="ok" aria-label="Periodic detail sampling freshness">
+          <div class="sampling-head"><div><span class="sampling-kicker">PERIODIC DETAIL SAMPLING</span><span class="sampling-summary" id="sampling-summary">waiting for validated periodic_detail…</span></div><span class="sampling-mode" id="sampling-mode"></span></div>
+          <div class="sampling-note" id="sampling-notice"></div>
+<div class="sampling-feed-note" id="sampling-feed-note" hidden>Dashboard feed lost — the badges and ages below belong to the last rendered snapshot, not a current observation.</div>
+<div class="sampling-note" id="live-deltas" aria-live="polite" data-comparable="false"></div>
+<div class="sampling-grid" id="sampling-grid"></div>
+        </div>
         <div class="diag-tabs" id="diag-tabs" role="tablist" aria-label="Diagnostic areas"></div>
         <div class="diag-panel" id="diag-panel" role="tabpanel" aria-live="polite"><div class="diag-empty">Waiting for the first status snapshot…</div></div>
       </div>
@@ -378,9 +413,10 @@ body::before{
     </section>
   </main>
 
-  <footer class="footer"><span><b>BEGONIA USB DIAGNOSTICS</b> · loopback-only viewer · GET / HEAD only · no serial, adb, fastboot or hardware writes</span><span id="footer-right">Dashboard 3.0.0 · schema begonia-usbdiag-dashboard/3</span></footer>
+  <footer class="footer"><span><b>BEGONIA USB DIAGNOSTICS</b> · loopback-only viewer · GET / HEAD only · no serial, adb, fastboot or hardware writes</span><span id="footer-right">Dashboard 3.2.0 · schema begonia-usbdiag-dashboard/3</span></footer>
 </div>
 
+<script src="/ui_live_model.js"></script>
 <script>
 (function(){
   "use strict";
@@ -388,7 +424,9 @@ body::before{
   var STATES = ["LIVE","REPLAY","SIMULATED","DISCONNECTED","STALE","NO_DATA"];
   var failures = 0;
   var timer = null;
+  var refreshInFlight = null;
   var lastModel = null;
+  var liveState = null; // P3-C.30 pure-model state from the previous refresh (never across sessions)
 
   function $(id){ return document.getElementById(id); }
   function esc(v){
@@ -822,6 +860,131 @@ body::before{
     if(["READ_ERROR","ABSENT","INTEGRITY_ERROR","EMPTY"].indexOf(String(sec.validity)) >= 0) return "bad";
     return (sec.observed || sec.valid) ? "good" : "";
   }
+  // ---- P3-C.30 periodic detail sampling. Freshness/counters come only from
+  // validated collector periodic_detail. The browser may downgrade a badge but
+  // never upgrades STALE/UNKNOWN/DISABLED to FRESH; no raw bytes are rendered.
+  function renderSampling(m, live){
+    var LM = window.UsbDiagLiveModel, panel = $("sampling-panel");
+    if(!panel) return;
+    panel.dataset.feed = "ok";
+    $("sampling-feed-note").hidden = true;
+    if(!LM || !live || !live.sampling){
+      panel.dataset.validated = "false"; panel.dataset.session = "";
+      $("sampling-summary").textContent = "not available (live-view helper not loaded)";
+      $("sampling-mode").innerHTML = ""; $("sampling-grid").innerHTML = "";
+      $("sampling-notice").textContent = "Periodic detail sampling cannot be shown without /ui_live_model.js. Existing diagnostic areas still render their evidence states.";
+      return;
+    }
+    var v = live.sampling, sm = v.summary, bits = [];
+    panel.dataset.validated = v.validated ? "true" : "false";
+    panel.dataset.session = (v.session === null || v.session === undefined) ? "" : String(v.session);
+    $("sampling-summary").textContent = v.validated
+      ? (sm.total + " sources · " + sm.fresh + " FRESH · " + sm.stale + " STALE · " + sm.disabled + " DISABLED · " + sm.unknown + " UNKNOWN · " + sm.with_value + " with a last-good value")
+      : "not validated — no periodic sample shown";
+    if(present(v.mode)) bits.push("mode " + v.mode);
+    if(v.enabled !== null && v.enabled !== undefined) bits.push(v.enabled ? "enabled" : "disabled");
+    if(present(v.session)) bits.push("session " + v.session);
+    if(present(v.as_of_utc)) bits.push("published " + fmtTime(v.as_of_utc));
+    if(v.finished === true) bits.push("finished" + (present(v.finish_reason) ? ": " + v.finish_reason : ""));
+    $("sampling-mode").innerHTML = bits.map(function(b){ return '<span class="diag-pill">' + esc(b) + '</span>'; }).join("");
+    var note = v.validated ? (v.notice || "") : (v.notice || "Periodic detail was not validated.");
+    if(v.validated && v.battery_diag_consistency){
+      var dc = v.battery_diag_consistency;
+      var same = dc.latest_raw_sha256_equal === true ? "equal" : dc.latest_raw_sha256_equal === false ? "NOT equal" : "unknown";
+      note += " · battery_diag group: BATTERY_DETAIL + VBIF are independent periodic samples (same capture not guaranteed); latest raw SHA equal: " + same + ".";
+    }
+    var noteEl = $("sampling-notice"); noteEl.textContent = note;
+    noteEl.className = "sampling-note" + ((v.validated && (sm.stale || sm.unknown)) ? " stale" : "");
+    if(!v.validated){ $("sampling-grid").innerHTML = ""; return; }
+    function count(x){ return (x === null || x === undefined) ? "—" : String(x); }
+    $("sampling-grid").innerHTML = v.rows.map(function(r){
+      var cls = LM.badgeClass(r);
+      var stats = "age " + LM.fmtAge(r.age_s) + " · seq " + count(r.sample_seq) + " · ok " + count(r.success_count) + " · attempts " + count(r.attempt_count) + " · fail " + count(r.failure_count) + " · timeout " + count(r.timeout_count);
+      var good = r.last_success
+        ? ("last good " + fmtClock(r.last_success.host_receive_utc) + " UTC · " + count(r.last_success.raw_length) + " B · " + (r.last_success.kind || "—") + (r.last_success.state === "empty" ? " (empty)" : ""))
+        : "no validated last-good snapshot";
+      var at = r.last_attempt ? ((r.last_attempt.kind || "attempt") + " → " + (r.last_attempt.result || "pending")) : ("state " + r.state);
+      if(r.last_attempt_result && at.indexOf(r.last_attempt_result) < 0) at += " → " + r.last_attempt_result;
+      if(r.last_attempt && present(r.last_attempt.failure_reason)) at += " · " + r.last_attempt.failure_reason;
+      var stale = r.display_freshness === "STALE" && present(r.stale_reason)
+        ? '<div class="sample-sub stale">' + esc(r.stale_reason) + '</div>' : "";
+      return '<div class="sample-card ' + cls + '" data-source="' + esc(r.key) + '" data-freshness="' + esc(r.display_freshness) + '" data-sample-seq="' + esc(count(r.sample_seq)) + '" data-success-count="' + esc(count(r.success_count)) + '" data-attempt-count="' + esc(count(r.attempt_count)) + '" data-age-s="' + esc(count(r.age_s)) + '">' +
+        '<div class="sample-top"><span class="sample-name">' + esc(r.label) + '</span><span class="sample-badge ' + cls + '">' + esc(LM.badgeText(r)) + '</span></div>' +
+        '<div class="sample-command">' + esc(r.command) + ' · ' + esc(r.state) + '</div>' +
+        '<div class="sample-stats">' + esc(stats) + '</div>' +
+        '<div class="sample-sub">' + esc(good) + '</div>' +
+        '<div class="sample-sub">' + esc(at) + '</div>' + stale + '</div>';
+    }).join("");
+  }
+  function sampleChip(sec){
+    var LM = window.UsbDiagLiveModel;
+    if(!LM || !sec || !Array.isArray(sec.sample_members) || !sec.sample_members.length) return "";
+    var combined = LM.sectionFreshness(sec);
+    var html = '<div class="sample-chips" data-section-freshness="' + esc(combined) + '">';
+    sec.sample_members.forEach(function(m){
+      var d = LM.sectionFreshness({sample_members:[m]});
+      var word = d;
+      if(d === "FRESH" || d === "STALE") word += " · " + (typeof m.age_s === "number" && isFinite(m.age_s) ? LM.fmtAge(m.age_s) : "no successful sample yet");
+      html += '<span class="diag-pill sample-' + d.toLowerCase() + '" data-sample-source="' + esc(m.command || m.key || "") + '" data-sample-freshness="' + esc(d) + '">' + esc((m.command || m.key || "source") + " · " + word) + '</span>';
+    });
+    return html + '</div>';
+  }
+  // Deltas are a convenience over two validated FRESH snapshots of the same
+  // session. Authoritative current values remain in the diagnostic areas.
+  function renderLiveDeltas(live){
+    var el = $("live-deltas");
+    if(!el) return;
+    if(!live || !live.deltas){
+      el.dataset.comparable = "false";
+      el.textContent = "Live change: waiting for a validated refresh from the live-view helper.";
+      return;
+    }
+    var d = live.deltas, wd = d.watchdog || {}, td = d.touch || {};
+    el.dataset.comparable = d.comparable ? "true" : "false";
+    el.dataset.sessionChanged = d.sessionChanged ? "true" : "false";
+    el.dataset.pingsDelta = (wd.pingsDelta === null || wd.pingsDelta === undefined) ? "" : String(wd.pingsDelta);
+    el.dataset.irqDelta = (td.irqDelta === null || td.irqDelta === undefined) ? "" : String(td.irqDelta);
+    el.dataset.coordsChanged = (td.coordsChanged === true) ? "true" : (td.coordsChanged === false ? "false" : "");
+    if(d.sessionChanged){
+      el.textContent = "Live change: session changed — previous-session deltas were cleared; this refresh is the new baseline.";
+      return;
+    }
+    if(!d.comparable){
+      el.textContent = "Live change: baseline only — deltas require two validated refreshes from the same session.";
+      return;
+    }
+    function diff(v){
+      if(v === null || v === undefined) return "unavailable";
+      return v > 0 ? ("+" + v) : String(v);
+    }
+    function coord(c){
+      if(!c) return "unavailable";
+      return "(" + c.x + "," + c.y + ", points " + c.points + ")";
+    }
+    var parts = [];
+    if(wd.pingsDelta !== null && wd.pingsDelta !== undefined){
+      parts.push("WDT pings " + diff(wd.pingsDelta) + " (" + wd.previousPings + " → " + wd.pings + ")");
+    } else {
+      parts.push("WDT pings Δ unavailable");
+    }
+    if(td.comparable){
+      parts.push("Touch IRQ " + diff(td.irqDelta) + (td.irqDelta === null || td.irqDelta === undefined ? "" : " (now " + td.current.irq_count + ")"));
+      var en = td.irqEnabled || {};
+      if(en.changed === true) parts.push("IRQ enabled " + en.previous + " → " + en.current);
+      else if(en.changed === false) parts.push("IRQ enabled unchanged (" + en.current + ")");
+      else parts.push("IRQ enabled unavailable/not comparable");
+      if(td.coordsChanged === true) parts.push("coords " + coord(td.coords.previous) + " → " + coord(td.coords.current));
+      else if(td.coordsChanged === false) parts.push("coords unchanged " + coord(td.coords.current));
+      else parts.push("coords Δ unavailable");
+      if(td.phaseChanged === true) parts.push("touch phase " + td.phase.previous + " → " + td.phase.current);
+      if(td.classificationChanged === true) parts.push("classification " + td.classification.previous + " → " + td.classification.current);
+      else if(td.classification && td.classification.current !== null) parts.push("classification " + td.classification.current);
+      if(td.framesDelta !== null && td.framesDelta !== undefined) parts.push("frames Δ " + diff(td.framesDelta));
+    } else {
+      parts.push("Touch deltas unavailable (needs two FRESH TOUCH_DETAIL samples)");
+    }
+    el.textContent = "Live change: " + parts.join(" · ");
+  }
   function renderDiagPanel(m, id){
     var box = $("diag-panel"); if(!box) return;
     if(!m || !m.diagnostics || !m.diagnostics.sections){ box.innerHTML = '<div class="diag-empty">Diagnostic sections unavailable in this snapshot.</div>'; return; }
@@ -829,6 +992,7 @@ body::before{
     var sec = m.diagnostics.sections[id]; if(!sec){ box.innerHTML = '<div class="diag-empty">Section not reported by this dashboard version.</div>'; return; }
     var validity = String(sec.validity || (sec.ev && sec.ev.validity) || "NOT_OBSERVED");
     var html = '<div class="diag-head"><h3>' + esc(sec.title || id) + '</h3>' + diagPill(validity) + (sec.truncated ? diagPill("TRUNCATED") : "") + '<span class="diag-pill">read-only</span></div>' +
+      sampleChip(sec) +
       '<div class="diag-source">evidence: ' + esc(sec.evidence_line || (sec.ev && sec.evidence_line) || "no diagnostic record") + '</div>';
     if(sec.reason) html += '<p class="diag-reason">' + esc(sec.reason) + '</p>';
     if(present(sec.classification)) html += '<div class="diag-head">' + diagPill(String(sec.classification)) + '<span class="diag-source" style="margin:0">' + esc(Array.isArray(sec.classification_why) ? sec.classification_why.join(" · ") : (sec.classification_why || "")) + '</span></div>';
@@ -857,6 +1021,9 @@ body::before{
 
   function applyModel(m){
     lastModel = m;
+    var LM = window.UsbDiagLiveModel;
+    var live = LM ? LM.step(liveState, m) : null;
+    if(live) liveState = live.state;
     var state = STATES.indexOf(m.state) >= 0 ? m.state : "NO_DATA";
     var badgeEl = $("state-badge"); badgeEl.dataset.state = state; $("state-text").textContent = state;
     var notice = $("notice"); notice.dataset.state = state;
@@ -938,6 +1105,9 @@ body::before{
     renderSource(m);
     renderProvenance(m);
     renderDiagnostics(m);
+    renderSampling(m, live);
+    renderLiveDeltas(live);
+    window.__usbdiagLive = live;
     // Exact model painted by this refresh. capture_runner.mjs reads this only
     // after refreshing + pausing the timer, so PNG and JSON belong together.
     window.__usbdiagModel = m;
@@ -950,6 +1120,7 @@ body::before{
     $("notice-text").textContent = "Dashboard feed unavailable (" + (err && err.message ? err.message : "fetch failed") + "). The last rendered snapshot is STALE and is NOT LIVE; last update " + (lastModel ? fmtTime(lastModel.last_update_utc) : "unknown") + ".";
     var st = $("v-state"); if(st){ st.textContent = "STALE"; st.className = "tile-value state-stale"; }
     var sub = $("s-state"); if(sub) sub.textContent = "browser lost contact with dashboard server · not live";
+    if($("sampling-panel")){ $("sampling-panel").dataset.feed = "lost"; if($("sampling-feed-note")) $("sampling-feed-note").hidden = false; }
     if($("provenance-bar")){
       $("provenance-bar").dataset.provenance = "OFFLINE"; document.body.dataset.provenance = "OFFLINE";
       $("prov-flag").textContent = "OFFLINE"; $("prov-text").textContent = "FEED LOST — the last rendered snapshot is STALE and is NOT a live device.";
@@ -958,7 +1129,12 @@ body::before{
   }
 
   function refresh(){
-    return fetch("/api/status", {cache:"no-store", headers:{"Accept":"application/json"}}).then(function(r){
+    // Rendering this evidence-rich page can take longer than the 250 ms
+    // read-only polling interval. Never overlap fetches or DOM rebuilds: a
+    // timer tick while busy joins the current flight. A forced capture waits
+    // for that flight, then explicitly starts one more read of its own.
+    if(refreshInFlight) return refreshInFlight;
+    var p = fetch("/api/status", {cache:"no-store", headers:{"Accept":"application/json"}}).then(function(r){
       if(!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function(m){
@@ -966,6 +1142,11 @@ body::before{
       applyModel(m);
       return m;
     }).catch(function(err){ feedLost(err); return null; });
+    refreshInFlight = p;
+    p.then(function(){
+      if(refreshInFlight === p) refreshInFlight = null;
+    });
+    return p;
   }
 
   document.addEventListener("DOMContentLoaded", function(){
@@ -982,7 +1163,13 @@ body::before{
     refresh();
     timer = setInterval(refresh, Math.max(250, POLL_MS || 1000));
     window.__usbdiagRefreshNow = function(){
-      return refresh().then(function(m){ if(!m) throw new Error("dashboard status refresh failed"); return true; });
+      // Do not take a frozen PNG from a render that was already in progress.
+      // Let the old timer flight finish, then start and await our own fetch.
+      var old = refreshInFlight ? refreshInFlight.catch(function(){}) : Promise.resolve();
+      return old.then(function(){ return refresh(); }).then(function(m){
+        if(!m) throw new Error("dashboard status refresh failed");
+        return true;
+      });
     };
     window.__usbdiagFreeze = function(){ if(timer){ clearInterval(timer); timer = null; } return true; };
     window.__usbdiagResume = function(){ if(!timer){ timer = setInterval(refresh, Math.max(250, POLL_MS || 1000)); } return true; };

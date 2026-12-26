@@ -35,7 +35,7 @@ HELLO_V3 = b3(HELLO_V3_INNER, "HELLO", 1)
 
 class CommandPresetTests(unittest.TestCase):
     def test_version_and_presets_are_exact_and_ordered(self):
-        self.assertEqual(collector.VERSION, "1.4.0")
+        self.assertEqual(collector.VERSION, "1.5.0")
         self.assertEqual(collector.COMMAND_PRESETS["minimal"], ["VERSION", "UPTIME", "HEARTBEAT", "BOOT_STAGE"])
         self.assertEqual(collector.COMMAND_PRESETS["system"], ["USB", "UFS", "WATCHDOG", "RTC", "REGULATOR"])
         self.assertEqual(collector.COMMAND_PRESETS["power"], ["BATTERY", "THERMAL"])
@@ -474,7 +474,7 @@ class LiveStatusPublicationTests(unittest.TestCase):
                 self.assertTrue(ctx.publish_status(force=True))
                 doc = json.loads((out / "live_status.json").read_text(encoding="utf-8"))
                 self.assertEqual(doc["schema"], collector.LIVE_STATUS_SCHEMA)
-                self.assertEqual(doc["version"], "1.4.0")
+                self.assertEqual(doc["version"], "1.5.0")
                 self.assertFalse(doc["finished"])
                 self.assertTrue(doc["active"])
                 self.assertEqual(doc["active_session"], 1)
@@ -609,8 +609,8 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
             rc, out, peer = self._run(tmp, "--duration", "0.9", "--command-timeout", "0.2")
             self.assertEqual(rc, 0)
             manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(manifest["version"], "1.4.0")
-            self.assertEqual(manifest["collector_version"], "1.4.0")
+            self.assertEqual(manifest["version"], "1.5.0")
+            self.assertEqual(manifest["collector_version"], "1.5.0")
             self.assertEqual(len(manifest["sessions"]), 1, "all stages must be appended to the same accepted session")
             s = manifest["sessions"][0]
             self.assertEqual(s["protocol_version"], "3")
