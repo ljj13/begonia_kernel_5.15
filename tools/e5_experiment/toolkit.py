@@ -101,7 +101,7 @@ def build_toolkit(*, created_utc: str, collector: Path, dashboard: Path, capture
         if kind in ("collector", "dashboard", "capture_runner"):
             facts = inspect_tool(kind, path)
         elif kind == "support":
-            require(path.suffix in {".py", ".js", ".mjs", ".html", ".css", ".json"}, "toolkit_support_kind", str(path))
+            require(path.suffix.lower() in {".py", ".js", ".mjs", ".html", ".css", ".json", ".dll"}, "toolkit_support_kind", str(path))
             facts = {"version": None, "capabilities": []}
         else:
             facts = {"version": None, "capabilities": ["pinned-executable"]}
@@ -170,3 +170,42 @@ def component_path(verified: dict, name: str, kind: str) -> Path:
     c = verified["components"].get(name)
     require(c is not None and c["kind"] == kind, "toolkit_dependency_missing", f"{name}/{kind}")
     return Path(c["path"])
+
+
+RECOVERY_SCHEMA = 'e5-recovery-toolkit/1'
+
+
+def build_recovery_toolkit(*, watcher: Path, runtime: Path, fastboot: Path, dependencies: list[Path]) -> dict:
+    files = {'watcher': watcher, 'runtime': runtime, 'fastboot': fastboot}
+    files.update({f'support:{i}': p for i, p in enumerate(dependencies)})
+    components = {}
+    for key, path in files.items():
+        digest, size = sha256_file(path)
+        components[key] = dict(kind=key.split(':')[0], path=str(path.resolve(strict=True)),
+                               sha256=digest, bytes=size)
+    doc = dict(schema=RECOVERY_SCHEMA, components=components)
+    _verify_recovery(doc)
+    return doc
+
+
+def _verify_recovery(doc: dict) -> dict:
+    code = 'recovery_toolkit_invalid'
+    require_exact_keys(doc, {'schema', 'components'}, code, 'manifest')
+    comps = doc['components']
+    require(doc['schema'] == RECOVERY_SCHEMA and isinstance(comps, dict), code, 'schema')
+    required = {'watcher', 'runtime', 'fastboot'}
+    require_exact_keys(comps, required | {f'support:{i}' for i in range(len(comps)-3)}, code, 'roles')
+    seen = set()
+    for key, item in comps.items():
+        require_exact_keys(item, {'kind', 'path', 'sha256', 'bytes'}, code, key)
+        require_str(item['path'], code, key)
+        p = Path(item['path'])
+        require(p.is_absolute() and p.resolve() == p and p not in seen, code, key)
+        seen.add(p)
+        require(item['kind'] == key.split(':')[0] and is_int(item['bytes']) and item['bytes'] > 0, code, key)
+        require(sha256_file(p) == (item['sha256'], item['bytes']), 'recovery_toolkit_drift', key)
+    return {**doc, 'manifest_sha256': canonical_sha256(doc)}
+
+
+def verify_recovery_toolkit_file(path: Path) -> dict:
+    return _verify_recovery(read_json(path, 'recovery_toolkit_invalid'))

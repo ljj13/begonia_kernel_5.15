@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from .common import (E5Error, canonical_sha256, format_utc, is_num, is_sha256, parse_utc, read_json, refuse,
                      require, require_exact_keys, require_sha, require_str, sha256_file, write_json_exclusive, write_json_new)
 from .process_identity import verify_actor
+from .ledger import consume
 
 GATE_SCHEMA = "e5-gate-state/1"
 RESULT_SCHEMA = "e5-gate-result/1"
@@ -270,6 +271,9 @@ def _run_gate(*, gate_dir: Path, mode: str, serial: str, boot_path: Path, boot_s
             return _finish(state, mode, pinned, detail=state["detail"])
         pinned.reverify()
         # The intent record is durable before the first and only possible hardware write.
+        if hasattr(adapter, 'before_intent'):
+            adapter.before_intent()
+        state['ledger'] = str(consume(mode, authorization_pin, state))
         state["writes_dispatched"] = 1
         state["dispatch_started_utc"] = format_utc(parse_utc(now))
         state["dispatch_started_mono_s"] = started_mono
@@ -340,7 +344,7 @@ def run_experiment_gate(*, gate_dir: Path, authorization: dict, auth_sha256: str
                      boot_size=authorization["candidate"]["boot_size"], timeout_s=timeout_s, adapter=adapter,
                      actor=actor, actor_probe=actor_probe, session_nonce=session_nonce, expected_role="e5-runner",
                      now=now, authorization_pin={"kind": "authorization", "sha256": auth_sha256,
-                                                 "profile_sha256": profile_sha,
+                                                  "nonce": authorization['authorization_nonce'], "profile_sha256": profile_sha,
                                                  "toolkit_manifest_sha256": toolkit["manifest_sha256"]})
 
 
@@ -348,8 +352,8 @@ def run_recovery_gate(*, gate_dir: Path, authorization: dict, auth_sha256: str, 
                       stock_path: Path, adapter: BootAdapter, actor: dict, actor_probe: Any,
                       session_nonce: str, now: str, timeout_s: float) -> dict:
     from .model import verify_recovery_authorization
-    from .toolkit import verify_toolkit_file
-    toolkit = verify_toolkit_file(Path(toolkit_path))
+    from .toolkit import verify_recovery_toolkit_file
+    toolkit = verify_recovery_toolkit_file(Path(toolkit_path))
     verify_recovery_authorization(authorization, expected_sha256=auth_sha256,
                                   toolkit_sha256=toolkit["manifest_sha256"], now=now)
     stock = authorization["stock"]
@@ -359,5 +363,6 @@ def run_recovery_gate(*, gate_dir: Path, authorization: dict, auth_sha256: str, 
                      boot_path=Path(stock_path), boot_sha256=actual, boot_size=size, timeout_s=timeout_s,
                      adapter=adapter, actor=actor, actor_probe=actor_probe, session_nonce=session_nonce,
                      expected_role="recovery-watcher", now=now,
-                     authorization_pin={"kind": "recovery-authorization", "sha256": auth_sha256,
+                      authorization_pin={"kind": "recovery-authorization", "sha256": auth_sha256,
+                                         "nonce": authorization['authorization_nonce'],
                                          "toolkit_manifest_sha256": toolkit["manifest_sha256"]})

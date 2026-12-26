@@ -78,12 +78,12 @@ class WatcherOwnership:
     def acquire(self, accepted_utc: str) -> None:
         lock = {"schema": WATCHER_LOCK_SCHEMA, "session_nonce": self.nonce, "actor": self.actor,
                 "started_utc": accepted_utc, "ownership": "exclusive-create"}
-        write_json_exclusive(self.lock_path, lock)  # existing lock -> E5Error, never stale-steal
+        write_json_new(self.lock_path, lock)  # fsync before atomic no-replace publish
         self.owned_lock = lock
 
     def create_armed(self, token: dict) -> None:
         require(self.owned_lock is not None, "watcher_not_owner", "")
-        write_json_exclusive(self.armed_path, token)
+        write_json_new(self.armed_path, token)
         self.owned_armed = token
 
     def _remove_if_exact_own(self, path: Path, owned: dict | None) -> str:
@@ -274,4 +274,4 @@ def build_arm_request(session: dict, owner_actor: dict, *, request_id: str, requ
 
 
 def write_arm_request_once(session_dir: Path, request: dict) -> None:
-    write_json_exclusive(Path(session_dir) / "arm.request.json", request)
+    write_json_new(Path(session_dir) / "arm.request.json", request)

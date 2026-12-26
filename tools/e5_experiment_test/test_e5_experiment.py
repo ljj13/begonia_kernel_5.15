@@ -77,7 +77,16 @@ class OfflineFixture:
                                                   issued_utc="2026-12-25T23:00:00.000Z", expires_utc="2026-12-26T02:00:00.000Z")
         self.auth = root / "authorization.json"
         write_json_new(self.auth, self.auth_doc)
-        self.rec_doc = model.build_recovery_authorization(stock_path=self.stock, toolkit_manifest_path=self.toolkit,
+        self.recovery_tools = root / 'recovery'
+        self.recovery_tools.mkdir()
+        pins = {}
+        for name in ('watcher', 'runtime', 'fastboot'):
+            path = self.recovery_tools / name
+            path.write_bytes(b'inert fixture ' + name.encode())
+            pins[name] = path
+        self.rtk = root / 'recovery.json'
+        write_json_new(self.rtk, toolkit.build_recovery_toolkit(**pins, dependencies=[]))
+        self.rec_doc = model.build_recovery_authorization(stock_path=self.stock, toolkit_manifest_path=self.rtk,
                                                           serial=SERIAL, authorization_nonce=NONCE_REC,
                                                           issued_utc="2026-12-25T23:00:00.000Z", expires_utc="2026-12-27T02:00:00.000Z")
         self.rec = root / "recovery-authorization.json"
@@ -96,13 +105,17 @@ class OfflineFixture:
                                             profile_path=self.profile, toolkit_path=self.toolkit, boot_path=self.boot,
                                             vmlinux_path=self.vmlinux, **common)
         return gate.run_recovery_gate(authorization=self.rec_doc, auth_sha256=canonical_sha256(self.rec_doc),
-                                      toolkit_path=self.toolkit, stock_path=self.stock, **common)
+                                      toolkit_path=self.rtk, stock_path=self.stock, **common)
 
 
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="e5-isolated-unit-")
         self.fx = OfflineFixture(Path(self.tmp.name))
+        from unittest.mock import patch
+        ledger = patch('e5_experiment.ledger.machine_root', return_value=self.fx.root.resolve() / 'ledger')
+        ledger.start()
+        self.addCleanup(ledger.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -274,19 +287,8 @@ class PF03PF04CollectorEvidence(Base):
         duration_ms = 960000
         started = "2026-12-26T00:00:00.000Z"
         ended = "2026-12-26T00:16:00.000Z"
-        kinds = kinds or (["HELLO"] + ["HEARTBEAT"] * 4 + ["STATUS"] * 2 + ["LOG"] * 5)
-        # Ordinal timestamps over 920 seconds; device and host clocks independently cover >=900 seconds.
-        span_ms = max(1, len(kinds) - 1) and 920000
-        lines = []
-        for i, kind in enumerate(kinds):
-            payload = base64.b64encode((kind + "-mock-payload").encode()).decode()
-            off = 0 if len(kinds) == 1 else round(i * span_ms / (len(kinds) - 1))
-            stamp = f"2026-12-26T00:{10 + off // 60000:02d}:{(off % 60000) / 1000:06.3f}Z"
-            lines.append(f"[{stamp}] [session 1] B3|3|deadbeef|{i+1}|{off}|{kind}|{len(base64.b64decode(payload))}|1234abcd|{payload}")
-        diag = "\n".join(lines) + "\n"
-        counts = {k: kinds.count(k) for k in sorted(set(kinds))}
-        first_ts = lines[0][1:25]
-        last_ts = lines[-1][1:25] if lines else ended
+        from e5_experiment_test.test_p332_b3 import exchange
+        first_ts = "2026-12-26T00:00:01.000Z"
         hs = {"hello_received": hello, "first_rx_utc": first_ts, "hello_utc": first_ts, "hello_challenges": 4,
               "hello_challenge_bytes": 24, "preamble_frames": 0, "preamble_bytes": 0, "preamble_types": {},
               "preamble_replayed": 0, "preamble_dropped": 0, "hello_mono_s": 0.2,
@@ -295,21 +297,17 @@ class PF03PF04CollectorEvidence(Base):
                  "pid": "0xd6d6", "profile": "p3d9-combined", "combined": "BEGONIA-COMBINED-0001", "transport": "cdc-acm",
                  "readonly": "1", "reason": "acm_mock"}
         if identity: ident.update(identity)
-        n = len(lines)
         summary = {"schema": ce.SESSION_SCHEMA, "session": 1, "port": "mock", "baud": 115200, "identity": ident,
                    "started_utc": started, "ended_utc": ended, "started_unix_ms": start_ms, "ended_unix_ms": start_ms + duration_ms,
-                   "duration_s": 960.0, "hello_received": hello, "frames_received": n, "rx_bytes": 1000, "tx_bytes": 50,
-                   "frames_sent": 4, "close_reason": reason, "line_count": n, "protocol_version": "3", "v3_frames": n,
+                   "duration_s": 960.0, "hello_received": hello, "close_reason": reason, "protocol_version": "3",
                    "crc_errors": 0, "bad_frames": 0, "dropped_frames": 0, "handshake": hs, "keepalive": {},
                    "commands": {}, "connected_utc": first_ts, "disconnected_utc": ended, "active_duration_s": active,
                    "active_duration_ms": active * 1000, "t0_mono_s": 0.0, "accepted_mono_s": 0.5, "disconnected_mono_s": active + 0.5,
                    "simulated": simulated, "telemetry_schema": "begonia-usbdiag-detail-telemetry/1",
                    "telemetry": {"schema": "begonia-usbdiag-detail-telemetry/1", "simulated": simulated, "mock": True},
-                   "boot_evidence": {}, "event_counts": counts, "state": state, "disconnect_class": "host_stopped" if reason == "duration_reached" else "serial_disconnect",
+                   "boot_evidence": {}, "state": state, "disconnect_class": "host_stopped" if reason == "duration_reached" else "serial_disconnect",
                    "disconnect_classification": {"schema": "begonia-usbdiag-disconnect-classification/1", "class": "host_stopped" if reason == "duration_reached" else "serial_disconnect", "close_reason": reason, "session": 1}}
-        names = {"raw.bin": b"MOCK-RAW", "raw_chunks.jsonl": b"{}\n", "events.jsonl": b"{}\n", "status.csv": b"a,b\n",
-                 "diagnostics.log": diag.encode(), "keepalive.jsonl": b"{}\n", "commands.jsonl": b"{}\n",
-                 "telemetry.jsonl": b"{}\n", "telemetry.json": b"{}\n"}
+        names = exchange(summary, kinds)
         for name, content in names.items():
             (session_dir / name).write_bytes(content)
         # Populate files without the self-referential None above.
@@ -320,10 +318,8 @@ class PF03PF04CollectorEvidence(Base):
             second = json.loads(json.dumps(summary)); second["session"] = 2
             second["disconnect_classification"]["session"] = 2
             d2 = run / "session_002"; d2.mkdir()
-            for name, content in names.items():
-                if name == "diagnostics.log":
-                    content = diag.replace("[session 1]", "[session 2]").encode()
-                    second["files"][name] = {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+            for name, content in exchange(second, kinds).items():
+                second["files"][name] = {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
                 (d2 / name).write_bytes(content)
             (d2 / "session_summary.json").write_text(json.dumps(second, ensure_ascii=False), encoding="utf-8", newline="\n")
             sessions.append(second)
@@ -335,13 +331,14 @@ class PF03PF04CollectorEvidence(Base):
         latest = {"schema": ce.LATEST_TELEMETRY_SCHEMA, "tool": ce.TOOL, "version": ce.COLLECTOR_VERSION, "mode": "collect-live",
                   "out_dir": str(run), "finished": True, "exit_reason": reason, "exit_code": 0, "simulated": simulated,
                   "updated_utc": ended, "session": sessions[-1]["session"], "session_state": sessions[-1]["state"],
-                  "connected": False, "telemetry": {"mock": True}}
+                  "connected": False, "telemetry": sessions[-1]["telemetry"]}
         (run / "latest_telemetry.json").write_text(json.dumps(latest), encoding="utf-8", newline="\n")
         (run / "collector.log").write_text("mock collector only\n", encoding="utf-8", newline="\n")
         events = {}
         for s in sessions:
             for k, v in s["event_counts"].items(): events[k] = events.get(k, 0) + v
         manifest = {"schema": ce.COLLECTOR_MANIFEST_SCHEMA, "tool": ce.TOOL, "version": ce.COLLECTOR_VERSION,
+                    "evidence_class": "SIMULATED" if simulated else "REAL_DEVICE",
                     "collector_version": ce.COLLECTOR_VERSION, "mode": "collect-live", "simulated": simulated,
                     "started_utc": started, "ended_utc": ended, "exit_reason": reason, "exit_code": 0,
                     "collector_capabilities": CAPS_COLLECTOR, "commands_schema": "begonia-usbdiag-commands/1",
@@ -350,7 +347,7 @@ class PF03PF04CollectorEvidence(Base):
                     "target_filter": {"vid": "0x18d1", "pid": "0xd6d6", "serial_prefix": "BEGONIA-MOCK-", "transport": "cdc-acm", "proto": "2", "protocols_supported": ["2", "3"]},
                     "sessions": sessions, "totals": {"sessions": len(sessions), "events": events,
                     "accepted_lines": sum(s["line_count"] for s in sessions), "active_duration_s": sum(s["active_duration_s"] for s in sessions),
-                    "disconnect_classes": {"host_stopped": len(sessions)}}}
+                    "disconnect_classes": {summary["disconnect_class"]: len(sessions)}}}
         files = {}
         for p in sorted(run.rglob("*")):
             if p.is_file(): files[p.relative_to(run).as_posix()] = {"bytes": p.stat().st_size, "sha256": sha256_file(p)[0]}
@@ -458,6 +455,7 @@ class PF05PF07Gate(Base):
         ad = self.adapter()
         self.fx.gate(ad)
         self.refused("gate_already_owned", self.fx.gate, ad)
+        self.refused('already_exists', self.fx.gate, self.adapter(), dirname='another-runner')
         self.assertEqual(len(ad.writes), 1)
 
     def test_wrong_device_preflight_has_no_write(self):
@@ -472,6 +470,7 @@ class PF05PF07Gate(Base):
         for mode, status in (("known_fail", "failed_known"), ("exception", "result_unknown"), ("forged_success", "result_unknown")):
             with self.subTest(mode=mode):
                 ad = self.adapter(mode)
+                self.fx.auth_doc['authorization_nonce'] = hashlib.sha256(mode.encode()).hexdigest()
                 got = self.fx.gate(ad, dirname="gate-" + mode)
                 self.assertEqual(got["status"], status, got)
                 self.assertEqual(len(ad.writes), 1)
@@ -511,12 +510,16 @@ class PF05PF07Gate(Base):
 
     def test_recovery_independent_stock_grant_survives_experiment_refusal(self):
         self.fx.gate(self.adapter("wrong_device"), dirname="experiment-refused")
+        import shutil
+        shutil.rmtree(self.fx.tools)
+        for p in (self.fx.boot, self.fx.profile, self.fx.toolkit, self.fx.auth):
+            p.unlink()
         rec_ad = self.adapter()
         got = self.fx.gate(rec_ad, mode="recovery", dirname="independent-recovery-gate")
         self.assertEqual(got["status"], "success", got)
         self.assertEqual(got["mode"], "recovery")
         self.assertEqual(rec_ad.writes[0]["sha256"], sha256_file(self.fx.stock)[0])
-        self.assertNotEqual(rec_ad.writes[0]["sha256"], sha256_file(self.fx.boot)[0])
+        self.assertNotEqual(rec_ad.writes[0]['sha256'], self.fx.auth_doc['candidate']['boot_sha256'])
 
     def test_recovery_wrong_stock_and_authorization_separation(self):
         ad = self.adapter()
@@ -630,6 +633,7 @@ class WindowsSubprocessMocks(Base):
         for mode, expected in cases.items():
             with self.subTest(mode=mode):
                 adapter = self.make(mode, f"journal-{mode}")
+                self.fx.auth_doc['authorization_nonce'] = hashlib.sha256(mode.encode()).hexdigest()
                 got = self.fx.gate(adapter, dirname=f"gate-{mode}")
                 self.assertEqual((got["status"], got["writes_dispatched"], got["max_writes"], got["retry_allowed"]),
                                  (expected, 1, 1, False))

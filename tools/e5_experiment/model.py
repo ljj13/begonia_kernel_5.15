@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .toolkit import verify_toolkit_file
+from .toolkit import verify_toolkit_file, verify_recovery_toolkit_file
 
 from .common import (E5Error, canonical_sha256, format_utc, is_int, is_num, is_sha256, parse_utc,
                      read_json, refuse, require, require_exact_keys, require_sha, require_str, sha256_file)
@@ -244,7 +244,7 @@ def build_recovery_authorization(*, stock_path: Path, toolkit_manifest_path: Pat
     require(expires > issued, "auth_validity", "expiry must be later than issue")
     digest, size = sha256_file(Path(stock_path))
     require(size > 0, "stock_empty", "")
-    toolkit = verify_toolkit_file(Path(toolkit_manifest_path))
+    toolkit = verify_recovery_toolkit_file(Path(toolkit_manifest_path))
     return {"schema": RECOVERY_AUTH_SCHEMA, "purpose": "independent-stock-recovery", "product": PRODUCT,
             "target": {"serial": serial, "transport": "usb"}, "authorization_nonce": authorization_nonce,
             "issued_utc": format_utc(issued), "expires_utc": format_utc(expires),

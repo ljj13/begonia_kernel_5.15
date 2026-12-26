@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import b3_evidence
 from .common import (E5Error, canonical_sha256, format_utc, is_int, is_num, is_sha256, parse_utc, read_json,
                      refuse, require, require_exact_keys, require_keys, require_sha, require_str, safe_relative_posix)
 
@@ -271,47 +272,29 @@ def _check_diagnostics(root: Path, summary: dict) -> dict:
     previous_dev = first_dev = None
     hello = data = 0
     kinds: dict[str, int] = {}
+    frames = []
     for index, line in enumerate(lines, 1):
         match = DIAG_LINE.fullmatch(line)
         if not match:
             refuse("collector_diagnostics_parse", f"{rel}:{index} malformed")
         stamp, number, frame = match.groups()
-        if int(number) != summary["session"]:
+        if number != str(summary["session"]):
             refuse("collector_diagnostics_parse", f"{rel}:{index} wrong session")
-        instant = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+        instant = _parse_ms(stamp, "collector_diagnostics_parse")
         if previous is not None and instant < previous:
             refuse("collector_diagnostics_parse", f"{rel}:{index} timestamp went backwards")
         previous = instant
         first = first or instant
         last = instant
-        fields = frame.split("|")
-        require(len(fields) >= 9 and fields[0] == "B3" and fields[1] == "3", "collector_diagnostics_parse",
-                f"{rel}:{index} not a B3 protocol-3 pipe frame")
-        import base64, binascii
-        try:
-            payload = base64.b64decode(fields[8], validate=True)
-        except (ValueError, binascii.Error):
-            refuse("collector_diagnostics_parse", f"{rel}:{index} payload not canonical base64")
-        try:
-            length_value = int(fields[6])
-            crc_value = int(fields[7], 16)
-            dev_ms = int(fields[4])
-            seq = int(fields[3])
-        except ValueError:
-            refuse("collector_diagnostics_parse", f"{rel}:{index} nonnumeric frame header")
-        require(re.fullmatch(r"[0-9a-f]{8}", fields[2]) is not None, "collector_diagnostics_parse",
-                f"{rel}:{index} malformed frame nonce")
-        require(seq == index and dev_ms >= 0 and length_value == len(payload) and 0 <= crc_value <= 0xffffffff,
-                "collector_diagnostics_parse", f"{rel}:{index} length/sequence/device time/CRC header invalid")
-        require(re.fullmatch(r"[0-9a-f]{8}", fields[7]) is not None, "collector_diagnostics_parse",
-                f"{rel}:{index} CRC must be eight hex digits")
+        header = b3_evidence.HEADER.fullmatch(frame)
+        require(header is not None, "collector_diagnostics_parse", f"{rel}:{index} bad header")
+        frames.append((frame, stamp))
+        dev_ms = int(header[3])
         if previous_dev is not None:
             require(dev_ms >= previous_dev, "collector_diagnostics_parse", f"{rel}:{index} device time went backwards")
         previous_dev = dev_ms
         first_dev = first_dev if first_dev is not None else dev_ms
-        kind = fields[5]
-        require(bool(kind) and all(c.isalnum() or c == "_" for c in kind), "collector_diagnostics_parse",
-                f"{rel}:{index} invalid frame type")
+        kind = header[4]
         kinds[kind] = kinds.get(kind, 0) + 1
         if kind == "HELLO":
             hello += 1
@@ -322,7 +305,8 @@ def _check_diagnostics(root: Path, summary: dict) -> dict:
     # frames, not host HELLO challenges.  Exact diagnostic tally is an additional cross-check.
     require(summary["event_counts"] == kinds, "collector_diagnostics_count",
             "diagnostic frame-type tally differs from event_counts")
-    return {"lines": len(lines), "hello_frames": hello, "data_frames": data, "types": kinds,
+    verified = b3_evidence.audit(path.parent, summary, iter(frames))
+    return {"lines": len(lines), "hello_frames": hello, "data_frames": data, "types": kinds, "b3": verified,
             "device_coverage_s": (previous_dev - first_dev) / 1000.0,
             "coverage_s": (last - first).total_seconds(), "first_utc": first, "last_utc": last}
 
@@ -369,10 +353,14 @@ def _check_status(root: Path, manifest: dict, summaries: list[dict]) -> None:
             and os.path.normcase(os.path.realpath(latest["out_dir"])) == os.path.normcase(os.path.realpath(root)),
             code, "latest telemetry out_dir is not this Collector output directory")
     _ts_ms(latest.get("updated_utc"), code, "latest telemetry updated_utc")
+    if not summaries:
+        require(latest.get("session") is None, code, "unexpected telemetry session")
+        return
     require(latest.get("session") == summaries[-1]["session"], code,
             "latest telemetry is not the final sealed session")
     if reference is not None:
         require(reference.get("session") == latest["session"], code, "status telemetry reference stale")
+    require(latest["telemetry"] == summaries[-1].get("telemetry"), code, "latest telemetry drift")
 
 
 def self_schema(manifest: dict) -> str:
@@ -404,16 +392,17 @@ def evaluate_collector_run(*, run_dir: Path, binding: dict | None, binding_sha25
                         "active_duration_s": None, "wall_coverage_s": None}
         refuse("collector_missing_manifest", "final manifest is absent")
     manifest = read_json(manifest_path, "collector_manifest_schema")
-    require_exact = manifest.get("schema") == COLLECTOR_MANIFEST_SCHEMA, "collector_manifest_schema", "schema"
-    require(require_exact, "collector_manifest_schema", "")
+    require(isinstance(manifest, dict) and manifest.get("schema") == COLLECTOR_MANIFEST_SCHEMA,
+            "collector_manifest_schema", "schema")
     require(manifest.get("tool") == TOOL and manifest.get("version") == COLLECTOR_VERSION
             and manifest.get("collector_version") == COLLECTOR_VERSION, "collector_identity_mismatch", "")
     require(isinstance(manifest.get("simulated"), bool), "collector_manifest_schema", "simulated bool")
     caps = manifest.get("collector_capabilities")
     required_caps = {"active_duration", "live_status", "latest_telemetry", "detail_protocol", "simulated_marking",
                      "periodic_detail_samples", "bounded_detail_backpressure", "detail_freshness"}
-    require(isinstance(caps, list) and required_caps.issubset(set(caps)), "collector_capabilities",
-            f"missing {sorted(required_caps - set(caps or []))}")
+    require(isinstance(caps, list) and all(isinstance(c, str) for c in caps),
+            "collector_capabilities", "invalid capabilities")
+    require(required_caps.issubset(caps), "collector_capabilities", f"missing {sorted(required_caps.difference(caps))}")
     require(manifest.get("commands_schema") == "begonia-usbdiag-commands/1", "collector_manifest_schema", "commands schema")
     require(manifest.get("live_status_schema") == LIVE_STATUS_SCHEMA, "collector_manifest_schema", "live status schema")
     require(manifest.get("latest_telemetry_schema") == LATEST_TELEMETRY_SCHEMA, "collector_manifest_schema",
@@ -433,6 +422,8 @@ def evaluate_collector_run(*, run_dir: Path, binding: dict | None, binding_sha25
     diag = []
     for summary in sessions:
         _check_summary(summary, manifest, root, summary["session"])
+        require(summary["simulated"] is manifest["simulated"] is summary["telemetry"].get("simulated"),
+                "collector_simulated_mismatch", "simulation flags")
         diag.append(_check_diagnostics(root, summary))
     totals = manifest.get("totals")
     require(isinstance(totals, dict) and is_int(totals.get("sessions")) and isinstance(totals.get("events"), dict)
@@ -441,6 +432,9 @@ def evaluate_collector_run(*, run_dir: Path, binding: dict | None, binding_sha25
             and isinstance(totals.get("disconnect_classes"), dict),
             "collector_manifest_schema", "totals")
     require(totals["sessions"] == len(sessions), "collector_totals", "sessions")
+    from collections import Counter
+    require(totals["disconnect_classes"] == dict(Counter(s["disconnect_class"] for s in sessions)),
+            "collector_totals", "disconnect classes")
     summed_events: dict[str, int] = {}
     for s in sessions:
         for k, v in s["event_counts"].items():
@@ -474,8 +468,9 @@ def classify(manifest: dict, sessions: list[dict], diag: list[dict], *, require_
     reasons: list[str] = []
     active = sum(s["active_duration_s"] for s in sessions)
     # Both independent clocks must cover the interval; host wall time around the run is irrelevant.
-    coverage = max((min(d["coverage_s"], d["device_coverage_s"]) for d in diag), default=0.0)
-    if require_live_not_simulated and manifest["simulated"]:
+    coverage = max((min(d["coverage_s"], d["device_coverage_s"], d.get("b3", {}).get("heartbeat_coverage_s", 0))
+                    for d in diag), default=0.0)
+    if manifest["simulated"] or manifest.get("evidence_class") != "REAL_DEVICE" or manifest.get("mode") != "collect-live":
         reasons.append("simulated_collector_output_not_live_evidence")
     if manifest.get("exit_code") != 0 or manifest.get("exit_reason") not in TERMINAL_OK_REASONS:
         reasons.append("collector_not_clean_terminal_exit")
@@ -488,10 +483,12 @@ def classify(manifest: dict, sessions: list[dict], diag: list[dict], *, require_
         reasons.append("multiple_sessions_or_repeated_boot_in_one_run")
     s = accepted[0]
     d = diag[sessions.index(s)]
-    if any(s["simulated"] for s in sessions) and require_live_not_simulated:
+    if any(s["simulated"] for s in sessions):
         reasons.append("simulated_session")
     if d["data_frames"] <= 0:
         return _result("silence", reasons + ["HELLO_only_or_no_runtime_frames"], active, coverage)
+    if not d.get("b3"):
+        reasons.append("no_verified_B3_exchange")
     if s["state"] != "disconnected" or s["close_reason"] not in TERMINAL_OK_REASONS:
         reasons.append("session_not_cleanly_terminal")
     if s["crc_errors"] or s["bad_frames"] or s["dropped_frames"]:
@@ -530,7 +527,7 @@ def classify(manifest: dict, sessions: list[dict], diag: list[dict], *, require_
             # Simulated output is never live acceptance, even with long synthetic durations.
             cls = "abnormal"
         return _result(cls, reasons, active, coverage)
-    return _result("complete", [], active, coverage)
+    return {**_result("complete", [], active, coverage), "b3": d["b3"]}
 
 
 def only_time(reasons: list[str]) -> bool:

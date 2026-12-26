@@ -33,10 +33,7 @@ class FastbootBootAdapter:
         return self.exe
 
     def _run(self, args: list[str], timeout_s: float) -> subprocess.CompletedProcess[str]:
-        # No shell; exact serial; bounded host wait.  Caller maps all ambiguity to result_unknown.
-        env = {"PATH": str(self.exe.parent), "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
-        return subprocess.run([str(self.__checked_exe()), *args], shell=False, capture_output=True, text=True,
-                              timeout=timeout_s, check=False, env=env)
+        refuse('legacy_disabled', 'Use the isolated Windows field runner; legacy dispatch removed')
 
     def preflight(self, serial: str) -> None:
         require(Path(serial).name == serial and serial not in ("", ".", ".."), "serial_invalid", "")
