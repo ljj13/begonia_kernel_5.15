@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const RUNNER_VERSION = "1.0.1";
+export const RUNNER_VERSION = "1.0.2";
 // Monotonic clocks have unrelated epochs on Windows, WSL and separate boots.
 // An elapsed reading is usable only when it also agrees with the HELLO's UTC
 // wall time as observed by this runner. Five seconds allows normal polling,
@@ -88,7 +88,7 @@ export function usage() {
     "  --label <name>             output file prefix (default capture)",
     "  --late-grace-s <n>         lateness before a slot is labelled captured_late/missed (15)",
     "  --poll-ms <n>              API/progress polling interval (500)",
-    "  --max-wait-hello-s <n>     no-anchor deadline from runner start (120)",
+    "  --max-wait-hello-s <n>     initial no-anchor deadline from runner start (120)",
     "  --max-duration-s <n>       final safety deadline from anchor, for live runs (720)",
     "  --keep-browser-data        keep temporary Chrome profile for diagnostics",
     "Schedule: first valid HELLO, T+30/60/120/300/600s, end. Always rerun the same command",
@@ -121,6 +121,16 @@ export function captureElapsed(anchor, nowMs = Date.now(), toleranceS = CLOCK_SK
   const wallElapsed = Math.max(0, (nowMs - helloMs) / 1000);
   if (Math.abs(reported - wallElapsed) > toleranceS) return null;
   return round3(Math.max(0, reported));
+}
+
+/**
+ * The no-hello deadline applies only until the first accepted anchor is seen.
+ * A later transient unavailability of /api/status must not be mistaken for a
+ * run that never started, nor permanently mark future slots missed.
+ */
+export function missingAnchorDeadlineReached({ anchored, firstAnchorAt, startedAt, now, maxWaitMs }) {
+  if (anchored || firstAnchorAt !== null) return false;
+  return Number(now) - Number(startedAt) > Number(maxWaitMs);
 }
 
 export function initialManifest(opts) {
@@ -358,7 +368,10 @@ class EvidenceSession {
       if (pngWidth !== width || pngHeight !== height) throw new Error(`PNG dimensions ${pngWidth}x${pngHeight} differ from requested ${width}x${height}`);
       const stamp = nowUtc();
       const actual = captureElapsed(model.capture_clock, Date.parse(stamp));
-      if (actual === null) throw new Error("captured /api/status anchor disagrees with the runner's UTC wall clock");
+      // A background poll may overlap a transiently unavailable or invalid
+      // clock. Do not persist a PNG as a valid checkpoint in that case; leave
+      // the pending slot eligible and retry on the next poll.
+      if (actual === null) return null;
       const wallOffset = round3(Math.max(0, (Date.parse(stamp) - Date.parse(model.capture_clock.hello_utc)) / 1000));
       const scheduled = slot.scheduled_offset_s;
       const lateness = scheduled === null ? 0 : Math.max(0, round3(actual - scheduled));
@@ -521,7 +534,16 @@ async function main(argv = process.argv.slice(2)) {
         anchorLog = { hello_utc: anchor.hello_utc, elapsed_s: anchor.elapsed_s, basis: anchor.basis_kind };
         process.stdout.write(`capture: anchored first valid HELLO ${anchor.hello_utc} (${anchor.basis_kind})\n`);
       }
-      if (!anchored && Date.now() - started > opts.maxWaitHelloS * 1000) {
+      if (!anchored && firstAnchorAt !== null) {
+        if (session.clockIssue !== "anchor-unavailable-after-first-hello") {
+          session.clockIssue = "anchor-unavailable-after-first-hello";
+          recordEvent(manifest, "anchor_unavailable_after_first_anchor", {
+            action: "keep pending slots; wait for a valid same-domain anchor",
+          }, evidenceDir);
+        }
+      } else if (missingAnchorDeadlineReached({
+        anchored, firstAnchorAt, startedAt: started, now: Date.now(), maxWaitMs: opts.maxWaitHelloS * 1000,
+      })) {
         for (const ms of MILESTONES) session.markMissed(ms.id, "no_valid_hello_anchor_before_deadline", null);
         recordEvent(manifest, "runner_deadline", { reason: "no_valid_hello_anchor" }, evidenceDir);
         exitCode = 2; break;
@@ -557,6 +579,10 @@ async function main(argv = process.argv.slice(2)) {
         }
         recordEvent(manifest, "runner_deadline", { reason: "max_duration_s", elapsed_s: elapsed }, evidenceDir);
         exitCode = manifest.slots.end.state === "runner_deadline" ? 3 : 4; break;
+      }
+      if (!anchored && firstAnchorAt !== null && Date.now() - firstAnchorAt > opts.maxDurationS * 1000) {
+        recordEvent(manifest, "runner_deadline", { reason: "anchor_unavailable_after_first_anchor", elapsed_s: null }, evidenceDir);
+        exitCode = 6; break;
       }
       if (!progress) await sleep(opts.pollMs);
     }

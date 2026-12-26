@@ -1,0 +1,16 @@
+python3 tests/sim_tests.py --qemu "qemu-aarch64-static" --init ./init.sim
+PASS ready_eacm                             exit=0 elapsed=2.04s
+PASS no_udc_error_record                    exit=0 elapsed=1.03s
+PASS late_udc_hot_bind                      exit=0 elapsed=4.03s
+PASS cmdline_validation_and_udc_fallback    exit=0 elapsed=1.03s
+{"suite": "p3d6-usbdiag-qemu-user", "passed": 4, "failed": 0, "tests": [{"name": "ready_eacm", "exit": 0, "elapsed_s": 2.035, "kmsg_lines": 62, "reports": 2}, {"name": "no_udc_error_record", "exit": 0, "elapsed_s": 1.031, "recorded_errors": 1}, {"name": "late_udc_hot_bind", "exit": 0, "elapsed_s": 4.03, "late_bind": true}, {"name": "cmdline_validation_and_udc_fallback", "exit": 0, "elapsed_s": 1.032, "warnings": 6}]}
+python3 tests/detail_transport_tests.py --qemu "qemu-aarch64-static" --init ./init.sim
+PASS rich_detail_proto2                     {"android_tab_rows": 8, "name": "rich_detail_proto2", "regulator_bytes": 18371, "regulator_chunks": 9, "touch_decoded_steps": 18, "transfers": 7}
+PASS absent_empty_fallback_proto2           {"absent": 4, "empty": 1, "fallback": 1, "name": "absent_empty_fallback_proto2", "unavailable_literals": "preserved"}
+PASS oversize_truncated_proto2              {"chunks": 128, "end_complete": false, "name": "oversize_truncated_proto2", "raw_bytes": 262144, "truncated": true}
+PASS rich_detail_proto3                     {"android_tab_rows": 8, "name": "rich_detail_proto3", "regulator_bytes": 18371, "regulator_chunks": 9, "touch_decoded_steps": 18, "transfers": 7}
+PASS absent_empty_fallback_proto3           {"absent": 4, "empty": 1, "fallback": 1, "name": "absent_empty_fallback_proto3", "unavailable_literals": "preserved"}
+PASS oversize_truncated_proto3              {"chunks": 128, "end_complete": false, "name": "oversize_truncated_proto3", "raw_bytes": 262144, "truncated": true}
+PASS v302_generous_defaults                 {"alive_after_s": 1.19, "default_host_timeout_s": 900, "default_timeout_s": 1800, "name": "v302_generous_defaults"}
+PASS timeout_override_precedence            {"host_timeout_s": 0, "invalid_retains_prior": true, "name": "timeout_override_precedence", "timeout_s": 2}
+{"failed": 0, "failures": [], "passed": 8, "suite": "p3c29-detail-transport", "tests": [{"android_tab_rows": 8, "name": "rich_detail_proto2", "regulator_bytes": 18371, "regulator_chunks": 9, "touch_decoded_steps": 18, "transfers": 7}, {"absent": 4, "empty": 1, "fallback": 1, "name": "absent_empty_fallback_proto2", "unavailable_literals": "preserved"}, {"chunks": 128, "end_complete": false, "name": "oversize_truncated_proto2", "raw_bytes": 262144, "truncated": true}, {"android_tab_rows": 8, "name": "rich_detail_proto3", "regulator_bytes": 18371, "regulator_chunks": 9, "touch_decoded_steps": 18, "transfers": 7}, {"absent": 4, "empty": 1, "fallback": 1, "name": "absent_empty_fallback_proto3", "unavailable_literals": "preserved"}, {"chunks": 128, "end_complete": false, "name": "oversize_truncated_proto3", "raw_bytes": 262144, "truncated": true}, {"alive_after_s": 1.19, "default_host_timeout_s": 900, "default_timeout_s": 1800, "name": "v302_generous_defaults"}, {"host_timeout_s": 0, "invalid_retains_prior": true, "name": "timeout_override_precedence", "timeout_s": 2}]}

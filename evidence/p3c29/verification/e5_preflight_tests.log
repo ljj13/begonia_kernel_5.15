@@ -1,0 +1,20 @@
+test_actual_e4_pin_and_ledger_are_intact (test_e5_preflight.ExistingE4PolicyTests.test_actual_e4_pin_and_ledger_are_intact) ... ok
+test_e5_and_wrong_targets_are_not_eligible (test_e5_preflight.ExistingE4PolicyTests.test_e5_and_wrong_targets_are_not_eligible) ... ok
+test_existing_write_is_exhausted_and_no_retry_is_available (test_e5_preflight.ExistingE4PolicyTests.test_existing_write_is_exhausted_and_no_retry_is_available) ... ok
+test_failed_write_does_not_refund_quota_or_allow_record_replay (test_e5_preflight.ExistingE4PolicyTests.test_failed_write_does_not_refund_quota_or_allow_record_replay) ... ok
+test_independent_recovery_hash_path_and_partition (test_e5_preflight.ExistingE4PolicyTests.test_independent_recovery_hash_path_and_partition) ... ok
+test_pinned_gate_refuses_edits_and_expansion (test_e5_preflight.ExistingE4PolicyTests.test_pinned_gate_refuses_edits_and_expansion) ... ok
+test_pure_reserve_consumes_once_and_blocks_second_reservation (test_e5_preflight.ExistingE4PolicyTests.test_pure_reserve_consumes_once_and_blocks_second_reservation) ... ok
+test_recovery_is_independently_recorded_and_never_restores_quota (test_e5_preflight.ExistingE4PolicyTests.test_recovery_is_independently_recorded_and_never_restores_quota) ... ok
+test_semantic_policy_also_refuses_widening (test_e5_preflight.ExistingE4PolicyTests.test_semantic_policy_also_refuses_widening) ... ok
+test_audited_e4_has_no_e5_runner_or_e5_arm (test_e5_preflight.ExistingE4ScriptBaselineTests.test_audited_e4_has_no_e5_runner_or_e5_arm) ... ok
+test_combined_init_defaults_and_explicit_cmdline_agree (test_e5_preflight.ExistingE4ScriptBaselineTests.test_combined_init_defaults_and_explicit_cmdline_agree) ... ok
+test_gate_is_e4_only_and_boot_only (test_e5_preflight.ExistingE4ScriptBaselineTests.test_gate_is_e4_only_and_boot_only) ... ok
+test_runner_calls_gate_once_then_arms_after_departure (test_e5_preflight.ExistingE4ScriptBaselineTests.test_runner_calls_gate_once_then_arms_after_departure) ... ok
+test_tools_launcher_has_no_device_write_or_watcher_action (test_e5_preflight.ExistingE4ScriptBaselineTests.test_tools_launcher_has_no_device_write_or_watcher_action) ... ok
+test_watcher_requires_arming_file_and_uses_only_recover_gate (test_e5_preflight.ExistingE4ScriptBaselineTests.test_watcher_requires_arming_file_and_uses_only_recover_gate) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 6.777s
+
+OK

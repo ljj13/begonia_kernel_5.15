@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  captureElapsed, initialManifest, planDue, finishPlan, screenProvenance, parseArgs,
+  captureElapsed, missingAnchorDeadlineReached, initialManifest, planDue, finishPlan, screenProvenance, parseArgs,
   CLOCK_SKEW_TOLERANCE_S, RUNNER_VERSION
 } from "../capture_runner.mjs";
 
@@ -13,7 +13,7 @@ const anchorAt = (epoch) => ({
 });
 
 test("runner version and CLI defaults are explicit", () => {
-  assert.equal(RUNNER_VERSION, "1.0.1");
+  assert.equal(RUNNER_VERSION, "1.0.2");
   const parsed = parseArgs(["--out", "x", "--evidence", "y"]);
   assert.equal(parsed.pollMs, 500);
   assert.equal(parsed.lateGraceS, 15);
@@ -114,4 +114,13 @@ test("screen provenance never promotes offline or simulated data to LIVE", () =>
   assert.equal(screenProvenance({ state: "DISCONNECTED", source: {} }), "OFFLINE");
   assert.equal(screenProvenance({ state: "REPLAY", source: {} }), "REPLAY_ARCHIVE");
   assert.equal(screenProvenance({}), "OFFLINE");
+});
+
+test("a later transient missing anchor never turns an already-started run into no-HELLO", () => {
+  const base = { startedAt: 1_000_000, now: 1_000_000 + 451_000, maxWaitMs: 120_000 };
+  assert.equal(missingAnchorDeadlineReached({ ...base, anchored: true, firstAnchorAt: 1_001_000 }), false);
+  assert.equal(missingAnchorDeadlineReached({ ...base, anchored: false, firstAnchorAt: 1_001_000 }), false);
+  // Only a runner which has never observed an anchor can hit the initial deadline.
+  assert.equal(missingAnchorDeadlineReached({ ...base, anchored: false, firstAnchorAt: null }), true);
+  assert.equal(missingAnchorDeadlineReached({ ...base, now: base.startedAt + 120_000, anchored: false, firstAnchorAt: null }), false);
 });

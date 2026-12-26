@@ -1,0 +1,18 @@
+✔ runner version and CLI defaults are explicit (4.2161ms)
+✔ cross-host WSL monotonic epoch is rejected using local UTC elapsed (0.746ms)
+✔ same-domain anchor is accepted only within clock-skew tolerance (3.4815ms)
+✔ wall-clock basis is usable when honest and marked by the server (0.4065ms)
+✔ first valid HELLO anchors the schedule, not runner start (4.5729ms)
+✔ on-time thresholds are monotone and every checkpoint is distinct (0.952ms)
+✔ finished before due marks remaining missed and captures end separately (0.718ms)
+✔ T+600 capture followed by experiment end are not duplicates (0.4843ms)
+✔ screen provenance never promotes offline or simulated data to LIVE (0.6054ms)
+✔ a later transient missing anchor never turns an already-started run into no-HELLO (0.7694ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 314.2982

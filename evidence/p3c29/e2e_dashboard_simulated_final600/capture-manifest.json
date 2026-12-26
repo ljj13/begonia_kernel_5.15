@@ -1,0 +1,248 @@
+{
+  "schema": "begonia-usbdiag-capture-manifest/1",
+  "runner_version": "1.0.2",
+  "created_utc": "2026-12-26T06:09:59.960Z",
+  "updated_utc": "2026-12-26T06:21:57.825Z",
+  "label": "v302-final-simulated-rich600",
+  "anchor": {
+    "status": "ANCHORED",
+    "valid": true,
+    "hello_utc": "2026-12-26T06:10:02.947Z",
+    "hello_unix_ms": 1798265402947,
+    "hello_mono_s": null,
+    "reported_hello_mono_s": 89837.991704941,
+    "clock_guard": {
+      "checked": true,
+      "accepted": false,
+      "tolerance_s": 5,
+      "monotonic_elapsed_s": 733107.936,
+      "wall_elapsed_s": 0.047,
+      "difference_s": 733107.889,
+      "reason": "monotonic anchor is from another clock domain or has excessive clock skew; raw monotonic elapsed differs from UTC elapsed for the same HELLO"
+    },
+    "elapsed_s": 0.047,
+    "basis": "UTC host wall clock (monotonic clock-domain guard rejected cross-host/rebooted anchor)",
+    "basis_kind": "utc",
+    "source": "events.jsonl HELLO + collector accepted handshake monotonic anchor",
+    "session": 1,
+    "line_no": 1,
+    "generated_utc": "2026-12-26T06:10:02.993Z",
+    "generated_mono_s": 822945.9275457
+  },
+  "provenance": "SIMULATED",
+  "collector_state": "SIMULATED",
+  "slots": {
+    "hello": {
+      "id": "hello",
+      "label": "first valid HELLO",
+      "scheduled_offset_s": 0,
+      "state": "captured",
+      "actual_offset_s": 0.175,
+      "lateness_s": 0.175,
+      "capture_utc": "2026-12-26T06:10:04.382Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__hello.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__hello.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "505765fe4ca1a2c9e27b1208f1cd9948fa948a48d69e4cfebfcc84e15a56220f"
+    },
+    "t30": {
+      "id": "t30",
+      "label": "T+30s",
+      "scheduled_offset_s": 30,
+      "state": "captured",
+      "actual_offset_s": 30.831,
+      "lateness_s": 0.831,
+      "capture_utc": "2026-12-26T06:10:35.477Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t30.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t30.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "fbd4ab9762f2ab73794b3307723d66561b47a715778b8374ee2f057dfe75b142"
+    },
+    "t60": {
+      "id": "t60",
+      "label": "T+60s",
+      "scheduled_offset_s": 60,
+      "state": "captured",
+      "actual_offset_s": 60.96,
+      "lateness_s": 0.96,
+      "capture_utc": "2026-12-26T06:11:05.606Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t60.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t60.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "928e2a314538b1a691767e66b3518b6360e22ade309b2b4fe0698497bbd11658"
+    },
+    "t120": {
+      "id": "t120",
+      "label": "T+120s",
+      "scheduled_offset_s": 120,
+      "state": "captured",
+      "actual_offset_s": 121.095,
+      "lateness_s": 1.095,
+      "capture_utc": "2026-12-26T06:12:05.770Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t120.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t120.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "27ab055b310ae76922644427a43c7424c885ceb67e1d2e3a2e9d30a07083be5b"
+    },
+    "t300": {
+      "id": "t300",
+      "label": "T+300s",
+      "scheduled_offset_s": 300,
+      "state": "captured",
+      "actual_offset_s": 300.542,
+      "lateness_s": 0.542,
+      "capture_utc": "2026-12-26T06:15:04.545Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t300.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t300.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "3119901b7b69cda99c6bd252fe2e19e362d056bf9ceea1824950be0cabbc338c"
+    },
+    "t600": {
+      "id": "t600",
+      "label": "T+600s",
+      "scheduled_offset_s": 600,
+      "state": "captured",
+      "actual_offset_s": 600.806,
+      "lateness_s": 0.806,
+      "capture_utc": "2026-12-26T06:20:05.605Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t600.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t600.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "ce4ee1bb0837e513e842b8fe91799401f0014e27a685eb3fa97deeb3ba086db6"
+    },
+    "end": {
+      "id": "end",
+      "label": "experiment end",
+      "scheduled_offset_s": null,
+      "state": "end",
+      "actual_offset_s": 713.428,
+      "lateness_s": 0,
+      "capture_utc": "2026-12-26T06:21:57.497Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__end.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__end.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "6aec66afe3e687b3235ba0af35fad92c8b89a968f3bf847c08878ead5808010d"
+    }
+  },
+  "captures": [
+    {
+      "milestone": "hello",
+      "timeliness": "captured",
+      "actual_offset_s": 0.175,
+      "capture_utc": "2026-12-26T06:10:04.382Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__hello.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__hello.json"
+    },
+    {
+      "milestone": "t30",
+      "timeliness": "captured",
+      "actual_offset_s": 30.831,
+      "capture_utc": "2026-12-26T06:10:35.477Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t30.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t30.json"
+    },
+    {
+      "milestone": "t60",
+      "timeliness": "captured",
+      "actual_offset_s": 60.96,
+      "capture_utc": "2026-12-26T06:11:05.606Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t60.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t60.json"
+    },
+    {
+      "milestone": "t120",
+      "timeliness": "captured",
+      "actual_offset_s": 121.095,
+      "capture_utc": "2026-12-26T06:12:05.770Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t120.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t120.json"
+    },
+    {
+      "milestone": "t300",
+      "timeliness": "captured",
+      "actual_offset_s": 300.542,
+      "capture_utc": "2026-12-26T06:15:04.545Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t300.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t300.json"
+    },
+    {
+      "milestone": "t600",
+      "timeliness": "captured",
+      "actual_offset_s": 600.806,
+      "capture_utc": "2026-12-26T06:20:05.605Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__t600.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__t600.json"
+    },
+    {
+      "milestone": "end",
+      "timeliness": "end",
+      "actual_offset_s": 713.428,
+      "capture_utc": "2026-12-26T06:21:57.497Z",
+      "provenance": "SIMULATED",
+      "png": "v302-final-simulated-rich600-20261226T061002947Z__end.png",
+      "json": "v302-final-simulated-rich600-20261226T061002947Z__end.json"
+    }
+  ],
+  "events": [
+    {
+      "utc": "2026-12-26T06:09:59.963Z",
+      "kind": "runner_started",
+      "simulated_flag": false,
+      "server_url": "spawned"
+    },
+    {
+      "utc": "2026-12-26T06:10:03.114Z",
+      "kind": "anchor_observed",
+      "hello_utc": "2026-12-26T06:10:02.947Z",
+      "basis": "utc"
+    },
+    {
+      "utc": "2026-12-26T06:12:57.863Z",
+      "kind": "anchor_unavailable_after_first_anchor",
+      "action": "keep pending slots; wait for a valid same-domain anchor"
+    },
+    {
+      "utc": "2026-12-26T06:21:57.533Z",
+      "kind": "experiment_finished",
+      "offset_s": 712.992,
+      "exit_reason": null
+    }
+  ],
+  "out_dir": "D:\\Project\\REDMI\\_scratch\\p3c29_final600_v2\\collector",
+  "evidence_dir": "D:\\Project\\REDMI\\repo\\evidence\\p3c29\\e2e_dashboard_simulated_final600",
+  "runner": {
+    "version": "1.0.2",
+    "node": "v24.15.0",
+    "platform": "win32"
+  },
+  "run_label": "v302-final-simulated-rich600-20261226T061002947Z",
+  "server_url": "http://127.0.0.1:14920",
+  "browser": {
+    "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "headless": true,
+    "cdp": "Page.captureScreenshot"
+  },
+  "finished_utc": "2026-12-26T06:21:57.825Z",
+  "exit_code": 0
+}

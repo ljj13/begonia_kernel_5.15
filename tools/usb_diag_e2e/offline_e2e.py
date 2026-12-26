@@ -37,6 +37,9 @@ P = HERE.parents[2]
 
 def load_collector():
     path = P / "tools/usb_diag_collector/usb_diag_collector.py"
+    # Collector 1.4 imports its sibling reassembly/decoder module by name.
+    if str(path.parent) not in sys.path:
+        sys.path.insert(0, str(path.parent))
     spec = importlib.util.spec_from_file_location("usb_diag_collector_prod", path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod

@@ -449,6 +449,54 @@ class DecoderTests(unittest.TestCase):
         self.assertIn(s3["state"], ("unbound", "probe_failed"))
         self.assertTrue(s3["state_evidence"])
 
+    def test_touch_inline_ladder_reports_all_eighteen_including_t17_at_eof(self):
+        # Regression: inline records are physical lines and the stream after
+        # T17 begins with colon-less ``spi valid=`` / ``ladder_clock ``.
+        # The former lookahead only accepted colon markers and lost T17.
+        header = [
+            "begonia_touch_diag v1 readonly=1 source=live_driver",
+            "driver: novatek",
+            "ladder_clock monotonic_ns=123456789 period_ns=50",
+            "spi valid=1 max_frequency=1000000",
+        ]
+        rows = [
+            "ladder T%02d: step_%02d status=%s errno=%s at_ns=%s first_ns=100 reason=%s" %
+            (i, i, status, err, (i + 1) * 1000, reason)
+            for i, (status, err, reason) in enumerate(
+                [("PASS", "0", "ok"), ("FAIL", "-22", "probe_failed"), ("SKIP", "-95", "no_ops"),
+                 ("RUNNING", "0", "in_progress"), ("UNKNOWN", "-5", "io_error")]
+                + [("PASS", "0", "ok")] * 13
+            )
+        ]
+        for raw in ("\n".join(header[:2] + rows + header[2:]) + "\n",
+                    "\n".join(header[:2] + rows) + "\n"):
+            s = detail.decode_touch(raw, {})["summary"]
+            self.assertEqual(len(s["ladder_steps"]), 18)
+            self.assertEqual(s["ladder_seen"], ["T%02d" % i for i in range(18)])
+            self.assertEqual(s["ladder_missing"], [])
+            self.assertEqual(s["ladder_steps"][-1]["stage"], "T17")
+            self.assertEqual(s["ladder_steps"][-1]["reason"], "ok")
+            self.assertTrue(s["ladder_steps"][-1]["ok"])
+            self.assertEqual(s["ladder_steps"][0]["status"], "PASS")
+            self.assertTrue(s["ladder_steps"][0]["ok"])
+            self.assertFalse(s["ladder_steps"][1]["ok"])
+            self.assertFalse(s["ladder_steps"][4]["ok"])
+
+    def test_touch_legacy_stage_rows_keep_t17_with_following_ladder_and_newline(self):
+        # The production show routine writes one legacy stage per line, then
+        # a "ladder:" heading and the ladder rows.  Preserve T17 even when the
+        # final captured line ends in a newline.
+        raw = TOUCH_RAW.decode()
+        for text in (raw, raw + "\n"):
+            s = detail.decode_touch(text, {})["summary"]
+            self.assertEqual(len(s["stages"]), 18)
+            self.assertEqual([x["stage"] for x in s["stages"]], ["T%02d" % i for i in range(18)])
+            self.assertTrue(s["stages"][-1]["name"])
+            self.assertEqual(s["stages"][-1]["state"], "OK")
+            self.assertEqual(s["stages"][-1]["at_ns"], 1017)
+            self.assertEqual(s["stages"][-1]["detail"], "done")
+            self.assertEqual(len(s["ladder_steps"]), 18)
+
     def test_android_obs_tab_rows_preserved(self):
         dec = detail.decode_android_obs(ANDROID_RAW.decode())
         s = dec["summary"]

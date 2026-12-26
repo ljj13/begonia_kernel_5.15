@@ -613,8 +613,19 @@ def _touch_ladder_from_raw(text):
     steps = []
     norm = re.sub(r"[ \t]+", " ", text or "")
     seen = set()
-    pat = re.compile(r"\bladder\s+(T\d\d):\s+(\S+)\s+status=(\S+)\s+errno=(\S+)\s+at_ns=(\S+)\s+first_ns=(\S+)\s+reason=(.*?)(?=\s+ladder\s+T\d\d:|\s+spi:|\s+ladder_clock:|\s+pinctrl:|\s+regulators:|\s+reset_gpio:|\s+irq:|\s+chip:|\s+firmware|\s+events:|\s+last_frame:|\s+last_coords:|\s*$)")
-    for m in pat.finditer(norm):
+    # An alternate, test-co-authored flat format places one record per line.
+    # The production driver instead emits colon-style records that are later
+    # flattened into one whitespace-normalized string by this decoder.  Keep
+    # that distinction: flat-format regression vectors must not be presented
+    # as captures from the production driver.
+    inline = re.compile(r"^\s*ladder\s+(T\d\d):\s+(\S+)\s+status=(\S+)\s+errno=(\S+)\s+at_ns=(\S+)\s+first_ns=(\S+)\s+reason=(.*?)\s*$")
+    matches = [m for line in norm.splitlines() if (m := inline.match(line))]
+    if not matches:
+        # Flattened legacy records or older colon-style records are not
+        # line-delimited; retain the bounded multi-row fallback.
+        pat = re.compile(r"\bladder\s+(T\d\d):\s+(\S+)\s+status=(\S+)\s+errno=(\S+)\s+at_ns=(\S+)\s+first_ns=(\S+)\s+reason=(.*?)(?=\s+ladder\s+T\d\d:|\s+spi:|\s+ladder_clock:|\s+pinctrl:|\s+regulators:|\s+reset_gpio:|\s+irq:|\s+chip:|\s+firmware|\s+events:|\s+last_frame:|\s+last_coords:|\s*$)")
+        matches = list(pat.finditer(norm))
+    for m in matches:
         stage = m.group(1)
         if stage in seen:
             continue
@@ -623,14 +634,35 @@ def _touch_ladder_from_raw(text):
         status = m.group(3)
         name = m.group(2)
         errno_i = _as_sint(errno_raw)
-        ok = (errno_i == 0 and status.lower() in ("ok", "success", "done", "ready", "passed", "valid"))
-        if not ok and status.lower() in ("ok", "success", "done", "ready", "passed", "valid") and errno_i is None:
+        ok = (errno_i == 0 and status.lower() in ("ok", "success", "done", "ready", "pass", "passed", "valid"))
+        if not ok and status.lower() in ("ok", "success", "done", "ready", "pass", "passed", "valid") and errno_i is None:
             ok = True
         steps.append({"stage": stage, "name": name, "status": status,
                       "errno": errno_i, "errno_raw": errno_raw,
                       "at_ns": _as_uint(m.group(5)), "first_ns": _as_uint(m.group(6)),
                       "reason": m.group(7).strip(), "ok": bool(ok)})
     return steps
+
+
+def _touch_stages_from_raw(text):
+    # The driver's legacy stage records occupy separate lines.  Parse those
+    # first so the last T17 record does not depend on a following marker.
+    norm = re.sub(r"[ \t]+", " ", text or "")
+    row = re.compile(r"^\s*stage (T\d\d): (\S+) state=(\S+) rc=(-?\d+) attempts=(\d+) deferred=(\d+) errors=(\d+) first_error=(-?\d+) last_error=(-?\d+) at_ns=(\S+) first_error_ns=(\S+) last_error_ns=(\S+) detail=(.*?)\s*$")
+    matches = [m for line in norm.splitlines() if (m := row.match(line))]
+    if not matches:
+        # Older tests flatten the records into one whitespace-normalized line.
+        flat = re.compile(r"stage\s+(T\d\d):\s+(\S+)\s+state=(\S+)\s+rc=(-?\d+)\s+attempts=(\d+)\s+deferred=(\d+)\s+errors=(\d+)\s+first_error=(-?\d+)\s+last_error=(-?\d+)\s+at_ns=(\S+)\s+first_error_ns=(\S+)\s+last_error_ns=(\S+)\s+detail=(.*?)(?=\s+stage\s+T\d\d:|\s+ladder\s+T\d\d:|\s+ladder_clock:|\s+spi:|\s+pinctrl:|\s+regulators:|\s+reset_gpio:|\s+irq:|\s+chip:|\s+chip_id:|\s+firmware|\s+events:|\s+last_frame:|\s+last_coords:|\s+probe:|\s+pipeline_error:|\s+touch:|\s+position:|\s+diagnostic:|\s+driver|\s+handler:|\s+input_registered:|\s*$)")
+        matches = list(flat.finditer(norm))
+    stages = []
+    for m in matches:
+        stages.append({"stage": m.group(1), "name": m.group(2), "state": m.group(3),
+                       "rc": _as_sint(m.group(4)), "attempts": _as_uint(m.group(5)),
+                       "deferred": _as_uint(m.group(6)), "errors": _as_uint(m.group(7)),
+                       "first_error": _as_sint(m.group(8)), "last_error": _as_sint(m.group(9)),
+                       "at_ns": _as_uint(m.group(10)), "first_error_ns": _as_uint(m.group(11)),
+                       "last_error_ns": _as_uint(m.group(12)), "detail": m.group(13).strip()})
+    return stages
 
 
 def decode_touch(text, ctx=None):
@@ -721,14 +753,7 @@ def decode_touch(text, ctx=None):
         probe = {"state": m.group(1), "active": _tri_bool(m.group(2)), "attempts": _as_uint(m.group(3)),
                  "rc": _as_sint(m.group(4)), "started_ns": _as_uint(m.group(5)),
                  "finished_ns": _as_uint(m.group(6)), "deferred": _as_uint(m.group(7))}
-    stages = []
-    for m in re.finditer(r"stage\s+(T\d\d):\s+(\S+)\s+state=(\S+)\s+rc=(-?\d+)\s+attempts=(\d+)\s+deferred=(\d+)\s+errors=(\d+)\s+first_error=(-?\d+)\s+last_error=(-?\d+)\s+at_ns=(\S+)\s+first_error_ns=(\S+)\s+last_error_ns=(\S+)\s+detail=(.*?)(?=\s+stage\s+T\d\d:|\s+ladder\s+T\d\d:|\s+ladder_clock:|\s+spi:|\s+pinctrl:|\s+regulators:|\s+reset_gpio:|\s+irq:|\s+chip:|\s+chip_id:|\s+firmware|\s+events:|\s+last_frame:|\s+last_coords:|\s+probe:|\s+pipeline_error:|\s+touch:|\s+position:|\s+diagnostic:|\s+driver|\s+handler:|\s+input_registered:|\s+$)", norm):
-        stages.append({"stage": m.group(1), "name": m.group(2), "state": m.group(3),
-                       "rc": _as_sint(m.group(4)), "attempts": _as_uint(m.group(5)),
-                       "deferred": _as_uint(m.group(6)), "errors": _as_uint(m.group(7)),
-                       "first_error": _as_sint(m.group(8)), "last_error": _as_sint(m.group(9)),
-                       "at_ns": _as_uint(m.group(10)), "first_error_ns": _as_uint(m.group(11)),
-                       "last_error_ns": _as_uint(m.group(12)), "detail": m.group(13).strip()})
+    stages = _touch_stages_from_raw(t)
     irq = None
     m = re.search(r"irq:\s*number=(-?\d+)\s+trigger=(\S+?)\s+requested=(\S+)\s+enabled=(\S+)", norm)
     if m:
