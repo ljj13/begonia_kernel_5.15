@@ -631,4 +631,16 @@ config DRM_PANEL_CSOT_NT36672A
 	  Say Y here if you want to enable support for the CSOT FHD+
 	  NT36672A panel (1080x2340, 60 Hz, 4-lane DSI video mode,
 	  RGB888) as used on the Xiaomi Redmi Note 8 Pro (begonia/MT6785).
+
+config BEGONIA_CSOT_LOCKDOWN
+	bool "Begonia CSOT display lockdown handoff (experimental)"
+	depends on DRM_PANEL_CSOT_NT36672A=y && DRM_MEDIATEK=y
+	depends on BEGONIA_DSI_PANEL_STRICT && TOUCHSCREEN_NOVATEK_NVT_TS=y
+	depends on !BEGONIA_TOUCH_ID_ONLY
+	default n
+	help
+	  Require a measured display identity before Novatek firmware selection.
+	  No new transactions unless an explicitly qualified CSOT panel has
+	  the boolean xiaomi,allow-csot-lockdown-read property. Do not set
+	  it on unverified panels or on simpledrm targets.
 endmenu

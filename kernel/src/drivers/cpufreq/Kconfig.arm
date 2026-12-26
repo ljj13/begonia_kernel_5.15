@@ -11,6 +11,15 @@ config MTK_BEGONIA_CPU_OPP
 	  segment and expose nominal_opps under the mt_cpufreq device.
 	  Read-only; does not register a policy or control CPU power.
 
+config MTK_BEGONIA_CPU_RATE
+	bool "Begonia read-only CPU hardware frequency snapshots"
+	depends on MTK_BEGONIA_CPU_OPP && OF_ADDRESS
+	help
+	  Read the active ARMPLL and MCUCFG divider when root reads
+	  little_cur_khz or big_cur_khz. No DVFS policy, frequency-meter
+	  programming or fallback to the nominal table. Requires a board
+	  where nonsecure reads of these registers are permitted.
+
 config ACPI_CPPC_CPUFREQ
 	tristate "CPUFreq driver based on the ACPI CPPC spec"
 	depends on ACPI_PROCESSOR

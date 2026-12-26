@@ -25,6 +25,7 @@
 #include <linux/miscdevice.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
+#include <linux/rbtree.h>
 #include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/types.h>
@@ -155,7 +156,17 @@ static_assert(BEGONIA_ION_IOC_COMPAT_CUSTOM == 0xc0084906UL);
 static_assert(BEGONIA_ION_IOC_SYNC == 0xc0084907UL);
 static_assert(BEGONIA_ION_IOC_HEAP_QUERY == 0xc0184908UL);
 
+/* One dma_buf reference per distinct buffer per client, not per import. */
+struct begonia_ion_handle {
+	struct rb_node node;
+	struct dma_buf *buf;
+	int id;
+	unsigned int refs;
+	unsigned int pending;
+};
+
 struct begonia_ion_client {
+	struct rb_root buffers;
 	struct mutex lock;
 	struct idr handles;
 };
@@ -170,13 +181,17 @@ static int begonia_ion_open(struct inode *inode, struct file *filp)
 
 	mutex_init(&client->lock);
 	idr_init(&client->handles);
+	client->buffers = RB_ROOT;
 	filp->private_data = client;
 	return 0;
 }
 
 static int begonia_ion_put_handle(int id, void *ptr, void *data)
 {
-	dma_buf_put(ptr);
+	struct begonia_ion_handle *h = ptr;
+
+	dma_buf_put(h->buf);
+	kfree(h);
 	return 0;
 }
 
@@ -273,35 +288,88 @@ static long begonia_ion_ioctl_alloc_fd(void __user *arg)
 	return begonia_ion_publish_fd(dmabuf, &req->fd);
 }
 
-static int begonia_ion_alloc_handle(struct file *filp, u64 len, u64 align,
-				    u32 heap_id_mask, u32 flags)
+/* client->lock serializes both indexes and all reference transitions. */
+static struct begonia_ion_handle *
+begonia_ion_reserve(struct begonia_ion_client *client, struct dma_buf *buf)
 {
-	struct begonia_ion_client *client = filp->private_data;
-	struct dma_buf *dmabuf;
+	struct rb_node **link = &client->buffers.rb_node, *parent = NULL;
+	struct begonia_ion_handle *h;
 	int id;
 
-	dmabuf = begonia_ion_alloc_buffer(len, align, heap_id_mask, flags);
-	if (IS_ERR(dmabuf))
-		return PTR_ERR(dmabuf);
+	while (*link) {
+		parent = *link;
+		h = rb_entry(parent, struct begonia_ion_handle, node);
+		if (buf == h->buf) {
+			if (h->refs == UINT_MAX)
+				return ERR_PTR(-EOVERFLOW);
+			h->refs++;
+			h->pending++;
+			return h;
+		}
+		link = (unsigned long)buf < (unsigned long)h->buf ?
+			&parent->rb_left : &parent->rb_right;
+	}
 
-	mutex_lock(&client->lock);
-	id = idr_alloc(&client->handles, dmabuf, 1, 0, GFP_KERNEL);
-	mutex_unlock(&client->lock);
-	if (id < 0)
-		dma_buf_put(dmabuf);
-	return id;
+	h = kzalloc(sizeof(*h), GFP_KERNEL);
+	if (!h)
+		return ERR_PTR(-ENOMEM);
+	id = idr_alloc(&client->handles, h, 1, 0, GFP_KERNEL);
+	if (id < 0) {
+		kfree(h);
+		return ERR_PTR(id);
+	}
+	get_dma_buf(buf);
+	h->buf = buf;
+	h->id = id;
+	h->pending = 1;
+	h->refs = 1;
+	rb_link_node(&h->node, parent, link);
+	rb_insert_color(&h->node, &client->buffers);
+	return h;
 }
 
-static void begonia_ion_drop_handle(struct file *filp, int id)
+static struct dma_buf *begonia_ion_drop_locked(struct begonia_ion_client *client,
+					       struct begonia_ion_handle *h)
+{
+	struct dma_buf *buf = h->buf;
+
+	if (--h->refs)
+		return NULL;
+	idr_remove(&client->handles, h->id);
+	rb_erase(&h->node, &client->buffers);
+	kfree(h);
+	return buf;
+}
+
+/*
+ * Consume the caller's reference. Pin the ID across faultable usercopy,
+ * without allowing FREE to consume an uncommitted reference. This also
+ * prevents rollback from discarding an unrelated recycled ID.
+ */
+static int begonia_ion_publish_handle(struct file *filp, struct dma_buf *buf,
+				      __s32 __user *out)
 {
 	struct begonia_ion_client *client = filp->private_data;
-	struct dma_buf *dmabuf;
+	struct begonia_ion_handle *h;
+	struct dma_buf *last = NULL;
+	int ret;
 
 	mutex_lock(&client->lock);
-	dmabuf = idr_remove(&client->handles, id);
+	h = begonia_ion_reserve(client, buf);
 	mutex_unlock(&client->lock);
-	if (dmabuf)
-		dma_buf_put(dmabuf);
+	dma_buf_put(buf);
+	if (IS_ERR(h))
+		return PTR_ERR(h);
+
+	ret = put_user(h->id, out);
+	mutex_lock(&client->lock);
+	h->pending--;
+	if (ret)
+		last = begonia_ion_drop_locked(client, h);
+	mutex_unlock(&client->lock);
+	if (last)
+		dma_buf_put(last);
+	return ret;
 }
 
 static long begonia_ion_ioctl_alloc(struct file *filp, void __user *arg,
@@ -311,11 +379,13 @@ static long begonia_ion_ioctl_alloc(struct file *filp, void __user *arg,
 	struct begonia_ion_compat_allocation_data compat_data;
 	u64 len, align;
 	u32 mask, flags;
-	int id, ret;
+	struct dma_buf *buf;
+	__s32 __user *out;
 
 	if (compat) {
 		if (copy_from_user(&compat_data, arg, sizeof(compat_data)))
 			return -EFAULT;
+		out = &((struct begonia_ion_compat_allocation_data __user *)arg)->handle;
 		len = compat_data.len;
 		align = compat_data.align;
 		mask = compat_data.heap_id_mask;
@@ -323,47 +393,39 @@ static long begonia_ion_ioctl_alloc(struct file *filp, void __user *arg,
 	} else {
 		if (copy_from_user(&data, arg, sizeof(data)))
 			return -EFAULT;
+		out = &((struct begonia_ion_allocation_data __user *)arg)->handle;
 		len = data.len;
 		align = data.align;
 		mask = data.heap_id_mask;
 		flags = data.flags;
 	}
 
-	id = begonia_ion_alloc_handle(filp, len, align, mask, flags);
-	if (id < 0)
-		return id;
-
-	if (compat) {
-		compat_data.handle = id;
-		ret = copy_to_user(arg, &compat_data, sizeof(compat_data));
-	} else {
-		data.handle = id;
-		ret = copy_to_user(arg, &data, sizeof(data));
-	}
-	if (ret) {
-		/* The caller never observed this handle; do not retain it. */
-		begonia_ion_drop_handle(filp, id);
-		return -EFAULT;
-	}
-	return 0;
+	buf = begonia_ion_alloc_buffer(len, align, mask, flags);
+	if (IS_ERR(buf))
+		return PTR_ERR(buf);
+	return begonia_ion_publish_handle(filp, buf, out);
 }
 
 static long begonia_ion_ioctl_free(struct file *filp, void __user *arg)
 {
 	struct begonia_ion_client *client = filp->private_data;
 	struct begonia_ion_handle_data data;
-	struct dma_buf *dmabuf;
+	struct begonia_ion_handle *h;
+	struct dma_buf *last;
 
 	if (copy_from_user(&data, arg, sizeof(data)))
 		return -EFAULT;
 
 	mutex_lock(&client->lock);
-	dmabuf = idr_remove(&client->handles, data.handle);
-	mutex_unlock(&client->lock);
-	if (!dmabuf)
+	h = idr_find(&client->handles, data.handle);
+	if (!h || h->refs == h->pending) {
+		mutex_unlock(&client->lock);
 		return -EINVAL;
-
-	dma_buf_put(dmabuf);
+	}
+	last = begonia_ion_drop_locked(client, h);
+	mutex_unlock(&client->lock);
+	if (last)
+		dma_buf_put(last);
 	return 0;
 }
 
@@ -373,13 +435,15 @@ static long begonia_ion_ioctl_export(struct file *filp, void __user *arg)
 	struct begonia_ion_client *client = filp->private_data;
 	struct begonia_ion_fd_data data;
 	struct dma_buf *dmabuf;
+	struct begonia_ion_handle *h;
 	struct begonia_ion_fd_data __user *req = arg;
 
 	if (copy_from_user(&data, arg, sizeof(data)))
 		return -EFAULT;
 
 	mutex_lock(&client->lock);
-	dmabuf = idr_find(&client->handles, data.handle);
+	h = idr_find(&client->handles, data.handle);
+	dmabuf = h && h->refs > h->pending ? h->buf : NULL;
 	if (dmabuf)
 		get_dma_buf(dmabuf);
 	mutex_unlock(&client->lock);
@@ -391,10 +455,9 @@ static long begonia_ion_ioctl_export(struct file *filp, void __user *arg)
 
 static long begonia_ion_ioctl_import(struct file *filp, void __user *arg)
 {
-	struct begonia_ion_client *client = filp->private_data;
+	struct begonia_ion_fd_data __user *req = arg;
 	struct begonia_ion_fd_data data;
 	struct dma_buf *dmabuf;
-	int id, ret;
 
 	if (copy_from_user(&data, arg, sizeof(data)))
 		return -EFAULT;
@@ -403,21 +466,7 @@ static long begonia_ion_ioctl_import(struct file *filp, void __user *arg)
 	if (IS_ERR(dmabuf))
 		return PTR_ERR(dmabuf);
 
-	mutex_lock(&client->lock);
-	id = idr_alloc(&client->handles, dmabuf, 1, 0, GFP_KERNEL);
-	mutex_unlock(&client->lock);
-	if (id < 0) {
-		dma_buf_put(dmabuf);
-		return id;
-	}
-
-	data.handle = id;
-	ret = copy_to_user(arg, &data, sizeof(data));
-	if (ret) {
-		begonia_ion_drop_handle(filp, id);
-		return -EFAULT;
-	}
-	return 0;
+	return begonia_ion_publish_handle(filp, dmabuf, &req->handle);
 }
 
 static long begonia_ion_ioctl_sync(void __user *arg)
@@ -443,6 +492,19 @@ static long begonia_ion_ioctl_sync(void __user *arg)
 	return ret;
 }
 
+/* One legacy heap ID covers both cache modes; never invent a missing heap. */
+static bool begonia_ion_system_present(void)
+{
+	struct dma_heap *heap = dma_heap_find("system");
+
+	if (!heap)
+		heap = dma_heap_find("system-uncached");
+	if (!heap)
+		return false;
+	dma_heap_put(heap);
+	return true;
+}
+
 static long begonia_ion_ioctl_heap_query(void __user *arg)
 {
 	struct begonia_ion_heap_query query;
@@ -457,19 +519,11 @@ static long begonia_ion_ioctl_heap_query(void __user *arg)
 	heaps = (struct begonia_ion_heap_data __user *)
 		u64_to_user_ptr(query.heaps);
 
-	/*
-	 * Preserve the legacy discovery convention: a NULL buffer reports
-	 * the heap count even when cnt is zero.
-	 */
-	if (!heaps) {
-		query.cnt = 1;
-		if (copy_to_user(arg, &query, sizeof(query)))
-			return -EFAULT;
-		return 0;
-	}
-
-	if (!query.cnt)
+	if (heaps && !query.cnt)
 		return -EINVAL;
+	query.cnt = begonia_ion_system_present() ? 1 : 0;
+	if (!heaps || !query.cnt)
+		goto copy_count;
 
 	memset(&hdata, 0, sizeof(hdata));
 	strscpy(hdata.name, BEGONIA_ION_HEAP_NAME, sizeof(hdata.name));
@@ -478,7 +532,7 @@ static long begonia_ion_ioctl_heap_query(void __user *arg)
 	if (copy_to_user(heaps, &hdata, sizeof(hdata)))
 		return -EFAULT;
 
-	query.cnt = 1;
+copy_count:
 	if (copy_to_user(arg, &query, sizeof(query)))
 		return -EFAULT;
 	return 0;

@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+#ifndef _LINUX_BEGONIA_PANEL_H
+#define _LINUX_BEGONIA_PANEL_H
+
+#include <linux/types.h>
+
+struct mipi_dsi_device;
+
+#define BEGONIA_LOCKDOWN_SIZE 8
+
+int begonia_panel_get_lockdown(u8 *out, size_t len);
+int mt6785_csot_read_lockdown(struct mipi_dsi_device *panel, u8 *out);
+
+#endif

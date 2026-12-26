@@ -862,6 +862,16 @@ config BEGONIA_POWER_MON
 
 	  Say M or Y here to include this driver.  If unsure, say N.
 
+config BEGONIA_MT6359_IIO_DIAG
+	bool "Begonia MT6359 audited IIO pair diagnostic (build only)"
+	depends on IIO=y && OF
+	default n
+	help
+	  Optional consumer of a separately audited provider, not an AUXADC
+	  controller. No node is supplied. A read may cause provider-side
+	  conversions. Leave off on live systems until arbitration, calibration
+	  and timeout handling have been verified.
+
 config BEGONIA_BATTERY
 	tristate "Read-only MT6359 fuel-gauge battery for Xiaomi Begonia"
 	depends on POWER_SUPPLY && REGMAP && OF

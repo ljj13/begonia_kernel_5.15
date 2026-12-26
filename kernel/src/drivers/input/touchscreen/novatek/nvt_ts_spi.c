@@ -19,6 +19,7 @@
  */
 
 #include <crypto/sha2.h>
+#include <linux/begonia_panel.h>
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/atomic.h>
@@ -1227,7 +1228,8 @@ static int nvt_vendor_gpio(struct device_node *np, const char *name, u32 pin)
 	return ret;
 }
 
-/* /chosen is a handoff for eight bytes measured by trusted display code.
+/* In measured mode /chosen may corroborate, never replace a live read.
+ * Otherwise /chosen is a handoff for eight bytes measured by trusted display code.
  * Legacy DT lacks this evidence: no speculative cfg_0 download there.
  */
 static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
@@ -1238,6 +1240,10 @@ static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
 	};
 	struct device_node *child;
 	const u8 *lockdown;
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	u8 measured[BEGONIA_LOCKDOWN_SIZE];
+	int ret;
+#endif
 	unsigned int seen = 0;
 	u32 n;
 	int index, len = 0;
@@ -1249,6 +1255,17 @@ static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
 	    of_property_read_u32(np, "novatek,config-array-size", &n) || n != 2)
 		return -EINVAL;
 	lockdown = of_get_property(of_chosen, "novatek,lockdown-info", &len);
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	ret = begonia_panel_get_lockdown(measured, sizeof(measured));
+	if (ret)
+		return ret;
+	if (of_find_property(of_chosen, "novatek,lockdown-info", NULL) &&
+	    (!lockdown || len != sizeof(measured) ||
+	     memcmp(lockdown, measured, sizeof(measured))))
+		return -EINVAL;
+	lockdown = measured;
+	len = sizeof(measured);
+#endif
 	index = nvt_panel_index(lockdown, len);
 	if (index < 0)
 		return index;

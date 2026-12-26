@@ -3,6 +3,8 @@
  * Copyright (c) 2015 MediaTek Inc.
  */
 
+#include <linux/begonia_panel.h>
+#include <linux/mutex.h>
 #include <linux/clk.h>
 #include <linux/component.h>
 #include <linux/iopoll.h>
@@ -204,6 +206,10 @@ struct mtk_dsi {
 	int refcount;
 	bool enabled;
 	bool lanes_ready;
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	int panel_irq;
+	struct mutex transfer_lock;
+#endif
 	u32 irq_data;
 	wait_queue_head_t irq_wait_queue;
 	const struct mtk_dsi_driver_data *driver_data;
@@ -945,7 +951,7 @@ static ssize_t mtk_dsi_host_send_cmd(struct mtk_dsi *dsi,
 		return 0;
 }
 
-static ssize_t mtk_dsi_host_transfer(struct mipi_dsi_host *host,
+static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
 				     const struct mipi_dsi_msg *msg)
 {
 	struct mtk_dsi *dsi = host_to_dsi(host);
@@ -1018,10 +1024,127 @@ restore_dsi_mode:
 	return ret < 0 ? ret : recv_cnt;
 }
 
+static ssize_t mtk_dsi_host_transfer(struct mipi_dsi_host *host,
+				     const struct mipi_dsi_msg *msg)
+{
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	struct mtk_dsi *dsi = host_to_dsi(host);
+	ssize_t ret;
+
+	mutex_lock(&dsi->transfer_lock);
+	ret = mtk_dsi_do_transfer(host, msg);
+	mutex_unlock(&dsi->transfer_lock);
+	return ret;
+#else
+	return mtk_dsi_do_transfer(host, msg);
+#endif
+}
+
 static const struct mipi_dsi_host_ops mtk_dsi_ops = {
 	.attach = mtk_dsi_host_attach,
 	.transfer = mtk_dsi_host_transfer,
 };
+
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+/* CSOT lcm_get_lockdowninfo_for_tp + MT6785 ddp_dsi_read_lcm_cmdq.
+ * Only in the panel prepare window (command mode, no active video).
+ * The generic host path can wake on CMD_DONE alone and silently truncate.
+ * Snapshot RX before RACK as in the vendor CMDQ, never use a stale reply.
+ */
+static int csot_decode_rx(const u8 *rx, u8 *out)
+{
+	if (rx[0] != MIPI_DSI_RX_GENERIC_LONG_READ_RESPONSE &&
+	    rx[0] != MIPI_DSI_RX_DCS_LONG_READ_RESPONSE)
+		return -EPROTO;
+	if (rx[1] != BEGONIA_LOCKDOWN_SIZE || rx[2])
+		return -EMSGSIZE;
+	memcpy(out, rx + 4, BEGONIA_LOCKDOWN_SIZE);
+	return 0;
+}
+
+static int csot_cmdq_xfer(struct mtk_dsi *dsi, u8 page, u8 *out)
+{
+	u32 off = dsi->driver_data->reg_cmdq_off;
+	u32 flags = LPRX_RD_RDY_INT_FLAG | CMD_DONE_INT_FLAG;
+	u32 status, rx[4];
+	int i, ret;
+
+	ret = mtk_dsi_wait_for_idle(dsi);
+	if (ret)
+		return ret;
+	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
+	if (readl(dsi->regs + DSI_INTSTA) & flags)
+		return -EIO;
+	if (out) {
+		/* SET_MAXIMUM_RETURN_PACKET_SIZE(10), GENERIC_READ_1(F7). */
+		writel(0x000a3700, dsi->regs + off);
+		writel(0x00f71400 | BTA, dsi->regs + off + 4);
+	} else {
+		/* GENERIC_SHORT_WRITE_2(FF, page). */
+		writel(((u32)page << 24) | 0x00ff2300, dsi->regs + off);
+	}
+	mtk_dsi_mask(dsi, DSI_CMDQ_SIZE, CMDQ_SIZE, out ? 2 : 1);
+	mtk_dsi_start(dsi);
+	if (out) {
+		ret = readl_poll_timeout(dsi->regs + DSI_INTSTA, status,
+					 status & LPRX_RD_RDY_INT_FLAG, 4, 2000000);
+		if (ret)
+			goto reset;
+		mtk_dsi_mask(dsi, DSI_INTSTA, LPRX_RD_RDY_INT_FLAG, 0);
+		for (i = 0; i < ARRAY_SIZE(rx); i++)
+			rx[i] = readl(dsi->regs + DSI_RX_DATA0 + 4 * i);
+		mtk_dsi_mask(dsi, DSI_RACK, RACK, RACK);
+	}
+	ret = readl_poll_timeout(dsi->regs + DSI_INTSTA, status,
+				 (status & CMD_DONE_INT_FLAG) && !(status & DSI_BUSY),
+				 4, 2000000);
+	if (ret)
+		goto reset;
+	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
+	return out ? csot_decode_rx((u8 *)rx, out) : 0;
+reset:
+	mtk_dsi_reset_engine(dsi);
+	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
+	return ret;
+}
+
+int mt6785_csot_read_lockdown(struct mipi_dsi_device *panel, u8 *out)
+{
+	u8 data[BEGONIA_LOCKDOWN_SIZE];
+	struct mtk_dsi *dsi;
+	int ret, restore, len;
+
+	if (!panel || !out || panel->channel || !panel->host ||
+	    panel->host->ops != &mtk_dsi_ops ||
+	    !of_device_is_compatible(panel->dev.of_node, "csot,fhd-nt36672a-vdo") ||
+	    !of_find_property(panel->dev.of_node, "xiaomi,allow-csot-lockdown-read", &len) || len)
+		return -EPERM;
+	dsi = host_to_dsi(panel->host);
+	if (!mtk_dsi_strict(dsi))
+		return -ENODEV;
+	mutex_lock(&dsi->transfer_lock);
+	ret = -EHOSTDOWN;
+	if (!dsi->regs || !dsi->refcount || !dsi->lanes_ready || dsi->panel_irq <= 0)
+		goto done;
+	ret = -EBUSY;
+	if (dsi->enabled || (readl(dsi->regs + DSI_MODE_CTRL) & MODE))
+		goto done;
+	/* Exclusive IRQ: prevent mtk_dsi_irq from acknowledging RX first. */
+	disable_irq(dsi->panel_irq);
+	ret = csot_cmdq_xfer(dsi, 0x21, NULL);
+	if (!ret)
+		ret = csot_cmdq_xfer(dsi, 0, data);
+	restore = csot_cmdq_xfer(dsi, 0x10, NULL);
+	enable_irq(dsi->panel_irq);
+	if (restore)
+		ret = restore;
+	if (!ret)
+		memcpy(out, data, sizeof(data));
+done:
+	mutex_unlock(&dsi->transfer_lock);
+	return ret;
+}
+#endif
 
 static int mtk_dsi_encoder_init(struct drm_device *drm, struct mtk_dsi *dsi)
 {
@@ -1095,6 +1218,9 @@ static int mtk_dsi_probe(struct platform_device *pdev)
 	if (!dsi)
 		return -ENOMEM;
 
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	mutex_init(&dsi->transfer_lock);
+#endif
 	dsi->host.ops = &mtk_dsi_ops;
 	dsi->host.dev = dev;
 	ret = mipi_dsi_host_register(&dsi->host);
@@ -1177,6 +1303,9 @@ static int mtk_dsi_probe(struct platform_device *pdev)
 		goto err_unregister_host;
 	}
 
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	dsi->panel_irq = irq_num;
+#endif
 	init_waitqueue_head(&dsi->irq_wait_queue);
 
 	platform_set_drvdata(pdev, dsi);

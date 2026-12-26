@@ -4739,3 +4739,63 @@ copy_to_dist_dir(
     ],
     flat = True,
 )
+
+# Build-only; never use for unattended experiments.
+kernel_build_config(
+    name = "kernel_aarch64_begonia_p335_joint_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_p335_joint",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_p335_joint_build_config",
+    defconfig_fragments = [
+        # do not sort
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_native_drm.config",
+        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
+        "arch/arm64/configs/begonia_gki_p334_frontends.config",
+        "arch/arm64/configs/begonia_gki_v21_drivers.config",
+        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
+        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
+        "arch/arm64/configs/begonia_gki_v201_power.config",
+        "arch/arm64/configs/begonia_gki_v201_usb.config",
+        "arch/arm64/configs/begonia_gki_v27_i2c.config",
+        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
+        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
+        "arch/arm64/configs/begonia_gki_v30_combined.config",
+        "arch/arm64/configs/begonia_gki_v301_combined.config",
+        "arch/arm64/configs/begonia_gki_v302_combined.config",
+        "arch/arm64/configs/begonia_gki_v303_combined.config",
+        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
+        "arch/arm64/configs/begonia_gki_p335_joint.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_p335_joint_dist",
+    data = [
+        ":kernel_aarch64_begonia_p335_joint",
+    ],
+    flat = True,
+)

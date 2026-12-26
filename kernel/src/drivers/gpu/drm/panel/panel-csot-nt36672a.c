@@ -14,6 +14,8 @@
  * from the DRM mode pixel clock (timings below).  The D-PHY driver accepts
  * the resulting ~1036 Mbps rate.
  */
+#include <linux/begonia_panel.h>
+#include <linux/mutex.h>
 #include <linux/backlight.h>
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
@@ -116,6 +118,63 @@ static int csot_send_cmds(struct csot_nt36672a *ctx,
 	return 0;
 }
 
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+static DEFINE_MUTEX(csot_lock);
+static struct csot_nt36672a *csot_owner;
+static u8 csot_bytes[BEGONIA_LOCKDOWN_SIZE];
+static int csot_status = -EPROBE_DEFER;
+
+int begonia_panel_get_lockdown(u8 *out, size_t len)
+{
+	int ret;
+
+	if (!out || len != BEGONIA_LOCKDOWN_SIZE)
+		return -EINVAL;
+	mutex_lock(&csot_lock);
+	ret = csot_status;
+	if (!ret)
+		memcpy(out, csot_bytes, len);
+	mutex_unlock(&csot_lock);
+	return ret;
+}
+
+static void csot_invalidate(struct csot_nt36672a *ctx)
+{
+	mutex_lock(&csot_lock);
+	if (csot_owner == ctx) {
+		csot_owner = NULL;
+		csot_status = -EPROBE_DEFER;
+		memset(csot_bytes, 0, sizeof(csot_bytes));
+	}
+	mutex_unlock(&csot_lock);
+}
+
+static int csot_measure(struct csot_nt36672a *ctx)
+{
+	struct device_node *np;
+	int ret;
+
+	if (!of_property_read_bool(ctx->dev->of_node, "xiaomi,allow-csot-lockdown-read"))
+		return 0;
+	for_each_compatible_node(np, NULL, "csot,fhd-nt36672a-vdo") {
+		if (np != ctx->dev->of_node && of_device_is_available(np)) {
+			of_node_put(np);
+			return -EINVAL;
+		}
+	}
+	mutex_lock(&csot_lock);
+	if (csot_owner && csot_owner != ctx) {
+		mutex_unlock(&csot_lock);
+		return -EBUSY;
+	}
+	csot_owner = ctx;
+	ret = mt6785_csot_read_lockdown(ctx->dsi, csot_bytes);
+	csot_status = ret;
+	mutex_unlock(&csot_lock);
+	return ret;
+}
+#endif
+
 static int csot_prepare(struct drm_panel *panel)
 {
 	struct csot_nt36672a *ctx = panel_to_csot(panel);
@@ -139,6 +198,10 @@ static int csot_prepare(struct drm_panel *panel)
 	}
 
 	ret = csot_send_cmds(ctx, csot_init_cmds, ARRAY_SIZE(csot_init_cmds));
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	if (!ret)
+		ret = csot_measure(ctx);
+#endif
 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
 		if (ret)
 			gpiod_set_value_cansleep(ctx->reset, 0);
@@ -162,6 +225,9 @@ static int csot_disable(struct drm_panel *panel)
 
 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && !ctx->prepared)
 		return 0;
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	csot_invalidate(ctx);
+#endif
 	ret = csot_send_cmds(ctx, csot_suspend_cmds, ARRAY_SIZE(csot_suspend_cmds));
 	msleep(10);
 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
@@ -334,6 +400,9 @@ static int csot_panel_remove(struct mipi_dsi_device *dsi)
 		drm_panel_unprepare(&ctx->panel);
 		drm_panel_disable(&ctx->panel);
 	}
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	csot_invalidate(ctx);
+#endif
 	mipi_dsi_detach(dsi);
 	drm_panel_remove(&ctx->panel);
 	return 0;
