@@ -4991,3 +4991,39 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 22. **下一轮 E6 Touch 单项实验还缺哪些条件？** 本轮没有也不得自动进入 E6。至少还缺：对最终 sanitizer/native Touch行为与实机电路的独立 READY 审查（目前 BLOCKED）；明确另行授权的单项实验窗口、设备在场/电池温度/身份/size/完整镜像锁定及经独立核验的 stock恢复与恢复流程；真实可执行 Fastboot/恢复 adapter 的 TOCTOU/持锁/pin/authority验证和独立恢复可用性；以及能够把 actual HELLO、reset/ID/trim、坐标事件、IRQ与原始证据绑定、区分全FF/失败而自动停止的真机 runner。不得仅凭本轮 host95、CI绿灯或模拟收集器升格 E6。
 
 **结论：离线与软件层交付物已达到本轮可独立复现、可核验的程度；真实硬件安全障碍没有被绕过，长时浏览器截图也有明确缺口。下一轮首要工作是另行授权的独立安全评审和实机证据，不是自动刷写。**
+
+## §54 P3-C.32 / G.11 / R.7 → C.33–34：E5 实机与后续独立构建（2026-12-27）
+
+**E5 已执行，时长达标，整体验收不通过；stock 已回读并经用户确认。** 此处更新 §53 的历史结论，不把后续软件改动算作 E5 运行结果。B 线和两份 v30.4 实物保持冻结。新候选均未写入。
+
+### 54.1 实验和恢复边界
+
+- 唯一目标在场确认后，按实际 LK serial、product、unlocked=yes、boot size（裸 hex 4000000，与 64 MiB 实读相符）校验。最初 ADB 仍在线时没有写入，watcher 心跳覆盖遭 Windows 拒绝时亦未写入；改不可变启动记录加追加 tick 后重检。实验前 stock 100%、约 28°C。相对 E4 审核：保留 regulator audit 与稳定保护，Touch NVT 和 MTK SPI 硬件对象排除；I2C 控制器有时钟、复位、DMA、MMIO，不能描述为零硬件写。PMU 只允许状态寄存器索引和读取，无充电配置、新 PLL、GPU 上电或原生显示接管。
+- 授权完整 boot 16,533,504 B，`0f020d1f25e20de3bbace6dbf2c0351f9bd7a9afc90df2a4886452f9aac88185`。2026-12-26 18:17:40 UTC 单次写入；实验后用户重新按键进入 FASTBOOT，独立 watcher 恢复 67,108,864 B stock 一次。两账本均 writes_dispatched=1，未重试。boot 分区回读 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`，与原件相同。ADB online、begonia、4.14.356-openela-rc1-Suzakukernel-V2、boot_completed=1、bootanim stopped、Charging 100%、34.6→35.3°C、PMIC_cold_reboot/cold、pstore 空。用户实际点按滑动确认正常。
+- Experiment / Recovery manifest 分离，后者只需独立程序、运行时、固定 Fastboot 与两 DLL、stock、身份、独立授权、状态和日志。ProgramData 固定根按角色独占 nonce 和 frozen-E5.intent，不随输出目录改变；防同机正常 runner 并发重用，不声称能抗管理员删账本或跨主机克隆。锁定私有副本、durable intent、带 deadline 的 Windows 子进程、成功/已知失败/未知分开，超时不重发。恢复不依赖实验目录、浏览器或采集器。Windows 64 项、截图 3 项回归通过。授权与原始设备资料不入 Git。
+
+### 54.2 复算与异常解释
+
+- 真实 Windows COM8，CDC ACM ttyGS0，VID:PID 18d1:d6d6，`11201000.mtu3_0/udc/musb-hdrc`，high-speed configured；证明 USB 数据链，不等于 PHY 模拟参数或独立 MTU3 SuperSpeed 验收。simple-framebuffer，5.15.216-android14-11-maybe-dirty。UFS ufshcd-mtk bound 不代表读写测试；RTC since_epoch 一次有效，后续页面缓存不算新增读取。CPU 负载和内存生产字段缺失。
+- 18:20:35.374 UTC 首 HELLO。一个主机 session，软件时长 948.330 s、active 948.196 s。设备曾 reopen，ACM session 3/11/12 的 HELLO 不能混为连续；同一 SID 最后一段 #435–71969 共 71,535 完整帧，CLOCK_MONOTONIC 167.218→1114.513 s，连续 **947.295 s**，主机 RX 时间戳 947.847876 s。890 次心跳跨度 947.028 s、最大间隔 2.452 s、序号无缺。STATUS system_uptime_s 最大 1111，诊断进程 uptime_ms 最大 1110106，三种时钟不可互换。
+- 5,504 RX 块与 raw.bin 逐字节相同，21,228,459 B；TX 509 次 5,124 B。71,608 行中严格合格 71,607。#434 只余 28 B 并粘连 #435，软件 bad=1、crc_errors=1、drop=290；逐帧重同步可救回 #435，71,608 个完整 payload CRC 均匹配，1 残帧不可验。中间 288 个全缺加 1 残缺，开头 #1–72 未观测，不能推论为 USB 物理丢包。环形日志另丢 33 条。验收器修正 schema tuple，独立验证 nonce、序号、时钟、payload、分片、完整响应和统计；恢复解析仅供分析，绝不消掉严格验收异常。
+- 初始 22/23，VERSION 30057.674 ms 超时，不用 HELLO 版本替代；HEARTBEAT 依据响应窗口匹配，不证明唯一因果。全量 429/430；summary 滚动保留 150/151，不代替全量。PING/PONG 78/78，无超时，平均/最大/P95/P99 242.971/2269.679/851.880/2269.679 ms（最近秩），块时间独立差均值 242.355 ms。末次 TOUCH_DETAIL_END 在主机排空 0.254694 s 内闭合，无尾巴、无在途，不是设备 END。新增可选 `--require-initial-pong` 将队列推迟到首个及时 PONG，静默和有响应替身均通过，未宣称已在手机修好 VERSION。
+- 七接口 WDT_DETAIL 91、REGULATOR_DETAIL 22、BATTERY_DETAIL 54、MT6360 54、VBIF 54、TOUCH_DETAIL 96、ANDROID_OBS 43。共 414 次（周期 407），1093 个分片及总 CRC/END 核验；分别源自 WDT/调压器 proc、battery_diag（电池和 VBIF 独立发起）、MT6360 proc、Touch proc、Android 观测 proc。刷新不代表芯片有效。Touch driver none、GPIO 未申请、ID 未读，按隔离 NOT_ENABLED；Android 观测不代表 Android userspace 启动。
+- WDT hw_running=1、active=0，timeout/pretimeout 31/15 s，pings 26→140，age 82–7946 ms，无 timeleft 回调。44 路 regulator 26 开 18 关无变化，审计跳过 23，无清理失败。未见可信 panic/Oops；注册 panic notifier 字样非崩溃。一次 devtmpfs errno 19 警告。
+- MT6360 54 次均未识别：adapter 已证实，80 次 attach 后 i2c_new_client_device 返回 -EBUSY，并非 ID 不匹配，VBUS、在线状态不可判。VBIF RDY=0、-EAGAIN，2800 mV 仅标称。4099 mV、−98210 µA 的 ADC0/CUR/CAR 原码不动；32.1°C 旧缓存不能和 stock 比，容量和真实温度未知。无新鲜度证据就不把被动重读等同实时转换。
+- 截图曾因输出目录创建顺序、CDP 页面关闭及超时缺失。改为等待 Collector 创建目录、按槽独立保存 JSON、有限视口；未证明唯一根因。指定节点 PNG 3/8（600、900、结束），JSON 5/8（另有 120、300），HELLO、30、60 缺；额外现场图不补位。T900 图显示 LIVE 901.1 s、7 fresh；相邻 JSON 为 910.753 s，不声称原子同刻。结束图 STALE；未用 replay 补齐。
+
+### 54.3 C.33–34 实际增量与未达项
+
+1. Touch：严格传递 normalization、active/suspend、GPIO provider/flags/所有权和 defer，未满足拒绝复位与 trim 探测，不阻塞整机启动。独立 ID_ONLY 真编译，命中后尝试 suspend，以 -ENODEV 退出、不注册输入 IRQ、不下固件；离线 boot 16,566,272 B，`4236807a223a44fe1098afd2abc89f4298f46569dfa721ad8db29fcaf01f0443`，58/58，非 E5 授权。后续普通路径另编，要求 display lockdown、唯一面板匹配与固件完整摘要，IRQ/异常帧不部分上报。实树缺可信 lockdown 交接，拒绝下载；65536 面板组合与两份固件交叉负例只属离线。SPI5 时序、真实 trim、IRQ/坐标仍待实机。
+2. 电源：修正 VBIF 溢出、失效清零、NTC 端点和缓存年龄；按 stock 反码 0xff5f→−160，名义 −97600 µA，不含 Rfg/car_tune；65536 码测试。C.34 用 I2C core 绑定现有 subpmic，OF_ONLY 不再创建重复 client；不抢占已有 owner，未证明具体占用者。实际 FDT + 18 拒绝、事务 35、来源 54 通过。音频同为 0x34 但位于 I2C6，TFA98xx 仅解码 0x03，不供电、不播放。
+3. CPU：MT6359 VPROC1/2 和 VSRAM_PROC1/2 按需 regulator_get_optional/put，只读验证 regmap、VSEL，不是 CPUFreq 独占消费者。stock 6785T 分档，各 16 档 little 500–2000、big 774–2050 MHz；change_flag=0 不取 2200，96 行参考核对。未发布可切换策略，实际电压、DVFSRC、PSCI Idle、timer broadcast、热控替代未验证，保留保护。
+4. GPU：mt_gpufreq_get_cur_freq 已有 CCF 来源，不是第四个 stub；补双时钟投票及一致率检查、10 个时钟和两个供电 phandle 依赖检查。stock 28 档 270–806 MHz 仅参考。外部 Midgard 补丁四对象部分链接，未实现电源时拒绝 probe；power_control_enable、disable 和 ged_dvfs_get_last_commit_idx 仍 3，消除 0，未上电。原生 DRM Thin-LTO 实链 IOMMU、SMI/LARB、CMDQ/GCE、MMSYS/MUTEX、OVL/RDMA、DSI、CSOT 面板；严格 backlight/reset、短传输和 IRQ 错误检查，不等于点屏。
+5. Android：ION system heap 24 B fd ALLOC 双 ABI、copyout 回滚；MTK CUSTOM 不冒充支持。TEEI OF/IRQ、sysfs、线程与初始化错误清理，观测 META 区分未观察/进行中/返回值；未证明安全世界、HAL 或 Android 启动。无线 FDT 验证发现 Wi-Fi 整窗重叠 CONSYS 7 个区段，禁止独立整窗占用；BTIF 两个 DMA 窗，仅资源前置检查，非联网。传感器未完成。
+6. 无人值守：stock 参考 arch_reset(bootloader) 可调用 rtc_mark_fast 后 wd_sw_reset，但不能由此推断此机 LK 消费与清除行为。本轮未单独实测 stock ADB 自动返回；5.15 mtk_wdt restart 忽略 data，panic/emergency 还可跳过 prepare，早期死锁和 WDT 复位均没有可靠 FASTBOOT 保障。四类路径状态机 265720 轨迹只观测、无动作，不是硬件证明。两次 E5 额度已用完；未启动 E6、未写 RTC 标记、未更改引导链。
+
+### 54.4 构建、提交与交付
+
+- 11fe2d23 工具 CI 51995289413；4d56dcf9 CI 51999032595，ID_ONLY hosted 51999037836 通过。离线打包基于 common 第 87 补丁树 e6f834becdc79a19a4114c8bec8f82cc1e28df21，不将云端不同树的构建当作此 boot 的逐位复现。DRM 51999033004 首次 AOSP 503，第二次已链接但缺 btd/bwd open、ops 四符号，未过严格验收。加入诊断 owner，不降低检查。C.34 首次配置与 dash2 的 TEEI=n 冲突，拆分专用 display fragment。双目标本地主包装返回 1，两个 Bazel 日志均完成；分别复验 Image、Image.gz、vmlinux、config 哈希和 ELF proc 检查均通过，以独立 CI 再确认。
+- 功能提交 5015932d4701c345e63387256a5243d389cf2797；89 个内核补丁，common 42435fdbce2453173c3e4379af5bf2e6c2d86778，tree 5d0443759e2b78ab39fc3a04abef1d2c31ede79d。CI 52004700668、native DRM 52004701448、frontends 52004705944 均 success（实际 Thin-LTO full-build）。Collector 129 项通过。两套后续 build-only 不是 boot 授权。
+- Windows `__gki_deliver/p3c32_c33_c34` 按 st04 证据、c33、c34 及工程归档分开。独立复算交付副本 aggregate 与原分析相同；最终提交、全量文件数与 SHA 清单哈希以独立 PowerShell receipt 为准。不上传串号、原始帧、签发材料或原始日志。尚未实现的 GPU 供电、实际调频、实时 ADC 转换、面板身份、故障后自动恢复和其余外设不计通过。
