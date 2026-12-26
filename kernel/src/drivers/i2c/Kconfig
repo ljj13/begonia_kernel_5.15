@@ -36,6 +36,17 @@ config ACPI_I2C_OPREGION
 
 if I2C
 
+config BEGONIA_SMB1351_ID
+	bool "Begonia secondary SMB135x charger read-only diagnostics"
+	depends on I2C=y && OF && ARCH_MEDIATEK
+	help
+	  Read the SMB1350/1351 variant bit and revision at probe and expose
+	  the secondary charge phase on demand. Does not enable hardware,
+	  drive GPIOs, consume IRQ status or register a battery supply.
+	  The version bit is not a unique signature. Disable this diagnostic
+	  before using a full charger driver because it binds the I2C client.
+	  Say N unless testing a Begonia with its vendor device tree.
+
 config BEGONIA_TFA98XX_ID
 	bool "Begonia stock TFA98xx speaker amplifier identification"
 	depends on I2C=y && OF && ARCH_MEDIATEK

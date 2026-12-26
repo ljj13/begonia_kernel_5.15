@@ -10,6 +10,7 @@ i2c-core-$(CONFIG_ACPI)		+= i2c-core-acpi.o
 i2c-core-$(CONFIG_I2C_SLAVE) 	+= i2c-core-slave.o
 i2c-core-$(CONFIG_OF) 		+= i2c-core-of.o
 
+obj-$(CONFIG_BEGONIA_SMB1351_ID) += begonia_smb1351_id.o
 obj-$(CONFIG_BEGONIA_TFA98XX_ID) += begonia_tfa98xx_id.o
 obj-$(CONFIG_I2C_SMBUS)		+= i2c-smbus.o
 obj-$(CONFIG_I2C_CHARDEV)	+= i2c-dev.o

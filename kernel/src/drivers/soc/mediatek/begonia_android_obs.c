@@ -43,6 +43,7 @@
 #include <linux/string.h>
 #include <linux/tracepoint.h>
 #include <trace/events/sched.h>
+#include <trace/events/task.h>
 #include <linux/kprobes.h>
 #include <linux/ptrace.h>
 #include <linux/workqueue.h>
@@ -54,6 +55,7 @@
 #include <linux/uaccess.h>
 #include <linux/begonia_teei_frontend.h>
 #include "begonia_android_obs_core.h"
+#include "begonia_android_lineage.h"
 #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
 #include <trace/hooks/selinux.h>
 #endif
@@ -177,6 +179,61 @@ static void aobs_track_forget(pid_t tgid)
 /* Producers                                                           */
 /* ------------------------------------------------------------------ */
 
+/* Separate from the v1 EXEC ring: fork/rename do not replace an image. */
+static struct al_table aobs_lineage;
+static int aobs_fork_rc = -EOPNOTSUPP;
+static int aobs_rename_rc = -EOPNOTSUPP;
+
+static struct al_id aobs_id(struct task_struct *p)
+{
+	return (struct al_id){ task_tgid_nr(p), p->start_boottime };
+}
+
+static void aobs_lineage_work_fn(struct work_struct *work)
+{
+	struct al_summary s;
+	unsigned long irq;
+
+	spin_lock_irqsave(&aobs_lock, irq);
+	s = aobs_lineage.summary;
+	spin_unlock_irqrestore(&aobs_lock, irq);
+	pr_info("BEGONIA_ANDROID_LINEAGE boot=%016llx app_exec=%u zygote_rename=%u server_rename=%u dropped=%u last_ns=%llu,%llu,%llu\n",
+		aobs_boot_id, s.app.count, s.zygote.count, s.server.count,
+		s.dropped, s.app.last_ns, s.zygote.last_ns, s.server.last_ns);
+}
+static DECLARE_WORK(aobs_lineage_work, aobs_lineage_work_fn);
+
+static void aobs_trace_fork(void *ignore, struct task_struct *parent,
+			    struct task_struct *child)
+{
+	unsigned long irq;
+
+	if (!thread_group_leader(child) || task_ppid_nr(child) != task_tgid_nr(parent))
+		return;
+	spin_lock_irqsave(&aobs_lock, irq);
+	al_fork(&aobs_lineage, aobs_id(parent->group_leader), aobs_id(child));
+	spin_unlock_irqrestore(&aobs_lock, irq);
+}
+
+static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *name)
+{
+	unsigned long irq;
+	int ppid;
+	bool hit;
+
+	/* __set_task_comm also runs during exec, before sched_process_exec. */
+	if (p != current || !thread_group_leader(p) || p->in_execve ||
+	    (strcmp(name, "zygote") && strcmp(name, "zygote64") &&
+	     strcmp(name, "system_server")))
+		return;
+	ppid = task_ppid_nr(p);
+	spin_lock_irqsave(&aobs_lock, irq);
+	hit = al_rename(&aobs_lineage, aobs_id(p), ppid, name, ktime_get_boottime_ns());
+	spin_unlock_irqrestore(&aobs_lock, irq);
+	if (hit)
+		schedule_work(&aobs_lineage_work);
+}
+
 static void aobs_trace_exec(void *ignore, struct task_struct *p,
 			    pid_t old_pid, struct linux_binprm *bprm)
 {
@@ -185,7 +242,20 @@ static void aobs_trace_exec(void *ignore, struct task_struct *p,
 	const char *comm;
 	char pathbuf[AOBS_PATH_BUF];
 
-	if (!p || !bprm || !bprm->filename)
+	int ppid;
+	bool hit;
+
+	if (!p)
+		return;
+	ppid = task_ppid_nr(p);
+	spin_lock_irqsave(&aobs_lock, irq);
+	aobs_track_forget(task_tgid_nr(p));
+	hit = al_exec(&aobs_lineage, aobs_id(p), ppid,
+		      bprm ? bprm->filename : NULL, ktime_get_boottime_ns());
+	spin_unlock_irqrestore(&aobs_lock, irq);
+	if (hit)
+		schedule_work(&aobs_lineage_work);
+	if (!bprm || !bprm->filename)
 		return;
 	/* bprm->filename is the kernel's copy of the path; take a bounded
 	 * prefix only.  argv/env are never touched. */
@@ -216,6 +286,8 @@ static void aobs_trace_exit(void *ignore, struct task_struct *p)
 	tgid = task_tgid_nr(p);
 	exit_code = p->exit_code;
 	spin_lock_irqsave(&aobs_lock, irq);
+	if (task_pid_nr(p) == tgid)
+		al_forget(&aobs_lineage, tgid);
 	stage = aobs_track_lookup(tgid);
 	if (stage == AOBS_ST__COUNT) {
 		spin_unlock_irqrestore(&aobs_lock, irq);
@@ -529,6 +601,32 @@ static void aobs_show_stage_row(struct seq_file *m, unsigned int i,
  * stage row (~64 B) is live at a time; the tables are never copied wholesale
  * onto the stack.  Each row is taken under the lock and printed after
  * dropping it, so the view is per-row consistent, not globally frozen. */
+static void aobs_lineage_stat(struct seq_file *m, const char *key,
+			      const struct al_stat *s)
+{
+	seq_printf(m, "META\t%s\t%u\n", key, s->count);
+	seq_printf(m, "META\t%s_first_ns\t%llu\n", key, s->first_ns);
+	seq_printf(m, "META\t%s_last_ns\t%llu\n", key, s->last_ns);
+	seq_printf(m, "META\t%s_last_pid\t%d\n", key, s->last_pid);
+}
+
+static void aobs_lineage_show(struct seq_file *m)
+{
+	struct al_summary s;
+	unsigned long irq;
+
+	spin_lock_irqsave(&aobs_lock, irq);
+	s = aobs_lineage.summary;
+	spin_unlock_irqrestore(&aobs_lock, irq);
+	seq_printf(m, "META\tprobe_fork_rc\t%d\n", aobs_fork_rc);
+	seq_printf(m, "META\tprobe_task_rename_rc\t%d\n", aobs_rename_rc);
+	seq_printf(m, "META\tlineage_dropped\t%u\n", s.dropped);
+	seq_puts(m, "META\tlineage_semantics\tpid1_child_exec_then_leader_rename_then_direct_child_rename_not_ready\n");
+	aobs_lineage_stat(m, "app_process_exec", &s.app);
+	aobs_lineage_stat(m, "zygote_rename", &s.zygote);
+	aobs_lineage_stat(m, "system_server_rename", &s.server);
+}
+
 static int aobs_show(struct seq_file *m, void *v)
 {
 	struct aobs_event ev;
@@ -586,6 +684,7 @@ static int aobs_show(struct seq_file *m, void *v)
 	seq_puts(m, "META\tevent_sources\tsched_process_exec,sched_process_exit,kretprobe:path_mount,android_rvh_selinux_is_initialized\n");
 	seq_puts(m, "META\tservice_registration_kernel_source\tnone_userspace_only\n");
 	begonia_teei_frontend_show(m);
+	aobs_lineage_show(m);
 	seq_printf(m, "#AOBS\tSCHEMA\t%d\n", AOBS_CORE_SCHEMA);
 
 	/* Stage table */
@@ -638,6 +737,13 @@ static int __init begonia_android_obs_init(void)
 	aobs_record_producer("sched_process_exec", aobs_exec_rc);
 	aobs_exit_rc = register_trace_sched_process_exit(aobs_trace_exit, NULL);
 	aobs_record_producer("sched_process_exit", aobs_exit_rc);
+	if (!aobs_exec_rc && !aobs_exit_rc) {
+		aobs_rename_rc = register_trace_task_rename(aobs_trace_rename, NULL);
+		if (!aobs_rename_rc)
+			aobs_fork_rc = register_trace_sched_process_fork(aobs_trace_fork, NULL);
+	}
+	pr_info("BEGONIA_ANDROID_LINEAGE probes fork=%d rename=%d\n",
+		aobs_fork_rc, aobs_rename_rc);
 	aobs_mount_rc = register_kretprobe(&aobs_mount_krp);
 	aobs_record_producer("kretprobe:path_mount", aobs_mount_rc);
 #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
@@ -667,10 +773,16 @@ static void __exit begonia_android_obs_exit(void)
 {
 	if (!aobs_kmsg_rc)
 		kmsg_dump_unregister(&aobs_dumper);
+	if (!aobs_fork_rc)
+		unregister_trace_sched_process_fork(aobs_trace_fork, NULL);
+	if (!aobs_rename_rc)
+		unregister_trace_task_rename(aobs_trace_rename, NULL);
 	if (!aobs_exec_rc)
 		unregister_trace_sched_process_exec(aobs_trace_exec, NULL);
 	if (!aobs_exit_rc)
 		unregister_trace_sched_process_exit(aobs_trace_exit, NULL);
+	tracepoint_synchronize_unregister();
+	cancel_work_sync(&aobs_lineage_work);
 	if (!aobs_mount_rc)
 		unregister_kretprobe(&aobs_mount_krp);
 #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)

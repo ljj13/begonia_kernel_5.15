@@ -10,6 +10,8 @@
 #include <linux/of_device.h>
 #include <linux/of_irq.h>
 #include <linux/regmap.h>
+#include <linux/reboot.h>
+#include <linux/string.h>
 #include <linux/mfd/core.h>
 #include <linux/mfd/mt6323/core.h>
 #include <linux/mfd/mt6358/core.h>
@@ -201,6 +203,88 @@ static const struct chip_data mt6397_core = {
 	.irq_init = mt6397_irq_init,
 };
 
+#ifdef CONFIG_BEGONIA_RTC_MARKER_OBSERVER
+struct begonia_rtc_observer {
+	struct notifier_block nb;
+	struct mt6397_chip *pmic;
+};
+
+/* Blocking reboot notifier only. Never select a boot mode or initiate reset. */
+static int begonia_rtc_observe(struct notifier_block *nb, unsigned long action,
+			       void *cmd)
+{
+	struct begonia_rtc_observer *obs = container_of(nb,
+					struct begonia_rtc_observer, nb);
+	struct mt6397_chip *pmic = obs->pmic;
+	unsigned int pdn1;
+	int ret;
+
+	if (action != SYS_RESTART || !cmd || strcmp(cmd, "bootloader"))
+		return NOTIFY_DONE;
+
+	ret = regmap_read(pmic->regmap, MT6359_RTC_PDN1, &pdn1);
+	if (ret)
+		dev_warn(pmic->dev, "RTC observer: PDN1 unavailable (%d)\n", ret);
+	else
+		/* Bit 13 is a candidate from MT6358, not a verified mode. */
+		dev_info(pmic->dev, "RTC observer: PDN1[13]=%u (unverified)\n",
+			 (unsigned int)!!(pdn1 & BIT(13)));
+
+	return NOTIFY_DONE;
+}
+
+static bool begonia_rtc_board(struct device_node *np)
+{
+	struct device_node *rtc, *tray, *parent;
+	bool match;
+
+	if (!np || !of_machine_is_compatible("mediatek,MT6785") ||
+	    !of_device_is_compatible(np, "mediatek,mt6359-pmic") ||
+	    !of_device_is_compatible(np, "mediatek,mt6359"))
+		return false;
+
+	parent = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic");
+	match = parent == np;
+	of_node_put(parent);
+	if (!match)
+		return false;
+
+	rtc = of_get_child_by_name(np, "mt6359_rtc");
+	match = rtc && of_device_is_available(rtc) &&
+		of_device_is_compatible(rtc, "mediatek,mt6359-rtc");
+	of_node_put(rtc);
+	if (!match)
+		return false;
+
+	tray = of_find_compatible_node(NULL, NULL, "xiaomi,simtray-status");
+	match = tray && of_device_is_available(tray);
+	of_node_put(tray);
+	return match;
+}
+
+static void begonia_rtc_attach(struct mt6397_chip *pmic,
+			       const struct chip_data *core)
+{
+	struct begonia_rtc_observer *obs;
+	int ret;
+
+	if (core != &mt6359_core || pmic->chip_id != MT6359_CHIP_ID ||
+	    !begonia_rtc_board(pmic->dev->of_node))
+		return;
+
+	obs = devm_kzalloc(pmic->dev, sizeof(*obs), GFP_KERNEL);
+	if (!obs) {
+		dev_warn(pmic->dev, "RTC observer: no memory\n");
+		return;
+	}
+	obs->pmic = pmic;
+	obs->nb.notifier_call = begonia_rtc_observe;
+	ret = devm_register_reboot_notifier(pmic->dev, &obs->nb);
+	if (ret)
+		dev_warn(pmic->dev, "RTC observer: registration failed (%d)\n", ret);
+}
+#endif
+
 static int mt6397_probe(struct platform_device *pdev)
 {
 	int ret;
@@ -251,6 +335,11 @@ static int mt6397_probe(struct platform_device *pdev)
 		irq_domain_remove(pmic->irq_domain);
 		dev_err(&pdev->dev, "failed to add child devices: %d\n", ret);
 	}
+
+#ifdef CONFIG_BEGONIA_RTC_MARKER_OBSERVER
+	if (!ret)
+		begonia_rtc_attach(pmic, pmic_core);
+#endif
 
 	return ret;
 }

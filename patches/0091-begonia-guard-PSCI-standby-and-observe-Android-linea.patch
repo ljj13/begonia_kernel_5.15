@@ -1,0 +1,989 @@
+From 0a9e9e40d03d606c7d54cf1cef3071d80f8a900d Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 05:57:15 +0800
+Subject: [PATCH] begonia: guard PSCI standby and observe Android lineage,
+ secondary charger and RTC
+
+---
+ BUILD.bazel                                   |  61 +++++++
+ .../configs/begonia_gki_p336_observe.config   |   4 +
+ drivers/cpuidle/Kconfig.arm                   |  11 ++
+ drivers/cpuidle/cpuidle-psci.c                | 105 +++++++++++
+ drivers/i2c/Kconfig                           |  11 ++
+ drivers/i2c/Makefile                          |   1 +
+ drivers/i2c/begonia_smb1351_id.c              | 115 ++++++++++++
+ drivers/mfd/Kconfig                           |   9 +
+ drivers/mfd/mt6397-core.c                     |  89 +++++++++
+ .../soc/mediatek/begonia_android_lineage.h    | 170 ++++++++++++++++++
+ drivers/soc/mediatek/begonia_android_obs.c    | 114 +++++++++++-
+ include/linux/tick.h                          |   4 +
+ kernel/time/tick-broadcast.c                  |  50 ++++++
+ 13 files changed, 743 insertions(+), 1 deletion(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p336_observe.config
+ create mode 100644 drivers/i2c/begonia_smb1351_id.c
+ create mode 100644 drivers/soc/mediatek/begonia_android_lineage.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 5bda58214..8307d2100 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4799,3 +4799,64 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++# Build-only; never use for unattended experiments.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p336_observe_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p336_observe",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p336_observe_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p336_observe_dist",
++    data = [
++        ":kernel_aarch64_begonia_p336_observe",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p336_observe.config b/arch/arm64/configs/begonia_gki_p336_observe.config
+new file mode 100644
+index 000000000..898d35533
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p336_observe.config
+@@ -0,0 +1,4 @@
++# Offline integration only. Retain cpuidle.off and existing reboot policy.
++CONFIG_BEGONIA_RTC_MARKER_OBSERVER=y
++CONFIG_MTK_BEGONIA_PSCI_GUARD=y
++CONFIG_BEGONIA_SMB1351_ID=y
+diff --git a/drivers/cpuidle/Kconfig.arm b/drivers/cpuidle/Kconfig.arm
+index 334f83e56..77e7f7c4d 100644
+--- a/drivers/cpuidle/Kconfig.arm
++++ b/drivers/cpuidle/Kconfig.arm
+@@ -23,6 +23,17 @@ config ARM_PSCI_CPUIDLE
+ 	  It provides an idle driver that is capable of detecting and
+ 	  managing idle states through the PSCI firmware interface.
+ 
++config MTK_BEGONIA_PSCI_GUARD
++	bool "Limit MT6785 PSCI idle to guarded CPU retention"
++	depends on ARM64 && ARCH_MEDIATEK && ARM_PSCI_CPUIDLE && OF
++	depends on GENERIC_CLOCKEVENTS_BROADCAST && TICK_ONESHOT
++	help
++	  On MT6785 expose WFI only unless the stock retention node and
++	  an independent broadcast clockevent are present. Even then the
++	  retention state starts disabled. No CPU powerdown, domain idle
++	  or suspend-to-idle callback is registered by this path. The
++	  cpuidle.off boot switch continues to take precedence.
++
+ config ARM_PSCI_CPUIDLE_DOMAIN
+ 	bool "PSCI CPU idle Domain"
+ 	depends on ARM_PSCI_CPUIDLE
+diff --git a/drivers/cpuidle/cpuidle-psci.c b/drivers/cpuidle/cpuidle-psci.c
+index cfefef748..34e9bd017 100644
+--- a/drivers/cpuidle/cpuidle-psci.c
++++ b/drivers/cpuidle/cpuidle-psci.c
+@@ -24,6 +24,7 @@
+ #include <linux/slab.h>
+ #include <linux/string.h>
+ #include <linux/syscore_ops.h>
++#include <linux/tick.h>
+ 
+ #include <asm/cpuidle.h>
+ #include <trace/hooks/cpuidle_psci.h>
+@@ -329,6 +330,100 @@ static void psci_cpu_deinit_idle(int cpu)
+ 	psci_cpuidle_use_cpuhp = false;
+ }
+ 
++#ifdef CONFIG_MTK_BEGONIA_PSCI_GUARD
++static DEFINE_PER_CPU(bool, begonia_retention_failed);
++
++/* Do not dereference the generic PSCI state array or consult genpd. */
++static int begonia_idle_enter(struct cpuidle_device *dev,
++			      struct cpuidle_driver *drv, int idx)
++{
++	int ret;
++
++	if (!idx) {
++		cpu_do_idle();
++		return 0;
++	}
++	if (idx != 1 || drv->state_count != 2 || dev->cpu != smp_processor_id() ||
++	    !(drv->states[1].flags & CPUIDLE_FLAG_TIMER_STOP) ||
++	    READ_ONCE(dev->states_usage[1].disable))
++		return -EINVAL;
++
++	/* The core owns both broadcast calls, including on rejected entry. */
++	if (!tick_broadcast_hw_ready(true))
++		return -EBUSY;
++	if (__this_cpu_read(begonia_retention_failed)) {
++		cpu_do_idle();
++		return 0;
++	}
++
++	/* PSCI type=standby, affinity level 0, state ID 1 only. */
++	ret = psci_cpu_suspend_enter(1);
++	if (ret) {
++		__this_cpu_write(begonia_retention_failed, true);
++		return -EIO;
++	}
++	return 1;
++}
++
++static bool begonia_idle_cell(struct device_node *np, const char *prop, u32 value)
++{
++	u32 cell;
++
++	return of_property_count_u32_elems(np, prop) == 1 &&
++	       !of_property_read_u32(np, prop, &cell) && cell == value;
++}
++
++static bool begonia_retention_dt(int cpu)
++{
++	struct device_node *cpu_np, *np, *first;
++	bool ok;
++
++	cpu_np = of_cpu_device_node_get(cpu);
++	if (!cpu_np)
++		return false;
++	first = of_parse_phandle(cpu_np, "cpu-idle-states", 0);
++	of_node_put(cpu_np);
++	if (!first)
++		return false;
++	np = of_find_node_by_path("/cpus/idle-states/standby");
++	ok = np == first && of_device_is_available(np) &&
++	     of_device_is_compatible(np, "arm,idle-state") &&
++	     begonia_idle_cell(np, "arm,psci-suspend-param", 1) &&
++	     begonia_idle_cell(np, "entry-latency-us", 600) &&
++	     begonia_idle_cell(np, "exit-latency-us", 600) &&
++	     begonia_idle_cell(np, "min-residency-us", 1200) &&
++	     !of_property_read_bool(np, "wakeup-latency-us");
++	of_node_put(np);
++	of_node_put(first);
++	return ok;
++}
++
++static void begonia_idle_limit(struct cpuidle_driver *drv, int cpu)
++{
++	struct cpuidle_state *s = &drv->states[1];
++	bool dt_ok, hw_ok;
++
++	/* Never parse the remaining six vendor powerdown states. */
++	drv->states[0].enter = begonia_idle_enter;
++	drv->state_count = 1;
++	dt_ok = psci_ops.cpu_suspend && psci_power_state_is_valid(1) &&
++		begonia_retention_dt(cpu);
++	hw_ok = tick_broadcast_hw_ready(false);
++	if (dt_ok && hw_ok) {
++		strscpy(s->name, "standby", sizeof(s->name));
++		strscpy(s->desc, "PSCI CPU retention", sizeof(s->desc));
++		s->exit_latency = 1200;
++		s->target_residency = 1200;
++		s->power_usage = UINT_MAX;
++		s->flags = CPUIDLE_FLAG_TIMER_STOP | CPUIDLE_FLAG_OFF;
++		s->enter = begonia_idle_enter;
++		drv->state_count = 2;
++	}
++	pr_info("MT6785 cpu%d WFI default: retention_dt=%d hw_broadcast=%d states=%d\n",
++		cpu, dt_ok, hw_ok, drv->state_count);
++}
++#endif
++
+ static int psci_idle_init_cpu(struct device *dev, int cpu)
+ {
+ 	struct cpuidle_driver *drv;
+@@ -371,6 +466,13 @@ static int psci_idle_init_cpu(struct device *dev, int cpu)
+ 	strcpy(drv->states[0].name, "WFI");
+ 	strcpy(drv->states[0].desc, "ARM WFI");
+ 
++#ifdef CONFIG_MTK_BEGONIA_PSCI_GUARD
++	if (of_machine_is_compatible("mediatek,MT6785")) {
++		begonia_idle_limit(drv, cpu);
++		goto register_idle;
++	}
++#endif
++
+ 	/*
+ 	 * If no DT idle states are detected (ret == 0) let the driver
+ 	 * initialization fail accordingly since there is no reason to
+@@ -391,6 +493,9 @@ static int psci_idle_init_cpu(struct device *dev, int cpu)
+ 		return ret;
+ 	}
+ 
++#ifdef CONFIG_MTK_BEGONIA_PSCI_GUARD
++register_idle:
++#endif
+ 	ret = cpuidle_register(drv, NULL);
+ 	if (ret)
+ 		goto deinit;
+diff --git a/drivers/i2c/Kconfig b/drivers/i2c/Kconfig
+index e06bffabc..e16a28308 100644
+--- a/drivers/i2c/Kconfig
++++ b/drivers/i2c/Kconfig
+@@ -36,6 +36,17 @@ config ACPI_I2C_OPREGION
+ 
+ if I2C
+ 
++config BEGONIA_SMB1351_ID
++	bool "Begonia secondary SMB135x charger read-only diagnostics"
++	depends on I2C=y && OF && ARCH_MEDIATEK
++	help
++	  Read the SMB1350/1351 variant bit and revision at probe and expose
++	  the secondary charge phase on demand. Does not enable hardware,
++	  drive GPIOs, consume IRQ status or register a battery supply.
++	  The version bit is not a unique signature. Disable this diagnostic
++	  before using a full charger driver because it binds the I2C client.
++	  Say N unless testing a Begonia with its vendor device tree.
++
+ config BEGONIA_TFA98XX_ID
+ 	bool "Begonia stock TFA98xx speaker amplifier identification"
+ 	depends on I2C=y && OF && ARCH_MEDIATEK
+diff --git a/drivers/i2c/Makefile b/drivers/i2c/Makefile
+index 3595aedbc..c78b27f99 100644
+--- a/drivers/i2c/Makefile
++++ b/drivers/i2c/Makefile
+@@ -10,6 +10,7 @@ i2c-core-$(CONFIG_ACPI)		+= i2c-core-acpi.o
+ i2c-core-$(CONFIG_I2C_SLAVE) 	+= i2c-core-slave.o
+ i2c-core-$(CONFIG_OF) 		+= i2c-core-of.o
+ 
++obj-$(CONFIG_BEGONIA_SMB1351_ID) += begonia_smb1351_id.o
+ obj-$(CONFIG_BEGONIA_TFA98XX_ID) += begonia_tfa98xx_id.o
+ obj-$(CONFIG_I2C_SMBUS)		+= i2c-smbus.o
+ obj-$(CONFIG_I2C_CHARDEV)	+= i2c-dev.o
+diff --git a/drivers/i2c/begonia_smb1351_id.c b/drivers/i2c/begonia_smb1351_id.c
+new file mode 100644
+index 000000000..d09bb0249
+--- /dev/null
++++ b/drivers/i2c/begonia_smb1351_id.c
+@@ -0,0 +1,115 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Begonia secondary charger: observe only an already responding device. */
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/slab.h>
++
++/* Vendor drivers/power/supply/mediatek/charger_begonia/smb1351-charger.c */
++#define SMB_VERSION	0x2e
++#define SMB_STATUS_4	0x3a
++#define SMB_REVISION	0x3f
++
++struct begonia_smb {
++	u8 version;
++	u8 revision;
++};
++
++static const char *smb_variant(const struct begonia_smb *smb)
++{
++	return smb->version & BIT(1) ? "SMB1350" : "SMB1351";
++}
++
++static ssize_t secondary_id_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	const struct begonia_smb *smb = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "variant=%s version=0x%02x gui=%u device=%u\n",
++			  smb_variant(smb), smb->version, smb->revision >> 4,
++			  smb->revision & 0xf);
++}
++static DEVICE_ATTR_RO(secondary_id);
++
++static ssize_t secondary_status_show(struct device *dev,
++				     struct device_attribute *attr, char *buf)
++{
++	static const char * const phase[] = { "none", "pre", "fast", "taper" };
++	int val;
++
++	/* A single status snapshot, not the primary charger or battery state. */
++	val = i2c_smbus_read_byte_data(to_i2c_client(dev), SMB_STATUS_4);
++	if (val < 0)
++		return val;
++	return sysfs_emit(buf, "status4=0x%02x phase=%s enabled=%u done=%u\n",
++			  val, phase[(val >> 1) & 3], val & 1, (val >> 5) & 1);
++}
++static DEVICE_ATTR_RO(secondary_status);
++
++static struct attribute *begonia_smb_attrs[] = {
++	&dev_attr_secondary_id.attr,
++	&dev_attr_secondary_status.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(begonia_smb);
++
++static int begonia_smb_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct device_node *np;
++	struct begonia_smb *smb;
++	const char *name;
++	int ver, rev;
++
++	if (!dev->of_node || client->addr != 0x1d || client->flags ||
++	    !of_machine_is_compatible("mediatek,MT6785") ||
++	    !of_device_is_compatible(dev->of_node, "qcom,smb1351-charger") ||
++	    of_property_read_string(dev->of_node, "charger_name", &name) ||
++	    strcmp(name, "secondary_chg"))
++		return -ENODEV;
++	np = of_find_node_by_path("/i2c8@1101b000/smb1351-charger@1d");
++	if (np != dev->of_node) {
++		of_node_put(np);
++		return -ENODEV;
++	}
++	of_node_put(np);
++	if (!i2c_check_functionality(client->adapter, I2C_FUNC_SMBUS_READ_BYTE_DATA))
++		return -EOPNOTSUPP;
++	smb = devm_kzalloc(dev, sizeof(*smb), GFP_KERNEL);
++	if (!smb)
++		return -ENOMEM;
++
++	ver = i2c_smbus_read_byte_data(client, SMB_VERSION);
++	if (ver < 0)
++		return dev_err_probe(dev, ver, "secondary version read failed\n");
++	rev = i2c_smbus_read_byte_data(client, SMB_REVISION);
++	if (rev < 0)
++		return dev_err_probe(dev, rev, "secondary revision read failed\n");
++	/* Conservative policy, not a vendor ID rule: reject ambiguous rails. */
++	if (ver == rev && (ver == 0 || ver == 0xff))
++		return dev_err_probe(dev, -ENODATA, "ambiguous secondary ID 0x%02x\n",
++				     ver);
++	smb->version = ver;
++	smb->revision = rev;
++	i2c_set_clientdata(client, smb);
++	dev_info(dev, "Begonia secondary variant=%s version=0x%02x revision=0x%02x\n",
++		 smb_variant(smb), ver, rev);
++	return 0;
++}
++
++static const struct of_device_id begonia_smb_match[] = {
++	{ .compatible = "qcom,smb1351-charger" },
++	{ }
++};
++
++static struct i2c_driver begonia_smb_driver = {
++	.driver = {
++		.name = "begonia-smb1351-id",
++		.dev_groups = begonia_smb_groups,
++		.of_match_table = begonia_smb_match,
++	},
++	.probe_new = begonia_smb_probe,
++};
++module_i2c_driver(begonia_smb_driver);
++
++MODULE_LICENSE("GPL");
+diff --git a/drivers/mfd/Kconfig b/drivers/mfd/Kconfig
+index 1a790e7f6..605cd0b45 100644
+--- a/drivers/mfd/Kconfig
++++ b/drivers/mfd/Kconfig
+@@ -938,6 +938,15 @@ config MFD_MT6397
+ 	  accessing the device; additional drivers must be enabled in order
+ 	  to use the functionality of the device.
+ 
++config BEGONIA_RTC_MARKER_OBSERVER
++	bool "Begonia MT6359 read-only RTC restart diagnostics"
++	depends on ARM64 && OF && MFD_MT6397=y
++	default n
++	help
++	  Sample the unverified RTC PDN1 bit 13 candidate only for a normal
++	  bootloader restart request. Does not set a marker, trigger reset,
++	  or provide panic or hang recovery. If unsure, say N.
++
+ config MFD_MENF21BMC
+ 	tristate "MEN 14F021P00 Board Management Controller Support"
+ 	depends on I2C
+diff --git a/drivers/mfd/mt6397-core.c b/drivers/mfd/mt6397-core.c
+index 9eecb4506..e06d318dd 100644
+--- a/drivers/mfd/mt6397-core.c
++++ b/drivers/mfd/mt6397-core.c
+@@ -10,6 +10,8 @@
+ #include <linux/of_device.h>
+ #include <linux/of_irq.h>
+ #include <linux/regmap.h>
++#include <linux/reboot.h>
++#include <linux/string.h>
+ #include <linux/mfd/core.h>
+ #include <linux/mfd/mt6323/core.h>
+ #include <linux/mfd/mt6358/core.h>
+@@ -201,6 +203,88 @@ static const struct chip_data mt6397_core = {
+ 	.irq_init = mt6397_irq_init,
+ };
+ 
++#ifdef CONFIG_BEGONIA_RTC_MARKER_OBSERVER
++struct begonia_rtc_observer {
++	struct notifier_block nb;
++	struct mt6397_chip *pmic;
++};
++
++/* Blocking reboot notifier only. Never select a boot mode or initiate reset. */
++static int begonia_rtc_observe(struct notifier_block *nb, unsigned long action,
++			       void *cmd)
++{
++	struct begonia_rtc_observer *obs = container_of(nb,
++					struct begonia_rtc_observer, nb);
++	struct mt6397_chip *pmic = obs->pmic;
++	unsigned int pdn1;
++	int ret;
++
++	if (action != SYS_RESTART || !cmd || strcmp(cmd, "bootloader"))
++		return NOTIFY_DONE;
++
++	ret = regmap_read(pmic->regmap, MT6359_RTC_PDN1, &pdn1);
++	if (ret)
++		dev_warn(pmic->dev, "RTC observer: PDN1 unavailable (%d)\n", ret);
++	else
++		/* Bit 13 is a candidate from MT6358, not a verified mode. */
++		dev_info(pmic->dev, "RTC observer: PDN1[13]=%u (unverified)\n",
++			 (unsigned int)!!(pdn1 & BIT(13)));
++
++	return NOTIFY_DONE;
++}
++
++static bool begonia_rtc_board(struct device_node *np)
++{
++	struct device_node *rtc, *tray, *parent;
++	bool match;
++
++	if (!np || !of_machine_is_compatible("mediatek,MT6785") ||
++	    !of_device_is_compatible(np, "mediatek,mt6359-pmic") ||
++	    !of_device_is_compatible(np, "mediatek,mt6359"))
++		return false;
++
++	parent = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic");
++	match = parent == np;
++	of_node_put(parent);
++	if (!match)
++		return false;
++
++	rtc = of_get_child_by_name(np, "mt6359_rtc");
++	match = rtc && of_device_is_available(rtc) &&
++		of_device_is_compatible(rtc, "mediatek,mt6359-rtc");
++	of_node_put(rtc);
++	if (!match)
++		return false;
++
++	tray = of_find_compatible_node(NULL, NULL, "xiaomi,simtray-status");
++	match = tray && of_device_is_available(tray);
++	of_node_put(tray);
++	return match;
++}
++
++static void begonia_rtc_attach(struct mt6397_chip *pmic,
++			       const struct chip_data *core)
++{
++	struct begonia_rtc_observer *obs;
++	int ret;
++
++	if (core != &mt6359_core || pmic->chip_id != MT6359_CHIP_ID ||
++	    !begonia_rtc_board(pmic->dev->of_node))
++		return;
++
++	obs = devm_kzalloc(pmic->dev, sizeof(*obs), GFP_KERNEL);
++	if (!obs) {
++		dev_warn(pmic->dev, "RTC observer: no memory\n");
++		return;
++	}
++	obs->pmic = pmic;
++	obs->nb.notifier_call = begonia_rtc_observe;
++	ret = devm_register_reboot_notifier(pmic->dev, &obs->nb);
++	if (ret)
++		dev_warn(pmic->dev, "RTC observer: registration failed (%d)\n", ret);
++}
++#endif
++
+ static int mt6397_probe(struct platform_device *pdev)
+ {
+ 	int ret;
+@@ -252,6 +336,11 @@ static int mt6397_probe(struct platform_device *pdev)
+ 		dev_err(&pdev->dev, "failed to add child devices: %d\n", ret);
+ 	}
+ 
++#ifdef CONFIG_BEGONIA_RTC_MARKER_OBSERVER
++	if (!ret)
++		begonia_rtc_attach(pmic, pmic_core);
++#endif
++
+ 	return ret;
+ }
+ 
+diff --git a/drivers/soc/mediatek/begonia_android_lineage.h b/drivers/soc/mediatek/begonia_android_lineage.h
+new file mode 100644
+index 000000000..7dd8c449e
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_android_lineage.h
+@@ -0,0 +1,170 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_ANDROID_LINEAGE_H
++#define BEGONIA_ANDROID_LINEAGE_H
++
++/* Caller serializes access. Only PID 1's app_process images are candidates.
++ * A rename is evidence of a requested name, never exec or service readiness.
++ * Pending children are private, bounded and discarded after a server match.
++ */
++#define AL_ROOTS 4
++#define AL_CHILDREN 16
++
++struct al_id {
++	int pid;
++	u64 born;
++};
++
++struct al_root {
++	struct al_id id;
++	bool zygote;
++	bool matched;
++};
++
++struct al_child {
++	struct al_id id;
++	struct al_id parent;
++};
++
++struct al_stat {
++	u64 first_ns;
++	u64 last_ns;
++	u32 count;
++	int last_pid;
++};
++
++struct al_summary {
++	struct al_stat app, zygote, server;
++	u32 dropped;
++};
++
++struct al_table {
++	struct al_root roots[AL_ROOTS];
++	struct al_child children[AL_CHILDREN];
++	struct al_summary summary;
++};
++
++static inline bool al_same(struct al_id a, struct al_id b)
++{
++	return a.pid > 0 && a.pid == b.pid && a.born == b.born;
++}
++
++static inline bool al_image(const char *path)
++{
++	return path && (!strcmp(path, "/system/bin/app_process") ||
++			!strcmp(path, "/system/bin/app_process32") ||
++			!strcmp(path, "/system/bin/app_process64"));
++}
++
++static inline void al_hit(struct al_stat *s, int pid, u64 now)
++{
++	if (!s->count)
++		s->first_ns = now;
++	s->last_ns = now;
++	s->last_pid = pid;
++	s->count++;
++}
++
++static inline void al_clear_children(struct al_table *t, struct al_id parent)
++{
++	int i;
++
++	for (i = 0; i < AL_CHILDREN; i++)
++		if (al_same(t->children[i].parent, parent))
++			t->children[i] = (struct al_child){};
++}
++
++/* Successful re-exec invalidates previous evidence even for an unrelated
++ * image. Match PID alone here: a nonleader exec may change task identity.
++ */
++static inline void al_forget(struct al_table *t, int pid)
++{
++	int i;
++
++	for (i = 0; i < AL_ROOTS; i++) {
++		if (t->roots[i].id.pid != pid)
++			continue;
++		al_clear_children(t, t->roots[i].id);
++		t->roots[i] = (struct al_root){};
++	}
++	for (i = 0; i < AL_CHILDREN; i++)
++		if (t->children[i].id.pid == pid)
++			t->children[i] = (struct al_child){};
++}
++
++static inline bool al_exec(struct al_table *t, struct al_id id, int ppid,
++			   const char *path, u64 now)
++{
++	int i;
++
++	al_forget(t, id.pid);
++	if (ppid != 1 || !al_image(path))
++		return false;
++	al_hit(&t->summary.app, id.pid, now);
++	for (i = 0; i < AL_ROOTS; i++) {
++		if (!t->roots[i].id.pid) {
++			t->roots[i].id = id;
++			return true;
++		}
++	}
++	t->summary.dropped++;
++	return true;
++}
++
++static inline struct al_root *al_lookup(struct al_table *t, struct al_id id)
++{
++	int i;
++
++	for (i = 0; i < AL_ROOTS; i++)
++		if (al_same(t->roots[i].id, id))
++			return &t->roots[i];
++	return NULL;
++}
++
++static inline void al_fork(struct al_table *t, struct al_id parent,
++			   struct al_id child)
++{
++	struct al_root *r = al_lookup(t, parent);
++	int i;
++
++	if (!r || !r->zygote || r->matched)
++		return;
++	for (i = 0; i < AL_CHILDREN; i++) {
++		if (!t->children[i].id.pid) {
++			t->children[i].parent = parent;
++			t->children[i].id = child;
++			return;
++		}
++	}
++	t->summary.dropped++;
++}
++
++static inline bool al_rename(struct al_table *t, struct al_id id, int ppid,
++			     const char *name, u64 now)
++{
++	struct al_root *r;
++	int i;
++
++	if (!strcmp(name, "zygote") || !strcmp(name, "zygote64")) {
++		r = al_lookup(t, id);
++		if (!r || r->zygote || ppid != 1)
++			return false;
++		r->zygote = true;
++		al_hit(&t->summary.zygote, id.pid, now);
++		return true;
++	}
++	if (strcmp(name, "system_server"))
++		return false;
++	for (i = 0; i < AL_CHILDREN; i++) {
++		if (!al_same(t->children[i].id, id))
++			continue;
++		r = al_lookup(t, t->children[i].parent);
++		if (!r || r->id.pid != ppid || r->matched || !r->zygote)
++			return false;
++		r->matched = true;
++		al_hit(&t->summary.server, id.pid, now);
++		al_clear_children(t, r->id);
++		return true;
++	}
++	return false;
++}
++#endif
+diff --git a/drivers/soc/mediatek/begonia_android_obs.c b/drivers/soc/mediatek/begonia_android_obs.c
+index 2785f7a81..e5f11e32c 100644
+--- a/drivers/soc/mediatek/begonia_android_obs.c
++++ b/drivers/soc/mediatek/begonia_android_obs.c
+@@ -43,6 +43,7 @@
+ #include <linux/string.h>
+ #include <linux/tracepoint.h>
+ #include <trace/events/sched.h>
++#include <trace/events/task.h>
+ #include <linux/kprobes.h>
+ #include <linux/ptrace.h>
+ #include <linux/workqueue.h>
+@@ -54,6 +55,7 @@
+ #include <linux/uaccess.h>
+ #include <linux/begonia_teei_frontend.h>
+ #include "begonia_android_obs_core.h"
++#include "begonia_android_lineage.h"
+ #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
+ #include <trace/hooks/selinux.h>
+ #endif
+@@ -177,6 +179,61 @@ static void aobs_track_forget(pid_t tgid)
+ /* Producers                                                           */
+ /* ------------------------------------------------------------------ */
+ 
++/* Separate from the v1 EXEC ring: fork/rename do not replace an image. */
++static struct al_table aobs_lineage;
++static int aobs_fork_rc = -EOPNOTSUPP;
++static int aobs_rename_rc = -EOPNOTSUPP;
++
++static struct al_id aobs_id(struct task_struct *p)
++{
++	return (struct al_id){ task_tgid_nr(p), p->start_boottime };
++}
++
++static void aobs_lineage_work_fn(struct work_struct *work)
++{
++	struct al_summary s;
++	unsigned long irq;
++
++	spin_lock_irqsave(&aobs_lock, irq);
++	s = aobs_lineage.summary;
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	pr_info("BEGONIA_ANDROID_LINEAGE boot=%016llx app_exec=%u zygote_rename=%u server_rename=%u dropped=%u last_ns=%llu,%llu,%llu\n",
++		aobs_boot_id, s.app.count, s.zygote.count, s.server.count,
++		s.dropped, s.app.last_ns, s.zygote.last_ns, s.server.last_ns);
++}
++static DECLARE_WORK(aobs_lineage_work, aobs_lineage_work_fn);
++
++static void aobs_trace_fork(void *ignore, struct task_struct *parent,
++			    struct task_struct *child)
++{
++	unsigned long irq;
++
++	if (!thread_group_leader(child) || task_ppid_nr(child) != task_tgid_nr(parent))
++		return;
++	spin_lock_irqsave(&aobs_lock, irq);
++	al_fork(&aobs_lineage, aobs_id(parent->group_leader), aobs_id(child));
++	spin_unlock_irqrestore(&aobs_lock, irq);
++}
++
++static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *name)
++{
++	unsigned long irq;
++	int ppid;
++	bool hit;
++
++	/* __set_task_comm also runs during exec, before sched_process_exec. */
++	if (p != current || !thread_group_leader(p) || p->in_execve ||
++	    (strcmp(name, "zygote") && strcmp(name, "zygote64") &&
++	     strcmp(name, "system_server")))
++		return;
++	ppid = task_ppid_nr(p);
++	spin_lock_irqsave(&aobs_lock, irq);
++	hit = al_rename(&aobs_lineage, aobs_id(p), ppid, name, ktime_get_boottime_ns());
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	if (hit)
++		schedule_work(&aobs_lineage_work);
++}
++
+ static void aobs_trace_exec(void *ignore, struct task_struct *p,
+ 			    pid_t old_pid, struct linux_binprm *bprm)
+ {
+@@ -185,7 +242,20 @@ static void aobs_trace_exec(void *ignore, struct task_struct *p,
+ 	const char *comm;
+ 	char pathbuf[AOBS_PATH_BUF];
+ 
+-	if (!p || !bprm || !bprm->filename)
++	int ppid;
++	bool hit;
++
++	if (!p)
++		return;
++	ppid = task_ppid_nr(p);
++	spin_lock_irqsave(&aobs_lock, irq);
++	aobs_track_forget(task_tgid_nr(p));
++	hit = al_exec(&aobs_lineage, aobs_id(p), ppid,
++		      bprm ? bprm->filename : NULL, ktime_get_boottime_ns());
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	if (hit)
++		schedule_work(&aobs_lineage_work);
++	if (!bprm || !bprm->filename)
+ 		return;
+ 	/* bprm->filename is the kernel's copy of the path; take a bounded
+ 	 * prefix only.  argv/env are never touched. */
+@@ -216,6 +286,8 @@ static void aobs_trace_exit(void *ignore, struct task_struct *p)
+ 	tgid = task_tgid_nr(p);
+ 	exit_code = p->exit_code;
+ 	spin_lock_irqsave(&aobs_lock, irq);
++	if (task_pid_nr(p) == tgid)
++		al_forget(&aobs_lineage, tgid);
+ 	stage = aobs_track_lookup(tgid);
+ 	if (stage == AOBS_ST__COUNT) {
+ 		spin_unlock_irqrestore(&aobs_lock, irq);
+@@ -529,6 +601,32 @@ static void aobs_show_stage_row(struct seq_file *m, unsigned int i,
+  * stage row (~64 B) is live at a time; the tables are never copied wholesale
+  * onto the stack.  Each row is taken under the lock and printed after
+  * dropping it, so the view is per-row consistent, not globally frozen. */
++static void aobs_lineage_stat(struct seq_file *m, const char *key,
++			      const struct al_stat *s)
++{
++	seq_printf(m, "META\t%s\t%u\n", key, s->count);
++	seq_printf(m, "META\t%s_first_ns\t%llu\n", key, s->first_ns);
++	seq_printf(m, "META\t%s_last_ns\t%llu\n", key, s->last_ns);
++	seq_printf(m, "META\t%s_last_pid\t%d\n", key, s->last_pid);
++}
++
++static void aobs_lineage_show(struct seq_file *m)
++{
++	struct al_summary s;
++	unsigned long irq;
++
++	spin_lock_irqsave(&aobs_lock, irq);
++	s = aobs_lineage.summary;
++	spin_unlock_irqrestore(&aobs_lock, irq);
++	seq_printf(m, "META\tprobe_fork_rc\t%d\n", aobs_fork_rc);
++	seq_printf(m, "META\tprobe_task_rename_rc\t%d\n", aobs_rename_rc);
++	seq_printf(m, "META\tlineage_dropped\t%u\n", s.dropped);
++	seq_puts(m, "META\tlineage_semantics\tpid1_child_exec_then_leader_rename_then_direct_child_rename_not_ready\n");
++	aobs_lineage_stat(m, "app_process_exec", &s.app);
++	aobs_lineage_stat(m, "zygote_rename", &s.zygote);
++	aobs_lineage_stat(m, "system_server_rename", &s.server);
++}
++
+ static int aobs_show(struct seq_file *m, void *v)
+ {
+ 	struct aobs_event ev;
+@@ -586,6 +684,7 @@ static int aobs_show(struct seq_file *m, void *v)
+ 	seq_puts(m, "META\tevent_sources\tsched_process_exec,sched_process_exit,kretprobe:path_mount,android_rvh_selinux_is_initialized\n");
+ 	seq_puts(m, "META\tservice_registration_kernel_source\tnone_userspace_only\n");
+ 	begonia_teei_frontend_show(m);
++	aobs_lineage_show(m);
+ 	seq_printf(m, "#AOBS\tSCHEMA\t%d\n", AOBS_CORE_SCHEMA);
+ 
+ 	/* Stage table */
+@@ -638,6 +737,13 @@ static int __init begonia_android_obs_init(void)
+ 	aobs_record_producer("sched_process_exec", aobs_exec_rc);
+ 	aobs_exit_rc = register_trace_sched_process_exit(aobs_trace_exit, NULL);
+ 	aobs_record_producer("sched_process_exit", aobs_exit_rc);
++	if (!aobs_exec_rc && !aobs_exit_rc) {
++		aobs_rename_rc = register_trace_task_rename(aobs_trace_rename, NULL);
++		if (!aobs_rename_rc)
++			aobs_fork_rc = register_trace_sched_process_fork(aobs_trace_fork, NULL);
++	}
++	pr_info("BEGONIA_ANDROID_LINEAGE probes fork=%d rename=%d\n",
++		aobs_fork_rc, aobs_rename_rc);
+ 	aobs_mount_rc = register_kretprobe(&aobs_mount_krp);
+ 	aobs_record_producer("kretprobe:path_mount", aobs_mount_rc);
+ #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
+@@ -667,10 +773,16 @@ static void __exit begonia_android_obs_exit(void)
+ {
+ 	if (!aobs_kmsg_rc)
+ 		kmsg_dump_unregister(&aobs_dumper);
++	if (!aobs_fork_rc)
++		unregister_trace_sched_process_fork(aobs_trace_fork, NULL);
++	if (!aobs_rename_rc)
++		unregister_trace_task_rename(aobs_trace_rename, NULL);
+ 	if (!aobs_exec_rc)
+ 		unregister_trace_sched_process_exec(aobs_trace_exec, NULL);
+ 	if (!aobs_exit_rc)
+ 		unregister_trace_sched_process_exit(aobs_trace_exit, NULL);
++	tracepoint_synchronize_unregister();
++	cancel_work_sync(&aobs_lineage_work);
+ 	if (!aobs_mount_rc)
+ 		unregister_kretprobe(&aobs_mount_krp);
+ #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
+diff --git a/include/linux/tick.h b/include/linux/tick.h
+index 9701c571a..142d31b25 100644
+--- a/include/linux/tick.h
++++ b/include/linux/tick.h
+@@ -84,6 +84,10 @@ static inline int tick_broadcast_oneshot_control(enum tick_broadcast_state state
+ }
+ #endif
+ 
++#ifdef CONFIG_MTK_BEGONIA_PSCI_GUARD
++bool tick_broadcast_hw_ready(bool check_armed);
++#endif
++
+ static inline void tick_broadcast_enable(void)
+ {
+ 	tick_broadcast_control(TICK_BROADCAST_ON);
+diff --git a/kernel/time/tick-broadcast.c b/kernel/time/tick-broadcast.c
+index 13a71a894..1abe77a90 100644
+--- a/kernel/time/tick-broadcast.c
++++ b/kernel/time/tick-broadcast.c
+@@ -763,6 +763,56 @@ static void tick_handle_oneshot_broadcast(struct clock_event_device *dev)
+ 	}
+ }
+ 
++#ifdef CONFIG_MTK_BEGONIA_PSCI_GUARD
++/*
++ * A successful tick_broadcast_enter() alone is insufficient: periodic,
++ * wakeup-device and !C3STOP paths can return success without programming
++ * an independent oneshot broadcast. Inspect the selected device and the
++ * actual handoff under the same lock as the broadcast interrupt handler.
++ * This is a snapshot, not evidence of subsequent interrupt delivery.
++ */
++bool tick_broadcast_hw_ready(bool check_armed)
++{
++	struct clock_event_device *bc, *local;
++	struct tick_device *td;
++	unsigned long flags;
++	bool ok = false;
++	int cpu;
++
++	if (check_armed && !irqs_disabled())
++		return false;
++	raw_spin_lock_irqsave(&tick_broadcast_lock, flags);
++	bc = tick_broadcast_device.evtdev;
++	if (!bc || bc->irq <= 0 || !(bc->features & CLOCK_EVT_FEAT_ONESHOT) ||
++	    (bc->features & (CLOCK_EVT_FEAT_HRTIMER | CLOCK_EVT_FEAT_C3STOP |
++			     CLOCK_EVT_FEAT_DUMMY | CLOCK_EVT_FEAT_PERCPU)))
++		goto out;
++	if (!check_armed) {
++		ok = true;
++		goto out;
++	}
++
++	cpu = smp_processor_id();
++	td = this_cpu_ptr(&tick_cpu_device);
++	local = td->evtdev;
++	if (!local || local == bc || !(local->features & CLOCK_EVT_FEAT_C3STOP) ||
++	    td->mode != TICKDEV_MODE_ONESHOT || !clockevent_state_shutdown(local) ||
++	    tick_broadcast_device.mode != TICKDEV_MODE_ONESHOT ||
++	    bc->event_handler != tick_handle_oneshot_broadcast ||
++	    !clockevent_state_oneshot(bc) ||
++	    !cpumask_test_cpu(cpu, tick_broadcast_oneshot_mask) ||
++	    cpumask_test_cpu(cpu, tick_broadcast_pending_mask) ||
++	    cpumask_test_cpu(cpu, tick_broadcast_force_mask))
++		goto out;
++
++	ok = local->next_event != KTIME_MAX && bc->next_event <= local->next_event &&
++	     bc->next_event > ktime_get();
++out:
++	raw_spin_unlock_irqrestore(&tick_broadcast_lock, flags);
++	return ok;
++}
++#endif
++
+ static int broadcast_needs_cpu(struct clock_event_device *bc, int cpu)
+ {
+ 	if (!(bc->features & CLOCK_EVT_FEAT_HRTIMER))
