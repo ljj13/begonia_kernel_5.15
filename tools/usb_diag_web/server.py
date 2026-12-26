@@ -35,7 +35,7 @@ import diagnostics as diag_engine  # noqa: E402  (sibling module, stdlib-only)
 VERSION = "3.2.0"
 DASHBOARD_SCHEMA = "begonia-usbdiag-dashboard/3"
 DASHBOARD_VERSION = VERSION
-COLLECTOR_TARGET_VERSION = "1.5.0"
+COLLECTOR_TARGET_VERSION = "1.6.0"
 LOOPBACK_HOST = "127.0.0.1"
 HOST = LOOPBACK_HOST
 DEFAULT_PORT = 8765
@@ -417,6 +417,11 @@ def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, 
         diag_kind = diag_engine.ingest(diag_state, typ, fields, ev)
         # Wire/diagnostic snapshots are structured evidence, not human ring-log lines.
         if diag_kind is not None:
+            # Legacy REGULATOR text is also a structured diagnostic sample.
+            # Keep feeding the bounded chunk reassembler used by telemetry, so
+            # the diagnostics view does not make the legacy API field vanish.
+            if typ == "REGULATOR" and isinstance(fields, dict) and fields:
+                _absorb_regulator(telemetry, ev, fields, reg_state)
             return
     if fields:
         previous_udc = telemetry.get("udc")

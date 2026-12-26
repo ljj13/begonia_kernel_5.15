@@ -1,0 +1,101 @@
+{
+  "components": {
+    "capture_runner": {
+      "bytes": 33531,
+      "capabilities": [
+        "bounded-duration",
+        "cdp-screenshot",
+        "evidence-manifest",
+        "hello-timeout",
+        "late-grace",
+        "simulated-marking"
+      ],
+      "kind": "capture_runner",
+      "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_web\\capture_runner.mjs",
+      "sha256": "b553fda9a9dfcb1e9d4bc2128248fd8f4360dbaf289e90cde4e6c4d45cb2bb6a",
+      "version": "1.0.3"
+    },
+    "collector": {
+      "bytes": 243799,
+      "capabilities": [
+        "active_duration",
+        "bounded_detail_backpressure",
+        "command_presets",
+        "command_queue",
+        "detail_freshness",
+        "detail_protocol",
+        "detail_reassembly",
+        "detail_telemetry",
+        "disconnect_classification",
+        "latest_telemetry",
+        "live_status",
+        "periodic_detail_samples",
+        "simulated_marking",
+        "staged_commands",
+        "terminal_boundary_accounting"
+      ],
+      "kind": "collector",
+      "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_collector\\usb_diag_collector.py",
+      "sha256": "958d1b472ea678392aa83c597d692310e28b0c570d00ef7297dd5cb5315dd239",
+      "version": "1.6.0"
+    },
+    "dashboard": {
+      "bytes": 93072,
+      "capabilities": [
+        "dump-api",
+        "latest-telemetry",
+        "live-status",
+        "session-summary",
+        "simulated-marking"
+      ],
+      "kind": "dashboard",
+      "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_web\\server.py",
+      "sha256": "40b4fdcdb4678914d5c900a40368c178f6a5763035d50535281a9e2fff01678e",
+      "version": "3.2.0"
+    },
+    "node": {
+      "bytes": 91694408,
+      "capabilities": [
+        "pinned-executable"
+      ],
+      "kind": "node",
+      "path": "G:\\Environments\\nodejs\\node.exe",
+      "sha256": "3331e1ffe19874215472217c5e94f5a0c6d8e18c4ac7111d3937aa0ad5e9b4a5",
+      "version": null
+    },
+    "support:diagnostics.py:3": {
+      "bytes": 112254,
+      "capabilities": [],
+      "kind": "support",
+      "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_web\\diagnostics.py",
+      "sha256": "745eb24bd60acd2e2cdfeca372dcd4b956787b424276266f3811748856a30181",
+      "version": null
+    },
+    "support:p329_detail.py:1": {
+      "bytes": 103001,
+      "capabilities": [],
+      "kind": "support",
+      "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_collector\\p329_detail.py",
+      "sha256": "4575fde02f1ecd304d1426beb49dc4737e25942a7b89c50adedc18222f917912",
+      "version": null
+    },
+    "support:p330_periodic.py:2": {
+      "bytes": 27033,
+      "capabilities": [],
+      "kind": "support",
+      "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_collector\\p330_periodic.py",
+      "sha256": "719156dfeb5f44a31bfb3637767c2e3f7486c458f8cc84387498486e9d8828a1",
+      "version": null
+    },
+    "support:ui_live_model.js:4": {
+      "bytes": 19641,
+      "capabilities": [],
+      "kind": "support",
+      "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_web\\ui_live_model.js",
+      "sha256": "33b8769940271d7ec06876aa858db168e5e98667b14c67b5cf72f7b986ea3afc",
+      "version": null
+    }
+  },
+  "created_utc": "2026-12-26T14:05:55.478Z",
+  "schema": "e5-toolkit-manifest/1"
+}

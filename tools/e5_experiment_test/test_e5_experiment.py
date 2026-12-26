@@ -5,13 +5,18 @@ import base64
 import hashlib
 import json
 import os
+import secrets
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 from e5_experiment.common import (E5Error, canonical_sha256, read_json, sha256_file, write_json_new)
 from e5_experiment import model, toolkit, collector_evidence as ce, process_identity as pi, watcher, gate
 from e5_experiment.mock_transport import MockBootAdapter
+from e5_experiment.mock_subprocess import SubprocessMockAdapter
 
 NONCE_AUTH = hashlib.sha256(b"isolated-mock-authorization-not-a-credential").hexdigest()
 NONCE_REC = hashlib.sha256(b"isolated-mock-recovery-grant-not-a-credential").hexdigest()
@@ -44,8 +49,8 @@ class OfflineFixture:
         self.stock.write_bytes(b"E5-MOCK-STOCK-BOOT-IMAGE" * 1024)
         self.tools = root / "tools-synthetic"
         self.tools.mkdir()
-        (self.tools / "collector.py").write_text(f'VERSION = "1.5.0"\nTOOL = "begonia-usbdiag-collector"\nCOLLECTOR_CAPABILITIES = {CAPS_COLLECTOR!r}\n', encoding="utf-8")
-        caps = '"latest_telemetry.json" "session_summary.json" "live_status.json" "--simulated" "--dump"'
+        (self.tools / "collector.py").write_text(f'VERSION = "{ce.COLLECTOR_VERSION}"\nTOOL = "begonia-usbdiag-collector"\nCOLLECTOR_CAPABILITIES = {CAPS_COLLECTOR!r}\n', encoding="utf-8")
+        caps = '"latest_telemetry.json" "usb_event_summary.json" "live_status.json" "--simulated" "--dump"'
         (self.tools / "dashboard.py").write_text(f'VERSION = "3.1.0"\nDASHBOARD_VERSION = VERSION\n# {caps}\n', encoding="utf-8")
         caps = '"Page.captureScreenshot" "capture-manifest.json" "--max-duration-s" "--max-wait-hello-s" "--late-grace-s" "--simulated"'
         (self.tools / "capture.mjs").write_text(f'export const RUNNER_VERSION = "1.0.2";\n// {caps}\n', encoding="utf-8")
@@ -79,13 +84,13 @@ class OfflineFixture:
         write_json_new(self.rec, self.rec_doc)
         self.now = "2026-12-26T00:10:00.000Z"
 
-    def gate(self, adapter, probe=None, actor=None, mode="experiment", dirname="gate"):
+    def gate(self, adapter, probe=None, actor=None, mode="experiment", dirname="gate", timeout_s=900.0):
         probe = probe or pi.FakeProcessProbe()
         if actor is None:
             role = "e5-runner" if mode == "experiment" else "recovery-watcher"
             actor = actor_for(probe, 111, role, NONCE_SESSION)
         common = dict(gate_dir=self.root / dirname, adapter=adapter, actor=actor, actor_probe=probe,
-                      session_nonce=NONCE_SESSION, now=self.now, timeout_s=900.0)
+                      session_nonce=NONCE_SESSION, now=self.now, timeout_s=timeout_s)
         if mode == "experiment":
             return gate.run_experiment_gate(authorization=self.auth_doc, auth_sha256=canonical_sha256(self.auth_doc),
                                             profile_path=self.profile, toolkit_path=self.toolkit, boot_path=self.boot,
@@ -329,7 +334,8 @@ class PF03PF04CollectorEvidence(Base):
         (run / "live_status.json").write_text(json.dumps(status, ensure_ascii=False), encoding="utf-8", newline="\n")
         latest = {"schema": ce.LATEST_TELEMETRY_SCHEMA, "tool": ce.TOOL, "version": ce.COLLECTOR_VERSION, "mode": "collect-live",
                   "out_dir": str(run), "finished": True, "exit_reason": reason, "exit_code": 0, "simulated": simulated,
-                  "telemetry": {"mock": True}}
+                  "updated_utc": ended, "session": sessions[-1]["session"], "session_state": sessions[-1]["state"],
+                  "connected": False, "telemetry": {"mock": True}}
         (run / "latest_telemetry.json").write_text(json.dumps(latest), encoding="utf-8", newline="\n")
         (run / "collector.log").write_text("mock collector only\n", encoding="utf-8", newline="\n")
         events = {}
@@ -561,6 +567,385 @@ class CLIAndSafety(unittest.TestCase):
         finally:
             if old is not None: os.environ["E5_LIVE_OPERATOR_CONFIRM"] = old
         self.assertEqual(json.loads(buf.getvalue())["code"], "live_gate_requires_explicit_flag")
+
+
+class WindowsSubprocessMocks(Base):
+    """Real Windows child processes, but only the explicit inert Python mock worker."""
+
+    def make(self, mode="success", journal="journal"):
+        return SubprocessMockAdapter(allow_mock=True, journal_dir=self.fx.root / journal, mode=mode)
+
+    def events(self, adapter):
+        path = adapter.journal_dir / "mock-write-processes.jsonl"
+        return [] if not path.exists() else [json.loads(line) for line in path.read_text(encoding="ascii").splitlines()]
+
+    def test_explicit_guard_required_and_no_live_route(self):
+        with self.assertRaises(E5Error) as ctx:
+            SubprocessMockAdapter(allow_mock=False, journal_dir=self.fx.root / "x")
+        self.assertEqual(ctx.exception.code, "mock_subprocess_guard")
+        with self.assertRaises(E5Error):
+            SubprocessMockAdapter(allow_mock=True, journal_dir=self.fx.root / "x", mode="fastboot")
+
+    def test_real_child_success_observes_same_pinned_bytes_and_exits(self):
+        adapter = self.make()
+        got = self.fx.gate(adapter)
+        self.assertEqual((got["status"], got["writes_dispatched"], got["max_writes"], got["retry_allowed"]),
+                         ("success", 1, 1, False))
+        self.assertTrue(Path(got["state_file"]).is_file())
+        events = self.events(adapter)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["serial"], SERIAL)
+        self.assertEqual(sorted(x["action"] for x in adapter.spawns), ["product", "write"])
+        state = read_json(Path(got["state_file"]))
+        self.assertEqual(state["writes_dispatched"], 1)
+        self.assertEqual((state["phase"], state["status"]), ("returned", "success"))
+        self.assertTrue(Path(state["pinned_path"]).read_bytes().startswith(b"E5-MOCK-CANDIDATE"))
+
+    def test_timeout_kills_only_owned_mock_child_then_unknown_and_no_retry(self):
+        # Exercise actual communicate(timeout), proc.kill(), and durable result state.
+        adapter = self.make("timeout")
+        # Keep enough margin for cold Python startup but stay far below the helper's 60s sleep.
+        got = self.fx.gate(adapter, timeout_s=1.2)
+        self.assertEqual(got["status"], "result_unknown")
+        self.assertIn("bounded wait", got["detail"])
+        self.assertEqual((got["writes_dispatched"], got["retry_allowed"]), (1, False))
+        events = self.events(adapter)
+        self.assertEqual(len(events), 1)
+        if os.name == "nt":
+            with self.assertRaises(E5Error) as ctx:
+                pi.WindowsProcessProbe().inspect(events[0]["pid"])
+            self.assertEqual(ctx.exception.code, "process_missing")
+        state = read_json(Path(got["state_file"]))
+        self.assertEqual((state["phase"], state["status"]), ("returned", "result_unknown"))
+        self.assertTrue(any(r["timed_out"] for r in adapter.spawns if r["action"] == "write"))
+        # A second invocation, even with a would-succeed adapter, cannot enter the owned gate.
+        second = self.make("success", "journal-second")
+        self.refused("gate_already_owned", self.fx.gate, second)
+        self.assertEqual(self.events(adapter), events)
+        self.assertEqual(self.events(second), [])
+
+    def test_non_success_results_each_dispatch_exactly_once(self):
+        cases = {"known_fail": "failed_known", "exception": "result_unknown", "forged_success": "result_unknown",
+                 "tamper": "result_unknown"}
+        for mode, expected in cases.items():
+            with self.subTest(mode=mode):
+                adapter = self.make(mode, f"journal-{mode}")
+                got = self.fx.gate(adapter, dirname=f"gate-{mode}")
+                self.assertEqual((got["status"], got["writes_dispatched"], got["max_writes"], got["retry_allowed"]),
+                                 (expected, 1, 1, False))
+                self.assertEqual(len(self.events(adapter)), 1)
+                self.assertEqual(read_json(Path(got["state_file"]))["writes_dispatched"], 1)
+
+    def test_wrong_product_preflight_refused_without_write_spawn(self):
+        adapter = self.make("wrong_device", "journal-wrong")
+        got = self.fx.gate(adapter)
+        self.assertEqual((got["status"], got["writes_dispatched"]), ("not_started", 0))
+        self.assertEqual(self.events(adapter), [])
+        self.assertEqual([x["action"] for x in adapter.spawns], ["product"])
+
+    def test_windows_pinned_handle_blocks_overwrite_during_real_child_run(self):
+        if os.name != "nt":
+            self.skipTest("Windows read-handle share-mode contract")
+        observed = []
+        parent = self
+
+        class ContentionProbe(SubprocessMockAdapter):
+            def write_boot(self, pinned, *, serial, timeout_s):
+                try:
+                    Path(pinned.path).write_bytes(b"OVERWRITE-ATTEMPT-MUST-NOT-LAND")
+                    observed.append("write-succeeded")
+                except PermissionError:
+                    observed.append("blocked-by-share-denial")
+                return super().write_boot(pinned, serial=serial, timeout_s=timeout_s)
+
+        adapter = ContentionProbe(allow_mock=True, journal_dir=self.fx.root / "contend")
+        got = self.fx.gate(adapter)
+        self.assertEqual(got["status"], "success")
+        self.assertEqual(observed, ["blocked-by-share-denial"])
+        self.assertEqual(len(parent.events(adapter)), 1)
+
+    def test_recovery_uses_own_stock_while_collector_dashboard_are_absent(self):
+        # No dashboard/collector process is created or required by this recovery mock run.
+        adapter = self.make("success", "journal-recovery")
+        got = self.fx.gate(adapter, mode="recovery", dirname="recovery-gate")
+        self.assertEqual((got["mode"], got["status"], got["writes_dispatched"]), ("recovery", "success", 1))
+        self.assertEqual(len(self.events(adapter)), 1)
+        state = read_json(Path(got["state_file"]))
+        self.assertEqual(state["mode"], "recovery")
+        self.assertTrue(Path(state["pinned_path"]).read_bytes().startswith(b"E5-MOCK-STOCK"))
+
+
+@unittest.skipUnless(os.name == "nt", "real Windows process identity boundary")
+class WindowsWatcherProcesses(unittest.TestCase):
+    """Runs only inert helper owners and the mock-only watcher exit; no production watcher/live gate."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="e5-win-watch-mock-")
+        self.root = Path(self.tmp.name)
+        self.procs = []
+        self.tools = Path(__file__).resolve().parents[1]
+        self.probe = pi.default_probe()
+        self.nonce = secrets.token_hex(32)
+
+    def tearDown(self):
+        for proc in self.procs:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+        self.tmp.cleanup()
+
+    def owner(self):
+        code = "import time; time.sleep(120)"
+        proc = subprocess.Popen([sys.executable, "-B", "-c", code, "--mock-owner-only", self.nonce],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.procs.append(proc)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            try:
+                snap = self.probe.inspect(proc.pid)
+                if snap.alive and self.nonce in snap.command_line:
+                    actor = pi.make_actor(snap, role="e5-runner", session_nonce=self.nonce)
+                    directory, doc = watcher.create_session_dir(
+                        self.root / "sessions", session_nonce=self.nonce, owner_actor=actor,
+                        created_utc="2026-12-26T00:00:00.000Z", auth_sha256=hashlib.sha256(b"mock-auth").hexdigest(),
+                        toolkit_sha256=hashlib.sha256(b"mock-toolkit").hexdigest())
+                    return proc, actor, directory, doc
+            except (E5Error, OSError):
+                pass
+            time.sleep(0.15)
+        self.fail("mock owner did not expose a readable real Windows identity")
+
+    def mock_watcher(self, directory, doc, window_s):
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(self.tools) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        env["E5_MOCK_WATCHER_ONLY"] = "1"
+        argv = [sys.executable, "-B", "-m", "e5_experiment.mock_watcher_process", "--mock-watcher-only",
+                "--session-dir", str(directory), "--session-sha256", canonical_sha256(doc),
+                "--session-nonce", doc["session_nonce"], "--window-s", str(window_s)]
+        proc = subprocess.Popen(argv, cwd=self.tools, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.procs.append(proc)
+        return proc
+
+    def wait_for(self, predicate, seconds=60):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            value = predicate()
+            if value:
+                return value
+            time.sleep(0.04)
+        self.fail("timed out waiting for real mock-only helper state")
+
+    def status(self, proc, directory):
+        path = directory / f"mock.watcher.status.{proc.pid}.json"
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def events(self, directory):
+        path = directory / "watcher.events.jsonl"
+        if not path.is_file():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="ascii").splitlines()]
+
+    def test_real_windows_identity_and_dead_owner_verification(self):
+        proc, actor, directory, doc = self.owner()
+        verified = pi.verify_actor(actor, probe=self.probe, expected_role="e5-runner",
+                                   expected_nonce=self.nonce, nonce_in_command_line=True)
+        self.assertTrue(verified["verified"])
+        proc.terminate(); proc.wait(timeout=5)
+        with self.assertRaises(E5Error):
+            pi.verify_actor(actor, probe=self.probe, expected_role="e5-runner", expected_nonce=self.nonce,
+                            nonce_in_command_line=True, require_alive=True)
+
+    def test_real_windows_singleton_live_arming_recovery_and_exit_cleanup(self):
+        owner, actor, directory, doc = self.owner()
+        window = 1.2
+        first = self.mock_watcher(directory, doc, window)
+        second = self.mock_watcher(directory, doc, window)
+        # Exactly one OS process must own the session; the contender exits without touching it.
+        loser = self.wait_for(lambda: next((p for p in (first, second) if p.poll() is not None), None), 60)
+        winner = second if loser is first else first
+        self.assertEqual(loser.returncode, 3, loser.communicate(timeout=2))
+        self.assertIn("watcher_already_running", self.status(loser, directory).get("refused", ""))
+        lock = read_json(directory / "watcher.owner.lock", "test")
+        self.assertEqual(lock["actor"]["pid"], winner.pid)
+        self.wait_for(lambda: (self.status(winner, directory) or {}).get("state") == "idle")
+        request = watcher.build_arm_request(doc, actor, request_id=hashlib.sha256(b"real-mock-arm").hexdigest(),
+                                            requested_utc="2026-12-26T00:00:01.000Z")
+        watcher.write_arm_request_once(directory, request)
+        def armed_token():
+            if winner.poll() is not None:
+                out, err = winner.communicate()
+                self.fail(f"mock watcher exited before arming rc={winner.returncode} out={out!r} err={err!r} "
+                          f"status={self.status(winner, directory)} events={self.events(directory)}")
+            path = directory / "watcher.armed.owner.lock"
+            return read_json(path, "test") if path.is_file() else None
+        token = self.wait_for(armed_token)
+        self.assertEqual(token["actor"]["pid"], winner.pid)
+        self.assertAlmostEqual(token["deadline_mono_s"] - token["accepted_mono_s"], window, places=6)
+        self.assertGreater(token["accepted_mono_s"], 0)
+        # The owner can disappear after acceptance; the independent mock recovery still runs once.
+        owner.terminate(); owner.wait(timeout=5)
+        (directory / "mock.device_due.json").write_text('{"mock": true}\n', encoding="utf-8")
+        out, err = winner.communicate(timeout=75)
+        self.assertEqual(winner.returncode, 0, (out, err))
+        final = self.status(winner, directory)
+        self.assertEqual((final["state"], final["recovery_calls"]), ("recovery_called", 1))
+        self.assertTrue((directory / "mock.recovery-called.json").is_file())
+        events = self.events(directory)
+        self.assertEqual([e["event"] for e in events if e["event"].startswith("recovery_")],
+                         ["recovery_triggered", "recovery_returned"])
+        self.assertFalse((directory / "watcher.armed.owner.lock").exists())
+        self.assertFalse((directory / "watcher.owner.lock").exists())
+
+    def test_real_windows_monotonic_arm_deadline_ignores_old_request_time(self):
+        owner, actor, directory, doc = self.owner()
+        window = 0.75
+        child = self.mock_watcher(directory, doc, window)
+        self.wait_for(lambda: (self.status(child, directory) or {}).get("state") == "idle", 60)
+        # Deliberately old wall timestamp: it cannot shorten or extend the monotonic window.
+        request = watcher.build_arm_request(doc, actor, request_id=hashlib.sha256(b"timer-mock").hexdigest(),
+                                            requested_utc="2020-01-01T00:00:00.000Z")
+        watcher.write_arm_request_once(directory, request)
+        def armed_token():
+            if child.poll() is not None:
+                out, err = child.communicate()
+                self.fail(f"mock watcher exited before expiry rc={child.returncode} out={out!r} err={err!r} "
+                          f"status={self.status(child, directory)} events={self.events(directory)}")
+            path = directory / "watcher.armed.owner.lock"
+            return read_json(path, "test") if path.is_file() else None
+        token = self.wait_for(armed_token)
+        before_exit = time.monotonic()
+        out, err = child.communicate(timeout=75)
+        exit_after = time.monotonic() - before_exit
+        self.assertEqual(child.returncode, 0, (out, err))
+        events = self.events(directory)
+        accepted = next(e for e in events if e["event"] == "arm_accepted")
+        expired = next(e for e in events if e["event"] == "arm_expired")
+        self.assertAlmostEqual(expired["elapsed_s"], window, delta=0.25)
+        self.assertGreaterEqual(expired["elapsed_s"], window)
+        self.assertEqual(self.status(child, directory)["state"], "expired")
+        self.assertLessEqual(exit_after, window + 3.0)
+        self.assertAlmostEqual(token["deadline_mono_s"] - accepted["accepted_mono_s"], window, places=6)
+        self.assertFalse((directory / "watcher.armed.owner.lock").exists())
+        self.assertFalse((directory / "mock.recovery-called.json").exists())
+
+
+class P331CollectorAndAdapterHardening(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="e5-hardening-mock-")
+        self.root = Path(self.tmp.name)
+        self.fx = OfflineFixture(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def reseal(self, run):
+        manifest_path = run / "manifest.json"
+        manifest = read_json(manifest_path, "test")
+        for rel in list(manifest["files"]):
+            p = run / rel
+            manifest["files"][rel] = {"bytes": p.stat().st_size, "sha256": sha256_file(p)[0]}
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def mutate_sealed_json(self, run, filename, mutator):
+        path = run / filename
+        doc = read_json(path, "test")
+        mutator(doc)
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        self.reseal(run)
+        with self.assertRaises(E5Error):
+            ce.evaluate_collector_run(
+                run_dir=run, binding=self.make_binding(run), binding_sha256=canonical_sha256(self.make_binding(run)),
+                now_utc=self.fx.now, probe=self.make_probe())
+
+    def make_probe(self):
+        probe = pi.FakeProcessProbe()
+        actor_for(probe, 310, "collector", hashlib.sha256(b"run-nonce").hexdigest())
+        return probe
+
+    def make_binding(self, run):
+        probe = self.make_probe()
+        col = pi.make_actor(probe.inspect(310), role="collector", session_nonce=hashlib.sha256(b"run-nonce").hexdigest())
+        return ce.build_run_binding(run_nonce=hashlib.sha256(b"run-nonce").hexdigest(), target_serial=SERIAL,
+                                    collector_out_dir=run, authorization_sha256=canonical_sha256(self.fx.auth_doc),
+                                    collector_sha256=sha256_file(self.fx.tools / "collector.py")[0],
+                                    collector_actor=col, launched_utc="2026-12-25T23:59:59.000Z")
+
+    def run_positive(self):
+        # Reuse the original synthetic Collector test fixture; no production Collector is launched.
+        from test_e5_experiment import PF03PF04CollectorEvidence
+        helper = PF03PF04CollectorEvidence("test_complete_requires_verified_session_hello_active_and_both_clocks")
+        helper.fx = self.fx
+        helper.fx.now = "2026-12-26T00:10:00.000Z"
+        run = helper.make_run()
+        self.assertEqual(helper.evaluate(run)["classification"], "complete")
+        return run
+
+    def test_status_and_latest_telemetry_cross_binding(self):
+        run = self.run_positive()
+        for filename, mutations in (
+            ("live_status.json", [lambda d: d.__setitem__("out_dir", str(run / "elsewhere")),
+                                  lambda d: d.__setitem__("started_utc", "2026-12-25T23:59:00.000Z"),
+                                  lambda d: d.__setitem__("updated_utc", "2026-12-25T23:59:58.000Z")]),
+            ("latest_telemetry.json", [lambda d: d.__setitem__("out_dir", str(run / "elsewhere")),
+                                       lambda d: d.__setitem__("session", 99),
+                                       lambda d: d.__setitem__("updated_utc", "not-a-time")]),
+        ):
+            original = (run / filename).read_bytes()
+            for mutate in mutations:
+                (run / filename).write_bytes(original)
+                self.mutate_sealed_json(run, filename, mutate)
+            (run / filename).write_bytes(original)
+        self.reseal(run)
+        # Original restored complete report remains positive (mutations did not contaminate it).
+        self.assertEqual(ce.evaluate_collector_run(
+            run_dir=run, binding=self.make_binding(run), binding_sha256=canonical_sha256(self.make_binding(run)),
+            now_utc=self.fx.now, probe=self.make_probe())["classification"], "complete")
+
+    def test_legacy_caps_cannot_satisfy_v16_contract(self):
+        run = self.run_positive()
+        manifest_path = run / "manifest.json"
+        manifest = read_json(manifest_path, "test")
+        for cap in ("detail_freshness", "periodic_detail_samples"):
+            manifest["collector_capabilities"].remove(cap)
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaises(E5Error) as caught:
+            ce.evaluate_collector_run(
+                run_dir=run, binding=self.make_binding(run), binding_sha256=canonical_sha256(self.make_binding(run)),
+                now_utc=self.fx.now, probe=self.make_probe())
+        self.assertEqual(caught.exception.code, "collector_capabilities")
+        self.assertIn("detail_freshness", str(caught.exception))
+
+    def test_live_adapter_rejects_unpinned_or_unverified_inputs_without_spawning(self):
+        from e5_experiment.live_adapter import FastbootBootAdapter
+
+        def never_spawn(*args, **kwargs):
+            self.fail("hardware process boundary would have been reached")
+
+        sha = hashlib.sha256(b"mock-reviewed-executable").hexdigest()
+        with self.assertRaises(E5Error):
+            FastbootBootAdapter(Path("relative/fastboot.exe"), sha, "mock-reviewed")
+        with self.assertRaises(E5Error):
+            FastbootBootAdapter(self.fx.root / "mock_fastboot.exe", "not-a-sha", "mock-reviewed")
+        with self.assertRaises(E5Error):
+            FastbootBootAdapter(self.fx.root / "mock_fastboot.exe", sha, "")
+        adapter = FastbootBootAdapter(self.fx.root / "mock_fastboot.exe", sha, "mock-reviewed")
+        adapter._run = never_spawn
+        with self.assertRaises(E5Error) as caught:
+            adapter.write_boot(str(self.fx.boot), serial=SERIAL, timeout_s=1)
+        self.assertEqual(caught.exception.code, "fastboot_unverified_image")
+        digest, size = sha256_file(self.fx.boot)
+        pin = gate.PinnedImage(self.fx.boot, self.root / "mock-pinned", digest, size)
+        pin.close()
+        with self.assertRaises(E5Error):
+            adapter.write_boot(pin, serial=SERIAL, timeout_s=1)
 
 
 if __name__ == "__main__":

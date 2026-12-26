@@ -1,0 +1,11 @@
+pattern=nvt_ts count=0
+pattern=nvt_run_id count=0
+pattern=nvt_spi count=0
+pattern=novatek count=0
+pattern=nt36 count=0
+pattern=mtk_spi count=0
+pattern=mt65xx_spi count=0
+pattern=spidev count=3
+pattern=begonia_touch_diag count=169
+pattern=btd_ count=23
+pattern=begonia_touch_pinctrl count=0

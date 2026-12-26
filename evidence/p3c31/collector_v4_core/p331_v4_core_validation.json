@@ -1,0 +1,1187 @@
+{
+  "schema": "begonia-p331-dynamic-offline-acceptance/1",
+  "provenance": "SIMULATED",
+  "scope": "Disposable synthetic fixture values read by init.sim under qemu-user -> PTY -> actual Collector CLI1.6.0 periodic --detail-periodic on -> production Dashboard3.2.0 -> real Chrome; no device, no hardware calibration claim.",
+  "all_pass": false,
+  "failed": [
+    "real_chrome_capture_supplied"
+  ],
+  "validation_errors": [],
+  "checks": {
+    "only_host_side_simulated_fixture": true,
+    "collector_clean_exit_first": true,
+    "single_session_long_active_capture": true,
+    "schema_is_collector_1_6_classifier": true,
+    "same_boundary_in_latest_and_summary": true,
+    "host_stop_at_duration_reached": true,
+    "no_unclassified_tail_and_no_dropped_tail": true,
+    "drain_has_bound_and_honest_outcome": true,
+    "terminal_accounting_matches_strict_parser": true,
+    "last_valid_retained_without_promoting_incomplete": true,
+    "complete_boundary_this_run_no_wire_or_terminal_corruption": true,
+    "collector_v1_6_finished_and_retains_evidence": true,
+    "initial_full_preset_all_stages_completed": true,
+    "all_issued_commands_answered_without_timeout_or_cancel": true,
+    "keepalive_all_answered_no_timeout": true,
+    "keepalive_last_pong_near_active_endpoint": true,
+    "dynamic_run_declared_only": true,
+    "all_requested_mutations_atomic_and_coherent": true,
+    "fake_tree_final_files_match_mutation_chain": true,
+    "periodic_validated_and_enabled_for_all_sources": true,
+    "every_source_really_resampled_with_valid_crc_history": true,
+    "synthetic_changes_observed_on_each_mutable_source": true,
+    "fresh_and_stale_ages_were_both_persisted": true,
+    "closed_session_marks_all_sources_session_closed": true,
+    "collector_1_6_final_periodic_counts_are_coherent": true,
+    "real_chrome_capture_supplied": false
+  },
+  "session": {
+    "session": 1,
+    "duration_s": 725.022,
+    "active_duration_s": 667.191,
+    "frames_received": 39953,
+    "close_reason": "duration_reached",
+    "protocol_version": "3",
+    "crc_errors": 0,
+    "bad_frames": 0,
+    "terminal_partial_frames": 0,
+    "simulated": true
+  },
+  "commands": {
+    "total": 151,
+    "sent_count": 151,
+    "responded_count": 151,
+    "timed_out_count": 0,
+    "unsupported_count": 0,
+    "detail_progress_frames": 38829,
+    "finish_reason": "duration_reached",
+    "cancelled_count": 0,
+    "write_failed_count": 0,
+    "awaiting_count": 0,
+    "results": {
+      "response": 151
+    }
+  },
+  "terminal_boundary": {
+    "schema": "begonia-usbdiag-termination-classifier/1",
+    "trigger": "host_stop",
+    "session_close_reason": "duration_reached",
+    "classification": "host_stop_inflight_completed_during_drain",
+    "ended_mono_s": 119731.281566,
+    "ended_utc": "2026-12-26T15:04:35.218Z",
+    "tail": null,
+    "unclassified_unterminated_tail_bytes": 0,
+    "inflight_at_boundary_start": [
+      {
+        "index": 229,
+        "command": "TOUCH_DETAIL",
+        "stage": "periodic_detail",
+        "periodic": true,
+        "periodic_round": 206,
+        "result": "awaiting_response",
+        "sent_mono_s": 119725.920629282,
+        "sent_utc": "2026-12-26T15:04:27.011Z"
+      }
+    ],
+    "inflight_remaining_at_close": [],
+    "stopped_unsent_commands": 0,
+    "drain": {
+      "attempted": true,
+      "reason": "duration_reached",
+      "budget_s": 1.5,
+      "started_mono_s": 119730.93554,
+      "ended_mono_s": 119731.274608,
+      "inflight_at_start": [
+        {
+          "index": 229,
+          "command": "TOUCH_DETAIL",
+          "stage": "periodic_detail",
+          "periodic": true,
+          "periodic_round": 206,
+          "result": "awaiting_response",
+          "sent_mono_s": 119725.920629282,
+          "sent_utc": "2026-12-26T15:04:27.011Z"
+        }
+      ],
+      "bytes_read": 23329,
+      "read_calls": 6,
+      "outcome": "inflight_command_completed",
+      "elapsed_s": 0.339068,
+      "budget_overrun_s": 0.0
+    },
+    "inflight_resolution": [
+      {
+        "index": 229,
+        "command": "TOUCH_DETAIL",
+        "stage": "periodic_detail",
+        "periodic": true,
+        "periodic_round": 206,
+        "result_before_drain": "awaiting_response",
+        "result_at_close": "response",
+        "sent_mono_s": 119725.920629282,
+        "sent_utc": "2026-12-26T15:04:27.011Z",
+        "received_mono_s": 119731.215891762,
+        "received_utc": "2026-12-26T15:04:35.153Z"
+      }
+    ],
+    "crc_accounting": {
+      "normal_newline_frames": "strict parser unchanged; CRC/length/type errors always BAD_FRAME",
+      "terminal_only_rule": "classifier invoked only for an unterminated plausible B3 prefix left in _buf at finalize",
+      "incomplete_frame_checksum_evaluated": false,
+      "incomplete_frame_counted_as_validated_frame": false,
+      "crc_errors": 0,
+      "bad_frames": 0,
+      "terminal_partial_frames": 0
+    },
+    "retention": {
+      "last_valid_detail_samples_preserved": true,
+      "last_success_in_periodic_detail": true,
+      "current_incomplete_interface_export": "still missing_end/incomplete; never promoted by this boundary",
+      "note": "Existing validated captures are not rewritten. periodic_detail.sources[*].current is false after close; last_success remains historical evidence."
+    },
+    "collector_version": "1.6.0",
+    "retained_last_valid": true
+  },
+  "keepalive": {
+    "schema": "begonia-usbdiag-keepalive/1",
+    "enabled": true,
+    "command": "PING",
+    "interval_s": 10.0,
+    "pong_timeout_s": 5.0,
+    "started_mono_s": 119064.134705306,
+    "last_pong_ok_mono_s": 119722.521711088,
+    "last_pong_ok_since_start_ms": 658387.006,
+    "last_ping_mono_s": 119722.191219527,
+    "pending_ping": false,
+    "pings_sent": 49,
+    "ping_write_failures": 0,
+    "pongs_received": 49,
+    "pongs_ok": 49,
+    "pongs_late": 0,
+    "unsolicited_pongs": 0,
+    "pong_timeouts": 0,
+    "busy_deferrals": 0,
+    "deferred_busy_s": 0.0,
+    "last_rtt_ms": 330.492,
+    "max_rtt_ms": 3899.973,
+    "avg_rtt_ms": 958.124,
+    "applicable": true,
+    "last_ping_utc": "2026-12-26T15:04:23.222Z",
+    "last_pong_ok_utc": "2026-12-26T15:04:23.551Z",
+    "max_rx_gap_ms": 2865.543,
+    "reauthenticate_on_reconnect": true
+  },
+  "dynamic_samples": {
+    "WDT_DETAIL": {
+      "observed_successes_total": 45,
+      "periodic_successes_observed": 44,
+      "distinct_raw_states": 32,
+      "hash_sample_counts": {
+        "f72a5f8e6d7cc5991852e341aa8a3278595abcaaa859d3c6fae6fc8b172ae490": 1,
+        "62a46a3546626a4fd65bf44e1176387590f444efdc69a7306dc4158edd601e5f": 2,
+        "c96a96276fc56b26fb16e103151341dea86048d95cb9684b6e139944a6010627": 2,
+        "32d7b33a9e4e4d07528da199d37516fe8d4674722eadfb09cb0978cd967fc9d5": 1,
+        "77d300ba9c5e617c055bcb035ec4ddf951d3c0b7978e8327eecf2a29af11ca84": 2,
+        "0a4a8889209609310a042c0f86851ebc6f9e8e858bcae0e0937c34d70e9ca6de": 1,
+        "03c27a6027d326188b1522181ddce3084337d9e0c1dfc734a04a9087bef95126": 2,
+        "04cd63f1848296e9fee456e647411ada152696622a477abe44b356c9f1aef778": 1,
+        "3e457bba6744f2a2af30b0d627af1bed75681817acf02ad38aefff9aa97a7530": 3,
+        "14b2789e8d400f61827c9b99d3c5cdee9c3527e76ae2f985899d2007b8802f57": 1,
+        "b9d35aecd4fb6eafcd4b1611f6a2064a10dd71976c5c917cba6dc54bb637f151": 1,
+        "c7b4e07fb9d820eba1235f9b6faadcd52ac3d4a484b40237af33f5524ca96b2b": 2,
+        "4d76ad7a16d83f81432fce54898a22be87e6bea54815f53757f4dea25fc01ffa": 1,
+        "727247655d86d24d2b28bd87c38b852b3aa0c59fb4b325d9cb7ba597136f403b": 2,
+        "7357da2a4cca6e0b97a12b9507d2fddb75eb73364dc93a4fc2c0719839895da6": 1,
+        "02a2602b50875fdc0d224acf1bf4f919174e612856bbbf5c967b5d83da13b5f9": 2,
+        "def6e498aa34603755faf1a490d1ed66dcdbd109e046de7cfe03a63334fae442": 2,
+        "802e4a2829aafa3b8db918f551145719581591c2684c711907a72355613ac8ec": 1,
+        "2c3d6b46c569f7869a012342ac9be0c9044496b39eb568c4b4cff4aa4a14cb2e": 1,
+        "eeb7816322d0a31dddf0d576eea30cb85d9758ddb5db5ba14061c2ae41aa5938": 1,
+        "17cce9804e74a46cdeb46b32e49d506341e1fbe39718db83fba913161a128cbb": 1,
+        "b61a4f9c5730183944f90a6cdc13e0ddc9cc882a3a32654208a4a3b45b97bad5": 1,
+        "eab8fb43b6a260b0a9a03b5268b7bfe728a111f0e766304ee5cd133911144d68": 1,
+        "8fd644eaa45b03fd85c60e7b9d206dc80b660caf1407b8e986cc72781bd76429": 2,
+        "fc5e599ef7f6a54eef705d02255fd27fcdccb302a2d16bb139f83386843d625e": 1,
+        "8116f68de53b834d526b8634cbb17f1cb18faca17276d609965a42608c563367": 1,
+        "469c5a20335468beacc757fc17093f8324d12c9e3ef71222af200293082207b4": 1,
+        "49b8e468ccc63c02876e753bb2f26f6db47931d57802767fa92360667df66974": 1,
+        "746ae6336fd5c87961c581823cfaca6a5593edd816eb81ed5ae0e17b5e9e0163": 2,
+        "39ed859925d37ff9d09a3e815112e94cf22386ee9edb533fa399dbc4d779b72a": 1,
+        "dabd14d6295f6e4b727338f98e3d8730ac03a37e3f90dc7a1178bf099047ed97": 2,
+        "f0593107c3d463b7cdc9ac99cbe3c8908f48dc85e813060d85a92f9d04ec4515": 1
+      },
+      "representative_generations": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 119072.882404,
+        "raw_sha256": "f72a5f8e6d7cc5991852e341aa8a3278595abcaaa859d3c6fae6fc8b172ae490",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "ping_count": 42,
+          "last_ping_ms": 123456
+        },
+        "expected": {
+          "ping_count": 42,
+          "last_ping_ms": 123456
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 204,
+        "sample_seq": 44,
+        "host_receive_mono_s": 119723.516387,
+        "raw_sha256": "f0593107c3d463b7cdc9ac99cbe3c8908f48dc85e813060d85a92f9d04ec4515",
+        "generation_classes": [
+          32
+        ],
+        "got": {
+          "ping_count": 138,
+          "last_ping_ms": 667456
+        },
+        "expected": {
+          "ping_count": 138,
+          "last_ping_ms": 667456
+        }
+      }
+    },
+    "REGULATOR_DETAIL": {
+      "observed_successes_total": 14,
+      "periodic_successes_observed": 13,
+      "distinct_raw_states": 1,
+      "hash_sample_counts": {
+        "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea": 14
+      },
+      "representative_generations": [
+        0
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 119078.955887,
+        "raw_sha256": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "regulators": 44,
+          "relations": 44,
+          "registered": 301,
+          "format": "begonia-regulator-diag-v1"
+        },
+        "expected": {
+          "regulators": 44,
+          "relations": 44,
+          "registered": 301,
+          "format": "begonia-regulator-diag-v1"
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 203,
+        "sample_seq": 13,
+        "host_receive_mono_s": 119721.98851,
+        "raw_sha256": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "regulators": 44,
+          "relations": 44,
+          "registered": 301,
+          "format": "begonia-regulator-diag-v1"
+        },
+        "expected": {
+          "regulators": 44,
+          "relations": 44,
+          "registered": 301,
+          "format": "begonia-regulator-diag-v1"
+        }
+      }
+    },
+    "BATTERY_DETAIL": {
+      "observed_successes_total": 29,
+      "periodic_successes_observed": 28,
+      "distinct_raw_states": 4,
+      "hash_sample_counts": {
+        "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d": 9,
+        "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed": 6,
+        "2ebf97af6b1aafdd6250ce3eb040ea0b21d7645cf74d556b467abbba031c9047": 6,
+        "06905ea1a64a0425b278619bdff0bb4aba4c3e26e21b60e07d2d4536490061c9": 8
+      },
+      "representative_generations": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 119080.16905,
+        "raw_sha256": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+        "generation_classes": [
+          0,
+          4,
+          8,
+          12,
+          16,
+          20,
+          24,
+          28,
+          32
+        ],
+        "got": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration",
+          "voltage_mv": 3975,
+          "current_uA": -250000
+        },
+        "expected": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration",
+          "voltage_mv": 3975,
+          "current_uA": -250000
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 205,
+        "sample_seq": 28,
+        "host_receive_mono_s": 119725.868445,
+        "raw_sha256": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+        "generation_classes": [
+          0,
+          4,
+          8,
+          12,
+          16,
+          20,
+          24,
+          28,
+          32
+        ],
+        "got": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration",
+          "voltage_mv": 3975,
+          "current_uA": -250000
+        },
+        "expected": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration",
+          "voltage_mv": 3975,
+          "current_uA": -250000
+        }
+      }
+    },
+    "MT6360": {
+      "observed_successes_total": 28,
+      "periodic_successes_observed": 27,
+      "distinct_raw_states": 2,
+      "hash_sample_counts": {
+        "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9": 15,
+        "c7e096c480b6243166dc50af04f6c35008639db30665dc6e39002a62e11c7e4c": 13
+      },
+      "representative_generations": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 119081.843163,
+        "raw_sha256": "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9",
+        "generation_classes": [
+          1,
+          3,
+          5,
+          7,
+          9,
+          11,
+          13,
+          15,
+          17,
+          19,
+          21,
+          23,
+          25,
+          27,
+          29,
+          31
+        ],
+        "got": {
+          "state": "READY",
+          "online": false,
+          "present": false
+        },
+        "expected": {
+          "state": "READY",
+          "online": false,
+          "present": false
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 199,
+        "sample_seq": 27,
+        "host_receive_mono_s": 119694.019506,
+        "raw_sha256": "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9",
+        "generation_classes": [
+          1,
+          3,
+          5,
+          7,
+          9,
+          11,
+          13,
+          15,
+          17,
+          19,
+          21,
+          23,
+          25,
+          27,
+          29,
+          31
+        ],
+        "got": {
+          "state": "READY",
+          "online": false,
+          "present": false
+        },
+        "expected": {
+          "state": "READY",
+          "online": false,
+          "present": false
+        }
+      }
+    },
+    "VBIF": {
+      "observed_successes_total": 28,
+      "periodic_successes_observed": 27,
+      "distinct_raw_states": 4,
+      "hash_sample_counts": {
+        "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed": 8,
+        "2ebf97af6b1aafdd6250ce3eb040ea0b21d7645cf74d556b467abbba031c9047": 8,
+        "06905ea1a64a0425b278619bdff0bb4aba4c3e26e21b60e07d2d4536490061c9": 5,
+        "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d": 7
+      },
+      "representative_generations": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 119083.098733,
+        "raw_sha256": "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed",
+        "generation_classes": [
+          1,
+          5,
+          9,
+          13,
+          17,
+          21,
+          25,
+          29
+        ],
+        "got": {
+          "vbif_measured_mv": 2734,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 45800,
+          "ntc_temp_tenths": 260,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration"
+        },
+        "expected": {
+          "vbif_measured_mv": 2734,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 45800,
+          "ntc_temp_tenths": 260,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration"
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 201,
+        "sample_seq": 27,
+        "host_receive_mono_s": 119705.585131,
+        "raw_sha256": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+        "generation_classes": [
+          0,
+          4,
+          8,
+          12,
+          16,
+          20,
+          24,
+          28,
+          32
+        ],
+        "got": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration"
+        },
+        "expected": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration"
+        }
+      }
+    },
+    "TOUCH_DETAIL": {
+      "observed_successes_total": 45,
+      "periodic_successes_observed": 44,
+      "distinct_raw_states": 30,
+      "hash_sample_counts": {
+        "4a8414fb990fbfb8aecf56874d614ebba88bc390b8d1534078096ab2522843bd": 3,
+        "a91b6cac82a6a3c997d43b46b6e3ab61853e92921d04f2afff5c12dc453df7b9": 1,
+        "f255be293694b264b39dc326605a1d61f9b121956f66502ee86ff0cd93e1544f": 2,
+        "d42d348e4b4ba14a539b7527f09f3bca6fce7024ce26f6896c39c76f44ce91c7": 2,
+        "20a35fe8ed03a40b1df7791da23f3de665900ef2e93dfb5516b966fc0db68f7e": 1,
+        "108aa17d8cda0c3e273ef0be6a8a4cba4adcadd6d70bd00a3043b34d352de464": 2,
+        "729b8e5a38c2ad2f1e3a941653a1639c42c177bf62f0023580cd12329df95eaa": 1,
+        "2f99c3055041fa06421bb0843e904dec479e6b0cdbf4a62eb86972a115815101": 2,
+        "3bbf4d0c75d2abe939b44b05ca2461f44592acd616d9471a1414f4aec5936f17": 2,
+        "cae7ffe4d775c73c9ecd499313c2b42451b57a590a3f3817912a445f776097ec": 1,
+        "df6d59d56bc215d537519355484b24cab4516c114b08e64354d8f8d1484f8591": 2,
+        "365a5ba29c72e60ec4ea24d90f1fc2500eeee6ec1fcde3db66db3de3bdf399cf": 1,
+        "ba303e7bc70d8056cc9793219af9a098d24c1faf4430e9d9b8fac4bd8c4b6f43": 2,
+        "602fec469474975f0fb0b79901b5a417f2370da7e8fc58ebcc9db4df5cfa2da0": 1,
+        "634f6aa4a8962ffabd1ac6e39a101f117bcaaaae11fb42531ec8e14407d30a8a": 2,
+        "9866f6ea5502e113664dc28a74cc9215ccdfa1d7a6f1ff07e4d8c4da148244b3": 1,
+        "6d8fd86c254b8e7357966c4e069511545e0b37055db9bde3b140681458b01fd5": 1,
+        "07b12aecc187f95b1cfb35c278ecc36e49b93f1a848f0b1fcc0b6f91705ece62": 2,
+        "70978322e5bffb321e1c780efbd7efe0103c334b314f1d4b4d6fc9f71b7a7203": 2,
+        "1decc1d5d0e310658166845aed1e271dfbcd03c856277e77bee42653d4a416af": 1,
+        "f8b7fbc9bbc383854c40230c6ad2b05d0efa8bb17cce9a290f7137d508fab731": 1,
+        "68324c59e944dd7dd9085fd96e5ffbec1714a4a78eec8b76f8d03f0ba5e7252a": 2,
+        "59b38cb8806efcb719e23ac4f18348da1286e7778e0da125170a8c6654e974b9": 2,
+        "5ad3148c7de2b70dbdbb7608d16dae7e3f1235ebd76840f5c5cdb9115537543b": 1,
+        "1f76c3442c47c5ccc0ee7ed701c767494f44973cbe5a190ff8b6b88e055198d3": 1,
+        "89f50bcf27d4fd38e65788968b14743acd959916d9f18cf96a2736f596b29d55": 1,
+        "23d0fd3aa6b1441dba77637021a21946d06555c55a48f98250671afa176ed029": 1,
+        "775ab5b86c33f2d6017a15d42449c787f94031e6109edb76d98458d9649e185d": 1,
+        "73570be12b828dc1a1c3d2115287edd4491de77139e1cb1ed51569b4aaad7826": 2,
+        "aef5f83241225f44a89fa3f2c335ebf33ebd0994dc22ee329963d23735d465af": 1
+      },
+      "representative_generations": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        20,
+        21,
+        22,
+        23,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 119086.847169,
+        "raw_sha256": "4a8414fb990fbfb8aecf56874d614ebba88bc390b8d1534078096ab2522843bd",
+        "generation_classes": [
+          1
+        ],
+        "got": {
+          "state": "UP",
+          "points": 0,
+          "x": 422,
+          "y": 900,
+          "frames": 19,
+          "touches": 9,
+          "up": 1,
+          "down": 0,
+          "last_points": 0,
+          "real_touch": true,
+          "stages": 18,
+          "ladder_steps": 18,
+          "steps_ok": 18
+        },
+        "expected": {
+          "state": "UP",
+          "points": 0,
+          "x": 422,
+          "y": 900,
+          "frames": 19,
+          "touches": 9,
+          "up": 1,
+          "down": 0,
+          "last_points": 0,
+          "real_touch": true,
+          "stages": 18,
+          "ladder_steps": 18,
+          "steps_ok": 18
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 206,
+        "sample_seq": 44,
+        "host_receive_mono_s": 119731.215892,
+        "raw_sha256": "aef5f83241225f44a89fa3f2c335ebf33ebd0994dc22ee329963d23735d465af",
+        "generation_classes": [
+          32
+        ],
+        "got": {
+          "state": "DOWN",
+          "points": 1,
+          "x": 549,
+          "y": 847,
+          "frames": 81,
+          "touches": 40,
+          "up": 31,
+          "down": 1,
+          "last_points": 1,
+          "real_touch": true,
+          "stages": 18,
+          "ladder_steps": 18,
+          "steps_ok": 18
+        },
+        "expected": {
+          "state": "DOWN",
+          "points": 1,
+          "x": 549,
+          "y": 847,
+          "frames": 81,
+          "touches": 40,
+          "up": 31,
+          "down": 1,
+          "last_points": 1,
+          "real_touch": true,
+          "stages": 18,
+          "ladder_steps": 18,
+          "steps_ok": 18
+        }
+      }
+    },
+    "ANDROID_OBS": {
+      "observed_successes_total": 24,
+      "periodic_successes_observed": 23,
+      "distinct_raw_states": 1,
+      "hash_sample_counts": {
+        "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e": 24
+      },
+      "representative_generations": [
+        0
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 119087.404787,
+        "raw_sha256": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "stage_count": 1,
+          "records_count": 1,
+          "stage": "early"
+        },
+        "expected": {
+          "stage_count": 1,
+          "records_count": 1,
+          "stage": "early"
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 202,
+        "sample_seq": 23,
+        "host_receive_mono_s": 119708.094144,
+        "raw_sha256": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "stage_count": 1,
+          "records_count": 1,
+          "stage": "early"
+        },
+        "expected": {
+          "stage_count": 1,
+          "records_count": 1,
+          "stage": "early"
+        }
+      }
+    }
+  },
+  "freshness_rows_per_source": {
+    "WDT_DETAIL": {
+      "awaiting_first_success": 29,
+      "fresh": 934,
+      "stale": 218,
+      "session_closed": 1
+    },
+    "REGULATOR_DETAIL": {
+      "awaiting_first_success": 41,
+      "fresh": 1140,
+      "session_closed": 1
+    },
+    "BATTERY_DETAIL": {
+      "awaiting_first_success": 46,
+      "fresh": 1039,
+      "stale": 96,
+      "session_closed": 1
+    },
+    "MT6360": {
+      "awaiting_first_success": 50,
+      "fresh": 988,
+      "stale": 143,
+      "session_closed": 1
+    },
+    "VBIF": {
+      "awaiting_first_success": 55,
+      "fresh": 1046,
+      "stale": 80,
+      "session_closed": 1
+    },
+    "TOUCH_DETAIL": {
+      "awaiting_first_success": 62,
+      "fresh": 506,
+      "stale": 613,
+      "session_closed": 1
+    },
+    "ANDROID_OBS": {
+      "awaiting_first_success": 66,
+      "fresh": 1102,
+      "stale": 13,
+      "session_closed": 1
+    }
+  },
+  "periodic_final_counts": {
+    "attempt_count": 213,
+    "cancelled_count": 0,
+    "coalesced_count": 76,
+    "deferred_count": 1251,
+    "failure_count": 0,
+    "invalid_sample_count": 0,
+    "queued_count": 206,
+    "stale_capture_count": 0,
+    "success_count": 213,
+    "timeout_count": 0,
+    "unsupported_count": 0,
+    "write_failed_count": 0
+  },
+  "periodic_final_sources": {
+    "WDT_DETAIL": {
+      "period_s": 5.0,
+      "stale_after_s": 12.5,
+      "attempt_count": 45,
+      "success_count": 45,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "timeout_count": 0,
+      "invalid_sample_count": 0,
+      "write_failed_count": 0,
+      "deferred_count": 231,
+      "coalesced_count": 0,
+      "sample_seq": 44,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "REGULATOR_DETAIL": {
+      "period_s": 30.0,
+      "stale_after_s": 75.0,
+      "attempt_count": 14,
+      "success_count": 14,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "timeout_count": 0,
+      "invalid_sample_count": 0,
+      "write_failed_count": 0,
+      "deferred_count": 64,
+      "coalesced_count": 0,
+      "sample_seq": 13,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "BATTERY_DETAIL": {
+      "period_s": 10.0,
+      "stale_after_s": 25.0,
+      "attempt_count": 29,
+      "success_count": 29,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "timeout_count": 0,
+      "invalid_sample_count": 0,
+      "write_failed_count": 0,
+      "deferred_count": 156,
+      "coalesced_count": 0,
+      "sample_seq": 28,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "MT6360": {
+      "period_s": 10.0,
+      "stale_after_s": 25.0,
+      "attempt_count": 28,
+      "success_count": 28,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "timeout_count": 0,
+      "invalid_sample_count": 0,
+      "write_failed_count": 0,
+      "deferred_count": 168,
+      "coalesced_count": 0,
+      "sample_seq": 27,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "VBIF": {
+      "period_s": 10.0,
+      "stale_after_s": 25.0,
+      "attempt_count": 28,
+      "success_count": 28,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "timeout_count": 0,
+      "invalid_sample_count": 0,
+      "write_failed_count": 0,
+      "deferred_count": 220,
+      "coalesced_count": 0,
+      "sample_seq": 27,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "TOUCH_DETAIL": {
+      "period_s": 2.0,
+      "stale_after_s": 5.0,
+      "attempt_count": 45,
+      "success_count": 45,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "timeout_count": 0,
+      "invalid_sample_count": 0,
+      "write_failed_count": 0,
+      "deferred_count": 257,
+      "coalesced_count": 76,
+      "sample_seq": 44,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "ANDROID_OBS": {
+      "period_s": 15.0,
+      "stale_after_s": 37.5,
+      "attempt_count": 24,
+      "success_count": 24,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "timeout_count": 0,
+      "invalid_sample_count": 0,
+      "write_failed_count": 0,
+      "deferred_count": 155,
+      "coalesced_count": 0,
+      "sample_seq": 23,
+      "freshness": "session_closed",
+      "state": "finished"
+    }
+  },
+  "harness": {
+    "elapsed_s": 754.779,
+    "parameters": {
+      "collector_duration_s": 670.0,
+      "hard_timeout_s": 745.0,
+      "device_timeout_s": 1800,
+      "host_timeout_s": 900,
+      "ping_interval_s": 10.0,
+      "pong_timeout_s": 5.0,
+      "command_timeout_s": 60.0,
+      "preset": "full",
+      "max_chunk": 64,
+      "chunk_delay_s": 0.0005,
+      "dynamic": true,
+      "mutation_start_s": 20.0,
+      "mutation_interval_s": 20.0,
+      "mutation_count": 32
+    },
+    "bridge": {
+      "device_to_host_bytes": 11589330,
+      "host_to_device_bytes": 2777
+    },
+    "provenance": {
+      "transport": "POSIX_PTY_SIMULATION",
+      "runtime": "QEMU_USER",
+      "device_binary": "/mnt/d/Project/REDMI/repo/tools/combined_diag_initramfs/init.sim",
+      "device_binary_sha256": "c8a1c7e618ec0c6865bb0d08794e120d224991bf8c3754ec248568bde3a2f61e",
+      "collector": "/mnt/d/Project/REDMI/repo/tools/usb_diag_collector/usb_diag_collector.py",
+      "collector_cli_pid": 1875900,
+      "collector_exit_code": 0,
+      "device_exit_code": -9,
+      "fixture_scenario": "rich-dynamic",
+      "fixture_data": "MOCK_FIXTURE",
+      "real_device": false,
+      "kernel_boot": false,
+      "display": false,
+      "usb_hardware": false,
+      "simulated": true,
+      "dynamic_simulated_fixture": true
+    },
+    "mutations": {
+      "applied": 128,
+      "requested": 32
+    }
+  },
+  "capture": null,
+  "artifacts": {
+    "session_summary_sha256": "05f592421b9b5654c3f107ca780ffc51da9c5283c449b64dbb19ac05210c65a5",
+    "telemetry_history_sha256": "7703d206c8ec297016febdb3d02ad52de26520b2881afc8eac9415acea172656",
+    "latest_telemetry_sha256": "b2827474bc0629f909bc576eb49f0755c5e1554bcc1ed892cfaa035ce03c5f05",
+    "mutations_sha256": "760e78168faf39f4c7e7f42acdadf62fac30f3a336afedb43a93f9a050eaea20",
+    "collector_source_sha256": "32ac720451d5e5ac637defdfb1ac69bb5da9ac1db439b604b881bc8f6fed5dc4",
+    "periodic_source_sha256": "719156dfeb5f44a31bfb3637767c2e3f7486c458f8cc84387498486e9d8828a1",
+    "boundary_source_sha256": "8674fbb1c147c98fe7d6898995e7f82a96a1f6d21603b40d2b0cbdb6680f2d34",
+    "validator_source_sha256": "0ebb7336651be7978f4a57bf3403429beb72e46f0f40e381c57d920de7663aec"
+  }
+}

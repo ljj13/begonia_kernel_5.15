@@ -246,7 +246,7 @@ class KeepaliveCollectIntegrationTests(unittest.TestCase):
         self.addCleanup(tmpdir.cleanup)
         args = cmd_args(Path(tmpdir.name) / "run", 380)
         manifest = self.run_collect(FakeSerial, clock, args)
-        self.assertEqual(manifest["version"], "1.5.0")
+        self.assertEqual(manifest["version"], "1.6.0")
         self.assertEqual(manifest["exit_reason"], "duration_reached")
         self.assertEqual(len(manifest["sessions"]), 1)
         self.assertEqual(len(FakeSerial.instances), 1)

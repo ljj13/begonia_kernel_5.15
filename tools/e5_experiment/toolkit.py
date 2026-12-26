@@ -27,7 +27,8 @@ REQUIRED_CAPS = {
                        "late-grace", "simulated-marking"},
 }
 SOLO_DASHBOARD_SENTINELS = {
-    "latest-telemetry": '"latest_telemetry.json"', "session-summary": '"session_summary.json"',
+    # Dashboard consumes Collector's usb_event_summary.json (live/synthetic summary view).
+    "latest-telemetry": '"latest_telemetry.json"', "session-summary": '"usb_event_summary.json"',
     "live-status": '"live_status.json"', "simulated-marking": '"--simulated"', "dump-api": '"--dump"',
 }
 CAPTURE_SENTINELS = {
@@ -106,7 +107,10 @@ def build_toolkit(*, created_utc: str, collector: Path, dashboard: Path, capture
             facts = {"version": None, "capabilities": ["pinned-executable"]}
         components[name] = {"kind": kind, "path": str(path.resolve()), "sha256": digest, "bytes": size,
                             "version": facts["version"], "capabilities": facts["capabilities"]}
-    return {"schema": TOOLKIT_SCHEMA, "created_utc": stamp, "components": components}
+    doc = {"schema": TOOLKIT_SCHEMA, "created_utc": stamp, "components": components}
+    # Never emit a generated pin that its own strict verifier would reject (hash the explicit inputs again).
+    verify_toolkit_doc(doc, rehash=True)
+    return doc
 
 
 def verify_toolkit_doc(doc: Any, *, rehash: bool = True) -> dict:

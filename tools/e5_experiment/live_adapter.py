@@ -1,7 +1,10 @@
 """Live hardware adapter, imported only by an explicitly authorized operator entry.
 
-This module is never imported by offline tests or CLI dry-run.  It adds no automatic retries.
-The command executable and its digest are supplied by the verified toolkit manifest, not PATH.
+Production callers import this lazily only through the explicit live operator entry.  Offline tests
+may import it solely to check pre-spawn refusals with `_run` replaced by a fail-immediately sentinel.
+It is never used by the mock runner and adds no automatic retries.  The executable is supplied by
+the verified toolkit manifest, not PATH; its bytes and the gate-owned pinned handle are checked
+immediately before constructing the single flash command.
 """
 from __future__ import annotations
 
@@ -10,13 +13,17 @@ import stat
 import subprocess
 from pathlib import Path
 
-from .common import E5Error, refuse, require, sha256_file
-from .gate import AdapterResult
+from .common import E5Error, refuse, require, require_sha, sha256_file
+from .gate import AdapterResult, PinnedImage
 
 
 class FastbootBootAdapter:
     def __init__(self, exe: Path, reviewed_sha256: str, reviewed_version: str):
         self.exe = Path(exe)
+        require(self.exe.is_absolute(), "fastboot_tool_unpinned", "an absolute reviewed executable path is required")
+        require_sha(reviewed_sha256, "fastboot_tool_unpinned", "reviewed fastboot sha256")
+        require(isinstance(reviewed_version, str) and bool(reviewed_version.strip()),
+                "fastboot_tool_unpinned", "operator must state the reviewed version label")
         self.reviewed_sha256 = reviewed_sha256
         self.reviewed_version = reviewed_version
 
@@ -40,6 +47,9 @@ class FastbootBootAdapter:
 
     def write_boot(self, pinned, *, serial: str, timeout_s: float) -> AdapterResult:
         # pinned is the gate-owned immutable copy; no path supplied by a caller can replace it.
+        # Recheck the still-held verified object immediately before constructing the command.
+        require(isinstance(pinned, PinnedImage), "fastboot_unverified_image", "gate-owned PinnedImage required")
+        pinned.reverify()
         try:
             r = self._run(["-s", serial, "flash", "boot", str(pinned.path)], timeout_s)
         except subprocess.TimeoutExpired:

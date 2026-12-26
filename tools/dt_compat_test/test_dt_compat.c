@@ -114,6 +114,18 @@ enum touch_fixture_mode {
 	TOUCH_FIX_BAD_PHANDLE,
 	TOUCH_FIX_DUPLICATE_PHANDLE,
 	TOUCH_FIX_ONE_CELL,
+	TOUCH_FIX_CANONICAL,
+	TOUCH_FIX_BOTH_CANONICAL,
+	TOUCH_FIX_BAD_BIAS_VALUE,
+	TOUCH_FIX_BAD_BIAS_DIRECTION,
+	TOUCH_FIX_BAD_SLEW,
+	TOUCH_FIX_BAD_PINMUX,
+	TOUCH_FIX_EXTRA_CHILD_PROP,
+	TOUCH_FIX_EXTRA_WRAPPER_PROP,
+	TOUCH_FIX_MISSING_BIAS,
+	TOUCH_FIX_BAD_OUTPUT,
+	TOUCH_FIX_EXTRA_CHILD_NODE,
+	TOUCH_FIX_BAD_PARENT,
 };
 
 struct cfg {
@@ -497,9 +509,21 @@ static const char touch_fixture_names[] =
 
 static void add_touch_nodes(void *fdt, const struct cfg *c)
 {
-	int mode = c->touch_mode;
+int mode = c->touch_mode;
 	bool root_owns = mode == TOUCH_FIX_ROOT_ONLY ||
+			 mode == TOUCH_FIX_CANONICAL ||
+			 mode == TOUCH_FIX_BAD_BIAS_VALUE ||
+			 mode == TOUCH_FIX_BAD_BIAS_DIRECTION ||
+			 mode == TOUCH_FIX_BAD_SLEW ||
+			 mode == TOUCH_FIX_BAD_PINMUX ||
+			 mode == TOUCH_FIX_EXTRA_CHILD_PROP ||
+			 mode == TOUCH_FIX_EXTRA_WRAPPER_PROP ||
+			 mode == TOUCH_FIX_MISSING_BIAS ||
+			 mode == TOUCH_FIX_BAD_OUTPUT ||
+			 mode == TOUCH_FIX_EXTRA_CHILD_NODE ||
+			 mode == TOUCH_FIX_BAD_PARENT ||
 			 mode == TOUCH_FIX_BOTH_IDENTICAL ||
+			 mode == TOUCH_FIX_BOTH_CANONICAL ||
 			 mode == TOUCH_FIX_BOTH_CONFLICT ||
 			 mode == TOUCH_FIX_NO_SUSPEND ||
 			 mode == TOUCH_FIX_CHILD_PARTIAL ||
@@ -509,6 +533,7 @@ static void add_touch_nodes(void *fdt, const struct cfg *c)
 			 mode == TOUCH_FIX_ONE_CELL;
 	bool child_owns = mode == TOUCH_FIX_CHILD_ONLY ||
 			  mode == TOUCH_FIX_BOTH_IDENTICAL ||
+			  mode == TOUCH_FIX_BOTH_CANONICAL ||
 			  mode == TOUCH_FIX_BOTH_CONFLICT ||
 			  mode == TOUCH_FIX_CHILD_PARTIAL;
 	u32 active[2] = { cpu_to_be32(0x180), cpu_to_be32(0x181) };
@@ -627,16 +652,75 @@ static void *build_dt(const struct cfg *c)
 	F(fdt_property_u32(buf, "interrupts", 0xcc));
 	if (c->touch_mode != TOUCH_FIX_NONE) {
 		static const char * const states[] = {
-			"ts_int_active", "ts_int_suspend",
-			"ts_reset_active", "ts_reset_suspend",
+			"ts_int_active", "ts_reset_active",
+			"ts_int_suspend", "ts_reset_suspend",
 		};
 		int i;
 
 		for (i = 0; i < 4; i++) {
-			if (c->touch_mode == TOUCH_FIX_BAD_PHANDLE && i == 3)
+			if ((c->touch_mode == TOUCH_FIX_BAD_PHANDLE ||
+			     c->touch_mode == TOUCH_FIX_BAD_PARENT) && i == 3)
 				continue;
 			F(fdt_begin_node(buf, states[i]));
 			F(fdt_property_u32(buf, "phandle", 0x180 + i));
+			if (c->touch_mode == TOUCH_FIX_EXTRA_WRAPPER_PROP)
+				F(fdt_property_u32(buf, "vendor,unexpected", 7));
+			F(fdt_begin_node(buf, "pins_cmd_dat"));
+			F(fdt_property_u32(buf, "pinmux",
+				c->touch_mode == TOUCH_FIX_BAD_PINMUX && i == 0 ?
+				0x200 : (i % 2 ? 0x200 : 0x100)));
+			if (c->touch_mode != TOUCH_FIX_CANONICAL &&
+			    c->touch_mode != TOUCH_FIX_BOTH_CANONICAL) {
+				bool bad_slew = c->touch_mode == TOUCH_FIX_BAD_SLEW &&
+						i == 2;
+
+				F(fdt_property_u32(buf, "slew-rate",
+						   bad_slew ? 1 : 0));
+			}
+			if (!(c->touch_mode == TOUCH_FIX_MISSING_BIAS && i == 0)) {
+				u32 bias_arg = (c->touch_mode == TOUCH_FIX_CANONICAL ||
+					c->touch_mode == TOUCH_FIX_BOTH_CANONICAL) ?
+					1 : 11;
+				const char *bias_name;
+
+				if (c->touch_mode == TOUCH_FIX_BAD_BIAS_VALUE &&
+				    i == 0)
+					bias_arg = 2;
+				if (i == 0)
+					bias_name =
+						c->touch_mode ==
+						TOUCH_FIX_BAD_BIAS_DIRECTION ?
+						"bias-pull-up" :
+						"bias-pull-down";
+				else if (i == 1)
+					bias_name = "bias-pull-up";
+				else
+					bias_name = "bias-disable";
+				if (i < 2)
+					F(fdt_property_u32(buf, bias_name,
+							   bias_arg));
+				else
+					F(fdt_property(buf, bias_name, NULL, 0));
+			}
+			if (i == 1) {
+				if (c->touch_mode == TOUCH_FIX_BAD_OUTPUT)
+					F(fdt_property(buf, "output-low", NULL, 0));
+				else
+					F(fdt_property(buf, "output-high", NULL, 0));
+			}
+			if (i == 3) {
+				if (c->touch_mode == TOUCH_FIX_BAD_OUTPUT)
+					F(fdt_property(buf, "output-high", NULL, 0));
+				else
+					F(fdt_property(buf, "output-low", NULL, 0));
+			}
+			if (c->touch_mode == TOUCH_FIX_EXTRA_CHILD_PROP)
+				F(fdt_property_u32(buf, "vendor,unexpected", 7));
+			if (c->touch_mode == TOUCH_FIX_EXTRA_CHILD_NODE) {
+				F(fdt_begin_node(buf, "extra"));
+				F(fdt_end_node(buf));
+			}
+			F(fdt_end_node(buf));
 			F(fdt_end_node(buf));
 		}
 		if (c->touch_mode == TOUCH_FIX_DUPLICATE_PHANDLE) {
@@ -646,6 +730,17 @@ static void *build_dt(const struct cfg *c)
 		}
 	}
 	F(fdt_end_node(buf));
+	if (c->touch_mode == TOUCH_FIX_BAD_PARENT) {
+		F(fdt_begin_node(buf, "ts_reset_suspend"));
+		F(fdt_property_u32(buf, "phandle", 0x183));
+		F(fdt_begin_node(buf, "pins_cmd_dat"));
+		F(fdt_property_u32(buf, "pinmux", 0x200));
+		F(fdt_property_u32(buf, "slew-rate", 0));
+		F(fdt_property(buf, "bias-disable", NULL, 0));
+		F(fdt_property(buf, "output-low", NULL, 0));
+		F(fdt_end_node(buf));
+		F(fdt_end_node(buf));
+	}
 
 	F(fdt_begin_node(buf, "pwrap@1000d000"));
 	F(fdt_property_string(buf, "compatible", "mediatek,mt6785-pwrap"));
@@ -3664,6 +3759,65 @@ static void check_touch_states(void *fdt, int node, bool present)
 	check_touch_pair(fdt, node, "pinctrl-1", 0x182, 0x183);
 }
 
+/* Verify the normalized register-facing values, not just phandle wiring. */
+static void check_touch_payloads(void *fdt)
+{
+	static const char * const names[] = {
+		"ts_int_active", "ts_reset_active",
+		"ts_int_suspend", "ts_reset_suspend",
+	};
+	int pinctrl = fdt_path_offset(fdt, "/pinctrl");
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		const char *bias = i == 0 ? "bias-pull-down" :
+			i == 1 ? "bias-pull-up" : "bias-disable";
+		const char *other = i == 0 ? "bias-pull-up" :
+			i == 1 ? "bias-pull-down" : "bias-pull-up";
+		const char *output = i == 1 ? "output-high" :
+			i == 3 ? "output-low" : NULL;
+		const void *prop;
+		int wrapper, child, len;
+		u32 val;
+
+		wrapper = fdt_node_offset_by_phandle(fdt, 0x180 + i);
+		CHECK(wrapper >= 0);
+		CHECK(fdt_parent_offset(fdt, wrapper) == pinctrl);
+		CHECK(!strcmp(fdt_get_name(fdt, wrapper, NULL), names[i]));
+		child = fdt_first_subnode(fdt, wrapper);
+		CHECK(child >= 0);
+		CHECK(!strcmp(fdt_get_name(fdt, child, NULL), "pins_cmd_dat"));
+		CHECK(fdt_next_subnode(fdt, child) == -FDT_ERR_NOTFOUND);
+
+		prop = fdt_getprop(fdt, child, "pinmux", &len);
+		CHECK(prop != NULL && len == 4);
+		val = fdt32_to_cpu(*(const __be32 *)prop);
+		CHECK(val == (i == 0 || i == 2 ? 0x100U : 0x200U));
+
+		prop = fdt_getprop(fdt, child, bias, &len);
+		CHECK(prop != NULL);
+		if (i < 2) {
+			CHECK(len == 4);
+			val = fdt32_to_cpu(*(const __be32 *)prop);
+			CHECK(val == 1);
+		} else {
+			CHECK(len == 0);
+		}
+		CHECK(fdt_getprop(fdt, child, other, NULL) == NULL);
+		CHECK(fdt_getprop(fdt, child, "slew-rate", NULL) == NULL);
+		prop = fdt_getprop(fdt, child, output ? output : "output-high", &len);
+		if (output) {
+			CHECK(prop != NULL && len == 0);
+		} else {
+			CHECK(prop == NULL);
+		}
+		if (i != 1)
+			CHECK(fdt_getprop(fdt, child, "output-high", NULL) == NULL);
+		if (i != 3)
+			CHECK(fdt_getprop(fdt, child, "output-low", NULL) == NULL);
+	}
+}
+
 static void *touch_fixture(int mode)
 {
 	struct cfg c = { .pinctrl_already = true, .touch_mode = mode };
@@ -3692,6 +3846,7 @@ static void test_touch_pinctrl_root_only(void)
 	child = fdt_subnode_offset(fdt, bus, "touch_spi@0");
 	check_touch_states(fdt, root, true);
 	check_touch_states(fdt, child, true);
+	check_touch_payloads(fdt);
 	free(fdt);
 }
 
@@ -3726,15 +3881,16 @@ static void test_touch_pinctrl_both_identical(void)
 	initial_boot_params = dt;
 	begonia_dt_compat_early_fixup();
 	fdt = (void *)initial_boot_params;
-	CHECK(fdt == dt);
-	CHECK(shim_alloc_count == 0);
-	CHECK(shim_free_count == 0);
+	CHECK(fdt != dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
 	check_touch_other_props(fdt);
 	root = fdt_path_offset(fdt, "/ts_novatek");
 	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
 	check_touch_states(fdt, root, true);
 	check_touch_states(fdt, child, true);
-	free(dt);
+	check_touch_payloads(fdt);
+	free(fdt);
 }
 
 static void test_touch_pinctrl_both_conflict(void)
@@ -3861,15 +4017,21 @@ static void test_touch_pinctrl_bad_names(void)
 
 static void check_touch_rejected(int mode)
 {
-	void *dt, *fdt;
+	void *dt, *fdt, *before;
 	int root, child;
+	u32 size;
 
 	dt = touch_fixture(mode);
+	size = fdt_totalsize(dt);
+	before = malloc(size);
+	CHECK(before != NULL);
+	memcpy(before, dt, size);
 	reset_counters();
 	initial_boot_params = dt;
 	begonia_dt_compat_early_fixup();
 	fdt = (void *)initial_boot_params;
 	CHECK(fdt == dt);
+	CHECK(memcmp(before, fdt, size) == 0);
 	CHECK(shim_alloc_count == 1);
 	CHECK(shim_free_count == 1);
 	check_touch_other_props(fdt);
@@ -3879,7 +4041,95 @@ static void check_touch_rejected(int mode)
 	CHECK(fdt_getprop(fdt, root, "pinctrl-0", NULL) != NULL);
 	CHECK(fdt_getprop(fdt, root, "pinctrl-1", NULL) != NULL);
 	check_touch_states(fdt, child, false);
+	free(before);
 	free(dt);
+}
+
+static void test_touch_pinctrl_canonical_root_only(void)
+{
+	void *dt, *fdt;
+	int child;
+
+	dt = touch_fixture(TOUCH_FIX_CANONICAL);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt != dt);
+	CHECK(shim_alloc_count == 2);
+	CHECK(shim_free_count == 1);
+	check_touch_other_props(fdt);
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	check_touch_states(fdt, child, true);
+	check_touch_payloads(fdt);
+	free(fdt);
+}
+
+static void test_touch_pinctrl_both_canonical(void)
+{
+	void *dt, *fdt;
+
+	dt = touch_fixture(TOUCH_FIX_BOTH_CANONICAL);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	CHECK(fdt == dt);
+	CHECK(shim_alloc_count == 0);
+	CHECK(shim_free_count == 0);
+	check_touch_other_props(fdt);
+	check_touch_payloads(fdt);
+	free(dt);
+}
+
+static void test_touch_pinctrl_bad_bias_value(void)
+{
+	check_touch_rejected(TOUCH_FIX_BAD_BIAS_VALUE);
+}
+
+static void test_touch_pinctrl_bad_bias_direction(void)
+{
+	check_touch_rejected(TOUCH_FIX_BAD_BIAS_DIRECTION);
+}
+
+static void test_touch_pinctrl_bad_slew(void)
+{
+	check_touch_rejected(TOUCH_FIX_BAD_SLEW);
+}
+
+static void test_touch_pinctrl_bad_pinmux(void)
+{
+	check_touch_rejected(TOUCH_FIX_BAD_PINMUX);
+}
+
+static void test_touch_pinctrl_extra_child_prop(void)
+{
+	check_touch_rejected(TOUCH_FIX_EXTRA_CHILD_PROP);
+}
+
+static void test_touch_pinctrl_extra_wrapper_prop(void)
+{
+	check_touch_rejected(TOUCH_FIX_EXTRA_WRAPPER_PROP);
+}
+
+static void test_touch_pinctrl_missing_bias(void)
+{
+	check_touch_rejected(TOUCH_FIX_MISSING_BIAS);
+}
+
+static void test_touch_pinctrl_bad_output(void)
+{
+	check_touch_rejected(TOUCH_FIX_BAD_OUTPUT);
+}
+
+static void test_touch_pinctrl_extra_child_node(void)
+{
+	check_touch_rejected(TOUCH_FIX_EXTRA_CHILD_NODE);
+}
+
+static void test_touch_pinctrl_bad_parent(void)
+{
+	check_touch_rejected(TOUCH_FIX_BAD_PARENT);
 }
 
 static void test_touch_pinctrl_bad_phandle(void)
@@ -3927,10 +4177,49 @@ static void test_touch_pinctrl_idempotent(void)
 	bus = fdt_path_offset(again, "/spi5@11019000");
 	child = fdt_subnode_offset(again, bus, "touch_spi@0");
 	check_touch_states(again, child, true);
+	check_touch_payloads(again);
 	free(before);
 	free(first);
 }
 
+#ifdef BEGONIA_TOUCH_GATE_ONLY
+int main(void)
+{
+#ifdef CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS
+#ifndef CONFIG_BEGONIA_TOUCH_HW_ISOLATION
+#error "The disabled-driver gate must not compile the Touch sanitizer."
+#endif
+#else
+#error "The isolation gate must model the inherited NVT Kconfig symbol."
+#endif
+	void *dt = touch_fixture(TOUCH_FIX_ROOT_ONLY);
+	void *before, *fdt;
+	u32 size = fdt_totalsize(dt);
+	int root, child;
+
+	before = malloc(size);
+	CHECK(before != NULL);
+	memcpy(before, dt, size);
+	reset_counters();
+	initial_boot_params = dt;
+	begonia_dt_compat_early_fixup();
+	fdt = (void *)initial_boot_params;
+	/* With NVT disabled, legacy active bias and slew-rate stay untouched. */
+	CHECK(fdt == dt);
+	CHECK(memcmp(before, fdt, size) == 0);
+	CHECK(shim_alloc_count == 0);
+	CHECK(shim_free_count == 0);
+	root = fdt_path_offset(fdt, "/ts_novatek");
+	child = fdt_path_offset(fdt, "/spi5@11019000/touch_spi@0");
+	CHECK(root >= 0 && child >= 0);
+	CHECK(fdt_getprop(fdt, root, "pinctrl-0", NULL) != NULL);
+	check_touch_states(fdt, child, false);
+	printf("touch-disabled gate: %d failure(s)\n", failures);
+	free(before);
+	free(dt);
+	return failures ? 1 : 0;
+}
+#else
 int main(void)
 {
 	struct test tests[] = {
@@ -4006,6 +4295,8 @@ int main(void)
 		{ "regulator_safe_non_target", test_regulator_safe_non_target },
 		{ "plan_a_vs1", test_plan_a_vs1 },
 		{ "touch_pinctrl_root_only", test_touch_pinctrl_root_only },
+		{ "touch_pinctrl_canonical_root_only", test_touch_pinctrl_canonical_root_only },
+		{ "touch_pinctrl_both_canonical", test_touch_pinctrl_both_canonical },
 		{ "touch_pinctrl_child_only", test_touch_pinctrl_child_only },
 		{ "touch_pinctrl_both_identical", test_touch_pinctrl_both_identical },
 		{ "touch_pinctrl_both_conflict", test_touch_pinctrl_both_conflict },
@@ -4016,6 +4307,16 @@ int main(void)
 		{ "touch_pinctrl_bad_phandle", test_touch_pinctrl_bad_phandle },
 		{ "touch_pinctrl_duplicate_phandle", test_touch_pinctrl_duplicate_phandle },
 		{ "touch_pinctrl_one_cell", test_touch_pinctrl_one_cell },
+		{ "touch_pinctrl_bad_bias_value", test_touch_pinctrl_bad_bias_value },
+		{ "touch_pinctrl_bad_bias_direction", test_touch_pinctrl_bad_bias_direction },
+		{ "touch_pinctrl_bad_slew", test_touch_pinctrl_bad_slew },
+		{ "touch_pinctrl_bad_pinmux", test_touch_pinctrl_bad_pinmux },
+		{ "touch_pinctrl_extra_child_prop", test_touch_pinctrl_extra_child_prop },
+		{ "touch_pinctrl_extra_wrapper_prop", test_touch_pinctrl_extra_wrapper_prop },
+		{ "touch_pinctrl_missing_bias", test_touch_pinctrl_missing_bias },
+		{ "touch_pinctrl_bad_output", test_touch_pinctrl_bad_output },
+		{ "touch_pinctrl_extra_child_node", test_touch_pinctrl_extra_child_node },
+		{ "touch_pinctrl_bad_parent", test_touch_pinctrl_bad_parent },
 		{ "touch_pinctrl_idempotent", test_touch_pinctrl_idempotent },
 	};
 	int i, n = sizeof(tests) / sizeof(tests[0]);
@@ -4035,3 +4336,4 @@ int main(void)
 	printf("\n%d/%d tests passed\n", n - failures, n);
 	return failures ? 1 : 0;
 }
+#endif

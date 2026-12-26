@@ -104,6 +104,8 @@
       has_value: hasValue, last_success_rejected: r.last_success_rejected === true,
       state: str(r.state) || "unknown", freshness: freshness, display_freshness: display,
       current: current, age_s: num(r.age_s), period_s: num(r.period_s), stale_after_s: num(r.stale_after_s),
+      fresh_until_mono_s: num(r.fresh_until_mono_s), invalidated_mono_s: num(r.invalidated_mono_s),
+      invalidation_reason: str(r.invalidation_reason),
       next_due_mono_s: num(r.next_due_mono_s), stale_reason: str(r.stale_reason),
       last_success_utc: str(r.last_success_utc) || (lastGood ? lastGood.host_receive_utc : null),
       last_success_mono_s: num(r.last_success_mono_s), last_success: lastGood,
@@ -320,6 +322,10 @@
     } else {
       ["irq_count", "irq_fired", "irq_events", "frames", "touches", "errors", "crc_errors", "short_reads", "timeouts", "transfers", "touch_events", "touch_down", "touch_up"].forEach(function (k) { touch[k + "Delta"] = null; });
       touch.irqDelta = null;
+      touch.coordsChanged = null;
+      touch.phaseChanged = null;
+      touch.classificationChanged = null;
+      touch.irqEnabledChanged = null;
       touch.coords = { current: ct ? ct.coords : null, previous: null, changed: null };
       touch.irqEnabled = { current: ct ? ct.irqEnabled : null, previous: null, changed: null };
       touch.irqRequested = { current: ct ? ct.irqRequested : null, previous: null, changed: null };

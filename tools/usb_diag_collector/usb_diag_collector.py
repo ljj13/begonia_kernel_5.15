@@ -42,9 +42,10 @@ from p330_periodic import (
     DEFAULT_DETAIL_PERIODS, DEFAULT_STALE_AFTER_PERIODS, DETAIL_PERIOD_OPTIONS,
     PeriodicDetailScheduler, make_periodic_config,
 )
+from p331_boundary import SCHEMA as P331_BOUNDARY_SCHEMA, classify_unterminated_b3_tail
 
 TOOL = "begonia-usbdiag-collector"
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 COMMANDS_SCHEMA = "begonia-usbdiag-commands/1"
 LIVE_STATUS_SCHEMA = "begonia-usbdiag-live-status/1"
 COLLECTOR_CAPABILITIES = ("command_queue", "command_presets", "staged_commands",
@@ -52,7 +53,7 @@ COLLECTOR_CAPABILITIES = ("command_queue", "command_presets", "staged_commands",
                           "detail_protocol", "detail_reassembly", "detail_telemetry",
                           "latest_telemetry", "simulated_marking",
                           "periodic_detail_samples", "bounded_detail_backpressure",
-                          "detail_freshness")
+                          "detail_freshness", "terminal_boundary_accounting")
 MANIFEST_SCHEMA = "begonia-usbdiag-collector-manifest/1"
 SESSION_SCHEMA = "begonia-usbdiag-collector-session/1"
 USB_EVENTS_SCHEMA = "begonia-usbdiag-usb-events/1"
@@ -2444,6 +2445,13 @@ class SessionWriter:
         self.counts = collections.Counter()
         self.crc_errors = 0
         self.bad_frames = 0
+        # P3-C.31: only an unterminated, plausible B3 prefix at the terminal
+        # boundary is accounted here. It is never a validated/decoded frame.
+        self.terminal_partial_frames = 0
+        self._terminal_tail_boundary: dict | None = None
+        self._terminal_unclassified_tail_bytes = 0
+        self._terminal_drain: dict | None = None
+        self._terminal_boundary_doc: dict | None = None
         self.dropped_frames = 0
         self.v3_frames = 0
         self.last_v3_seq = None
@@ -2774,8 +2782,15 @@ class SessionWriter:
         self._pending_events.clear()
 
     def _emit(self, parsed: dict, line_bytes: bytes, host: dict, terminated: bool) -> None:
+        event_type = parsed["type"]
+        tail_meta = None
+        if event_type == "BAD_FRAME" and not terminated:
+            tail_meta = classify_unterminated_b3_tail(line_bytes)
+            if tail_meta is not None:
+                event_type = "TERMINAL_PARTIAL_FRAME"
+                self._terminal_tail_boundary = copy.deepcopy(tail_meta)
         self._line_no += 1
-        self.counts[parsed["type"]] += 1
+        self.counts[event_type] += 1
         if self.accepted and parsed["type"] == "PONG" and self.keepalive is not None:
             outcome, rtt = self.keepalive.on_pong(time.monotonic())
             if outcome == "ok":
@@ -2785,7 +2800,12 @@ class SessionWriter:
                 self.note_keepalive("pong_late", rtt_ms=rtt, timeouts_total=self.keepalive.pong_timeouts)
             else:
                 self.note_keepalive("pong_unsolicited", pongs_received=self.keepalive.pongs_received)
-        if parsed["type"] == "BAD_FRAME":
+        if tail_meta is not None:
+            # Not a frame: do not increment v3_frames, drop accounting, CRC or
+            # bad_frames. The naive complete-line parser outcome is retained
+            # only as provenance saying why this prefix could not be decoded.
+            self.terminal_partial_frames += 1
+        elif parsed["type"] == "BAD_FRAME":
             self.crc_errors += 1
             self.bad_frames += 1
         elif parsed.get("v3"):
@@ -2803,10 +2823,17 @@ class SessionWriter:
         self._pending_raw.clear()
         ev = {"host_time": host["host_time"], "host_unix_ms": host["host_unix_ms"],
               "host_mono_ms": host["host_mono_ms"], "session": self.session_no,
-              "port": self.port, "line_no": self._line_no, "event": parsed["type"],
-              "raw": parsed["raw"], "fields": parsed["fields"],
-              "protocol": parsed.get("protocol", 2)}
-        if parsed.get("v3"):
+              "port": self.port, "line_no": self._line_no, "event": event_type,
+              "raw": parsed["raw"],
+              "fields": dict(tail_meta) if tail_meta is not None else parsed["fields"],
+              "protocol": 3 if tail_meta is not None else parsed.get("protocol", 2)}
+        if tail_meta is not None:
+            ev["terminal_boundary"] = copy.deepcopy(tail_meta)
+            ev["strict_parse_outcome_if_complete"] = {
+                "result": "BAD_FRAME", "error": parsed.get("v3_error"),
+                "meaning": "expected for an incomplete line; not counted as corruption",
+            }
+        elif parsed.get("v3"):
             ev["frame"] = parsed["v3"]
         if parsed["type"] == "BAD_FRAME" and parsed.get("v3_error"):
             ev["v3_error"] = parsed["v3_error"]
@@ -2814,7 +2841,7 @@ class SessionWriter:
             ev["partial_at_eof"] = True
         if parsed.get("malformed_tail"):
             ev["malformed_tail"] = True
-        if parsed["type"] == "END":
+        if event_type == "END":
             self.end_event = ev
         detail_changed = bool(self.detail.ingest(parsed, ev))
         if self.accepted:
@@ -2886,6 +2913,101 @@ class SessionWriter:
         st["reauthenticate_on_reconnect"] = True
         return st
 
+    def note_terminal_drain(self, info: dict) -> None:
+        """Record bounded host-stop draining for the session boundary document."""
+        self._terminal_drain = copy.deepcopy(info)
+
+    def _build_terminal_boundary(self, close_reason, ended_mono, ended_utc,
+                                 inflight_before, stopped_unsent, commands_summary):
+        reason = str(close_reason or "unknown")
+        if reason in HOST_STOP_REASONS or reason == "operator_interrupt":
+            trigger = "host_stop"
+        elif reason == "device_END_frame":
+            trigger = "device_session_end"
+        elif reason.startswith("serial_error") or reason in ("device_reboot", "device_disconnect",
+                                                              "usb_disconnect"):
+            trigger = "peer_or_transport"
+        else:
+            trigger = "other_terminal_reason"
+        tail = copy.deepcopy(self._terminal_tail_boundary)
+        drain = copy.deepcopy(self._terminal_drain) or {
+            "attempted": False, "outcome": "not_run_or_no_terminal_read",
+            "reason": "drain_not_recorded_for_this_exit_path",
+        }
+        started_inflight = copy.deepcopy(drain.get("inflight_at_start") or inflight_before or [])
+        drain_outcome = str(drain.get("outcome") or "")
+        completed_in_drain = drain_outcome in ("inflight_command_completed", "inflight_command_ended")
+        unresolved = bool(inflight_before)
+        if tail is not None and trigger == "host_stop" and (started_inflight or unresolved):
+            classification = "host_stop_inflight_with_truncated_b3_tail_prefix"
+        elif tail is not None and trigger == "peer_or_transport":
+            classification = "transport_disconnect_with_truncated_b3_tail_prefix"
+        elif tail is not None:
+            classification = "terminal_truncated_b3_tail_prefix"
+        elif completed_in_drain and trigger == "host_stop":
+            classification = "host_stop_inflight_completed_during_drain"
+        elif unresolved and trigger == "host_stop":
+            classification = "host_stop_inflight_unresolved_before_drain"
+        elif unresolved and trigger == "peer_or_transport":
+            classification = "transport_disconnect_inflight_unresolved"
+        elif self._terminal_unclassified_tail_bytes:
+            classification = "terminal_unclassified_unterminated_tail_not_reclassified"
+        else:
+            classification = "clean_complete_boundary"
+        items = commands_summary.get("commands") if isinstance(commands_summary, dict) else None
+        by_index = {it.get("index"): it for it in (items or []) if isinstance(it, dict)}
+        resolution = []
+        for old in started_inflight:
+            now_item = by_index.get(old.get("index"), {})
+            resolution.append({
+                "index": old.get("index"), "command": old.get("command"),
+                "stage": old.get("stage"), "periodic": bool(old.get("periodic")),
+                "periodic_round": old.get("periodic_round"),
+                "result_before_drain": old.get("result"),
+                "result_at_close": now_item.get("result", old.get("result")),
+                "sent_mono_s": old.get("sent_mono_s"), "sent_utc": old.get("sent_utc"),
+                "received_mono_s": now_item.get("received_mono_s"),
+                "received_utc": now_item.get("received_utc"),
+            })
+        # commands_summary is the post-finish queue view.  An item completed
+        # by the drain is not "remaining"; an item cancelled by queue.finish is
+        # reported with that terminal outcome rather than its stale pre-close
+        # awaiting_response snapshot.
+        remaining_at_close = []
+        for old in inflight_before:
+            now_item = by_index.get(old.get("index"))
+            if now_item is None:
+                now_item = old
+            if now_item.get("result") not in ("response", "timeout", "unsupported", "write_failed"):
+                remaining_at_close.append(copy.deepcopy(now_item))
+        return {
+            "schema": P331_BOUNDARY_SCHEMA,
+            "trigger": trigger, "session_close_reason": reason,
+            "classification": classification,
+            "ended_mono_s": round(float(ended_mono), 6), "ended_utc": ended_utc,
+            "tail": tail,
+            "unclassified_unterminated_tail_bytes": self._terminal_unclassified_tail_bytes,
+            "inflight_at_boundary_start": started_inflight,
+            "inflight_remaining_at_close": remaining_at_close,
+            "stopped_unsent_commands": stopped_unsent,
+            "drain": drain,
+            "inflight_resolution": resolution,
+            "crc_accounting": {
+                "normal_newline_frames": "strict parser unchanged; CRC/length/type errors always BAD_FRAME",
+                "terminal_only_rule": "classifier invoked only for an unterminated plausible B3 prefix left in _buf at finalize",
+                "incomplete_frame_checksum_evaluated": False,
+                "incomplete_frame_counted_as_validated_frame": False,
+                "crc_errors": self.crc_errors, "bad_frames": self.bad_frames,
+                "terminal_partial_frames": self.terminal_partial_frames,
+            },
+            "retention": {
+                "last_valid_detail_samples_preserved": True,
+                "last_success_in_periodic_detail": True,
+                "current_incomplete_interface_export": "still missing_end/incomplete; never promoted by this boundary",
+                "note": "Existing validated captures are not rewritten. periodic_detail.sources[*].current is false after close; last_success remains historical evidence.",
+            },
+        }
+
     def live_status(self) -> dict:
         """Read-only snapshot used by the realtime dashboard (not evidence of a completed session)."""
         now = time.monotonic()
@@ -2909,6 +3031,7 @@ class SessionWriter:
             "active_duration_s": round(max(0.0, end_mono - base), 3) if self.accepted else 0.0,
             "frames_received": self._line_no, "v3_frames": self.v3_frames,
             "crc_errors": self.crc_errors, "bad_frames": self.bad_frames,
+            "terminal_partial_frames": self.terminal_partial_frames,
             "dropped_frames": self.dropped_frames,
             "rx_bytes": self._rx_bytes, "tx_bytes": self._tx_bytes, "frames_sent": self._frames_sent,
             "protocol_version": self.hello_fields.get("proto", PROTO_VERSION),
@@ -2929,6 +3052,7 @@ class SessionWriter:
             "simulated": bool(self.simulated or self.detail.simulated),
             "telemetry": self.telemetry_status(),
             "periodic_detail": self.periodic_status(now),
+            "terminal_boundary": copy.deepcopy(self._terminal_boundary_doc),
         }
 
     def finalize(self, close_reason: str) -> dict | None:
@@ -2938,10 +3062,31 @@ class SessionWriter:
         # Retain an unterminated tail, if any, as an explicit partial event.
         if self._buf:
             line_bytes = bytes(self._buf)
+            self._terminal_unclassified_tail_bytes = len(line_bytes)
             self._buf.clear()
             self._on_line(line_bytes, False)
+            if self._terminal_tail_boundary is None:
+                self._terminal_unclassified_tail_bytes = len(line_bytes)
+            else:
+                # It was classified as a probable truncated B3 prefix, not an
+                # unclassified bad tail. The raw bytes stay in rx raw.bin only.
+                self._terminal_unclassified_tail_bytes = 0
         ended_mono = time.monotonic()
+        ended_utc = utc_now()
         self.disconnected_mono = ended_mono
+        inflight_before = []
+        stopped_unsent = 0
+        if self.command_queue is not None:
+            for it in self.command_queue.items:
+                if it.get("result") == "awaiting_response":
+                    inflight_before.append({
+                        "index": it.get("index"), "command": it.get("command"),
+                        "stage": it.get("stage"), "periodic": bool(it.get("periodic")),
+                        "periodic_round": it.get("periodic_round"), "result": it.get("result"),
+                        "sent_mono_s": it.get("sent_mono_s"), "sent_utc": it.get("sent_utc"),
+                    })
+                elif it.get("result") == "queued":
+                    stopped_unsent += 1
         if self.command_queue is not None:
             commands_summary = self.command_queue.finish(close_reason, ended_mono)
         else:
@@ -2957,6 +3102,9 @@ class SessionWriter:
                 ended_mono, self.command_queue,
                 self.detail.telemetry(simulated=bool(self.simulated or self.detail.simulated)),
                 close_reason)
+        self._terminal_boundary_doc = self._build_terminal_boundary(
+            close_reason, ended_mono, ended_utc, inflight_before, stopped_unsent,
+            commands_summary)
         self._write_telemetry_update()
         telemetry_doc = self.telemetry_status()
         (self.tmp_dir / "telemetry.json").write_text(
@@ -2966,7 +3114,8 @@ class SessionWriter:
             self._files[key].flush()
             self._files[key].close()
         self._files["raw"].close()
-        ended_utc, ended_ms = utc_now(), unix_ms()
+        ended_utc = self._terminal_boundary_doc["ended_utc"]
+        ended_ms = unix_ms()
         files = {}
         for name in ("raw.bin", "raw_chunks.jsonl", "events.jsonl", "status.csv", "diagnostics.log",
                      "keepalive.jsonl", "commands.jsonl", "telemetry.jsonl", "telemetry.json"):
@@ -2983,7 +3132,8 @@ class SessionWriter:
             "close_reason": close_reason, "line_count": self._line_no,
             "protocol_version": self.hello_fields.get("proto", PROTO_VERSION),
             "v3_frames": self.v3_frames, "crc_errors": self.crc_errors,
-            "bad_frames": self.bad_frames, "dropped_frames": self.dropped_frames,
+            "bad_frames": self.bad_frames, "terminal_partial_frames": self.terminal_partial_frames,
+            "dropped_frames": self.dropped_frames,
             "handshake": self.handshake_status(),
             "keepalive": self.keepalive_status(),
             "commands": commands_summary,
@@ -2997,6 +3147,7 @@ class SessionWriter:
             "telemetry_schema": P329_DETAIL_SCHEMA,
             "telemetry": telemetry_doc,
             "periodic_detail": self.periodic_status(ended_mono),
+            "terminal_boundary": copy.deepcopy(self._terminal_boundary_doc),
             "boot_evidence": self.boot_evidence_status(),
             "event_counts": dict(sorted(self.counts.items())), "files": files,
             "end_frame": self.end_event,
@@ -3414,6 +3565,8 @@ class RunContext:
             latest["tool"] = TOOL
             latest["version"] = VERSION
             latest["periodic_detail"] = copy.deepcopy(tel_doc.get("periodic_detail"))
+            latest["terminal_boundary"] = copy.deepcopy(tel_entry.get("terminal_boundary"))
+            latest["terminal_partial_frames"] = tel_entry.get("terminal_partial_frames")
             doc = {
                 "schema": LIVE_STATUS_SCHEMA, "tool": TOOL, "version": VERSION,
                 "mode": self.mode, "out_dir": str(self.out_dir),
@@ -3428,6 +3581,7 @@ class RunContext:
                                      "session": tel_entry.get("session"),
                                      "interfaces": tel_doc.get("states", {})},
                 "periodic_detail": copy.deepcopy(tel_doc.get("periodic_detail")),
+                "terminal_boundary": copy.deepcopy(tel_entry.get("terminal_boundary")),
                 "note": "host-derived realtime view; an incomplete session (partial=true) is LIVE only while connected",
             }
             tmp = self.out_dir / ".live_status.json.tmp"
@@ -3620,6 +3774,75 @@ def parse_commands(text: str) -> list[str]:
     return cmds
 
 
+TERMINAL_DRAIN_MAX_S = 1.5
+_TERMINAL_DRAIN_REASONS = ("duration_reached", "max_events_reached", "heartbeat_target_reached")
+
+
+def drain_inflight_at_terminal(ser, writer, command_queue, ctx, port, budget_s, reason):
+    """After a host stop, read only; let at most one already-sent command finish.
+
+    Never sends a request, starts a scheduler round, extends a command deadline,
+    or changes the requested session close reason.  The deadline is wall-clock
+    monotonic and applies even if the transport returns EOF/empty immediately.
+    """
+    now = time.monotonic()
+    inflight = [{
+        "index": it.get("index"), "command": it.get("command"), "stage": it.get("stage"),
+        "periodic": bool(it.get("periodic")), "periodic_round": it.get("periodic_round"),
+        "result": it.get("result"), "sent_mono_s": it.get("sent_mono_s"), "sent_utc": it.get("sent_utc"),
+    } for it in command_queue.items if it.get("result") == "awaiting_response"]
+    budget = max(0.0, float(budget_s))
+    info = {"attempted": bool(inflight), "reason": str(reason), "budget_s": budget,
+            "started_mono_s": round(now, 6), "ended_mono_s": round(now, 6),
+            "inflight_at_start": inflight, "bytes_read": 0, "read_calls": 0,
+            "outcome": "no_inflight_command" if not inflight else "draining"}
+    if not inflight:
+        writer.note_terminal_drain(info)
+        ctx.log("TERMINAL_DRAIN port=%s reason=%s attempted=0 outcome=no_inflight_command budget_s=%.3f" %
+                (port, reason, budget))
+        return info
+    deadline = now + budget
+    while any(it.get("result") == "awaiting_response" for it in command_queue.items):
+        now = time.monotonic()
+        if now >= deadline:
+            info["outcome"] = "deadline_reached_inflight_still_pending"
+            break
+        try:
+            data = ser.read(4096)
+            info["read_calls"] += 1
+        except SerialAccessError as exc:
+            info["outcome"] = "transport_error_during_drain"
+            info["transport_error"] = str(exc)
+            info["transport_disconnected"] = bool(getattr(exc, "disconnected", False))
+            ctx.log("TERMINAL_DRAIN_TRANSPORT_ERROR port=%s error=%s" % (port, exc))
+            break
+        except OSError as exc:
+            info["outcome"] = "transport_error_during_drain"
+            info["transport_error"] = str(exc)
+            ctx.log("TERMINAL_DRAIN_TRANSPORT_ERROR port=%s error=%s" % (port, exc))
+            break
+        if data:
+            info["bytes_read"] += len(data)
+            writer.feed(data)
+            if writer.end_event is not None:
+                info["outcome"] = "device_end_frame_during_drain"
+                break
+    else:
+        info["outcome"] = "inflight_command_completed"
+    if info["outcome"] == "draining":
+        info["outcome"] = "inflight_command_completed"
+    now = time.monotonic()
+    info["ended_mono_s"] = round(now, 6)
+    info["elapsed_s"] = round(max(0.0, now - float(info["started_mono_s"])), 6)
+    info["budget_overrun_s"] = round(max(0.0, now - deadline), 6)
+    info["bytes_read"] = int(info["bytes_read"])
+    writer.note_terminal_drain(info)
+    ctx.log("TERMINAL_DRAIN port=%s reason=%s attempted=1 outcome=%s budget_s=%.3f elapsed_s=%.3f bytes_read=%d inflight_remaining=%d" %
+            (port, reason, info["outcome"], budget, info["elapsed_s"], info["bytes_read"],
+             sum(1 for it in command_queue.items if it.get("result") == "awaiting_response")))
+    return info
+
+
 def collect_live(args: argparse.Namespace) -> int:
     if not IS_WINDOWS and not getattr(args, "port", None):
         print("collect on POSIX requires an explicit --port (e.g. a pty slave for offline/simulated E2E); "
@@ -3641,6 +3864,13 @@ def collect_live(args: argparse.Namespace) -> int:
         print("invalid periodic detail configuration: %s" % exc, file=sys.stderr)
         return 2
     args._periodic_config = periodic_config
+    try:
+        terminal_drain_budget = float(getattr(args, "terminal_drain_timeout", TERMINAL_DRAIN_MAX_S))
+    except (TypeError, ValueError):
+        terminal_drain_budget = -1.0
+    if not (terminal_drain_budget >= 0.0 and terminal_drain_budget < float("inf")):
+        print("invalid terminal drain timeout: must be finite and >= 0", file=sys.stderr)
+        return 2
     auto_commands = command_plan["mode"] == "legacy_pipelined"
     commands = list(command_plan["commands"])
     explicit = ((normalize_port(args.port) if IS_WINDOWS else args.port.strip())
@@ -3738,6 +3968,10 @@ def collect_live(args: argparse.Namespace) -> int:
                         now = time.monotonic()
                         if run_deadline is not None and now >= run_deadline:
                             session_reason = "duration_reached"
+                            if (writer.accepted and commands_sent and command_queue is not None
+                                    and command_queue.mode == "queued"):
+                                drain_inflight_at_terminal(ser, writer, command_queue, ctx, port,
+                                                           terminal_drain_budget, session_reason)
                             break
                         if not writer.accepted:
                             if policy.expired(now):
@@ -3905,9 +4139,17 @@ def collect_live(args: argparse.Namespace) -> int:
                                          keepalive.interval, keepalive.pong_timeout))
                             if args.max_events and sum(writer.counts.values()) >= args.max_events:
                                 session_reason = "max_events_reached"
+                                if (writer.accepted and commands_sent and command_queue is not None
+                                        and command_queue.mode == "queued"):
+                                    drain_inflight_at_terminal(ser, writer, command_queue, ctx, port,
+                                                               terminal_drain_budget, session_reason)
                                 break
                             if args.heartbeats and writer.counts["HEARTBEAT"] >= args.heartbeats:
                                 session_reason = "heartbeat_target_reached"
+                                if (writer.accepted and commands_sent and command_queue is not None
+                                        and command_queue.mode == "queued"):
+                                    drain_inflight_at_terminal(ser, writer, command_queue, ctx, port,
+                                                               terminal_drain_budget, session_reason)
                                 break
                             if writer.end_event is not None:
                                 session_reason = "device_END_frame"
@@ -4247,6 +4489,8 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--no-keepalive", action="store_true",
                    help="disable post-handshake PING keepalive (diagnostic negative control only; handshake and identity gate stay active)")
     c.add_argument("--duration", type=float, default=0.0, help="overall seconds to collect; 0 = until END/stop condition")
+    c.add_argument("--terminal-drain-timeout", type=float, default=TERMINAL_DRAIN_MAX_S, metavar="SECONDS",
+                   help="after a host stop (duration/max-events/heartbeat target), read-only drain time for one already-sent queued command before cancelling it; no new requests are sent (default %.1f)" % TERMINAL_DRAIN_MAX_S)
     c.add_argument("--reconnect", dest="reconnect", action="store_true", default=True, help="rediscover target by VID/PID after an unexpected disconnect (default)")
     c.add_argument("--no-reconnect", dest="reconnect", action="store_false")
     c.add_argument("--reconnect-delay", type=float, default=1.0)

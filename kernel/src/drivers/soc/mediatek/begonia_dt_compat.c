@@ -1687,10 +1687,28 @@ static bool __init begonia_rtc_needs_normalize(const void *fdt)
  * must own all three expected properties (names: pmx_ts_active followed by
  * pmx_ts_suspend; two phandles in each state) and every referenced phandle
  * must resolve to exactly one FDT node.  The SPI child must own none of the
- * three before we add them.  Existing identical properties are idempotent;
- * partial or conflicting child ownership is never overwritten.  A failure
+ * three before we add them.  Canonical identical properties are idempotent;
+ * an already copied legacy payload is still checked for state sanitation.
+ * Partial or conflicting child ownership is never overwritten.  A failure
  * after the first property write restores the caller's FDT snapshot.
+ *
+ * P3-C.31: the retained vendor active states use the historical numeric
+ * bias argument <11>.  MT6785 accepts only 0/1 for these PU/PD fields; 11
+ * becomes -EINVAL before any bias register write.  Canonicalize only the
+ * two active pull arguments to <1>, preserving their pull direction.
+ * The four states also carry slew-rate=<0>, but MT6785 aliases SR to DIR;
+ * remove only a verified zero-valued slew-rate property from those states.
+ * Every structure and value is checked before the first mutation, and all
+ * mutations share one complete FDT rollback snapshot.  No GPIO value or
+ * unrelated pinctrl property is changed.
+ *
+ * The entire ownership copy and sanitizer are compiled out when the NVT
+ * driver is disabled.  In particular, the combined-safe build has no Touch
+ * DT mutation path, while its USB/display and other compat fixups remain.
  */
+#if defined(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS) && \
+	!defined(CONFIG_BEGONIA_TOUCH_HW_ISOLATION)
+
 static const char begonia_touch_pinctrl_names[] =
 	"pmx_ts_active\0pmx_ts_suspend";
 
@@ -1698,6 +1716,31 @@ static const char * const begonia_touch_pinctrl_props[] = {
 	"pinctrl-names",
 	"pinctrl-0",
 	"pinctrl-1",
+};
+
+enum begonia_touch_state_role {
+	BEGONIA_TOUCH_INT_ACTIVE,
+	BEGONIA_TOUCH_RESET_ACTIVE,
+	BEGONIA_TOUCH_INT_SUSPEND,
+	BEGONIA_TOUCH_RESET_SUSPEND,
+	BEGONIA_TOUCH_STATE_COUNT,
+};
+
+static const char * const begonia_touch_state_names[] = {
+	"ts_int_active",
+	"ts_reset_active",
+	"ts_int_suspend",
+	"ts_reset_suspend",
+};
+
+struct begonia_touch_state_plan {
+	u32 phandle;
+	bool rewrite_bias;
+	bool drop_slew;
+};
+
+struct begonia_touch_states_plan {
+	struct begonia_touch_state_plan state[BEGONIA_TOUCH_STATE_COUNT];
 };
 
 static bool __init begonia_touch_node_available(const void *fdt, int node)
@@ -1796,10 +1839,190 @@ static bool __init begonia_touch_phandle_unique(const void *fdt, u32 phandle)
 	return matches == 1;
 }
 
+/*
+ * Validate one referenced pinctrl state without writing.  The retained
+ * sources use a state node containing one pins_cmd_dat child.  Only the
+ * property set emitted by those sources is recognized; anything else is
+ * left byte-for-byte untouched.  In particular this is not a general DT
+ * canonicalizer and never infers a pin from a mux number.
+ */
+static int __init begonia_touch_state_plan_one(
+	const void *fdt, int pinctrl, unsigned int role,
+	struct begonia_touch_state_plan *plan)
+{
+	const char *expected_bias, *name, *value;
+	const __be32 *cell;
+	int node, child, next, property;
+	int len;
+	u32 expected_pinmux;
+	bool seen_pinmux = false, seen_bias = false;
+	bool seen_output_high = false, seen_output_low = false;
+
+	node = fdt_node_offset_by_phandle(fdt, plan->phandle);
+	if (node < 0 || fdt_parent_offset(fdt, node) != pinctrl)
+		return -EINVAL;
+	name = fdt_get_name(fdt, node, NULL);
+	if (!name || strcmp(name, begonia_touch_state_names[role]))
+		return -EINVAL;
+
+	/* A wrapper may carry only redundant phandle metadata. */
+	fdt_for_each_property_offset(property, fdt, node) {
+		value = fdt_getprop_by_offset(fdt, property, &name, &len);
+		if (!value || len != (int)sizeof(u32) ||
+		    (strcmp(name, "phandle") && strcmp(name, "linux,phandle")))
+			return -EINVAL;
+		cell = (const __be32 *)value;
+		if (fdt32_to_cpu(*cell) != plan->phandle)
+			return -EINVAL;
+	}
+
+	child = fdt_first_subnode(fdt, node);
+	if (child < 0)
+		return -EINVAL;
+	name = fdt_get_name(fdt, child, NULL);
+	if (!name || strcmp(name, "pins_cmd_dat"))
+		return -EINVAL;
+	next = fdt_next_subnode(fdt, child);
+	if (next != -FDT_ERR_NOTFOUND || fdt_first_subnode(fdt, child) >= 0)
+		return -EINVAL;
+
+	switch (role) {
+	case BEGONIA_TOUCH_INT_ACTIVE:
+		expected_pinmux = 0x100;
+		expected_bias = "bias-pull-down";
+		break;
+	case BEGONIA_TOUCH_RESET_ACTIVE:
+		expected_pinmux = 0x200;
+		expected_bias = "bias-pull-up";
+		break;
+	case BEGONIA_TOUCH_INT_SUSPEND:
+		expected_pinmux = 0x100;
+		expected_bias = "bias-disable";
+		break;
+	case BEGONIA_TOUCH_RESET_SUSPEND:
+		expected_pinmux = 0x200;
+		expected_bias = "bias-disable";
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	fdt_for_each_property_offset(property, fdt, child) {
+		value = fdt_getprop_by_offset(fdt, property, &name, &len);
+		if (!value)
+			return -EINVAL;
+		if (!strcmp(name, "pinmux")) {
+			if (seen_pinmux || len != (int)sizeof(u32))
+				return -EINVAL;
+			cell = (const __be32 *)value;
+			if (fdt32_to_cpu(*cell) != expected_pinmux)
+				return -EINVAL;
+			seen_pinmux = true;
+		} else if (!strcmp(name, expected_bias)) {
+			if (seen_bias)
+				return -EINVAL;
+			seen_bias = true;
+			if (!strcmp(name, "bias-disable")) {
+				if (len != 0)
+					return -EINVAL;
+			} else {
+				u32 arg;
+
+				if (len != (int)sizeof(u32))
+					return -EINVAL;
+				cell = (const __be32 *)value;
+				arg = fdt32_to_cpu(*cell);
+				if (arg == 11)
+					plan->rewrite_bias = true;
+				else if (arg != 1)
+					return -EINVAL;
+			}
+		} else if (!strcmp(name, "slew-rate")) {
+			if (plan->drop_slew || len != (int)sizeof(u32))
+				return -EINVAL;
+			cell = (const __be32 *)value;
+			if (fdt32_to_cpu(*cell) != 0)
+				return -EINVAL;
+			plan->drop_slew = true;
+		} else if (!strcmp(name, "output-high")) {
+			if (seen_output_high || len != 0)
+				return -EINVAL;
+			seen_output_high = true;
+		} else if (!strcmp(name, "output-low")) {
+			if (seen_output_low || len != 0)
+				return -EINVAL;
+			seen_output_low = true;
+		} else {
+			return -EINVAL;
+		}
+	}
+	if (!seen_pinmux || !seen_bias)
+		return -EINVAL;
+	switch (role) {
+	case BEGONIA_TOUCH_RESET_ACTIVE:
+		if (!seen_output_high || seen_output_low)
+			return -EINVAL;
+		break;
+	case BEGONIA_TOUCH_RESET_SUSPEND:
+		if (seen_output_high || !seen_output_low)
+			return -EINVAL;
+		break;
+	default:
+		if (seen_output_high || seen_output_low)
+			return -EINVAL;
+		break;
+	}
+	return 0;
+}
+
+/* Pure preflight: validate the consumer's four role bindings and payloads. */
+static int __init begonia_touch_states_plan(const void *fdt, int root,
+					    struct begonia_touch_states_plan *plan)
+{
+	const void *prop;
+	const __be32 *cells;
+	u32 refs[BEGONIA_TOUCH_STATE_COUNT];
+	unsigned int i;
+	int len, pinctrl;
+
+	memset(plan, 0, sizeof(*plan));
+	prop = fdt_getprop(fdt, root, "pinctrl-names", &len);
+	if (!prop || len != (int)sizeof(begonia_touch_pinctrl_names) ||
+	    memcmp(prop, begonia_touch_pinctrl_names, len))
+		return -EINVAL;
+	cells = fdt_getprop(fdt, root, "pinctrl-0", &len);
+	if (!cells || len != 2 * (int)sizeof(u32))
+		return -EINVAL;
+	refs[BEGONIA_TOUCH_INT_ACTIVE] = fdt32_to_cpu(cells[0]);
+	refs[BEGONIA_TOUCH_RESET_ACTIVE] = fdt32_to_cpu(cells[1]);
+	cells = fdt_getprop(fdt, root, "pinctrl-1", &len);
+	if (!cells || len != 2 * (int)sizeof(u32))
+		return -EINVAL;
+	refs[BEGONIA_TOUCH_INT_SUSPEND] = fdt32_to_cpu(cells[0]);
+	refs[BEGONIA_TOUCH_RESET_SUSPEND] = fdt32_to_cpu(cells[1]);
+	for (i = 0; i < BEGONIA_TOUCH_STATE_COUNT; i++) {
+		if (!begonia_touch_phandle_unique(fdt, refs[i]))
+			return -EINVAL;
+		plan->state[i].phandle = refs[i];
+	}
+
+	pinctrl = begonia_find_pinctrl(fdt);
+	if (pinctrl < 0)
+		return -EINVAL;
+	for (i = 0; i < BEGONIA_TOUCH_STATE_COUNT; i++) {
+		if (begonia_touch_state_plan_one(fdt, pinctrl, i,
+						 &plan->state[i]))
+			return -EINVAL;
+	}
+	return 0;
+}
+
 static bool __init begonia_touch_pinctrl_needs_normalize(const void *fdt)
 {
 	int root, child;
 	unsigned int root_mask, child_mask;
+	struct begonia_touch_states_plan plan;
+	unsigned int i;
 
 	if (!begonia_touch_pinctrl_endpoints(fdt, &root, &child))
 		return false;
@@ -1811,18 +2034,28 @@ static bool __init begonia_touch_pinctrl_needs_normalize(const void *fdt)
 		return true;
 	if (child_mask != (1U << ARRAY_SIZE(begonia_touch_pinctrl_props)) - 1U)
 		return true;
-	return !begonia_touch_pinctrl_equal(fdt, root, child);
+	if (!begonia_touch_pinctrl_equal(fdt, root, child))
+		return true;
+	/* An already copied legacy payload can still need state sanitation. */
+	if (begonia_touch_states_plan(fdt, root, &plan))
+		return true;
+	for (i = 0; i < BEGONIA_TOUCH_STATE_COUNT; i++)
+		if (plan.state[i].rewrite_bias || plan.state[i].drop_slew)
+			return true;
+	return false;
 }
 
 static int __init begonia_touch_pinctrl_normalize(void *fdt,
 						   int *changed_out)
 {
-	const void *prop;
-	const __be32 *cells;
-	void *snap;
-	int root, child, len, size, err;
-	unsigned int root_mask, child_mask, i;
+	struct begonia_touch_states_plan plan;
 	__be32 state0[2], state1[2];
+	__be32 one;
+	void *snap;
+	unsigned int root_mask, child_mask, full_mask;
+	unsigned int i, rewritten = 0, dropped = 0;
+	int root, child, wrapper, size, err = 0;
+	bool child_owned, mutated = false, copied = false;
 
 	*changed_out = 0;
 	if (!begonia_touch_pinctrl_endpoints(fdt, &root, &child))
@@ -1831,54 +2064,34 @@ static int __init begonia_touch_pinctrl_normalize(void *fdt,
 	child_mask = begonia_touch_pinctrl_mask(fdt, child);
 	if (!root_mask)
 		return 0;
+	full_mask = (1U << ARRAY_SIZE(begonia_touch_pinctrl_props)) - 1U;
+	child_owned = child_mask == full_mask &&
+		      begonia_touch_pinctrl_equal(fdt, root, child);
 	if (child_mask) {
-		if (child_mask ==
-		    (1U << ARRAY_SIZE(begonia_touch_pinctrl_props)) - 1U &&
-		    begonia_touch_pinctrl_equal(fdt, root, child))
-			return 0;
-		begonia_diag(1, "%s: touch pinctrl child already owns conflicting/partial properties (mask=0x%x); unchanged\n",
-			     BEGONIA_DT_TAG, child_mask);
-		return -EEXIST;
+		if (!child_owned) {
+			begonia_diag(1, "%s: touch pinctrl child already owns conflicting/partial properties (mask=0x%x); unchanged\n",
+				     BEGONIA_DT_TAG, child_mask);
+			return -EEXIST;
+		}
 	}
-	if (root_mask !=
-	    (1U << ARRAY_SIZE(begonia_touch_pinctrl_props)) - 1U) {
+	if (root_mask != full_mask) {
 		begonia_diag(1, "%s: touch pinctrl root binding incomplete (mask=0x%x); unchanged\n",
 			     BEGONIA_DT_TAG, root_mask);
 		return -EINVAL;
 	}
 
-	prop = fdt_getprop(fdt, root, "pinctrl-names", &len);
-	if (!prop || len != (int)sizeof(begonia_touch_pinctrl_names) ||
-	    memcmp(prop, begonia_touch_pinctrl_names, len)) {
-		begonia_diag(1, "%s: touch pinctrl root names are not the retained vendor pair; unchanged\n",
+	if (begonia_touch_states_plan(fdt, root, &plan)) {
+		begonia_diag(1, "%s: touch pinctrl states do not match the recognized vendor role/payload layout; unchanged\n",
 			     BEGONIA_DT_TAG);
 		return -EINVAL;
 	}
-	cells = fdt_getprop(fdt, root, "pinctrl-0", &len);
-	if (!cells || len != 2 * (int)sizeof(u32)) {
-		begonia_diag(1, "%s: touch pinctrl-0 is not two phandles; unchanged\n",
-			     BEGONIA_DT_TAG);
-		return -EINVAL;
+	for (i = 0; i < BEGONIA_TOUCH_STATE_COUNT; i++) {
+		if (plan.state[i].rewrite_bias || plan.state[i].drop_slew)
+			mutated = true;
 	}
-	memcpy(state0, cells, sizeof(state0));
-	cells = fdt_getprop(fdt, root, "pinctrl-1", &len);
-	if (!cells || len != 2 * (int)sizeof(u32)) {
-		begonia_diag(1, "%s: touch pinctrl-1 is not two phandles; unchanged\n",
-			     BEGONIA_DT_TAG);
-		return -EINVAL;
-	}
-	memcpy(state1, cells, sizeof(state1));
-	for (i = 0; i < 2; i++) {
-		if (!begonia_touch_phandle_unique(fdt,
-						 fdt32_to_cpu(state0[i])) ||
-		    !begonia_touch_phandle_unique(fdt,
-						 fdt32_to_cpu(state1[i]))) {
-			begonia_diag(1, "%s: touch pinctrl state phandle invalid or ambiguous (pinctrl-0[%d]=0x%x, pinctrl-1[%d]=0x%x); unchanged\n",
-				     BEGONIA_DT_TAG, i, fdt32_to_cpu(state0[i]),
-				     i, fdt32_to_cpu(state1[i]));
-			return -EINVAL;
-		}
-	}
+	/* Canonical and already copied: no allocation and no writes. */
+	if (child_owned && !mutated)
+		return 0;
 
 	size = fdt_totalsize(fdt);
 	snap = memblock_alloc(size, 8);
@@ -1886,31 +2099,107 @@ static int __init begonia_touch_pinctrl_normalize(void *fdt,
 		return -ENOMEM;
 	memcpy(snap, fdt, size);
 
-	err = fdt_setprop(fdt, child, "pinctrl-names",
-			  begonia_touch_pinctrl_names,
-			  sizeof(begonia_touch_pinctrl_names));
-	if (!err)
-		err = fdt_setprop(fdt, child, "pinctrl-0", state0,
-				  sizeof(state0));
-	if (!err)
-		err = fdt_setprop(fdt, child, "pinctrl-1", state1,
-				  sizeof(state1));
-	if (err) {
-		memcpy(fdt, snap, size);
-		begonia_diag(1, "%s: touch pinctrl ownership copy failed (%d); rolled back\n",
-			     BEGONIA_DT_TAG, err);
-	} else {
-		*changed_out = 1;
-		begonia_diag(1, "%s: touch pinctrl ownership copied to SPI consumer (pinctrl-0=<0x%x 0x%x>, pinctrl-1=<0x%x 0x%x>); root and all other properties untouched\n",
-			     BEGONIA_DT_TAG, fdt32_to_cpu(state0[0]),
-			     fdt32_to_cpu(state0[1]),
-			     fdt32_to_cpu(state1[0]),
-			     fdt32_to_cpu(state1[1]));
+	/* Shared state payloads are validated above, then edited in place. */
+	for (i = 0; i < BEGONIA_TOUCH_STATE_COUNT; i++) {
+		if (!plan.state[i].rewrite_bias && !plan.state[i].drop_slew)
+			continue;
+		wrapper = fdt_node_offset_by_phandle(fdt,
+						    plan.state[i].phandle);
+		if (wrapper < 0) {
+			err = -EINVAL;
+			goto rollback;
+		}
+		child = fdt_first_subnode(fdt, wrapper);
+		if (child < 0) {
+			err = -EINVAL;
+			goto rollback;
+		}
+		if (plan.state[i].drop_slew) {
+			err = fdt_delprop(fdt, child, "slew-rate");
+			if (err)
+				goto rollback;
+			dropped++;
+		}
+		if (plan.state[i].rewrite_bias) {
+			/* Deleting a sibling property can move later offsets. */
+			wrapper = fdt_node_offset_by_phandle(
+				fdt, plan.state[i].phandle);
+			child = wrapper >= 0 ?
+				fdt_first_subnode(fdt, wrapper) : wrapper;
+			if (child < 0) {
+				err = -EINVAL;
+				goto rollback;
+			}
+			one = cpu_to_be32(1);
+			err = fdt_setprop(fdt, child,
+				i == BEGONIA_TOUCH_INT_ACTIVE ?
+				"bias-pull-down" : "bias-pull-up",
+				&one, sizeof(one));
+			if (err)
+				goto rollback;
+			rewritten++;
+		}
 	}
+
+	/* The SPI consumer copy is a separate, optional mutation. */
+	if (!child_mask) {
+		if (!begonia_touch_pinctrl_endpoints(fdt, &root, &child)) {
+			err = -EINVAL;
+			goto rollback;
+		}
+		state0[0] = cpu_to_be32(plan.state[BEGONIA_TOUCH_INT_ACTIVE].phandle);
+		state0[1] = cpu_to_be32(plan.state[BEGONIA_TOUCH_RESET_ACTIVE].phandle);
+		state1[0] = cpu_to_be32(plan.state[BEGONIA_TOUCH_INT_SUSPEND].phandle);
+		state1[1] = cpu_to_be32(plan.state[BEGONIA_TOUCH_RESET_SUSPEND].phandle);
+		err = fdt_setprop(fdt, child, "pinctrl-names",
+				  begonia_touch_pinctrl_names,
+				  sizeof(begonia_touch_pinctrl_names));
+		if (!err)
+			err = fdt_setprop(fdt, child, "pinctrl-0", state0,
+					  sizeof(state0));
+		if (!err)
+			err = fdt_setprop(fdt, child, "pinctrl-1", state1,
+					  sizeof(state1));
+		if (err)
+			goto rollback;
+		copied = true;
+	}
+
+	*changed_out = 1;
+	begonia_diag(1, "%s: touch pinctrl normalized (copied=%u, bias arguments 11->1=%u, zero slew-rate removed=%u); pinmux/output properties untouched\n",
+		     BEGONIA_DT_TAG, copied, rewritten, dropped);
 	memblock_free_ptr(snap, size);
+	return 0;
+
+rollback:
+	memcpy(fdt, snap, size);
+	memblock_free_ptr(snap, size);
+	if (err) {
+		begonia_diag(1, "%s: touch pinctrl normalization failed (%d); rolled back\n",
+			     BEGONIA_DT_TAG, err);
+	}
 	return err;
 }
+#else
+/*
+ * The native Touch driver is disabled, or the board isolation Kbuild gate
+ * excludes it while the inherited legacy Kconfig symbol remains y.  Do not
+ * scan, copy or sanitize any Touch property.  These stubs also keep the
+ * shared caller's existing diagnostics tidy; no snapshot or Touch operation
+ * is reachable.
+ */
+static bool __init begonia_touch_pinctrl_needs_normalize(const void *fdt)
+{
+	return false;
+}
 
+static int __init begonia_touch_pinctrl_normalize(void *fdt,
+						   int *changed_out)
+{
+	*changed_out = 0;
+	return 0;
+}
+#endif /* CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS && !CONFIG_BEGONIA_TOUCH_HW_ISOLATION */
 
 /*
  * MT6785 I2C controller compatibility (P3-C.21).
@@ -2388,7 +2677,7 @@ void __init begonia_dt_compat_early_fixup(void)
 		touch_err = begonia_touch_pinctrl_normalize(newfdt,
 							    &touch_changed);
 		if (touch_err)
-			begonia_diag(1, "%s: touch pinctrl ownership normalization incomplete (%d); consumer and root left unchanged\n",
+			begonia_diag(1, "%s: touch pinctrl normalization rejected or incomplete (%d); all Touch properties left unchanged\n",
 				     BEGONIA_DT_TAG, touch_err);
 		begonia_early_marker("BEGONIA-BOOT: phase=touch_done changed=%d err=%d\n",
 				     touch_changed, touch_err);
@@ -2636,7 +2925,7 @@ void __init begonia_dt_compat_early_fixup(void)
 		begonia_diag(1, "%s: I2C compatible added (mediatek,mt6785-i2c, %d nodes)\n",
 			     BEGONIA_DT_TAG, i2c_changed);
 	if (touch_changed)
-		begonia_diag(1, "%s: touch pinctrl-names/-0/-1 copied from /ts_novatek to /spi5@11019000/touch_spi@0 only\n",
+		begonia_diag(1, "%s: touch pinctrl normalized: canonical legacy active bias and zero slew-rate, optional consumer ownership copy only\n",
 			     BEGONIA_DT_TAG);
 
 fixup_done:

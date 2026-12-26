@@ -1,0 +1,758 @@
+[2026-12-26T15:24:43.273Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:24:43.274Z] COMMAND_PLAN_CONFIG requested_commands=auto requested_preset=None mode=legacy_pipelined preset=auto protocol_plan=2 commands=2 description=collector 1.2.1 compatible pipelined burst (auto)
+[2026-12-26T15:24:43.274Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:24:43.310Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:24:43.310Z] DISCOVERY candidates=COM8
+[2026-12-26T15:24:43.310Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:24:43.310Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:24:43.323Z] COMMAND_PLAN port=COM8 mode=legacy_pipelined preset=auto protocol=3 stages=1 commands=16 one_in_flight=0 same_session=1 command_timeout_s=3.000 stage_interval_s=0.000
+[2026-12-26T15:24:43.323Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=1/16 command=VERSION pipelined=1
+[2026-12-26T15:24:43.324Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=2/16 command=UPTIME pipelined=1
+[2026-12-26T15:24:43.324Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=3/16 command=HEARTBEAT pipelined=1
+[2026-12-26T15:24:43.324Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=4/16 command=BOOT_STAGE pipelined=1
+[2026-12-26T15:24:43.324Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=5/16 command=USB pipelined=1
+[2026-12-26T15:24:43.325Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=6/16 command=UFS pipelined=1
+[2026-12-26T15:24:43.325Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=7/16 command=WATCHDOG pipelined=1
+[2026-12-26T15:24:43.325Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=8/16 command=BATTERY pipelined=1
+[2026-12-26T15:24:43.325Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=9/16 command=REGULATOR pipelined=1
+[2026-12-26T15:24:43.326Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=10/16 command=THERMAL pipelined=1
+[2026-12-26T15:24:43.326Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=11/16 command=RTC pipelined=1
+[2026-12-26T15:24:43.326Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=12/16 command=TOUCH pipelined=1
+[2026-12-26T15:24:43.326Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=13/16 command=DRIVER_STATUS pipelined=1
+[2026-12-26T15:24:43.327Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=14/16 command=REBOOT_REASON pipelined=1
+[2026-12-26T15:24:43.327Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=15/16 command=ERROR pipelined=1
+[2026-12-26T15:24:43.327Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=16/16 command=SUMMARY pipelined=1
+[2026-12-26T15:24:43.327Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=3 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=0 commands=VERSION,UPTIME,HEARTBEAT,BOOT_STAGE,USB,UFS,WATCHDOG,BATTERY,REGULATOR,THERMAL,RTC,TOUCH,DRIVER_STATUS,REBOOT_REASON,ERROR,SUMMARY keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:24:43.343Z] COMMAND_RESPONSE port=COM8 index=1/16 stage=legacy_auto command=VERSION response_event=VERSION result=response send_utc=2026-12-26T15:24:43.323Z receive_utc=2026-12-26T15:24:43.335Z elapsed_ms=11.839
+[2026-12-26T15:24:43.343Z] COMMAND_RESPONSE port=COM8 index=2/16 stage=legacy_auto command=UPTIME response_event=UPTIME result=response send_utc=2026-12-26T15:24:43.324Z receive_utc=2026-12-26T15:24:43.336Z elapsed_ms=12.640
+[2026-12-26T15:24:43.343Z] COMMAND_RESPONSE port=COM8 index=3/16 stage=legacy_auto command=HEARTBEAT response_event=HEARTBEAT result=response send_utc=2026-12-26T15:24:43.324Z receive_utc=2026-12-26T15:24:43.336Z elapsed_ms=13.137
+[2026-12-26T15:24:43.343Z] COMMAND_RESPONSE port=COM8 index=4/16 stage=legacy_auto command=BOOT_STAGE response_event=BOOT_STAGE result=response send_utc=2026-12-26T15:24:43.324Z receive_utc=2026-12-26T15:24:43.337Z elapsed_ms=13.455
+[2026-12-26T15:24:43.343Z] COMMAND_RESPONSE port=COM8 index=5/16 stage=legacy_auto command=USB response_event=USB result=response send_utc=2026-12-26T15:24:43.324Z receive_utc=2026-12-26T15:24:43.337Z elapsed_ms=13.764
+[2026-12-26T15:24:43.343Z] COMMAND_RESPONSE port=COM8 index=6/16 stage=legacy_auto command=UFS response_event=UFS result=response send_utc=2026-12-26T15:24:43.325Z receive_utc=2026-12-26T15:24:43.337Z elapsed_ms=14.049
+[2026-12-26T15:24:43.343Z] COMMAND_RESPONSE port=COM8 index=7/16 stage=legacy_auto command=WATCHDOG response_event=WATCHDOG result=response send_utc=2026-12-26T15:24:43.325Z receive_utc=2026-12-26T15:24:43.338Z elapsed_ms=14.506
+[2026-12-26T15:24:43.343Z] COMMAND_RESPONSE port=COM8 index=8/16 stage=legacy_auto command=BATTERY response_event=BATTERY result=response send_utc=2026-12-26T15:24:43.325Z receive_utc=2026-12-26T15:24:43.339Z elapsed_ms=15.521
+[2026-12-26T15:24:43.344Z] COMMAND_RESPONSE port=COM8 index=9/16 stage=legacy_auto command=REGULATOR response_event=REGULATOR result=response send_utc=2026-12-26T15:24:43.325Z receive_utc=2026-12-26T15:24:43.340Z elapsed_ms=16.451
+[2026-12-26T15:24:43.344Z] COMMAND_RESPONSE port=COM8 index=10/16 stage=legacy_auto command=THERMAL response_event=THERMAL result=response send_utc=2026-12-26T15:24:43.326Z receive_utc=2026-12-26T15:24:43.340Z elapsed_ms=17.269
+[2026-12-26T15:24:43.344Z] COMMAND_RESPONSE port=COM8 index=11/16 stage=legacy_auto command=RTC response_event=RTC result=response send_utc=2026-12-26T15:24:43.326Z receive_utc=2026-12-26T15:24:43.341Z elapsed_ms=17.550
+[2026-12-26T15:24:43.344Z] COMMAND_RESPONSE port=COM8 index=12/16 stage=legacy_auto command=TOUCH response_event=TOUCH result=response send_utc=2026-12-26T15:24:43.326Z receive_utc=2026-12-26T15:24:43.341Z elapsed_ms=17.830
+[2026-12-26T15:24:43.344Z] COMMAND_RESPONSE port=COM8 index=13/16 stage=legacy_auto command=DRIVER_STATUS response_event=DRIVER_STATUS result=response send_utc=2026-12-26T15:24:43.326Z receive_utc=2026-12-26T15:24:43.342Z elapsed_ms=18.866
+[2026-12-26T15:24:43.344Z] COMMAND_RESPONSE port=COM8 index=14/16 stage=legacy_auto command=REBOOT_REASON response_event=REBOOT_REASON result=response send_utc=2026-12-26T15:24:43.326Z receive_utc=2026-12-26T15:24:43.342Z elapsed_ms=19.146
+[2026-12-26T15:24:43.344Z] COMMAND_RESPONSE port=COM8 index=15/16 stage=legacy_auto command=ERROR response_event=ERROR result=response send_utc=2026-12-26T15:24:43.327Z receive_utc=2026-12-26T15:24:43.342Z elapsed_ms=19.406
+[2026-12-26T15:24:43.344Z] COMMAND_RESPONSE port=COM8 index=16/16 stage=legacy_auto command=SUMMARY response_event=SUMMARY result=response send_utc=2026-12-26T15:24:43.327Z receive_utc=2026-12-26T15:24:43.343Z elapsed_ms=19.668
+[2026-12-26T15:24:43.923Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=17 events={"BATTERY":1,"BOOT_STAGE":1,"DRIVER_STATUS":1,"ERROR":1,"HEARTBEAT":1,"HELLO":1,"REBOOT_REASON":1,"REGULATOR":1,"RTC":1,"SUMMARY":1,"THERMAL":1,"TOUCH":1,"UFS":1,"UPTIME":1,"USB":1,"VERSION":1,"WATCHDOG":1}
+[2026-12-26T15:24:43.923Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:24:43.923Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:24:43.944Z] DISCONNECT_CLASS session=1 port=COM8 class=host_stopped signals=-
+[2026-12-26T15:24:43.944Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=17 rx_bytes=1812 tx_bytes=137
+[2026-12-26T15:24:43.945Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:24:44.088Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:24:44.089Z] COMMAND_PLAN_CONFIG requested_commands=none requested_preset=None mode=none preset=none protocol_plan=2 commands=0 description=no diagnostic commands
+[2026-12-26T15:24:44.089Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:24:44.089Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:24:44.089Z] DISCOVERY candidates=COM8
+[2026-12-26T15:24:44.089Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:24:44.090Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:24:44.099Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=3 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=0 commands=none keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:24:44.692Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=1 events={"HELLO":1}
+[2026-12-26T15:24:44.693Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:24:44.693Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:24:44.715Z] DISCONNECT_CLASS session=1 port=COM8 class=host_stopped signals=-
+[2026-12-26T15:24:44.715Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=1 rx_bytes=325 tx_bytes=6
+[2026-12-26T15:24:44.715Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:24:44.923Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:24:44.923Z] COMMAND_PLAN_CONFIG requested_commands=None requested_preset=None mode=queued preset=full protocol_plan=2 commands=23 description=ordered staged command queue (minimal,system,power,touch,extras,detail)
+[2026-12-26T15:24:44.923Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=1 reason=auto_full_family_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:24:44.923Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:24:44.923Z] DISCOVERY candidates=COM8
+[2026-12-26T15:24:44.923Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:24:44.923Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:24:44.934Z] COMMAND_PLAN port=COM8 mode=queued preset=full protocol=3 stages=6 commands=23 one_in_flight=1 same_session=1 command_timeout_s=0.200 stage_interval_s=0.000
+[2026-12-26T15:24:44.934Z] COMMAND_STAGE_PLAN port=COM8 stage_index=1/6 stage=minimal commands=VERSION,UPTIME,HEARTBEAT,BOOT_STAGE
+[2026-12-26T15:24:44.934Z] COMMAND_STAGE_PLAN port=COM8 stage_index=2/6 stage=system commands=USB,UFS,WATCHDOG,RTC,REGULATOR
+[2026-12-26T15:24:44.934Z] COMMAND_STAGE_PLAN port=COM8 stage_index=3/6 stage=power commands=BATTERY,THERMAL
+[2026-12-26T15:24:44.934Z] COMMAND_STAGE_PLAN port=COM8 stage_index=4/6 stage=touch commands=TOUCH,DRIVER_STATUS
+[2026-12-26T15:24:44.934Z] COMMAND_STAGE_PLAN port=COM8 stage_index=5/6 stage=extras commands=REBOOT_REASON,ERROR,SUMMARY
+[2026-12-26T15:24:44.934Z] COMMAND_STAGE_PLAN port=COM8 stage_index=6/6 stage=detail commands=WDT_DETAIL,REGULATOR_DETAIL,BATTERY_DETAIL,MT6360,VBIF,TOUCH_DETAIL,ANDROID_OBS
+[2026-12-26T15:24:44.935Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=3 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=0 commands=staged:full[23] keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:24:44.935Z] COMMAND_SENT port=COM8 index=1/23 stage=minimal command=VERSION timeout_s=0.200 interval_since_prev_send_ms=None
+[2026-12-26T15:24:44.945Z] COMMAND_RESPONSE port=COM8 index=1/23 stage=minimal command=VERSION response_event=VERSION result=response send_utc=2026-12-26T15:24:44.935Z receive_utc=2026-12-26T15:24:44.945Z elapsed_ms=10.370
+[2026-12-26T15:24:44.946Z] COMMAND_SENT port=COM8 index=2/23 stage=minimal command=UPTIME timeout_s=0.200 interval_since_prev_send_ms=10.631
+[2026-12-26T15:24:44.947Z] COMMAND_RESPONSE port=COM8 index=2/23 stage=minimal command=UPTIME response_event=UPTIME result=response send_utc=2026-12-26T15:24:44.946Z receive_utc=2026-12-26T15:24:44.946Z elapsed_ms=1.218
+[2026-12-26T15:24:44.947Z] COMMAND_SENT port=COM8 index=3/23 stage=minimal command=HEARTBEAT timeout_s=0.200 interval_since_prev_send_ms=1.451
+[2026-12-26T15:24:44.948Z] COMMAND_RESPONSE port=COM8 index=3/23 stage=minimal command=HEARTBEAT response_event=HEARTBEAT result=response send_utc=2026-12-26T15:24:44.947Z receive_utc=2026-12-26T15:24:44.948Z elapsed_ms=0.946
+[2026-12-26T15:24:44.948Z] COMMAND_SENT port=COM8 index=4/23 stage=minimal command=BOOT_STAGE timeout_s=0.200 interval_since_prev_send_ms=1.159
+[2026-12-26T15:24:44.949Z] COMMAND_RESPONSE port=COM8 index=4/23 stage=minimal command=BOOT_STAGE response_event=BOOT_STAGE result=response send_utc=2026-12-26T15:24:44.948Z receive_utc=2026-12-26T15:24:44.949Z elapsed_ms=0.895
+[2026-12-26T15:24:44.950Z] COMMAND_SENT port=COM8 index=5/23 stage=system command=USB timeout_s=0.200 interval_since_prev_send_ms=1.179
+[2026-12-26T15:24:44.950Z] COMMAND_RESPONSE port=COM8 index=5/23 stage=system command=USB response_event=USB result=response send_utc=2026-12-26T15:24:44.950Z receive_utc=2026-12-26T15:24:44.950Z elapsed_ms=0.945
+[2026-12-26T15:24:44.951Z] COMMAND_SENT port=COM8 index=6/23 stage=system command=UFS timeout_s=0.200 interval_since_prev_send_ms=1.164
+[2026-12-26T15:24:44.951Z] COMMAND_RESPONSE port=COM8 index=6/23 stage=system command=UFS response_event=UFS result=response send_utc=2026-12-26T15:24:44.951Z receive_utc=2026-12-26T15:24:44.951Z elapsed_ms=0.967
+[2026-12-26T15:24:44.952Z] COMMAND_SENT port=COM8 index=7/23 stage=system command=WATCHDOG timeout_s=0.200 interval_since_prev_send_ms=1.159
+[2026-12-26T15:24:44.954Z] COMMAND_RESPONSE port=COM8 index=7/23 stage=system command=WATCHDOG response_event=WATCHDOG result=response send_utc=2026-12-26T15:24:44.952Z receive_utc=2026-12-26T15:24:44.952Z elapsed_ms=1.005
+[2026-12-26T15:24:44.954Z] COMMAND_SENT port=COM8 index=8/23 stage=system command=RTC timeout_s=0.200 interval_since_prev_send_ms=2.389
+[2026-12-26T15:24:44.955Z] COMMAND_RESPONSE port=COM8 index=8/23 stage=system command=RTC response_event=RTC result=response send_utc=2026-12-26T15:24:44.954Z receive_utc=2026-12-26T15:24:44.955Z elapsed_ms=1.255
+[2026-12-26T15:24:44.956Z] COMMAND_SENT port=COM8 index=9/23 stage=system command=REGULATOR timeout_s=0.200 interval_since_prev_send_ms=1.45
+[2026-12-26T15:24:44.957Z] COMMAND_RESPONSE port=COM8 index=9/23 stage=system command=REGULATOR response_event=REGULATOR result=response send_utc=2026-12-26T15:24:44.956Z receive_utc=2026-12-26T15:24:44.956Z elapsed_ms=0.925
+[2026-12-26T15:24:44.958Z] COMMAND_SENT port=COM8 index=10/23 stage=power command=BATTERY timeout_s=0.200 interval_since_prev_send_ms=2.119
+[2026-12-26T15:24:44.959Z] COMMAND_RESPONSE port=COM8 index=10/23 stage=power command=BATTERY response_event=BATTERY result=response send_utc=2026-12-26T15:24:44.958Z receive_utc=2026-12-26T15:24:44.958Z elapsed_ms=1.130
+[2026-12-26T15:24:44.960Z] COMMAND_SENT port=COM8 index=11/23 stage=power command=THERMAL timeout_s=0.200 interval_since_prev_send_ms=2.246
+[2026-12-26T15:24:44.961Z] COMMAND_RESPONSE port=COM8 index=11/23 stage=power command=THERMAL response_event=THERMAL result=response send_utc=2026-12-26T15:24:44.960Z receive_utc=2026-12-26T15:24:44.961Z elapsed_ms=0.981
+[2026-12-26T15:24:44.961Z] COMMAND_SENT port=COM8 index=12/23 stage=touch command=TOUCH timeout_s=0.200 interval_since_prev_send_ms=1.243
+[2026-12-26T15:24:44.963Z] COMMAND_RESPONSE port=COM8 index=12/23 stage=touch command=TOUCH response_event=TOUCH result=response send_utc=2026-12-26T15:24:44.961Z receive_utc=2026-12-26T15:24:44.962Z elapsed_ms=1.099
+[2026-12-26T15:24:44.964Z] COMMAND_SENT port=COM8 index=13/23 stage=touch command=DRIVER_STATUS timeout_s=0.200 interval_since_prev_send_ms=2.369
+[2026-12-26T15:24:44.964Z] COMMAND_RESPONSE port=COM8 index=13/23 stage=touch command=DRIVER_STATUS response_event=DRIVER_STATUS result=response send_utc=2026-12-26T15:24:44.964Z receive_utc=2026-12-26T15:24:44.964Z elapsed_ms=0.976
+[2026-12-26T15:24:44.965Z] COMMAND_SENT port=COM8 index=14/23 stage=extras command=REBOOT_REASON timeout_s=0.200 interval_since_prev_send_ms=1.238
+[2026-12-26T15:24:44.966Z] COMMAND_RESPONSE port=COM8 index=14/23 stage=extras command=REBOOT_REASON response_event=REBOOT_REASON result=response send_utc=2026-12-26T15:24:44.965Z receive_utc=2026-12-26T15:24:44.965Z elapsed_ms=1.049
+[2026-12-26T15:24:44.966Z] COMMAND_SENT port=COM8 index=15/23 stage=extras command=ERROR timeout_s=0.200 interval_since_prev_send_ms=1.238
+[2026-12-26T15:24:44.967Z] COMMAND_RESPONSE port=COM8 index=15/23 stage=extras command=ERROR response_event=ERROR result=response send_utc=2026-12-26T15:24:44.966Z receive_utc=2026-12-26T15:24:44.967Z elapsed_ms=0.931
+[2026-12-26T15:24:44.967Z] COMMAND_SENT port=COM8 index=16/23 stage=extras command=SUMMARY timeout_s=0.200 interval_since_prev_send_ms=1.108
+[2026-12-26T15:24:44.968Z] COMMAND_RESPONSE port=COM8 index=16/23 stage=extras command=SUMMARY response_event=SUMMARY result=response send_utc=2026-12-26T15:24:44.967Z receive_utc=2026-12-26T15:24:44.968Z elapsed_ms=0.965
+[2026-12-26T15:24:44.970Z] COMMAND_SENT port=COM8 index=17/23 stage=detail command=WDT_DETAIL timeout_s=0.200 interval_since_prev_send_ms=1.211
+[2026-12-26T15:24:44.971Z] COMMAND_RESPONSE port=COM8 index=17/23 stage=detail command=WDT_DETAIL response_event=WDT_DETAIL_END result=response send_utc=2026-12-26T15:24:44.970Z receive_utc=2026-12-26T15:24:44.970Z elapsed_ms=2.129
+[2026-12-26T15:24:44.973Z] COMMAND_SENT port=COM8 index=18/23 stage=detail command=REGULATOR_DETAIL timeout_s=0.200 interval_since_prev_send_ms=3.469
+[2026-12-26T15:24:44.975Z] COMMAND_RESPONSE port=COM8 index=18/23 stage=detail command=REGULATOR_DETAIL response_event=REGULATOR_DETAIL_END result=response send_utc=2026-12-26T15:24:44.973Z receive_utc=2026-12-26T15:24:44.974Z elapsed_ms=2.275
+[2026-12-26T15:24:44.977Z] COMMAND_SENT port=COM8 index=19/23 stage=detail command=BATTERY_DETAIL timeout_s=0.200 interval_since_prev_send_ms=3.64
+[2026-12-26T15:24:44.978Z] COMMAND_RESPONSE port=COM8 index=19/23 stage=detail command=BATTERY_DETAIL response_event=BATTERY_DETAIL_END result=response send_utc=2026-12-26T15:24:44.977Z receive_utc=2026-12-26T15:24:44.977Z elapsed_ms=2.235
+[2026-12-26T15:24:44.980Z] COMMAND_SENT port=COM8 index=20/23 stage=detail command=MT6360 timeout_s=0.200 interval_since_prev_send_ms=3.497
+[2026-12-26T15:24:44.982Z] COMMAND_RESPONSE port=COM8 index=20/23 stage=detail command=MT6360 response_event=MT6360_END result=response send_utc=2026-12-26T15:24:44.980Z receive_utc=2026-12-26T15:24:44.981Z elapsed_ms=2.286
+[2026-12-26T15:24:44.984Z] COMMAND_SENT port=COM8 index=21/23 stage=detail command=VBIF timeout_s=0.200 interval_since_prev_send_ms=3.612
+[2026-12-26T15:24:44.986Z] COMMAND_RESPONSE port=COM8 index=21/23 stage=detail command=VBIF response_event=VBIF_END result=response send_utc=2026-12-26T15:24:44.984Z receive_utc=2026-12-26T15:24:44.985Z elapsed_ms=2.420
+[2026-12-26T15:24:44.989Z] COMMAND_SENT port=COM8 index=22/23 stage=detail command=TOUCH_DETAIL timeout_s=0.200 interval_since_prev_send_ms=4.133
+[2026-12-26T15:24:44.990Z] COMMAND_RESPONSE port=COM8 index=22/23 stage=detail command=TOUCH_DETAIL response_event=TOUCH_DETAIL_END result=response send_utc=2026-12-26T15:24:44.988Z receive_utc=2026-12-26T15:24:44.989Z elapsed_ms=2.666
+[2026-12-26T15:24:44.993Z] COMMAND_SENT port=COM8 index=23/23 stage=detail command=ANDROID_OBS timeout_s=0.200 interval_since_prev_send_ms=4.141
+[2026-12-26T15:24:44.995Z] COMMAND_RESPONSE port=COM8 index=23/23 stage=detail command=ANDROID_OBS response_event=ANDROID_OBS_END result=response send_utc=2026-12-26T15:24:44.993Z receive_utc=2026-12-26T15:24:44.993Z elapsed_ms=2.596
+[2026-12-26T15:24:45.825Z] TERMINAL_DRAIN port=COM8 reason=duration_reached attempted=0 outcome=no_inflight_command budget_s=1.500
+[2026-12-26T15:24:45.999Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=24 events={"ANDROID_OBS_END":1,"BATTERY":1,"BATTERY_DETAIL_END":1,"BOOT_STAGE":1,"DRIVER_STATUS":1,"ERROR":1,"HEARTBEAT":1,"HELLO":1,"MT6360_END":1,"REBOOT_REASON":1,"REGULATOR":1,"REGULATOR_DETAIL_END":1,"RTC":1,"SUMMARY":1,"THERMAL":1,"TOUCH":1,"TOUCH_DETAIL_END":1,"UFS":1,"UPTIME":1,"USB":1,"VBIF_END":1,"VERSION":1,"WATCHDOG":1,"WDT_DETAIL_END":1}
+[2026-12-26T15:24:46.000Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:24:46.000Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:24:46.034Z] DISCONNECT_CLASS session=1 port=COM8 class=host_stopped signals=-
+[2026-12-26T15:24:46.034Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=24 rx_bytes=2593 tx_bytes=217
+[2026-12-26T15:24:46.034Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:24:46.242Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:24:46.243Z] COMMAND_PLAN_CONFIG requested_commands=VERSION requested_preset=None mode=queued preset=custom protocol_plan=2 commands=1 description=explicit command list, one at a time in order
+[2026-12-26T15:24:46.243Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_preset_not_full_family periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:24:46.243Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:24:46.243Z] DISCOVERY candidates=COM8
+[2026-12-26T15:24:46.244Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:24:46.244Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:24:46.252Z] COMMAND_PLAN port=COM8 mode=queued preset=custom protocol=3 stages=1 commands=1 one_in_flight=1 same_session=1 command_timeout_s=0.200 stage_interval_s=0.000
+[2026-12-26T15:24:46.252Z] COMMAND_STAGE_PLAN port=COM8 stage_index=1/1 stage=custom commands=VERSION
+[2026-12-26T15:24:46.252Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=3 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=0 commands=staged:custom[1] keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:24:46.253Z] COMMAND_SENT port=COM8 index=1/1 stage=custom command=VERSION timeout_s=0.200 interval_since_prev_send_ms=None
+[2026-12-26T15:24:46.262Z] COMMAND_RESPONSE port=COM8 index=1/1 stage=custom command=VERSION response_event=VERSION result=response send_utc=2026-12-26T15:24:46.253Z receive_utc=2026-12-26T15:24:46.262Z elapsed_ms=9.652
+[2026-12-26T15:24:46.264Z] SERIAL_ERROR port=COM8 device removed (test peer)
+[2026-12-26T15:24:46.454Z] SESSION_CLOSED session=1 port=COM8 reason=serial_error_disconnected lines=2 events={"HELLO":1,"VERSION":1}
+[2026-12-26T15:24:46.454Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:24:46.455Z] DISCONNECTED port=COM8; reconnect loop enabled (delay=0.01s window=1.0s)
+[2026-12-26T15:24:46.455Z] DISCOVERY candidates=COM8
+[2026-12-26T15:24:46.455Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:24:46.455Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:24:46.466Z] COMMAND_PLAN port=COM8 mode=queued preset=custom protocol=3 stages=1 commands=1 one_in_flight=1 same_session=1 command_timeout_s=0.200 stage_interval_s=0.000
+[2026-12-26T15:24:46.466Z] COMMAND_STAGE_PLAN port=COM8 stage_index=1/1 stage=custom commands=VERSION
+[2026-12-26T15:24:46.466Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=3 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=0 commands=staged:custom[1] keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:24:46.467Z] COMMAND_SENT port=COM8 index=1/1 stage=custom command=VERSION timeout_s=0.200 interval_since_prev_send_ms=None
+[2026-12-26T15:24:46.476Z] COMMAND_RESPONSE port=COM8 index=1/1 stage=custom command=VERSION response_event=VERSION result=response send_utc=2026-12-26T15:24:46.467Z receive_utc=2026-12-26T15:24:46.476Z elapsed_ms=9.908
+[2026-12-26T15:24:47.445Z] TERMINAL_DRAIN port=COM8 reason=duration_reached attempted=0 outcome=no_inflight_command budget_s=1.500
+[2026-12-26T15:24:47.606Z] SESSION_CLOSED session=2 port=COM8 reason=duration_reached lines=2 events={"HELLO":1,"VERSION":1}
+[2026-12-26T15:24:47.606Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:24:47.606Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:24:47.629Z] DISCONNECT_CLASS session=1 port=COM8 class=usb_disconnect signals=serial_transport_disconnected
+[2026-12-26T15:24:47.652Z] DISCONNECT_CLASS session=2 port=COM8 class=host_stopped signals=-
+[2026-12-26T15:24:47.653Z] SESSION_STATE device_session=true verified_sessions=2 hello_received=true frames_received=4 rx_bytes=830 tx_bytes=28
+[2026-12-26T15:24:47.653Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:24:47.832Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:24:47.832Z] COMMAND_PLAN_CONFIG requested_commands=VERSION,UPTIME requested_preset=None mode=queued preset=custom protocol_plan=2 commands=2 description=explicit command list, one at a time in order
+[2026-12-26T15:24:47.832Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_preset_not_full_family periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:24:47.850Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:24:47.851Z] DISCOVERY candidates=COM8
+[2026-12-26T15:24:47.851Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:24:47.851Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:24:47.861Z] COMMAND_PLAN port=COM8 mode=queued preset=custom protocol=3 stages=1 commands=2 one_in_flight=1 same_session=1 command_timeout_s=0.060 stage_interval_s=0.000
+[2026-12-26T15:24:47.861Z] COMMAND_STAGE_PLAN port=COM8 stage_index=1/1 stage=custom commands=VERSION,UPTIME
+[2026-12-26T15:24:47.861Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=3 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=0 commands=staged:custom[2] keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:24:47.862Z] COMMAND_SENT port=COM8 index=1/2 stage=custom command=VERSION timeout_s=0.060 interval_since_prev_send_ms=None
+[2026-12-26T15:24:47.870Z] COMMAND_RESPONSE port=COM8 index=1/2 stage=custom command=VERSION response_event=VERSION result=response send_utc=2026-12-26T15:24:47.862Z receive_utc=2026-12-26T15:24:47.870Z elapsed_ms=8.493
+[2026-12-26T15:24:47.870Z] COMMAND_SENT port=COM8 index=2/2 stage=custom command=UPTIME timeout_s=0.060 interval_since_prev_send_ms=8.697
+[2026-12-26T15:24:47.931Z] COMMAND_TIMEOUT port=COM8 index=2/2 stage=custom command=UPTIME elapsed_ms=60.547 timeout_ms=60.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:24:48.552Z] TERMINAL_DRAIN port=COM8 reason=duration_reached attempted=0 outcome=no_inflight_command budget_s=1.500
+[2026-12-26T15:24:48.684Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=2 events={"HELLO":1,"VERSION":1}
+[2026-12-26T15:24:48.684Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:24:48.684Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:24:48.707Z] DISCONNECT_CLASS session=1 port=COM8 class=host_stopped signals=command_response_timeout
+[2026-12-26T15:24:48.707Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=2 rx_bytes=415 tx_bytes=21
+[2026-12-26T15:24:48.707Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:24:49.045Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=1 events={"HELLO":1}
+[2026-12-26T15:24:49.145Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:24:49.146Z] COMMAND_PLAN_CONFIG requested_commands=auto requested_preset=None mode=legacy_pipelined preset=auto protocol_plan=2 commands=2 description=collector 1.2.1 compatible pipelined burst (auto)
+[2026-12-26T15:24:49.146Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:24:49.146Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:24:49.147Z] DISCOVERY candidates=COM8
+[2026-12-26T15:24:49.147Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:24:49.147Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:24:49.158Z] COMMAND_PLAN port=COM8 mode=legacy_pipelined preset=auto protocol=2 stages=1 commands=2 one_in_flight=0 same_session=1 command_timeout_s=3.000 stage_interval_s=0.000
+[2026-12-26T15:24:49.159Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=1/2 command=STATUS pipelined=1
+[2026-12-26T15:24:49.159Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=2/2 command=REPORT pipelined=1
+[2026-12-26T15:24:49.159Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=2 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=1 commands=STATUS,REPORT keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:24:49.223Z] COMMAND_TIMEOUT port=COM8 index=1/2 stage=legacy_auto command=STATUS elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:24:49.223Z] COMMAND_TIMEOUT port=COM8 index=2/2 stage=legacy_auto command=REPORT elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:24:49.633Z] KEEPALIVE_PING port=COM8 index=1 interval_s=20.000
+[2026-12-26T15:24:50.106Z] KEEPALIVE_PING port=COM8 index=2 interval_s=20.000
+[2026-12-26T15:24:50.657Z] KEEPALIVE_PING port=COM8 index=3 interval_s=20.000
+[2026-12-26T15:24:51.148Z] KEEPALIVE_PING port=COM8 index=4 interval_s=20.000
+[2026-12-26T15:24:51.646Z] KEEPALIVE_PING port=COM8 index=5 interval_s=20.000
+[2026-12-26T15:24:52.162Z] KEEPALIVE_PING port=COM8 index=6 interval_s=20.000
+[2026-12-26T15:24:52.712Z] KEEPALIVE_PING port=COM8 index=7 interval_s=20.000
+[2026-12-26T15:24:53.211Z] KEEPALIVE_PING port=COM8 index=8 interval_s=20.000
+[2026-12-26T15:24:53.720Z] KEEPALIVE_PING port=COM8 index=9 interval_s=20.000
+[2026-12-26T15:24:54.240Z] KEEPALIVE_PING port=COM8 index=10 interval_s=20.000
+[2026-12-26T15:24:54.743Z] KEEPALIVE_PING port=COM8 index=11 interval_s=20.000
+[2026-12-26T15:24:55.229Z] KEEPALIVE_PING port=COM8 index=12 interval_s=20.000
+[2026-12-26T15:24:55.711Z] KEEPALIVE_PING port=COM8 index=13 interval_s=20.000
+[2026-12-26T15:24:56.276Z] KEEPALIVE_PING port=COM8 index=14 interval_s=20.000
+[2026-12-26T15:24:56.780Z] KEEPALIVE_PING port=COM8 index=15 interval_s=20.000
+[2026-12-26T15:24:57.290Z] KEEPALIVE_PING port=COM8 index=16 interval_s=20.000
+[2026-12-26T15:24:57.766Z] KEEPALIVE_PING port=COM8 index=17 interval_s=20.000
+[2026-12-26T15:24:58.240Z] KEEPALIVE_PING port=COM8 index=18 interval_s=20.000
+[2026-12-26T15:24:58.916Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=399 events={"HEARTBEAT":380,"HELLO":1,"PONG":18}
+[2026-12-26T15:24:58.916Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:24:58.916Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:24:58.973Z] DISCONNECT_CLASS session=1 port=COM8 class=host_stopped signals=device_log_sequence_reset,command_response_timeout
+[2026-12-26T15:24:58.973Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=399 rx_bytes=79161 tx_bytes=110
+[2026-12-26T15:24:58.973Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:24:59.128Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:24:59.128Z] COMMAND_PLAN_CONFIG requested_commands=auto requested_preset=None mode=legacy_pipelined preset=auto protocol_plan=2 commands=2 description=collector 1.2.1 compatible pipelined burst (auto)
+[2026-12-26T15:24:59.128Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:24:59.153Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:24:59.153Z] DISCOVERY candidates=COM8
+[2026-12-26T15:24:59.154Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:24:59.154Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:24:59.162Z] COMMAND_PLAN port=COM8 mode=legacy_pipelined preset=auto protocol=2 stages=1 commands=2 one_in_flight=0 same_session=1 command_timeout_s=3.000 stage_interval_s=0.000
+[2026-12-26T15:24:59.162Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=1/2 command=STATUS pipelined=1
+[2026-12-26T15:24:59.163Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=2/2 command=REPORT pipelined=1
+[2026-12-26T15:24:59.163Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=2 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=1 commands=STATUS,REPORT keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:24:59.237Z] COMMAND_TIMEOUT port=COM8 index=1/2 stage=legacy_auto command=STATUS elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:24:59.237Z] COMMAND_TIMEOUT port=COM8 index=2/2 stage=legacy_auto command=REPORT elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:24:59.652Z] KEEPALIVE_PING port=COM8 index=1 interval_s=20.000
+[2026-12-26T15:24:59.777Z] KEEPALIVE_PONG_TIMEOUT port=COM8 timeouts=1
+[2026-12-26T15:25:00.183Z] KEEPALIVE_PING port=COM8 index=2 interval_s=20.000
+[2026-12-26T15:25:00.302Z] KEEPALIVE_PONG_TIMEOUT port=COM8 timeouts=2
+[2026-12-26T15:25:00.681Z] KEEPALIVE_PING port=COM8 index=3 interval_s=20.000
+[2026-12-26T15:25:01.150Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=73 events={"HEARTBEAT":70,"HELLO":1,"PONG":2}
+[2026-12-26T15:25:01.150Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:25:01.150Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:25:01.175Z] DISCONNECT_CLASS session=1 port=COM8 class=host_stopped signals=device_log_sequence_reset,keepalive_pong_timeout,command_response_timeout
+[2026-12-26T15:25:01.175Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=73 rx_bytes=14528 tx_bytes=35
+[2026-12-26T15:25:01.175Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:25:01.326Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:25:01.327Z] COMMAND_PLAN_CONFIG requested_commands=auto requested_preset=None mode=legacy_pipelined preset=auto protocol_plan=2 commands=2 description=collector 1.2.1 compatible pipelined burst (auto)
+[2026-12-26T15:25:01.327Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:25:01.327Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:25:01.328Z] DISCOVERY candidates=COM8
+[2026-12-26T15:25:01.328Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:25:01.328Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:25:01.339Z] COMMAND_PLAN port=COM8 mode=legacy_pipelined preset=auto protocol=2 stages=1 commands=2 one_in_flight=0 same_session=1 command_timeout_s=3.000 stage_interval_s=0.000
+[2026-12-26T15:25:01.340Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=1/2 command=STATUS pipelined=1
+[2026-12-26T15:25:01.340Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=2/2 command=REPORT pipelined=1
+[2026-12-26T15:25:01.340Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=2 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=1 commands=STATUS,REPORT keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:25:01.420Z] COMMAND_TIMEOUT port=COM8 index=1/2 stage=legacy_auto command=STATUS elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:25:01.420Z] COMMAND_TIMEOUT port=COM8 index=2/2 stage=legacy_auto command=REPORT elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:25:01.821Z] KEEPALIVE_PING port=COM8 index=1 interval_s=20.000
+[2026-12-26T15:25:01.839Z] SERIAL_ERROR port=COM8 simulated USB disconnect
+[2026-12-26T15:25:02.131Z] SESSION_CLOSED session=1 port=COM8 reason=serial_error_disconnected lines=23 events={"HEARTBEAT":21,"HELLO":1,"PONG":1}
+[2026-12-26T15:25:02.132Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:25:02.132Z] DISCONNECTED port=COM8; reconnect loop enabled (delay=0.10s window=10.0s)
+[2026-12-26T15:25:02.132Z] DISCOVERY candidates=COM8
+[2026-12-26T15:25:02.132Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:25:02.132Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:25:02.139Z] COMMAND_PLAN port=COM8 mode=legacy_pipelined preset=auto protocol=2 stages=1 commands=2 one_in_flight=0 same_session=1 command_timeout_s=3.000 stage_interval_s=0.000
+[2026-12-26T15:25:02.139Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=1/2 command=STATUS pipelined=1
+[2026-12-26T15:25:02.140Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=2/2 command=REPORT pipelined=1
+[2026-12-26T15:25:02.140Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=2 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=1 commands=STATUS,REPORT keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:25:02.245Z] COMMAND_TIMEOUT port=COM8 index=1/2 stage=legacy_auto command=STATUS elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:25:02.245Z] COMMAND_TIMEOUT port=COM8 index=2/2 stage=legacy_auto command=REPORT elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:25:02.750Z] KEEPALIVE_PING port=COM8 index=1 interval_s=20.000
+[2026-12-26T15:25:03.201Z] SESSION_CLOSED session=2 port=COM8 reason=duration_reached lines=28 events={"HEARTBEAT":26,"HELLO":1,"PONG":1}
+[2026-12-26T15:25:03.201Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:25:03.201Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:25:03.224Z] DISCONNECT_CLASS session=1 port=COM8 class=device_reboot signals=device_log_sequence_reset,command_response_timeout,serial_transport_disconnected
+[2026-12-26T15:25:03.253Z] DISCONNECT_CLASS session=2 port=COM8 class=host_stopped signals=uptime_reset_between_sessions,device_log_sequence_reset,command_response_timeout
+[2026-12-26T15:25:03.253Z] SESSION_STATE device_session=true verified_sessions=2 hello_received=true frames_received=51 rx_bytes=10018 tx_bytes=50
+[2026-12-26T15:25:03.253Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:25:03.439Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:25:03.439Z] COMMAND_PLAN_CONFIG requested_commands=auto requested_preset=None mode=legacy_pipelined preset=auto protocol_plan=2 commands=2 description=collector 1.2.1 compatible pipelined burst (auto)
+[2026-12-26T15:25:03.439Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:25:03.440Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:25:03.440Z] DISCOVERY candidates=COM8
+[2026-12-26T15:25:03.440Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:25:03.440Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:25:03.450Z] COMMAND_PLAN port=COM8 mode=legacy_pipelined preset=auto protocol=2 stages=1 commands=2 one_in_flight=0 same_session=1 command_timeout_s=3.000 stage_interval_s=0.000
+[2026-12-26T15:25:03.450Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=1/2 command=STATUS pipelined=1
+[2026-12-26T15:25:03.451Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=2/2 command=REPORT pipelined=1
+[2026-12-26T15:25:03.451Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=2 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=0 commands=STATUS,REPORT keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:25:03.522Z] COMMAND_TIMEOUT port=COM8 index=1/2 stage=legacy_auto command=STATUS elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:25:03.522Z] COMMAND_TIMEOUT port=COM8 index=2/2 stage=legacy_auto command=REPORT elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:25:03.910Z] KEEPALIVE_PING port=COM8 index=1 interval_s=20.000
+[2026-12-26T15:25:04.368Z] KEEPALIVE_PING port=COM8 index=2 interval_s=20.000
+[2026-12-26T15:25:04.860Z] KEEPALIVE_PING port=COM8 index=3 interval_s=20.000
+[2026-12-26T15:25:05.288Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=4 events={"HELLO":1,"PONG":3}
+[2026-12-26T15:25:05.288Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:25:05.288Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:25:05.310Z] DISCONNECT_CLASS session=1 port=COM8 class=host_stopped signals=command_response_timeout
+[2026-12-26T15:25:05.310Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=4 rx_bytes=312 tx_bytes=35
+[2026-12-26T15:25:05.311Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:25:05.474Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:25:05.474Z] COMMAND_PLAN_CONFIG requested_commands=auto requested_preset=None mode=legacy_pipelined preset=auto protocol_plan=2 commands=2 description=collector 1.2.1 compatible pipelined burst (auto)
+[2026-12-26T15:25:05.474Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:25:05.509Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:25:05.509Z] DISCOVERY candidates=COM8
+[2026-12-26T15:25:05.509Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:25:05.509Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/1 bytes=6
+[2026-12-26T15:25:05.521Z] COMMAND_PLAN port=COM8 mode=legacy_pipelined preset=auto protocol=2 stages=1 commands=2 one_in_flight=0 same_session=1 command_timeout_s=3.000 stage_interval_s=0.000
+[2026-12-26T15:25:05.521Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=1/2 command=STATUS pipelined=1
+[2026-12-26T15:25:05.521Z] COMMAND_SENT port=COM8 mode=legacy_pipelined index=2/2 command=REPORT pipelined=1
+[2026-12-26T15:25:05.521Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=2 version=p3d6-usbdiag-2.0 hello_challenges=1 preamble_replayed=1 commands=STATUS,REPORT keepalive=disabled ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:25:05.633Z] COMMAND_TIMEOUT port=COM8 index=1/2 stage=legacy_auto command=STATUS elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:25:05.633Z] COMMAND_TIMEOUT port=COM8 index=2/2 stage=legacy_auto command=REPORT elapsed_ms=3000.000 timeout_ms=3000.000 progress_frames=0 progress_extensions=0 classification=timeout waiting_for_next=1
+[2026-12-26T15:25:08.649Z] SESSION_CLOSED session=1 port=COM8 reason=device_END_frame lines=123 events={"END":1,"HEARTBEAT":121,"HELLO":1}
+[2026-12-26T15:25:08.649Z] SESSION_END_FRAME reason=host_inactivity_timeout action=poweroff
+[2026-12-26T15:25:08.649Z] COLLECTOR_EXIT reason=device_END_frame code=0
+[2026-12-26T15:25:08.675Z] DISCONNECT_CLASS session=1 port=COM8 class=device_session_end signals=device_log_sequence_reset,command_response_timeout
+[2026-12-26T15:25:08.675Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=123 rx_bytes=25049 tx_bytes=20
+[2026-12-26T15:25:08.675Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+.............................................G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_2xuxthin\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_2xuxthin\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_2xuxthin\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_2xuxthin\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_2xuxthin\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_2xuxthin\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_2xuxthin\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_2xuxthin\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_job2yfse\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_job2yfse\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_job2yfse\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_job2yfse\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_job2yfse\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_job2yfse\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_job2yfse\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_job2yfse\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_wz7nhmex\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_wz7nhmex\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_wz7nhmex\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_wz7nhmex\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_wz7nhmex\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_wz7nhmex\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_wz7nhmex\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_wz7nhmex\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_jrwk81wm\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_jrwk81wm\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_jrwk81wm\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_jrwk81wm\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_jrwk81wm\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_jrwk81wm\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_jrwk81wm\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_jrwk81wm\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+[2026-12-26T15:25:09.662Z] begonia-usbdiag-collector 1.6.0 replay inputs=1; identity gate active exactly as in live mode
+[2026-12-26T15:25:10.018Z] SESSION_CLOSED session=1 port=REPLAY reason=replay_eof lines=26 events={"ANDROID_OBS_CHUNK":1,"ANDROID_OBS_END":1,"ANDROID_OBS_META":1,"BATTERY_DETAIL_CHUNK":2,"BATTERY_DETAIL_END":1,"BATTERY_DETAIL_META":1,"HELLO":1,"MT6360_CHUNK":1,"MT6360_END":1,"MT6360_META":1,"REGULATOR_DETAIL_CHUNK":1,"REGULATOR_DETAIL_END":1,"REGULATOR_DETAIL_META":1,"TOUCH_DETAIL_CHUNK":3,"TOUCH_DETAIL_END":1,"TOUCH_DETAIL_META":1,"VBIF_CHUNK":2,"VBIF_END":1,"VBIF_META":1,"WDT_DETAIL_CHUNK":1,"WDT_DETAIL_END":1,"WDT_DETAIL_META":1}
+[2026-12-26T15:25:10.064Z] REPLAY_DONE accepted=1 rejected=0
+[2026-12-26T15:25:10.064Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=26 rx_bytes=24016 tx_bytes=0
+[2026-12-26T15:25:10.065Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:25:10.298Z] begonia-usbdiag-collector 1.6.0 replay inputs=1; identity gate active exactly as in live mode
+[2026-12-26T15:25:10.628Z] SESSION_CLOSED session=1 port=REPLAY reason=replay_eof lines=26 events={"ANDROID_OBS_CHUNK":1,"ANDROID_OBS_END":1,"ANDROID_OBS_META":1,"BATTERY_DETAIL_CHUNK":2,"BATTERY_DETAIL_END":1,"BATTERY_DETAIL_META":1,"HELLO":1,"MT6360_CHUNK":1,"MT6360_END":1,"MT6360_META":1,"REGULATOR_DETAIL_CHUNK":1,"REGULATOR_DETAIL_END":1,"REGULATOR_DETAIL_META":1,"TOUCH_DETAIL_CHUNK":3,"TOUCH_DETAIL_END":1,"TOUCH_DETAIL_META":1,"VBIF_CHUNK":2,"VBIF_END":1,"VBIF_META":1,"WDT_DETAIL_CHUNK":1,"WDT_DETAIL_END":1,"WDT_DETAIL_META":1}
+[2026-12-26T15:25:10.656Z] REPLAY_DONE accepted=1 rejected=0
+[2026-12-26T15:25:10.657Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=26 rx_bytes=33417 tx_bytes=0
+[2026-12-26T15:25:10.657Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+..........G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_bz5agpwa\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_bz5agpwa\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_bz5agpwa\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_bz5agpwa\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_bz5agpwa\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_bz5agpwa\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_bz5agpwa\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_bz5agpwa\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail__3ffmr5c\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail__3ffmr5c\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail__3ffmr5c\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail__3ffmr5c\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail__3ffmr5c\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail__3ffmr5c\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail__3ffmr5c\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail__3ffmr5c\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_96xcnjd2\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_96xcnjd2\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_96xcnjd2\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_96xcnjd2\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_96xcnjd2\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_96xcnjd2\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_96xcnjd2\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_96xcnjd2\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_4d411k5d\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_4d411k5d\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_4d411k5d\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_4d411k5d\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_4d411k5d\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_4d411k5d\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_4d411k5d\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_4d411k5d\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_083_ysx_\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_083_ysx_\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_083_ysx_\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_083_ysx_\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_083_ysx_\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_083_ysx_\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_083_ysx_\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_083_ysx_\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_p114ea8u\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_p114ea8u\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_p114ea8u\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_p114ea8u\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_p114ea8u\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_p114ea8u\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_p114ea8u\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_p114ea8u\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_f49azamf\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_f49azamf\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_f49azamf\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_f49azamf\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_f49azamf\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_f49azamf\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_f49azamf\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_f49azamf\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_c70cgysi\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_c70cgysi\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_c70cgysi\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_c70cgysi\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_c70cgysi\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_c70cgysi\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_c70cgysi\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_c70cgysi\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yqpsqefp\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yqpsqefp\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yqpsqefp\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yqpsqefp\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yqpsqefp\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yqpsqefp\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yqpsqefp\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yqpsqefp\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_gtyni4zi\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_gtyni4zi\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_gtyni4zi\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_gtyni4zi\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_gtyni4zi\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_gtyni4zi\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_gtyni4zi\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_gtyni4zi\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_kd258xr9\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_kd258xr9\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_kd258xr9\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_kd258xr9\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_kd258xr9\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_kd258xr9\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_kd258xr9\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_kd258xr9\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yfir4__g\\.session_001.partial\\raw.bin'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yfir4__g\\.session_001.partial\\raw_chunks.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yfir4__g\\.session_001.partial\\events.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yfir4__g\\.session_001.partial\\diagnostics.log' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yfir4__g\\.session_001.partial\\keepalive.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yfir4__g\\.session_001.partial\\commands.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yfir4__g\\.session_001.partial\\telemetry.jsonl' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+G:\Environments\Python14\Lib\unittest\case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\COMMEN~1\\AppData\\Local\\Temp\\p329_detail_yfir4__g\\.session_001.partial\\status.csv' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+[2026-12-26T15:25:14.631Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:25:14.631Z] COMMAND_PLAN_CONFIG requested_commands=STATUS,HELLO,REPORT requested_preset=None mode=queued preset=custom protocol_plan=2 commands=3 description=explicit command list, one at a time in order
+[2026-12-26T15:25:14.631Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_preset_not_full_family periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:25:14.632Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:25:14.632Z] DISCOVERY candidates=COM7
+[2026-12-26T15:25:14.632Z] PORT_OPEN port=COM7 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:25:14.633Z] HELLO_CHALLENGE_SENT port=COM7 attempt=1/4 bytes=6
+[2026-12-26T15:25:14.645Z] REJECTED port=COM7 reason=first_frame_not_HELLO:UNPARSED observed_type=UNPARSED (no payload retained)
+[2026-12-26T15:25:14.882Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:25:14.883Z] SESSION_STATE device_session=false verified_sessions=0 hello_received=false frames_received=0 rx_bytes=0 tx_bytes=0
+[2026-12-26T15:25:14.883Z] CLASSIFICATION usb_monitor_disabled device_session=false usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:25:15.599Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:25:15.599Z] COMMAND_PLAN_CONFIG requested_commands=none requested_preset=None mode=none preset=none protocol_plan=2 commands=0 description=no diagnostic commands
+[2026-12-26T15:25:15.600Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:25:15.634Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:25:15.634Z] DISCOVERY candidates=COM8
+[2026-12-26T15:25:15.634Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:25:15.634Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/3 bytes=6
+[2026-12-26T15:25:15.689Z] HELLO_CHALLENGE_SENT port=COM8 attempt=2/3 bytes=6
+[2026-12-26T15:25:15.751Z] HELLO_CHALLENGE_SENT port=COM8 attempt=3/3 bytes=6
+[2026-12-26T15:25:15.836Z] REJECTED port=COM8 reason=handshake_timeout observed_type=- (no payload retained)
+[2026-12-26T15:25:16.084Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:25:16.085Z] SESSION_STATE device_session=false verified_sessions=0 hello_received=false frames_received=0 rx_bytes=0 tx_bytes=0
+[2026-12-26T15:25:16.085Z] CLASSIFICATION usb_monitor_disabled device_session=false usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+[2026-12-26T15:25:16.299Z] begonia-usbdiag-collector 1.6.0 target VID=0x18d1 PID=0xd6d6 serial_prefix=BEGONIA-P3D6- explicit_port=auto-discovery
+[2026-12-26T15:25:16.300Z] COMMAND_PLAN_CONFIG requested_commands=none requested_preset=None mode=none preset=none protocol_plan=2 commands=0 description=no diagnostic commands
+[2026-12-26T15:25:16.300Z] DETAIL_PERIODIC_CONFIG mode=auto enabled=0 reason=auto_requires_queued_preset periods_s={"ANDROID_OBS": 15.0, "BATTERY_DETAIL": 10.0, "MT6360": 10.0, "REGULATOR_DETAIL": 30.0, "TOUCH_DETAIL": 2.0, "VBIF": 10.0, "WDT_DETAIL": 5.0} stale_after_periods=2.500
+[2026-12-26T15:25:16.300Z] USB_EVENTS_MONITOR enabled=0 reason=--no-usb-events (passive PnP/COM monitor disabled)
+[2026-12-26T15:25:16.300Z] DISCOVERY candidates=COM8
+[2026-12-26T15:25:16.301Z] PORT_OPEN port=COM8 baud=115200 pnp=None awaiting HELLO identity
+[2026-12-26T15:25:16.301Z] HELLO_CHALLENGE_SENT port=COM8 attempt=1/3 bytes=6
+[2026-12-26T15:25:16.359Z] HELLO_CHALLENGE_SENT port=COM8 attempt=2/3 bytes=6
+[2026-12-26T15:25:16.380Z] HANDSHAKE_OK port=COM8 serial=BEGONIA-P3D6-0001 proto=2 version=p3d6-usbdiag-2.0 hello_challenges=2 preamble_replayed=1 commands=none keepalive=PING ping_interval_s=20.000 pong_timeout_s=5.000
+[2026-12-26T15:25:16.644Z] SESSION_CLOSED session=1 port=COM8 reason=duration_reached lines=2 events={"HEARTBEAT":1,"HELLO":1}
+[2026-12-26T15:25:16.644Z] SESSION_END_FRAME reason=- action=-
+[2026-12-26T15:25:16.644Z] COLLECTOR_EXIT reason=duration_reached code=0
+[2026-12-26T15:25:16.669Z] DISCONNECT_CLASS session=1 port=COM8 class=host_stopped signals=-
+[2026-12-26T15:25:16.669Z] SESSION_STATE device_session=true verified_sessions=1 hello_received=true frames_received=2 rx_bytes=264 tx_bytes=12
+[2026-12-26T15:25:16.669Z] CLASSIFICATION verified_session device_session=true usb_monitor_status=disabled usb_monitor_enabled=false snapshots_ok=0
+........................................................
+----------------------------------------------------------------------
+Ran 128 tests in 34.615s
+
+OK

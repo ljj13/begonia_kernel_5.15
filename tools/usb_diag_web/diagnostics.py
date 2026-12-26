@@ -1363,6 +1363,9 @@ def normalize_periodic(periodic, session=None, origin=None, note=None):
         stale_reason = None
         period_s = _p_num(src.get("period_s"))
         stale_after_s = _p_num(src.get("stale_after_s"))
+        fresh_until_mono_s = _p_num(src.get("fresh_until_mono_s"))
+        invalidated_mono_s = _p_num(src.get("invalidated_mono_s"))
+        invalidation_reason = _p_str(src.get("invalidation_reason"))
         if display == "STALE":
             if freshness == "awaiting_first_success":
                 stale_reason = "no validated successful sample yet"
@@ -1374,7 +1377,8 @@ def normalize_periodic(periodic, session=None, origin=None, note=None):
                     bits.append("period " + str(period_s) + " s")
                 stale_reason = "last validated sample is overdue" + (" (" + ", ".join(bits) + ")" if bits else "")
             elif freshness == "session_closed":
-                stale_reason = "session closed; last good sample is historical, not current"
+                stale_reason = ("session closed" + (" (" + invalidation_reason + ")" if invalidation_reason else "")
+                                + "; last good sample is historical, not current")
             else:
                 stale_reason = "collector reports stale freshness"
         elif display == "UNKNOWN":
@@ -1397,6 +1401,8 @@ def normalize_periodic(periodic, session=None, origin=None, note=None):
             "state": _p_str(src.get("state")), "freshness": freshness,
             "display_freshness": display, "current": current,
             "period_s": period_s, "stale_after_s": stale_after_s,
+            "fresh_until_mono_s": fresh_until_mono_s, "invalidated_mono_s": invalidated_mono_s,
+            "invalidation_reason": invalidation_reason,
             "age_s": _p_num(src.get("age_s")), "next_due_mono_s": _p_num(src.get("next_due_mono_s")),
             "tracked": tracked, "usable": bool(tracked and has_value), "has_value": has_value,
             "last_success_rejected": last_success_rejected,
@@ -1638,7 +1644,7 @@ def build(state, base, latest=None, periodic=_AUTO_PERIODIC, periodic_session=No
                             "age_s", "period_s", "stale_after_s", "stale_reason", "has_value",
                             "last_success_utc", "last_success_mono_s", "last_attempt_utc",
                             "last_attempt_result", "sample_seq", "attempt_seq", "success_count",
-                            "failure_count", "timeout_count")
+                            "failure_count", "timeout_count", "invalidation_reason")
     for _name, _row in list(by_command.items()):
         _sec = sections.get(_row.get("section"))
         if isinstance(_sec, dict):

@@ -30,7 +30,7 @@ def _write_new(path: str, doc) -> None:
     from .common import canonical_sha256, format_utc, now_utc, write_json_new
     out = Path(path)
     write_json_new(out, doc)
-    _emit({"written": str(out.resolve()), "sha256": canonical_sha256(doc), "generated_utc": format_utc(now_utc())})
+    _emit({"written": str(out.resolve()), "sha256": canonical_sha256(doc), "generated_utc": now_utc()})
 
 
 def parser() -> argparse.ArgumentParser:
@@ -132,6 +132,20 @@ def main(argv: list[str] | None = None) -> int:
             from .process_identity import default_probe, make_actor
             from .gate import run_experiment_gate
             from .live_adapter import FastbootBootAdapter
+            from .common import require
+            from .toolkit import verify_toolkit_file
+            if any((args.actor_file, args.probe_file, args.query)):
+                refuse("live_actor_inputs_forbidden",
+                       "identity is observed from the invoking process; caller-supplied actor/probe files are not accepted")
+            verified_toolkit = verify_toolkit_file(Path(args.toolkit))
+            fastboot_entries = [c for c in verified_toolkit["components"].values() if c["kind"] == "fastboot"]
+            require(len(fastboot_entries) == 1, "toolkit_fastboot_missing",
+                    "toolkit must pin exactly one reviewed fastboot executable")
+            pinned_fastboot = fastboot_entries[0]
+            require(Path(args.fastboot).is_absolute()
+                    and Path(args.fastboot).resolve() == Path(pinned_fastboot["path"]).resolve()
+                    and args.fastboot_sha256 == pinned_fastboot["sha256"], "fastboot_not_toolkit_pinned",
+                    "live executable path and SHA256 must equal the verified toolkit component")
             pid = os.getpid()
             actor = make_actor(default_probe().inspect(pid), role="e5-runner", session_nonce=args.session_nonce)
             adapter = FastbootBootAdapter(Path(args.fastboot), args.fastboot_sha256, args.fastboot_version)

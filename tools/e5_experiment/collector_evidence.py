@@ -18,7 +18,7 @@ from .common import (E5Error, canonical_sha256, format_utc, is_int, is_num, is_s
                      refuse, require, require_exact_keys, require_keys, require_sha, require_str, safe_relative_posix)
 
 COLLECTOR_MANIFEST_SCHEMA = "begonia-usbdiag-collector-manifest/1"
-COLLECTOR_VERSION = "1.5.0"  # exact reviewed periodic-detail Collector accepted for E5
+COLLECTOR_VERSION = "1.6.0"  # exact reviewed Collector generation pinned in the generated toolkit
 TOOL = "begonia-usbdiag-collector"
 SESSION_SCHEMA = "begonia-usbdiag-collector-session/1"
 LIVE_STATUS_SCHEMA = "begonia-usbdiag-live-status/1"
@@ -336,15 +336,28 @@ def _check_status(root: Path, manifest: dict, summaries: list[dict]) -> None:
     require(status.get("exit_reason") == manifest["exit_reason"], code, "exit_reason differs from manifest")
     require(status.get("exit_code") == manifest["exit_code"], code, "exit_code differs from manifest")
     require(status.get("simulated") is manifest["simulated"], code, "simulated differs")
+    require(isinstance(status.get("out_dir"), str) and os.path.isabs(status["out_dir"])
+            and os.path.normcase(os.path.realpath(status["out_dir"])) == os.path.normcase(os.path.realpath(root)),
+            code, "status out_dir is not this Collector output directory")
+    require(status.get("started_utc") == manifest.get("started_utc"), code, "status start differs from manifest")
     entries = status.get("sessions")
     require(isinstance(entries, list) and len(entries) == len(summaries), code, "session count differs")
     for i, (entry, summary) in enumerate(zip(entries, summaries)):
         # A finalized status record is exactly the sealed summary, not a separately counted approximation.
         require(entry == summary, code, f"sessions[{i}] differs from sealed summary")
-    _ts_ms(status.get("updated_utc"), code, "updated_utc")
+    status_updated = datetime.strptime(_ts_ms(status.get("updated_utc"), code, "updated_utc"),
+                                       "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+    require(status_updated >= _parse_ms(manifest.get("ended_utc"), "collector_manifest_schema"),
+            code, "final status predates manifest end")
     require(status.get("mode") == manifest.get("mode"), code, "status mode differs")
-    require(status.get("active_session") is None and status.get("latest_telemetry") is None
-            or isinstance(status.get("latest_telemetry"), dict), code, "status final active links")
+    require(status.get("active_session") is None and (status.get("usb_monitor") is None
+            or isinstance(status.get("usb_monitor"), dict)), code, "status final active links")
+    reference = status.get("latest_telemetry")
+    require(reference is None or (isinstance(reference, dict)
+            and reference.get("schema") == manifest["latest_telemetry_schema"]
+            and reference.get("path") == manifest["latest_telemetry_path"]
+            and isinstance(reference.get("interfaces"), dict)), code,
+            "status latest telemetry reference differs from manifest")
     latest = read_json(_safe_sealed_path(root, manifest["latest_telemetry_path"]), code)
     require(isinstance(latest, dict) and latest.get("schema") == LATEST_TELEMETRY_SCHEMA
             and latest.get("tool") == TOOL and latest.get("version") == COLLECTOR_VERSION
@@ -352,6 +365,14 @@ def _check_status(root: Path, manifest: dict, summaries: list[dict]) -> None:
             and latest.get("exit_code") == manifest["exit_code"] and latest.get("simulated") == manifest["simulated"]
             and latest.get("mode") == manifest.get("mode")
             and isinstance(latest.get("telemetry"), dict), code, "latest telemetry identity/finalization")
+    require(isinstance(latest.get("out_dir"), str) and os.path.isabs(latest["out_dir"])
+            and os.path.normcase(os.path.realpath(latest["out_dir"])) == os.path.normcase(os.path.realpath(root)),
+            code, "latest telemetry out_dir is not this Collector output directory")
+    _ts_ms(latest.get("updated_utc"), code, "latest telemetry updated_utc")
+    require(latest.get("session") == summaries[-1]["session"], code,
+            "latest telemetry is not the final sealed session")
+    if reference is not None:
+        require(reference.get("session") == latest["session"], code, "status telemetry reference stale")
 
 
 def self_schema(manifest: dict) -> str:
@@ -389,7 +410,8 @@ def evaluate_collector_run(*, run_dir: Path, binding: dict | None, binding_sha25
             and manifest.get("collector_version") == COLLECTOR_VERSION, "collector_identity_mismatch", "")
     require(isinstance(manifest.get("simulated"), bool), "collector_manifest_schema", "simulated bool")
     caps = manifest.get("collector_capabilities")
-    required_caps = {"active_duration", "live_status", "latest_telemetry", "detail_protocol", "simulated_marking"}
+    required_caps = {"active_duration", "live_status", "latest_telemetry", "detail_protocol", "simulated_marking",
+                     "periodic_detail_samples", "bounded_detail_backpressure", "detail_freshness"}
     require(isinstance(caps, list) and required_caps.issubset(set(caps)), "collector_capabilities",
             f"missing {sorted(required_caps - set(caps or []))}")
     require(manifest.get("commands_schema") == "begonia-usbdiag-commands/1", "collector_manifest_schema", "commands schema")

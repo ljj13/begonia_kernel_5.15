@@ -405,7 +405,11 @@ class PeriodicRuntimeTests(unittest.TestCase):
         self.assertEqual(v["period_s"], 2.0)
         self.assertEqual(b["last_success"]["raw_sha256"], v["last_success"]["raw_sha256"])
         self.assertEqual(b["last_success"]["device_timestamp_ms"], v["last_success"]["device_timestamp_ms"])
-        self.assertNotEqual(b["last_success"]["host_receive_utc"], v["last_success"]["host_receive_utc"])
+        # Wall-clock UTC is millisecond-resolution and two virtual completions
+        # may share a real millisecond; ordering is established by monotonic
+        # receive times above, not by manufacturing different wall timestamps.
+        self.assertTrue(str(b["last_success"]["host_receive_utc"]).endswith("Z"))
+        self.assertTrue(str(v["last_success"]["host_receive_utc"]).endswith("Z"))
         self.assertTrue(st["battery_diag_consistency"]["latest_raw_sha256_equal"])
         self.assertTrue(st["battery_diag_consistency"]["same_snapshot_observed"])
         self.assertEqual(st["battery_diag_consistency"]["mode"], "independent_periodic_samples")

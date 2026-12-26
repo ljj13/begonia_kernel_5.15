@@ -146,6 +146,7 @@ class PeriodicDetailScheduler:
         self.finished_mono = None
         self.finished_utc = None
         self.finish_reason = None
+        self._finishing = False
         self._next_round = 1
         self._bound_queue = None
         self._global_counts = collections.Counter()
@@ -162,6 +163,8 @@ class PeriodicDetailScheduler:
                 "last_attempt_result": None, "last_attempt_success": None,
                 "last_attempt": None, "last_success_mono_s": None, "last_success_utc": None,
                 "last_success": None, "age_s": None,
+                "fresh_until_mono_s": None, "invalidated_mono_s": None,
+                "invalidation_reason": None, "_terminal_failure_reason": None,
                 "sample_seq": 0, "attempt_seq": 0, "queued_count": 0,
                 "attempt_count": 0, "success_count": 0, "failure_count": 0,
                 "timeout_count": 0, "unsupported_count": 0, "write_failed_count": 0,
@@ -243,6 +246,8 @@ class PeriodicDetailScheduler:
             failure_reason = str((rec or {}).get("state") or result) if protocol_ok else result
             if stale_capture:
                 failure_reason = "stale_capture_from_previous_attempt"
+            if s["last_success_mono_s"] is not None:
+                s["_terminal_failure_reason"] = failure_reason
             s["failure_count"] += 1
             if result == "timeout":
                 s["timeout_count"] += 1
@@ -280,6 +285,10 @@ class PeriodicDetailScheduler:
             s["success_count"] += 1
             s["last_success_mono_s"] = resolved_mono
             s["last_success_utc"] = resolved_utc
+            s["fresh_until_mono_s"] = round(resolved_mono + s["stale_after_s"], 6)
+            s["invalidated_mono_s"] = None
+            s["invalidation_reason"] = None
+            s["_terminal_failure_reason"] = None
             s["last_success"] = _success_snapshot(
                 rec, kind=kind, round_no=round_no, sample_seq=sample_seq,
                 attempt_seq=s["attempt_seq"], receive_mono_s=resolved_mono, receive_utc=resolved_utc)
@@ -392,6 +401,7 @@ class PeriodicDetailScheduler:
         if self.finished:
             return None
         now = float(now)
+        self._finishing = True
         if queue is not None:
             self._bind(queue)
             self._observe(queue, now, telemetry or {})
@@ -399,6 +409,18 @@ class PeriodicDetailScheduler:
         self.finished_mono = round(now, 6)
         self.finished_utc = _utc_now()
         self.finish_reason = str(reason or "session_end")
+        for s in self.started.values():
+            if s["last_success_mono_s"] is None:
+                continue
+            failed_reason = s.get("_terminal_failure_reason")
+            if failed_reason:
+                # The last complete capture is retained as evidence, but this
+                # failed terminal attempt invalidates it as a current sample.
+                s["invalidated_mono_s"] = self.finished_mono
+                s["invalidation_reason"] = "terminal_attempt_failed:" + str(failed_reason)
+            else:
+                s["invalidated_mono_s"] = self.finished_mono
+                s["invalidation_reason"] = "session_finished:" + self.finish_reason
         self._global_counts["finished"] += 1
         return None
 
@@ -437,6 +459,12 @@ class PeriodicDetailScheduler:
             if self.finished:
                 s["next_due_mono_s"] = None
             freshness = self._freshness(raw, age)
+            if (not self.finished and freshness == "stale"
+                    and raw["invalidated_mono_s"] is None
+                    and raw["fresh_until_mono_s"] is not None):
+                # Natural expiry is an observation, not a scheduler action.
+                s["invalidated_mono_s"] = raw["fresh_until_mono_s"]
+                s["invalidation_reason"] = "freshness_window_elapsed"
             s["freshness"] = freshness
             s["current"] = bool(raw["enabled"] and not self.finished and freshness == "fresh")
             sources[key] = s

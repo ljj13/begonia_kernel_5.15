@@ -1,0 +1,28 @@
+✔ runner version and CLI defaults are explicit (2.8729ms)
+✔ cross-host WSL monotonic epoch is rejected using local UTC elapsed (0.7266ms)
+✔ same-domain anchor is accepted only within clock-skew tolerance (3.5632ms)
+✔ wall-clock basis is usable when honest and marked by the server (0.3865ms)
+✔ first valid HELLO anchors the schedule, not runner start (3.4609ms)
+✔ on-time thresholds are monotone and every checkpoint is distinct (0.9027ms)
+✔ finished before due marks remaining missed and captures end separately (0.6286ms)
+✔ T+600 capture followed by experiment end are not duplicates (0.4682ms)
+✔ screen provenance never promotes offline or simulated data to LIVE (0.6571ms)
+✔ a later transient missing anchor never turns an already-started run into no-HELLO (0.6536ms)
+ok 1 - validated rows normalized in collector order; raw/decoded/chunks never enter the view model
+ok 2 - inconsistent freshness is only downgraded, never promoted
+ok 3 - unvalidated/missing sampling never fabricates rows or freshness
+ok 4 - section freshness requires every contributing member
+ok 5 - numeric zero is real; missing, errno/UNKNOWN text and null are not coerced
+ok 6 - dynamic same-session deltas: WDT ping growth, Touch IRQ/frames/coords/enabled/state changes
+ok 7 - stale snapshot breaks derived deltas; recovery requires two FRESH samples; numeric zero deltas survive
+ok 8 - new session clears prior live state; first zero-valued sample is not a delta from old session
+PASS 8 ui_live_model tests
+✔ tools\usb_diag_web\tests\ui_live_model.test.mjs (229.3441ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 309.9771
