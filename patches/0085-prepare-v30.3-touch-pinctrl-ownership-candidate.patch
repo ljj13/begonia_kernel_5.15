@@ -1,3 +1,15 @@
+From 574859f8de205ed020751d33d4d088718fd6d0a9 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 26 Dec 2026 17:15:02 +0800
+Subject: [PATCH] feat(p3c30): prepare v30.3 Touch pinctrl ownership candidate
+
+---
+ BUILD.bazel                                   |  62 +++-
+ .../configs/begonia_gki_v303_combined.config  |   4 +
+ drivers/soc/mediatek/begonia_dt_compat.c      | 264 +++++++++++++++++-
+ 3 files changed, 327 insertions(+), 3 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_v303_combined.config
+
 diff --git a/BUILD.bazel b/BUILD.bazel
 index 470c5ef7d..7dba6ddea 100644
 --- a/BUILD.bazel
@@ -417,3 +429,6 @@ index f97eb64cc..e98f2763e 100644
  		else if (teei_err)
  			fixup_err = teei_err;
  
+-- 
+2.43.0
+
