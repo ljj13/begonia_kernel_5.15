@@ -16,3 +16,13 @@ config TOUCHSCREEN_NOVATEK_NVT_TS
 
 	  To compile this driver as a module, choose M here. The module will
 	  be called nvt_ts_spi.
+
+config BEGONIA_TOUCH_ID_ONLY
+	bool "Begonia: stop Novatek probe after trim ID"
+	depends on TOUCHSCREEN_NOVATEK_NVT_TS=y && BEGONIA_DT_COMPAT
+	depends on PINCTRL && GPIOLIB && !BEGONIA_TOUCH_HW_ISOLATION
+	default n
+	help
+	  Diagnose the vendor SPI binding only. After a supported ID, park
+	  the pins and return -ENODEV without input, IRQ handler or firmware.
+	  Non-vendor probes are disabled in this diagnostic build.

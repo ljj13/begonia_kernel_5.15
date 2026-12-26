@@ -73,6 +73,13 @@ config MTK_MMSYS
 	  Say yes here to add support for the MediaTek Multimedia
 	  Subsystem (MMSYS).
 
+config BEGONIA_GPUFREQ_RO
+	bool "Begonia read-only MFG clock votes and rate"
+	depends on ARM64 && OF && COMMON_CLK_MT6785=y
+	help
+	  Export the configured CCF frequency only while both clocks have
+	  enable votes. No power, rate, OPP or GED commit operations.
+
 config BEGONIA_BOOT_DIAG
 	bool "Begonia (MT6785) GKI bring-up boot diagnostics"
 	depends on ARCH_MEDIATEK
@@ -143,6 +150,23 @@ config BEGONIA_DISPLAY_DT_NATIVE
 	  Safe Dashboard and Heartbeat targets keep it disabled: they expose
 	  only the LK simple-framebuffer and must never synthesize native
 	  display nodes or trigger native probe/reset/PLL/D-PHY/backlight code.
+
+config BEGONIA_DSI_PANEL_STRICT
+	bool "Begonia native DSI and CSOT panel dependency checks"
+	depends on BEGONIA_DISPLAY_DT_NATIVE && DRM_PANEL_CSOT_NT36672A=y
+	depends on BACKLIGHT_LM36273=y && I2C_MT65XX=y && PHY_MTK_MIPI_DSI_MT6785=y
+	help
+	  Require a real reset line and LM36273 bias/backlight provider before
+	  attaching the CSOT panel. Propagate MT6785 DSI transport failures.
+	  Offline validation only; this does not identify the fitted panel.
+
+config BEGONIA_MT6785_GCE_BUILD_TEST
+	bool "Begonia MT6785 native DRM GCE link test (build only)"
+	depends on BEGONIA_DISPLAY_DT_NATIVE && MTK_CMDQ=y && MTK_IOMMU=y
+	help
+	  Add the MT6785 GCE v4 mailbox match for the isolated native DRM
+	  build. This does not supply display events, clocks or IOMMU maps.
+	  Leave disabled for normal kernels.
 
 config BEGONIA_BOOT_STATE
 	bool "Begonia (MT6785) unified boot status framework (P3-C.9.3)"

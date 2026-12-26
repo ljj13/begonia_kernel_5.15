@@ -71,6 +71,7 @@ struct begonia_battery {
 	u32 raw_adc0_word, raw_adc3_word, raw_cur_word, raw_car_lo, raw_car_hi;
 	u32 raw_car;
 	s64 adc_ms, temp_ms, cur_ms, car_ms;
+	s64 adc_since, cur_since, car_since;
 	int last_mv, last_temp_tenths, last_ua, last_err;
 	s64 last_ocv_ms;
 	u32 last_ocv_permille;
@@ -185,7 +186,7 @@ static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *at
 	struct begonia_bat_model m;
 	struct begonia_power_io io = { .ctx = NULL,
 		.read = begonia_battery_diag_reg_read };
-	s64 now = div_s64(ktime_get_ns(), 1000000);
+	s64 now;
 	s64 vbif_age = -1, ntc_age = -1;
 	u32 ocv = 0, coul = 0, vap = 0, ntc_ohm = 0;
 	int est, off = 0, vrc = -ENODATA, measured_rc = -ENODATA;
@@ -204,6 +205,7 @@ static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *at
 	}
 	mutex_lock(&b->lock);
 	mutex_unlock(&g_bat_global_lock);
+	now = div_s64(ktime_get_ns(), 1000000);
 	m = b->model;
 	est = begonia_bat_model_eval(&m, now, b->last_ocv_permille,
 				    b->charge_full_uah, &ocv, &coul, &remaining);
@@ -212,6 +214,8 @@ static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *at
 	 * no write callback exists in begonia_power_io. */
 	io.ctx = b->regmap;
 	(void)begonia_vbif_sample_update(&b->vbif, &io, now);
+	/* Timestamp the start of each passive read, not the conversion. */
+	now = div_s64(ktime_get_ns(), 1000000);
 	ntc_rc = regmap_read(b->regmap, BEGONIA_FG_REG_ADC3, &vap);
 	if (ntc_rc) {
 		b->ntc_read_err = ntc_rc;
@@ -220,26 +224,29 @@ static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *at
 		b->ntc_ms = now;
 		b->ntc_read_err = 0;
 	}
+	now = div_s64(ktime_get_ns(), 1000000);
 	(void)begonia_sample_age_ms(now, b->vbif.ms, &vbif_age);
 	ntc_rdy = !b->ntc_read_err && !!(b->ntc_word & BEGONIA_FG_ADC3_RDY);
 	(void)begonia_sample_age_ms(now, b->ntc_ms, &ntc_age);
 	vbif_state = begonia_sample_state(now, b->vbif.ms,
 					 b->vbif.measured_valid,
 					 BEGONIA_BAT_SAMPLE_MAX_AGE_MS);
-	if (b->vbif.measured_valid && ntc_rdy) {
-		measured_rc = begonia_bat_temp_measured_tenths(
-			b->ntc_word & BEGONIA_FG_ADC3_MASK,
-			b->vbif.measured_mv, BEGONIA_BAT_NTC_PULLUP_OHM,
-			&ntc_ohm, &measured_tenths);
-	} else if (!b->vbif.measured_valid) {
-		measured_rc = b->vbif.measured_rc;
-	} else {
-		measured_rc = b->ntc_read_err ? b->ntc_read_err : -EAGAIN;
-	}
-	vrc = b->vbif.measured_valid ? 0 : b->vbif.measured_rc;
-	/* INVALID also covers RDY but physically implausible divider readings. */
-	ntc_state = begonia_sample_state(now, b->ntc_ms, measured_rc == 0,
+	ntc_state = begonia_sample_state(now, b->ntc_ms, ntc_rdy,
 					 BEGONIA_BAT_SAMPLE_MAX_AGE_MS);
+	vrc = b->vbif.measured_rc;
+	if (!vrc && vbif_state != BEGONIA_SAMPLE_VALID)
+		vrc = vbif_state == BEGONIA_SAMPLE_STALE ? -ESTALE : -ENODATA;
+	if (vrc)
+		measured_rc = vrc;
+	else if (ntc_state != BEGONIA_SAMPLE_VALID)
+		measured_rc = b->ntc_read_err ? b->ntc_read_err :
+			(ntc_state == BEGONIA_SAMPLE_STALE ? -ESTALE : -EAGAIN);
+	else
+		measured_rc = begonia_ntc_diag_tenths(
+			b->ntc_word & BEGONIA_FG_ADC3_MASK,
+			b->vbif.measured_mv, &ntc_ohm, &measured_tenths);
+	if (measured_rc && ntc_state == BEGONIA_SAMPLE_VALID)
+		ntc_state = BEGONIA_SAMPLE_INVALID;
 
 	off = begonia_diag_add(buf, off,
 		"driver=begonia_battery version=3 calibration=not_calibrated clock=ktime_monotonic ns_timestamp_ms=MONOTONIC_MILLISECONDS\n"
@@ -253,8 +260,8 @@ static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *at
 		!!(b->raw_adc3_word & BEGONIA_FG_ADC3_RDY), b->temp_ms,
 		b->last_temp_tenths);
 	off = begonia_diag_add(buf, off,
-		"raw_cur_con0=0x%04x raw_cur_signed=%d cur_ms=%lld current_uA=%d current_direction=positive_charging vendor_CONFIRMED current_scale=610uA_LSB_LIVE_HW_UNVERIFIED vendor_arithmetic_requires_audit\n",
-		b->raw_cur_word, (s16)b->raw_cur_word, b->cur_ms, b->last_ua);
+		"raw_cur_con0=0x%04x raw_cur_signed=%d cur_ms=%lld current_uA=%d current_direction=positive_charging current_scale=610352nA_LSB_trunc_100uA_LIVE_HW_UNVERIFIED current_encoding=mt6359_ones_complement current_quality=nominal_no_latch_no_rfg_no_tune\n",
+		b->raw_cur_word, begonia_mt6359_counts(b->raw_cur_word), b->cur_ms, b->last_ua);
 	off = begonia_diag_add(buf, off,
 		"raw_car_lo=0x%04x raw_car_hi=0x%04x raw_car=0x%08x raw_car_decimal=%u car_ms=%lld r_fg=%u profile_qmax_uAh=%lld profile_source=bootloader_mediatek_bat_gm30_battery0_profile_t1\n",
 		b->raw_car_lo, b->raw_car_hi, b->raw_car, b->raw_car,
@@ -276,9 +283,10 @@ static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *at
 	/* Additive P3 fields; all existing field names above are unchanged. */
 	off = begonia_diag_add(buf, off,
 		"power_diag_rev=1 power_diag_access=read_only power_diag_writes=0\n"
+		"auxadc_age_basis=passive_read_start auxadc_conversion_age=unknown ntc_range_policy=reject_outside_table\n"
 		"vbif_raw_word=0x%04x vbif_rdy=%d vbif_raw=0x%03x vbif_ms=%lld vbif_sample_age_ms=%lld vbif_state=%s vbif_read_errno=%d\n"
 		"vbif_mv_nominal=%d vbif_nominal_quality=nominal_fixed_2800mV_model_not_a_reading\n",
-		b->vbif.word, !!(b->vbif.word & BEGONIA_PWR_ADC_RDY_BIT),
+		b->vbif.word, !b->vbif.read_err && (b->vbif.word & BEGONIA_PWR_ADC_RDY_BIT),
 		b->vbif.word & BEGONIA_VBIF_RAW_MASK, b->vbif.ms, vbif_age,
 		begonia_sample_state_name(vbif_state), b->vbif.read_err,
 		BEGONIA_VBIF_NOMINAL_MV);
@@ -314,6 +322,17 @@ static ssize_t battery_diag_show(struct kobject *kobj, struct kobj_attribute *at
 			"ntc_resistance_ohm_measured=UNAVAILABLE temp_tenths_measured=UNAVAILABLE ntc_measured_status=UNAVAILABLE ntc_measured_errno=%d\n",
 			measured_rc);
 	}
+	off = begonia_diag_add(buf, off,
+		"cache_basis=last_successful_read conversion_age=unknown missing_age_ms=-1\n"
+		"adc_cache_age_ms=%lld cur_cache_age_ms=%lld car_cache_age_ms=%lld temp_cache_age_ms=%lld\n"
+		"adc_equal_span_ms=%lld cur_equal_span_ms=%lld car_equal_span_ms=%lld\n",
+		begonia_read_delta(now, b->adc_ms),
+		begonia_read_delta(now, b->cur_ms),
+		begonia_read_delta(now, b->car_ms),
+		begonia_read_delta(now, b->temp_ms),
+		begonia_read_delta(b->adc_ms, b->adc_since),
+		begonia_read_delta(b->cur_ms, b->cur_since),
+		begonia_read_delta(b->car_ms, b->car_since));
 	mutex_unlock(&b->lock);
 	return off;
 }
@@ -333,8 +352,12 @@ static int begonia_battery_read_adc(struct begonia_battery *b, int *mv)
 		if (raw & BEGONIA_FG_ADC0_RDY) {
 			ret = begonia_bat_adc_raw_to_mv(raw & BEGONIA_FG_ADC0_MASK, mv);
 			if (!ret) {
+				s64 stamp = div_s64(ktime_get_ns(), 1000000);
+
+				b->adc_since = begonia_same_since(b->adc_since, b->adc_ms,
+						stamp, b->raw_adc0_word, raw & 0xffff);
 				b->raw_adc0_word = raw & 0xffff;
-				b->adc_ms = div_s64(ktime_get_ns(), 1000000);
+				b->adc_ms = stamp;
 				b->last_mv = *mv;
 			}
 			return ret;
@@ -376,10 +399,14 @@ static int begonia_battery_read_current(struct begonia_battery *b, int *ua)
 	ret = regmap_read(b->regmap, BEGONIA_FG_REG_CUR_CON0, &raw);
 	if (ret)
 		return ret;
-	ret = begonia_bat_cur_raw_to_ua(raw & BEGONIA_FG_CUR_MASK, ua);
+	ret = begonia_mt6359_nominal_ua(raw & BEGONIA_FG_CUR_MASK, ua);
 	if (!ret) {
+		s64 stamp = div_s64(ktime_get_ns(), 1000000);
+
+		b->cur_since = begonia_same_since(b->cur_since, b->cur_ms,
+				stamp, b->raw_cur_word, raw & BEGONIA_FG_CUR_MASK);
 		b->raw_cur_word = raw & BEGONIA_FG_CUR_MASK;
-		b->cur_ms = div_s64(ktime_get_ns(), 1000000);
+		b->cur_ms = stamp;
 		b->last_ua = *ua;
 	}
 	return ret;
@@ -388,6 +415,7 @@ static int begonia_battery_read_current(struct begonia_battery *b, int *ua)
 static int begonia_battery_read_car(struct begonia_battery *b, u32 *car)
 {
 	unsigned int hi1, lo, hi2;
+	s64 stamp;
 	int ret, tries;
 
 	/* Read high, low, high again.  Accept only an unchanged high half, so a
@@ -409,8 +437,12 @@ static int begonia_battery_read_car(struct begonia_battery *b, u32 *car)
 			return ret;
 		b->raw_car_lo = lo & 0xffff;
 		b->raw_car_hi = hi2 & 0xffff;
+		stamp = div_s64(ktime_get_ns(), 1000000);
+
+		b->car_since = begonia_same_since(b->car_since, b->car_ms,
+				stamp, b->raw_car, *car);
 		b->raw_car = *car;
-		b->car_ms = div_s64(ktime_get_ns(), 1000000);
+		b->car_ms = stamp;
 		return 0;
 	}
 	return -EAGAIN;
@@ -727,7 +759,7 @@ static int begonia_battery_probe(struct platform_device *pdev)
 	ret = begonia_battery_read_current(b, &ua);
 	if (!ret) {
 		have_ua = true;
-		bat_stage("BAT07", 0, "current_ua=%d raw_signed=%d scale=LIVE_HW_UNVERIFIED", ua, (s16)b->raw_cur_word);
+		bat_stage("BAT07", 0, "current_ua=%d raw_signed=%d scale=LIVE_HW_UNVERIFIED", ua, begonia_mt6359_counts(b->raw_cur_word));
 	} else {
 		bat_stage("BAT07", ret, "current read failed");
 	}

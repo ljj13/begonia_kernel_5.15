@@ -786,6 +786,14 @@ config REGULATOR_MT6359
 	  This driver supports the control of different power rails of device
 	  through regulator interface.
 
+config BEGONIA_CPU_RAILS
+	bool "Begonia MT6359 read-only CPU rail consumer"
+	depends on REGULATOR_MT6359=y && OF && SYSFS
+	help
+	  Allow root to inspect the four MT6359 CPU rail selectors via
+	  short-lived regulator consumers on MT6785. No enable or voltage
+	  requests. Leave off if another driver requires exclusive access.
+
 config REGULATOR_MT6360
 	tristate "MT6360 SubPMIC Regulator"
 	depends on MFD_MT6360

@@ -149,6 +149,7 @@ struct nvt_ts_data {
 	int irq;
 	unsigned long irq_flags;
 
+	bool strict_vendor;
 	int reset_gpio;
 	int irq_gpio;
 	struct regulator *vddi;
@@ -949,7 +950,16 @@ static int nvt_reset_for_id_locked(struct nvt_ts_data *ts)
 				       ts->reset_gpio >= 0 ? "reset GPIO sequence" :
 				       "software engineering reset");
 	if (ts->reset_gpio >= 0) {
-		gpio_set_value_cansleep(ts->reset_gpio, 0);
+		if (ts->strict_vendor) {
+			ret = gpio_direction_output(ts->reset_gpio, 0);
+			if (ret) {
+				begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, ret,
+							       "reset direction failed");
+				return ret;
+			}
+		} else {
+			gpio_set_value_cansleep(ts->reset_gpio, 0);
+		}
 		mdelay(5);
 	}
 	ret = nvt_eng_reset_locked(ts);
@@ -959,6 +969,13 @@ static int nvt_reset_for_id_locked(struct nvt_ts_data *ts)
 	if (ts->reset_gpio >= 0) {
 		gpio_set_value_cansleep(ts->reset_gpio, 1);
 		mdelay(10);
+		if (ts->strict_vendor && ret) {
+			begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, ret,
+						       "engineering reset failed");
+			begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET, NVT_LAD_FAIL,
+						      ret, "reset transfer failed");
+			return ret;
+		}
 		begonia_touch_diag_stage_result(NVT_T11_RESET_ASSERTED, 0,
 					       "reset GPIO low then high; ID read follows");
 		begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET,
@@ -1172,6 +1189,30 @@ out_unlock:
 	return IRQ_HANDLED;
 }
 
+/* The two normalized pinmux roles are MT6785 GPIO2 (reset), GPIO1 (IRQ).
+ * Compare provider-local offsets, never Linux global GPIO numbers.
+ */
+static int nvt_vendor_gpio(struct device_node *np, const char *name, u32 pin)
+{
+	struct of_phandle_args args;
+	struct device_node *state;
+	int ret;
+
+	if (of_property_count_u32_elems(np, name) != 3)
+		return -EINVAL;
+	ret = of_parse_phandle_with_args(np, name, "#gpio-cells", 0, &args);
+	if (ret)
+		return ret;
+	state = of_parse_phandle(np, "pinctrl-0", 0);
+	if (!state || state->parent != args.np || args.args_count != 2 ||
+	    args.args[0] != pin || args.args[1] != (pin == 2 ? 0 : 0x2001) ||
+	    !of_device_is_available(args.np))
+		ret = -EINVAL;
+	of_node_put(state);
+	of_node_put(args.np);
+	return ret;
+}
+
 static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 {
 	struct device_node *child;
@@ -1180,7 +1221,16 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 	u32 val;
 	int ret;
 
+	if (ts->strict_vendor) {
+		ret = nvt_vendor_gpio(np, "novatek,reset-gpio", 2);
+		if (!ret)
+			ret = nvt_vendor_gpio(np, "novatek,irq-gpio", 1);
+		if (ret)
+			return ret;
+	}
 	ts->reset_gpio = of_get_named_gpio(np, "novatek,reset-gpio", 0);
+	if (ts->strict_vendor && !gpio_is_valid(ts->reset_gpio))
+		return ts->reset_gpio < 0 ? ts->reset_gpio : -EINVAL;
 	if (!gpio_is_valid(ts->reset_gpio)) {
 		ts->reset_gpio = of_get_named_gpio(np, "reset-gpios", 0);
 		if (!gpio_is_valid(ts->reset_gpio)) {
@@ -1190,6 +1240,10 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 		}
 	}
 	ts->irq_gpio = of_get_named_gpio(np, "novatek,irq-gpio", 0);
+	if (ts->strict_vendor && !gpio_is_valid(ts->irq_gpio))
+		return ts->irq_gpio < 0 ? ts->irq_gpio : -EINVAL;
+	if (ts->strict_vendor && ts->irq_gpio == ts->reset_gpio)
+		return -EINVAL;
 	if (!gpio_is_valid(ts->irq_gpio))
 		ts->irq_gpio = -ENOENT;
 
@@ -1358,11 +1412,11 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
 	int ret;
 
 	ts->pinctrl = devm_pinctrl_get(ts->dev);
-	if (IS_ERR(ts->pinctrl)) {
-		ret = PTR_ERR(ts->pinctrl);
+	if (IS_ERR_OR_NULL(ts->pinctrl)) {
+		ret = ts->pinctrl ? PTR_ERR(ts->pinctrl) : -ENODEV;
 		ts->pinctrl = NULL;
 		begonia_touch_diag_set_pinctrl(false, false, false);
-		if (ret == -ENODEV || ret == -ENOENT) {
+		if (!ts->strict_vendor && (ret == -ENODEV || ret == -ENOENT)) {
 			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
 						      NVT_LAD_SKIP, 0,
 						      "no vendor pinctrl states; core default only");
@@ -1376,16 +1430,16 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
 
 	ts->pinctrl_active = pinctrl_lookup_state(ts->pinctrl,
 						  "pmx_ts_active");
-	if (IS_ERR(ts->pinctrl_active)) {
-		ret = PTR_ERR(ts->pinctrl_active);
+	if (IS_ERR_OR_NULL(ts->pinctrl_active)) {
+		ret = ts->pinctrl_active ? PTR_ERR(ts->pinctrl_active) : -ENODEV;
 		/* Mainline style DT: the core has already selected "default". */
 		ts->pinctrl_active = NULL;
 		ts->pinctrl_suspend = NULL;
 		begonia_touch_diag_set_pinctrl(true, false, false);
-		if (ret == -EPROBE_DEFER) {
+		if (ts->strict_vendor || ret == -EPROBE_DEFER) {
 			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
 						      NVT_LAD_FAIL, ret,
-						      "pmx_ts_active lookup deferred");
+						      "pmx_ts_active lookup failed or deferred");
 			return ret;
 		}
 		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
@@ -1395,14 +1449,14 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
 	}
 	ts->pinctrl_suspend = pinctrl_lookup_state(ts->pinctrl,
 						   "pmx_ts_suspend");
-	if (IS_ERR(ts->pinctrl_suspend)) {
-		ret = PTR_ERR(ts->pinctrl_suspend);
+	if (IS_ERR_OR_NULL(ts->pinctrl_suspend)) {
+		ret = ts->pinctrl_suspend ? PTR_ERR(ts->pinctrl_suspend) : -ENODEV;
 		ts->pinctrl_suspend = NULL;
 		begonia_touch_diag_set_pinctrl(true, false, false);
-		if (ret == -EPROBE_DEFER) {
+		if (ts->strict_vendor || ret == -EPROBE_DEFER) {
 			begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
 						      NVT_LAD_FAIL, ret,
-						      "pmx_ts_suspend lookup deferred");
+						      "pmx_ts_suspend lookup failed or deferred");
 			return ret;
 		}
 		begonia_touch_diag_set_ladder(NVT_LAD_T05_PINCTRL,
@@ -1430,30 +1484,32 @@ static int nvt_pinctrl_init(struct nvt_ts_data *ts)
 	return 0;
 }
 
-static void nvt_pinctrl_set_suspend(struct nvt_ts_data *ts)
+static int nvt_pinctrl_set_suspend(struct nvt_ts_data *ts)
 {
 	int ret;
 
 	if (!ts->pinctrl || !ts->pinctrl_suspend)
-		return;
+		return ts->strict_vendor ? -ENODEV : 0;
 	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_suspend);
 	if (ret)
 		dev_warn(ts->dev,
 			 NVT_LOG_PREFIX "pinctrl select pmx_ts_suspend failed: %d\n",
 			 ret);
+	return ret;
 }
 
-static void nvt_pinctrl_set_active(struct nvt_ts_data *ts)
+static int nvt_pinctrl_set_active(struct nvt_ts_data *ts)
 {
 	int ret;
 
 	if (!ts->pinctrl || !ts->pinctrl_active)
-		return;
+		return ts->strict_vendor ? -ENODEV : 0;
 	ret = pinctrl_select_state(ts->pinctrl, ts->pinctrl_active);
 	if (ret)
 		dev_warn(ts->dev,
 			 NVT_LOG_PREFIX "pinctrl select pmx_ts_active failed: %d\n",
 			 ret);
+	return ret;
 }
 
 static ssize_t chip_id_show(struct device *dev, struct device_attribute *attr,
@@ -1567,6 +1623,48 @@ static void nvt_board_diag(struct nvt_ts_data *ts, unsigned int known)
 				     !!(known & BEGONIA_TOUCH_BOARD_RESET_CLAIMED),
 				     !!(known & BEGONIA_TOUCH_BOARD_IRQ_CLAIMED));
 	begonia_touch_diag_set_board_ex(ts->reset_gpio, ts->irq_gpio, known);
+}
+
+static struct device_node *nvt_vendor_config(struct device_node *np)
+{
+#if defined(CONFIG_BEGONIA_DT_COMPAT) && defined(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS) && !defined(CONFIG_BEGONIA_TOUCH_HW_ISOLATION)
+	extern int begonia_touch_dt_status;
+	struct device_node *root;
+	static const char * const props[] = { "pinctrl-names", "pinctrl-0", "pinctrl-1" };
+	unsigned int i;
+
+	if (begonia_touch_dt_status)
+		return ERR_PTR(begonia_touch_dt_status);
+	root = of_find_node_by_path("/spi5@11019000/touch_spi@0");
+	if (np != root)
+		goto invalid;
+	of_node_put(root);
+	if (!of_device_is_available(np) ||
+	    of_find_property(np, "novatek,reset-gpio", NULL) ||
+	    of_find_property(np, "novatek,irq-gpio", NULL) ||
+	    of_find_property(np, "reset-gpios", NULL) ||
+	    of_find_property(np, "novatek,fw-name", NULL))
+		return ERR_PTR(-EINVAL);
+	root = of_find_node_by_path("/ts_novatek");
+	if (!root || !of_device_is_available(root) ||
+	    !of_device_is_compatible(root, "novatek,NVT-ts-spi") ||
+	    of_find_property(root, "reset-gpios", NULL))
+		goto invalid;
+	for (i = 0; i < ARRAY_SIZE(props); i++) {
+		int l, r;
+		const void *a = of_get_property(np, props[i], &l);
+		const void *b = of_get_property(root, props[i], &r);
+
+		if (!a || !b || l <= 0 || l != r || memcmp(a, b, l))
+			goto invalid;
+	}
+	return root;
+invalid:
+	of_node_put(root);
+	return ERR_PTR(-EINVAL);
+#else
+	return ERR_PTR(-ENODEV);
+#endif
 }
 
 static struct device_node *nvt_resolve_config_node(struct device_node *np)
@@ -1731,7 +1829,14 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	mutex_init(&ts->lock);
 	dev_set_drvdata(dev, ts);
 
-	config_np = nvt_resolve_config_node(transport_np);
+	ts->strict_vendor = of_device_is_compatible(transport_np, "xiaomi,spi-for-tp") &&
+		of_machine_is_compatible("mediatek,MT6785");
+	if (ts->strict_vendor)
+		config_np = nvt_vendor_config(transport_np);
+	else if (IS_ENABLED(CONFIG_BEGONIA_TOUCH_ID_ONLY))
+		config_np = ERR_PTR(-ENODEV);
+	else
+		config_np = nvt_resolve_config_node(transport_np);
 	begonia_touch_diag_stage_begin(NVT_T05_DT_CONFIG,
 				       "resolve vendor root or mainline properties and parse");
 	if (IS_ERR(config_np)) {
@@ -1741,7 +1846,7 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 					       ret == -ENODEV ?
 					       NVT_STATE_NOT_PRESENT :
 					       NVT_STATE_FAILED,
-					       ret, "no Novatek config node found");
+					       ret, "DT normalization or config ownership rejected");
 		goto fail;
 	}
 	ret = nvt_parse_dt(ts, config_np);
@@ -1758,34 +1863,39 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		known |= BEGONIA_TOUCH_BOARD_IRQ_VALID;
 	nvt_board_diag(ts, known);
 
-	begonia_touch_diag_stage_begin(NVT_T06_PINCTRL,
-				       "optional vendor pmx_ts_active/suspend");
-	ret = nvt_pinctrl_init(ts);
-	if (ret) {
-		begonia_touch_diag_stage_result(NVT_T06_PINCTRL, ret,
-						ret == -EPROBE_DEFER ?
-						"pinctrl supplier deferred" :
-						"pinctrl setup failed");
-		goto fail;
+	/* Active drives reset high. Reserve BOTH lines before selecting it. */
+	if (!ts->strict_vendor) {
+		begonia_touch_diag_stage_begin(NVT_T06_PINCTRL, "optional vendor pinctrl");
+		ret = nvt_pinctrl_init(ts);
+		if (ret) {
+			begonia_touch_diag_stage_result(NVT_T06_PINCTRL, ret,
+							ret == -EPROBE_DEFER ?
+							"pinctrl supplier deferred" :
+							"pinctrl setup failed");
+			goto fail;
+		}
+		if (ts->pinctrl_active) {
+			known |= BEGONIA_TOUCH_BOARD_PINCTRL_ACTIVE;
+			begonia_touch_diag_stage_result(NVT_T06_PINCTRL, 0,
+						       "vendor active state selected");
+		} else {
+			begonia_touch_diag_stage_state(NVT_T06_PINCTRL,
+						       NVT_STATE_NOT_PRESENT, 0,
+						       "optional vendor pinctrl state not present");
+		}
+		if (ts->pinctrl_suspend)
+			known |= BEGONIA_TOUCH_BOARD_PINCTRL_SUSPEND;
+		nvt_board_diag(ts, known);
 	}
-	if (ts->pinctrl_active) {
-		known |= BEGONIA_TOUCH_BOARD_PINCTRL_ACTIVE;
-		begonia_touch_diag_stage_result(NVT_T06_PINCTRL, 0,
-					       "vendor active state selected");
-	} else {
-		begonia_touch_diag_stage_state(NVT_T06_PINCTRL,
-					       NVT_STATE_NOT_PRESENT, 0,
-					       "optional vendor pinctrl state not present");
-	}
-	if (ts->pinctrl_suspend)
-		known |= BEGONIA_TOUCH_BOARD_PINCTRL_SUSPEND;
-	nvt_board_diag(ts, known);
 
 	begonia_touch_diag_stage_begin(NVT_T07_RESET_GPIO,
 				       "claim optional reset GPIO from DT");
 	if (ts->reset_gpio >= 0) {
-		ret = devm_gpio_request_one(dev, ts->reset_gpio,
-					    GPIOF_OUT_INIT_LOW, "NVT-tp-rst");
+		if (ts->strict_vendor)
+			ret = devm_gpio_request(dev, ts->reset_gpio, "NVT-tp-rst");
+		else
+			ret = devm_gpio_request_one(dev, ts->reset_gpio,
+						    GPIOF_OUT_INIT_LOW, "NVT-tp-rst");
 		if (ret) {
 			begonia_touch_diag_set_ladder(NVT_LAD_T07_RESET,
 						      NVT_LAD_FAIL, ret,
@@ -1820,6 +1930,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		}
 		known |= BEGONIA_TOUCH_BOARD_IRQ_CLAIMED;
 		irq = gpio_to_irq(ts->irq_gpio);
+		if (ts->strict_vendor && (!irq || (irq > 0 && spi->irq > 0 &&
+						    spi->irq != irq)))
+			irq = -EINVAL;
 		if (irq < 0) {
 			begonia_touch_diag_stage_result(NVT_T08_IRQ_RESOURCE, irq,
 							"gpio_to_irq failed");
@@ -1850,6 +1963,17 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	begonia_touch_diag_stage_result(NVT_T08_IRQ_RESOURCE, 0,
 					"interrupt mapping resolved");
 	nvt_board_diag(ts, known);
+
+	if (ts->strict_vendor) {
+		begonia_touch_diag_stage_begin(NVT_T06_PINCTRL, "required vendor pinctrl");
+		ret = nvt_pinctrl_init(ts);
+		begonia_touch_diag_stage_result(NVT_T06_PINCTRL, ret,
+			ret ? "required vendor states failed" : "active selected, suspend present");
+		if (ret)
+			goto fail;
+		known |= BEGONIA_TOUCH_BOARD_PINCTRL_ACTIVE | BEGONIA_TOUCH_BOARD_PINCTRL_SUSPEND;
+		nvt_board_diag(ts, known);
+	}
 
 	begonia_touch_diag_stage_begin(NVT_T09_REGULATORS,
 				       "optional vddi/avdd handles");
@@ -1958,6 +2082,14 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	begonia_touch_diag_stage_result(NVT_T12_CHIP_ID_GATED, 0,
 					"supported chip ID confirmed after reset");
 
+	if (IS_ENABLED(CONFIG_BEGONIA_TOUCH_ID_ONLY)) {
+		dev_info(dev, NVT_LOG_PREFIX "ID_ONLY trim accepted; stop before input, IRQ and firmware\n");
+		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST, NVT_LAD_SKIP, 0,
+					      "ID_ONLY: no firmware");
+		ret = -ENODEV;
+		goto fail;
+	}
+
 	begonia_touch_diag_stage_begin(NVT_T13_INPUT_REGISTERED,
 				       "allocate and register multitouch input device");
 	ts->input_dev = devm_input_allocate_device(dev);
@@ -2001,7 +2133,7 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
 				      "requesting threaded IRQ");
 	ret = devm_request_threaded_irq(dev, irq, NULL, nvt_ts_irq_thread,
-					ts->irq_flags | IRQF_ONESHOT,
+					ts->irq_flags | IRQF_ONESHOT | IRQF_NO_AUTOEN,
 					NVT_DRV_NAME, ts);
 	if (ret) {
 		begonia_touch_diag_set_irq(irq, ts->irq_flags, false, false);
@@ -2015,7 +2147,6 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 			irq, ts->irq_flags | IRQF_ONESHOT, ret);
 		goto fail;
 	}
-	disable_irq_nosync(irq);
 	ts->irq_masked = true;
 	begonia_touch_diag_set_irq(irq, ts->irq_flags, true, false);
 	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
@@ -2104,6 +2235,13 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	return 0;
 
 fail:
+	if (ts->strict_vendor && (known & BEGONIA_TOUCH_BOARD_PINCTRL_ACTIVE)) {
+		int park = nvt_pinctrl_set_suspend(ts);
+
+		dev_info(dev, NVT_LOG_PREFIX "probe stop rc=%d suspend=%d\n", ret, park);
+		if (park && ret == -ENODEV)
+			ret = park;
+	}
 	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL, ret,
 				      "probe exited with error; inspect prior layers");
 	if (config_np)
@@ -2207,8 +2345,13 @@ static int nvt_ts_resume(struct device *dev)
 		mutex_unlock(&ts->lock);
 		return 0;
 	}
+	if (nvt_pinctrl_set_active(ts) && ts->strict_vendor) {
+		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
+					      "resume active failed; still suspended");
+		mutex_unlock(&ts->lock);
+		return 0;
+	}
 	ts->suspended = false;
-	nvt_pinctrl_set_active(ts);
 	if (ts->fw_wq && (auto_update || ts->fw_loaded)) {
 		ts->fw_loaded = false;
 		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,

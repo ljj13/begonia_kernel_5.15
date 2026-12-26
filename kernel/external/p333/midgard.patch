@@ -1,0 +1,133 @@
+diff --git a/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c b/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c
+--- a/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c
++++ b/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c
+@@ -92,6 +92,26 @@
+ 	mtk_gpu_power_control_apply(false, cg, mtcmos, buck);
+ }
+ 
++#ifdef CONFIG_BEGONIA_GPUFREQ_RO
++#include <linux/begonia_gpufreq.h>
++
++int mtk_gpu_clock_read_status(struct mtk_gpu_clock_status *status)
++{
++	int ret;
++
++	if (!status)
++		return -EINVAL;
++	memset(status, 0, sizeof(*status));
++	ret = begonia_mfg_voted_rate_khz(&status->rate_khz);
++	if (ret)
++		return ret;
++	/* Both software votes were present; not physical gate readbacks. */
++	status->mux_enabled = true;
++	status->mfgcfg_enabled = true;
++	status->gate_enabled = true;
++	return 0;
++}
++#else
+ /*
+  * Resolve a clock already registered by a onecell provider, without needing
+  * a consumer DT clocks property.  of_clk_get_from_provider() returns a
+@@ -183,6 +203,8 @@
+ 	return ret;
+ }
+ 
++#endif
++
+ unsigned int mt_gpufreq_get_cur_freq(void)
+ {
+ 	struct mtk_gpu_clock_status status;
+@@ -269,3 +291,17 @@
+ 		it->cb(power_on);
+ 	mutex_unlock(&begonia_gpu_notify_lock);
+ }
++
++/* Even a complete DT is not a power sequencer. Keep probe closed until
++ * real enable/disable hooks and rollback replace the unsupported hooks.
++ */
++int begonia_kbase_power_check(struct device *dev)
++{
++#ifdef CONFIG_BEGONIA_GPUFREQ_RO
++	int rc = begonia_mfg_check_suppliers(dev);
++
++	if (rc)
++		pr_err("mali mtk: MFG supplier preflight: %d\n", rc);
++#endif
++	return -EOPNOTSUPP;
++}
+diff --git a/platform/mtk_platform_common/mtk_platform_common.c b/platform/mtk_platform_common/mtk_platform_common.c
+--- a/platform/mtk_platform_common/mtk_platform_common.c
++++ b/platform/mtk_platform_common/mtk_platform_common.c
+@@ -479,7 +479,7 @@
+ int mtk_set_mt_gpufreq_target(int freq_id)
+ {
+ #ifdef ENABLE_COMMON_DVFS
+-	int ret = 0;
++	int ret = -EAGAIN;
+ 
+ 	mutex_lock(&g_flag_lock);
+ 
+@@ -490,10 +490,8 @@
+ 
+ 	return ret;
+ #else
+-	pr_alert("MALI: GPU DVFS doesn't support\n");
++	return -EOPNOTSUPP;
+ #endif /* ENABLE_COMMON_DVFS */
+-
+-	return 0;
+ }
+ 
+ unsigned long mtk_get_ged_dvfs_last_commit_idx(void)
+diff --git a/include/mtk_gpufreq.h b/include/mtk_gpufreq.h
+--- a/include/mtk_gpufreq.h
++++ b/include/mtk_gpufreq.h
+@@ -44,9 +44,9 @@
+ /*
+  * Read-only MT6785 clock observation.  Unlike the legacy unsigned kHz hook
+  * below, this reports CCF lookup failures without inventing a frequency.
+- * rate_khz is the selected MFG source's cached CCF rate.  It is an actually
+- * delivered GPU clock only if gate_enabled (the whole path) is true.
+- * mux_enabled and mfgcfg_enabled retain the individual provider states.
++ * rate_khz is the configured MFG rate, never a physical measurement.
++ * With CONFIG_BEGONIA_GPUFREQ_RO, enabled flags describe CCF software votes
++ * only; the call fails without both votes and does not probe MFG registers.
+  * This routine neither changes a rate, parent, divider nor a gate.
+  */
+ struct mtk_gpu_clock_status {
+@@ -119,4 +119,8 @@
+  */
+ extern int mt_gpufreq_get_immed_gpu_temp(void);
+ 
++/* Begonia 5.15: called before any kbase allocations or MMIO. */
++struct device;
++int begonia_kbase_power_check(struct device *dev);
++
+ #endif /* _MT_GPUFREQ_H_ */
+diff --git a/mali_kbase_core_linux.c b/mali_kbase_core_linux.c
+--- a/mali_kbase_core_linux.c
++++ b/mali_kbase_core_linux.c
+@@ -206,6 +206,7 @@
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+ #include "platform/mtk_platform_common.h"
++#include <mtk_gpufreq.h>
+ 
+ #if defined(MTK_GPU_BM_2)
+ #include <gpu_bm.h>
+@@ -4450,6 +4451,15 @@
+ 
+ 	mali_kbase_print_cs_experimental();
+ 
++	/* The vendor power callback writes MFG registers after a void hook.
++	 * Reject before initialization, not via its 0/1 reset-state return.
++	 */
++	err = begonia_kbase_power_check(&pdev->dev);
++	if (err) {
++		dev_err(&pdev->dev, "MFG power provider unavailable: %d\n", err);
++		return err;
++	}
++
+ 	kbdev = kbase_device_alloc();
+ 	if (!kbdev) {
+ 		dev_err(&pdev->dev, "Allocate device failed\n");

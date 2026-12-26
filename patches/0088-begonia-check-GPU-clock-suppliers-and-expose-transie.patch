@@ -1,0 +1,265 @@
+From 549b1802197e4672bde5b12ecc829dd973f42824 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 03:42:26 +0800
+Subject: [PATCH 88/88] begonia: check GPU clock suppliers and expose transient
+ read-only CPU rail consumers
+
+---
+ .../begonia_gki_p332_native_drm.config        |   2 +
+ drivers/regulator/Kconfig                     |   8 ++
+ drivers/regulator/mt6359-regulator.c          | 114 ++++++++++++++++++
+ drivers/soc/mediatek/begonia_gpufreq.c        |  47 ++++++++
+ include/linux/begonia_gpufreq.h               |   4 +
+ 5 files changed, 175 insertions(+)
+
+diff --git a/arch/arm64/configs/begonia_gki_p332_native_drm.config b/arch/arm64/configs/begonia_gki_p332_native_drm.config
+index 2d3a94c34..12cc07e0c 100644
+--- a/arch/arm64/configs/begonia_gki_p332_native_drm.config
++++ b/arch/arm64/configs/begonia_gki_p332_native_drm.config
+@@ -17,3 +17,5 @@ CONFIG_I2C_MT65XX=y
+ CONFIG_BACKLIGHT_CLASS_DEVICE=y
+ CONFIG_DMABUF_HEAPS_SYSTEM=y
+ CONFIG_BEGONIA_ION_COMPAT=y
++CONFIG_REGULATOR_MT6359=y
++CONFIG_BEGONIA_CPU_RAILS=y
+diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
+index bdf904460..59df1e54c 100644
+--- a/drivers/regulator/Kconfig
++++ b/drivers/regulator/Kconfig
+@@ -786,6 +786,14 @@ config REGULATOR_MT6359
+ 	  This driver supports the control of different power rails of device
+ 	  through regulator interface.
+ 
++config BEGONIA_CPU_RAILS
++	bool "Begonia MT6359 read-only CPU rail consumer"
++	depends on REGULATOR_MT6359=y && OF && SYSFS
++	help
++	  Allow root to inspect the four MT6359 CPU rail selectors via
++	  short-lived regulator consumers on MT6785. No enable or voltage
++	  requests. Leave off if another driver requires exclusive access.
++
+ config REGULATOR_MT6360
+ 	tristate "MT6360 SubPMIC Regulator"
+ 	depends on MFD_MT6360
+diff --git a/drivers/regulator/mt6359-regulator.c b/drivers/regulator/mt6359-regulator.c
+index 224bcb0a9..fc6603316 100644
+--- a/drivers/regulator/mt6359-regulator.c
++++ b/drivers/regulator/mt6359-regulator.c
+@@ -9,6 +9,7 @@
+ #include <linux/module.h>
+ #include <linux/of_device.h>
+ #include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
+ #include <linux/regulator/driver.h>
+ #include <linux/regulator/machine.h>
+ #include <linux/regulator/mt6359-regulator.h>
+@@ -945,6 +946,94 @@ static struct mt6359_regulator_info mt6359p_regulators[] = {
+ 			  MT6359_RG_LDO_VSRAM_OTHERS_SSHUB_VOSEL_SHIFT),
+ };
+ 
++#ifdef CONFIG_BEGONIA_CPU_RAILS
++/* The vendor CPU nodes have no proc/sram phandles. Observe the actual
++ * PMIC rails by registered name without assigning them to a CPU or OPP.
++ * The devm group is removed before any of the registered rails unwind.
++ */
++static const unsigned int cpu_rail_ids[] = {
++	MT6359_ID_VPROC1, MT6359_ID_VPROC2,
++	MT6359_ID_VSRAM_PROC1, MT6359_ID_VSRAM_PROC2,
++};
++
++struct mt6359_cpu_rails {
++	struct mutex lock;
++	struct regulator_dev *rails[ARRAY_SIZE(cpu_rail_ids)];
++};
++
++static int mt6359_cpu_rail_read(struct device *dev, struct regulator_dev *rdev,
++			       int *enabled, int *uv)
++{
++	struct regulator *reg;
++	unsigned int addr, mask;
++	int ret;
++
++	/* Optional lookup never substitutes a dummy. Never retain a handle
++	 * between snapshots: a DVFS driver may require exclusive access.
++	 */
++	reg = regulator_get_optional(dev, rdev_get_name(rdev));
++	if (IS_ERR(reg))
++		return PTR_ERR(reg);
++	ret = regulator_get_hardware_vsel_register(reg, &addr, &mask);
++	if (ret)
++		goto out;
++	if (regulator_get_regmap(reg) != rdev->regmap ||
++	    addr != rdev->desc->vsel_reg || mask != rdev->desc->vsel_mask) {
++		ret = -EXDEV;
++		goto out;
++	}
++	ret = regulator_is_enabled(reg);
++	if (ret < 0)
++		goto out;
++	*enabled = !!ret;
++	ret = regulator_get_voltage(reg);
++	if (ret > 0) {
++		*uv = ret;
++		ret = 0;
++	} else if (!ret) {
++		ret = -ENODATA;
++	}
++out:
++	regulator_put(reg);
++	return ret;
++}
++
++static ssize_t cpu_rails_show(struct device *dev, struct device_attribute *attr,
++			      char *buf)
++{
++	struct mt6359_cpu_rails *ctx = dev_get_drvdata(dev);
++	int i, off, ret, enabled, uv;
++
++	mutex_lock(&ctx->lock);
++	off = sysfs_emit(buf, "source=regulator_selector measured=0 atomic=0 votes=0 cluster_mapping=unknown\n");
++	for (i = 0; i < ARRAY_SIZE(cpu_rail_ids); i++) {
++		struct regulator_dev *rdev = ctx->rails[i];
++
++		if (!rdev)
++			continue;
++		ret = mt6359_cpu_rail_read(dev, rdev, &enabled, &uv);
++		if (ret)
++			off += sysfs_emit_at(buf, off, "rail=%s unavailable errno=%d\n",
++					     rdev->desc->name, ret);
++		else
++			off += sysfs_emit_at(buf, off, "rail=%s enabled=%d selector_uV=%d\n",
++					     rdev->desc->name, enabled, uv);
++	}
++	mutex_unlock(&ctx->lock);
++	return off;
++}
++static DEVICE_ATTR_ADMIN_RO(cpu_rails);
++
++static struct attribute *mt6359_cpu_attrs[] = {
++	&dev_attr_cpu_rails.attr,
++	NULL,
++};
++
++static const struct attribute_group mt6359_cpu_group = {
++	.attrs = mt6359_cpu_attrs,
++};
++#endif
++
+ static int mt6359_regulator_probe(struct platform_device *pdev)
+ {
+ 	struct mt6397_chip *mt6397 = dev_get_drvdata(pdev->dev.parent);
+@@ -952,6 +1041,16 @@ static int mt6359_regulator_probe(struct platform_device *pdev)
+ 	struct regulator_dev *rdev;
+ 	struct mt6359_regulator_info *mt6359_info;
+ 	int i, num, hw_ver, ret;
++#ifdef CONFIG_BEGONIA_CPU_RAILS
++	struct mt6359_cpu_rails *ctx = NULL;
++	int j;
++
++	if (of_machine_is_compatible("mediatek,MT6785")) {
++		ctx = devm_kzalloc(&pdev->dev, sizeof(*ctx), GFP_KERNEL);
++		if (ctx)
++			mutex_init(&ctx->lock);
++	}
++#endif
+ 
+ 	ret = regmap_read(mt6397->regmap, MT6359P_HWCID, &hw_ver);
+ 	if (ret)
+@@ -989,7 +1088,22 @@ static int mt6359_regulator_probe(struct platform_device *pdev)
+ 			dev_err(&pdev->dev, "failed to register %s\n", mt6359_info->desc.name);
+ 			return PTR_ERR(rdev);
+ 		}
++#ifdef CONFIG_BEGONIA_CPU_RAILS
++		if (ctx) {
++			for (j = 0; j < ARRAY_SIZE(cpu_rail_ids); j++)
++				if (mt6359_info->desc.id == cpu_rail_ids[j])
++					ctx->rails[j] = rdev;
++		}
++#endif
++	}
++#ifdef CONFIG_BEGONIA_CPU_RAILS
++	if (ctx) {
++		platform_set_drvdata(pdev, ctx);
++		ret = devm_device_add_group(&pdev->dev, &mt6359_cpu_group);
++		if (ret)
++			dev_warn(&pdev->dev, "CPU rail snapshot unavailable: %d\n", ret);
+ 	}
++#endif
+ 
+ 	return 0;
+ }
+diff --git a/drivers/soc/mediatek/begonia_gpufreq.c b/drivers/soc/mediatek/begonia_gpufreq.c
+index 16088bbc3..761f640e2 100644
+--- a/drivers/soc/mediatek/begonia_gpufreq.c
++++ b/drivers/soc/mediatek/begonia_gpufreq.c
+@@ -2,6 +2,7 @@
+ #include <linux/begonia_gpufreq.h>
+ #include <linux/clk.h>
+ #include <linux/clk-provider.h>
++#include <linux/device.h>
+ #include <linux/export.h>
+ #include <linux/kernel.h>
+ #include <linux/of.h>
+@@ -103,3 +104,49 @@ int begonia_mfg_voted_rate_khz(unsigned int *khz)
+ 	return ret;
+ }
+ EXPORT_SYMBOL_GPL(begonia_mfg_voted_rate_khz);
++
++/* Vendor MT6785 gpufreq names. Check explicit supplies rather than accepting
++ * dummy regulators. A phandle alone does not establish regulator readiness.
++ */
++int begonia_mfg_check_suppliers(struct device *dev)
++{
++	static const char * const supplies[] = { "vgpu11-supply", "vpu-supply" };
++	static const char * const names[] = {
++		"clk_mux", "clk_main_parent", "clk_sub_parent", "subsys_mfg_cg",
++		"mtcmos_mfg_async", "mtcmos_mfg", "mtcmos_mfg_core0",
++		"mtcmos_mfg_core1", "mtcmos_mfg_core2", "mtcmos_mfg_core3",
++	};
++	struct device_node *np, *rail;
++	unsigned int i;
++	int ret = 0;
++
++	if (!dev)
++		return -EINVAL;
++	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-gpufreq");
++	if (!np || !of_device_is_available(np)) {
++		of_node_put(np);
++		return -ENODEV;
++	}
++	for (i = 0; i < ARRAY_SIZE(supplies); i++) {
++		rail = of_parse_phandle(np, supplies[i], 0);
++		if (!rail || !of_device_is_available(rail)) {
++			dev_err(dev, "MFG: missing or disabled %s\n", supplies[i]);
++			ret = -ENODEV;
++		}
++		of_node_put(rail);
++	}
++	for (i = 0; i < ARRAY_SIZE(names); i++) {
++		struct clk *clk = of_clk_get_by_name(np, names[i]);
++
++		if (IS_ERR(clk)) {
++			dev_err(dev, "MFG: %s unresolved: %ld\n", names[i], PTR_ERR(clk));
++			if (!ret || ret == -EPROBE_DEFER)
++				ret = PTR_ERR(clk);
++		} else {
++			clk_put(clk);
++		}
++	}
++	of_node_put(np);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(begonia_mfg_check_suppliers);
+diff --git a/include/linux/begonia_gpufreq.h b/include/linux/begonia_gpufreq.h
+index 5c543290d..716f5999f 100644
+--- a/include/linux/begonia_gpufreq.h
++++ b/include/linux/begonia_gpufreq.h
+@@ -5,4 +5,8 @@
+ /* Sleepable. CCF configuration with software enable votes, not a meter. */
+ int begonia_mfg_voted_rate_khz(unsigned int *khz);
+ 
++struct device;
++/* Checks supplier references only, never grants permission to power on. */
++int begonia_mfg_check_suppliers(struct device *dev);
++
+ #endif

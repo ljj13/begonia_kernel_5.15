@@ -3854,6 +3854,12 @@ def collect_live(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print("invalid command plan: %s" % exc, file=sys.stderr)
         return 2
+    # E5: queued VERSION was lost while the host was reading a stale ACM
+    # HELLO. Do not infer bidirectional readiness from replayable LOG/HELLO.
+    wait_pong = getattr(args, 'require_initial_pong', False)
+    if wait_pong and (command_plan['mode'] != 'queued' or getattr(args, 'no_keepalive', False)):
+        print('--require-initial-pong needs a queued preset and keepalive', file=sys.stderr)
+        return 2
     args._command_plan = command_plan
     try:
         periodic_periods = {cmd: getattr(args, opt) for cmd, opt in DETAIL_PERIOD_OPTIONS.items()}
@@ -4157,7 +4163,8 @@ def collect_live(args: argparse.Namespace) -> int:
                         # Collector 1.3.0 queued command pump: strictly one
                         # in-flight command, response/timeout before the next.
                         pump_now = time.monotonic()
-                        if writer.accepted and commands_sent and command_queue is not None:
+                        if (writer.accepted and commands_sent and command_queue is not None
+                                and (not wait_pong or keepalive.pongs_ok > 0)):
                             if writer.detail_periodic is not None:
                                 writer.detail_periodic.tick(
                                     pump_now, command_queue, writer.telemetry_status(),
@@ -4482,6 +4489,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="additional read-only HELLO challenges before handshake timeout (default %d)" % DEFAULT_HELLO_RETRIES)
     c.add_argument("--hello-retry-interval", type=float, default=DEFAULT_HELLO_RETRY_INTERVAL,
                    help="seconds between HELLO challenges (default %.1f)" % DEFAULT_HELLO_RETRY_INTERVAL)
+    c.add_argument('--require-initial-pong', action='store_true',
+                   help='Hold the queued preset until the first timely keepalive PONG (no command retries)')
     c.add_argument("--ping-interval", type=float, default=DEFAULT_PING_INTERVAL, metavar="SECONDS",
                    help="after HELLO acceptance send PING on the same open COM session every N monotonic seconds while no command is awaiting a response; PING send and pending-PONG expiry are deferred while the device is busy answering a command (default %.1f)" % DEFAULT_PING_INTERVAL)
     c.add_argument("--pong-timeout", type=float, default=DEFAULT_PONG_TIMEOUT, metavar="SECONDS",

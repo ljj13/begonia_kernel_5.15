@@ -73,7 +73,47 @@ static inline int begonia_bat_adc_raw_to_mv(u32 raw, int *mv)
 	return 0;
 }
 
-/* Signed 16-bit FGADC current register -> microamperes. */
+/* MT6359 PMIC_FG_CURRENT_OUT (0xd8a). Vendor mt6359_gauge.c:856-878
+ * subtracts 65535, not 65536, and truncates magnitude to 0.1 mA.
+ * Nominal only: no SW_READ_PRE, Rfg adjustment or car_tune calibration.
+ */
+static inline int begonia_mt6359_counts(u32 raw)
+{
+	return raw > 32767 ? (int)raw - 65535 : (int)raw;
+}
+
+static inline int begonia_mt6359_nominal_ua(u32 raw, int *ua)
+{
+	int counts;
+	u32 magnitude;
+
+	if (!ua || raw > 0xffff)
+		return -EINVAL;
+	counts = begonia_mt6359_counts(raw);
+	magnitude = counts < 0 ? -counts : counts;
+	*ua = (int)div_u64((u64)magnitude * 610352, 100000) * 100;
+	if (counts < 0)
+		*ua = -*ua;
+	return 0;
+}
+
+/* Successful observations only. Equal words do not prove a stale ADC;
+ * neither does a recent read establish the age of the conversion.
+ */
+static inline s64 begonia_same_since(s64 since, s64 prev, s64 now,
+				     u32 old_word, u32 new_word)
+{
+	if (since <= 0 || prev < since || now < prev || old_word != new_word)
+		return now;
+	return since;
+}
+
+static inline s64 begonia_read_delta(s64 end, s64 start)
+{
+	return start > 0 && end >= start ? end - start : -1;
+}
+
+/* Legacy two's-complement 610 uA API, not for MT6359 CURRENT_OUT. */
 static inline int begonia_bat_cur_raw_to_ua(u32 raw, int *ua)
 {
 	s16 s;

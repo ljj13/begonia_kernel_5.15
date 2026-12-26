@@ -17,6 +17,7 @@
 #include <linux/dma-buf.h>
 #include <linux/dma-heap.h>
 #include <linux/err.h>
+#include <linux/file.h>
 #include <linux/fs.h>
 #include <linux/idr.h>
 #include <linux/ioctl.h>
@@ -41,6 +42,20 @@
 #define BEGONIA_ION_FLAG_MASK		(BEGONIA_ION_FLAG_CACHED | \
 					 BEGONIA_ION_FLAG_CACHED_NEEDS_SYNC)
 #define BEGONIA_ION_HEAP_NAME		"ion_system_heap"
+
+/* AOSP ION uses the same command number but a fixed, fd-only payload. */
+struct begonia_ion_fd_allocation {
+	__u64 len;
+	__u32 heap_id_mask;
+	__u32 flags;
+	__u32 fd;
+	__u32 unused;
+};
+
+#define BEGONIA_ION_IOC_ALLOC_FD \
+	_IOWR(BEGONIA_ION_IOC_MAGIC, 0, struct begonia_ion_fd_allocation)
+static_assert(sizeof(struct begonia_ion_fd_allocation) == 24);
+static_assert(BEGONIA_ION_IOC_ALLOC_FD == 0xc0184900UL);
 
 struct begonia_ion_allocation_data {
 	__u64 len;
@@ -181,49 +196,91 @@ static int begonia_ion_release(struct inode *inode, struct file *filp)
 	return 0;
 }
 
-/*
- * Return a positive, client-local handle id or a negative Linux errno.
- * dma_heap_buffer_alloc() returns a dma_buf with one reference, which the
- * handle table retains until FREE or close.
- */
-static int begonia_ion_alloc_handle(struct file *filp, u64 len, u64 align,
-				    u32 heap_id_mask, u32 flags)
+/* Return one owned reference for either a legacy handle or a new fd. */
+static struct dma_buf *begonia_ion_alloc_buffer(u64 len, u64 align,
+					       u32 heap_id_mask, u32 flags)
 {
-	struct begonia_ion_client *client = filp->private_data;
 	const char *heap_name;
 	struct dma_heap *heap;
 	struct dma_buf *dmabuf;
-	int id;
 
 	if (!(heap_id_mask & BEGONIA_ION_SYSTEM_HEAP_MASK))
-		return -EINVAL;
+		return ERR_PTR(-EINVAL);
 
 	if (flags & ~BEGONIA_ION_FLAG_MASK)
-		return -EINVAL;
+		return ERR_PTR(-EINVAL);
 
 	/*
 	 * The DMA-BUF heap API has page granularity and no alignment request.
 	 * It cannot honestly promise a stronger alignment than one page.
 	 */
 	if (align && (align > PAGE_SIZE || (align & (align - 1))))
-		return -EINVAL;
+		return ERR_PTR(-EINVAL);
 
 	/*
 	 * Reject zero length and lengths whose page rounding would overflow
 	 * before passing the value through size_t into dma_heap_buffer_alloc().
 	 */
 	if (!len || len > (u64)(~(size_t)0) - (PAGE_SIZE - 1))
-		return -EINVAL;
+		return ERR_PTR(-EINVAL);
 
 	heap_name = (flags & BEGONIA_ION_FLAG_CACHED) ?
 		    "system" : "system-uncached";
 	heap = dma_heap_find(heap_name);
 	if (!heap)
-		return -ENODEV;
+		return ERR_PTR(-ENODEV);
 
 	dmabuf = dma_heap_buffer_alloc(heap, (size_t)len,
 				       O_RDWR | O_CLOEXEC, 0);
 	dma_heap_put(heap);
+	return dmabuf;
+}
+
+/* Consume one reference. Never publish a descriptor until copyout succeeds. */
+static int begonia_ion_publish_fd(struct dma_buf *dmabuf, u32 __user *out)
+{
+	int fd;
+
+	fd = get_unused_fd_flags(O_CLOEXEC);
+	if (fd < 0) {
+		dma_buf_put(dmabuf);
+		return fd;
+	}
+	if (put_user((u32)fd, out)) {
+		put_unused_fd(fd);
+		dma_buf_put(dmabuf);
+		return -EFAULT;
+	}
+	fd_install(fd, dmabuf->file);
+	return 0;
+}
+
+static long begonia_ion_ioctl_alloc_fd(void __user *arg)
+{
+	struct begonia_ion_fd_allocation __user *req = arg;
+	struct begonia_ion_fd_allocation data;
+	struct dma_buf *dmabuf;
+
+	if (copy_from_user(&data, req, sizeof(data)))
+		return -EFAULT;
+	if (data.unused || (data.flags & ~BEGONIA_ION_FLAG_CACHED))
+		return -EINVAL;
+
+	dmabuf = begonia_ion_alloc_buffer(data.len, 0, data.heap_id_mask,
+					 data.flags);
+	if (IS_ERR(dmabuf))
+		return PTR_ERR(dmabuf);
+	return begonia_ion_publish_fd(dmabuf, &req->fd);
+}
+
+static int begonia_ion_alloc_handle(struct file *filp, u64 len, u64 align,
+				    u32 heap_id_mask, u32 flags)
+{
+	struct begonia_ion_client *client = filp->private_data;
+	struct dma_buf *dmabuf;
+	int id;
+
+	dmabuf = begonia_ion_alloc_buffer(len, align, heap_id_mask, flags);
 	if (IS_ERR(dmabuf))
 		return PTR_ERR(dmabuf);
 
@@ -310,17 +367,13 @@ static long begonia_ion_ioctl_free(struct file *filp, void __user *arg)
 	return 0;
 }
 
-/*
- * MAP and SHARE are identical in the legacy UAPI.  get_dma_buf() supplies the
- * reference installed in the new descriptor.  dma_buf_fd() does not consume
- * that reference on failure, so balance our extra reference on error.
- */
+/* MAP and SHARE both export a new reference to the handle's buffer. */
 static long begonia_ion_ioctl_export(struct file *filp, void __user *arg)
 {
 	struct begonia_ion_client *client = filp->private_data;
 	struct begonia_ion_fd_data data;
 	struct dma_buf *dmabuf;
-	int fd;
+	struct begonia_ion_fd_data __user *req = arg;
 
 	if (copy_from_user(&data, arg, sizeof(data)))
 		return -EFAULT;
@@ -333,16 +386,7 @@ static long begonia_ion_ioctl_export(struct file *filp, void __user *arg)
 	if (!dmabuf)
 		return -EINVAL;
 
-	fd = dma_buf_fd(dmabuf, O_CLOEXEC);
-	if (fd < 0) {
-		dma_buf_put(dmabuf);
-		return fd;
-	}
-
-	data.fd = fd;
-	if (copy_to_user(arg, &data, sizeof(data)))
-		return -EFAULT;
-	return 0;
+	return begonia_ion_publish_fd(dmabuf, (u32 __user *)&req->fd);
 }
 
 static long begonia_ion_ioctl_import(struct file *filp, void __user *arg)
@@ -446,6 +490,8 @@ static long begonia_ion_ioctl_native(struct file *filp, unsigned int cmd,
 	void __user *uarg = (void __user *)arg;
 
 	switch (cmd) {
+	case BEGONIA_ION_IOC_ALLOC_FD:
+		return begonia_ion_ioctl_alloc_fd(uarg);
 	case BEGONIA_ION_IOC_ALLOC:
 		return begonia_ion_ioctl_alloc(filp, uarg, false);
 	case BEGONIA_ION_IOC_FREE:
@@ -477,6 +523,8 @@ static long begonia_ion_ioctl_compat(struct file *filp, unsigned int cmd,
 	void __user *uarg = (void __user *)arg;
 
 	switch (cmd) {
+	case BEGONIA_ION_IOC_ALLOC_FD:
+		return begonia_ion_ioctl_alloc_fd(uarg);
 	case BEGONIA_ION_IOC_COMPAT_ALLOC:
 		return begonia_ion_ioctl_alloc(filp, uarg, true);
 	case BEGONIA_ION_IOC_FREE:
@@ -524,7 +572,7 @@ static int __init begonia_ion_compat_init(void)
 		return ret;
 	}
 
-	pr_info("begonia_ion_compat: legacy ION ioctl front-end, heap id 0 only\n");
+	pr_info("begonia_ion_compat: legacy and fd ION ioctl front-end, heap id 0 only\n");
 	return 0;
 }
 

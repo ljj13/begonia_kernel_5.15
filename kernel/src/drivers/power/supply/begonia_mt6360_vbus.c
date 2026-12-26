@@ -59,6 +59,20 @@ static struct delayed_work g_attach_work;
 static bool g_stopping;
 static unsigned int g_attach_attempts;
 static int g_last_error;
+/* Snapshot only: no client reference or I/O, no claim of chip identity. */
+static const char *g_busy_child = "not_checked";
+
+static int begonia_mt6360_busy_child(struct device *dev, void *data)
+{
+	struct i2c_client *child = i2c_verify_client(dev);
+	const char **snapshot = data;
+
+	if (!child || child->addr != BEGONIA_MT6360_I2C_ADDR ||
+	    (child->flags & (I2C_CLIENT_TEN | I2C_CLIENT_SLAVE)))
+		return 0;
+	*snapshot = dev->of_node ? "of_client" : "non_of_client";
+	return 1;
+}
 static bool g_adapter_present;
 static int g_adapter_nr = -1;
 static char g_adapter_name[48];
@@ -192,6 +206,9 @@ static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
 			   g_adapter_parent_phandle);
 	seq_printf(m, "attach_attempts=%u last_error=%d\n",
 		   g_attach_attempts, g_last_error);
+	if (!strcmp(g_state, "ATTACH_FAILED") && g_last_error == -EBUSY)
+		seq_printf(m, "attach_stage=new_client attach_reason=EBUSY direct_0x34_child_at_failure=%s\n",
+			   g_busy_child);
 	if (!client) {
 		if (g_chip_id_read) {
 			identity = g_chip_vendor_valid ? "IDENTIFIED" : "UNKNOWN";
@@ -546,6 +563,7 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
 	struct i2c_adapter *registered;
 	struct begonia_mt6360_adapter_match match;
 	struct i2c_client *client;
+	const char *busy_child = "not_observed";
 	bool adapter_registered, ready = false, removed, retry = false;
 	unsigned int attempts;
 
@@ -613,7 +631,14 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
 	else
 		client = ERR_PTR(-ENODEV);
 	mutex_unlock(&adap->userspace_clients_lock);
+	/* The parent reference is still held. A missing child does not
+	 * exclude removal races or address conflicts behind a mux.
+	 */
+	if (IS_ERR(client) && PTR_ERR(client) == -EBUSY)
+		device_for_each_child(&adap->dev, &busy_child,
+				      begonia_mt6360_busy_child);
 	mutex_lock(&g_diag_lock);
+	g_busy_child = busy_child;
 	removed = !IS_ERR(client) && g_inflight_removed_dev == &client->dev;
 	g_attach_inflight = false;
 	g_inflight_adapter = NULL;

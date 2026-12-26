@@ -582,12 +582,23 @@ static irqreturn_t mtk_dsi_irq(int irq, void *dev_id)
 	return IRQ_HANDLED;
 }
 
+static bool mtk_dsi_strict(struct mtk_dsi *dsi)
+{
+	return IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) &&
+	       of_device_is_compatible(dsi->host.dev->of_node, "mediatek,mt6785-dsi");
+}
+
 static s32 mtk_dsi_switch_to_cmd_mode(struct mtk_dsi *dsi, u8 irq_flag, u32 t)
 {
+	int ret;
+
 	mtk_dsi_irq_data_clear(dsi, irq_flag);
 	mtk_dsi_set_cmd_mode(dsi);
 
-	if (!mtk_dsi_wait_for_irq_done(dsi, irq_flag, t)) {
+	ret = mtk_dsi_wait_for_irq_done(dsi, irq_flag, t);
+	if (ret < 0 && mtk_dsi_strict(dsi))
+		return ret;
+	if (!ret) {
 		DRM_ERROR("failed to switch cmd mode\n");
 		return -ETIME;
 	} else {
@@ -627,7 +638,11 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
 		goto err_refcount;
 	}
 
-	phy_power_on(dsi->phy);
+	ret = phy_power_on(dsi->phy);
+	if (ret && mtk_dsi_strict(dsi)) {
+		dev_err(dev, "D-PHY power-on failed: %d\n", ret);
+		goto err_refcount;
+	}
 
 	ret = clk_prepare_enable(dsi->engine_clk);
 	if (ret < 0) {
@@ -824,6 +839,13 @@ static int mtk_dsi_host_attach(struct mipi_dsi_host *host,
 {
 	struct mtk_dsi *dsi = host_to_dsi(host);
 
+	if (mtk_dsi_strict(dsi) &&
+	    (device->channel || device->lanes != 4 ||
+	     device->format != MIPI_DSI_FMT_RGB888 ||
+	     !(device->mode_flags & MIPI_DSI_MODE_VIDEO) ||
+	     !of_device_is_compatible(device->dev.of_node, "csot,fhd-nt36672a-vdo")))
+		return -EINVAL;
+
 	dsi->lanes = device->lanes;
 	dsi->format = device->format;
 	dsi->mode_flags = device->mode_flags;
@@ -831,7 +853,7 @@ static int mtk_dsi_host_attach(struct mipi_dsi_host *host,
 	return 0;
 }
 
-static void mtk_dsi_wait_for_idle(struct mtk_dsi *dsi)
+static int mtk_dsi_wait_for_idle(struct mtk_dsi *dsi)
 {
 	int ret;
 	u32 val;
@@ -844,6 +866,7 @@ static void mtk_dsi_wait_for_idle(struct mtk_dsi *dsi)
 		mtk_dsi_enable(dsi);
 		mtk_dsi_reset_engine(dsi);
 	}
+	return ret;
 }
 
 static u32 mtk_dsi_recv_cnt(u8 type, u8 *read_data)
@@ -905,12 +928,18 @@ static void mtk_dsi_cmdq(struct mtk_dsi *dsi, const struct mipi_dsi_msg *msg)
 static ssize_t mtk_dsi_host_send_cmd(struct mtk_dsi *dsi,
 				     const struct mipi_dsi_msg *msg, u8 flag)
 {
-	mtk_dsi_wait_for_idle(dsi);
+	int ret = mtk_dsi_wait_for_idle(dsi);
+
+	if (ret && mtk_dsi_strict(dsi))
+		return ret;
 	mtk_dsi_irq_data_clear(dsi, flag);
 	mtk_dsi_cmdq(dsi, msg);
 	mtk_dsi_start(dsi);
 
-	if (!mtk_dsi_wait_for_irq_done(dsi, flag, 2000))
+	ret = mtk_dsi_wait_for_irq_done(dsi, flag, 2000);
+	if (ret < 0 && mtk_dsi_strict(dsi))
+		return ret;
+	if (!ret)
 		return -ETIME;
 	else
 		return 0;
@@ -926,6 +955,9 @@ static ssize_t mtk_dsi_host_transfer(struct mipi_dsi_host *host,
 	u8 irq_flag = CMD_DONE_INT_FLAG;
 	u32 dsi_mode;
 	int ret, i;
+
+	if (mtk_dsi_strict(dsi) && (!dsi->regs || !dsi->refcount))
+		return -EHOSTDOWN;
 
 	dsi_mode = readl(dsi->regs + DSI_MODE_CTRL);
 	if (dsi_mode & MODE) {
@@ -945,7 +977,7 @@ static ssize_t mtk_dsi_host_transfer(struct mipi_dsi_host *host,
 		goto restore_dsi_mode;
 
 	if (!MTK_DSI_HOST_IS_READ(msg->type)) {
-		recv_cnt = 0;
+		recv_cnt = mtk_dsi_strict(dsi) ? msg->tx_len : 0;
 		goto restore_dsi_mode;
 	}
 
@@ -1076,6 +1108,11 @@ static int mtk_dsi_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_unregister_host;
 
+	if (mtk_dsi_strict(dsi) && (!panel || !dsi->lanes)) {
+		ret = dev_err_probe(dev, -ENODEV, "CSOT panel not attached\n");
+		goto err_unregister_host;
+	}
+
 	if (panel) {
 		dsi->next_bridge = devm_drm_panel_bridge_add(dev, panel);
 		if (IS_ERR(dsi->next_bridge)) {
@@ -1153,6 +1190,8 @@ static int mtk_dsi_probe(struct platform_device *pdev)
 	ret = component_add(&pdev->dev, &mtk_dsi_component_ops);
 	if (ret) {
 		dev_err(&pdev->dev, "failed to add component: %d\n", ret);
+		if (mtk_dsi_strict(dsi))
+			drm_bridge_remove(&dsi->bridge);
 		goto err_unregister_host;
 	}
 

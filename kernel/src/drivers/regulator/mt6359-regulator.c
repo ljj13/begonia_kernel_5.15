@@ -9,6 +9,7 @@
 #include <linux/module.h>
 #include <linux/of_device.h>
 #include <linux/regmap.h>
+#include <linux/regulator/consumer.h>
 #include <linux/regulator/driver.h>
 #include <linux/regulator/machine.h>
 #include <linux/regulator/mt6359-regulator.h>
@@ -945,6 +946,94 @@ static struct mt6359_regulator_info mt6359p_regulators[] = {
 			  MT6359_RG_LDO_VSRAM_OTHERS_SSHUB_VOSEL_SHIFT),
 };
 
+#ifdef CONFIG_BEGONIA_CPU_RAILS
+/* The vendor CPU nodes have no proc/sram phandles. Observe the actual
+ * PMIC rails by registered name without assigning them to a CPU or OPP.
+ * The devm group is removed before any of the registered rails unwind.
+ */
+static const unsigned int cpu_rail_ids[] = {
+	MT6359_ID_VPROC1, MT6359_ID_VPROC2,
+	MT6359_ID_VSRAM_PROC1, MT6359_ID_VSRAM_PROC2,
+};
+
+struct mt6359_cpu_rails {
+	struct mutex lock;
+	struct regulator_dev *rails[ARRAY_SIZE(cpu_rail_ids)];
+};
+
+static int mt6359_cpu_rail_read(struct device *dev, struct regulator_dev *rdev,
+			       int *enabled, int *uv)
+{
+	struct regulator *reg;
+	unsigned int addr, mask;
+	int ret;
+
+	/* Optional lookup never substitutes a dummy. Never retain a handle
+	 * between snapshots: a DVFS driver may require exclusive access.
+	 */
+	reg = regulator_get_optional(dev, rdev_get_name(rdev));
+	if (IS_ERR(reg))
+		return PTR_ERR(reg);
+	ret = regulator_get_hardware_vsel_register(reg, &addr, &mask);
+	if (ret)
+		goto out;
+	if (regulator_get_regmap(reg) != rdev->regmap ||
+	    addr != rdev->desc->vsel_reg || mask != rdev->desc->vsel_mask) {
+		ret = -EXDEV;
+		goto out;
+	}
+	ret = regulator_is_enabled(reg);
+	if (ret < 0)
+		goto out;
+	*enabled = !!ret;
+	ret = regulator_get_voltage(reg);
+	if (ret > 0) {
+		*uv = ret;
+		ret = 0;
+	} else if (!ret) {
+		ret = -ENODATA;
+	}
+out:
+	regulator_put(reg);
+	return ret;
+}
+
+static ssize_t cpu_rails_show(struct device *dev, struct device_attribute *attr,
+			      char *buf)
+{
+	struct mt6359_cpu_rails *ctx = dev_get_drvdata(dev);
+	int i, off, ret, enabled, uv;
+
+	mutex_lock(&ctx->lock);
+	off = sysfs_emit(buf, "source=regulator_selector measured=0 atomic=0 votes=0 cluster_mapping=unknown\n");
+	for (i = 0; i < ARRAY_SIZE(cpu_rail_ids); i++) {
+		struct regulator_dev *rdev = ctx->rails[i];
+
+		if (!rdev)
+			continue;
+		ret = mt6359_cpu_rail_read(dev, rdev, &enabled, &uv);
+		if (ret)
+			off += sysfs_emit_at(buf, off, "rail=%s unavailable errno=%d\n",
+					     rdev->desc->name, ret);
+		else
+			off += sysfs_emit_at(buf, off, "rail=%s enabled=%d selector_uV=%d\n",
+					     rdev->desc->name, enabled, uv);
+	}
+	mutex_unlock(&ctx->lock);
+	return off;
+}
+static DEVICE_ATTR_ADMIN_RO(cpu_rails);
+
+static struct attribute *mt6359_cpu_attrs[] = {
+	&dev_attr_cpu_rails.attr,
+	NULL,
+};
+
+static const struct attribute_group mt6359_cpu_group = {
+	.attrs = mt6359_cpu_attrs,
+};
+#endif
+
 static int mt6359_regulator_probe(struct platform_device *pdev)
 {
 	struct mt6397_chip *mt6397 = dev_get_drvdata(pdev->dev.parent);
@@ -952,6 +1041,16 @@ static int mt6359_regulator_probe(struct platform_device *pdev)
 	struct regulator_dev *rdev;
 	struct mt6359_regulator_info *mt6359_info;
 	int i, num, hw_ver, ret;
+#ifdef CONFIG_BEGONIA_CPU_RAILS
+	struct mt6359_cpu_rails *ctx = NULL;
+	int j;
+
+	if (of_machine_is_compatible("mediatek,MT6785")) {
+		ctx = devm_kzalloc(&pdev->dev, sizeof(*ctx), GFP_KERNEL);
+		if (ctx)
+			mutex_init(&ctx->lock);
+	}
+#endif
 
 	ret = regmap_read(mt6397->regmap, MT6359P_HWCID, &hw_ver);
 	if (ret)
@@ -989,7 +1088,22 @@ static int mt6359_regulator_probe(struct platform_device *pdev)
 			dev_err(&pdev->dev, "failed to register %s\n", mt6359_info->desc.name);
 			return PTR_ERR(rdev);
 		}
+#ifdef CONFIG_BEGONIA_CPU_RAILS
+		if (ctx) {
+			for (j = 0; j < ARRAY_SIZE(cpu_rail_ids); j++)
+				if (mt6359_info->desc.id == cpu_rail_ids[j])
+					ctx->rails[j] = rdev;
+		}
+#endif
 	}
+#ifdef CONFIG_BEGONIA_CPU_RAILS
+	if (ctx) {
+		platform_set_drvdata(pdev, ctx);
+		ret = devm_device_add_group(&pdev->dev, &mt6359_cpu_group);
+		if (ret)
+			dev_warn(&pdev->dev, "CPU rail snapshot unavailable: %d\n", ret);
+	}
+#endif
 
 	return 0;
 }

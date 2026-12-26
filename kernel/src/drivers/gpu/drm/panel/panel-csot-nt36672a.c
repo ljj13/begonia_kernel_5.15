@@ -39,6 +39,7 @@ struct csot_nt36672a {
 	struct drm_panel panel;
 	struct mipi_dsi_device *dsi;
 	struct gpio_desc *reset;
+	bool prepared;
 };
 
 static inline struct csot_nt36672a *panel_to_csot(struct drm_panel *panel)
@@ -103,6 +104,9 @@ static int csot_send_cmds(struct csot_nt36672a *ctx,
 		buf[1] = c->data[0];
 		buf[2] = c->data[1];
 		ret = mipi_dsi_dcs_write_buffer(dsi, buf, 1 + c->len);
+		if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && ret >= 0 &&
+		    ret != 1 + c->len)
+			ret = -EIO;
 		if (ret < 0) {
 			dev_err(ctx->dev, "DCS write 0x%02x failed: %d\n",
 				c->cmd, ret);
@@ -116,6 +120,9 @@ static int csot_prepare(struct drm_panel *panel)
 {
 	struct csot_nt36672a *ctx = panel_to_csot(panel);
 	int ret;
+
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && ctx->prepared)
+		return 0;
 
 	/* Vendor lcm_init_power(): reset pulse low 5 ms, high 5 ms, low 1 ms,
 	 * high 11 ms.  LCD bias is enabled by the LM36273 driver.
@@ -132,22 +139,35 @@ static int csot_prepare(struct drm_panel *panel)
 	}
 
 	ret = csot_send_cmds(ctx, csot_init_cmds, ARRAY_SIZE(csot_init_cmds));
-	if (ret)
-		return ret;
-	return 0;
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
+		if (ret)
+			gpiod_set_value_cansleep(ctx->reset, 0);
+		else
+			ctx->prepared = true;
+	}
+	return ret;
 }
 
 static int csot_enable(struct drm_panel *panel)
 {
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && !panel_to_csot(panel)->prepared)
+		return -EIO;
 	return 0;
 }
 
 static int csot_disable(struct drm_panel *panel)
 {
 	struct csot_nt36672a *ctx = panel_to_csot(panel);
+	int ret;
 
-	csot_send_cmds(ctx, csot_suspend_cmds, ARRAY_SIZE(csot_suspend_cmds));
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && !ctx->prepared)
+		return 0;
+	ret = csot_send_cmds(ctx, csot_suspend_cmds, ARRAY_SIZE(csot_suspend_cmds));
 	msleep(10);
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
+		ctx->prepared = false;
+		return ret;
+	}
 	return 0;
 }
 
@@ -193,6 +213,68 @@ static const struct drm_panel_funcs csot_panel_funcs = {
 	.get_modes = csot_get_modes,
 };
 
+#if IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)
+static void csot_put_backlight(void *data)
+{
+	struct backlight_device *bl = data;
+
+	put_device(&bl->dev);
+}
+
+static bool csot_bias_node(struct device_node *np)
+{
+	return of_device_is_compatible(np, "ti,lm36273") ||
+	       of_device_is_compatible(np, "mediatek,i2c_lcd_bias") ||
+	       of_device_is_compatible(np, "mediatek,I2C_LCD_BIAS");
+}
+
+static int csot_get_bias(struct csot_nt36672a *ctx)
+{
+	struct device_node *np, *bus, *provider = NULL;
+	struct backlight_device *bl;
+	int ret;
+
+	/* Never replace a malformed explicit binding with an unrelated device. */
+	if (of_find_property(ctx->dev->of_node, "backlight", NULL)) {
+		provider = of_parse_phandle(ctx->dev->of_node, "backlight", 0);
+		if (!provider || !of_device_is_available(provider) ||
+		    !csot_bias_node(provider)) {
+			of_node_put(provider);
+			return -EINVAL;
+		}
+	} else {
+		/* LK provides no panel phandle. Accept one existing I2C0 supplier. */
+		bus = of_find_node_by_path("/i2c0@11007000");
+		if (!bus || !of_device_is_available(bus)) {
+			of_node_put(bus);
+			return -ENODEV;
+		}
+		for_each_available_child_of_node(bus, np) {
+			if (!csot_bias_node(np))
+				continue;
+			if (provider) {
+				of_node_put(np);
+				of_node_put(provider);
+				of_node_put(bus);
+				return -EINVAL;
+			}
+			provider = of_node_get(np);
+		}
+		of_node_put(bus);
+		if (!provider)
+			return -ENODEV;
+	}
+	bl = of_find_backlight_by_node(provider);
+	of_node_put(provider);
+	if (!bl)
+		return -EPROBE_DEFER;
+	ret = devm_add_action_or_reset(ctx->dev, csot_put_backlight, bl);
+	if (!ret)
+		ctx->panel.backlight = bl;
+	return ret;
+}
+#endif
+
 static int csot_panel_probe(struct mipi_dsi_device *dsi)
 {
 	struct device *dev = &dsi->dev;
@@ -205,7 +287,10 @@ static int csot_panel_probe(struct mipi_dsi_device *dsi)
 	ctx->dev = dev;
 	ctx->dsi = dsi;
 
-	ctx->reset = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_LOW);
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT))
+		ctx->reset = devm_gpiod_get(dev, "reset", GPIOD_ASIS);
+	else
+		ctx->reset = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_LOW);
 	if (IS_ERR(ctx->reset))
 		return dev_err_probe(dev, PTR_ERR(ctx->reset),
 				     "failed to get reset GPIO\n");
@@ -219,9 +304,15 @@ static int csot_panel_probe(struct mipi_dsi_device *dsi)
 	drm_panel_init(&ctx->panel, dev, &csot_panel_funcs,
 		       DRM_MODE_CONNECTOR_DSI);
 
+#if IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)
+	ret = csot_get_bias(ctx);
+	if (!ret)
+		ret = gpiod_direction_output(ctx->reset, 0);
+#else
 	ret = drm_panel_of_backlight(&ctx->panel);
+#endif
 	if (ret)
-		return dev_err_probe(dev, ret, "failed to get backlight\n");
+		return dev_err_probe(dev, ret, "backlight or reset setup failed\n");
 
 	drm_panel_add(&ctx->panel);
 	ret = mipi_dsi_attach(dsi);
@@ -236,8 +327,13 @@ static int csot_panel_remove(struct mipi_dsi_device *dsi)
 {
 	struct csot_nt36672a *ctx = mipi_dsi_get_drvdata(dsi);
 
-	drm_panel_unprepare(&ctx->panel);
-	drm_panel_disable(&ctx->panel);
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
+		drm_panel_disable(&ctx->panel);
+		drm_panel_unprepare(&ctx->panel);
+	} else {
+		drm_panel_unprepare(&ctx->panel);
+		drm_panel_disable(&ctx->panel);
+	}
 	mipi_dsi_detach(dsi);
 	drm_panel_remove(&ctx->panel);
 	return 0;

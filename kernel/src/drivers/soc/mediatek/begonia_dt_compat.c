@@ -1709,6 +1709,13 @@ static bool __init begonia_rtc_needs_normalize(const void *fdt)
 #if defined(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS) && \
 	!defined(CONFIG_BEGONIA_TOUCH_HW_ISOLATION)
 
+/* Built-in consumer only. Fail closed on every early exit or lost commit. */
+#ifdef BEGONIA_HOST_TEST
+static int begonia_touch_dt_status = -ENODEV;
+#else
+int begonia_touch_dt_status __ro_after_init = -ENODEV;
+#endif
+
 static const char begonia_touch_pinctrl_names[] =
 	"pmx_ts_active\0pmx_ts_suspend";
 
@@ -2043,6 +2050,21 @@ static bool __init begonia_touch_pinctrl_needs_normalize(const void *fdt)
 		if (plan.state[i].rewrite_bias || plan.state[i].drop_slew)
 			return true;
 	return false;
+}
+
+static int __init begonia_touch_validate_final(const void *fdt, int err)
+{
+	int root, child;
+
+	if (err)
+		return err;
+	/* needs_normalize alone also returns false for missing bindings. */
+	if (!begonia_touch_pinctrl_endpoints(fdt, &root, &child))
+		return -ENODEV;
+	if (!begonia_touch_pinctrl_mask(fdt, root) ||
+	    begonia_touch_pinctrl_needs_normalize(fdt))
+		return -EINVAL;
+	return 0;
 }
 
 static int __init begonia_touch_pinctrl_normalize(void *fdt,
@@ -2401,6 +2423,10 @@ void __init begonia_dt_compat_early_fixup(void)
 	u32 ph;
 	unsigned int oldsize;
 
+#if defined(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS) && \
+	!defined(CONFIG_BEGONIA_TOUCH_HW_ISOLATION)
+	begonia_touch_dt_status = -ENODEV;
+#endif
 	if (!fdt)
 		return;
 	if (!begonia_dt_is_mt6785(fdt))
@@ -2929,6 +2955,14 @@ void __init begonia_dt_compat_early_fixup(void)
 			     BEGONIA_DT_TAG);
 
 fixup_done:
+#if defined(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS) && \
+	!defined(CONFIG_BEGONIA_TOUCH_HW_ISOLATION)
+	/* Revalidate the published tree, including the canonical no-op path. */
+	begonia_touch_dt_status = begonia_touch_validate_final(
+		committed ? newfdt : fdt, touch_err);
+	begonia_early_marker("BEGONIA-BOOT: phase=touch_gate committed=%d err=%d\n",
+			     committed, begonia_touch_dt_status);
+#endif
 	{
 		unsigned int newsize_done = committed ?
 			(unsigned int)fdt_totalsize(newfdt) : oldsize;

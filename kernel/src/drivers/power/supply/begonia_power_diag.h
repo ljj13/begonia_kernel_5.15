@@ -58,8 +58,11 @@ static inline int begonia_vbif_raw_to_uv(u32 raw, u32 num, u32 den, s64 *uv)
 
 	if (!uv || !num || !den || raw > BEGONIA_VBIF_RAW_MASK)
 		return -EINVAL;
-	val = ((u64)raw * num * (BEGONIA_VBIF_FS_MV * 1000ULL)) / den;
-	*uv = (s64)(val >> BEGONIA_VBIF_RES_BITS);
+	/* Cancel 64 from 1800000/4096 before multiplying by a DT u32.
+	 * Even 4095 * U32_MAX * 28125 fits in u64, with no rounding loss.
+	 */
+	val = (u64)raw * num * (BEGONIA_VBIF_FS_MV * 1000ULL / 64);
+	*uv = div_u64(val, den) >> (BEGONIA_VBIF_RES_BITS - 6);
 	return 0;
 }
 
@@ -73,7 +76,10 @@ static inline int begonia_vbif_raw_to_mv(u32 raw, u32 num, u32 den, s32 *mv)
 	ret = begonia_vbif_raw_to_uv(raw, num, den, &uv);
 	if (ret)
 		return ret;
-	*mv = (s32)div_s64(uv, 1000);
+	uv = div_s64(uv, 1000);
+	if (uv > 0x7fffffffLL)
+		return -ERANGE;
+	*mv = (s32)uv;
 	return 0;
 }
 
@@ -132,6 +138,7 @@ static inline int begonia_vbif_sample_update(struct begonia_vbif_sample *s,
 	ret = io->read(io->ctx, BEGONIA_PWR_AUXADC_ADC11_REG, &word);
 	if (ret) {
 		s->read_err = ret;
+		s->measured_mv = 0;
 		s->measured_valid = false;
 		s->measured_rc = ret;
 		return ret;
@@ -204,6 +211,29 @@ static inline int begonia_bat_temp_measured_tenths(u32 raw, u32 vbif_mv,
 	if (r_ohm)
 		*r_ohm = r;
 	return begonia_bat_ntc_res_to_temp_tenths(r, tenths);
+}
+
+/* Diagnostic publication must not mistake a clamped endpoint for a
+ * measurement. Keep the vendor interpolation helper unchanged for models.
+ */
+static inline int begonia_ntc_diag_tenths(u32 raw, u32 vbif_mv, u32 *ohm,
+					 int *tenths)
+{
+	u32 r;
+	int ret, temp;
+
+	if (!ohm || !tenths)
+		return -EINVAL;
+	ret = begonia_bat_temp_measured_tenths(raw, vbif_mv,
+					      BEGONIA_BAT_NTC_PULLUP_OHM, &r, &temp);
+	if (ret)
+		return ret;
+	if (r > begonia_bat_ntc_table[0].r_ohm ||
+	    r < begonia_bat_ntc_table[BEGONIA_BAT_NTC_POINTS - 1].r_ohm)
+		return -ERANGE;
+	*ohm = r;
+	*tenths = temp;
+	return 0;
 }
 
 /* Sample freshness/validity classification (pure state machine). */
