@@ -576,6 +576,10 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
                     self.buf += HELLO_V3
                     return len(data)
                 cmd = data.decode("ascii").strip()
+                if cmd == 'PING' and self.kind == 'pong':
+                    self.buf += b3('PONG proto=3', 'PONG', self.seq)
+                    self.seq += 1
+                    return len(data)
                 if cmd == "PING" or self.kind == "silent":
                     return len(data)
                 if self.kind == "ignore" and cmd == "UPTIME":
@@ -603,6 +607,19 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
              mock.patch.object(collector, "discover_windows_ports", return_value=[candidate]):
             rc = collector.collect_live(args)
         return rc, Path(args.out), peer
+
+    def test_first_queued_command_requires_live_roundtrip_if_requested(self):
+        for kind in ('silent', 'pong'):
+            with tempfile.TemporaryDirectory() as tmp:
+                rc, out, peer = self._run(tmp, '--require-initial-pong', '--preset', 'minimal',
+                                          '--duration', '0.6', '--ping-interval', '0.1',
+                                          '--pong-timeout', '0.08', behavior=lambda i: kind)
+                self.assertEqual(rc, 0)
+                sent = [v.strip() for v in peer.instances[0].written if v != collector.HELLO_CHALLENGE]
+                self.assertEqual(sent[0], b'PING')
+                self.assertEqual(sent.count(b'VERSION'), int(kind == 'pong'))
+                if kind == 'silent':
+                    self.assertEqual(set(sent), {b'PING'})
 
     def test_default_staged_full_preset_runs_in_one_session_with_per_command_logs(self):
         with tempfile.TemporaryDirectory() as tmp:

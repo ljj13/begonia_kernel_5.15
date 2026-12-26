@@ -412,6 +412,55 @@ static const struct power_supply_desc begonia_vbus_desc = {
 	.get_property = begonia_mt6360_vbus_get_property,
 };
 
+#ifdef CONFIG_BEGONIA_MT6360_OF_ONLY
+static const struct of_device_id begonia_subpmic_match[] = {
+	{ .compatible = "mediatek,subpmic" }, {}
+};
+
+/* E5: the populated DT already describes a client. Bind via the I2C core,
+ * never borrow another driver's client or retry creation on -EBUSY. */
+static int begonia_subpmic_identity(struct i2c_client *c)
+{
+	struct device_node *child = c->dev.of_node;
+	struct device_node *bus = c->adapter->dev.of_node;
+	u32 addr;
+	u64 base;
+
+	if (!child || !bus || child->parent != bus ||
+	    !of_machine_is_compatible("mediatek,MT6785") ||
+	    !of_device_is_available(child) || !of_device_is_available(bus) ||
+	    !of_device_is_compatible(child, "mediatek,subpmic") ||
+	    !of_device_is_compatible(bus, "mediatek,i2c") ||
+	    !of_node_name_eq(child, "subpmic") ||
+	    child->phandle != 0x1e2 || c->addr != BEGONIA_MT6360_I2C_ADDR ||
+	    c->flags & (I2C_CLIENT_TEN | I2C_CLIENT_SLAVE) ||
+	    of_property_count_u32_elems(child, "reg") != 1 ||
+	    of_property_read_u32(child, "reg", &addr) || addr != c->addr ||
+	    of_property_read_u64(bus, "reg", &base) ||
+	    !begonia_mt6360_adapter_dt_identity(of_node_full_name(bus), base,
+						 bus->phandle))
+		return -ENODEV;
+	mutex_lock(&g_diag_lock);
+	if (g_stopping || g_client) {
+		mutex_unlock(&g_diag_lock);
+		return -EBUSY;
+	}
+	g_attach_attempts++;
+	g_adapter_present = true;
+	g_adapter_identity_proven = true;
+	g_adapter_nr = c->adapter->nr;
+	g_adapter_reg = base;
+	g_adapter_controller_phandle = bus->phandle;
+	g_adapter_parent_phandle = bus->parent ? bus->parent->phandle : 0;
+	g_parent_phandle_present = !!g_adapter_parent_phandle;
+	strscpy(g_adapter_name, c->adapter->name, sizeof(g_adapter_name));
+	strscpy(g_adapter_of, of_node_full_name(bus), sizeof(g_adapter_of));
+	g_state = "OF_PROBING";
+	mutex_unlock(&g_diag_lock);
+	return 0;
+}
+#endif
+
 static int begonia_mt6360_i2c_probe(struct i2c_client *client,
 				    const struct i2c_device_id *id)
 {
@@ -422,6 +471,11 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
 	u8 dev_info = 0;
 	int ret;
 
+#ifdef CONFIG_BEGONIA_MT6360_OF_ONLY
+	ret = begonia_subpmic_identity(client);
+	if (ret)
+		return ret;
+#endif
 	mutex_lock(&g_diag_lock);
 	if (g_attach_inflight && !g_probe_client_dev) {
 		g_probe_client_dev = &client->dev;
@@ -516,6 +570,9 @@ MODULE_DEVICE_TABLE(i2c, begonia_mt6360_i2c_id);
 static struct i2c_driver begonia_mt6360_i2c_driver = {
 	.driver = {
 		.name = "begonia_mt6360_diag",
+#ifdef CONFIG_BEGONIA_MT6360_OF_ONLY
+		.of_match_table = begonia_subpmic_match,
+#endif
 	},
 	.probe = begonia_mt6360_i2c_probe,
 	.remove = begonia_mt6360_i2c_remove,
@@ -706,7 +763,8 @@ static int __init begonia_mt6360_vbus_init(void)
 		return -ENOMEM;
 	}
 	mutex_lock(&g_diag_lock);
-	g_state = "STARTING";
+	g_state = IS_ENABLED(CONFIG_BEGONIA_MT6360_OF_ONLY) ?
+		"WAITING_FOR_OF_BIND" : "STARTING";
 	g_stopping = false;
 	g_attach_attempts = 0;
 	g_last_error = 0;
@@ -735,7 +793,8 @@ static int __init begonia_mt6360_vbus_init(void)
 		g_proc_entry = NULL;
 		return ret;
 	}
-	schedule_delayed_work(&g_attach_work, 0);
+	if (!IS_ENABLED(CONFIG_BEGONIA_MT6360_OF_ONLY))
+		schedule_delayed_work(&g_attach_work, 0);
 	return 0;
 }
 

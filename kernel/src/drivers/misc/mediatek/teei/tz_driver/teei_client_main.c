@@ -28,6 +28,7 @@
 #include <linux/delay.h>
 #include <linux/platform_device.h>
 #include <linux/of_platform.h>
+#include <linux/begonia_teei_frontend.h>
 
 #define TEEI_SWITCH_BIG_CORE
 
@@ -65,7 +66,7 @@
 #include <irq_register.h>
 #include <../teei_fp/fp_func.h>
 
-#if (CONFIG_MICROTRUST_TZ_DRIVER_MTK_BOOTPROF && CONFIG_MTPROF)
+#if IS_ENABLED(CONFIG_MICROTRUST_TZ_DRIVER_MTK_BOOTPROF) && IS_ENABLED(CONFIG_MTPROF)
 
 #if KERNEL_VERSION(4, 19, 0) <= LINUX_VERSION_CODE
 #define TEEI_BOOT_FOOTPRINT(str) bootprof_log_boot(str)
@@ -193,6 +194,21 @@ unsigned long teei_capi_ready;
 
 
 static unsigned int teei_flags;
+static bool teei_nodes, teei_bound;
+static int teei_probe_rc = -ENODATA;
+static int teei_init_rc = -ENODATA;
+static DEFINE_MUTEX(teei_init_lock);
+
+/* Independent observations, not an assertion of TA/HAL or service readiness. */
+void begonia_teei_frontend_show(struct seq_file *m)
+{
+	seq_puts(m, "META\tteei_frontend\tbuilt_in\n");
+	seq_printf(m, "META\tteei_client_config_registered\t%d\n",
+		   READ_ONCE(teei_nodes));
+	seq_printf(m, "META\tteei_utos_bound\t%d\n", READ_ONCE(teei_bound));
+	seq_printf(m, "META\tteei_probe_rc\t%d\n", READ_ONCE(teei_probe_rc));
+	seq_printf(m, "META\tteei_framework_rc\t%d\n", READ_ONCE(teei_init_rc));
+}
 static dev_t teei_config_device_no;
 static struct cdev teei_config_cdev;
 static struct class *config_driver_class;
@@ -607,8 +623,7 @@ struct notifier_block ut_smc_nb;
 static int init_teei_framework(void)
 {
 	long retVal = 0;
-	struct tz_log_state *s = dev_get_platdata(
-				&tz_drv_state->tz_log_pdev->dev);
+	struct tz_log_state *s = platform_get_drvdata(tz_drv_state->tz_log_pdev);
 
 	phys_addr_t tz_log_buf_pa = page_to_phys(s->log_pages);
 
@@ -725,7 +740,7 @@ static int init_teei_framework(void)
 
 int is_teei_ready(void)
 {
-	return teei_flags;
+	return smp_load_acquire(&teei_flags);
 }
 EXPORT_SYMBOL(is_teei_ready);
 
@@ -751,7 +766,10 @@ static long teei_config_ioctl(struct file *file,
 	switch (cmd) {
 
 	case TEEI_CONFIG_IOCTL_INIT_TEEI:
-		if (teei_flags != 1) {
+		/* UNLOCK must remain independent while framework init waits. */
+		if (!mutex_trylock(&teei_init_lock))
+			return -EBUSY;
+		if (!teei_flags) {
 			long res;
 			int i;
 
@@ -763,12 +781,37 @@ static long teei_config_ioctl(struct file *file,
 				goto err;
 			}
 
+			if (!smp_load_acquire(&teei_bound)) {
+				retVal = -ENODEV;
+				goto err;
+			}
+			if (param.uuid_count > ARRAY_SIZE(param.uuids)) {
+				retVal = -EINVAL;
+				goto err;
+			}
+			for (i = 0; i < param.uuid_count; i++) {
+				if (!memchr(param.uuids[i], 0, sizeof(param.uuids[i]))) {
+					retVal = -EINVAL;
+					goto err;
+				}
+			}
+			/* Never replay a partially completed framework boot. */
+			if (teei_init_rc != -ENODATA) {
+				retVal = teei_init_rc;
+				goto err;
+			}
+			WRITE_ONCE(teei_init_rc, -EINPROGRESS);
+			pr_info("begonia-teei: framework begin\n");
 			retVal = init_teei_framework();
+			WRITE_ONCE(teei_init_rc, retVal);
+			pr_info("begonia-teei: framework rc=%d\n", retVal);
 
 			TEEI_BOOT_FOOTPRINT(
 				teei_boot_error_to_string(retVal));
 
-			teei_flags = 1;
+			if (retVal != TEEI_BOOT_OK)
+				goto err;
+			smp_store_release(&teei_flags, 1);
 
 			TEEI_BOOT_FOOTPRINT("TEEI start to load driver TAs");
 
@@ -787,9 +830,10 @@ static long teei_config_ioctl(struct file *file,
 			res = copy_to_user((void *)arg, &param,
 					sizeof(struct init_param));
 			if (res)
-				IMSG_ERROR("failed to copy to user\n");
+				retVal = -EFAULT;
 		}
-
+err:
+		mutex_unlock(&teei_init_lock);
 		break;
 	case TEEI_CONFIG_IOCTL_UNLOCK:
 		complete(&boot_decryto_lock);
@@ -799,7 +843,6 @@ static long teei_config_ioctl(struct file *file,
 			retVal = -EINVAL;
 	}
 
-err:
 	return retVal;
 }
 
@@ -815,7 +858,7 @@ err:
 
 static int teei_config_open(struct inode *inode, struct file *file)
 {
-	return 0;
+	return smp_load_acquire(&teei_nodes) ? 0 : -EAGAIN;
 }
 
 /**
@@ -895,7 +938,7 @@ static int teei_config_init(void)
 
 	config_driver_class = class_create(THIS_MODULE, TEEI_CONFIG_DEV);
 	if (IS_ERR(config_driver_class)) {
-		retVal = -ENOMEM;
+		retVal = PTR_ERR(config_driver_class);
 		IMSG_ERROR("class_create failed %x\n", retVal);
 		goto unregister_chrdev_region;
 	}
@@ -903,9 +946,9 @@ static int teei_config_init(void)
 	class_dev = device_create(config_driver_class, NULL,
 			teei_config_device_no, NULL, TEEI_CONFIG_DEV);
 
-	if (class_dev == NULL) {
+	if (IS_ERR(class_dev)) {
+		retVal = PTR_ERR(class_dev);
 		IMSG_ERROR("class_device_create failed %x\n", retVal);
-		retVal = -ENOMEM;
 		goto class_destroy;
 	}
 
@@ -923,9 +966,9 @@ static int teei_config_init(void)
 	goto return_fn;
 
 class_device_destroy:
-	device_destroy(driver_class, teei_config_device_no);
+	device_destroy(config_driver_class, teei_config_device_no);
 class_destroy:
-	class_destroy(driver_class);
+	class_destroy(config_driver_class);
 unregister_chrdev_region:
 	unregister_chrdev_region(teei_config_device_no, 1);
 return_fn:
@@ -1020,26 +1063,35 @@ static const struct file_operations teei_client_fops = {
 
 static int teei_probe(struct platform_device *pdev)
 {
-	int ut_irq = 0;
+	struct device_node *np = of_find_node_by_path("/utos");
+	int irq, ret = -ENODEV;
+	bool match = np && np == pdev->dev.of_node &&
+		of_device_is_compatible(np, "microtrust,utos") &&
+		of_device_is_available(np);
 
-	ut_irq = platform_get_irq(pdev, 0);
-	IMSG_INFO("teei device ut_irq is %d\n", ut_irq);
-
-	if (init_sysfs(pdev) < 0) {
-		IMSG_ERROR("failed to init tz_driver sysfs\n");
-		return -1;
+	of_node_put(np);
+	if (!match)
+		goto out;
+	irq = platform_get_irq(pdev, 0);
+	if (irq <= 0) {
+		ret = irq ?: -EINVAL;
+		goto out;
 	}
-
-	if (register_ut_irq_handler(ut_irq) < 0) {
-		IMSG_ERROR("teei_device can't register irq %d\n", ut_irq);
-		return -1;
-	}
-
-	return 0;
+	ret = register_ut_irq_handler(&pdev->dev, irq);
+	if (ret)
+		goto out;
+	ret = init_sysfs(pdev);
+	if (!ret)
+		smp_store_release(&teei_bound, true);
+out:
+	WRITE_ONCE(teei_probe_rc, ret);
+	dev_info(&pdev->dev, "begonia-teei: probe rc=%d\n", ret);
+	return ret;
 }
 
 static int teei_remove(struct platform_device *pdev)
 {
+	WRITE_ONCE(teei_bound, false);
 	remove_sysfs(pdev);
 	return 0;
 }
@@ -1056,6 +1108,7 @@ static struct platform_driver teei_driver = {
 	.resume = NULL,
 	.driver = {
 		.name = "utos",
+		.suppress_bind_attrs = true,
 		.owner = THIS_MODULE,
 #ifdef CONFIG_OF
 		.of_match_table = teei_of_ids,
@@ -1089,24 +1142,24 @@ static int teei_client_init(void)
 		return ret_code;
 	}
 
-	ret_code = platform_driver_register(&teei_driver);
-	if (ret_code) {
-		IMSG_ERROR("unable to register teei driver(%d)\n", ret_code);
-		return ret_code;
-	}
-
 	tz_drv_state = kzalloc(sizeof(struct tz_driver_state), GFP_KERNEL);
-	if (!tz_drv_state)
-		return -ENOMEM;
+	if (!tz_drv_state) {
+		ret_code = -ENOMEM;
+		goto release_region;
+	}
 
 	mutex_init(&tz_drv_state->smc_lock);
 	ATOMIC_INIT_NOTIFIER_HEAD(&tz_drv_state->notifier);
 
 	tz_drv_state->tz_log_pdev = platform_device_alloc("tz_log", 0);
-	if (!tz_drv_state->tz_log_pdev)
-		goto failed_alloc_dev;
+	if (!tz_drv_state->tz_log_pdev) {
+		ret_code = -ENOMEM;
+		goto free_state;
+	}
 
-	platform_device_add(tz_drv_state->tz_log_pdev);
+	ret_code = platform_device_add(tz_drv_state->tz_log_pdev);
+	if (ret_code)
+		goto failed_alloc_dev;
 
 	ret_code = tz_log_probe(tz_drv_state->tz_log_pdev);
 	if (ret_code) {
@@ -1116,7 +1169,7 @@ static int teei_client_init(void)
 
 	driver_class = class_create(THIS_MODULE, TEEI_CLIENT_DEV);
 	if (IS_ERR(driver_class)) {
-		ret_code = -ENOMEM;
+		ret_code = PTR_ERR(driver_class);
 		IMSG_ERROR("class_create failed %x\n", ret_code);
 		goto unregister_chrdev_region;
 	}
@@ -1124,9 +1177,9 @@ static int teei_client_init(void)
 	class_dev = device_create(driver_class, NULL,
 				teei_client_device_no, NULL, TEEI_CLIENT_DEV);
 
-	if (class_dev == NULL) {
+	if (IS_ERR(class_dev)) {
+		ret_code = PTR_ERR(class_dev);
 		IMSG_ERROR("class_device_create failed %x\n", ret_code);
-		ret_code = -ENOMEM;
 		goto class_destroy;
 	}
 
@@ -1158,8 +1211,9 @@ static int teei_client_init(void)
 	if (IS_ERR(teei_switch_task)) {
 		IMSG_ERROR("create switch thread failed: %ld\n",
 						PTR_ERR(teei_switch_task));
+		ret_code = PTR_ERR(teei_switch_task);
 		teei_switch_task = NULL;
-		goto class_device_destroy;
+		goto del_client;
 	}
 
 #ifndef CONFIG_MICROTRUST_DYNAMIC_CORE
@@ -1174,6 +1228,44 @@ static int teei_client_init(void)
 	set_cpus_allowed_ptr(teei_switch_task, &mask);
 	teei_cpus_write_unlock();
 #endif
+
+	init_bdrv_comp_fn();
+
+	/* create the backward handler thread */
+	teei_bdrv_task = kthread_create(teei_bdrv_fn,
+					NULL, "teei_bdrv_thread");
+
+	if (IS_ERR(teei_bdrv_task)) {
+		IMSG_ERROR("create bdrv thread failed: %ld\n",
+						PTR_ERR(teei_bdrv_task));
+		ret_code = PTR_ERR(teei_bdrv_task);
+		teei_bdrv_task = NULL;
+		goto stop_switch;
+	}
+
+	param.sched_priority = 51;
+	sched_setscheduler_nocheck(teei_bdrv_task, SCHED_FIFO, &param);
+
+	init_tlog_comp_fn();
+
+	/* create the teei log thread */
+	teei_log_task = kthread_create(teei_log_fn, NULL, "teei_log_thread");
+	if (IS_ERR(teei_log_task)) {
+		IMSG_ERROR("create teei log thread failed: %ld\n",
+						PTR_ERR(teei_log_task));
+		ret_code = PTR_ERR(teei_log_task);
+		teei_log_task = NULL;
+		goto stop_bdrv;
+	}
+
+	ret_code = platform_driver_register(&teei_driver);
+	if (ret_code)
+		goto stop_log;
+	ret_code = teei_config_init();
+	if (ret_code) {
+		platform_driver_unregister(&teei_driver);
+		goto stop_log;
+	}
 
 	/* sched_setscheduler_nocheck(teei_switch_task, SCHED_FIFO, &param); */
 	wake_up_process(teei_switch_task);
@@ -1190,57 +1282,41 @@ static int teei_client_init(void)
 #endif
 #endif /* CONFIG_MICROTRUST_DYNAMIC_CORE */
 
-	init_bdrv_comp_fn();
-
-	/* create the backward handler thread */
-	teei_bdrv_task = kthread_create(teei_bdrv_fn,
-					NULL, "teei_bdrv_thread");
-
-	if (IS_ERR(teei_bdrv_task)) {
-		IMSG_ERROR("create bdrv thread failed: %ld\n",
-						PTR_ERR(teei_bdrv_task));
-		teei_bdrv_task = NULL;
-		goto class_device_destroy;
-	}
-
-	param.sched_priority = 51;
-	sched_setscheduler_nocheck(teei_bdrv_task, SCHED_FIFO, &param);
 	wake_up_process(teei_bdrv_task);
-
-	init_tlog_comp_fn();
-
-	/* create the teei log thread */
-	teei_log_task = kthread_create(teei_log_fn, NULL, "teei_log_thread");
-	if (IS_ERR(teei_log_task)) {
-		IMSG_ERROR("create teei log thread failed: %ld\n",
-						PTR_ERR(teei_log_task));
-		teei_log_task = NULL;
-		goto class_device_destroy;
-	}
-
 	wake_up_process(teei_log_task);
+	smp_store_release(&teei_nodes, true);
+	pr_info("begonia-teei: client+config registered, bound=%d\n",
+		READ_ONCE(teei_bound));
+	return 0;
 
-	IMSG_DEBUG("create the sub_thread successfully!\n");
-
-
-	teei_config_init();
-
-	goto return_fn;
-
+stop_log:
+	kthread_stop(teei_log_task);
+	teei_log_task = NULL;
+stop_bdrv:
+	kthread_stop(teei_bdrv_task);
+	teei_bdrv_task = NULL;
+stop_switch:
+	kthread_stop(teei_switch_task);
+	teei_switch_task = NULL;
+del_client:
+	cdev_del(&teei_client_cdev);
 class_device_destroy:
 	device_destroy(driver_class, teei_client_device_no);
 class_destroy:
 	class_destroy(driver_class);
 unregister_chrdev_region:
-	unregister_chrdev_region(teei_client_device_no, 1);
 	tz_log_remove(tz_drv_state->tz_log_pdev);
 del_pdev:
 	platform_device_del(tz_drv_state->tz_log_pdev);
 failed_alloc_dev:
 	platform_device_put(tz_drv_state->tz_log_pdev);
+free_state:
 	mutex_destroy(&tz_drv_state->smc_lock);
 	kfree(tz_drv_state);
-return_fn:
+	tz_drv_state = NULL;
+release_region:
+	unregister_chrdev_region(teei_client_device_no, 1);
+	pr_err("begonia-teei: frontend init rc=%d\n", ret_code);
 	return ret_code;
 }
 
@@ -1250,6 +1326,12 @@ return_fn:
 static void teei_client_exit(void)
 {
 	IMSG_INFO("teei_client exit");
+	WRITE_ONCE(teei_nodes, false);
+	cdev_del(&teei_config_cdev);
+	device_destroy(config_driver_class, teei_config_device_no);
+	class_destroy(config_driver_class);
+	unregister_chrdev_region(teei_config_device_no, 1);
+	cdev_del(&teei_client_cdev);
 	device_destroy(driver_class, teei_client_device_no);
 	class_destroy(driver_class);
 	unregister_chrdev_region(teei_client_device_no, 1);

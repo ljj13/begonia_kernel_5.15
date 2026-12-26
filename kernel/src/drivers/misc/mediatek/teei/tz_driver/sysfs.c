@@ -606,15 +606,19 @@ static struct device_attribute *attr_list[] = {
 		NULL
 };
 
+static void teei_remove_attrs(struct platform_device *pdev, int count)
+{
+	while (count)
+		device_remove_file(&pdev->dev, attr_list[--count]);
+	if (is_context_init) {
+		TEEC_FinalizeContext(&ut_drv_context);
+		is_context_init = false;
+	}
+}
+
 void remove_sysfs(struct platform_device *pdev)
 {
-	int i;
-
-	if (is_context_init)
-		TEEC_FinalizeContext(&ut_drv_context);
-
-	for (i = 0; attr_list[i]; i++)
-		device_remove_file(&pdev->dev, attr_list[i]);
+	teei_remove_attrs(pdev, ARRAY_SIZE(attr_list) - 1);
 }
 
 int init_sysfs(struct platform_device *pdev)
@@ -632,7 +636,7 @@ int init_sysfs(struct platform_device *pdev)
 	}
 
 	if (res)
-		remove_sysfs(pdev);
+		teei_remove_attrs(pdev, i);
 
 	return res;
 }

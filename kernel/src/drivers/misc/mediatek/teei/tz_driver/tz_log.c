@@ -247,7 +247,7 @@ static struct tz_log_state *get_tz_log_state(void)
 	struct tz_driver_state *drv_state = get_tz_drv_state();
 	struct platform_device *pdev = drv_state->tz_log_pdev;
 
-	return pdev->dev.platform_data;
+	return platform_get_drvdata(pdev);
 }
 
 static void *boot_log_seq_start(struct seq_file *f, loff_t *pos)
@@ -364,8 +364,6 @@ int tz_log_probe(struct platform_device *pdev)
 		goto error_alloc_state;
 	}
 
-	g_tz_log_state = s;
-
 	spin_lock_init(&s->lock);
 	s->dev = &pdev->dev;
 	s->get = 0;
@@ -397,7 +395,9 @@ int tz_log_probe(struct platform_device *pdev)
 		IMSG_ERROR("failed to register panic notifier\n");
 		goto error_panic_notifier;
 	}
-	platform_device_add_data(pdev, s, sizeof(struct tz_log_state));
+	/* The notifier belongs to this allocation, not a platform_data copy. */
+	platform_set_drvdata(pdev, s);
+	g_tz_log_state = s;
 
 #ifdef ENABLED_TEEI_BOOT_LOG
 	tz_log_debugfs_init();
@@ -418,7 +418,14 @@ error_alloc_state:
 
 int tz_log_remove(struct platform_device *pdev)
 {
-	struct tz_log_state *s = dev_get_platdata(&pdev->dev);
+	struct tz_log_state *s = platform_get_drvdata(pdev);
+
+#ifdef ENABLED_TEEI_BOOT_LOG
+	debugfs_remove_recursive(root_entry);
+	root_entry = NULL;
+#endif
+	platform_set_drvdata(pdev, NULL);
+	g_tz_log_state = NULL;
 
 	IMSG_DEBUG("%s\n", __func__);
 
@@ -428,7 +435,6 @@ int tz_log_remove(struct platform_device *pdev)
 	__free_pages(s->log_pages, get_order(TZ_LOG_SIZE));
 	__free_pages(s->boot_log_pages, get_order(TZ_LOG_SIZE));
 	kfree(s);
-	g_tz_log_state = NULL;
 
 	return 0;
 }

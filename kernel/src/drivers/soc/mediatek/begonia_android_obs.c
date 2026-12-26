@@ -52,6 +52,7 @@
 #include <linux/random.h>
 #include <linux/sort.h>
 #include <linux/uaccess.h>
+#include <linux/begonia_teei_frontend.h>
 #include "begonia_android_obs_core.h"
 #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
 #include <trace/hooks/selinux.h>
@@ -584,6 +585,7 @@ static int aobs_show(struct seq_file *m, void *v)
 	seq_puts(m, "META\tname_max\t64\n");
 	seq_puts(m, "META\tevent_sources\tsched_process_exec,sched_process_exit,kretprobe:path_mount,android_rvh_selinux_is_initialized\n");
 	seq_puts(m, "META\tservice_registration_kernel_source\tnone_userspace_only\n");
+	begonia_teei_frontend_show(m);
 	seq_printf(m, "#AOBS\tSCHEMA\t%d\n", AOBS_CORE_SCHEMA);
 
 	/* Stage table */

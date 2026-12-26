@@ -22,7 +22,8 @@ struct load_soter_entry {
 	struct work_struct work;
 };
 
-int register_ut_irq_handler(int irq);
+struct device;
+int register_ut_irq_handler(struct device *dev, int irq);
 int register_switch_irq_handler(void);
 void load_func(struct work_struct *entry);
 void work_func(struct work_struct *entry);

@@ -16,12 +16,12 @@ static int mock_xfer(void *priv, struct begonia_mt6360_wire_msg *m, int n)
 	if (!s) return -BEGONIA_MT6360_TXN_EINVAL;
 	s->calls++;
 	if (s->fail_mode) return s->fail_mode;
-	if (n != 2 || m[0].len != 2 || m[1].len != 1 || m[0].flags != 0 ||
+	if (n != 2 || m[0].len != 1 || m[1].len != 1 || m[0].flags != 0 ||
 	    m[1].flags != BEGONIA_MT6360_TXN_READ || m[0].addr != 0x34 || m[1].addr != 0x34 ||
 	    !m[0].buf || !m[1].buf) { s->bad++; return -BEGONIA_MT6360_TXN_EINVAL; }
-	reg = ((unsigned short)m[0].buf[0] << 8) | m[0].buf[1];
+	reg = 0x300 | m[0].buf[0];
 	if (reg >= sizeof(s->regs)) { s->bad++; return -BEGONIA_MT6360_TXN_EINVAL; }
-	s->tx_bytes += 2;
+	s->tx_bytes++;
 	s->rx_bytes++;
 	m[1].buf[0] = s->regs[reg];
 	return 2;
@@ -37,7 +37,7 @@ int main(void)
 	memset(&mock, 0, sizeof(mock));
 	for (i = 0; i < 0x400; i++) mock.regs[i] = (unsigned char)(i * 7 + 3);
 	CHECK(begonia_mt6360_read_reg_txn(&mock, mock_xfer, 0x34, 0x0300, &out) == 0 && out == mock.regs[0x300], "chip ID reads 0x0300, 2 messages");
-	CHECK(mock.calls == 1 && mock.tx_bytes == 2 && mock.rx_bytes == 1 && mock.bad == 0, "one transfer, two address bytes, one read byte");
+	CHECK(mock.calls == 1 && mock.tx_bytes == 1 && mock.rx_bytes == 1 && mock.bad == 0, "one transfer, one index byte, one read byte");
 	out = 0;
 	CHECK(begonia_mt6360_read_reg_txn(&mock, mock_xfer, 0x34, 0x0327, &out) == 0 && out == mock.regs[0x327], "VBUS present/status reads 0x0327");
 	out = 0;
@@ -55,7 +55,7 @@ int main(void)
 	CHECK(begonia_mt6360_read_reg_txn(&mock, mock_xfer, 0x34, 0x0301, &out) == -EINVAL && mock.calls == 0, "non-allowlisted register rejected without transfer");
 	CHECK(begonia_mt6360_read_reg_txn(&mock, mock_xfer, 0x34, 0x0000, &out) == -EINVAL && mock.calls == 0, "register 0x0000 rejected even on right slave");
 	/* MT6360 register frames are not a scan: only the 4 allowlisted offsets ever reached the callback. */
-	CHECK(mock.tx_bytes == 8 && mock.rx_bytes == 4 && mock.bad == 0, "all callbacks only for four allowed reads, not a scan");
+	CHECK(mock.tx_bytes == 4 && mock.rx_bytes == 4 && mock.bad == 0, "all callbacks only for four allowed reads, not a scan");
 	out = 0xaa;
 	mock.fail_mode = -121;
 	CHECK(begonia_mt6360_read_reg_txn(&mock, mock_xfer, 0x34, 0x0300, &out) == -121 && out == 0xaa, "remote I/O error propagated, output untouched");
@@ -69,17 +69,17 @@ int main(void)
 	mock.regs[0x0300] = 0x36; mock.regs[0x0327] = 0x81;
 	CHECK(begonia_mt6360_read_reg_txn(&mock, mock_xfer, 0x34, 0x0300, &out) == 0 && out == 0x36, "mock chip-ID byte 0x36");
 	CHECK(begonia_mt6360_read_reg_txn(&mock, mock_xfer, 0x34, 0x0327, &out) == 0 && out == 0x81, "mock VBUS register byte 0x81");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, "/soc/i2c@11016000") == 1, "live OF i2c@11016000 on nr5 identity accepted");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, "/i2c5@11016000") == 1, "vendor OF i2c5@11016000 on nr5 identity accepted");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, "/i2c5") == 1, "alias-resolved i2c5 node accepted");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, "i2c5@11016000") == 1, "rootless relative OF full name accepted");
-	CHECK(begonia_mt6360_adapter_identity_nr(4, "/soc/i2c@11016000") == 0, "nr4 cannot borrow i2c5 OF node");
-	CHECK(begonia_mt6360_adapter_identity_nr(6, "/i2c5@11016000") == 0, "nr6 cannot borrow i2c5 OF node");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, NULL) == 0, "nr5 without OF node unverified");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, "/soc/i2c@1101c000") == 0, "different controller same nr rejected");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, "/soc/not-i2c5@11016000") == 0, "basename suffix does not fool gate");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, "/soc/i2c5@11016000-extra") == 0, "basename prefix plus junk rejected");
-	CHECK(begonia_mt6360_adapter_identity_nr(5, "/soc/i2c5@11016000/gpio") == 0, "child OF node rejected");
+	CHECK(begonia_mt6360_adapter_dt_identity("/soc/i2c@11016000", 0x11016000, 0x109) == 1, "live OF i2c@11016000 identity accepted");
+	CHECK(begonia_mt6360_adapter_dt_identity("/i2c5@11016000", 0x11016000, 0x109) == 1, "vendor OF i2c5@11016000 identity accepted");
+	CHECK(begonia_mt6360_adapter_dt_identity("/i2c5", 0x11016000, 0x109) == 1, "alias-resolved i2c5 node accepted");
+	CHECK(begonia_mt6360_adapter_dt_identity("i2c5@11016000", 0x11016000, 0x109) == 1, "rootless relative OF full name accepted");
+	CHECK(begonia_mt6360_adapter_dt_identity("/soc/i2c@11016000", 0x11016000, 0) == 0, "missing phandle cannot borrow i2c5 OF node");
+	CHECK(begonia_mt6360_adapter_dt_identity("/i2c5@11016000", 0x11005000, 0x109) == 0, "wrong base cannot borrow i2c5 OF node");
+	CHECK(begonia_mt6360_adapter_dt_identity(NULL, 0x11016000, 0x109) == 0, "without OF node unverified");
+	CHECK(begonia_mt6360_adapter_dt_identity("/soc/i2c@1101c000", 0x11016000, 0x109) == 0, "different controller same base rejected");
+	CHECK(begonia_mt6360_adapter_dt_identity("/soc/not-i2c5@11016000", 0x11016000, 0x109) == 0, "basename suffix does not fool gate");
+	CHECK(begonia_mt6360_adapter_dt_identity("/soc/i2c5@11016000-extra", 0x11016000, 0x109) == 0, "basename prefix plus junk rejected");
+	CHECK(begonia_mt6360_adapter_dt_identity("/soc/i2c5@11016000/gpio", 0x11016000, 0x109) == 0, "child OF node rejected");
 	printf("mt6360_txn mock tests: pass=%d fail=%d\n", pass, fail);
 	return fail ? 1 : 0;
 }

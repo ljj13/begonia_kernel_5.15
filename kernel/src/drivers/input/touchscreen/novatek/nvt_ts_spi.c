@@ -18,6 +18,7 @@
  * borrowing an spi_device and no second controller instance.
  */
 
+#include <crypto/sha2.h>
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/atomic.h>
@@ -682,7 +683,8 @@ static int nvt_read_pid_locked(struct nvt_ts_data *ts)
 			 ts->project_id);
 	}
 	/* Vendor restores the event page even if the PID read failed. */
-	nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR);
+	if (nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR) && !ret)
+		ret = -EIO;
 	return ret;
 }
 
@@ -705,6 +707,9 @@ static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
 	dev_info(ts->dev,
 		 NVT_LOG_PREFIX "chip id after fw: %02x %02x %02x %02x %02x %02x\n",
 		 buf[1], buf[2], buf[3], buf[4], buf[5], buf[6]);
+
+	if (memcmp(buf + 1, ts->chip_id, sizeof(ts->chip_id)))
+		return -ENODEV;
 
 	for (;;) {
 		ret = nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR |
@@ -734,18 +739,10 @@ static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
 		msleep(10);
 	}
 
-	if (!x_max || x_max > 4096 || !y_max || y_max > 4096) {
-		dev_warn(ts->dev,
-			 NVT_LOG_PREFIX "firmware reported unusual resolution %ux%u; keeping %ux%u\n",
-			 x_max, y_max, ts->abs_x_max, ts->abs_y_max);
-	} else {
-		ts->abs_x_max = x_max;
-		ts->abs_y_max = y_max;
-		input_set_abs_params(ts->input_dev, ABS_MT_POSITION_X, 0,
-				     ts->abs_x_max - 1, 0, 0);
-		input_set_abs_params(ts->input_dev, ABS_MT_POSITION_Y, 0,
-				     ts->abs_y_max - 1, 0, 0);
-	}
+	/* Published input ranges must agree with the active image. */
+	if (x_max != ts->abs_x_max || y_max != ts->abs_y_max ||
+	    !x_num || !y_num || fw_ver != 0x1a + ts->cfg_index)
+		return -EIO;
 	ts->fw_ver = fw_ver;
 	ts->fw_type = fw_type;
 	ts->x_num = x_num;
@@ -857,6 +854,20 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
 	return ret;
 }
 
+static int nvt_check_image(int index, const struct firmware *fw)
+{
+#if IS_REACHABLE(CONFIG_CRYPTO_LIB_SHA256)
+	u8 digest[SHA256_DIGEST_SIZE];
+
+	if (!fw->data || fw->size != 118784)
+		return -EINVAL;
+	sha256(fw->data, fw->size, digest);
+	return nvt_image_match(index, fw->size, digest);
+#else
+	return -EOPNOTSUPP;
+#endif
+}
+
 static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
 				      const char *name)
 {
@@ -900,13 +911,15 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
 
 	pkg.fw = fw;
 	pkg.dev = ts->dev;
-	ret = nvt_fw_parse(&pkg, fw);
+	ret = nvt_check_image(ts->cfg_index, fw);
+	if (!ret)
+		ret = nvt_fw_parse(&pkg, fw);
 	if (ret) {
 		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
 					      NVT_LAD_FAIL, ret,
-					      "firmware image rejected by container parse");
+					      "firmware digest or container rejected");
 		dev_err(ts->dev,
-			NVT_LOG_PREFIX "firmware container parse rejected %s: %d\n",
+			NVT_LOG_PREFIX "firmware digest or container rejected %s: %d\n",
 			name, ret);
 		nvt_fw_pkg_release(&pkg);
 		return ret;
@@ -1006,7 +1019,7 @@ static void nvt_fw_work_fn(struct work_struct *work)
 	int ret;
 
 	mutex_lock(&ts->lock);
-	if (ts->removing || ts->suspended)
+	if (ts->removing || ts->suspended || !ts->irq_masked || !auto_update)
 		goto out_unlock;
 	ts->fw_loaded = false;
 	ts->chip_id_valid = false;
@@ -1138,7 +1151,8 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
 	int points;
 
 	mutex_lock(&ts->lock);
-	if (!ts->fw_loaded || ts->suspended || ts->removing)
+	if (irq != ts->irq || ts->irq_masked || !ts->chip_id_valid ||
+	    !ts->fw_loaded || ts->suspended || ts->removing)
 		goto out_unlock;
 
 	memset(point_data, 0, sizeof(point_data));
@@ -1151,7 +1165,7 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
 				    ret);
 		goto out_unlock;
 	}
-	ret = nvt_touch_decode(point_data, sizeof(point_data), ts->max_fingers,
+	ret = nvt_decode_irq(point_data, sizeof(point_data), ts->max_fingers,
 			       ts->abs_x_max, ts->abs_y_max, &frame);
 	if (ret < 0) {
 		/* ret < 0 here means decode rejected; byte count is the frame size. */
@@ -1178,10 +1192,10 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
 				      points, (unsigned int)points,
 				      points > 0 ? frame.point[0].x : 0U,
 				      points > 0 ? frame.point[0].y : 0U);
-	if (!ts->first_input_delivered) {
+	if (points > 0 && !ts->first_input_delivered) {
 		ts->first_input_delivered = true;
 		begonia_touch_diag_stage_result(NVT_T17_INPUT_EVENTS, 0,
-					       "real input frame emitted to evdev");
+					       "contact submitted to input core");
 	}
 
 out_unlock:
@@ -1211,6 +1225,72 @@ static int nvt_vendor_gpio(struct device_node *np, const char *name, u32 pin)
 	of_node_put(state);
 	of_node_put(args.np);
 	return ret;
+}
+
+/* /chosen is a handoff for eight bytes measured by trusted display code.
+ * Legacy DT lacks this evidence: no speculative cfg_0 download there.
+ */
+static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
+{
+	static const char * const names[] = {
+		"novatek_nt36672a_g7_fw01.bin",
+		"novatek_nt36672a_g7_fw02.bin",
+	};
+	struct device_node *child;
+	const u8 *lockdown;
+	unsigned int seen = 0;
+	u32 n;
+	int index, len = 0;
+
+	if (!ts->strict_vendor || fw_name || fw_cfg_index != -1 ||
+	    of_find_property(np, "novatek,fw-name", NULL) ||
+	    of_find_property(np, "novatek,fw-cfg-index", NULL) ||
+	    of_property_count_u32_elems(np, "novatek,config-array-size") != 1 ||
+	    of_property_read_u32(np, "novatek,config-array-size", &n) || n != 2)
+		return -EINVAL;
+	lockdown = of_get_property(of_chosen, "novatek,lockdown-info", &len);
+	index = nvt_panel_index(lockdown, len);
+	if (index < 0)
+		return index;
+	for_each_available_child_of_node(np, child) {
+		const char *name;
+		u32 vendor, maker;
+		int i;
+
+		if (of_node_name_eq(child, "novatek,cfg_0"))
+			i = 0;
+		else if (of_node_name_eq(child, "novatek,cfg_1"))
+			i = 1;
+		else if (!of_find_property(child, "novatek,fw-name", NULL) &&
+			 !of_find_property(child, "novatek,tp-vendor", NULL) &&
+			 !of_find_property(child, "novatek,display-maker", NULL))
+			continue;
+		else
+			goto bad;
+		if ((seen & BIT(i)) ||
+		    of_property_count_u32_elems(child, "novatek,tp-vendor") != 1 ||
+		    of_property_count_u32_elems(child, "novatek,display-maker") != 1 ||
+		    of_property_read_u32(child, "novatek,tp-vendor", &vendor) ||
+		    of_property_read_u32(child, "novatek,display-maker", &maker) ||
+		    vendor != (i ? 0x46 : 0x53) || maker != (i ? 0x36 : 0x42) ||
+		    of_property_count_strings(child, "novatek,fw-name") != 1 ||
+		    of_property_read_string(child, "novatek,fw-name", &name) ||
+		    strcmp(name, names[i]))
+			goto bad;
+		seen |= BIT(i);
+		ts->cfg[i].tp_vendor = vendor;
+		ts->cfg[i].display_maker = maker;
+		strscpy(ts->cfg[i].fw_name, name, sizeof(ts->cfg[i].fw_name));
+	}
+	if (seen != 3)
+		return -EINVAL;
+	ts->nr_cfg = 2;
+	ts->cfg_index = index;
+	strscpy(ts->fw_name, names[index], sizeof(ts->fw_name));
+	return 0;
+bad:
+	of_node_put(child);
+	return -EINVAL;
 }
 
 static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
@@ -1273,6 +1353,19 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 		ts->abs_y_max = NVT_DEFAULT_MAX_Y;
 	}
 
+	if (!IS_ENABLED(CONFIG_BEGONIA_TOUCH_ID_ONLY)) {
+		ret = nvt_match_panel(ts, np);
+		sel_reason = ret ? "missing lockdown or conflicting panel config" :
+				   "display lockdown and vendor DT matched";
+		begonia_touch_diag_set_fw_selection(ts->fw_name, sel_reason,
+						    ret ? -1 : ts->cfg_index, ts->nr_cfg);
+		begonia_touch_diag_set_ladder(NVT_LAD_T11_FW_SELECT,
+					      ret ? NVT_LAD_FAIL : NVT_LAD_PASS,
+					      ret, sel_reason);
+		return ret;
+	}
+
+	/* Legacy ID_ONLY diagnostics only; this path never requests firmware. */
 	for_each_available_child_of_node(np, child) {
 		u32 vendor = 0, maker = 0;
 
@@ -2090,6 +2183,17 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		goto fail;
 	}
 
+	val = IRQ_TYPE_EDGE_RISING;
+	if ((of_find_property(config_np, "novatek,irq-flags", NULL) &&
+	     (of_property_count_u32_elems(config_np, "novatek,irq-flags") != 1 ||
+	      of_property_read_u32(config_np, "novatek,irq-flags", &val))) ||
+	    !nvt_irq_valid(irq, val, irq_get_trigger_type(irq))) {
+		ret = -EINVAL;
+		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_FAIL, ret,
+					      "expected GPIO1 rising edge IRQ");
+		goto fail;
+	}
+
 	begonia_touch_diag_stage_begin(NVT_T13_INPUT_REGISTERED,
 				       "allocate and register multitouch input device");
 	ts->input_dev = devm_input_allocate_device(dev);
@@ -2191,8 +2295,6 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		 NVT_TS_NAME, irq, ts->irq_flags | IRQF_ONESHOT,
 		 ts->max_fingers, ts->chip_id_valid, auto_update, fw_delay_ms);
 	if (auto_update) {
-		queue_delayed_work(ts->fw_wq, &ts->fw_work,
-				   msecs_to_jiffies(fw_delay_ms));
 		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
 					      "delayed firmware work queued; not started");
 		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
@@ -2209,6 +2311,8 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
 					      NVT_LAD_RUNNING, 0,
 					      "awaiting firmware and in-range coordinate");
+		queue_delayed_work(ts->fw_wq, &ts->fw_work,
+				   msecs_to_jiffies(fw_delay_ms));
 	} else {
 		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
 					      "auto_update=0; firmware download disabled");

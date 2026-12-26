@@ -1,0 +1,1751 @@
+From 42435fdbce2453173c3e4379af5bf2e6c2d86778 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 04:31:25 +0800
+Subject: [PATCH] begonia: bind verified OF client; validate OPP, audio ID,
+ Novatek firmware and TEEI lifecycle
+
+---
+ BUILD.bazel                                   |  58 +++++
+ .../begonia_gki_p332_native_drm.config        |   2 +
+ .../configs/begonia_gki_p334_display.config   |  24 ++
+ .../configs/begonia_gki_p334_frontends.config |   6 +
+ drivers/cpufreq/Kconfig.arm                   |   8 +
+ drivers/cpufreq/Makefile                      |   1 +
+ drivers/cpufreq/begonia-opp.c                 |  98 ++++++++
+ drivers/cpufreq/begonia-opp.h                 | 172 ++++++++++++++
+ drivers/i2c/Kconfig                           |  10 +
+ drivers/i2c/Makefile                          |   1 +
+ drivers/i2c/begonia_tfa98xx_id.c              | 109 +++++++++
+ .../touchscreen/novatek/nvt_ts_protocol.h     |  87 +++++++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 150 ++++++++++--
+ .../teei/tz_driver/include/irq_register.h     |   3 +-
+ .../mediatek/teei/tz_driver/irq_register.c    |   8 +-
+ drivers/misc/mediatek/teei/tz_driver/sysfs.c  |  18 +-
+ .../teei/tz_driver/teei_client_main.c         | 220 ++++++++++++------
+ drivers/misc/mediatek/teei/tz_driver/tz_log.c |  18 +-
+ drivers/power/supply/Kconfig                  |   7 +
+ drivers/power/supply/begonia_mt6360_vbus.c    |  63 ++++-
+ drivers/soc/mediatek/begonia_android_obs.c    |   2 +
+ include/linux/begonia_teei_frontend.h         |  15 ++
+ .../check_mt6360_vbus_source.py               |  22 +-
+ 23 files changed, 982 insertions(+), 120 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p334_display.config
+ create mode 100644 arch/arm64/configs/begonia_gki_p334_frontends.config
+ create mode 100644 drivers/cpufreq/begonia-opp.c
+ create mode 100644 drivers/cpufreq/begonia-opp.h
+ create mode 100644 drivers/i2c/begonia_tfa98xx_id.c
+ create mode 100644 include/linux/begonia_teei_frontend.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 26dc83e03..f2a20f43c 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4681,3 +4681,61 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++# Build-only; never use for unattended experiments.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p334_frontends_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p334_frontends",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p334_frontends_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_p334_display.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p334_frontends_dist",
++    data = [
++        ":kernel_aarch64_begonia_p334_frontends",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p332_native_drm.config b/arch/arm64/configs/begonia_gki_p332_native_drm.config
+index 12cc07e0c..30d8bffa3 100644
+--- a/arch/arm64/configs/begonia_gki_p332_native_drm.config
++++ b/arch/arm64/configs/begonia_gki_p332_native_drm.config
+@@ -19,3 +19,5 @@ CONFIG_DMABUF_HEAPS_SYSTEM=y
+ CONFIG_BEGONIA_ION_COMPAT=y
+ CONFIG_REGULATOR_MT6359=y
+ CONFIG_BEGONIA_CPU_RAILS=y
++CONFIG_BEGONIA_TOUCH_DIAG=y
++CONFIG_BEGONIA_WAKEUP_DIAG=y
+diff --git a/arch/arm64/configs/begonia_gki_p334_display.config b/arch/arm64/configs/begonia_gki_p334_display.config
+new file mode 100644
+index 000000000..96ef160ba
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p334_display.config
+@@ -0,0 +1,24 @@
++# Begonia GKI P3-E.8 v20.1 Safe Dashboard 2.0 fragment.
++# Applied after begonia_gki_defconfig + begonia_gki_diag.config.
++# simpledrm Route A only; native display and native DT normalization excluded.
++CONFIG_BEGONIA_DISPLAY_COMPAT=y
++CONFIG_DRM_SIMPLEDRM=y
++CONFIG_FB=y
++CONFIG_DRM_FBDEV_EMULATION=y
++CONFIG_VT=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_FONT_SUPPORT=y
++CONFIG_FONT_8x16=y
++CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y
++CONFIG_BEGONIA_BOOT_STATE=y
++CONFIG_BEGONIA_DASH2=y
++CONFIG_BEGONIA_REBOOT_DIAG=y
++CONFIG_BEGONIA_HEARTBEAT=y
++# CONFIG_BEGONIA_BOOT_UI is not set
++# CONFIG_DRM_MEDIATEK is not set
++# CONFIG_PHY_MTK_MIPI_DSI_MT6785 is not set
++# CONFIG_DRM_PANEL_CSOT_NT36672A is not set
++# CONFIG_BACKLIGHT_LM36273 is not set
++# CONFIG_BEGONIA_DISPLAY_DT_NATIVE is not set
++# TEEI selected by separate frontend fragment
++# CONFIG_BEGONIA_ION_COMPAT is not set
+diff --git a/arch/arm64/configs/begonia_gki_p334_frontends.config b/arch/arm64/configs/begonia_gki_p334_frontends.config
+new file mode 100644
+index 000000000..6879e4dde
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p334_frontends.config
+@@ -0,0 +1,6 @@
++CONFIG_CRYPTO_LIB_SHA256=y
++CONFIG_BEGONIA_TFA98XX_ID=y
++CONFIG_MTK_BEGONIA_CPU_OPP=y
++CONFIG_BEGONIA_TEEI=y
++CONFIG_BEGONIA_MT6360_OF_ONLY=y
++CONFIG_BEGONIA_CPU_RAILS=y
+diff --git a/drivers/cpufreq/Kconfig.arm b/drivers/cpufreq/Kconfig.arm
+index 954749afb..ba47b4a87 100644
+--- a/drivers/cpufreq/Kconfig.arm
++++ b/drivers/cpufreq/Kconfig.arm
+@@ -3,6 +3,14 @@
+ # ARM CPU Frequency scaling drivers
+ #
+ 
++config MTK_BEGONIA_CPU_OPP
++	bool "Begonia MT6785 stock nominal CPU OPP tables"
++	depends on ARCH_MEDIATEK && OF && CPU_FREQ
++	help
++	  Select stock CPU frequency tables using the bootloader devinfo
++	  segment and expose nominal_opps under the mt_cpufreq device.
++	  Read-only; does not register a policy or control CPU power.
++
+ config ACPI_CPPC_CPUFREQ
+ 	tristate "CPUFreq driver based on the ACPI CPPC spec"
+ 	depends on ACPI_PROCESSOR
+diff --git a/drivers/cpufreq/Makefile b/drivers/cpufreq/Makefile
+index f357aa757..bf4c951b9 100644
+--- a/drivers/cpufreq/Makefile
++++ b/drivers/cpufreq/Makefile
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0
+ # CPUfreq core
+ obj-$(CONFIG_CPU_FREQ)			+= cpufreq.o freq_table.o
++obj-$(CONFIG_MTK_BEGONIA_CPU_OPP)	+= begonia-opp.o
+ 
+ # CPUfreq stats
+ obj-$(CONFIG_CPU_FREQ_STAT)             += cpufreq_stats.o
+diff --git a/drivers/cpufreq/begonia-opp.c b/drivers/cpufreq/begonia-opp.c
+new file mode 100644
+index 000000000..cd11b3aec
+--- /dev/null
++++ b/drivers/cpufreq/begonia-opp.c
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* MT6785 bootloader-selected CPU OPP data. No PLL, SRAM or PMIC access. */
++#include <linux/cpufreq.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <asm/unaligned.h>
++
++#include "begonia-opp.h"
++
++struct begonia_tables {
++	int level;
++	struct cpufreq_frequency_table freq[2][17];
++};
++
++static ssize_t nominal_opps_show(struct device *dev,
++				 struct device_attribute *attr, char *buf)
++{
++	struct begonia_tables *data = dev_get_drvdata(dev);
++	struct cpufreq_frequency_table *entry;
++	const struct begonia_opp *opp;
++	int pos, cl;
++
++	pos = sysfs_emit(buf, "stock_pre_eem level=%d change_flag=0\n"
++			 "cluster index kHz nominal_uV post_div clk_div\n", data->level);
++	for (cl = 0; cl < 2; cl++) {
++		cpufreq_for_each_entry(entry, data->freq[cl]) {
++			opp = &begonia_opps[data->level][cl][entry->driver_data];
++			pos += sysfs_emit_at(buf, pos, "%s %u %u %u %u %u\n",
++					     cl ? "big" : "little", entry->driver_data,
++					     entry->frequency, opp->uv, opp->post, opp->div);
++		}
++	}
++	return pos;
++}
++static DEVICE_ATTR_RO(nominal_opps);
++
++static struct attribute *begonia_attrs[] = {
++	&dev_attr_nominal_opps.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(begonia);
++
++static int begonia_opp_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np;
++	struct begonia_tables *data;
++	const u8 *tag;
++	u32 state, change;
++	int len = 0, level, cl, i, ret;
++
++	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-dvfsp");
++	if (!np)
++		return -ENODEV;
++	ret = of_device_is_available(np) ? of_property_read_u32(np, "state", &state) : -ENODEV;
++	if (!ret)
++		ret = of_property_read_u32(np, "change_flag", &change);
++	of_node_put(np);
++	if (ret)
++		return ret;
++
++	tag = of_get_property(of_chosen, "atag,devinfo", &len);
++	level = begonia_level(tag, len, state, change);
++	if (level < 0)
++		return dev_err_probe(dev, level, "unsupported DVFSP mode or devinfo\n");
++
++	data = devm_kzalloc(dev, sizeof(*data), GFP_KERNEL);
++	if (!data)
++		return -ENOMEM;
++	data->level = level;
++	for (cl = 0; cl < 2; cl++) {
++		for (i = 0; i < 16; i++) {
++			data->freq[cl][i].frequency = begonia_opps[level][cl][i].khz;
++			data->freq[cl][i].driver_data = i;
++		}
++		data->freq[cl][i].frequency = CPUFREQ_TABLE_END;
++	}
++	platform_set_drvdata(pdev, data);
++	dev_info(dev, "stock pre-EEM level=%d max_kHz=%u/%u read-only\n",
++		 level, data->freq[0][0].frequency, data->freq[1][0].frequency);
++	return 0;
++}
++
++static const struct of_device_id begonia_opp_match[] = {
++	{ .compatible = "mediatek,mt-cpufreq" },
++	{ }
++};
++
++static struct platform_driver begonia_opp_driver = {
++	.probe = begonia_opp_probe,
++	.driver = {
++		.name = "begonia-cpu-opp",
++		.of_match_table = begonia_opp_match,
++		.dev_groups = begonia_groups,
++	},
++};
++builtin_platform_driver(begonia_opp_driver);
+diff --git a/drivers/cpufreq/begonia-opp.h b/drivers/cpufreq/begonia-opp.h
+new file mode 100644
+index 000000000..4ee47f027
+--- /dev/null
++++ b/drivers/cpufreq/begonia-opp.h
+@@ -0,0 +1,172 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* Copyright (C) 2016 MediaTek Inc. */
++#ifndef _BEGONIA_OPP_H
++#define _BEGONIA_OPP_H
++
++/* Stock 0d2ec0ae cpufreq_v1/src/mach/mt6785/mtk_cpufreq_platform.c.
++ * The chosen ATAG is a native little-endian count and payload, not
++ * big-endian OF cells. Reject unrecognized silicon instead of guessing.
++ */
++static int begonia_level(const u8 *tag, int len, u32 state, u32 change)
++{
++	int level;
++
++	if (state != 1 || change)
++		return -EOPNOTSUPP;
++	if (!tag || len < 36 || len % 4 || get_unaligned_le32(tag) != (u32)len / 4 - 1)
++		return -EINVAL;
++
++	switch (tag[4 + 7 * 4]) {
++	case 0xc0:
++	case 0x03:
++	case 0x20:
++	case 0x04:
++		level = 0;
++		break;
++	case 0xa0:
++	case 0x05:
++	case 0x60:
++	case 0x06:
++		level = 1;
++		break;
++	case 0x80:
++	case 0x01:
++	case 0x40:
++	case 0x02:
++		level = 2;
++		break;
++	default:
++		return -ENODEV;
++	}
++
++	return get_unaligned_le32(tag + 4 + 4 * 4) == 0x5200 ? 0 : level;
++}
++
++struct begonia_opp {
++	u32 khz;
++	u32 uv;
++	u8 post;
++	u8 div;
++};
++
++/* Stock mtk_cpufreq_opp_table.h (10 uV converted to uV) and
++ * mtk_cpufreq_opp_pv_table.h dividers. Nominal, before EEM trimming.
++ */
++static const struct begonia_opp begonia_opps[3][2][16] = {
++	{ /* 6785 */
++		{ /* LL */
++			{ 2000000, 1031250, 1, 1 },
++			{ 1933000, 1006250, 1, 1 },
++			{ 1866000, 981250, 1, 1 },
++			{ 1800000, 950000, 1, 1 },
++			{ 1733000, 925000, 1, 1 },
++			{ 1666000, 900000, 2, 1 },
++			{ 1618000, 875000, 2, 1 },
++			{ 1500000, 856250, 2, 1 },
++			{ 1375000, 825000, 2, 1 },
++			{ 1275000, 800000, 2, 1 },
++			{ 1175000, 775000, 2, 1 },
++			{ 1075000, 750000, 2, 1 },
++			{ 975000, 725000, 2, 1 },
++			{ 875000, 700000, 2, 1 },
++			{ 774000, 675000, 4, 1 },
++			{ 500000, 600000, 4, 1 },
++		},
++		{ /* L */
++			{ 2002000, 1100000, 1, 1 },
++			{ 1955000, 1081250, 1, 1 },
++			{ 1907000, 1056250, 1, 1 },
++			{ 1860000, 1037500, 1, 1 },
++			{ 1796000, 1012500, 1, 1 },
++			{ 1733000, 981250, 1, 1 },
++			{ 1670000, 956250, 1, 1 },
++			{ 1530000, 912500, 2, 1 },
++			{ 1419000, 875000, 2, 1 },
++			{ 1308000, 843750, 2, 1 },
++			{ 1169000, 800000, 2, 1 },
++			{ 1085000, 775000, 2, 1 },
++			{ 1002000, 743750, 2, 1 },
++			{ 919000, 718750, 2, 1 },
++			{ 835000, 693750, 2, 1 },
++			{ 774000, 675000, 4, 1 },
++		},
++	},
++	{ /* 6785T */
++		{ /* LL */
++			{ 2000000, 1031250, 1, 1 },
++			{ 1933000, 1006250, 1, 1 },
++			{ 1866000, 981250, 1, 1 },
++			{ 1800000, 950000, 1, 1 },
++			{ 1733000, 925000, 1, 1 },
++			{ 1666000, 900000, 2, 1 },
++			{ 1618000, 875000, 2, 1 },
++			{ 1500000, 856250, 2, 1 },
++			{ 1375000, 825000, 2, 1 },
++			{ 1275000, 800000, 2, 1 },
++			{ 1175000, 775000, 2, 1 },
++			{ 1075000, 750000, 2, 1 },
++			{ 975000, 725000, 2, 1 },
++			{ 875000, 700000, 2, 1 },
++			{ 774000, 675000, 4, 1 },
++			{ 500000, 600000, 4, 1 },
++		},
++		{ /* L */
++			{ 2050000, 1118750, 1, 1 },
++			{ 1986000, 1093750, 1, 1 },
++			{ 1923000, 1062500, 1, 1 },
++			{ 1860000, 1037500, 1, 1 },
++			{ 1796000, 1012500, 1, 1 },
++			{ 1733000, 981250, 1, 1 },
++			{ 1670000, 956250, 1, 1 },
++			{ 1530000, 912500, 2, 1 },
++			{ 1419000, 875000, 2, 1 },
++			{ 1308000, 843750, 2, 1 },
++			{ 1169000, 800000, 2, 1 },
++			{ 1085000, 775000, 2, 1 },
++			{ 1002000, 743750, 2, 1 },
++			{ 919000, 718750, 2, 1 },
++			{ 835000, 693750, 2, 1 },
++			{ 774000, 675000, 4, 1 },
++		},
++	},
++	{ /* 6783 */
++		{ /* LL */
++			{ 1800000, 950000, 1, 1 },
++			{ 1766000, 937500, 1, 1 },
++			{ 1733000, 925000, 1, 1 },
++			{ 1700000, 912500, 2, 1 },
++			{ 1666000, 900000, 2, 1 },
++			{ 1618000, 875000, 2, 1 },
++			{ 1525000, 862500, 2, 1 },
++			{ 1450000, 843750, 2, 1 },
++			{ 1375000, 825000, 2, 1 },
++			{ 1275000, 800000, 2, 1 },
++			{ 1175000, 775000, 2, 1 },
++			{ 1075000, 750000, 2, 1 },
++			{ 975000, 725000, 2, 1 },
++			{ 875000, 700000, 2, 1 },
++			{ 774000, 675000, 4, 1 },
++			{ 500000, 600000, 4, 1 },
++		},
++		{ /* L */
++			{ 1800000, 1012500, 1, 1 },
++			{ 1765000, 1000000, 1, 1 },
++			{ 1733000, 981250, 1, 1 },
++			{ 1701000, 968750, 1, 1 },
++			{ 1670000, 956250, 1, 1 },
++			{ 1530000, 912500, 2, 1 },
++			{ 1475000, 893750, 2, 1 },
++			{ 1419000, 875000, 2, 1 },
++			{ 1364000, 862500, 2, 1 },
++			{ 1308000, 843750, 2, 1 },
++			{ 1169000, 800000, 2, 1 },
++			{ 1085000, 775000, 2, 1 },
++			{ 1002000, 743750, 2, 1 },
++			{ 919000, 718750, 2, 1 },
++			{ 835000, 693750, 2, 1 },
++			{ 774000, 675000, 4, 1 },
++		},
++	},
++};
++
++#endif
+diff --git a/drivers/i2c/Kconfig b/drivers/i2c/Kconfig
+index 438905e2a..e06bffabc 100644
+--- a/drivers/i2c/Kconfig
++++ b/drivers/i2c/Kconfig
+@@ -36,6 +36,16 @@ config ACPI_I2C_OPREGION
+ 
+ if I2C
+ 
++config BEGONIA_TFA98XX_ID
++	bool "Begonia stock TFA98xx speaker amplifier identification"
++	depends on I2C=y && OF && ARCH_MEDIATEK
++	help
++	  Read the revision of an already powered amplifier once at probe.
++	  Exposes a cached amp_id attribute; does not reset the amplifier,
++	  configure the DSP, or provide playback. Disable before using a
++	  full codec driver as this diagnostic binds the I2C client.
++	  Say N unless testing a Begonia with the vendor device tree.
++
+ config I2C_BOARDINFO
+ 	bool
+ 	default y
+diff --git a/drivers/i2c/Makefile b/drivers/i2c/Makefile
+index c1d493dc9..3595aedbc 100644
+--- a/drivers/i2c/Makefile
++++ b/drivers/i2c/Makefile
+@@ -10,6 +10,7 @@ i2c-core-$(CONFIG_ACPI)		+= i2c-core-acpi.o
+ i2c-core-$(CONFIG_I2C_SLAVE) 	+= i2c-core-slave.o
+ i2c-core-$(CONFIG_OF) 		+= i2c-core-of.o
+ 
++obj-$(CONFIG_BEGONIA_TFA98XX_ID) += begonia_tfa98xx_id.o
+ obj-$(CONFIG_I2C_SMBUS)		+= i2c-smbus.o
+ obj-$(CONFIG_I2C_CHARDEV)	+= i2c-dev.o
+ obj-$(CONFIG_I2C_MUX)		+= i2c-mux.o
+diff --git a/drivers/i2c/begonia_tfa98xx_id.c b/drivers/i2c/begonia_tfa98xx_id.c
+new file mode 100644
+index 000000000..92b1aad6a
+--- /dev/null
++++ b/drivers/i2c/begonia_tfa98xx_id.c
+@@ -0,0 +1,109 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Begonia stock speaker identification only; no reset, power or DSP setup. */
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/slab.h>
++
++struct begonia_amp {
++	const char *model;
++	u16 revision;
++};
++
++/* Vendor sound/soc/codecs/tfa98xx/src/tfa98xx.c: probe revision switch. */
++static const char *begonia_amp_model(u8 id)
++{
++	switch (id) {
++	case 0x72: return "TFA9872";
++	case 0x74: return "TFA9874";
++	case 0x88: return "TFA9888";
++	case 0x13: return "TFA9912";
++	case 0x94: return "TFA9894";
++	case 0x80:
++	case 0x81: return "TFA9890";
++	case 0x92: return "TFA9891";
++	case 0x12: return "TFA9895";
++	case 0x97: return "TFA9897";
++	case 0x96: return "TFA9896";
++	default: return NULL;
++	}
++}
++
++static ssize_t amp_id_show(struct device *dev, struct device_attribute *attr,
++			   char *buf)
++{
++	const struct begonia_amp *amp = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%s 0x%04x\n", amp->model, amp->revision);
++}
++static DEVICE_ATTR_RO(amp_id);
++
++static struct attribute *begonia_amp_attrs[] = {
++	&dev_attr_amp_id.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(begonia_amp);
++
++static int begonia_amp_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct device_node *np;
++	struct begonia_amp *amp;
++	u8 reg = 0x03, data[2];
++	struct i2c_msg msgs[] = {
++		{ .addr = client->addr, .len = 1, .buf = &reg },
++		{ .addr = client->addr, .flags = I2C_M_RD,
++		  .len = sizeof(data), .buf = data },
++	};
++	int ret;
++
++	/* speaker_amp alone is generic. Never scan or use a dynamic bus ID. */
++	if (!dev->of_node || client->addr != 0x34 ||
++	    (client->flags & I2C_CLIENT_TEN) ||
++	    !of_machine_is_compatible("mediatek,MT6785") ||
++	    !of_device_is_compatible(dev->of_node, "mediatek,speaker_amp"))
++		return -ENODEV;
++	np = of_find_node_by_path("/i2c6@11005000/tfa98xx@34");
++	if (np != dev->of_node) {
++		of_node_put(np);
++		return -ENODEV;
++	}
++	of_node_put(np);
++	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C))
++		return -EOPNOTSUPP;
++	amp = devm_kzalloc(dev, sizeof(*amp), GFP_KERNEL);
++	if (!amp)
++		return -ENOMEM;
++
++	/* Vendor regmap: 8-bit selector, 16-bit big-endian register. */
++	ret = i2c_transfer(client->adapter, msgs, ARRAY_SIZE(msgs));
++	if (ret != ARRAY_SIZE(msgs))
++		return dev_err_probe(dev, ret < 0 ? ret : -EIO,
++				     "TFA98xx revision read failed\n");
++	amp->revision = (data[0] << 8) | data[1];
++	amp->model = begonia_amp_model(data[1]);
++	if (!amp->model)
++		return dev_err_probe(dev, -ENODEV, "unknown amp revision 0x%04x\n",
++				     amp->revision);
++	i2c_set_clientdata(client, amp);
++	dev_info(dev, "Begonia amp: %s revision 0x%04x\n", amp->model,
++		 amp->revision);
++	return 0;
++}
++
++static const struct of_device_id begonia_amp_of_match[] = {
++	{ .compatible = "mediatek,speaker_amp" },
++	{ }
++};
++
++static struct i2c_driver begonia_amp_driver = {
++	.driver = {
++		.name = "begonia-tfa98xx-id",
++		.dev_groups = begonia_amp_groups,
++		.of_match_table = begonia_amp_of_match,
++	},
++	.probe_new = begonia_amp_probe,
++};
++module_i2c_driver(begonia_amp_driver);
++
++MODULE_LICENSE("GPL");
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_protocol.h b/drivers/input/touchscreen/novatek/nvt_ts_protocol.h
+index b1fd9d55e..6de963a5c 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_protocol.h
++++ b/drivers/input/touchscreen/novatek/nvt_ts_protocol.h
+@@ -683,6 +683,89 @@ static inline int nvt_touch_decode(const unsigned char *data,
+ 	return (int)frame->count;
+ }
+ 
++/* Begonia: match the display lockdown bytes, never the trim or DT order. */
++static inline int nvt_panel_index(const unsigned char *lockdown, int len)
++{
++	if (!lockdown || len != 8)
++		return NVT_RC_ENODEV;
++	if (lockdown[0] == 0x53 && lockdown[1] == 0x42)
++		return 0;
++	if (lockdown[0] == 0x46 && lockdown[1] == 0x36)
++		return 1;
++	return NVT_RC_ENODEV;
++}
++
++/* SHA-256 of the raw decoded begonia-dev_14.0 firmware, not .ihex text. */
++static inline int nvt_image_match(int panel, unsigned long size,
++				  const unsigned char *digest)
++{
++	static const unsigned char expected[2][32] = {
++		{
++			0x0b, 0x57, 0xdd, 0x62, 0x86, 0x3f, 0x0f, 0x20,
++			0xea, 0x28, 0x52, 0x63, 0xa6, 0x67, 0xaf, 0x3f,
++			0xdd, 0x86, 0xf4, 0x84, 0x73, 0xe2, 0x3a, 0xc6,
++			0x38, 0xef, 0xeb, 0xa5, 0xc8, 0xf6, 0xad, 0x03,
++		},
++		{
++			0x3d, 0x7d, 0x13, 0xb4, 0x96, 0xe6, 0x74, 0x5e,
++			0xd5, 0x7f, 0x0a, 0x92, 0xbf, 0xdd, 0xc0, 0xcb,
++			0xef, 0xa7, 0x4e, 0xff, 0xeb, 0x7c, 0x52, 0x66,
++			0x31, 0x2c, 0x57, 0x62, 0x4c, 0xed, 0x4f, 0xad,
++		},
++	};
++	unsigned int i;
++
++	if (panel < 0 || panel > 1 || size != 118784 || !digest)
++		return NVT_RC_EINVAL;
++	for (i = 0; i < 32; i++)
++		if (digest[i] != expected[panel][i])
++			return NVT_RC_EINVAL;
++	return 0;
++}
++
++/* Stock INT_TRIGGER_TYPE is rising; GPIO flags 0x2001 are not IRQ flags. */
++static inline int nvt_irq_valid(int irq, unsigned int flags, unsigned int type)
++{
++	return irq > 0 && flags == 1 && (!type || type == 1);
++}
++
++/* Strict IRQ path: reject malformed packets as a whole before any event.
++ * A zero release packet remains valid; idle slots can also be padded FF.
++ */
++static inline int nvt_decode_irq(const unsigned char *data, unsigned int len,
++				 unsigned int fingers, unsigned int xmax,
++				 unsigned int ymax, struct nvt_touch_frame *frame)
++{
++	unsigned int i, count = 0, idle = 1;
++	int decoded;
++
++	if (!data || !frame || len != NVT_PROTO_FRAME_LEN || data[0] ||
++	    !fingers || fingers > NVT_PROTO_MAX_FINGERS || !xmax || !ymax)
++		return NVT_RC_EINVAL;
++	for (i = 0; i < NVT_PROTO_MAX_FINGERS; i++) {
++		unsigned int tag = data[1 + i * 6];
++		unsigned int state = tag & 7;
++
++		if (tag == 0xff)
++			continue;
++		idle = 0;
++		if (!tag)
++			continue;
++		if (!(tag >> 3) || (tag >> 3) > fingers || !state || state > 3)
++			return NVT_RC_EINVAL;
++		if (state != 3)
++			count++;
++	}
++	if (idle)
++		return NVT_RC_EIO;
++	decoded = nvt_touch_decode(data, len, fingers, xmax, ymax, frame);
++	if (decoded < 0 || (unsigned int)decoded != count) {
++		frame->count = 0;
++		return NVT_RC_EINVAL;
++	}
++	return decoded;
++}
++
+ struct nvt_input_sink {
+ 	void *ctx;
+ 	void (*slot)(void *ctx, unsigned int slot);
+@@ -718,6 +801,10 @@ static inline int nvt_touch_emit(const struct nvt_touch_frame *frame,
+ 		if (p->slot >= max_fingers || active[p->slot])
+ 			return NVT_RC_EINVAL;
+ 		active[p->slot] = 1;
++	}
++	for (i = 0; i < frame->count; i++) {
++		const struct nvt_touch_point *p = &frame->point[i];
++
+ 		sink->slot(sink->ctx, p->slot);
+ 		sink->slot_state(sink->ctx, 1);
+ 		sink->report_abs(sink->ctx, NVT_TOUCH_ABS_X, p->x);
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index eb2be8f4a..6372add52 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -18,6 +18,7 @@
+  * borrowing an spi_device and no second controller instance.
+  */
+ 
++#include <crypto/sha2.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
+ #include <linux/atomic.h>
+@@ -682,7 +683,8 @@ static int nvt_read_pid_locked(struct nvt_ts_data *ts)
+ 			 ts->project_id);
+ 	}
+ 	/* Vendor restores the event page even if the PID read failed. */
+-	nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR);
++	if (nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR) && !ret)
++		ret = -EIO;
+ 	return ret;
+ }
+ 
+@@ -706,6 +708,9 @@ static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
+ 		 NVT_LOG_PREFIX "chip id after fw: %02x %02x %02x %02x %02x %02x\n",
+ 		 buf[1], buf[2], buf[3], buf[4], buf[5], buf[6]);
+ 
++	if (memcmp(buf + 1, ts->chip_id, sizeof(ts->chip_id)))
++		return -ENODEV;
++
+ 	for (;;) {
+ 		ret = nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR |
+ 					  NVT_EVENT_FWINFO);
+@@ -734,18 +739,10 @@ static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
+ 		msleep(10);
+ 	}
+ 
+-	if (!x_max || x_max > 4096 || !y_max || y_max > 4096) {
+-		dev_warn(ts->dev,
+-			 NVT_LOG_PREFIX "firmware reported unusual resolution %ux%u; keeping %ux%u\n",
+-			 x_max, y_max, ts->abs_x_max, ts->abs_y_max);
+-	} else {
+-		ts->abs_x_max = x_max;
+-		ts->abs_y_max = y_max;
+-		input_set_abs_params(ts->input_dev, ABS_MT_POSITION_X, 0,
+-				     ts->abs_x_max - 1, 0, 0);
+-		input_set_abs_params(ts->input_dev, ABS_MT_POSITION_Y, 0,
+-				     ts->abs_y_max - 1, 0, 0);
+-	}
++	/* Published input ranges must agree with the active image. */
++	if (x_max != ts->abs_x_max || y_max != ts->abs_y_max ||
++	    !x_num || !y_num || fw_ver != 0x1a + ts->cfg_index)
++		return -EIO;
+ 	ts->fw_ver = fw_ver;
+ 	ts->fw_type = fw_type;
+ 	ts->x_num = x_num;
+@@ -857,6 +854,20 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
+ 	return ret;
+ }
+ 
++static int nvt_check_image(int index, const struct firmware *fw)
++{
++#if IS_REACHABLE(CONFIG_CRYPTO_LIB_SHA256)
++	u8 digest[SHA256_DIGEST_SIZE];
++
++	if (!fw->data || fw->size != 118784)
++		return -EINVAL;
++	sha256(fw->data, fw->size, digest);
++	return nvt_image_match(index, fw->size, digest);
++#else
++	return -EOPNOTSUPP;
++#endif
++}
++
+ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
+ 				      const char *name)
+ {
+@@ -900,13 +911,15 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
+ 
+ 	pkg.fw = fw;
+ 	pkg.dev = ts->dev;
+-	ret = nvt_fw_parse(&pkg, fw);
++	ret = nvt_check_image(ts->cfg_index, fw);
++	if (!ret)
++		ret = nvt_fw_parse(&pkg, fw);
+ 	if (ret) {
+ 		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+ 					      NVT_LAD_FAIL, ret,
+-					      "firmware image rejected by container parse");
++					      "firmware digest or container rejected");
+ 		dev_err(ts->dev,
+-			NVT_LOG_PREFIX "firmware container parse rejected %s: %d\n",
++			NVT_LOG_PREFIX "firmware digest or container rejected %s: %d\n",
+ 			name, ret);
+ 		nvt_fw_pkg_release(&pkg);
+ 		return ret;
+@@ -1006,7 +1019,7 @@ static void nvt_fw_work_fn(struct work_struct *work)
+ 	int ret;
+ 
+ 	mutex_lock(&ts->lock);
+-	if (ts->removing || ts->suspended)
++	if (ts->removing || ts->suspended || !ts->irq_masked || !auto_update)
+ 		goto out_unlock;
+ 	ts->fw_loaded = false;
+ 	ts->chip_id_valid = false;
+@@ -1138,7 +1151,8 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ 	int points;
+ 
+ 	mutex_lock(&ts->lock);
+-	if (!ts->fw_loaded || ts->suspended || ts->removing)
++	if (irq != ts->irq || ts->irq_masked || !ts->chip_id_valid ||
++	    !ts->fw_loaded || ts->suspended || ts->removing)
+ 		goto out_unlock;
+ 
+ 	memset(point_data, 0, sizeof(point_data));
+@@ -1151,7 +1165,7 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ 				    ret);
+ 		goto out_unlock;
+ 	}
+-	ret = nvt_touch_decode(point_data, sizeof(point_data), ts->max_fingers,
++	ret = nvt_decode_irq(point_data, sizeof(point_data), ts->max_fingers,
+ 			       ts->abs_x_max, ts->abs_y_max, &frame);
+ 	if (ret < 0) {
+ 		/* ret < 0 here means decode rejected; byte count is the frame size. */
+@@ -1178,10 +1192,10 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ 				      points, (unsigned int)points,
+ 				      points > 0 ? frame.point[0].x : 0U,
+ 				      points > 0 ? frame.point[0].y : 0U);
+-	if (!ts->first_input_delivered) {
++	if (points > 0 && !ts->first_input_delivered) {
+ 		ts->first_input_delivered = true;
+ 		begonia_touch_diag_stage_result(NVT_T17_INPUT_EVENTS, 0,
+-					       "real input frame emitted to evdev");
++					       "contact submitted to input core");
+ 	}
+ 
+ out_unlock:
+@@ -1213,6 +1227,72 @@ static int nvt_vendor_gpio(struct device_node *np, const char *name, u32 pin)
+ 	return ret;
+ }
+ 
++/* /chosen is a handoff for eight bytes measured by trusted display code.
++ * Legacy DT lacks this evidence: no speculative cfg_0 download there.
++ */
++static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
++{
++	static const char * const names[] = {
++		"novatek_nt36672a_g7_fw01.bin",
++		"novatek_nt36672a_g7_fw02.bin",
++	};
++	struct device_node *child;
++	const u8 *lockdown;
++	unsigned int seen = 0;
++	u32 n;
++	int index, len = 0;
++
++	if (!ts->strict_vendor || fw_name || fw_cfg_index != -1 ||
++	    of_find_property(np, "novatek,fw-name", NULL) ||
++	    of_find_property(np, "novatek,fw-cfg-index", NULL) ||
++	    of_property_count_u32_elems(np, "novatek,config-array-size") != 1 ||
++	    of_property_read_u32(np, "novatek,config-array-size", &n) || n != 2)
++		return -EINVAL;
++	lockdown = of_get_property(of_chosen, "novatek,lockdown-info", &len);
++	index = nvt_panel_index(lockdown, len);
++	if (index < 0)
++		return index;
++	for_each_available_child_of_node(np, child) {
++		const char *name;
++		u32 vendor, maker;
++		int i;
++
++		if (of_node_name_eq(child, "novatek,cfg_0"))
++			i = 0;
++		else if (of_node_name_eq(child, "novatek,cfg_1"))
++			i = 1;
++		else if (!of_find_property(child, "novatek,fw-name", NULL) &&
++			 !of_find_property(child, "novatek,tp-vendor", NULL) &&
++			 !of_find_property(child, "novatek,display-maker", NULL))
++			continue;
++		else
++			goto bad;
++		if ((seen & BIT(i)) ||
++		    of_property_count_u32_elems(child, "novatek,tp-vendor") != 1 ||
++		    of_property_count_u32_elems(child, "novatek,display-maker") != 1 ||
++		    of_property_read_u32(child, "novatek,tp-vendor", &vendor) ||
++		    of_property_read_u32(child, "novatek,display-maker", &maker) ||
++		    vendor != (i ? 0x46 : 0x53) || maker != (i ? 0x36 : 0x42) ||
++		    of_property_count_strings(child, "novatek,fw-name") != 1 ||
++		    of_property_read_string(child, "novatek,fw-name", &name) ||
++		    strcmp(name, names[i]))
++			goto bad;
++		seen |= BIT(i);
++		ts->cfg[i].tp_vendor = vendor;
++		ts->cfg[i].display_maker = maker;
++		strscpy(ts->cfg[i].fw_name, name, sizeof(ts->cfg[i].fw_name));
++	}
++	if (seen != 3)
++		return -EINVAL;
++	ts->nr_cfg = 2;
++	ts->cfg_index = index;
++	strscpy(ts->fw_name, names[index], sizeof(ts->fw_name));
++	return 0;
++bad:
++	of_node_put(child);
++	return -EINVAL;
++}
++
+ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
+ {
+ 	struct device_node *child;
+@@ -1273,6 +1353,19 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
+ 		ts->abs_y_max = NVT_DEFAULT_MAX_Y;
+ 	}
+ 
++	if (!IS_ENABLED(CONFIG_BEGONIA_TOUCH_ID_ONLY)) {
++		ret = nvt_match_panel(ts, np);
++		sel_reason = ret ? "missing lockdown or conflicting panel config" :
++				   "display lockdown and vendor DT matched";
++		begonia_touch_diag_set_fw_selection(ts->fw_name, sel_reason,
++						    ret ? -1 : ts->cfg_index, ts->nr_cfg);
++		begonia_touch_diag_set_ladder(NVT_LAD_T11_FW_SELECT,
++					      ret ? NVT_LAD_FAIL : NVT_LAD_PASS,
++					      ret, sel_reason);
++		return ret;
++	}
++
++	/* Legacy ID_ONLY diagnostics only; this path never requests firmware. */
+ 	for_each_available_child_of_node(np, child) {
+ 		u32 vendor = 0, maker = 0;
+ 
+@@ -2090,6 +2183,17 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 		goto fail;
+ 	}
+ 
++	val = IRQ_TYPE_EDGE_RISING;
++	if ((of_find_property(config_np, "novatek,irq-flags", NULL) &&
++	     (of_property_count_u32_elems(config_np, "novatek,irq-flags") != 1 ||
++	      of_property_read_u32(config_np, "novatek,irq-flags", &val))) ||
++	    !nvt_irq_valid(irq, val, irq_get_trigger_type(irq))) {
++		ret = -EINVAL;
++		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_FAIL, ret,
++					      "expected GPIO1 rising edge IRQ");
++		goto fail;
++	}
++
+ 	begonia_touch_diag_stage_begin(NVT_T13_INPUT_REGISTERED,
+ 				       "allocate and register multitouch input device");
+ 	ts->input_dev = devm_input_allocate_device(dev);
+@@ -2191,8 +2295,6 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 		 NVT_TS_NAME, irq, ts->irq_flags | IRQF_ONESHOT,
+ 		 ts->max_fingers, ts->chip_id_valid, auto_update, fw_delay_ms);
+ 	if (auto_update) {
+-		queue_delayed_work(ts->fw_wq, &ts->fw_work,
+-				   msecs_to_jiffies(fw_delay_ms));
+ 		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
+ 					      "delayed firmware work queued; not started");
+ 		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
+@@ -2209,6 +2311,8 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
+ 					      NVT_LAD_RUNNING, 0,
+ 					      "awaiting firmware and in-range coordinate");
++		queue_delayed_work(ts->fw_wq, &ts->fw_work,
++				   msecs_to_jiffies(fw_delay_ms));
+ 	} else {
+ 		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
+ 					      "auto_update=0; firmware download disabled");
+diff --git a/drivers/misc/mediatek/teei/tz_driver/include/irq_register.h b/drivers/misc/mediatek/teei/tz_driver/include/irq_register.h
+index 6c89f4e44..21839f135 100644
+--- a/drivers/misc/mediatek/teei/tz_driver/include/irq_register.h
++++ b/drivers/misc/mediatek/teei/tz_driver/include/irq_register.h
+@@ -22,7 +22,8 @@ struct load_soter_entry {
+ 	struct work_struct work;
+ };
+ 
+-int register_ut_irq_handler(int irq);
++struct device;
++int register_ut_irq_handler(struct device *dev, int irq);
+ int register_switch_irq_handler(void);
+ void load_func(struct work_struct *entry);
+ void work_func(struct work_struct *entry);
+diff --git a/drivers/misc/mediatek/teei/tz_driver/irq_register.c b/drivers/misc/mediatek/teei/tz_driver/irq_register.c
+index a12c9d7c4..776645b13 100644
+--- a/drivers/misc/mediatek/teei/tz_driver/irq_register.c
++++ b/drivers/misc/mediatek/teei/tz_driver/irq_register.c
+@@ -264,10 +264,8 @@ static irqreturn_t ut_drv_irq_handler(int irq, void *dev)
+ 	return IRQ_HANDLED;
+ }
+ 
+-int register_ut_irq_handler(int irq)
++int register_ut_irq_handler(struct device *dev, int irq)
+ {
+-	return request_irq(irq, ut_drv_irq_handler,
+-				0, "tz_drivers_service", NULL);
++	return devm_request_irq(dev, irq, ut_drv_irq_handler,
++				0, "tz_drivers_service", dev);
+ }
+-
+-
+diff --git a/drivers/misc/mediatek/teei/tz_driver/sysfs.c b/drivers/misc/mediatek/teei/tz_driver/sysfs.c
+index 1bd768c2b..8c143d633 100644
+--- a/drivers/misc/mediatek/teei/tz_driver/sysfs.c
++++ b/drivers/misc/mediatek/teei/tz_driver/sysfs.c
+@@ -606,15 +606,19 @@ static struct device_attribute *attr_list[] = {
+ 		NULL
+ };
+ 
+-void remove_sysfs(struct platform_device *pdev)
++static void teei_remove_attrs(struct platform_device *pdev, int count)
+ {
+-	int i;
+-
+-	if (is_context_init)
++	while (count)
++		device_remove_file(&pdev->dev, attr_list[--count]);
++	if (is_context_init) {
+ 		TEEC_FinalizeContext(&ut_drv_context);
++		is_context_init = false;
++	}
++}
+ 
+-	for (i = 0; attr_list[i]; i++)
+-		device_remove_file(&pdev->dev, attr_list[i]);
++void remove_sysfs(struct platform_device *pdev)
++{
++	teei_remove_attrs(pdev, ARRAY_SIZE(attr_list) - 1);
+ }
+ 
+ int init_sysfs(struct platform_device *pdev)
+@@ -632,7 +636,7 @@ int init_sysfs(struct platform_device *pdev)
+ 	}
+ 
+ 	if (res)
+-		remove_sysfs(pdev);
++		teei_remove_attrs(pdev, i);
+ 
+ 	return res;
+ }
+diff --git a/drivers/misc/mediatek/teei/tz_driver/teei_client_main.c b/drivers/misc/mediatek/teei/tz_driver/teei_client_main.c
+index 28a406ed7..366d1c35d 100644
+--- a/drivers/misc/mediatek/teei/tz_driver/teei_client_main.c
++++ b/drivers/misc/mediatek/teei/tz_driver/teei_client_main.c
+@@ -28,6 +28,7 @@
+ #include <linux/delay.h>
+ #include <linux/platform_device.h>
+ #include <linux/of_platform.h>
++#include <linux/begonia_teei_frontend.h>
+ 
+ #define TEEI_SWITCH_BIG_CORE
+ 
+@@ -65,7 +66,7 @@
+ #include <irq_register.h>
+ #include <../teei_fp/fp_func.h>
+ 
+-#if (CONFIG_MICROTRUST_TZ_DRIVER_MTK_BOOTPROF && CONFIG_MTPROF)
++#if IS_ENABLED(CONFIG_MICROTRUST_TZ_DRIVER_MTK_BOOTPROF) && IS_ENABLED(CONFIG_MTPROF)
+ 
+ #if KERNEL_VERSION(4, 19, 0) <= LINUX_VERSION_CODE
+ #define TEEI_BOOT_FOOTPRINT(str) bootprof_log_boot(str)
+@@ -193,6 +194,21 @@ unsigned long teei_capi_ready;
+ 
+ 
+ static unsigned int teei_flags;
++static bool teei_nodes, teei_bound;
++static int teei_probe_rc = -ENODATA;
++static int teei_init_rc = -ENODATA;
++static DEFINE_MUTEX(teei_init_lock);
++
++/* Independent observations, not an assertion of TA/HAL or service readiness. */
++void begonia_teei_frontend_show(struct seq_file *m)
++{
++	seq_puts(m, "META\tteei_frontend\tbuilt_in\n");
++	seq_printf(m, "META\tteei_client_config_registered\t%d\n",
++		   READ_ONCE(teei_nodes));
++	seq_printf(m, "META\tteei_utos_bound\t%d\n", READ_ONCE(teei_bound));
++	seq_printf(m, "META\tteei_probe_rc\t%d\n", READ_ONCE(teei_probe_rc));
++	seq_printf(m, "META\tteei_framework_rc\t%d\n", READ_ONCE(teei_init_rc));
++}
+ static dev_t teei_config_device_no;
+ static struct cdev teei_config_cdev;
+ static struct class *config_driver_class;
+@@ -607,8 +623,7 @@ struct notifier_block ut_smc_nb;
+ static int init_teei_framework(void)
+ {
+ 	long retVal = 0;
+-	struct tz_log_state *s = dev_get_platdata(
+-				&tz_drv_state->tz_log_pdev->dev);
++	struct tz_log_state *s = platform_get_drvdata(tz_drv_state->tz_log_pdev);
+ 
+ 	phys_addr_t tz_log_buf_pa = page_to_phys(s->log_pages);
+ 
+@@ -725,7 +740,7 @@ static int init_teei_framework(void)
+ 
+ int is_teei_ready(void)
+ {
+-	return teei_flags;
++	return smp_load_acquire(&teei_flags);
+ }
+ EXPORT_SYMBOL(is_teei_ready);
+ 
+@@ -751,7 +766,10 @@ static long teei_config_ioctl(struct file *file,
+ 	switch (cmd) {
+ 
+ 	case TEEI_CONFIG_IOCTL_INIT_TEEI:
+-		if (teei_flags != 1) {
++		/* UNLOCK must remain independent while framework init waits. */
++		if (!mutex_trylock(&teei_init_lock))
++			return -EBUSY;
++		if (!teei_flags) {
+ 			long res;
+ 			int i;
+ 
+@@ -763,12 +781,37 @@ static long teei_config_ioctl(struct file *file,
+ 				goto err;
+ 			}
+ 
++			if (!smp_load_acquire(&teei_bound)) {
++				retVal = -ENODEV;
++				goto err;
++			}
++			if (param.uuid_count > ARRAY_SIZE(param.uuids)) {
++				retVal = -EINVAL;
++				goto err;
++			}
++			for (i = 0; i < param.uuid_count; i++) {
++				if (!memchr(param.uuids[i], 0, sizeof(param.uuids[i]))) {
++					retVal = -EINVAL;
++					goto err;
++				}
++			}
++			/* Never replay a partially completed framework boot. */
++			if (teei_init_rc != -ENODATA) {
++				retVal = teei_init_rc;
++				goto err;
++			}
++			WRITE_ONCE(teei_init_rc, -EINPROGRESS);
++			pr_info("begonia-teei: framework begin\n");
+ 			retVal = init_teei_framework();
++			WRITE_ONCE(teei_init_rc, retVal);
++			pr_info("begonia-teei: framework rc=%d\n", retVal);
+ 
+ 			TEEI_BOOT_FOOTPRINT(
+ 				teei_boot_error_to_string(retVal));
+ 
+-			teei_flags = 1;
++			if (retVal != TEEI_BOOT_OK)
++				goto err;
++			smp_store_release(&teei_flags, 1);
+ 
+ 			TEEI_BOOT_FOOTPRINT("TEEI start to load driver TAs");
+ 
+@@ -787,9 +830,10 @@ static long teei_config_ioctl(struct file *file,
+ 			res = copy_to_user((void *)arg, &param,
+ 					sizeof(struct init_param));
+ 			if (res)
+-				IMSG_ERROR("failed to copy to user\n");
++				retVal = -EFAULT;
+ 		}
+-
++err:
++		mutex_unlock(&teei_init_lock);
+ 		break;
+ 	case TEEI_CONFIG_IOCTL_UNLOCK:
+ 		complete(&boot_decryto_lock);
+@@ -799,7 +843,6 @@ static long teei_config_ioctl(struct file *file,
+ 			retVal = -EINVAL;
+ 	}
+ 
+-err:
+ 	return retVal;
+ }
+ 
+@@ -815,7 +858,7 @@ static long teei_config_ioctl(struct file *file,
+ 
+ static int teei_config_open(struct inode *inode, struct file *file)
+ {
+-	return 0;
++	return smp_load_acquire(&teei_nodes) ? 0 : -EAGAIN;
+ }
+ 
+ /**
+@@ -895,7 +938,7 @@ static int teei_config_init(void)
+ 
+ 	config_driver_class = class_create(THIS_MODULE, TEEI_CONFIG_DEV);
+ 	if (IS_ERR(config_driver_class)) {
+-		retVal = -ENOMEM;
++		retVal = PTR_ERR(config_driver_class);
+ 		IMSG_ERROR("class_create failed %x\n", retVal);
+ 		goto unregister_chrdev_region;
+ 	}
+@@ -903,9 +946,9 @@ static int teei_config_init(void)
+ 	class_dev = device_create(config_driver_class, NULL,
+ 			teei_config_device_no, NULL, TEEI_CONFIG_DEV);
+ 
+-	if (class_dev == NULL) {
++	if (IS_ERR(class_dev)) {
++		retVal = PTR_ERR(class_dev);
+ 		IMSG_ERROR("class_device_create failed %x\n", retVal);
+-		retVal = -ENOMEM;
+ 		goto class_destroy;
+ 	}
+ 
+@@ -923,9 +966,9 @@ static int teei_config_init(void)
+ 	goto return_fn;
+ 
+ class_device_destroy:
+-	device_destroy(driver_class, teei_config_device_no);
++	device_destroy(config_driver_class, teei_config_device_no);
+ class_destroy:
+-	class_destroy(driver_class);
++	class_destroy(config_driver_class);
+ unregister_chrdev_region:
+ 	unregister_chrdev_region(teei_config_device_no, 1);
+ return_fn:
+@@ -1020,26 +1063,35 @@ static const struct file_operations teei_client_fops = {
+ 
+ static int teei_probe(struct platform_device *pdev)
+ {
+-	int ut_irq = 0;
+-
+-	ut_irq = platform_get_irq(pdev, 0);
+-	IMSG_INFO("teei device ut_irq is %d\n", ut_irq);
+-
+-	if (init_sysfs(pdev) < 0) {
+-		IMSG_ERROR("failed to init tz_driver sysfs\n");
+-		return -1;
++	struct device_node *np = of_find_node_by_path("/utos");
++	int irq, ret = -ENODEV;
++	bool match = np && np == pdev->dev.of_node &&
++		of_device_is_compatible(np, "microtrust,utos") &&
++		of_device_is_available(np);
++
++	of_node_put(np);
++	if (!match)
++		goto out;
++	irq = platform_get_irq(pdev, 0);
++	if (irq <= 0) {
++		ret = irq ?: -EINVAL;
++		goto out;
+ 	}
+-
+-	if (register_ut_irq_handler(ut_irq) < 0) {
+-		IMSG_ERROR("teei_device can't register irq %d\n", ut_irq);
+-		return -1;
+-	}
+-
+-	return 0;
++	ret = register_ut_irq_handler(&pdev->dev, irq);
++	if (ret)
++		goto out;
++	ret = init_sysfs(pdev);
++	if (!ret)
++		smp_store_release(&teei_bound, true);
++out:
++	WRITE_ONCE(teei_probe_rc, ret);
++	dev_info(&pdev->dev, "begonia-teei: probe rc=%d\n", ret);
++	return ret;
+ }
+ 
+ static int teei_remove(struct platform_device *pdev)
+ {
++	WRITE_ONCE(teei_bound, false);
+ 	remove_sysfs(pdev);
+ 	return 0;
+ }
+@@ -1056,6 +1108,7 @@ static struct platform_driver teei_driver = {
+ 	.resume = NULL,
+ 	.driver = {
+ 		.name = "utos",
++		.suppress_bind_attrs = true,
+ 		.owner = THIS_MODULE,
+ #ifdef CONFIG_OF
+ 		.of_match_table = teei_of_ids,
+@@ -1089,24 +1142,24 @@ static int teei_client_init(void)
+ 		return ret_code;
+ 	}
+ 
+-	ret_code = platform_driver_register(&teei_driver);
+-	if (ret_code) {
+-		IMSG_ERROR("unable to register teei driver(%d)\n", ret_code);
+-		return ret_code;
+-	}
+-
+ 	tz_drv_state = kzalloc(sizeof(struct tz_driver_state), GFP_KERNEL);
+-	if (!tz_drv_state)
+-		return -ENOMEM;
++	if (!tz_drv_state) {
++		ret_code = -ENOMEM;
++		goto release_region;
++	}
+ 
+ 	mutex_init(&tz_drv_state->smc_lock);
+ 	ATOMIC_INIT_NOTIFIER_HEAD(&tz_drv_state->notifier);
+ 
+ 	tz_drv_state->tz_log_pdev = platform_device_alloc("tz_log", 0);
+-	if (!tz_drv_state->tz_log_pdev)
+-		goto failed_alloc_dev;
++	if (!tz_drv_state->tz_log_pdev) {
++		ret_code = -ENOMEM;
++		goto free_state;
++	}
+ 
+-	platform_device_add(tz_drv_state->tz_log_pdev);
++	ret_code = platform_device_add(tz_drv_state->tz_log_pdev);
++	if (ret_code)
++		goto failed_alloc_dev;
+ 
+ 	ret_code = tz_log_probe(tz_drv_state->tz_log_pdev);
+ 	if (ret_code) {
+@@ -1116,7 +1169,7 @@ static int teei_client_init(void)
+ 
+ 	driver_class = class_create(THIS_MODULE, TEEI_CLIENT_DEV);
+ 	if (IS_ERR(driver_class)) {
+-		ret_code = -ENOMEM;
++		ret_code = PTR_ERR(driver_class);
+ 		IMSG_ERROR("class_create failed %x\n", ret_code);
+ 		goto unregister_chrdev_region;
+ 	}
+@@ -1124,9 +1177,9 @@ static int teei_client_init(void)
+ 	class_dev = device_create(driver_class, NULL,
+ 				teei_client_device_no, NULL, TEEI_CLIENT_DEV);
+ 
+-	if (class_dev == NULL) {
++	if (IS_ERR(class_dev)) {
++		ret_code = PTR_ERR(class_dev);
+ 		IMSG_ERROR("class_device_create failed %x\n", ret_code);
+-		ret_code = -ENOMEM;
+ 		goto class_destroy;
+ 	}
+ 
+@@ -1158,8 +1211,9 @@ static int teei_client_init(void)
+ 	if (IS_ERR(teei_switch_task)) {
+ 		IMSG_ERROR("create switch thread failed: %ld\n",
+ 						PTR_ERR(teei_switch_task));
++		ret_code = PTR_ERR(teei_switch_task);
+ 		teei_switch_task = NULL;
+-		goto class_device_destroy;
++		goto del_client;
+ 	}
+ 
+ #ifndef CONFIG_MICROTRUST_DYNAMIC_CORE
+@@ -1175,21 +1229,6 @@ static int teei_client_init(void)
+ 	teei_cpus_write_unlock();
+ #endif
+ 
+-	/* sched_setscheduler_nocheck(teei_switch_task, SCHED_FIFO, &param); */
+-	wake_up_process(teei_switch_task);
+-
+-#ifndef CONFIG_MICROTRUST_DYNAMIC_CORE
+-
+-#if KERNEL_VERSION(4, 14, 0) <= LINUX_VERSION_CODE
+-	cpuhp_setup_state_nocalls(CPUHP_AP_ONLINE_DYN,
+-				"tee/teei:online",
+-				nq_cpu_up_prep, nq_cpu_down_prep);
+-#elif KERNEL_VERSION(3, 18, 0) <= LINUX_VERSION_CODE
+-	register_cpu_notifier(&tz_driver_cpu_notifer);
+-	IMSG_DEBUG("after  register cpu notify\n");
+-#endif
+-#endif /* CONFIG_MICROTRUST_DYNAMIC_CORE */
+-
+ 	init_bdrv_comp_fn();
+ 
+ 	/* create the backward handler thread */
+@@ -1199,13 +1238,13 @@ static int teei_client_init(void)
+ 	if (IS_ERR(teei_bdrv_task)) {
+ 		IMSG_ERROR("create bdrv thread failed: %ld\n",
+ 						PTR_ERR(teei_bdrv_task));
++		ret_code = PTR_ERR(teei_bdrv_task);
+ 		teei_bdrv_task = NULL;
+-		goto class_device_destroy;
++		goto stop_switch;
+ 	}
+ 
+ 	param.sched_priority = 51;
+ 	sched_setscheduler_nocheck(teei_bdrv_task, SCHED_FIFO, &param);
+-	wake_up_process(teei_bdrv_task);
+ 
+ 	init_tlog_comp_fn();
+ 
+@@ -1214,33 +1253,70 @@ static int teei_client_init(void)
+ 	if (IS_ERR(teei_log_task)) {
+ 		IMSG_ERROR("create teei log thread failed: %ld\n",
+ 						PTR_ERR(teei_log_task));
++		ret_code = PTR_ERR(teei_log_task);
+ 		teei_log_task = NULL;
+-		goto class_device_destroy;
++		goto stop_bdrv;
+ 	}
+ 
+-	wake_up_process(teei_log_task);
++	ret_code = platform_driver_register(&teei_driver);
++	if (ret_code)
++		goto stop_log;
++	ret_code = teei_config_init();
++	if (ret_code) {
++		platform_driver_unregister(&teei_driver);
++		goto stop_log;
++	}
+ 
+-	IMSG_DEBUG("create the sub_thread successfully!\n");
++	/* sched_setscheduler_nocheck(teei_switch_task, SCHED_FIFO, &param); */
++	wake_up_process(teei_switch_task);
+ 
++#ifndef CONFIG_MICROTRUST_DYNAMIC_CORE
+ 
+-	teei_config_init();
++#if KERNEL_VERSION(4, 14, 0) <= LINUX_VERSION_CODE
++	cpuhp_setup_state_nocalls(CPUHP_AP_ONLINE_DYN,
++				"tee/teei:online",
++				nq_cpu_up_prep, nq_cpu_down_prep);
++#elif KERNEL_VERSION(3, 18, 0) <= LINUX_VERSION_CODE
++	register_cpu_notifier(&tz_driver_cpu_notifer);
++	IMSG_DEBUG("after  register cpu notify\n");
++#endif
++#endif /* CONFIG_MICROTRUST_DYNAMIC_CORE */
+ 
+-	goto return_fn;
++	wake_up_process(teei_bdrv_task);
++	wake_up_process(teei_log_task);
++	smp_store_release(&teei_nodes, true);
++	pr_info("begonia-teei: client+config registered, bound=%d\n",
++		READ_ONCE(teei_bound));
++	return 0;
+ 
++stop_log:
++	kthread_stop(teei_log_task);
++	teei_log_task = NULL;
++stop_bdrv:
++	kthread_stop(teei_bdrv_task);
++	teei_bdrv_task = NULL;
++stop_switch:
++	kthread_stop(teei_switch_task);
++	teei_switch_task = NULL;
++del_client:
++	cdev_del(&teei_client_cdev);
+ class_device_destroy:
+ 	device_destroy(driver_class, teei_client_device_no);
+ class_destroy:
+ 	class_destroy(driver_class);
+ unregister_chrdev_region:
+-	unregister_chrdev_region(teei_client_device_no, 1);
+ 	tz_log_remove(tz_drv_state->tz_log_pdev);
+ del_pdev:
+ 	platform_device_del(tz_drv_state->tz_log_pdev);
+ failed_alloc_dev:
+ 	platform_device_put(tz_drv_state->tz_log_pdev);
++free_state:
+ 	mutex_destroy(&tz_drv_state->smc_lock);
+ 	kfree(tz_drv_state);
+-return_fn:
++	tz_drv_state = NULL;
++release_region:
++	unregister_chrdev_region(teei_client_device_no, 1);
++	pr_err("begonia-teei: frontend init rc=%d\n", ret_code);
+ 	return ret_code;
+ }
+ 
+@@ -1250,6 +1326,12 @@ static int teei_client_init(void)
+ static void teei_client_exit(void)
+ {
+ 	IMSG_INFO("teei_client exit");
++	WRITE_ONCE(teei_nodes, false);
++	cdev_del(&teei_config_cdev);
++	device_destroy(config_driver_class, teei_config_device_no);
++	class_destroy(config_driver_class);
++	unregister_chrdev_region(teei_config_device_no, 1);
++	cdev_del(&teei_client_cdev);
+ 	device_destroy(driver_class, teei_client_device_no);
+ 	class_destroy(driver_class);
+ 	unregister_chrdev_region(teei_client_device_no, 1);
+diff --git a/drivers/misc/mediatek/teei/tz_driver/tz_log.c b/drivers/misc/mediatek/teei/tz_driver/tz_log.c
+index 6a600146d..6439a4fe9 100644
+--- a/drivers/misc/mediatek/teei/tz_driver/tz_log.c
++++ b/drivers/misc/mediatek/teei/tz_driver/tz_log.c
+@@ -247,7 +247,7 @@ static struct tz_log_state *get_tz_log_state(void)
+ 	struct tz_driver_state *drv_state = get_tz_drv_state();
+ 	struct platform_device *pdev = drv_state->tz_log_pdev;
+ 
+-	return pdev->dev.platform_data;
++	return platform_get_drvdata(pdev);
+ }
+ 
+ static void *boot_log_seq_start(struct seq_file *f, loff_t *pos)
+@@ -364,8 +364,6 @@ int tz_log_probe(struct platform_device *pdev)
+ 		goto error_alloc_state;
+ 	}
+ 
+-	g_tz_log_state = s;
+-
+ 	spin_lock_init(&s->lock);
+ 	s->dev = &pdev->dev;
+ 	s->get = 0;
+@@ -397,7 +395,9 @@ int tz_log_probe(struct platform_device *pdev)
+ 		IMSG_ERROR("failed to register panic notifier\n");
+ 		goto error_panic_notifier;
+ 	}
+-	platform_device_add_data(pdev, s, sizeof(struct tz_log_state));
++	/* The notifier belongs to this allocation, not a platform_data copy. */
++	platform_set_drvdata(pdev, s);
++	g_tz_log_state = s;
+ 
+ #ifdef ENABLED_TEEI_BOOT_LOG
+ 	tz_log_debugfs_init();
+@@ -418,7 +418,14 @@ int tz_log_probe(struct platform_device *pdev)
+ 
+ int tz_log_remove(struct platform_device *pdev)
+ {
+-	struct tz_log_state *s = dev_get_platdata(&pdev->dev);
++	struct tz_log_state *s = platform_get_drvdata(pdev);
++
++#ifdef ENABLED_TEEI_BOOT_LOG
++	debugfs_remove_recursive(root_entry);
++	root_entry = NULL;
++#endif
++	platform_set_drvdata(pdev, NULL);
++	g_tz_log_state = NULL;
+ 
+ 	IMSG_DEBUG("%s\n", __func__);
+ 
+@@ -428,7 +435,6 @@ int tz_log_remove(struct platform_device *pdev)
+ 	__free_pages(s->log_pages, get_order(TZ_LOG_SIZE));
+ 	__free_pages(s->boot_log_pages, get_order(TZ_LOG_SIZE));
+ 	kfree(s);
+-	g_tz_log_state = NULL;
+ 
+ 	return 0;
+ }
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index e29eec6d9..307a4558c 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -917,4 +917,11 @@ config BEGONIA_MT6360_VBUS
+ 	  registers are read; no register-data write exists, no bus scan is
+ 	  performed and charging is never changed.
+ 
++config BEGONIA_MT6360_OF_ONLY
++	bool "Bind the existing Begonia DT subpmic instead of creating a client"
++	depends on BEGONIA_MT6360_VBUS=y
++	help
++	  Build-only diagnostic. Never create or unregister a DT client.
++	  An existing bound driver retains ownership, even if no data results.
++
+ endif # POWER_SUPPLY
+diff --git a/drivers/power/supply/begonia_mt6360_vbus.c b/drivers/power/supply/begonia_mt6360_vbus.c
+index 7b972a6e4..f2f3dafb4 100644
+--- a/drivers/power/supply/begonia_mt6360_vbus.c
++++ b/drivers/power/supply/begonia_mt6360_vbus.c
+@@ -412,6 +412,55 @@ static const struct power_supply_desc begonia_vbus_desc = {
+ 	.get_property = begonia_mt6360_vbus_get_property,
+ };
+ 
++#ifdef CONFIG_BEGONIA_MT6360_OF_ONLY
++static const struct of_device_id begonia_subpmic_match[] = {
++	{ .compatible = "mediatek,subpmic" }, {}
++};
++
++/* E5: the populated DT already describes a client. Bind via the I2C core,
++ * never borrow another driver's client or retry creation on -EBUSY. */
++static int begonia_subpmic_identity(struct i2c_client *c)
++{
++	struct device_node *child = c->dev.of_node;
++	struct device_node *bus = c->adapter->dev.of_node;
++	u32 addr;
++	u64 base;
++
++	if (!child || !bus || child->parent != bus ||
++	    !of_machine_is_compatible("mediatek,MT6785") ||
++	    !of_device_is_available(child) || !of_device_is_available(bus) ||
++	    !of_device_is_compatible(child, "mediatek,subpmic") ||
++	    !of_device_is_compatible(bus, "mediatek,i2c") ||
++	    !of_node_name_eq(child, "subpmic") ||
++	    child->phandle != 0x1e2 || c->addr != BEGONIA_MT6360_I2C_ADDR ||
++	    c->flags & (I2C_CLIENT_TEN | I2C_CLIENT_SLAVE) ||
++	    of_property_count_u32_elems(child, "reg") != 1 ||
++	    of_property_read_u32(child, "reg", &addr) || addr != c->addr ||
++	    of_property_read_u64(bus, "reg", &base) ||
++	    !begonia_mt6360_adapter_dt_identity(of_node_full_name(bus), base,
++						 bus->phandle))
++		return -ENODEV;
++	mutex_lock(&g_diag_lock);
++	if (g_stopping || g_client) {
++		mutex_unlock(&g_diag_lock);
++		return -EBUSY;
++	}
++	g_attach_attempts++;
++	g_adapter_present = true;
++	g_adapter_identity_proven = true;
++	g_adapter_nr = c->adapter->nr;
++	g_adapter_reg = base;
++	g_adapter_controller_phandle = bus->phandle;
++	g_adapter_parent_phandle = bus->parent ? bus->parent->phandle : 0;
++	g_parent_phandle_present = !!g_adapter_parent_phandle;
++	strscpy(g_adapter_name, c->adapter->name, sizeof(g_adapter_name));
++	strscpy(g_adapter_of, of_node_full_name(bus), sizeof(g_adapter_of));
++	g_state = "OF_PROBING";
++	mutex_unlock(&g_diag_lock);
++	return 0;
++}
++#endif
++
+ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
+ 				    const struct i2c_device_id *id)
+ {
+@@ -422,6 +471,11 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
+ 	u8 dev_info = 0;
+ 	int ret;
+ 
++#ifdef CONFIG_BEGONIA_MT6360_OF_ONLY
++	ret = begonia_subpmic_identity(client);
++	if (ret)
++		return ret;
++#endif
+ 	mutex_lock(&g_diag_lock);
+ 	if (g_attach_inflight && !g_probe_client_dev) {
+ 		g_probe_client_dev = &client->dev;
+@@ -516,6 +570,9 @@ MODULE_DEVICE_TABLE(i2c, begonia_mt6360_i2c_id);
+ static struct i2c_driver begonia_mt6360_i2c_driver = {
+ 	.driver = {
+ 		.name = "begonia_mt6360_diag",
++#ifdef CONFIG_BEGONIA_MT6360_OF_ONLY
++		.of_match_table = begonia_subpmic_match,
++#endif
+ 	},
+ 	.probe = begonia_mt6360_i2c_probe,
+ 	.remove = begonia_mt6360_i2c_remove,
+@@ -706,7 +763,8 @@ static int __init begonia_mt6360_vbus_init(void)
+ 		return -ENOMEM;
+ 	}
+ 	mutex_lock(&g_diag_lock);
+-	g_state = "STARTING";
++	g_state = IS_ENABLED(CONFIG_BEGONIA_MT6360_OF_ONLY) ?
++		"WAITING_FOR_OF_BIND" : "STARTING";
+ 	g_stopping = false;
+ 	g_attach_attempts = 0;
+ 	g_last_error = 0;
+@@ -735,7 +793,8 @@ static int __init begonia_mt6360_vbus_init(void)
+ 		g_proc_entry = NULL;
+ 		return ret;
+ 	}
+-	schedule_delayed_work(&g_attach_work, 0);
++	if (!IS_ENABLED(CONFIG_BEGONIA_MT6360_OF_ONLY))
++		schedule_delayed_work(&g_attach_work, 0);
+ 	return 0;
+ }
+ 
+diff --git a/drivers/soc/mediatek/begonia_android_obs.c b/drivers/soc/mediatek/begonia_android_obs.c
+index d9172235c..2785f7a81 100644
+--- a/drivers/soc/mediatek/begonia_android_obs.c
++++ b/drivers/soc/mediatek/begonia_android_obs.c
+@@ -52,6 +52,7 @@
+ #include <linux/random.h>
+ #include <linux/sort.h>
+ #include <linux/uaccess.h>
++#include <linux/begonia_teei_frontend.h>
+ #include "begonia_android_obs_core.h"
+ #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)
+ #include <trace/hooks/selinux.h>
+@@ -584,6 +585,7 @@ static int aobs_show(struct seq_file *m, void *v)
+ 	seq_puts(m, "META\tname_max\t64\n");
+ 	seq_puts(m, "META\tevent_sources\tsched_process_exec,sched_process_exit,kretprobe:path_mount,android_rvh_selinux_is_initialized\n");
+ 	seq_puts(m, "META\tservice_registration_kernel_source\tnone_userspace_only\n");
++	begonia_teei_frontend_show(m);
+ 	seq_printf(m, "#AOBS\tSCHEMA\t%d\n", AOBS_CORE_SCHEMA);
+ 
+ 	/* Stage table */
+diff --git a/include/linux/begonia_teei_frontend.h b/include/linux/begonia_teei_frontend.h
+new file mode 100644
+index 000000000..4ec3e0fc2
+--- /dev/null
++++ b/include/linux/begonia_teei_frontend.h
+@@ -0,0 +1,15 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#ifndef _LINUX_BEGONIA_TEEI_FRONTEND_H
++#define _LINUX_BEGONIA_TEEI_FRONTEND_H
++
++#include <linux/seq_file.h>
++
++#ifdef CONFIG_BEGONIA_TEEI
++void begonia_teei_frontend_show(struct seq_file *m);
++#else
++static inline void begonia_teei_frontend_show(struct seq_file *m)
++{
++	seq_puts(m, "META\tteei_frontend\tdisabled\n");
++}
++#endif
++#endif
+diff --git a/tools/mt6360_diag_test/check_mt6360_vbus_source.py b/tools/mt6360_diag_test/check_mt6360_vbus_source.py
+index 7d4f4ea8f..8fecb3505 100755
+--- a/tools/mt6360_diag_test/check_mt6360_vbus_source.py
++++ b/tools/mt6360_diag_test/check_mt6360_vbus_source.py
+@@ -34,14 +34,22 @@ def check_source():
+          "read-only power_supply name missing")
+     need("i2c5@11016000" in src and "i2c5" in src and "subpmic@34" in src,
+          "DT alias/subpmic basis comment missing")
+-    need("of_alias_get_id" in src or "i2c_add_adapter" in src,
+-         "DT alias adapter numbering not documented")
++    txn = DRIVER.with_name('begonia_mt6360_txn.h').read_text()
++    need('begonia_mt6360_adapter_dt_identity(' in src and '0x11016000ULL' in txn,
++         'controller identity must not depend on dynamic bus numbering')
++    need('begonia_subpmic_identity(client)' in src and 'WAITING_FOR_OF_BIND' in src,
++         'OF binding must verify the existing client')
+ 
+     # Exactly one I2C transfer call site and exactly one read-only transfer.
+     need(src.count("i2c_transfer(") == 1, "unexpected extra i2c_transfer call")
+-    need("msgs[1].flags = I2C_M_RD;" in src, "read phase not I2C_M_RD")
+-    need("msgs[1].len = 1;" in src, "read phase is not one byte")
+-    need("msgs[0].len = 2;" in src, "register-address phase is not two bytes")
++    need('m[1].flags = BEGONIA_MT6360_TXN_READ;' in txn and
++         '(wire[i].flags & BEGONIA_MT6360_TXN_READ) ? I2C_M_RD : 0' in src, 'read phase not I2C_M_RD')
++    need('m[1].len = 1; m[1].buf = val;' in txn and 'msg[i].len = wire[i].len;' in src,
++         'read phase is not one byte')
++    need('ra = (unsigned char)reg;' in txn and 'm[0].flags = 0; m[0].len = 1; m[0].buf = &ra;' in txn,
++         'PMU register index phase must be one byte without data')
++    need('reg != 0x0300 && reg != 0x0327 && reg != 0x034a && reg != 0x03e7' in txn,
++         'unrecognized register allowlist')
+     need("No register-data write exists" in src, "read-only register comment missing")
+     for pat in (r"i2c_smbus_write", r"regmap_write", r"i2c_master_send",
+                 r"i2c_smbus_read_word", r"\.set_property\s*="):
+@@ -66,10 +74,10 @@ def check_source():
+ 
+     # Deferred attach, bounded retry and observable error state.
+     for needle in ("INIT_DELAYED_WORK", "schedule_delayed_work",
+-                   "cancel_delayed_work_sync", "WAITING_FOR_ADAPTER",
++                   "cancel_delayed_work_sync", "ADAPTER_IDENTITY_UNVERIFIED",
+                    "WAITING_FOR_PROBE", "PROBE_FAILED", "RETRY_WAIT",
+                    "BEGONIA_MT6360_ATTACH_TRIES", "last_error=%d",
+-                   "adapter_nr=%d", "adapter_of=%s", "version=2"):
++                   "adapter_nr=%d", "adapter_of=%s", "version=3"):
+         need(needle in src, "lifecycle/diagnostic token missing: " + needle)
+     need("g_stopping" in src, "shutdown guard missing")
+     need("proc_remove" in src, "proc teardown missing")

@@ -264,10 +264,8 @@ static irqreturn_t ut_drv_irq_handler(int irq, void *dev)
 	return IRQ_HANDLED;
 }
 
-int register_ut_irq_handler(int irq)
+int register_ut_irq_handler(struct device *dev, int irq)
 {
-	return request_irq(irq, ut_drv_irq_handler,
-				0, "tz_drivers_service", NULL);
+	return devm_request_irq(dev, irq, ut_drv_irq_handler,
+				0, "tz_drivers_service", dev);
 }
-
-

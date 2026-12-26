@@ -683,6 +683,89 @@ static inline int nvt_touch_decode(const unsigned char *data,
 	return (int)frame->count;
 }
 
+/* Begonia: match the display lockdown bytes, never the trim or DT order. */
+static inline int nvt_panel_index(const unsigned char *lockdown, int len)
+{
+	if (!lockdown || len != 8)
+		return NVT_RC_ENODEV;
+	if (lockdown[0] == 0x53 && lockdown[1] == 0x42)
+		return 0;
+	if (lockdown[0] == 0x46 && lockdown[1] == 0x36)
+		return 1;
+	return NVT_RC_ENODEV;
+}
+
+/* SHA-256 of the raw decoded begonia-dev_14.0 firmware, not .ihex text. */
+static inline int nvt_image_match(int panel, unsigned long size,
+				  const unsigned char *digest)
+{
+	static const unsigned char expected[2][32] = {
+		{
+			0x0b, 0x57, 0xdd, 0x62, 0x86, 0x3f, 0x0f, 0x20,
+			0xea, 0x28, 0x52, 0x63, 0xa6, 0x67, 0xaf, 0x3f,
+			0xdd, 0x86, 0xf4, 0x84, 0x73, 0xe2, 0x3a, 0xc6,
+			0x38, 0xef, 0xeb, 0xa5, 0xc8, 0xf6, 0xad, 0x03,
+		},
+		{
+			0x3d, 0x7d, 0x13, 0xb4, 0x96, 0xe6, 0x74, 0x5e,
+			0xd5, 0x7f, 0x0a, 0x92, 0xbf, 0xdd, 0xc0, 0xcb,
+			0xef, 0xa7, 0x4e, 0xff, 0xeb, 0x7c, 0x52, 0x66,
+			0x31, 0x2c, 0x57, 0x62, 0x4c, 0xed, 0x4f, 0xad,
+		},
+	};
+	unsigned int i;
+
+	if (panel < 0 || panel > 1 || size != 118784 || !digest)
+		return NVT_RC_EINVAL;
+	for (i = 0; i < 32; i++)
+		if (digest[i] != expected[panel][i])
+			return NVT_RC_EINVAL;
+	return 0;
+}
+
+/* Stock INT_TRIGGER_TYPE is rising; GPIO flags 0x2001 are not IRQ flags. */
+static inline int nvt_irq_valid(int irq, unsigned int flags, unsigned int type)
+{
+	return irq > 0 && flags == 1 && (!type || type == 1);
+}
+
+/* Strict IRQ path: reject malformed packets as a whole before any event.
+ * A zero release packet remains valid; idle slots can also be padded FF.
+ */
+static inline int nvt_decode_irq(const unsigned char *data, unsigned int len,
+				 unsigned int fingers, unsigned int xmax,
+				 unsigned int ymax, struct nvt_touch_frame *frame)
+{
+	unsigned int i, count = 0, idle = 1;
+	int decoded;
+
+	if (!data || !frame || len != NVT_PROTO_FRAME_LEN || data[0] ||
+	    !fingers || fingers > NVT_PROTO_MAX_FINGERS || !xmax || !ymax)
+		return NVT_RC_EINVAL;
+	for (i = 0; i < NVT_PROTO_MAX_FINGERS; i++) {
+		unsigned int tag = data[1 + i * 6];
+		unsigned int state = tag & 7;
+
+		if (tag == 0xff)
+			continue;
+		idle = 0;
+		if (!tag)
+			continue;
+		if (!(tag >> 3) || (tag >> 3) > fingers || !state || state > 3)
+			return NVT_RC_EINVAL;
+		if (state != 3)
+			count++;
+	}
+	if (idle)
+		return NVT_RC_EIO;
+	decoded = nvt_touch_decode(data, len, fingers, xmax, ymax, frame);
+	if (decoded < 0 || (unsigned int)decoded != count) {
+		frame->count = 0;
+		return NVT_RC_EINVAL;
+	}
+	return decoded;
+}
+
 struct nvt_input_sink {
 	void *ctx;
 	void (*slot)(void *ctx, unsigned int slot);
@@ -718,6 +801,10 @@ static inline int nvt_touch_emit(const struct nvt_touch_frame *frame,
 		if (p->slot >= max_fingers || active[p->slot])
 			return NVT_RC_EINVAL;
 		active[p->slot] = 1;
+	}
+	for (i = 0; i < frame->count; i++) {
+		const struct nvt_touch_point *p = &frame->point[i];
+
 		sink->slot(sink->ctx, p->slot);
 		sink->slot_state(sink->ctx, 1);
 		sink->report_abs(sink->ctx, NVT_TOUCH_ABS_X, p->x);

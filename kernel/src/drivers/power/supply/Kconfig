@@ -917,4 +917,11 @@ config BEGONIA_MT6360_VBUS
 	  registers are read; no register-data write exists, no bus scan is
 	  performed and charging is never changed.
 
+config BEGONIA_MT6360_OF_ONLY
+	bool "Bind the existing Begonia DT subpmic instead of creating a client"
+	depends on BEGONIA_MT6360_VBUS=y
+	help
+	  Build-only diagnostic. Never create or unregister a DT client.
+	  An existing bound driver retains ownership, even if no data results.
+
 endif # POWER_SUPPLY
