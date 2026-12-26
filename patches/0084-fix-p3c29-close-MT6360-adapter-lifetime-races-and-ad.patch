@@ -1,0 +1,330 @@
+From 69c50900c436c7d771fef9aa5c8937c79d4bda32 Mon Sep 17 00:00:00 2001
+From: lead <lead@p3c29.local>
+Date: Sat, 26 Dec 2026 13:13:49 +0800
+Subject: [PATCH] fix(p3c29): close MT6360 adapter lifetime races and add v30.2
+ target
+
+---
+ BUILD.bazel                                   |  59 ++++++++
+ .../configs/begonia_gki_v302_combined.config  |   4 +
+ drivers/power/supply/begonia_mt6360_vbus.c    | 143 +++++++++++++++---
+ 3 files changed, 186 insertions(+), 20 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_v302_combined.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 64e928349..470c5ef7d 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4339,3 +4339,62 @@ copy_to_dist_dir(
+ )
+ 
+ # --- END begonia P3-C.28 v301 set ---
++
++# --- BEGIN begonia P3-C.29 v302 set ---
++# One device candidate only: inherit the audited combined feature set and
++# add this round's reviewed, combined-only opt-in fragment. No GPU/native-DRM
++# or previously frozen target is replaced.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_v302_combined_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_v302_combined",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_v302_combined_build_config",
++    defconfig_fragments = [
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_v302_combined_dist",
++    data = [
++        ":kernel_aarch64_begonia_v302_combined",
++    ],
++    flat = True,
++)
++
++# --- END begonia P3-C.29 v302 set ---
+\ No newline at end of file
+diff --git a/arch/arm64/configs/begonia_gki_v302_combined.config b/arch/arm64/configs/begonia_gki_v302_combined.config
+new file mode 100644
+index 000000000..de66214d5
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_v302_combined.config
+@@ -0,0 +1,4 @@
++# begonia combined v30.2 opt-in fragment (P3-C.29)
++# Inherits the audited v30.1 feature set. Add only symbols justified by final
++# reviewed changes; build-only GPU/native DRM remain excluded.
++CONFIG_BEGONIA_ANDROID_OBS=y
+\ No newline at end of file
+diff --git a/drivers/power/supply/begonia_mt6360_vbus.c b/drivers/power/supply/begonia_mt6360_vbus.c
+index 797a8375d..ae60bd607 100644
+--- a/drivers/power/supply/begonia_mt6360_vbus.c
++++ b/drivers/power/supply/begonia_mt6360_vbus.c
+@@ -48,6 +48,12 @@ static DEFINE_MUTEX(g_diag_lock);
+ static struct proc_dir_entry *g_proc_entry;
+ static struct i2c_client *g_client;
+ static struct i2c_client *g_diag_client;
++/* A new client is not yet in g_diag_client until new_client_device returns.
++ * Track that interval so a concurrent DEL_DEVICE cannot leave a stale pointer. */
++static struct i2c_adapter *g_inflight_adapter;
++static struct device *g_probe_client_dev;
++static struct device *g_inflight_removed_dev;
++static bool g_attach_inflight;
+ static struct power_supply *g_vbus_psy;
+ static struct delayed_work g_attach_work;
+ static bool g_stopping;
+@@ -106,8 +112,9 @@ struct begonia_mt6360_adapter_match {
+ 	bool parent_phandle_present;
+ };
+ 
+-/* Called with the I2C bus list held.  A match takes one device reference,
+- * returned to the caller as an i2c_adapter reference via i2c_put_adapter. */
++/* Called with the I2C bus list held.  A match takes the adapter owner's module
++ * reference and one device reference, returned as an i2c_adapter reference
++ * via i2c_put_adapter.  Undo the module pin if the device pin fails. */
+ static int begonia_mt6360_adapter_match_cb(struct device *dev, void *data)
+ {
+ 	struct begonia_mt6360_adapter_match *match = data;
+@@ -127,8 +134,12 @@ static int begonia_mt6360_adapter_match_cb(struct device *dev, void *data)
+ 	if (!begonia_mt6360_adapter_dt_identity(of_node_full_name(node), reg,
+ 					      phandle))
+ 		return 0;
+-	if (!get_device(dev))
++	if (!try_module_get(adap->owner))
+ 		return 0;
++	if (!get_device(dev)) {
++		module_put(adap->owner);
++		return 0;
++	}
+ 	match->adap = adap;
+ 	match->reg = reg;
+ 	match->controller_phandle = phandle;
+@@ -394,6 +405,17 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
+ 	u8 dev_info = 0;
+ 	int ret;
+ 
++	mutex_lock(&g_diag_lock);
++	if (g_attach_inflight && !g_probe_client_dev) {
++		g_probe_client_dev = &client->dev;
++		/* If an unrelated old client at this address was removed before
++		 * allocation, slab reuse can make its recorded pointer equal this
++		 * live client's address.  Now that probe is running, its identity
++		 * is exact; clear any pre-tag record. */
++		g_inflight_removed_dev = NULL;
++	}
++	mutex_unlock(&g_diag_lock);
++
+ 	/* Read-only probe identity: PMU page DEV_INFO at 0x0300. */
+ 	ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_DEV_INFO, &dev_info);
+ 	if (ret) {
+@@ -483,15 +505,48 @@ static struct i2c_driver begonia_mt6360_i2c_driver = {
+ 	.id_table = begonia_mt6360_i2c_id,
+ };
+ 
++/* An adapter can be removed while our client is still live or while
++ * i2c_new_client_device() is running its synchronous probe.  The device core
++ * emits DEL_DEVICE before removing or freeing the client.  Relinquish ownership
++ * of an armed client; during creation, remember the identity of a removed
++ * device because new_client_device() returns an unprotected pointer. */
++static int begonia_mt6360_i2c_notifier(struct notifier_block *nb,
++				      unsigned long action, void *data)
++{
++	struct device *dev = data;
++	struct i2c_client *client;
++
++	(void)nb;
++	if (action != BUS_NOTIFY_DEL_DEVICE)
++		return NOTIFY_DONE;
++	client = i2c_verify_client(dev);
++	mutex_lock(&g_diag_lock);
++	if (g_diag_client && &g_diag_client->dev == dev)
++		g_diag_client = NULL;
++	else if (g_attach_inflight && client &&
++		 (dev == g_probe_client_dev ||
++		  (!g_probe_client_dev && client->adapter == g_inflight_adapter &&
++		   dev->parent == &g_inflight_adapter->dev &&
++		   client->addr == BEGONIA_MT6360_I2C_ADDR)))
++		g_inflight_removed_dev = dev;
++	mutex_unlock(&g_diag_lock);
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block g_i2c_notifier = {
++	.notifier_call = begonia_mt6360_i2c_notifier,
++};
++
+ static void begonia_mt6360_try_attach(struct work_struct *work)
+ {
+ 	struct i2c_board_info info = {
+ 		I2C_BOARD_INFO("begonia_mt6360_diag", BEGONIA_MT6360_I2C_ADDR),
+ 	};
+ 	struct i2c_adapter *adap;
++	struct i2c_adapter *registered;
+ 	struct begonia_mt6360_adapter_match match;
+ 	struct i2c_client *client;
+-	bool ready, retry = false;
++	bool adapter_registered, ready = false, removed, retry = false;
+ 	unsigned int attempts;
+ 
+ 	mutex_lock(&g_diag_lock);
+@@ -533,19 +588,57 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
+ 	strscpy(g_adapter_name, adap->name, sizeof(g_adapter_name));
+ 	strscpy(g_adapter_of, of_node_full_name(adap->dev.of_node),
+ 		sizeof(g_adapter_of));
++	g_inflight_adapter = adap;
++	g_probe_client_dev = NULL;
++	g_inflight_removed_dev = NULL;
++	g_attach_inflight = true;
+ 	g_state = "ATTACHING";
+ 	mutex_unlock(&g_diag_lock);
+ 
+-	client = i2c_new_client_device(adap, &info);
+-	i2c_put_adapter(adap);
++	/*
++	 * i2c_del_adapter() detaches from the IDR before taking this mutex,
++	 * then walks existing children only after dropping it.  Keep the
++	 * creation and that walk ordered: a client registered while we hold
++	 * the mutex is either observed and unregistered by i2c_del_adapter()
++	 * after we unlock, or is not created because the IDR lookup failed.
++	 * Our adapter references keep the structure and owner alive either way.
++	 */
++	mutex_lock(&adap->userspace_clients_lock);
++	registered = i2c_get_adapter(adap->nr);
++	adapter_registered = registered == adap;
++	if (registered)
++		i2c_put_adapter(registered);
++	if (adapter_registered)
++		client = i2c_new_client_device(adap, &info);
++	else
++		client = ERR_PTR(-ENODEV);
++	mutex_unlock(&adap->userspace_clients_lock);
++	mutex_lock(&g_diag_lock);
++	removed = !IS_ERR(client) && g_inflight_removed_dev == &client->dev;
++	g_attach_inflight = false;
++	g_inflight_adapter = NULL;
++	g_probe_client_dev = NULL;
++	g_inflight_removed_dev = NULL;
+ 	if (IS_ERR(client)) {
+-		retry = true;
+-		mutex_lock(&g_diag_lock);
+ 		g_last_error = PTR_ERR(client);
+ 		g_state = "ATTACH_FAILED";
+-		if (g_attach_attempts >= BEGONIA_MT6360_ATTACH_TRIES)
+-			retry = false;
+-		mutex_unlock(&g_diag_lock);
++		retry = g_attach_attempts < BEGONIA_MT6360_ATTACH_TRIES;
++	} else if (removed) {
++		g_last_error = -ENODEV;
++		g_state = "RETRY_WAIT";
++		retry = g_attach_attempts < BEGONIA_MT6360_ATTACH_TRIES;
++	} else {
++		g_diag_client = client;
++		ready = (g_client == client);
++		if (!ready) {
++			g_last_error = g_last_error ? g_last_error : -EPROBE_DEFER;
++			g_state = "WAITING_FOR_PROBE";
++			retry = g_attach_attempts < BEGONIA_MT6360_ATTACH_TRIES;
++		}
++	}
++	mutex_unlock(&g_diag_lock);
++	i2c_put_adapter(adap);
++	if (IS_ERR(client)) {
+ 		pr_info("begonia_mt6360_vbus: cannot create 0x%02x client: %ld\n",
+ 			BEGONIA_MT6360_I2C_ADDR, PTR_ERR(client));
+ 		if (retry)
+@@ -553,16 +646,14 @@ static void begonia_mt6360_try_attach(struct work_struct *work)
+ 					      msecs_to_jiffies(BEGONIA_MT6360_RETRY_MS));
+ 		return;
+ 	}
+-
+-	mutex_lock(&g_diag_lock);
+-	g_diag_client = client;
+-	ready = (g_client == client);
+-	if (!ready) {
+-		g_last_error = g_last_error ? g_last_error : -EPROBE_DEFER;
+-		g_state = "WAITING_FOR_PROBE";
+-		retry = g_attach_attempts < BEGONIA_MT6360_ATTACH_TRIES;
++	if (removed) {
++		pr_info("begonia_mt6360_vbus: 0x%02x client removed during attach (attempt %u)\n",
++			BEGONIA_MT6360_I2C_ADDR, attempts);
++		if (retry)
++			schedule_delayed_work(&g_attach_work,
++					      msecs_to_jiffies(BEGONIA_MT6360_RETRY_MS));
++		return;
+ 	}
+-	mutex_unlock(&g_diag_lock);
+ 	if (ready)
+ 		return;
+ 
+@@ -595,6 +686,10 @@ static int __init begonia_mt6360_vbus_init(void)
+ 	g_attach_attempts = 0;
+ 	g_last_error = 0;
+ 	g_adapter_identity_proven = false;
++	g_attach_inflight = false;
++	g_inflight_adapter = NULL;
++	g_probe_client_dev = NULL;
++	g_inflight_removed_dev = NULL;
+ 	g_chip_id_read = false;
+ 	g_chip_vendor_valid = false;
+ 	g_chip_id_errno = 0;
+@@ -602,8 +697,15 @@ static int __init begonia_mt6360_vbus_init(void)
+ 	mutex_unlock(&g_diag_lock);
+ 	INIT_DELAYED_WORK(&g_attach_work, begonia_mt6360_try_attach);
+ 
++	ret = bus_register_notifier(&i2c_bus_type, &g_i2c_notifier);
++	if (ret) {
++		proc_remove(g_proc_entry);
++		g_proc_entry = NULL;
++		return ret;
++	}
+ 	ret = i2c_add_driver(&begonia_mt6360_i2c_driver);
+ 	if (ret) {
++		bus_unregister_notifier(&i2c_bus_type, &g_i2c_notifier);
+ 		proc_remove(g_proc_entry);
+ 		g_proc_entry = NULL;
+ 		return ret;
+@@ -627,6 +729,7 @@ static void __exit begonia_mt6360_vbus_exit(void)
+ 	if (client)
+ 		i2c_unregister_device(client);
+ 	i2c_del_driver(&begonia_mt6360_i2c_driver);
++	bus_unregister_notifier(&i2c_bus_type, &g_i2c_notifier);
+ 	if (g_proc_entry) {
+ 		proc_remove(g_proc_entry);
+ 		g_proc_entry = NULL;
+-- 
+2.43.0
+

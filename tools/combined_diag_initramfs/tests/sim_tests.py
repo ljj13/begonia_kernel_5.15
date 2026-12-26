@@ -186,7 +186,7 @@ def test_ready(qemu, init, work):
         "KERNEL_VERSION Linux version 5.15.0-p3d3-sim",
         "DEVICE_TREE_COMPATIBLE qcom,begonia,qcom,sm6225",
         "CONFIG timeout_s=2 (0=disabled) interval_s=1 fulllog_s=0 "
-        "(0=disabled) host_timeout_s=120 (0=disabled) action=poweroff "
+        "(0=disabled) host_timeout_s=900 (0=disabled) action=poweroff "
         "requested_udc=<auto> proto=2",
         "UDC_SCAN when=BOOT dir=/sys/class/udc count=1 names=musb-hdrc",
         "UDC_DEVICE when=BOOT name=musb-hdrc sysfs_link="
@@ -455,11 +455,11 @@ def test_cmdline_and_fallback(qemu, init, work):
         "detail=option=action value=bogus; allowed=poweroff|reboot|stay",
         "code=CMDLINE_UNKNOWN_OPTION stage=CMDLINE errno=22(EINVAL) "
         "detail=unknown option=usbdiag.unknown ignored",
-        "detail=option=timeout value=bad; default_timeout_s=600",
+        "detail=option=timeout value=bad; default_timeout_s=1800",
         "detail=requested=missing-udc; falling back to first sorted UDC="
         "musb-hdrc",
         "CONFIG timeout_s=1 (0=disabled) interval_s=1 fulllog_s=60 "
-        "(0=disabled) host_timeout_s=120 (0=disabled) action=poweroff "
+        "(0=disabled) host_timeout_s=900 (0=disabled) action=poweroff "
         "requested_udc=missing-udc proto=2",
         "GADGET_BOUND udc=musb-hdrc",
     ):

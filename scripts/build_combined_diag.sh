@@ -13,7 +13,7 @@ ROOT=$(dirname -- "$SCRIPT_DIR")
 SRC="$ROOT/tools/combined_diag_initramfs"
 TARGET="//common:kernel_aarch64_begonia_v201_combined_dist"
 FINAL_NAME="begonia-p3c13-v201-combined-boot.img"
-APPEND_CMDLINE="ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=600 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=120"
+APPEND_CMDLINE="ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=1800 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=900 usbdiag.proto=3"
 
 DIST=""
 OUT_DIR="$ROOT/artifacts"

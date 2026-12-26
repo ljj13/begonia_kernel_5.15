@@ -1,0 +1,203 @@
+{
+  "schema": "begonia-usbdiag-capture-manifest/1",
+  "runner_version": "1.0.1",
+  "created_utc": "2026-12-26T05:08:36.602Z",
+  "updated_utc": "2026-12-26T05:08:41.509Z",
+  "label": "p329-e5-production-simulated",
+  "anchor": {
+    "status": "ANCHORED",
+    "valid": true,
+    "hello_utc": "2026-12-26T05:05:50.414Z",
+    "hello_unix_ms": 1798261550414,
+    "hello_mono_s": null,
+    "reported_hello_mono_s": 86217.059789943,
+    "clock_guard": {
+      "checked": true,
+      "accepted": false,
+      "tolerance_s": 5,
+      "monotonic_elapsed_s": 733044.369,
+      "wall_elapsed_s": 168.081,
+      "difference_s": 732876.288,
+      "reason": "monotonic anchor is from another clock domain or has excessive clock skew; raw monotonic elapsed differs from UTC elapsed for the same HELLO"
+    },
+    "elapsed_s": 168.081,
+    "basis": "UTC host wall clock (monotonic clock-domain guard rejected cross-host/rebooted anchor)",
+    "basis_kind": "utc",
+    "source": "events.jsonl HELLO + collector accepted handshake monotonic anchor",
+    "session": 2,
+    "line_no": 1,
+    "generated_utc": "2026-12-26T05:08:38.494Z",
+    "generated_mono_s": 819261.4286626
+  },
+  "provenance": "SIMULATED",
+  "collector_state": "SIMULATED",
+  "slots": {
+    "hello": {
+      "id": "hello",
+      "label": "first valid HELLO",
+      "scheduled_offset_s": 0,
+      "state": "missed",
+      "reason": "late_before_capture_window",
+      "actual_offset_s": 168.081,
+      "decided_utc": "2026-12-26T05:08:38.932Z"
+    },
+    "t30": {
+      "id": "t30",
+      "label": "T+30s",
+      "scheduled_offset_s": 30,
+      "state": "missed",
+      "reason": "late_before_capture_window",
+      "actual_offset_s": 168.081,
+      "decided_utc": "2026-12-26T05:08:38.933Z"
+    },
+    "t60": {
+      "id": "t60",
+      "label": "T+60s",
+      "scheduled_offset_s": 60,
+      "state": "missed",
+      "reason": "late_before_capture_window",
+      "actual_offset_s": 168.081,
+      "decided_utc": "2026-12-26T05:08:38.934Z"
+    },
+    "t120": {
+      "id": "t120",
+      "label": "T+120s",
+      "scheduled_offset_s": 120,
+      "state": "captured_late",
+      "actual_offset_s": 168.559,
+      "lateness_s": 48.559,
+      "capture_utc": "2026-12-26T05:08:40.166Z",
+      "provenance": "SIMULATED",
+      "png": "p329-e5-production-simulated-20261226T050550414Z__t120.png",
+      "json": "p329-e5-production-simulated-20261226T050550414Z__t120.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "cee29c7af2dc3463d1a585f85756de06ac30c1e8ce949e8b92b1b47909c19ebd"
+    },
+    "t300": {
+      "id": "t300",
+      "label": "T+300s",
+      "scheduled_offset_s": 300,
+      "state": "missed",
+      "reason": "experiment_finished_before_due",
+      "actual_offset_s": 168.081,
+      "decided_utc": "2026-12-26T05:08:40.200Z"
+    },
+    "t600": {
+      "id": "t600",
+      "label": "T+600s",
+      "scheduled_offset_s": 600,
+      "state": "missed",
+      "reason": "experiment_finished_before_due",
+      "actual_offset_s": 168.081,
+      "decided_utc": "2026-12-26T05:08:40.201Z"
+    },
+    "end": {
+      "id": "end",
+      "label": "experiment end",
+      "scheduled_offset_s": null,
+      "state": "end",
+      "actual_offset_s": 169.795,
+      "lateness_s": 0,
+      "capture_utc": "2026-12-26T05:08:41.239Z",
+      "provenance": "SIMULATED",
+      "png": "p329-e5-production-simulated-20261226T050550414Z__end.png",
+      "json": "p329-e5-production-simulated-20261226T050550414Z__end.json",
+      "width": 1600,
+      "height": 2203,
+      "sha256_png": "278f716baf6d4cd93195509dd09c943d2686ee393cbaca4c3a6c8a31787ad302"
+    }
+  },
+  "captures": [
+    {
+      "milestone": "t120",
+      "timeliness": "captured_late",
+      "actual_offset_s": 168.559,
+      "capture_utc": "2026-12-26T05:08:40.166Z",
+      "provenance": "SIMULATED",
+      "png": "p329-e5-production-simulated-20261226T050550414Z__t120.png",
+      "json": "p329-e5-production-simulated-20261226T050550414Z__t120.json"
+    },
+    {
+      "milestone": "end",
+      "timeliness": "end",
+      "actual_offset_s": 169.795,
+      "capture_utc": "2026-12-26T05:08:41.239Z",
+      "provenance": "SIMULATED",
+      "png": "p329-e5-production-simulated-20261226T050550414Z__end.png",
+      "json": "p329-e5-production-simulated-20261226T050550414Z__end.json"
+    }
+  ],
+  "events": [
+    {
+      "utc": "2026-12-26T05:08:36.604Z",
+      "kind": "runner_started",
+      "simulated_flag": false,
+      "server_url": "spawned"
+    },
+    {
+      "utc": "2026-12-26T05:08:38.930Z",
+      "kind": "anchor_observed",
+      "hello_utc": "2026-12-26T05:05:50.414Z",
+      "basis": "utc"
+    },
+    {
+      "utc": "2026-12-26T05:08:38.932Z",
+      "kind": "slot_missed",
+      "slot": "hello",
+      "reason": "late_before_capture_window",
+      "actual_offset_s": 168.081
+    },
+    {
+      "utc": "2026-12-26T05:08:38.933Z",
+      "kind": "slot_missed",
+      "slot": "t30",
+      "reason": "late_before_capture_window",
+      "actual_offset_s": 168.081
+    },
+    {
+      "utc": "2026-12-26T05:08:38.934Z",
+      "kind": "slot_missed",
+      "slot": "t60",
+      "reason": "late_before_capture_window",
+      "actual_offset_s": 168.081
+    },
+    {
+      "utc": "2026-12-26T05:08:40.200Z",
+      "kind": "slot_missed",
+      "slot": "t300",
+      "reason": "experiment_finished_before_due",
+      "actual_offset_s": 168.081
+    },
+    {
+      "utc": "2026-12-26T05:08:40.201Z",
+      "kind": "slot_missed",
+      "slot": "t600",
+      "reason": "experiment_finished_before_due",
+      "actual_offset_s": 168.081
+    },
+    {
+      "utc": "2026-12-26T05:08:41.285Z",
+      "kind": "experiment_finished",
+      "offset_s": 168.081,
+      "exit_reason": null
+    }
+  ],
+  "out_dir": "D:\\Project\\REDMI\\_scratch\\p329_smoke70\\collector",
+  "evidence_dir": "D:\\Project\\REDMI\\_scratch\\p329_web_final_smoke",
+  "runner": {
+    "version": "1.0.1",
+    "node": "v24.15.0",
+    "platform": "win32"
+  },
+  "run_label": "p329-e5-production-simulated-20261226T050550414Z",
+  "server_url": "http://127.0.0.1:10196",
+  "browser": {
+    "executable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "headless": true,
+    "cdp": "Page.captureScreenshot"
+  },
+  "finished_utc": "2026-12-26T05:08:41.509Z",
+  "exit_code": 0
+}

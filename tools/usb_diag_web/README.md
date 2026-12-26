@@ -1,13 +1,16 @@
-# usb_diag_web — Begonia USB Diagnostic Dashboard 3.0
+# usb_diag_web — Begonia USB Diagnostic Dashboard 3.1 (P3-C.29 E5)
 
 Read-only Windows host Web Dashboard for the USB-Diag collector 1.3.0 output
-(and compatible with older collector archives).
+(and later collector snapshots, including `latest_telemetry.json` from 1.4.0) and
+compatible with older collector archives. No Node modules or third-party Python
+packages are needed; browser capture uses Node's built-ins only.
 It never opens a serial port, never sends a hardware command, never writes a
 register, and never talks to the target device. It only reads the collector's
 own output directory (`manifest.json`, `live_status.json`,
 `session_*/events.jsonl`, `session_*/commands.jsonl`,
-`session_*/session_summary.json`, `usb_event_summary.json`). The HTTP server
-binds **127.0.0.1 only** and only allows `GET`/`HEAD`.
+  `session_*/session_summary.json`, `usb_event_summary.json`). The HTTP server
+  also reads `latest_telemetry.json` when its schema and collector tool are valid.
+  It binds **127.0.0.1 only** and only allows `GET`/`HEAD`.
 
 ## Run
 
@@ -53,6 +56,51 @@ mode REPLAY, LIVE, SIMULATED or DISCONNECTED. Section 01 shows:
   (cumulative across sessions), CRC errors, reconnect count, target COM port;
 - live milestone strip at 60 / 120 / 180 / 240 / 300 / 600 seconds of active
   connected time, with the next milestone.
+
+## P3-C.29 live diagnostic bands
+
+Below the original overview, the dashboard renders a prominent source bar
+(SIMULATED / OFFLINE / REPLAY / LIVE) and eleven keyboard-operable tabs:
+
+| Tab | Content |
+| --- | --- |
+| Liveness | uptime, heartbeat sequence, CPU/load, memory; missing metrics stay missing |
+| USB | transport/state, frames, CRC, bad/dropped counters, measured PING RTT only |
+| Watchdog | binding, timeout/time-left, ping count, last feed and their source/quality |
+| Regulator | registered total, key VS1/VS2/Vcore rails, live internal/external relations, truncation |
+| Battery | voltage, current, estimated OCV/coulomb diagnostic, calibration reason |
+| Analog | measured VBIF/NTC/temperature, raw ADC words; nominal constants marked NOMINAL |
+| MT6360 | proved chip ID, I²C adapter identity, VBUS/charger online, actual errors |
+| Touch | T00–T17 ladder, trim, IRQ, frames, real coordinates and evidence-based classification |
+| Other | RTC, UFS and remaining observed subsystem fields |
+| Kernel alerts | bounded kernel warning/error/panic timeline with retention caveat |
+| Android diagnostics | verbatim Android observation cells |
+
+Each card shows its state (`REAL`, `ESTIMATED`, `NOMINAL`, `UNKNOWN`, `UNAVAILABLE`,
+`NOT_ENABLED`, `NOT_READ`, …), quality/reason where applicable, and source.
+`UNKNOWN`/`UNAVAILABLE`/`NOT_ENABLED` never become numeric zero or a nominal
+measurement. The diagnostics block exposes validity/truncated/observed per tab,
+read-only evidence, and the raw source. It is additive: legacy `telemetry`,
+`subsystems`, `sections`, logs and E4 replay shapes are retained.
+
+### Data integrity and clocks
+
+- Diagnostic `*_META/_CHUNK/_DECODED/_END` exchanges are reassembled only after
+  base64/length/CRC validation. Invalid, incomplete or inconsistent chunks never
+  populate values. Truncated data retains `TRUNCATED` and the relevant lower-bound
+  caveat. Additive event names are not discarded as unknown log lines.
+- `latest_telemetry.json` requires schema `begonia-usbdiag-latest-telemetry/1` and
+  collector tool identity. Only fully assembled, valid/truncated raw snapshots
+  replace the wire view; metadata-only/test records do not. The final adopted raw
+  is retained in the artifact and its interface source is named.
+- `capture_clock` anchors on the first accepted HELLO seen in persisted events (or
+  the accepted collector handshake). It prefers the absolute collector monotonic
+  clock only when its elapsed time agrees with UTC within the clock-guard tolerance;
+  cross-host/rebooted mono epochs and excessive skew are rejected and explicitly
+  labelled UTC-basis. Runner start time is never the experiment anchor.
+- The API remains read-only (`GET`/`HEAD`) with loopback-only binding; write
+  methods return 405 without accepting payloads. Untrusted device strings are
+  escaped in the UI.
 
 ## Second section: subsystem health and telemetry
 
@@ -129,6 +177,68 @@ The status model also exposes computed `state`, `stale`, `live`, `source`,
   taken by the workstream are under the P3-C.23 `tools_evidence/dashboard_*.png`
   files when present; if not present, capture the served page in a browser
   rather than treating a saved HTML file as a screenshot.
+
+### P3-C.29 tests and real Chrome capture
+
+From the repository root:
+
+```powershell
+python -m unittest discover -s tools/usb_diag_web/tests -p "test_*.py"
+node --test tools/usb_diag_web/tests/capture_runner.test.mjs
+```
+
+The Python suite covers the original contract plus wire reassembly/CRC/truncation,
+honest tri-state fields for all diagnostic producers, typed latest-snapshot
+adoption, clock guard and collector-directory integration. The Node suite covers
+clock domains, first-HELLO anchoring, lateness/missed/end planning, T+600 vs end
+distinctness, deduplication/resume and SIMULATED/OFFLINE provenance.
+
+The standalone dependency-free runner spawns this production server, controls a
+real installed Chrome/Edge over native CDP, captures an actual PNG of the full
+page, and saves the exact `/api/status` model shown at that moment:
+
+```powershell
+node tools/usb_diag_web/capture_runner.mjs `
+  --out D:\path\to\collector-output --evidence D:\path\to\evidence `
+  --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe" `
+  --label my-run
+```
+
+It needs Node >= 22 (built-in WebSocket/fetch) and Chrome or Edge. It does not
+use Playwright or ship dependencies. `--simulated` / `--replay` forward to the
+server; otherwise provenance is derived from the collector source. `--width` and
+`--height` are the CSS viewport (default 1600×1100); the PNG clip uses the full
+page dimensions. Use `--server-url http://127.0.0.1:<port>` to attach to a
+loopback dashboard instead of spawning one. Other options are shown by `--help`.
+
+Scheduled slots are `hello`, `t30`, `t60`, `t120`, `t300`, `t600`, `end`. The
+manifest records each slot's timeliness and the artifact records capture UTC,
+actual offset, lateness and basis. An on-time capture is within `--late-grace-s`
+(default 15 s). If the runner was absent, it records missed slots and may capture
+only the newest still-useful due slot as `captured_late` at its **actual** offset;
+it never backdates a screenshot. Experiment finish comes from a finished
+collector heartbeat/snapshot, page close, or the final safety deadline
+(`--max-duration-s`, default 720). Pending future slots become
+`experiment_finished_before_due`; `t600` and `end` remain distinct. Re-run with the
+same `--out`/`--evidence`/label to resume without duplicating files.
+
+Long-term production-collector browser evidence is in
+[`evidence/p3c29/e5_dashboard_simulated`](../../evidence/p3c29/e5_dashboard_simulated/):
+
+- [`capture-manifest.json`](../../evidence/p3c29/e5_dashboard_simulated/capture-manifest.json):
+  source SIMULATED, clock guard result, actual captured slots and missed reasons.
+- `p329-e5-production-simulated-20261226T050550414Z__t120.png` and `.json`:
+  real Chrome full-page capture, **1600×2203**, first available late slot at
+  actual offset +168.559 s (scheduled +120 s). Provenance **SIMULATED**, not hardware.
+- `p329-e5-production-simulated-20261226T050550414Z__end.png` and `.json`:
+  distinct end capture at +169.795 s, **1600×2203**, provenance **SIMULATED**.
+
+The collector-sourced fixture was already finished when capture began, so
+`hello`, `t30` and `t60` are honestly recorded missed (`late_before_capture_window`),
+`t300`/`t600` as `experiment_finished_before_due`, and `t120` as `captured_late`.
+On-time long-run scheduling is covered by the runner's schedule unit tests;
+arbitrary long real-device runtime and physical fault/touch behavior are outside
+this host-dashboard verification.
 
 Version constants and API shape are additive: existing `/api/status` keys
 (`source`, `live`, `live_label`, `sessions`, `telemetry`, `events`, `logs`,

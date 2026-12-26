@@ -27,7 +27,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "3.0.0"
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import diagnostics as diag_engine  # noqa: E402  (sibling module, stdlib-only)
+
+VERSION = "3.1.0"
 DASHBOARD_SCHEMA = "begonia-usbdiag-dashboard/3"
 DASHBOARD_VERSION = VERSION
 COLLECTOR_TARGET_VERSION = "1.3.0"
@@ -37,6 +42,9 @@ DEFAULT_PORT = 8765
 PORT = DEFAULT_PORT
 MILESTONES = (60, 120, 180, 240, 300, 600)
 DEFAULT_STALE_AFTER_S = 15.0
+# Monotonic and UTC elapsed for one anchor must agree to this tolerance.
+# Larger differences indicate a different host's monotonic epoch or clock skew.
+CAPTURE_CLOCK_TOLERANCE_S = 5.0
 TOPOLOGY = ("usb_phy", "mtu3", "udc", "gadget")
 
 _UI_PATH = Path(__file__).resolve().with_name("ui.html")
@@ -160,6 +168,7 @@ _KEY_SESSION_EVENTS = frozenset((
     "RTC", "REGULATOR", "BATTERY", "THERMAL", "TOUCH", "DRIVER_STATUS",
     "REBOOT_REASON", "ERROR", "SUMMARY",
 ))
+_STREAM_SESSION_EVENTS = frozenset(("HEARTBEAT", "KLOG", "LOG", "SCREEN", "STATUS", "PING", "PONG"))
 
 
 def _model_events(path: Path, limit: int):
@@ -190,7 +199,11 @@ def _model_events(path: Path, limit: int):
         if len(tail) < limit:
             tail.append(row)
             tail_idx.add(idx)
-        if str(row.get("event") or "") in _KEY_SESSION_EVENTS:
+        # Keep every one-shot response, including additive diagnostic META /
+        # CHUNK / DECODED / END frames whose names this reader may not know yet.
+        # Only the high-rate streams are bounded by the tail window.
+        event_name = str(row.get("event") or "")
+        if event_name in _KEY_SESSION_EVENTS or event_name not in _STREAM_SESSION_EVENTS:
             keyed[idx] = row
     tail.reverse()
     prefix = [row for idx, row in sorted(keyed.items()) if idx not in tail_idx]
@@ -385,7 +398,7 @@ def _absorb_regulator(telemetry: dict, ev: dict, fields: dict, reg_state):
         telemetry["regulator_received_chunks"] = received
 
 
-def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, touch_seen: list, driver_seen: list, reg_state: dict = None):
+def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, touch_seen: list, driver_seen: list, reg_state: dict = None, diag_state: dict = None):
     typ = str(ev.get("event") or "")
     fields = ev.get("fields") if isinstance(ev.get("fields"), dict) else {}
     host_time = ev.get("host_time")
@@ -399,6 +412,12 @@ def _absorb_event(telemetry: dict, ev: dict, kernel_log: list, error_log: list, 
             if _is_error_text(fields["text"]):
                 error_log.append(entry)
         return
+    diag_kind = None
+    if diag_state is not None:
+        diag_kind = diag_engine.ingest(diag_state, typ, fields, ev)
+        # Wire/diagnostic snapshots are structured evidence, not human ring-log lines.
+        if diag_kind is not None:
+            return
     if fields:
         previous_udc = telemetry.get("udc")
         for key in _DIRECT_FIELDS:
@@ -659,13 +678,133 @@ def _replay_session_count(model):
     return _int(c.get("sessions"), 0) if isinstance(c, dict) else 0
 
 
+def _capture_clock(ordered_events, sessions, status, now_unix, now_mono):
+    """Attribute a run to its first *accepted* HELLO, never to runner start.
+
+    Preference order for elapsed time: an explicit host monotonic field on the
+    accepted handshake; a projection onto the collector's published monotonic
+    heartbeat clock; UTC as a last resort (explicitly labelled). Restarting a
+    runner therefore cannot reset the schedule, and a later HELLO cannot win.
+    """
+    candidates = []
+    for ev in ordered_events:
+        if str(ev.get("event") or "") != "HELLO":
+            continue
+        fields = ev.get("fields") if isinstance(ev.get("fields"), dict) else {}
+        epoch = _float(ev.get("host_unix_ms"), None)
+        if epoch is not None and epoch > 1e12:
+            epoch /= 1000.0
+        if epoch is None:
+            epoch = _parse_utc(ev.get("host_time"))
+        if epoch is None:
+            continue
+        mono = next((_float(fields.get(k), None) for k in
+                     ("hello_mono_s", "accepted_mono_s", "host_monotonic_s") if _float(fields.get(k), None) is not None), None)
+        candidates.append({"epoch": epoch, "hello_utc": _utc_iso(epoch), "hello_mono_s": mono,
+                           "session": ev.get("session"), "line_no": ev.get("line_no"),
+                           "source": "events.jsonl HELLO (accepted identity gate)"})
+    if not candidates:
+        # A heartbeat can outlive an unavailable events file; only explicit
+        # accepted handshake identity is eligible here.
+        for s in sessions or []:
+            hs = s.get("handshake") if isinstance(s.get("handshake"), dict) else {}
+            if not (hs.get("hello_received") or hs.get("accepted")):
+                continue
+            epoch = _parse_utc(hs.get("hello_utc"))
+            if epoch is None:
+                continue
+            mono = next((_float(v, None) for v in (hs.get("hello_mono_s"), hs.get("accepted_mono_s"), s.get("accepted_mono_s")) if _float(v, None) is not None), None)
+            candidates.append({"epoch": epoch, "hello_utc": _utc_iso(epoch), "hello_mono_s": mono,
+                               "session": s.get("session"), "line_no": None,
+                               "source": "collector session handshake"})
+    # The collector persists the accepted handshake's absolute monotonic
+    # timestamp. Prefer it over a wall-clock projection when the event row
+    # itself only carries relative host_mono_ms.
+    for c in candidates:
+        if c.get("hello_mono_s") is not None:
+            continue
+        for s in sessions or []:
+            if s.get("session") != c.get("session"):
+                continue
+            hs = s.get("handshake") if isinstance(s.get("handshake"), dict) else {}
+            if not (hs.get("hello_received") or hs.get("accepted") or s.get("accepted_mono_s") is not None):
+                continue
+            hs_epoch = _parse_utc(hs.get("hello_utc"))
+            if hs_epoch is not None and abs(hs_epoch - c["epoch"]) > 2.0:
+                continue  # A different handshake in the same reused session is not this HELLO.
+            mono = next((_float(v, None) for v in (hs.get("hello_mono_s"), hs.get("accepted_mono_s"), s.get("accepted_mono_s")) if _float(v, None) is not None), None)
+            if mono is not None:
+                c["hello_mono_s"] = mono
+                c["source"] = "events.jsonl HELLO + collector accepted handshake monotonic anchor"
+                break
+    if not candidates:
+        return {"status": "NOT_OBSERVED", "valid": False, "reason": "no accepted HELLO with a host timestamp observed",
+                "elapsed_s": None, "hello_utc": None, "hello_mono_s": None, "basis": None}
+    anchor = min(candidates, key=lambda c: (c["epoch"], _int(c.get("session"), 0)))
+    st = status if isinstance(status, dict) else {}
+    mono = anchor.get("hello_mono_s")
+    basis = "monotonic (explicit accepted handshake)" if mono is not None else None
+    if mono is None:
+        heartbeat_mono = _float(st.get("updated_mono_s"), None)
+        heartbeat_wall = _float(st.get("updated_unix_ms"), None)
+        if heartbeat_wall is not None and heartbeat_wall > 1e12:
+            heartbeat_wall /= 1000.0
+        if heartbeat_wall is None:
+            heartbeat_wall = _parse_utc(st.get("updated_utc"))
+        if heartbeat_mono is not None and heartbeat_wall is not None and heartbeat_mono >= 0:
+            # Same-host pairing from one atomic heartbeat document. This is a
+            # projection (not a fabricated exact sample); UTC remains carried.
+            mono = heartbeat_mono - max(0.0, heartbeat_wall - anchor["epoch"])
+            basis = "monotonic (projected with collector heartbeat updated_mono_s)"
+    # A monotonic clock is meaningful only inside its own boot/kernel clock
+    # domain.  In particular, a WSL collector's CLOCK_MONOTONIC and a Windows
+    # browser/server's time.monotonic have unrelated origins.  Pair the
+    # collector's anchor with the same HELLO's UTC wall timestamp and refuse
+    # to subtract a local monotonic reading unless the two elapsed times
+    # agree.  This catches both cross-host reads and a rebooted clock domain.
+    wall_elapsed = max(0.0, float(now_unix) - anchor["epoch"])
+    clock_guard = {"checked": False, "accepted": False, "tolerance_s": CAPTURE_CLOCK_TOLERANCE_S}
+    reported_mono = mono
+    elapsed = wall_elapsed
+    basis_s = "utc"
+    if mono is not None and now_mono is not None:
+        mono_elapsed = float(now_mono) - float(mono)
+        delta = abs(mono_elapsed - wall_elapsed)
+        clock_guard = {"checked": True, "accepted": False, "tolerance_s": CAPTURE_CLOCK_TOLERANCE_S,
+                       "monotonic_elapsed_s": round(mono_elapsed, 3), "wall_elapsed_s": round(wall_elapsed, 3),
+                       "difference_s": round(delta, 3)}
+        if mono_elapsed >= 0 and delta <= CAPTURE_CLOCK_TOLERANCE_S:
+            elapsed = mono_elapsed
+            basis_s = "monotonic"
+            clock_guard["accepted"] = True
+            clock_guard["reason"] = "monotonic elapsed agrees with UTC elapsed for the same accepted HELLO"
+        else:
+            # Never expose an incompatible collector monotonic value as this
+            # viewer's clock.  Keep the reported evidence separately.
+            mono = None
+            clock_guard["reason"] = ("monotonic anchor is from another clock domain or has excessive clock skew; "
+                                     "raw monotonic elapsed differs from UTC elapsed for the same HELLO")
+            basis = "UTC host wall clock (monotonic clock-domain guard rejected cross-host/rebooted anchor)"
+    else:
+        mono = None
+        basis = "UTC host wall clock (collector monotonic anchor unavailable)"
+    return {"status": "ANCHORED", "valid": True, "hello_utc": anchor["hello_utc"],
+            "hello_unix_ms": int(round(anchor["epoch"] * 1000)), "hello_mono_s": mono,
+            "reported_hello_mono_s": reported_mono, "clock_guard": clock_guard,
+            "elapsed_s": round(elapsed, 3), "basis": basis, "basis_kind": basis_s,
+            "source": anchor["source"], "session": anchor["session"], "line_no": anchor.get("line_no"),
+            "generated_utc": _utc_iso(now_unix), "generated_mono_s": now_mono}
+
+
 def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now_unix=None,
-                      stale_after_s=None):
+                      stale_after_s=None, now_mono=None):
     """Build the read-only model. No I/O outside *out_dir*; no device access."""
     root = Path(out_dir)
     now = _float(now_unix, None)
     if now is None:
         now = time.time()
+    if now_mono is None:
+        now_mono = time.monotonic()
     stale_after = _float(stale_after_s, DEFAULT_STALE_AFTER_S)
     if stale_after is None or stale_after <= 0:
         stale_after = DEFAULT_STALE_AFTER_S
@@ -673,6 +812,12 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     manifest = _read_json(root / "manifest.json")
     status = _read_json(root / "live_status.json")
     summary_doc = _read_json(root / "usb_event_summary.json")
+    latest_doc = _read_json(root / "latest_telemetry.json")
+    if not (isinstance(latest_doc, dict)
+            and latest_doc.get("schema") == "begonia-usbdiag-latest-telemetry/1"
+            and str(latest_doc.get("tool") or "") in ("usb_diag_collector", "begonia-usbdiag-collector")):
+        # Never trust an arbitrary JSON file merely because of its filename.
+        latest_doc = None
     # A live collector 1.3 publishes live_status.json every ~0.5s and writes
     # manifest.json only when it shuts down. Treat a schema-valid heartbeat as
     # live provenance too; archived captures without a fresh unfinalised
@@ -692,7 +837,9 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
         status is not None or mode in ("collect", "collect-live", "live", "collector", "replay", "simulated", "simulation", "synthetic")
         or tool in ("usb_diag_collector", "begonia-usbdiag-collector")
     ))
-    sim_flag = bool(simulation) or mode in ("simulated", "simulation", "synthetic") or bool(manifest and (manifest.get("simulated") is True or manifest.get("synthetic") is True))
+    latest_sim = bool(latest_doc and (latest_doc.get("simulated") is True
+                                      or latest_doc.get("evidence_class") == "SIMULATED"))
+    sim_flag = bool(simulation) or latest_sim or mode in ("simulated", "simulation", "synthetic") or bool(manifest and (manifest.get("simulated") is True or manifest.get("synthetic") is True))
     replay_flag = bool(replay) or mode == "replay" or bool(manifest and (manifest.get("replay") is True or manifest.get("replay_of") is not None))
     auto_replay = False
     if not sim_flag and not replay_flag and live_provenance and status is None \
@@ -714,6 +861,7 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     touch_seen = []
     driver_seen = []
     reg_state = {}
+    diag_state = diag_engine.new_state()
     last_fields_epoch = None
     last_fields_raw = None
     event_order = 0
@@ -734,7 +882,7 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     events.sort(key=lambda item: (item[0], item[1], item[2], item[3]))
     ordered_events = [item[4] for item in events]
     for ev in ordered_events:
-        _absorb_event(telemetry, ev, kernel_log, error_log, touch_seen, driver_seen, reg_state)
+        _absorb_event(telemetry, ev, kernel_log, error_log, touch_seen, driver_seen, reg_state, diag_state)
         fields = ev.get("fields")
         if isinstance(fields, dict) and fields:
             ep = _parse_utc(ev.get("host_time"))
@@ -857,11 +1005,19 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
         notice = "NO_DATA - no readable collector output at this path; fields are not invented."
 
     # --- collector/session aggregates ------------------------------------------------------
-    frames_total = sum(_int(s.get("frames_received"), 0) for s in sessions)
-    crc_errors = sum(_int(s.get("crc_errors"), 0) for s in sessions)
-    bad_frames = sum(_int(s.get("bad_frames"), 0) for s in sessions)
-    dropped_frames = sum(_int(s.get("dropped_frames"), 0) for s in sessions)
-    reconnect_count = max(0, len(sessions) - 1)
+    # Aggregates are real only when at least one session actually published
+    # the counter.  An empty/missing producer must not look like a clean link
+    # with zero errors.  A present zero from a session remains a real zero.
+    def _session_counter(name):
+        vals = [_int(s.get(name), None) for s in sessions if isinstance(s, dict) and s.get(name) is not None]
+        vals = [v for v in vals if v is not None]
+        return sum(vals) if vals else None
+
+    frames_total = _session_counter("frames_received")
+    crc_errors = _session_counter("crc_errors")
+    bad_frames = _session_counter("bad_frames")
+    dropped_frames = _session_counter("dropped_frames")
+    reconnect_count = max(0, len(sessions) - 1) if sessions else None
     target_port = None
     target_baud = None
     for s in reversed(sessions):
@@ -1075,10 +1231,21 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     if (replay_flag or sim_flag) and stale:
         notices.append("Source is not live.")
 
+    capture_clock = _capture_clock(ordered_events, sessions, status, now, now_mono)
+    stack_base = {"capture_clock": capture_clock, "telemetry": telemetry, "sessions": sessions,
+                  "keepalive": keepalive, "kernel_log": kernel_log, "anomalies": anomalies,
+                  "timeline": timeline, "heartbeat_age_s": heartbeat_age_s}
+    diagnostics = diag_engine.build(diag_state, stack_base, latest_doc)
+    latest_finished = latest_doc.get("finished") if latest_doc and isinstance(latest_doc.get("finished"), bool) else None
+    heartbeat_finished = status.get("finished") if status is not None and isinstance(status.get("finished"), bool) else None
+    experiment_finished = True if (latest_finished is True or heartbeat_finished is True) else (
+        False if (latest_finished is False or heartbeat_finished is False) else None)
     raw = {
         "schema": "begonia-usbdiag-dashboard-raw/3", "generated_utc": _utc_iso(now),
         "telemetry": telemetry, "kernel_log": kernel_log, "error_log": error_log,
         "sessions": sessions, "manifest": manifest, "live_status": status,
+        "diagnostics": diag_state,
+        "latest_telemetry": latest_doc,
     }
 
     model = {
@@ -1110,7 +1277,8 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
             "data_age_s": round(data_age_s, 3) if data_age_s is not None else None,
             "has_live_status": status is not None,
             "files": {"manifest": manifest is not None, "live_status": status is not None,
-                      "usb_event_summary": summary_doc is not None},
+                      "usb_event_summary": summary_doc is not None,
+                      "latest_telemetry": latest_doc is not None},
         },
         "collector": {
             "tool": tool or None, "version": collector_version or None, "mode": mode or None,
@@ -1126,6 +1294,18 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
             "rejected_attempts": len(((manifest or {}).get("rejected_attempts") or [])) if isinstance((manifest or {}).get("rejected_attempts"), list) else 0,
         },
         "telemetry": telemetry,
+        "diagnostics": diagnostics,
+        "capture_clock": capture_clock,
+        "experiment_finished": experiment_finished,
+        "latest_telemetry": {
+            "validated": latest_doc is not None,
+            "updated_utc": latest_doc.get("updated_utc") if latest_doc else None,
+            "updated_mono_s": latest_doc.get("updated_mono_s") if latest_doc else None,
+            "finished": latest_finished,
+            "exit_reason": latest_doc.get("exit_reason") if latest_doc else None,
+            "evidence_class": latest_doc.get("evidence_class") if latest_doc else None,
+            "interfaces": sorted((latest_doc.get("interfaces") or {}).keys()) if latest_doc else [],
+        },
         "overview": overview,
         "first_screen": overview,
         # Convenient top-level aliases used by clients/tests.
@@ -1165,7 +1345,8 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
         "sessions": sessions,
         "subsystems": subsystems,
         "sections": {"overview": overview, "subsystems": subsystems,
-                     "recent_log": kernel_log[-80:], "timeline": timeline, "anomalies": anomalies},
+                     "recent_log": kernel_log[-80:], "timeline": timeline, "anomalies": anomalies,
+                     "diagnostics": diagnostics["sections"], "kernel_alerts": diagnostics["kernel_alerts"]},
         "timeline": timeline,
         "anomalies": anomalies,
         "recent_log": kernel_log[-80:],
@@ -1282,8 +1463,18 @@ def make_handler(out_dir, simulation=False, poll_ms=1000, replay=False, stale_af
             self._handle(head=True)
 
         def _method_not_allowed(self):
+            # Drain a bounded request body before closing. Leaving bytes
+            # unread makes Windows reset the socket, hiding the honest 405
+            # response from clients. Never process the submitted body.
+            try:
+                pending = min(65536, max(0, int(self.headers.get("Content-Length") or 0)))
+                if pending:
+                    self.rfile.read(pending)
+            except (ValueError, OSError):
+                pass
+            self.close_connection = True
             self._send(405, json.dumps({"error": "method_not_allowed", "allowed": ["GET", "HEAD"]}),
-                       extra={"Allow": "GET, HEAD"})
+                       extra={"Allow": "GET, HEAD", "Connection": "close"})
 
         do_POST = _method_not_allowed
         do_PUT = _method_not_allowed

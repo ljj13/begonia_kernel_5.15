@@ -1,0 +1,1344 @@
+=== success_exit ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x55a8ab56a060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+CHECK_OK init creates proc and registers driver
+CHECK_OK init queues first attach work
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=1 pending_after=0
+CHECK_OK run first attach callback
+CHECK_OK client created
+CHECK_OK new client and successful probe (1/1/1)
+CHECK_OK one valid read-only probe transfer
+CHECK_OK power_supply registered once
+CHECK_OK created client is registered, bound, live
+CHECK_FAIL line=124 scenario=success_exit callback pin plus registered-adapter lookup each take one module reference (1/1)
+CHECK_FAIL line=127 scenario=success_exit callback pin plus lookup each take one device reference (1/1)
+CHECK_FAIL line=130 scenario=success_exit lookup and post-create i2c_put_adapter each release both refs (1/1)
+CHECK_OK adapter module still has live load ref after put (1 unloaded=0)
+CHECK_OK adapter registration and client parent refs remain (2)
+CHECK_OK ready path schedules no extra work
+CHECK_OK no removal before module exit
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x55a8ab56a060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK exit unregisters client once; remove once
+CHECK_OK exit releases client registration
+CHECK_OK exit synchronously cancels the idle delayed work
+CHECK_OK exit removes proc and driver
+CHECK_OK exit drops child parent ref but not live adapter registration
+EVENT work_runner idle
+CHECK_OK no callback runs after exit cancel
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK controller teardown does not re-enter client
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=success_exit checks=55 failures=3 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=success_exit rc=1
+=== try_get_fails ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x5de15361a060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get injected_failure owner=fake_i2c_mt65xx_owner ref=1
+EVENT i2c_for_each_dev callback_ret=0
+DRIVER_LOG pr_info begonia_mt6360_vbus: no DT-verified i2c5@11016000 adapter (attempt 1); no transfer
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK run attach; failed module pin still retries
+CHECK_OK try_module_get failure exercised (1/1/0)
+CHECK_OK no device ref after failed module pin
+CHECK_OK failed acquisition releases nothing
+CHECK_OK failed acquire neither increments nor unloads owner
+CHECK_OK no creation/transfer; one retry pending
+EVENT cancel_delayed_work_sync was_pending=1
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x5de15361a060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK unload cancels the pending retry
+CHECK_OK no client exists to remove
+EVENT work_runner idle
+CHECK_OK canceled retry never executes
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=0+1+0)
+CHECK_OK get_device outcomes account for calls (0=0+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=0 module_put=0 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (0 <= 0)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+RESULT scenario=try_get_fails checks=25 failures=0 driver_calls: try_get=1 module_put=0 get_device=0 put_device=0 unregister=0 remove=0 cancel=1
+RUN_EXIT scenario=try_get_fails rc=0
+=== get_device_fails ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x5bd6cb0fe060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device injected_failure
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT i2c_for_each_dev callback_ret=0
+DRIVER_LOG pr_info begonia_mt6360_vbus: no DT-verified i2c5@11016000 adapter (attempt 1); no transfer
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK run attach with injected device pin failure
+CHECK_OK module pin succeeds before device pin (1/1)
+CHECK_OK device pin failure exercised
+CHECK_OK failure rolls back only module ref; no put_device
+CHECK_OK module ref restored to load ref (1 unloaded=0)
+CHECK_OK no client created; retry pending
+EVENT cancel_delayed_work_sync was_pending=1
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x5bd6cb0fe060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK pending retry canceled without fake client
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=0+1+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (0 <= 0)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+RESULT scenario=get_device_fails checks=23 failures=0 driver_calls: try_get=1 module_put=1 get_device=1 put_device=0 unregister=0 remove=0 cancel=1
+RUN_EXIT scenario=get_device_fails rc=0
+=== new_client_failure_then_success ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x5b635a279060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT i2c_new_client_device injected_error=-12
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=1
+DRIVER_LOG pr_info begonia_mt6360_vbus: cannot create 0x34 client: -12
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK creation failure path queues retry
+CHECK_OK creation error before allocation
+CHECK_FAIL line=227 scenario=new_client_failure_then_success creation error still releases adapter module and device refs
+CHECK_OK adapter remains live with only registration refs
+EVENT work_runner enter run=2
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=2 pending_after=0
+CHECK_OK run queued retry after creation failure
+CHECK_OK retry creates and binds client
+CHECK_FAIL line=236 scenario=new_client_failure_then_success second creation balances both adapter refs
+CHECK_OK owner loaded; adapter has child ref; no retry queued
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x5b635a279060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK successful retry's client removed once at exit
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=new_client_failure_then_success checks=42 failures=2 driver_calls: try_get=2 module_put=2 get_device=2 put_device=2 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=new_client_failure_then_success rc=1
+=== probe_defer_then_success ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x6551e687b060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer injected_error=-517
+DRIVER_LOG dev_err DEV_INFO read failed: -517
+EVENT driver_probe returned=-517
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT i2c_unregister_device begin addr=0x34 bound=0
+EVENT bus_notifier action=0x4 kind=2
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK deferred probe path queues retry
+CHECK_OK deferred client is detached without remove callback
+CHECK_OK deferred probe: one failed probe, no bound remove
+CHECK_OK first probe fails at read before power_supply registration
+CHECK_FAIL line=268 scenario=probe_defer_then_success adapter refs balanced on deferred creation
+CHECK_OK deferred child returned its parent ref
+EVENT work_runner enter run=2
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=2 pending_after=0
+CHECK_OK run retry after defer
+CHECK_OK second probe succeeds with a fresh client
+CHECK_OK fresh client is live
+CHECK_FAIL line=282 scenario=probe_defer_then_success retry adapter refs balanced; live child holds parent
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x6551e687b060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK exit removes only retry's bound client; first already removed
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=probe_defer_then_success checks=44 failures=2 driver_calls: try_get=2 module_put=2 get_device=2 put_device=2 unregister=2 remove=1 cancel=1
+RUN_EXIT scenario=probe_defer_then_success rc=1
+=== probe_power_supply_failure_then_success ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x56e9c0cda060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register injected_error=-12
+DRIVER_LOG dev_err power_supply register failed: -12
+EVENT driver_probe returned=-12
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT i2c_unregister_device begin addr=0x34 bound=0
+EVENT bus_notifier action=0x4 kind=2
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK power_supply registration failure queues retry
+CHECK_OK probe got to power_supply registration and got injected error
+CHECK_OK failed unbound probe client was unregistered once
+CHECK_FAIL line=307 scenario=probe_power_supply_failure_then_success adapter refs balanced after power_supply failure
+EVENT work_runner enter run=2
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=2 pending_after=0
+CHECK_OK retry probe after registration fault
+CHECK_OK retry registers power_supply and binds
+CHECK_FAIL line=315 scenario=probe_power_supply_failure_then_success retry success keeps correct refs
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x56e9c0cda060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK exit removes bound retry client exactly once
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=probe_power_supply_failure_then_success checks=41 failures=2 driver_calls: try_get=2 module_put=2 get_device=2 put_device=2 unregister=2 remove=1 cancel=1
+RUN_EXIT scenario=probe_power_supply_failure_then_success rc=1
+=== adapter_unregister_live ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x59d37ea94060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=1 pending_after=0
+CHECK_OK attach succeeds before controller teardown
+CHECK_OK live client holds parent adapter
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT bus_notifier action=0x4 kind=1
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK adapter removal unregisters child once
+CHECK_OK bound child saw remove and was freed with adapter
+CHECK_FAIL line=344 scenario=adapter_unregister_live owner module ref unaffected by teardown
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x59d37ea94060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK module exit does not touch freed client after adapter removal
+CHECK_OK exit still removes proc and driver
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=adapter_unregister_live checks=24 failures=1 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=adapter_unregister_live rc=1
+=== explicit_unbind_then_exit ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x594b09bf9060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=1 pending_after=0
+CHECK_OK attach succeeds before explicit unbind
+CHECK_OK client bound before unbind
+EVENT driver_remove via=explicit_sysfs_unbind addr=0x34
+CHECK_OK sysfs unbind calls remove but leaves device registered and alive
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=0
+EVENT bus_notifier action=0x4 kind=2
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x594b09bf9060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK exit unregisters the still-existing client once
+CHECK_OK unbound diagnostic client not leaked at module exit
+CHECK_OK refs balanced after unbind/exit
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=explicit_unbind_then_exit checks=39 failures=0 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=explicit_unbind_then_exit rc=0
+=== no_adapter_retry_cancel ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x631a709a7060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+DRIVER_LOG pr_info begonia_mt6360_vbus: no DT-verified i2c5@11016000 adapter (attempt 1); no transfer
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK absent DT adapter queues retry
+CHECK_OK no object references obtained when no adapter matches
+CHECK_OK no client creation or transfer without matching adapter
+CHECK_OK init and absent-adapter retry scheduled; one callback ran
+EVENT cancel_delayed_work_sync was_pending=1
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x631a709a7060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK module unload cancels pending delayed work
+CHECK_OK no client cleanup required; driver deregistered
+EVENT work_runner idle
+CHECK_OK canceled retry does not execute
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (0=0+0+0)
+CHECK_OK get_device outcomes account for calls (0=0+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=0 module_put=0 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (0 <= 0)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=no_adapter_retry_cancel checks=24 failures=0 driver_calls: try_get=0 module_put=0 get_device=0 put_device=0 unregister=0 remove=0 cancel=1
+RUN_EXIT scenario=no_adapter_retry_cancel rc=0
+=== external_del_before_probe_then_retry ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x5cb737aa8060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+CHECK_OK initial attach is queued
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT inject external unregister of new client before probe
+EVENT i2c_unregister_device begin addr=0x34 bound=0
+EVENT bus_notifier action=0x4 kind=2
+EVENT core_put kind=1 why=client_parent ref=2
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=1
+EVENT i2c_unregister_device INVALID stale_or_second_unregister known=1 released=1 registered=0
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK run attach with concurrent external deletion
+CHECK_OK external remover unregistered and released first client
+CHECK_FAIL line=423 scenario=external_del_before_probe_then_retry driver does not second-unregister the dangling pointer (2/1)
+CHECK_OK removed-during-attach path queues a fresh retry
+CHECK_FAIL line=428 scenario=external_del_before_probe_then_retry adapter module/device refs are paired and adapter parent ref is dropped
+CHECK_OK probe/remove count matches point of external deletion (0)
+CHECK_OK notifier remains armed for the retry
+EVENT work_runner enter run=2
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=2 pending_after=0
+CHECK_OK fresh retry runs
+CHECK_OK retry creates and binds a distinct live client
+CHECK_FAIL line=443 scenario=external_del_before_probe_then_retry two successful adap pins are each paired with i2c_put_adapter
+CHECK_OK successful retry queues no more work
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x5cb737aa8060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_FAIL line=451 scenario=external_del_before_probe_then_retry exit unregisters only the live retry client (3/1)
+CHECK_OK all module/device refs balanced after recovery and exit
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_FAIL line=54 scenario=external_del_before_probe_then_retry no stale/second i2c_unregister_device (1)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_FAIL line=54 scenario=external_del_before_probe_then_retry no stale/second i2c_unregister_device (1)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=external_del_before_probe_then_retry checks=47 failures=6 driver_calls: try_get=2 module_put=2 get_device=2 put_device=2 unregister=3 remove=1 cancel=1
+RUN_EXIT scenario=external_del_before_probe_then_retry rc=1
+=== external_del_after_probe_then_retry ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x597ac6cb9060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+CHECK_OK initial attach is queued
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT inject external unregister of new client after probe
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=2
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=1
+EVENT i2c_unregister_device INVALID stale_or_second_unregister known=1 released=1 registered=0
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK run attach with concurrent external deletion
+CHECK_OK external remover unregistered and released first client
+CHECK_FAIL line=423 scenario=external_del_after_probe_then_retry driver does not second-unregister the dangling pointer (2/1)
+CHECK_OK removed-during-attach path queues a fresh retry
+CHECK_FAIL line=428 scenario=external_del_after_probe_then_retry adapter module/device refs are paired and adapter parent ref is dropped
+CHECK_OK probe/remove count matches point of external deletion (1)
+CHECK_OK notifier remains armed for the retry
+EVENT work_runner enter run=2
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=2 pending_after=0
+CHECK_OK fresh retry runs
+CHECK_OK retry creates and binds a distinct live client
+CHECK_FAIL line=443 scenario=external_del_after_probe_then_retry two successful adap pins are each paired with i2c_put_adapter
+CHECK_OK successful retry queues no more work
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x597ac6cb9060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_FAIL line=451 scenario=external_del_after_probe_then_retry exit unregisters only the live retry client (3/1)
+CHECK_OK all module/device refs balanced after recovery and exit
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_FAIL line=54 scenario=external_del_after_probe_then_retry no stale/second i2c_unregister_device (1)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_FAIL line=54 scenario=external_del_after_probe_then_retry no stale/second i2c_unregister_device (1)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (2=2+0+0)
+CHECK_OK get_device outcomes account for calls (2=2+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=2 module_put=2 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (2 <= 2)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=external_del_after_probe_then_retry checks=47 failures=6 driver_calls: try_get=2 module_put=2 get_device=2 put_device=2 unregister=3 remove=2 cancel=1
+RUN_EXIT scenario=external_del_after_probe_then_retry rc=1
+=== unrelated_del_before_probe_not_suppressed ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x58b6d8224060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT inject unrelated same-address DEL before probe ptr=0x7ffe125400b0
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=1 pending_after=0
+CHECK_OK attach survives an unrelated matching DEL
+CHECK_OK real new client remains owned, bound, and live
+CHECK_OK driver neither releases nor suppresses the real client
+CHECK_FAIL line=479 scenario=unrelated_del_before_probe_not_suppressed unrelated DEL does not disturb reference pairing
+CHECK_OK accepted client needs no retry
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x58b6d8224060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK normal exit unregisters the real client exactly once
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=unrelated_del_before_probe_not_suppressed checks=39 failures=1 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=unrelated_del_before_probe_not_suppressed rc=1
+=== unrelated_del_after_probe_not_suppressed ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x5c69b6f83060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT inject unrelated same-address DEL after probe ptr=0x7fff10c8bcd0
+EVENT bus_notifier action=0x4 kind=2
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=1 pending_after=0
+CHECK_OK attach survives an unrelated matching DEL
+CHECK_OK real new client remains owned, bound, and live
+CHECK_OK driver neither releases nor suppresses the real client
+CHECK_FAIL line=479 scenario=unrelated_del_after_probe_not_suppressed unrelated DEL does not disturb reference pairing
+CHECK_OK accepted client needs no retry
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x5c69b6f83060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK normal exit unregisters the real client exactly once
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=unrelated_del_after_probe_not_suppressed checks=39 failures=1 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=unrelated_del_after_probe_not_suppressed rc=1
+=== reused_address_stale_del_before_probe_not_suppressed ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x603348b08060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT inject stale same-address DEL before probe tag ptr=0x603348b083e0
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=1 pending_after=0
+CHECK_OK attach survives an unrelated matching DEL
+CHECK_OK real new client remains owned, bound, and live
+CHECK_OK driver neither releases nor suppresses the real client
+CHECK_FAIL line=479 scenario=reused_address_stale_del_before_probe_not_suppressed unrelated DEL does not disturb reference pairing
+CHECK_OK accepted client needs no retry
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x603348b08060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK normal exit unregisters the real client exactly once
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter holds registration plus each live child parent ref (1)
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT core_put kind=1 why=adapter_registration ref=0
+EVENT core_release kind=adapter registered=0
+EVENT i2c_del_adapter returned refs_after=0
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=reused_address_stale_del_before_probe_not_suppressed checks=39 failures=1 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=reused_address_stale_del_before_probe_not_suppressed rc=1
+=== adapter_del_before_idr_lookup_retry ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x5cc9397e9060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+CHECK_OK initial attach queued
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=2
+EVENT work_runner leave run=1 pending_after=0
+CHECK_OK attach races controller adapter removal
+CHECK_FAIL line=510 scenario=adapter_del_before_idr_lookup_retry adapter deletion serialized once on userspace_clients_lock (0/0/0)
+CHECK_FAIL line=515 scenario=adapter_del_before_idr_lookup_retry failed IDR lookup suppresses creation before allocation
+CHECK_OK no client existed for adapter deletion to unregister
+CHECK_FAIL line=529 scenario=adapter_del_before_idr_lookup_retry missing/deleted adapter schedules a retry
+CHECK_FAIL line=531 scenario=adapter_del_before_idr_lookup_retry driver drops last adapter ref only after deferred teardown (2 reg=1 released=0)
+CHECK_OK lookup and attach adapter pins are paired (1/1 1/1)
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=1
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x5cc9397e9060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_FAIL line=547 scenario=adapter_del_before_idr_lookup_retry exit cancels retry and never touches a removed client again
+CHECK_FAIL line=551 scenario=adapter_del_before_idr_lookup_retry module and adapter settle with no double deletion
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_FAIL line=85 scenario=adapter_del_before_idr_lookup_retry adapter registration released only after children (ref=1 released=0 registered=1)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=adapter_del_before_idr_lookup_retry checks=27 failures=7 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=adapter_del_before_idr_lookup_retry rc=1
+=== adapter_del_during_creation_retry ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x59b440244060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+CHECK_OK initial attach queued
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT inject adapter deletion inside creation before allocation
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT bus_notifier action=0x4 kind=1
+EVENT core_put kind=1 why=adapter_registration ref=1
+EVENT i2c_del_adapter returned refs_after=1
+EVENT i2c_new_client_device adapter_gone
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=0
+EVENT core_release kind=adapter registered=0
+DRIVER_LOG pr_info begonia_mt6360_vbus: cannot create 0x34 client: -19
+EVENT schedule_delayed_work queued delay=250
+EVENT work_runner leave run=1 pending_after=1
+CHECK_OK attach races controller adapter removal
+CHECK_FAIL line=510 scenario=adapter_del_during_creation_retry adapter deletion serialized once on userspace_clients_lock (1/0/0)
+CHECK_FAIL line=520 scenario=adapter_del_during_creation_retry deferred adapter walk removes the newly linked child exactly once (1/0/0)
+CHECK_FAIL line=525 scenario=adapter_del_during_creation_retry creation cannot leave a client alive on the deleted adapter
+CHECK_OK missing/deleted adapter schedules a retry
+CHECK_OK driver drops last adapter ref only after deferred teardown (0 reg=0 released=1)
+CHECK_FAIL line=537 scenario=adapter_del_during_creation_retry lookup and attach adapter pins are paired (1/1 1/1)
+EVENT cancel_delayed_work_sync was_pending=1
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x59b440244060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_FAIL line=547 scenario=adapter_del_during_creation_retry exit cancels retry and never touches a removed client again
+CHECK_OK module and adapter settle with no double deletion
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (1)
+RESULT scenario=adapter_del_during_creation_retry checks=27 failures=5 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=0 remove=0 cancel=1
+RUN_EXIT scenario=adapter_del_during_creation_retry rc=1
+=== adapter_del_after_probe_retry ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x62d06a5e8060
+EVENT i2c_add_driver name=begonia_mt6360_diag
+EVENT schedule_delayed_work queued delay=0
+HARNESS begonia_mt6360_host_init returned=0
+CHECK_OK initial attach queued
+EVENT work_runner enter run=1
+EVENT try_module_get ok owner=fake_i2c_mt65xx_owner ref=2
+EVENT get_device ok kind=1 ref=2
+EVENT i2c_for_each_dev callback_ret=1
+EVENT core_get kind=1 why=client_parent ref=3
+EVENT i2c_new_client_device allocated addr=0x34 name=begonia_mt6360_diag client_ref=1 adapter_ref=3
+EVENT driver_probe begin addr=0x34
+EVENT i2c_transfer read_register_low=0x00 value=0x53
+EVENT devm_power_supply_register name=begonia-vbus
+DRIVER_LOG dev_info MT6360 read-only diagnostic ready (DEV_INFO=0x53, power_supply=begonia-vbus)
+EVENT driver_probe returned=0
+EVENT inject adapter deletion after probe before child klist link
+EVENT i2c_del_adapter detached IDR nr=7
+EVENT i2c_del_adapter child walk begin
+EVENT bus_notifier action=0x4 kind=1
+EVENT core_put kind=1 why=adapter_registration ref=2
+EVENT i2c_del_adapter returned refs_after=2
+EVENT module_put ok owner=fake_i2c_mt65xx_owner ref=1 unloaded=0
+EVENT put_device kind=1 ref=1
+EVENT work_runner leave run=1 pending_after=0
+CHECK_OK attach races controller adapter removal
+CHECK_FAIL line=510 scenario=adapter_del_after_probe_retry adapter deletion serialized once on userspace_clients_lock (1/0/0)
+CHECK_FAIL line=520 scenario=adapter_del_after_probe_retry deferred adapter walk removes the newly linked child exactly once (1/0/0)
+CHECK_FAIL line=525 scenario=adapter_del_after_probe_retry creation cannot leave a client alive on the deleted adapter
+CHECK_FAIL line=529 scenario=adapter_del_after_probe_retry missing/deleted adapter schedules a retry
+CHECK_FAIL line=531 scenario=adapter_del_after_probe_retry driver drops last adapter ref only after deferred teardown (1 reg=0 released=0)
+CHECK_FAIL line=537 scenario=adapter_del_after_probe_retry lookup and attach adapter pins are paired (1/1 1/1)
+EVENT cancel_delayed_work_sync was_pending=0
+EVENT i2c_unregister_device begin addr=0x34 bound=1
+EVENT bus_notifier action=0x4 kind=2
+EVENT driver_remove via=device_unregister addr=0x34
+EVENT core_put kind=1 why=client_parent ref=0
+EVENT core_release kind=adapter registered=0
+EVENT core_put kind=2 why=client_registration ref=0
+EVENT core_release kind=client for_address=0x34
+EVENT i2c_del_driver name=begonia_mt6360_diag
+EVENT bus_unregister_notifier nb=0x62d06a5e8060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_exit returned
+CHECK_OK exit cancels retry and never touches a removed client again
+CHECK_OK module and adapter settle with no double deletion
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (1=1+0+0)
+CHECK_OK get_device outcomes account for calls (1=1+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=1 module_put=1 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (1 <= 1)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_FAIL line=92 scenario=adapter_del_after_probe_retry no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (2)
+RESULT scenario=adapter_del_after_probe_retry checks=27 failures=7 driver_calls: try_get=1 module_put=1 get_device=1 put_device=1 unregister=1 remove=1 cancel=1
+RUN_EXIT scenario=adapter_del_after_probe_retry rc=1
+=== init_add_driver_failure ===
+EVENT proc_create name=begonia_mt6360_diag
+EVENT bus_register_notifier nb=0x556f2d410060
+EVENT i2c_add_driver injected_error=-5
+EVENT bus_unregister_notifier nb=0x556f2d410060
+EVENT proc_remove name=begonia_mt6360_diag
+HARNESS begonia_mt6360_host_init returned=-5
+CHECK_OK driver registration error propagated (-5)
+CHECK_OK init failure removes proc exactly once
+CHECK_OK failed add does not call i2c_del_driver
+CHECK_OK init failure never schedules attach work
+CHECK_OK init failure touches no adapter/client refs
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (0=0+0+0)
+CHECK_OK get_device outcomes account for calls (0=0+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=0 module_put=0 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (0 <= 0)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=init_add_driver_failure checks=22 failures=0 driver_calls: try_get=0 module_put=0 get_device=0 put_device=0 unregister=0 remove=0 cancel=0
+RUN_EXIT scenario=init_add_driver_failure rc=0
+=== init_proc_failure ===
+EVENT proc_create injected_error=-12
+DRIVER_LOG pr_err begonia_mt6360_vbus: cannot create /proc/begonia_mt6360_diag
+HARNESS begonia_mt6360_host_init returned=-12
+CHECK_OK proc creation failure propagated (-12)
+CHECK_OK no driver registration or proc removal after proc failure
+CHECK_OK proc failure leaves no registered notifier (0)
+CHECK_OK no module_put below zero (0)
+CHECK_OK no put_device on released device (0)
+CHECK_OK no impossible core put (0)
+CHECK_OK fixture mutex lock/unlock balanced (0/0)
+CHECK_OK no unregister of unknown notifier (0)
+CHECK_OK no double proc_remove (0)
+CHECK_OK no I2C operation observes unloaded owner module (0)
+CHECK_OK no stale/second i2c_unregister_device (0)
+CHECK_OK no queue_delayed_work on already pending work (0)
+CHECK_OK all notifier blocks unregistered (0)
+CHECK_OK try_module_get outcomes account for calls (0=0+0+0)
+CHECK_OK get_device outcomes account for calls (0=0+0+0)
+CHECK_OK adapter owner module remains loaded, ref=1 (1 unloaded=0)
+CHECK_OK module refs balanced try_get=0 module_put=0 initial=1 final=1
+CHECK_OK put_device calls do not exceed successful gets (0 <= 0)
+CHECK_OK adapter registration released only after children (ref=0 released=1 registered=0)
+CHECK_OK no unexpected ref held after i2c_del_adapter (at most the driver's transient attach pin) (0)
+RESULT scenario=init_proc_failure checks=20 failures=0 driver_calls: try_get=0 module_put=0 get_device=0 put_device=0 unregister=0 remove=0 cancel=0
+RUN_EXIT scenario=init_proc_failure rc=0
+SUMMARY scenarios=19 failed=13 passed=6

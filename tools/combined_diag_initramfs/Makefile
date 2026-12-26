@@ -26,6 +26,7 @@ sim: init.sim
 
 test: init.sim
 	python3 tests/sim_tests.py --qemu "$(QEMU)" --init ./init.sim
+	python3 tests/detail_transport_tests.py --qemu "$(QEMU)" --init ./init.sim
 
 clean:
 	rm -f init init.sim

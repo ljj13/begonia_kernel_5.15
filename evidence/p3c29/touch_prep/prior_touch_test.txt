@@ -1,0 +1,18 @@
+make: Entering directory '/home/Fog/projects/begonia-gki-5.15/tools/touch_test'
+rm -f test_touch test_touch.o mock_nvt_spi.o
+cc -O2 -g -std=c11 -Wall -Wextra -Werror -Wshadow -Wconversion -I../.. -I.  -c -o test_touch.o test_touch.c
+cc -O2 -g -std=c11 -Wall -Wextra -Werror -Wshadow -Wconversion -I../.. -I.  -c -o mock_nvt_spi.o mock_nvt_spi.c
+cc -O2 -g -std=c11 -Wall -Wextra -Werror -Wshadow -Wconversion -o test_touch test_touch.o mock_nvt_spi.o
+PASS stage_contract: T00..T17 names and five distinct outcomes
+PASS trace_init_retry: explicit init, DEFERRED/retry, timestamps/counts
+PASS trace_error_history: first/last error preserved across attempts
+PASS id_valid: real wire framing, nine supported trims, reset-before-read, gate open
+PASS id_rejections: all-FF/all-00/invalid pattern refuse without retries
+PASS id_transport_failures: timeout and short actual_length retry 5x; all refused
+PASS input_real_events: shared decoder->30 abstract input events; T17 waits for frame
+PASS delayed_reset_failure: bounded EAGAIN recovery; reset failure never reads or retries unbounded
+PASS firmware_inventory: gate precedes lookup; missing name -ENOENT; model only, no download
+PASS ladder_frame_runtime: 18-step snapshot, bounded frame copy, first valid coord latched
+ALL TOUCH HOST TESTS PASSED (307 checks)
+TOUCHTEST_PASS
+make: Leaving directory '/home/Fog/projects/begonia-gki-5.15/tools/touch_test'

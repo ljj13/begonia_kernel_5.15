@@ -1,0 +1,24 @@
+cc -Istub_include -I../../sources/gki/common/drivers/power/supply -O0 -g -std=gnu11 -Wall -Wextra -c /tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c -o /tmp/mt6360_p3c29_baseline_final/driver.o
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_proc_show’:
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c:154:63: warning: unused parameter ‘v’ [-Wunused-parameter]
+  154 | static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
+      |                                                         ~~~~~~^
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_proc_open’:
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c:262:51: warning: unused parameter ‘inode’ [-Wunused-parameter]
+  262 | static int begonia_mt6360_proc_open(struct inode *inode, struct file *file)
+      |                                     ~~~~~~~~~~~~~~^~~~~
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_vbus_get_property’:
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c:275:66: warning: unused parameter ‘psy’ [-Wunused-parameter]
+  275 | static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
+      |                                             ~~~~~~~~~~~~~~~~~~~~~^~~
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_i2c_probe’:
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c:388:65: warning: unused parameter ‘id’ [-Wunused-parameter]
+  388 |                                     const struct i2c_device_id *id)
+      |                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_try_attach’:
+/tmp/mt6360_p3c29_baseline/begonia_mt6360_vbus.c:486:59: warning: unused parameter ‘work’ [-Wunused-parameter]
+  486 | static void begonia_mt6360_try_attach(struct work_struct *work)
+      |                                       ~~~~~~~~~~~~~~~~~~~~^~~~
+cc -Istub_include -I../../sources/gki/common/drivers/power/supply -O0 -g -std=gnu11 -Wall -Wextra -c fake_kernel.c -o /tmp/mt6360_p3c29_baseline_final/fake_kernel.o
+cc -Istub_include -I../../sources/gki/common/drivers/power/supply -O0 -g -std=gnu11 -Wall -Wextra -c test_lifecycle.c -o /tmp/mt6360_p3c29_baseline_final/test_lifecycle.o
+cc -O0 -g -std=gnu11 -Wall -Wextra /tmp/mt6360_p3c29_baseline_final/driver.o /tmp/mt6360_p3c29_baseline_final/fake_kernel.o /tmp/mt6360_p3c29_baseline_final/test_lifecycle.o -o /tmp/mt6360_p3c29_baseline_final/test_lifecycle

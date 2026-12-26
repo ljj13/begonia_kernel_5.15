@@ -62,10 +62,10 @@ static uint32_t g_v3_session;
  */
 #define DIAG_COMBINED "p3d9-combined"
 #define DIAG_COMBINED_MARKER "BEGONIA-COMBINED-0001"
-#define DEFAULT_TIMEOUT_S 600u
+#define DEFAULT_TIMEOUT_S 1800u
 #define DEFAULT_INTERVAL_S 5u
 #define DEFAULT_FULLLOG_S 60u
-#define DEFAULT_HOST_TIMEOUT_S 120u
+#define DEFAULT_HOST_TIMEOUT_S 900u
 #define BIND_RETRY_MS 30000u
 #define MAX_EVENTS 64
 #define LOG_RING_MAX 256u
@@ -511,7 +511,11 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
         wr = acm_write_raw(frame, (size_t)fn, budget_ms);
         if (wr < 0)
             return total ? total : wr;
-        total += wr;
+        /* A torn B3 envelope cannot be resumed at the next inner line.  Report
+         * failure instead of counting envelope bytes as acknowledged input. */
+        if (wr != (ssize_t)fn)
+            return total ? total : -EIO;
+        total += (ssize_t)l;
         off += l;
     }
     return total;
@@ -2684,6 +2688,546 @@ static void send_proc_lines(const char *type, const char *path)
     acm_proto_send(out, strlen(out), 1200);
 }
 
+/*
+ * P3-C.29 lossless, bounded detail transport.  The old TEXT_CMD exporter
+ * sanitizes and truncates, so it cannot carry the full regulator/touch
+ * snapshots.  These exports keep raw bytes in base64 chunks with independent
+ * CRCs, and add literal, percent-encoded field extraction.  v2 sends these
+ * lines directly; v3 wraps each one in the existing B3 envelope.
+ */
+#define DETAIL_RAW_CAP (256u * 1024u)
+#define DETAIL_CHUNK_SIZE 2048u
+#define DETAIL_TOKEN_CAP 512u
+#define DETAIL_REC_MAX 6000u
+#define DETAIL_TEXT_CAP (DETAIL_REC_MAX - 1u)
+
+static unsigned char g_detail_raw[DETAIL_RAW_CAP + 1u];
+static char g_detail_rec[DETAIL_REC_MAX + 1u];
+static uint32_t g_detail_xfer;
+
+struct detail_capture {
+    char requested[PATH_MAX];
+    char source[PATH_MAX];
+    int present;
+    int err;
+    int fallback_used;
+    int truncated;
+    int complete;
+    size_t len;
+    uint32_t crc;
+    uint64_t started_ms;
+    uint64_t ended_ms;
+    const char *validity;
+};
+
+struct detail_tx {
+    const char *cmd;
+    int proto;
+    unsigned xfer;
+    unsigned long seq;
+    unsigned long records;
+    unsigned long skipped;
+    int failed;
+};
+
+static int detail_send_line(const char *line, size_t len)
+{
+    ssize_t wr = acm_write_all(line, len, 1800);
+
+    if (wr < 0) {
+        acm_note_failure((int)-wr);
+        return 0;
+    }
+    if ((size_t)wr != len) {
+        acm_note_failure(EIO);
+        return 0;
+    }
+    return 1;
+}
+
+static int detail_open_readonly(const char *path)
+{
+    int fd;
+
+    do {
+        fd = open(path, O_RDONLY | O_CLOEXEC);
+    } while (fd < 0 && errno == EINTR);
+    return fd;
+}
+
+static void detail_read_capture(const char *requested, const char *fallback,
+                                struct detail_capture *out)
+{
+    const char *opened = requested;
+    size_t total = 0;
+    int saved = 0;
+    int fd;
+
+    memset(out, 0, sizeof(*out));
+    snprintf(out->requested, sizeof(out->requested), "%s", requested);
+    out->started_ms = mono_ms();
+    fd = detail_open_readonly(requested);
+    if (fd < 0 && fallback && errno == ENOENT) {
+        opened = fallback;
+        out->fallback_used = 1;
+        fd = detail_open_readonly(fallback);
+    }
+    if (fd < 0) {
+        saved = errno;
+        snprintf(out->source, sizeof(out->source), "%s", opened);
+        out->ended_ms = mono_ms();
+        out->err = -saved;
+        out->validity = "ABSENT";
+        return;
+    }
+    out->present = 1;
+    snprintf(out->source, sizeof(out->source), "%s", opened);
+    for (;;) {
+        ssize_t n = read(fd, g_detail_raw + total,
+                         (size_t)(DETAIL_RAW_CAP + 1u) - total);
+
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            saved = errno;
+            break;
+        }
+        if (n == 0)
+            break;
+        total += (size_t)n;
+        if (total > DETAIL_RAW_CAP)
+            break;
+    }
+    close(fd);
+    out->ended_ms = mono_ms();
+    if (saved) {
+        out->len = total > DETAIL_RAW_CAP ? DETAIL_RAW_CAP : total;
+        out->err = -saved;
+        out->validity = "READ_ERROR";
+    } else if (total > DETAIL_RAW_CAP) {
+        out->len = DETAIL_RAW_CAP;
+        out->truncated = 1;
+        out->validity = "TRUNCATED";
+    } else {
+        out->len = total;
+        out->complete = 1;
+        out->validity = total ? "VALID" : "EMPTY";
+    }
+    out->crc = b3_crc32(g_detail_raw, out->len);
+}
+
+static int detail_unreserved(unsigned char c)
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+           (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' ||
+           c == '~';
+}
+
+static int detail_pct_append(char *dst, size_t cap, size_t *used,
+                             const unsigned char *src, size_t n)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        unsigned char c = src[i];
+
+        if (detail_unreserved(c)) {
+            if (*used + 1u > cap)
+                return 0;
+            dst[(*used)++] = (char)c;
+        } else {
+            if (*used + 3u > cap)
+                return 0;
+            dst[(*used)++] = '%';
+            dst[(*used)++] = hex[c >> 4];
+            dst[(*used)++] = hex[c & 15u];
+        }
+    }
+    return 1;
+}
+
+static int detail_append_pct_field(char *dst, size_t *used, const char *label,
+                                   const unsigned char *src, size_t n)
+{
+    size_t ll = strlen(label);
+
+    if (*used + ll > DETAIL_TEXT_CAP)
+        return 0;
+    memcpy(dst + *used, label, ll);
+    *used += ll;
+    return detail_pct_append(dst, DETAIL_TEXT_CAP, used, src, n);
+}
+
+static int detail_lit_ieq(const unsigned char *v, size_t n, const char *lit)
+{
+    size_t i, ll = strlen(lit);
+
+    if (n != ll)
+        return 0;
+    for (i = 0; i < n; i++) {
+        if (tolower((unsigned char)v[i]) != tolower((unsigned char)lit[i]))
+            return 0;
+    }
+    return 1;
+}
+
+static const char *detail_availability(const unsigned char *v, size_t n)
+{
+    if (n == 0)
+        return "EMPTY";
+    if (detail_lit_ieq(v, n, "UNKNOWN") || (n > 8 && n < 8u + 16u &&
+        strncasecmp((const char *)v, "UNKNOWN:", 8) == 0))
+        return "UNKNOWN";
+    if (detail_lit_ieq(v, n, "UNAVAILABLE"))
+        return "UNAVAILABLE";
+    if (detail_lit_ieq(v, n, "NOT_ENABLED"))
+        return "NOT_ENABLED";
+    if (detail_lit_ieq(v, n, "NOT_READ"))
+        return "NOT_READ";
+    return "AVAILABLE";
+}
+
+static int detail_key_ok(const unsigned char *p, size_t n)
+{
+    size_t i;
+
+    if (!n || n > 64u)
+        return 0;
+    for (i = 0; i < n; i++) {
+        unsigned char c = p[i];
+
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+              (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'))
+            return 0;
+    }
+    return 1;
+}
+
+static void detail_emit_record(struct detail_tx *tx, size_t len)
+{
+    if (tx->failed)
+        return;
+    if (!detail_send_line(g_detail_rec, len)) {
+        tx->failed = 1;
+        return;
+    }
+    tx->seq++;
+    tx->records++;
+}
+
+static void detail_emit_kv(struct detail_tx *tx, size_t line, size_t offset,
+                           const unsigned char *key, size_t kn,
+                           const unsigned char *val, size_t vn)
+{
+    const char *avail = detail_availability(val, vn);
+    size_t used, rem;
+    int fn, an;
+
+    fn = snprintf(g_detail_rec, sizeof(g_detail_rec),
+                  "%s_DECODED proto=%d readonly=1 xfer=%u seq=%lu kind=KV "
+                  "line=%zu offset=%zu key=",
+                  tx->cmd, tx->proto, tx->xfer, tx->seq, line, offset);
+    if (fn <= 0 || (size_t)fn >= DETAIL_REC_MAX) {
+        tx->skipped++;
+        return;
+    }
+    used = (size_t)fn;
+    if (!detail_pct_append(g_detail_rec, DETAIL_TEXT_CAP, &used, key, kn) ||
+        !detail_append_pct_field(g_detail_rec, &used, " value=", val, vn)) {
+        tx->skipped++;
+        return;
+    }
+    rem = DETAIL_TEXT_CAP - used;
+    an = snprintf(g_detail_rec + used, rem + 1u, " availability=%s", avail);
+    if (an <= 0 || (size_t)an > rem) {
+        tx->skipped++;
+        return;
+    }
+    used += (size_t)an;
+    g_detail_rec[used++] = '\n';
+    g_detail_rec[used] = '\0';
+    detail_emit_record(tx, used);
+}
+
+/* One explicit, lossless ladder record per real T00..T17 line. */
+static int detail_emit_ladder(struct detail_tx *tx, size_t line, size_t offset,
+                              const unsigned char *p, size_t n)
+{
+    struct { const unsigned char *p; size_t n; } fields[6];
+    static const char *const names[6] = {
+        "status", "errno", "at_ns", "first_ns", "reason", NULL
+    };
+    char stage[4] = { 'T', 0, 0, 0 };
+    const unsigned char *namep = NULL;
+    size_t namen = 0, q;
+    int got = 0, i, fn, tab = 0;
+    size_t used;
+
+    if (n < 11u || memcmp(p, "ladder T", 8) != 0 ||
+        p[8] < '0' || p[8] > '9' || p[9] < '0' || p[9] > '9' ||
+        p[10] != ':' || (p[8] == '1' && p[9] > '7') || p[8] > '1')
+        return 0;
+    stage[1] = (char)p[8];
+    stage[2] = (char)p[9];
+    memset(fields, 0, sizeof(fields));
+    q = 11u;
+    while (q < n) {
+        size_t st, eq;
+        const unsigned char *e;
+
+        while (q < n && isspace((unsigned char)p[q]))
+            q++;
+        if (q >= n)
+            break;
+        st = q;
+        while (q < n && !isspace((unsigned char)p[q]))
+            q++;
+        e = memchr(p + st, '=', q - st);
+        if (!e) {
+            if (!namep) {
+                namep = p + st;
+                namen = q - st;
+            }
+            continue;
+        }
+        eq = (size_t)(e - p);
+        for (i = 0; i < 5; i++) {
+            size_t kl = strlen(names[i]);
+
+            if (eq - st == kl && memcmp(p + st, names[i], kl) == 0) {
+                fields[i].p = p + eq + 1u;
+                fields[i].n = q - eq - 1u;
+                got |= 1 << i;
+            }
+        }
+    }
+    if (!namep || got != 0x1f)
+        return 0;
+    fn = snprintf(g_detail_rec, sizeof(g_detail_rec),
+                  "%s_DECODED proto=%d readonly=1 xfer=%u seq=%lu "
+                  "kind=LADDER_STEP line=%zu offset=%zu stage=%s",
+                  tx->cmd, tx->proto, tx->xfer, tx->seq, line, offset, stage);
+    if (fn <= 0 || (size_t)fn >= DETAIL_REC_MAX) {
+        tx->skipped++;
+        return 1;
+    }
+    used = (size_t)fn;
+    tab = detail_append_pct_field(g_detail_rec, &used, " name=", namep,
+                                  namen);
+    for (i = 0; tab && i < 5; i++)
+        tab = detail_append_pct_field(g_detail_rec, &used,
+                                      i == 0 ? " status=" : i == 1 ? " errno=" :
+                                      i == 2 ? " at_ns=" : i == 3 ? " first_ns=" :
+                                      " reason=", fields[i].p, fields[i].n);
+    if (!tab) {
+        tx->skipped++;
+        return 1;
+    }
+    g_detail_rec[used++] = '\n';
+    g_detail_rec[used] = '\0';
+    detail_emit_record(tx, used);
+    return 1;
+}
+
+static void detail_decode_kv(struct detail_tx *tx,
+                             const unsigned char *raw, size_t len, int touch)
+{
+    size_t pos = 0, line = 1;
+
+    while (pos < len && !tx->failed) {
+        size_t end = pos, q;
+
+        while (end < len && raw[end] != '\n')
+            end++;
+        if (!(touch && detail_emit_ladder(tx, line, pos, raw + pos, end - pos))) {
+            q = pos;
+            while (q < end && !tx->failed) {
+                size_t st, toklen, kl, vl, eqoff;
+                const unsigned char *eq;
+
+                while (q < end && isspace((unsigned char)raw[q]))
+                    q++;
+                if (q >= end)
+                    break;
+                st = q;
+                while (q < end && !isspace((unsigned char)raw[q]))
+                    q++;
+                toklen = q - st;
+                eq = memchr(raw + st, '=', toklen);
+                if (!eq || eq == raw + st)
+                    continue;
+                eqoff = (size_t)(eq - raw);
+                kl = eqoff - st;
+                vl = q - eqoff - 1u;
+                if (!detail_key_ok(raw + st, kl) ||
+                    toklen > DETAIL_TOKEN_CAP) {
+                    tx->skipped++;
+                    continue;
+                }
+                detail_emit_kv(tx, line, st, raw + st, kl, eq + 1, vl);
+            }
+        }
+        pos = end < len ? end + 1u : len;
+        line++;
+    }
+}
+
+static void detail_decode_tabs(struct detail_tx *tx,
+                               const unsigned char *raw, size_t len)
+{
+    size_t pos = 0, line = 1;
+
+    while (pos < len && !tx->failed) {
+        size_t end = pos, q, tabs = 0, cells, used, c;
+        int fn, ok = 1;
+
+        while (end < len && raw[end] != '\n') {
+            if (raw[end] == '\t')
+                tabs++;
+            end++;
+        }
+        if (!tabs) {
+            pos = end < len ? end + 1u : len;
+            line++;
+            continue;
+        }
+        cells = tabs + 1u;
+        fn = snprintf(g_detail_rec, sizeof(g_detail_rec),
+                      "%s_DECODED proto=%d readonly=1 xfer=%u seq=%lu "
+                      "kind=TAB line=%zu offset=%zu cells=%lu",
+                      tx->cmd, tx->proto, tx->xfer, tx->seq, line, pos,
+                      (unsigned long)cells);
+        if (fn <= 0 || (size_t)fn >= DETAIL_REC_MAX) {
+            tx->skipped++;
+            pos = end < len ? end + 1u : len;
+            line++;
+            continue;
+        }
+        used = (size_t)fn;
+        q = pos;
+        for (c = 0; c < cells && ok; c++) {
+            size_t cs = q, ce;
+            char label[40];
+            int ln;
+
+            while (q < end && raw[q] != '\t')
+                q++;
+            ce = q;
+            if (q < end)
+                q++;
+            ln = snprintf(label, sizeof(label), " cell%lu=", (unsigned long)c);
+            if (ln <= 0 || (size_t)ln >= sizeof(label))
+                ok = 0;
+            else
+                ok = detail_append_pct_field(g_detail_rec, &used, label,
+                                             raw + cs, ce - cs);
+        }
+        if (!ok) {
+            tx->skipped++;
+        } else {
+            g_detail_rec[used++] = '\n';
+            g_detail_rec[used] = '\0';
+            detail_emit_record(tx, used);
+        }
+        pos = end < len ? end + 1u : len;
+        line++;
+    }
+}
+
+static void send_detail_command(const char *cmd, const char *requested,
+                                const char *fallback)
+{
+    struct detail_capture cap;
+    struct detail_tx tx;
+    char b64[4096], *line = g_detail_rec;
+    size_t chunks, seq, off;
+    unsigned long chunks_sent = 0;
+    int complete, fn;
+
+    detail_read_capture(requested, fallback, &cap);
+    g_detail_xfer++;
+    if (g_detail_xfer == 0)
+        g_detail_xfer++;
+    tx.cmd = cmd;
+    tx.proto = g_wire_proto;
+    tx.xfer = g_detail_xfer;
+    tx.seq = 0;
+    tx.records = 0;
+    tx.skipped = 0;
+    tx.failed = 0;
+    chunks = (cap.len + DETAIL_CHUNK_SIZE - 1u) / DETAIL_CHUNK_SIZE;
+
+    fn = snprintf(line, sizeof(g_detail_rec),
+                  "%s_META proto=%d readonly=1 xfer=%u source=%s requested=%s "
+                  "fallback_used=%d present=%d errno=%d started_ms=%llu "
+                  "ended_ms=%llu timestamp_unit=ms timestamp_clock=CLOCK_MONOTONIC "
+                  "validity=%s capture_complete=%d truncated=%d total_len=%lu "
+                  "total_crc32=%08x chunks=%lu chunk_size=%u encoding=base64 "
+                  "decoded_encoding=percent\n",
+                  cmd, g_wire_proto, tx.xfer, cap.source, cap.requested,
+                  cap.fallback_used, cap.present, cap.err,
+                  (unsigned long long)cap.started_ms,
+                  (unsigned long long)cap.ended_ms, cap.validity, cap.complete,
+                  cap.truncated, (unsigned long)cap.len,
+                  (unsigned)cap.crc, (unsigned long)chunks,
+                  (unsigned)DETAIL_CHUNK_SIZE);
+    if (fn <= 0 || (size_t)fn >= sizeof(g_detail_rec) ||
+        !detail_send_line(line, (size_t)fn))
+        return;
+
+    for (seq = 0; seq < chunks && !tx.failed; seq++) {
+        size_t clen, bn;
+        uint32_t ccrc;
+
+        off = seq * DETAIL_CHUNK_SIZE;
+        clen = cap.len - off;
+        if (clen > DETAIL_CHUNK_SIZE)
+            clen = DETAIL_CHUNK_SIZE;
+        bn = b3_b64_encode(g_detail_raw + off, clen, b64);
+        b64[bn] = '\0';
+        ccrc = b3_crc32(g_detail_raw + off, clen);
+        fn = snprintf(line, sizeof(g_detail_rec),
+                      "%s_CHUNK proto=%d readonly=1 xfer=%u seq=%lu count=%lu "
+                      "offset=%lu len=%lu crc32=%08x total_len=%lu "
+                      "total_crc32=%08x encoding=base64 data=%s\n",
+                      cmd, g_wire_proto, tx.xfer, (unsigned long)seq,
+                      (unsigned long)chunks, (unsigned long)off,
+                      (unsigned long)clen, (unsigned)ccrc,
+                      (unsigned long)cap.len, (unsigned)cap.crc, b64);
+        if (fn <= 0 || (size_t)fn >= sizeof(g_detail_rec) ||
+            !detail_send_line(line, (size_t)fn)) {
+            tx.failed = 1;
+            break;
+        }
+        chunks_sent++;
+    }
+
+    if (!tx.failed) {
+        if (strcmp(cmd, "ANDROID_OBS") == 0)
+            detail_decode_tabs(&tx, g_detail_raw, cap.len);
+        else
+            detail_decode_kv(&tx, g_detail_raw, cap.len,
+                             strcmp(cmd, "TOUCH_DETAIL") == 0);
+    }
+    complete = cap.complete && !tx.failed && chunks_sent == chunks;
+    fn = snprintf(line, sizeof(g_detail_rec),
+                  "%s_END proto=%d readonly=1 xfer=%u source=%s present=%d "
+                  "errno=%d started_ms=%llu ended_ms=%llu validity=%s "
+                  "capture_complete=%d complete=%d truncated=%d chunks=%lu "
+                  "chunks_sent=%lu total_len=%lu total_crc32=%08x chunk_size=%u "
+                  "encoding=base64 decoded_records=%lu decoded_skipped=%lu\n",
+                  cmd, g_wire_proto, tx.xfer, cap.source, cap.present, cap.err,
+                  (unsigned long long)cap.started_ms,
+                  (unsigned long long)cap.ended_ms, cap.validity,
+                  cap.complete, complete, cap.truncated,
+                  (unsigned long)chunks, chunks_sent,
+                  (unsigned long)cap.len, (unsigned)cap.crc,
+                  (unsigned)DETAIL_CHUNK_SIZE, tx.records, tx.skipped);
+    if (fn > 0 && (size_t)fn < sizeof(g_detail_rec))
+        (void)detail_send_line(line, (size_t)fn);
+}
+
 static void handle_host_line(char *line)
 {
     size_t n;
@@ -2770,6 +3314,31 @@ static void handle_host_line(char *line)
                           "cmd");
     } else if (strcasecmp(line, "ANDROID") == 0) {
         send_proc_lines("ANDROID", P("/proc/begonia_android_diag"));
+    } else if (strcasecmp(line, "WDT_DETAIL") == 0) {
+        send_detail_command("WDT_DETAIL", P("/proc/begonia_wdt_diag"), NULL);
+    } else if (strcasecmp(line, "REGULATOR_DETAIL") == 0) {
+        send_detail_command("REGULATOR_DETAIL",
+                            P("/proc/begonia_regulator_diag"),
+                            P("/sys/kernel/debug/regulator/regulator_summary"));
+    } else if (strcasecmp(line, "BATTERY_DETAIL") == 0) {
+        send_detail_command("BATTERY_DETAIL",
+                            P("/sys/kernel/begonia_power/battery_diag"), NULL);
+    } else if (strcasecmp(line, "MT6360") == 0) {
+        send_detail_command("MT6360", P("/proc/begonia_mt6360_diag"), NULL);
+    } else if (strcasecmp(line, "VBIF") == 0) {
+        send_detail_command("VBIF",
+                            P("/sys/kernel/begonia_power/battery_diag"), NULL);
+    } else if (strcasecmp(line, "TOUCH_DETAIL") == 0) {
+        send_detail_command("TOUCH_DETAIL", P("/proc/begonia_touch_diag"), NULL);
+    } else if (strcasecmp(line, "ANDROID_OBS") == 0) {
+        send_detail_command("ANDROID_OBS", P("/proc/begonia_android_obs"), NULL);
+    } else if (strcasecmp(line, "DETAIL_COMMANDS") == 0) {
+        snprintf(out, sizeof(out),
+                 "DETAIL_COMMANDS proto=%d readonly=1 commands=WDT_DETAIL,"
+                 "REGULATOR_DETAIL,BATTERY_DETAIL,MT6360,VBIF,TOUCH_DETAIL,"
+                 "ANDROID_OBS encoding=base64 crc32=ISO-HDLC-hd chunk_size=2048\n",
+                 g_wire_proto);
+        acm_proto_send(out, strlen(out), 800);
     } else if (strcasecmp(line, "ERROR") == 0) {
         unsigned errors = 0, warnings = 0;
         count_events(&errors, &warnings);

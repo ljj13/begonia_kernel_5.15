@@ -230,6 +230,62 @@ body::before{
   .c1.tile{grid-column:span 1 !important}
   .section-hint{display:none}
 }
+/* P3-C.29: provenance strip and ten-area live diagnostics */
+.provenance-bar{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:10px 0 0; padding:11px 15px; border-radius:12px; border:2px solid var(--line-strong); background:rgba(2,6,15,.65); font:650 11px/1.5 var(--mono); letter-spacing:.06em; color:#cbd5e1}
+.provenance-bar .prov-flag{font-weight:850; letter-spacing:.11em; padding:3px 9px; border-radius:6px; border:1px solid currentColor}
+.provenance-bar .prov-detail{font-weight:500; color:var(--muted); letter-spacing:0}
+.provenance-bar[data-provenance="SIMULATED"]{border-color:#fbbf24; background:repeating-linear-gradient(135deg,rgba(146,64,14,.48) 0,rgba(146,64,14,.48) 14px,rgba(120,53,15,.34) 14px,rgba(120,53,15,.34) 28px); color:#fef3c7}
+.provenance-bar[data-provenance="SIMULATED"] .prov-flag{background:#fbbf24; color:#291b02}
+.provenance-bar[data-provenance="SIMULATED"] .prov-detail{color:#fde68a}
+.provenance-bar[data-provenance="OFFLINE"]{border-color:rgba(251,113,133,.55); background:rgba(76,5,25,.34); color:#fecdd3}
+.provenance-bar[data-provenance="OFFLINE"] .prov-flag{background:#881337; color:#fff1f2}
+.provenance-bar[data-provenance="LIVE"]{border-color:rgba(52,211,153,.5); color:#a7f3d0}
+.provenance-bar[data-provenance="LIVE"] .prov-flag{background:rgba(6,95,70,.65)}
+.provenance-bar[data-provenance="REPLAY_ARCHIVE"]{border-color:rgba(167,139,250,.5); color:#ddd6fe}
+.diag-shell{padding:13px 14px 15px; border:1px solid var(--line); border-radius:16px; background:linear-gradient(168deg,rgba(15,25,44,.88),rgba(8,14,27,.94)); box-shadow:0 10px 24px rgba(0,0,0,.16)}
+.diag-tabs{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px}
+.diag-tab{appearance:none; cursor:pointer; border:1px solid var(--line-strong); background:rgba(2,6,15,.42); color:#93a4bd; border-radius:8px; padding:7px 10px; font:650 10px/1.25 var(--mono); letter-spacing:.035em; display:inline-flex; align-items:center; gap:6px; transition:background .12s,border-color .12s,color .12s}
+.diag-tab:hover{border-color:rgba(56,189,248,.55); color:#e0f2fe}
+.diag-tab[aria-selected="true"]{background:rgba(8,47,73,.75); border-color:rgba(56,189,248,.7); color:#e0f2fe; box-shadow:inset 0 -2px 0 #38bdf8}
+.diag-tab:focus-visible{outline:2px solid #38bdf8; outline-offset:2px}
+.diag-tab .tab-mark{width:6px; height:6px; border-radius:50%; background:#475569}
+.diag-tab .tab-mark.good{background:#34d399}.diag-tab .tab-mark.warn{background:#fbbf24}.diag-tab .tab-mark.bad{background:#fb7185}
+.diag-head{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:1px 0 7px}
+.diag-head h3{margin:0; font-size:13px; letter-spacing:.015em; color:var(--bright)}
+.diag-pill{display:inline-flex; align-items:center; border:1px solid var(--line-strong); border-radius:999px; padding:2px 8px; font:650 9px/1.6 var(--mono); color:#93a4bd; background:rgba(148,163,184,.06)}
+.diag-pill.real,.diag-pill.valid{color:#6ee7b7; border-color:rgba(52,211,153,.35); background:rgba(5,150,105,.1)}
+.diag-pill.estimated,.diag-pill.nominal,.diag-pill.truncated{color:#fcd34d; border-color:rgba(251,191,36,.4); background:rgba(180,83,9,.13)}
+.diag-pill.missing,.diag-pill.unknown,.diag-pill.not_enabled,.diag-pill.unavailable{color:#94a3b8; border-color:rgba(148,163,184,.28); background:rgba(30,41,59,.4)}
+.diag-source{font:500 9.5px/1.55 var(--mono); color:#74859e; overflow-wrap:anywhere; margin-bottom:10px}
+.diag-reason{margin:0 0 10px; padding:8px 10px; border-left:2px solid #fb923c; border-radius:0 7px 7px 0; background:rgba(124,45,18,.16); font:500 10.5px/1.55 var(--mono); color:#fdba74; overflow-wrap:anywhere}
+.diag-note{margin:8px 0 0; font:500 9.5px/1.55 var(--mono); color:#7b8ca5; overflow-wrap:anywhere}
+.diag-metrics{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px}
+.diag-metric{min-width:0; min-height:77px; padding:10px 11px; border:1px solid var(--line); border-radius:10px; background:rgba(2,6,15,.34)}
+.diag-metric.real{border-color:rgba(52,211,153,.23)}
+.diag-metric.estimated,.diag-metric.nominal{border-color:rgba(251,191,36,.33); background:rgba(120,53,15,.12)}
+.diag-metric.missing{background:rgba(15,23,42,.42); border-style:dashed}
+.diag-metric .dm-label{font:650 8.5px/1.4 var(--mono); color:#7e90aa; letter-spacing:.055em; text-transform:uppercase; margin-bottom:4px}
+.diag-metric .dm-value{font:650 15px/1.3 var(--mono); color:#ecfdf5; overflow-wrap:anywhere; word-break:break-word}
+.diag-metric .dm-value.missing{font-size:12px; color:#8fa1ba; font-weight:550}
+.diag-metric .dm-meta{margin-top:5px; display:flex; flex-wrap:wrap; gap:5px; align-items:center}
+.diag-metric .dm-sub{margin:4px 0 0; font:500 9px/1.5 var(--mono); color:#71839c; overflow-wrap:anywhere}
+.diag-subhead{margin:14px 0 6px; font:700 9.5px/1.3 var(--mono); color:#9fb3ce; letter-spacing:.08em; text-transform:uppercase}
+.diag-table{width:100%; border-collapse:collapse; font:500 10px/1.55 var(--mono); color:#cbd5e1}
+.diag-table th{text-align:left; color:#8093ae; font-size:8.5px; letter-spacing:.06em; text-transform:uppercase; padding:4px 7px 4px 0; border-bottom:1px solid var(--line)}
+.diag-table td{padding:5px 9px 5px 0; border-bottom:1px dashed rgba(148,163,184,.09); vertical-align:top; overflow-wrap:anywhere}
+.diag-chips{display:flex; flex-wrap:wrap; gap:7px}
+.diag-chip{padding:6px 9px; border:1px solid var(--line-strong); border-radius:8px; font:600 10px/1.4 var(--mono); color:#cbd5e1; background:rgba(2,6,15,.3)}
+.diag-chip small{display:block; color:#7587a0; font-size:8.5px; margin-top:2px}
+.diag-chip.real{border-color:rgba(52,211,153,.34)}.diag-chip.missing{color:#8092aa; border-style:dashed}
+.diag-empty{font:500 11px/1.6 var(--mono); color:#899bb4; padding:8px 0}
+.diag-alert{display:flex; gap:10px; padding:8px 10px; margin-bottom:6px; border:1px solid var(--line); border-radius:8px; background:rgba(2,6,15,.36); font:500 10.5px/1.55 var(--mono)}
+.diag-alert.warn{border-color:rgba(251,191,36,.38); color:#fde68a; background:rgba(120,53,15,.16)}
+.diag-alert.error{border-color:rgba(251,113,133,.45); color:#fecdd3; background:rgba(136,19,55,.2)}
+.diag-alert .da-tag{flex:none; font-weight:750; letter-spacing:.05em}
+.diag-alert .da-time{flex:none; color:#7f90a8}
+.diag-alert .da-text{min-width:0; overflow-wrap:anywhere}
+@media (max-width:1250px){.diag-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){.diag-metrics{grid-template-columns:repeat(1,minmax(0,1fr))}.diag-shell{padding:10px}.diag-tab{font-size:9px; padding:6px 8px}}
 </style>
 </head>
 <body>
@@ -256,6 +312,7 @@ body::before{
   </header>
 
   <div class="notice" id="notice" data-state="NO_DATA" role="alert"><span class="notice-tag" id="notice-tag">NO DATA</span><span id="notice-text">Connecting to the local read-only collector feed…</span></div>
+  <div class="provenance-bar" id="provenance-bar" data-provenance="OFFLINE" role="status" aria-live="polite"><span class="prov-flag" id="prov-flag">OFFLINE</span><span id="prov-text">Waiting for a captured snapshot — no live device is being shown.</span><span class="prov-detail" id="prov-detail"></span></div>
 
   <main>
     <section class="section" aria-labelledby="overview-title">
@@ -278,10 +335,17 @@ body::before{
         <div class="tile c2" style="--dot:#5eead4;--glow:rgba(94,234,212,.10)"><div class="tile-label">HELLO handshake</div><div class="tile-value compact" id="v-hello">—</div><div class="tile-sub" id="s-hello">no handshake observed</div></div>
         <div class="tile c3" style="--dot:#fbbf24;--glow:rgba(251,191,36,.11)"><div class="tile-label">Last successful command</div><div class="tile-value compact" id="v-cmd">—</div><div class="tile-sub" id="s-cmd">not reported</div></div>
         <div class="tile c3" style="--dot:#a78bfa;--glow:rgba(167,139,250,.11)"><div class="tile-label">PING / PONG · RTT</div><div class="tile-value compact" id="v-ka">—</div><div class="tile-sub" id="s-ka">keepalive not reported</div></div>
-        <div class="tile c1" style="--dot:#7dd3fc;--glow:rgba(125,211,252,.11)"><div class="tile-label">Frames</div><div class="tile-value" id="v-frames">0</div><div class="tile-sub" id="s-frames">received</div></div>
-        <div class="tile c1" style="--dot:#fb7185;--glow:rgba(251,113,133,.10)"><div class="tile-label">CRC errors</div><div class="tile-value" id="v-crc">0</div><div class="tile-sub" id="s-crc">integrity</div></div>
-        <div class="tile c1" style="--dot:#f472b6;--glow:rgba(244,114,182,.10)"><div class="tile-label">Reconnects</div><div class="tile-value" id="v-recon">0</div><div class="tile-sub" id="s-recon">reconnect count</div></div>
+        <div class="tile c1" style="--dot:#7dd3fc;--glow:rgba(125,211,252,.11)"><div class="tile-label">Frames</div><div class="tile-value muted" id="v-frames">—</div><div class="tile-sub" id="s-frames">not reported</div></div>
+        <div class="tile c1" style="--dot:#fb7185;--glow:rgba(251,113,133,.10)"><div class="tile-label">CRC errors</div><div class="tile-value muted" id="v-crc">—</div><div class="tile-sub" id="s-crc">not reported</div></div>
+        <div class="tile c1" style="--dot:#f472b6;--glow:rgba(244,114,182,.10)"><div class="tile-label">Reconnects</div><div class="tile-value muted" id="v-recon">—</div><div class="tile-sub" id="s-recon">not reported</div></div>
         <div class="tile c1" style="--dot:#94a3b8;--glow:rgba(148,163,184,.10)"><div class="tile-label">Target COM</div><div class="tile-value compact" id="v-port">—</div><div class="tile-sub" id="s-port">serial port</div></div>
+      </div>
+    </section>
+    <section class="section" aria-labelledby="live-title" id="diagnostics-section">
+      <div class="section-head"><span class="section-num">02</span><h2 class="section-title" id="live-title">Live diagnostics · ten evidence areas</h2><span class="section-rule"></span><span class="section-hint">real values only · missing stays missing</span></div>
+      <div class="diag-shell">
+        <div class="diag-tabs" id="diag-tabs" role="tablist" aria-label="Diagnostic areas"></div>
+        <div class="diag-panel" id="diag-panel" role="tabpanel" aria-live="polite"><div class="diag-empty">Waiting for the first status snapshot…</div></div>
       </div>
     </section>
 
@@ -624,6 +688,173 @@ body::before{
     sub.textContent = bits.join(" · ") || "response received";
   }
 
+  // ---- P3-C.29 live diagnostics: presentation only, every value keeps its
+  // producer state, source, validity and truncation flags. No value is defaulted.
+  var DIAG_TABS = [
+    ["liveness","01 Liveness"],["usb","02 USB"],["watchdog","03 Watchdog"],["regulator","04 Regulator"],
+    ["battery","05 Battery"],["analog","06 VBIF / NTC / ADC"],["mt6360","07 MT6360"],["touch","08 Touch"],
+    ["other","09 RTC / UFS / other"],["kernel_alerts","10 Kernel alerts"],["android","Android obs"]
+  ];
+  var activeDiagTab = "liveness";
+  var DIAG_VALUE_STATES = {REAL:1,ESTIMATED:1,NOMINAL:1,VALID:1};
+  function diagProvenance(m){
+    var s = (m && m.source) || {}, state = String((m && m.state) || "NO_DATA").toUpperCase();
+    if(state === "SIMULATED" || s.simulated === true) return "SIMULATED";
+    if(state === "REPLAY") return "REPLAY_ARCHIVE";
+    if(state === "LIVE" && s.live === true && s.simulated !== true) return "LIVE";
+    return "OFFLINE";
+  }
+  function renderProvenance(m){
+    var p = diagProvenance(m), bar = $("provenance-bar");
+    bar.dataset.provenance = p; document.body.dataset.provenance = p;
+    var flag = p === "REPLAY_ARCHIVE" ? "REPLAY ARCHIVE" : p;
+    var words = p === "SIMULATED" ? "SIMULATED FIXTURE — synthetic offline data, NOT real hardware."
+      : p === "LIVE" ? "LIVE collector snapshot from the connected device."
+      : p === "REPLAY_ARCHIVE" ? "Archived replay — historical data, NOT live."
+      : "OFFLINE — captured/stale/not-live view; no live device data is shown.";
+    $("prov-flag").textContent = flag;
+    $("prov-text").textContent = words;
+    var s = m.source || {};
+    $("prov-detail").textContent = (s.label ? "source " + s.label : "source " + (m.state || "unknown")) + " · " + fmtTime(m.generated_utc || m.last_update_utc);
+  }
+  function diagCls(state){
+    var s = String(state || "unavailable").toLowerCase();
+    return ["real","estimated","nominal","valid","truncated","missing","unknown","not_enabled","unavailable","invalid","unobserved"].indexOf(s) >= 0 ? s : "unknown";
+  }
+  function diagPill(word){ var c = diagCls(word); return '<span class="diag-pill ' + c + '">' + esc(word || "UNAVAILABLE") + '</span>'; }
+  function diagMetric(metric){
+    var st = String(metric.state || "UNAVAILABLE"), cls = diagCls(st), known = !!DIAG_VALUE_STATES[st];
+    var value = known && present(metric.display) ? metric.display : (known && present(metric.value) ? metric.value : null);
+    var shown = value !== null ? String(value) : st;
+    var unit = known && value !== null && present(metric.unit) && String(metric.unit) !== "text" ? ' <span style="font-size:9px;font-weight:500;color:#7d90aa">' + esc(metric.unit) + '</span>' : "";
+    var meta = diagPill(st);
+    if(present(metric.quality)) meta += '<span class="diag-pill">' + esc(metric.quality) + '</span>';
+    return '<div class="diag-metric ' + cls + '" data-metric="' + esc(metric.key) + '"><div class="dm-label">' + esc(metric.label || metric.key) + '</div>' +
+      '<div class="dm-value' + (value === null ? " missing" : "") + '">' + esc(shown) + unit + '</div><div class="dm-meta">' + meta + '</div>' +
+      (present(metric.reason) ? '<div class="dm-sub">' + esc(metric.reason) + '</div>' : "") +
+      (present(metric.source) ? '<div class="dm-sub">source: ' + esc(metric.source) + '</div>' : "") + '</div>';
+  }
+  function diagMetrics(metrics){
+    if(!Array.isArray(metrics) || !metrics.length) return '<div class="diag-empty">No fields reported for this area. Missing fields are not substituted.</div>';
+    return '<div class="diag-metrics">' + metrics.map(diagMetric).join("") + '</div>';
+  }
+  function diagNotes(sec){
+    var notes = [];
+    if(Array.isArray(sec.notes)) notes = notes.concat(sec.notes);
+    if(sec.legacy_warning) notes.push(sec.legacy_warning);
+    if(sec.warning) notes.push(sec.warning);
+    if(sec.notice) notes.push(sec.notice);
+    return notes.map(function(n){ return '<p class="diag-note">' + esc(n) + '</p>'; }).join("");
+  }
+  function diagRegulator(sec){
+    var html = "";
+    if(Array.isArray(sec.key_rails) && sec.key_rails.length){
+      html += '<div class="diag-subhead">Key supply rails</div><div class="diag-chips">';
+      sec.key_rails.forEach(function(r){
+        var st = r.display !== null && present(r.display) ? "real" : "missing";
+        var val = st === "real" ? String(r.display) : String(r.state || "UNAVAILABLE");
+        if(present(r.rc_display)) val += " · " + r.rc_display;
+        html += '<span class="diag-chip ' + st + '" title="' + esc(r.source || "") + '">' + esc(r.label) + ": " + esc(val) + '<small>' + esc(r.source || "") + '</small></span>';
+      });
+      html += '</div>';
+    }
+    if(Array.isArray(sec.regulators) && sec.regulators.length){
+      html += '<div class="diag-subhead">Live regulator devices (' + sec.regulators.length + ')</div><table class="diag-table"><thead><tr><th>Name</th><th>State</th><th>Enabled</th><th>Use / open / bypass</th><th>Audit</th></tr></thead><tbody>';
+      sec.regulators.slice(0,80).forEach(function(r){
+        html += '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.state || "—") + '</td><td>' + esc(r.enabled || "—") + ' <span style="color:#7a8ca5">rc=' + esc(r.enabled_rc === undefined ? "—" : r.enabled_rc) + '</span></td><td>' +
+          esc((r.use_count === undefined ? "—" : r.use_count) + " / " + (r.open_count === undefined ? "—" : r.open_count) + " / " + (r.bypass_count === undefined ? "—" : r.bypass_count)) + '</td><td>' + esc((r.audit_state || "—") + (r.audit_reason ? " · " + r.audit_reason : "")) + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    if(Array.isArray(sec.relations) && sec.relations.length){
+      html += '<div class="diag-subhead">Observed consumers / supplies (' + sec.consumers.length + ' external, ' + sec.internal_relations.length + ' internal)</div><table class="diag-table"><thead><tr><th>Regulator</th><th>Kind</th><th>Consumer / supply</th><th>Device</th><th>Enable count</th></tr></thead><tbody>';
+      sec.relations.slice(0,120).forEach(function(r){ html += '<tr><td>' + esc(r.regulator) + '</td><td>' + esc(r.kind) + '</td><td>' + esc(r.supply) + '</td><td>' + esc(r.device) + '</td><td>' + esc(r.enable_count === null || r.enable_count === undefined ? r.enable_raw : r.enable_count) + '</td></tr>'; });
+      html += '</tbody></table>';
+    } else if(sec.observed){
+      html += '<div class="diag-empty">No live consumer relations were reported (the boot counters are not consumers).</div>';
+    }
+    if(Array.isArray(sec.relations_truncated) && sec.relations_truncated.length){
+      html += sec.relations_truncated.map(function(t){ return '<p class="diag-note">TRUNCATED relation list: ' + esc(t.regulator) + ' shows ' + esc(t.shown) + ' of ' + esc(t.total) + ' live relations.</p>'; }).join("");
+    }
+    return html;
+  }
+  function diagTouch(sec){
+    var html = '<div class="diag-subhead">Controller probe ladder T00–T17</div>';
+    if(Array.isArray(sec.stages) && sec.stages.length){
+      html += '<table class="diag-table"><thead><tr><th>Stage</th><th>Name</th><th>Status</th><th>Errno</th><th>Reason / evidence</th></tr></thead><tbody>';
+      sec.stages.forEach(function(s){
+        var cls = String(s.status || "").toUpperCase(), bad = ["FAIL","UNKNOWN","NOT_OBSERVED"].indexOf(cls) >= 0;
+        html += '<tr><td>' + esc(s.stage || "—") + '</td><td>' + esc(s.name || "—") + '</td><td style="color:' + (cls === "PASS" ? "#6ee7b7" : bad ? "#fda4af" : "#fcd34d") + '">' + esc(s.status || "UNKNOWN") + '</td><td>' + esc(s.errno === undefined || s.errno === null ? "—" : s.errno) + '</td><td>' + esc(s.reason || "") + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    } else html += '<div class="diag-empty">No ladder stage reported yet. Missing T00–T17 slots are never fabricated.</div>';
+    return html;
+  }
+  function diagAndroid(sec){
+    if(!Array.isArray(sec.rows) || !sec.rows.length) return '<div class="diag-empty">No Android observation rows reported by this source.</div>';
+    return '<table class="diag-table"><thead><tr><th>#</th><th>Observation (verbatim source cells)</th></tr></thead><tbody>' + sec.rows.slice(0,160).map(function(r,i){
+      if(Array.isArray(r.cells)) return '<tr><td>' + esc(i + 1) + '</td><td><code>' + esc(r.cells.join("  │  ")) + '</code></td></tr>';
+      var k = r.key !== undefined ? r.key : (r.name !== undefined ? r.name : r.field);
+      var v = r.value !== undefined ? r.value : r.raw;
+      return '<tr><td>' + esc(i + 1) + '</td><td>' + esc(present(k) ? k + " = " + v : JSON.stringify(r)) + '</td></tr>';
+    }).join("") + '</tbody></table>';
+  }
+  function renderKernelAlerts(m){
+    var a = (m.diagnostics && m.diagnostics.kernel_alerts) || {}, rows = Array.isArray(a.rows) ? a.rows : [];
+    var html = '<div class="diag-head"><h3>Kernel warnings / panic / errors timeline</h3>' + diagPill(rows.length ? rows.length + " classified" : "NONE OBSERVED") + '</div>' +
+      '<div class="diag-source">source: ' + esc(a.source || "retained logs + host anomalies") + ' · total classified: ' + esc(a.total === undefined ? rows.length : a.total) + '</div>' +
+      '<p class="diag-reason">' + esc(a.notice || "Keyword-derived view of retained logs. Absence is not proof that an error never occurred.") + '</p>';
+    if(!rows.length) return html + '<div class="diag-empty">No warning, panic, oops or error line is present in the retained log/anomaly evidence.</div>';
+    rows.forEach(function(r){
+      var sev = r.severity === "error" ? "error" : "warn";
+      html += '<div class="diag-alert ' + sev + '"><span class="da-tag">' + esc(sev === "error" ? "ERROR" : "WARN") + '</span><span class="da-time">' + esc(r.utc ? fmtTime(r.utc) : "time unavailable") + '</span><span class="da-text">' + esc(r.text || r.title || r.detail || "") + (r.class ? ' <small style="color:#8092aa">[' + esc(r.class) + ']</small>' : "") + '</span></div>';
+    });
+    return html;
+  }
+  function tabMark(id, m){
+    if(id === "kernel_alerts"){
+      var rows = (m.diagnostics && m.diagnostics.kernel_alerts && m.diagnostics.kernel_alerts.rows) || [];
+      return rows.some(function(r){ return r.severity === "error"; }) ? "bad" : rows.length ? "warn" : "";
+    }
+    var sec = m.diagnostics && m.diagnostics.sections && m.diagnostics.sections[id];
+    if(!sec) return "";
+    if(sec.truncated) return "warn";
+    if(["READ_ERROR","ABSENT","INTEGRITY_ERROR","EMPTY"].indexOf(String(sec.validity)) >= 0) return "bad";
+    return (sec.observed || sec.valid) ? "good" : "";
+  }
+  function renderDiagPanel(m, id){
+    var box = $("diag-panel"); if(!box) return;
+    if(!m || !m.diagnostics || !m.diagnostics.sections){ box.innerHTML = '<div class="diag-empty">Diagnostic sections unavailable in this snapshot.</div>'; return; }
+    if(id === "kernel_alerts"){ box.innerHTML = renderKernelAlerts(m); return; }
+    var sec = m.diagnostics.sections[id]; if(!sec){ box.innerHTML = '<div class="diag-empty">Section not reported by this dashboard version.</div>'; return; }
+    var validity = String(sec.validity || (sec.ev && sec.ev.validity) || "NOT_OBSERVED");
+    var html = '<div class="diag-head"><h3>' + esc(sec.title || id) + '</h3>' + diagPill(validity) + (sec.truncated ? diagPill("TRUNCATED") : "") + '<span class="diag-pill">read-only</span></div>' +
+      '<div class="diag-source">evidence: ' + esc(sec.evidence_line || (sec.ev && sec.evidence_line) || "no diagnostic record") + '</div>';
+    if(sec.reason) html += '<p class="diag-reason">' + esc(sec.reason) + '</p>';
+    if(present(sec.classification)) html += '<div class="diag-head">' + diagPill(String(sec.classification)) + '<span class="diag-source" style="margin:0">' + esc(Array.isArray(sec.classification_why) ? sec.classification_why.join(" · ") : (sec.classification_why || "")) + '</span></div>';
+    html += diagMetrics(sec.metrics);
+    if(id === "regulator") html += diagRegulator(sec);
+    if(id === "touch") html += diagTouch(sec);
+    if(id === "android") html += diagAndroid(sec);
+    html += diagNotes(sec);
+    box.innerHTML = html;
+  }
+  function renderDiagnostics(m){
+    var tabs = $("diag-tabs"); if(!tabs) return;
+    if(m && m.diagnostics && m.diagnostics.sections && !m.diagnostics.sections[activeDiagTab]) activeDiagTab = "liveness";
+    tabs.innerHTML = DIAG_TABS.map(function(t){
+      var on = t[0] === activeDiagTab;
+      return '<button type="button" class="diag-tab" role="tab" id="diag-tab-' + t[0] + '" aria-controls="diag-panel" aria-selected="' + (on ? "true" : "false") + '" tabindex="' + (on ? "0" : "-1") + '" data-diag-tab="' + t[0] + '"><span class="tab-mark ' + tabMark(t[0], m) + '"></span>' + esc(t[1]) + '</button>';
+    }).join("");
+    renderDiagPanel(m, activeDiagTab);
+  }
+  function selectDiagTab(id, focus){
+    activeDiagTab = id; renderDiagnostics(lastModel);
+    if(focus){
+      var btn = document.querySelector('[data-diag-tab="' + id + '"]'); if(btn) btn.focus();
+    }
+  }
+
   function applyModel(m){
     lastModel = m;
     var state = STATES.indexOf(m.state) >= 0 ? m.state : "NO_DATA";
@@ -678,14 +909,15 @@ body::before{
     }
 
     text("v-frames", fmtNum(m.frames_received));
-    var frEl = $("v-frames"); frEl.className = "tile-value";
+    var frEl = $("v-frames"); frEl.className = "tile-value" + (present(m.frames_received) ? "" : " muted");
     var c = m.collector || {};
     $("s-frames").textContent = (c.events !== undefined ? fmtNum(c.events) + " events" : "received");
     text("v-crc", fmtNum(m.crc_errors));
-    var crcEl = $("v-crc"); crcEl.className = "tile-value " + (Number(m.crc_errors) > 0 ? "bad" : "good");
-    $("s-crc").textContent = "bad " + fmtNum(c.bad_frames || 0) + " · drop " + fmtNum(c.dropped_frames || 0);
+    var crcEl = $("v-crc"); crcEl.className = "tile-value " + (present(m.crc_errors) ? (Number(m.crc_errors) > 0 ? "bad" : "good") : "muted");
+    $("s-crc").textContent = present(m.crc_errors) ? "bad " + fmtNum(c.bad_frames) + " · drop " + fmtNum(c.dropped_frames) : "not reported · no zero substituted";
     text("v-recon", fmtNum(m.reconnect_count));
-    $("s-recon").textContent = fmtNum(c.sessions || 0) + (Number(c.sessions) === 1 ? " session" : " sessions");
+    var reconEl = $("v-recon"); reconEl.className = "tile-value" + (present(m.reconnect_count) ? "" : " muted");
+    $("s-recon").textContent = present(c.sessions) ? fmtNum(c.sessions) + (Number(c.sessions) === 1 ? " session" : " sessions") : "not reported";
     var port = m.target_com_port || (m.target && m.target.port);
     text("v-port", port || "—");
     var pEl = $("v-port"); pEl.className = "tile-value compact" + (present(port) ? "" : " muted");
@@ -704,6 +936,11 @@ body::before{
     renderTimeline(Array.isArray(m.timeline) ? m.timeline : []);
     renderAnomalies(Array.isArray(m.anomalies) ? m.anomalies : []);
     renderSource(m);
+    renderProvenance(m);
+    renderDiagnostics(m);
+    // Exact model painted by this refresh. capture_runner.mjs reads this only
+    // after refreshing + pausing the timer, so PNG and JSON belong together.
+    window.__usbdiagModel = m;
   }
 
   function feedLost(err){
@@ -713,21 +950,42 @@ body::before{
     $("notice-text").textContent = "Dashboard feed unavailable (" + (err && err.message ? err.message : "fetch failed") + "). The last rendered snapshot is STALE and is NOT LIVE; last update " + (lastModel ? fmtTime(lastModel.last_update_utc) : "unknown") + ".";
     var st = $("v-state"); if(st){ st.textContent = "STALE"; st.className = "tile-value state-stale"; }
     var sub = $("s-state"); if(sub) sub.textContent = "browser lost contact with dashboard server · not live";
+    if($("provenance-bar")){
+      $("provenance-bar").dataset.provenance = "OFFLINE"; document.body.dataset.provenance = "OFFLINE";
+      $("prov-flag").textContent = "OFFLINE"; $("prov-text").textContent = "FEED LOST — the last rendered snapshot is STALE and is NOT a live device.";
+      $("prov-detail").textContent = "last update " + (lastModel ? fmtTime(lastModel.last_update_utc) : "unknown");
+    }
   }
 
   function refresh(){
-    fetch("/api/status", {cache:"no-store", headers:{"Accept":"application/json"}}).then(function(r){
+    return fetch("/api/status", {cache:"no-store", headers:{"Accept":"application/json"}}).then(function(r){
       if(!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function(m){
       failures = 0;
       applyModel(m);
-    }).catch(feedLost);
+      return m;
+    }).catch(function(err){ feedLost(err); return null; });
   }
 
   document.addEventListener("DOMContentLoaded", function(){
+    var tabs = $("diag-tabs");
+    tabs.addEventListener("click", function(ev){
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-diag-tab]") : null;
+      if(btn) selectDiagTab(btn.getAttribute("data-diag-tab"), false);
+    });
+    tabs.addEventListener("keydown", function(ev){
+      var idx = -1; for(var i=0;i<DIAG_TABS.length;i++) if(DIAG_TABS[i][0] === activeDiagTab) idx = i;
+      var next = ev.key === "ArrowRight" ? (idx + 1) % DIAG_TABS.length : ev.key === "ArrowLeft" ? (idx - 1 + DIAG_TABS.length) % DIAG_TABS.length : ev.key === "Home" ? 0 : ev.key === "End" ? DIAG_TABS.length - 1 : null;
+      if(next !== null){ ev.preventDefault(); selectDiagTab(DIAG_TABS[next][0], true); }
+    });
     refresh();
     timer = setInterval(refresh, Math.max(250, POLL_MS || 1000));
+    window.__usbdiagRefreshNow = function(){
+      return refresh().then(function(m){ if(!m) throw new Error("dashboard status refresh failed"); return true; });
+    };
+    window.__usbdiagFreeze = function(){ if(timer){ clearInterval(timer); timer = null; } return true; };
+    window.__usbdiagResume = function(){ if(!timer){ timer = setInterval(refresh, Math.max(250, POLL_MS || 1000)); } return true; };
   });
 })();
 </script>

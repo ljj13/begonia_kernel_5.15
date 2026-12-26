@@ -81,8 +81,11 @@ PROFILES: Dict[str, Dict[str, Any]] = {
         "required_cmdline_tokens": (
             "ignore_loglevel", "loglevel=8", "clk_ignore_unused", "cpuidle.off=1",
             "begonia.diag_level=2", "printk.devkmsg=on", "rdinit=/init",
-            "usbdiag.timeout=600", "usbdiag.interval=5", "usbdiag.fulllog=60",
-            "usbdiag.action=poweroff", "usbdiag.host_timeout=120",
+            # P3-C.29: combined init now defaults to 1800/900.  Pin the
+            # explicit v30.2 command line too: old 600/120 overrides would
+            # still win over the new defaults and cut a 600s run short.
+            "usbdiag.timeout=1800", "usbdiag.interval=5", "usbdiag.fulllog=60",
+            "usbdiag.action=poweroff", "usbdiag.host_timeout=900", "usbdiag.proto=3",
         ),
         "forbidden_cmdline_tokens": ("init=/bin/sh", "androidboot.force_normal_boot"),
         "min_sim_tests": 4,

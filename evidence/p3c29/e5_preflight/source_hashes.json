@@ -1,0 +1,82 @@
+[
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\auth\\boot_write_gate.ps1",
+    "bytes": 7709,
+    "sha256": "cd2fc9dd680d21465bc8e2e2b863e1a1f91dbac9a5bee828564f26ca5cd73c09"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\auth\\verify_experiment_authorization.py",
+    "bytes": 24839,
+    "sha256": "638d51081a2929884709ae24815c661d11d0a62883f8cc36ba54d6817b28b08a"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\auth\\experiment_authorization.json",
+    "bytes": 2404,
+    "sha256": "91d5abb46dd302011a26bea6208eb812569dd2af2d6b34b76be56a294f065092"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\auth\\experiment_ledger.json",
+    "bytes": 2349,
+    "sha256": "041cfab29b75f0f9ca40a9bef1e0b0ef6bc881aeb724fa584a38c8cb07ed1f34"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\stage\\run_experiment_e4.ps1",
+    "bytes": 13872,
+    "sha256": "75e518726ff4d260baf4d2e646aa35fe6b7220ff6164e8a50bfe4dbc603638c9"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\stage\\recovery_watcher_e4.ps1",
+    "bytes": 6915,
+    "sha256": "2adaf8dfb0a778832c1088410b72f830485164f80cb7d53d73b2914baa1d6b5d"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\stage\\start_e4_tools.ps1",
+    "bytes": 2474,
+    "sha256": "9a81f0edc88187a2d75a346a5ba836e62626c1f99c64c419cc86f5128a9f51c0"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\repo\\tools\\combined_diag_initramfs\\init.c",
+    "bytes": 152627,
+    "sha256": "a4dd322efbdefb1734bf88f0481fa3a6f1d465d3dbb64ad2cef26b2b740d19cd"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_collector\\usb_diag_collector.py",
+    "bytes": 199532,
+    "sha256": "fdb52d6672fbb9ca695897b5df1d84ed913ac69f57ec35eb1c45f6dc45166a92"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_web\\server.py",
+    "bytes": 80071,
+    "sha256": "77c9b8f230b36ffe979c077c44075df15457d17e4ecacfa9b106c8a5aea049ca"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\repo\\tools\\usb_diag_web\\ui.html",
+    "bytes": 59175,
+    "sha256": "cd1958ca1abc3d4e2c08c71fbab22066fd0bcd67e8448a48bc689a38f62893e3"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\auth\\tools\\server.py",
+    "bytes": 72673,
+    "sha256": "c04085ac950f038882fba69885f75069f3f15d692c3c09ef35eed5934e47115b"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\__wsl\\p36\\auth\\tools\\ui.html",
+    "bytes": 58209,
+    "sha256": "2c507fe8d8d03fdff77cc41350638086dc0c85ae370c948bd8f9f8a9f626c7df"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\repo\\scripts\\build_combined_diag.sh",
+    "bytes": 15002,
+    "sha256": "9986ab3a1b6b2e8673ef400e470f3baf4ff40aa7bfbd6adc1049c916625f7911"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\repo\\scripts\\build_usbdiag.sh",
+    "bytes": 14914,
+    "sha256": "0bf52e9819ab751fbfcb4d4e9580f785bf1ab68775360836c60abb81dd0157fc"
+  },
+  {
+    "path": "D:\\Project\\REDMI\\repo\\scripts\\verify_diag_boot_image.py",
+    "bytes": 36833,
+    "sha256": "36b56d95efe9247db3b904de9f6da86b7c1ea20bbb444a33e9ca4974075c07c8"
+  }
+]

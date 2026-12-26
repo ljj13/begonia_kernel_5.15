@@ -1,0 +1,133 @@
+{
+  "schema": "p3c29-e5-preflight-audit/1",
+  "scope": "offline static review and pure in-memory policy tests only",
+  "audited_worktree_head": "e70f8eab71edf26a335fdcae09a18b285a274d41",
+  "snapshot_local": "2026-12-26T12:34:29+08:00",
+  "not_an_authorization": true,
+  "real_device_actions_executed": false,
+  "real_authorization_or_lock_files_created": false,
+  "post_snapshot_concurrent_changes_observed": [
+    "repo/tools/usb_diag_collector/usb_diag_collector.py",
+    "repo/tools/usb_diag_web/server.py"
+  ],
+  "snapshot_caveat": "These files changed after the recorded hashes due to other workers. Collector/Dashboard gap statements describe the audited snapshot, not the later implementation.",
+  "offline_test": {
+    "command": "G:\\Environments\\Python14\\python.exe -B -m unittest -v test_e5_preflight.py",
+    "cwd": "D:\\Project\\REDMI\\repo\\tools\\e5_preflight_test",
+    "tests": 15,
+    "failures": 0,
+    "errors": 0,
+    "result": "OK",
+    "transcript": "offline_unit_tests.txt"
+  },
+  "requirements_at_baseline": [
+    {
+      "id": "target_begonia_only",
+      "e4_status": "present_fail_closed",
+      "e5_status": "missing",
+      "evidence": ["boot_write_gate.ps1:11,78-85", "verify_experiment_authorization.py:79-97,235-238"]
+    },
+    {
+      "id": "boot_only",
+      "e4_status": "present_fail_closed",
+      "e5_status": "missing",
+      "evidence": ["verify_experiment_authorization.py:30,239-240,266-302", "boot_write_gate.ps1:93,101,120,126"]
+    },
+    {
+      "id": "full_experiment_image_sha256_locked",
+      "e4_status": "present_but_old_E4_only",
+      "e5_status": "missing",
+      "evidence": ["verify_experiment_authorization.py:70-97,247-260", "run_experiment_e4.ps1:24,84-90"]
+    },
+    {
+      "id": "experiment_write_at_most_once",
+      "e4_status": "present_original_E4_consumed",
+      "e5_status": "missing",
+      "evidence": ["verify_experiment_authorization.py:305-371", "boot_write_gate.ps1:97-109"]
+    },
+    {
+      "id": "independent_recovery_artifact_check",
+      "e4_status": "present",
+      "e5_status": "must_be_rebound_to_new_artifacts",
+      "evidence": ["verify_experiment_authorization.py:261-302,374-414", "boot_write_gate.ps1:119-139"]
+    },
+    {
+      "id": "no_automatic_retry_of_experiment_write",
+      "e4_status": "present_in_control_flow",
+      "e5_status": "missing",
+      "evidence": ["boot_write_gate.ps1:104-109", "run_experiment_e4.ps1:126-129"]
+    },
+    {
+      "id": "manual_fastboot_recovery_path_preserved",
+      "e4_status": "present",
+      "e5_status": "not_implemented_or_tested_on_hardware",
+      "evidence": ["run_experiment_e4.ps1:206-220", "recovery_watcher_e4.ps1:43-62"]
+    }
+  ],
+  "findings": [
+    {
+      "id": "E5-PF-01",
+      "severity": "high_if_E5_built_by_renaming_E4",
+      "title": "No E5 runner or authorization exists; E4 is frozen to old artifacts and automatic user-assist assertion",
+      "action": "Keep fail-closed E4 files. New independently reviewed E5 artifacts, schema/pins, gate allow-list, launcher and tests; do not edit the E4 pin or reuse its quota."
+    },
+    {
+      "id": "E5-PF-02",
+      "severity": "high_for_recovery_availability",
+      "title": "Recovery arming is an unauthenticated ordinary stale-able file deleted unconditionally by the runner",
+      "action": "Session-scoped ownership/nonce, refuse live foreign arming, atomic exclusive ownership, watcher deadline measured from arm/accept, remove only own token on exit."
+    },
+    {
+      "id": "E5-PF-03",
+      "severity": "high_for_observation_integrity",
+      "title": "normal_completion is absence of detected abnormal plus elapsed time, not proof of verified diagnostic session",
+      "action": "Require verified_session, HELLO, current-run nonce/timestamps and sufficient active capture/heartbeat coverage; explicitly classify no session, silence, short duration and finished states."
+    },
+    {
+      "id": "E5-PF-04",
+      "severity": "high_for_observation_integrity",
+      "title": "Kernel panic scan targets nonexistent top-level diagnostics.log and swallows exceptions; live first-handshake probe reads property from integer",
+      "action": "Resolve sealed session paths through manifest, fail loudly on missing logs/scanner errors, reconcile live_status schema and test final live/manifest counters."
+    },
+    {
+      "id": "E5-PF-05",
+      "severity": "high_for_atomicity_under_local_tampering",
+      "title": "TOCTOU between authorization/hash verification and separate fastboot process opening the image; no flash execution timeout",
+      "action": "Gate opens/locks immutable verified file, performs flash against held handle or protected restored snapshot; add bounded wait with fail-closed unknown result and no retry."
+    },
+    {
+      "id": "E5-PF-06",
+      "severity": "medium",
+      "title": "Liveness-only PID checks cannot establish the process is the intended session's watcher/collector/dashboard; stale armed file and possibly multiple watchers",
+      "action": "Verify process creation time/path/command line and authenticated local run nonce, use singleton watcher mutex; never clean up by unverified PID/file."
+    },
+    {
+      "id": "E5-PF-07",
+      "severity": "high_for_timeout_effectiveness",
+      "status": "source_aligned_by_lead_pending_actual_packed_image_check",
+      "title": "Timeout defaults only take effect when generated cmdline and verifier are synchronized",
+      "action": "Lead synchronized combined init defaults (1800/900), combined build cmdline (1800/900), and combined verifier profile (1800/900); static test confirms consistency. Legacy usbdiag remains 600/120 by separate profile. Still inspect actual v30.2 packed cmdline/initramfs before any hardware run."
+    },
+    {
+      "id": "E5-PF-08",
+      "severity": "medium_integration_gap",
+      "title": "Frozen E4 tools lack v30.2 detail commands/autosave; start script uses auth/tools copies, not modified repo tools",
+      "action": "Lead deploys and hashes a reviewed E5 toolset and wires new commands/version/capability checks plus atomic timeline/screenshot capture in the authorized implementation scope."
+    },
+    {
+      "id": "E5-PF-09",
+      "severity": "operational_hazard",
+      "title": "Legacy stage/recovery_watcher.ps1 is not armed-gated; start_e4_tools opens real hardware and writes E4 output; runner mutates real ledger and flashes",
+      "action": "Never invoke legacy watcher or tools launcher during offline review. Provide separate inert dry-run/static checks; require deliberate live-run command and explicit prerequisites."
+    }
+  ],
+  "timeout_snapshot": {
+    "head_init_defaults": {"device_total_s": 600, "host_inactivity_s": 120},
+    "concurrent_worktree_init_defaults_at_snapshot": {"device_total_s": 1800, "host_inactivity_s": 900},
+    "combined_build_cmdline_at_snapshot": {"device_total_s": 1800, "host_inactivity_s": 900},
+    "combined_verify_expected_at_snapshot": {"device_total_s": 1800, "host_inactivity_s": 900},
+    "legacy_usbdiag_profile_and_build_at_snapshot": {"device_total_s": 600, "host_inactivity_s": 120},
+    "static_crosscheck": "test_combined_init_defaults_and_explicit_cmdline_agree passed",
+    "conclusion": "The lead's combined-profile source alignment now supplies about 1200 s total margin beyond a 600 s window and a 900 s post-traffic host-inactivity limit. This is source consistency only, not proof that an actual packed v30.2 image contains these values or that hardware survived 600 s. Inspect the actual generated image; host inactivity policy must be sized to verified keepalive, not total runtime."
+  }
+}

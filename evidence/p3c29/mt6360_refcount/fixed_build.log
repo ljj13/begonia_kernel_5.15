@@ -1,0 +1,24 @@
+cc -Istub_include -I../../sources/gki/common/drivers/power/supply -O0 -g -std=gnu11 -Wall -Wextra -c ../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c -o /tmp/mt6360_p3c29_build_fixed/driver.o
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_proc_show’:
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c:165:63: warning: unused parameter ‘v’ [-Wunused-parameter]
+  165 | static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
+      |                                                         ~~~~~~^
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_proc_open’:
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c:273:51: warning: unused parameter ‘inode’ [-Wunused-parameter]
+  273 | static int begonia_mt6360_proc_open(struct inode *inode, struct file *file)
+      |                                     ~~~~~~~~~~~~~~^~~~~
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_vbus_get_property’:
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c:286:66: warning: unused parameter ‘psy’ [-Wunused-parameter]
+  286 | static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
+      |                                             ~~~~~~~~~~~~~~~~~~~~~^~~
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_i2c_probe’:
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c:399:65: warning: unused parameter ‘id’ [-Wunused-parameter]
+  399 |                                     const struct i2c_device_id *id)
+      |                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c: In function ‘begonia_mt6360_try_attach’:
+../../sources/gki/common/drivers/power/supply/begonia_mt6360_vbus.c:540:59: warning: unused parameter ‘work’ [-Wunused-parameter]
+  540 | static void begonia_mt6360_try_attach(struct work_struct *work)
+      |                                       ~~~~~~~~~~~~~~~~~~~~^~~~
+cc -Istub_include -I../../sources/gki/common/drivers/power/supply -O0 -g -std=gnu11 -Wall -Wextra -c fake_kernel.c -o /tmp/mt6360_p3c29_build_fixed/fake_kernel.o
+cc -Istub_include -I../../sources/gki/common/drivers/power/supply -O0 -g -std=gnu11 -Wall -Wextra -c test_lifecycle.c -o /tmp/mt6360_p3c29_build_fixed/test_lifecycle.o
+cc -O0 -g -std=gnu11 -Wall -Wextra /tmp/mt6360_p3c29_build_fixed/driver.o /tmp/mt6360_p3c29_build_fixed/fake_kernel.o /tmp/mt6360_p3c29_build_fixed/test_lifecycle.o -o /tmp/mt6360_p3c29_build_fixed/test_lifecycle

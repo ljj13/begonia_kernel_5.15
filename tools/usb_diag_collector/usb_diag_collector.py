@@ -14,11 +14,13 @@ import collections
 import csv
 import ctypes
 import datetime as dt
+import errno
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import subprocess
 import sys
@@ -27,12 +29,23 @@ import threading
 import time
 import zlib
 
+from p329_detail import (
+    DETAIL_COMMANDS as P329_DETAIL_COMMANDS,
+    DETAIL_SCHEMA as P329_DETAIL_SCHEMA,
+    LATEST_TELEMETRY_SCHEMA as P329_LATEST_TELEMETRY_SCHEMA,
+    DetailTracker as P329DetailTracker,
+    empty_telemetry as p329_empty_telemetry,
+    make_latest_telemetry as p329_make_latest_telemetry,
+)
+
 TOOL = "begonia-usbdiag-collector"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 COMMANDS_SCHEMA = "begonia-usbdiag-commands/1"
 LIVE_STATUS_SCHEMA = "begonia-usbdiag-live-status/1"
 COLLECTOR_CAPABILITIES = ("command_queue", "command_presets", "staged_commands",
-                          "disconnect_classification", "active_duration", "live_status")
+                          "disconnect_classification", "active_duration", "live_status",
+                          "detail_protocol", "detail_reassembly", "detail_telemetry",
+                          "latest_telemetry", "simulated_marking")
 MANIFEST_SCHEMA = "begonia-usbdiag-collector-manifest/1"
 SESSION_SCHEMA = "begonia-usbdiag-collector-session/1"
 USB_EVENTS_SCHEMA = "begonia-usbdiag-usb-events/1"
@@ -52,7 +65,10 @@ WHITELIST = ("PING", "STATUS", "HELLO", "VERSION", "LOGS", "REPORT", "HELP",
              "SCREEN", "UPTIME", "HEARTBEAT", "KERNEL_LOG", "BOOT_STAGE",
              "WATCHDOG", "REGULATOR", "BATTERY", "THERMAL", "UFS", "USB",
              "RTC", "TOUCH", "DRIVER_STATUS", "REBOOT_REASON", "ERROR",
-             "SUMMARY")
+             "SUMMARY",
+             # P3-C.29 additive read-only detail commands (init-transport handoff)
+             "WDT_DETAIL", "REGULATOR_DETAIL", "BATTERY_DETAIL", "MT6360",
+             "VBIF", "TOUCH_DETAIL", "ANDROID_OBS")
 LEGACY_DEFAULT_COMMANDS = "STATUS,REPORT"
 V3_DEFAULT_COMMANDS = ("VERSION,UPTIME,HEARTBEAT,BOOT_STAGE,USB,UFS,"
                        "WATCHDOG,BATTERY,REGULATOR,THERMAL,RTC,TOUCH,"
@@ -66,10 +82,23 @@ COMMAND_PRESETS = collections.OrderedDict([
     ("power", ["BATTERY", "THERMAL"]),
     ("touch", ["TOUCH", "DRIVER_STATUS"]),
     ("extras", ["REBOOT_REASON", "ERROR", "SUMMARY"]),
+    # P3-C.29: additive stage, only in the default full/staged/all flow.  The
+    # five older presets above keep their exact legacy command lists.
+    ("detail", ["WDT_DETAIL", "REGULATOR_DETAIL", "BATTERY_DETAIL", "MT6360",
+                "VBIF", "TOUCH_DETAIL", "ANDROID_OBS"]),
 ])
-STAGED_PRESET_ORDER = ("minimal", "system", "power", "touch", "extras")
+STAGED_PRESET_ORDER = ("minimal", "system", "power", "touch", "extras", "detail")
 DEFAULT_PRESET = "full"
 DEFAULT_COMMAND_TIMEOUT = 3.0
+# P3-C.29 follow-up: a detail export can be up to 256 KiB of raw kernel text
+# carried in thousands of characters over a slow USB/qemu PTY.  The short
+# 3 s legacy timeout is appropriate for one-line status replies only.  Detail
+# commands therefore get their own (larger) first-response window, extended
+# by validated stream progress up to DETAIL_COMMAND_HARD_TIMEOUT.
+DEFAULT_DETAIL_COMMAND_TIMEOUT = 60.0
+DETAIL_COMMAND_HARD_TIMEOUT = 900.0
+# Progress-extended deadlines use the detail timeout as an idle window; the
+# hard cap is an absolute bound from the original send time.
 DEFAULT_STAGE_INTERVAL = 0.0
 # Device->host frame types that answer each diagnostic command.  Protocol v3
 # frames carry no request id, so a response is matched by type to the single
@@ -100,12 +129,25 @@ COMMAND_RESPONSES = {
     "HELP": ("HELP",),
     "HELLO": ("HELLO",),
     "PING": ("PONG",),
+    # New detail exports resolve the in-flight command only on their END
+    # frame (META/CHUNK/DECODED precede it); an old init's
+    # ERR code=UNSUPPORTED_COMMAND is handled separately as "unsupported".
+    "WDT_DETAIL": ("WDT_DETAIL_END",),
+    "REGULATOR_DETAIL": ("REGULATOR_DETAIL_END",),
+    "BATTERY_DETAIL": ("BATTERY_DETAIL_END",),
+    "MT6360": ("MT6360_END",),
+    "VBIF": ("VBIF_END",),
+    "TOUCH_DETAIL": ("TOUCH_DETAIL_END",),
+    "ANDROID_OBS": ("ANDROID_OBS_END",),
 }
 BOOT_TOKEN_FIELDS = ("boot_id", "boot_count", "boot_counter", "boot_seq",
                      "reset_reason", "boot_reason", "boot_mode", "reboot_reason")
 TERMINAL_COMMAND_RESULTS = ("response", "timeout", "write_failed",
                             "cancelled_disconnect", "cancelled_host_stopped",
-                            "cancelled_session_end", "no_response_before_close")
+                            "cancelled_session_end", "no_response_before_close",
+                            "unsupported")
+UNSUPPORTED_ERR_CODES = ("UNSUPPORTED_COMMAND", "UNSUPPORTED", "UNKNOWN_COMMAND",
+                         "NOT_SUPPORTED", "UNKNOWN_CMD")
 # Protocol v2 device->host frames that may already be in flight when the host
 # reopens the CDC ACM port after Windows usbser probed it. They are kept in
 # memory only until a valid HELLO proves the peer identity.
@@ -517,6 +559,76 @@ def normalize_port(port: str) -> str:
     if p.upper().startswith("\\\\.\\"):
         p = p[4:]
     return p.upper()
+
+
+class PosixSerial:
+    """Minimal POSIX tty/PTY transport for offline/simulated E2E only.
+
+    It reads/writes an already-existing character device (e.g. a pty slave
+    path on Linux/WSL) with non-blocking select; it never enumerates or
+    scans host devices.  Identity is still gated by the BEGONIA-DIAG HELLO.
+    """
+    def __init__(self, port: str, baud: int = 115200):
+        self.port = port
+        self.baud = baud
+        try:
+            self.fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        except OSError as exc:
+            raise SerialAccessError("cannot open PTY %s: %s" % (port, exc),
+                                    getattr(exc, "errno", None), False) from exc
+
+    def read(self, size: int = 4096) -> bytes:
+        if getattr(self, "fd", None) is None:
+            raise SerialAccessError("port is closed", disconnected=True)
+        try:
+            ready, _, _ = select.select([self.fd], [], [], 0.02)
+        except (OSError, ValueError) as exc:
+            raise SerialAccessError("PTY select failed: %s" % exc, getattr(exc, "errno", None), True) from exc
+        if not ready:
+            return b""
+        try:
+            data = os.read(self.fd, size)
+        except BlockingIOError:
+            return b""
+        except OSError as exc:
+            err = getattr(exc, "errno", None)
+            disconnected = err in (errno.EIO, errno.ENXIO, errno.EBADF)
+            raise SerialAccessError("PTY read failed: %s" % exc, err, disconnected) from exc
+        if data == b"":
+            # On a pty, a zero-length read means the master side closed.
+            raise SerialAccessError("PTY peer closed (EOF)", None, True)
+        return data
+
+    def write(self, data: bytes) -> None:
+        if getattr(self, "fd", None) is None:
+            raise SerialAccessError("port is closed", disconnected=True)
+        view = memoryview(data)
+        while view:
+            try:
+                n = os.write(self.fd, view)
+            except BlockingIOError:
+                select.select([], [self.fd], [], 0.1)
+                continue
+            except OSError as exc:
+                err = getattr(exc, "errno", None)
+                disconnected = err in (errno.EIO, errno.ENXIO, errno.EBADF)
+                raise SerialAccessError("PTY write failed: %s" % exc, err, disconnected) from exc
+            if n <= 0:
+                raise SerialAccessError("PTY write returned 0", disconnected=True)
+            view = view[n:]
+
+    def close(self) -> None:
+        if getattr(self, "fd", None) is not None:
+            try:
+                os.close(self.fd)
+            finally:
+                self.fd = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
 
 def discover_windows_ports(include_all: bool = False) -> list[dict]:
@@ -1648,13 +1760,18 @@ class CommandQueue:
     SCHEMA = COMMANDS_SCHEMA
 
     def __init__(self, plan: dict, timeout: float = DEFAULT_COMMAND_TIMEOUT,
-                 stage_interval: float = DEFAULT_STAGE_INTERVAL, on_record=None):
+                 stage_interval: float = DEFAULT_STAGE_INTERVAL, on_record=None,
+                 detail_timeout: float = DEFAULT_DETAIL_COMMAND_TIMEOUT,
+                 detail_hard_timeout: float = DETAIL_COMMAND_HARD_TIMEOUT):
         self.plan = plan or {"mode": "none", "preset": "none", "stages": []}
         self.mode = self.plan.get("mode") or "none"
         self.preset = self.plan.get("preset")
         self.protocol = self.plan.get("protocol")
         self.description = self.plan.get("description")
         self.timeout_s = max(0.001, float(timeout))
+        self.detail_timeout_s = max(self.timeout_s, float(detail_timeout))
+        self.detail_hard_timeout_s = max(self.detail_timeout_s, float(detail_hard_timeout))
+        self.detail_progress_events = 0
         self.stage_interval_s = max(0.0, float(stage_interval))
         self.on_record = on_record
         self.started_mono = None
@@ -1674,6 +1791,8 @@ class CommandQueue:
             idx = len(self.stages)
             self.stages.append(st)
             for cmd in st["commands"]:
+                is_detail = str(cmd).upper() in P329_DETAIL_COMMANDS
+                item_timeout_s = self.detail_timeout_s if is_detail else self.timeout_s
                 self.items.append({
                     "_stage_idx": idx, "index": len(self.items) + 1,
                     "command": str(cmd).upper(), "stage": st["name"],
@@ -1681,7 +1800,12 @@ class CommandQueue:
                     "send_offset_ms": None, "interval_since_prev_send_ms": None,
                     "received": False, "received_mono_s": None, "received_utc": None,
                     "receive_offset_ms": None, "elapsed_ms": None, "waited_ms": None,
-                    "timeout_ms": round(self.timeout_s * 1000.0, 3),
+                    "timeout_ms": round(item_timeout_s * 1000.0, 3),
+                    "timeout_s": item_timeout_s,
+                    "timeout_policy": "detail_progress" if is_detail else "standard",
+                    "deadline_mono_s": None, "hard_deadline_mono_s": None,
+                    "progress_frames": 0, "progress_extensions": 0,
+                    "last_progress_mono_s": None,
                     "timed_out": False, "result": "queued", "response_event": None,
                     "detail": None,
                     "expected_responses": list(command_response_types(cmd)),
@@ -1698,6 +1822,8 @@ class CommandQueue:
                                 "preset": self.preset, "protocol": self.protocol,
                                 "description": self.description,
                                 "timeout_ms": round(self.timeout_s * 1000.0, 3),
+                                "detail_command_timeout_ms": round(self.detail_timeout_s * 1000.0, 3),
+                                "detail_command_hard_timeout_ms": round(self.detail_hard_timeout_s * 1000.0, 3),
                                 "stage_interval_ms": round(self.stage_interval_s * 1000.0, 3),
                                 "stages": [{"name": s["name"], "commands": s["commands"]}
                                            for s in self.stages]})
@@ -1745,8 +1871,10 @@ class CommandQueue:
         st["completed_mono_s"] = float(now)
         responded = sum(1 for it in items if it["result"] == "response")
         timed_out = sum(1 for it in items if it["result"] == "timeout")
+        unsupported = sum(1 for it in items if it["result"] == "unsupported")
         not_answered = len(items) - responded
         self._emit_stage(st, "stage_complete", responded=responded, timed_out=timed_out,
+                         unsupported=unsupported,
                          not_answered=not_answered, total=len(items),
                          all_responded=bool(responded == len(items)),
                          elapsed_ms=round((float(now) - (st["started_mono_s"] if st["started_mono_s"] is not None else now)) * 1000.0, 3))
@@ -1783,12 +1911,18 @@ class CommandQueue:
         if not st["begun"]:
             st["begun"] = True
             st["started_mono_s"] = now
+            planned_s = sum(it["timeout_s"] + self.stage_interval_s
+                            for it in self._stage_items(idx))
             self._emit_stage(st, "stage_begin", commands=list(st["commands"]),
                              first_index=st["first_index"],
-                             planned_duration_ms=round(len(st["commands"]) * (self.timeout_s + self.stage_interval_s) * 1000.0, 3))
+                             planned_duration_ms=round(planned_s * 1000.0, 3))
         item["sent"] = True
         item["sent_mono_s"] = now
         item["sent_utc"] = utc_now()
+        item["deadline_mono_s"] = now + item["timeout_s"]
+        item["hard_deadline_mono_s"] = now + (self.detail_hard_timeout_s
+                                              if item["timeout_policy"] == "detail_progress"
+                                              else item["timeout_s"])
         item["send_offset_ms"] = round((now - self.started_mono) * 1000.0, 3)
         if self._prev_send_mono is not None:
             item["interval_since_prev_send_ms"] = round((now - self._prev_send_mono) * 1000.0, 3)
@@ -1797,6 +1931,38 @@ class CommandQueue:
         if self.mode == "queued":
             self.in_flight = item
         self._emit(item, "command_sent")
+
+    def note_detail_progress(self, command, now):
+        """Extend a live detail command's deadline after validated progress.
+
+        Only CRC/length-valid, previously unseen raw chunks (and accepted
+        DECODED records / the initial META) are reported by DetailTracker.
+        Duplicate, malformed, bad-CRC or unrelated frames never reach here.
+        The extension is an idle window: every valid progress frame resets
+        the deadline to now + the detail timeout, capped at an absolute
+        DETAIL_COMMAND_HARD_TIMEOUT from the original send.  This keeps a
+        large export on a slow PTY alive without allowing an endless trickle.
+        """
+        item = self.in_flight
+        if (self.finished or self.mode != "queued" or item is None
+                or item["result"] != "awaiting_response"
+                or item.get("command") != str(command or "")):
+            return False
+        if item.get("timeout_policy") != "detail_progress":
+            return False
+        now = float(now)
+        hard = item.get("hard_deadline_mono_s")
+        if hard is None or now >= hard:
+            return False
+        new_deadline = min(now + self.detail_timeout_s, hard)
+        old_deadline = item.get("deadline_mono_s")
+        item["progress_frames"] += 1
+        item["last_progress_mono_s"] = now
+        if old_deadline is None or new_deadline > old_deadline + 1e-9:
+            item["progress_extensions"] += 1
+        item["deadline_mono_s"] = max(old_deadline or 0.0, new_deadline)
+        self.detail_progress_events += 1
+        return True
 
     def mark_write_failed(self, item, now, error):
         now = float(now)
@@ -1817,8 +1983,14 @@ class CommandQueue:
         self._emit(item, "command_write_failed", detail=item["detail"])
         self._maybe_complete_stage(item["_stage_idx"], now)
 
-    def on_frame(self, frame_type, now, host_time=None):
-        """Resolve the single in-flight (or earliest legacy) matching command."""
+    def on_frame(self, frame_type, now, host_time=None, fields=None):
+        """Resolve the single in-flight (or earliest legacy) matching command.
+
+        P3-C.29: an explicit ``ERR code=UNSUPPORTED_COMMAND`` from an older
+        init is a terminal per-command ``unsupported`` outcome.  It never
+        aborts the stage: the next queued command is offered immediately and
+        the stage still completes (but is not marked successful).
+        """
         now = float(now)
         typ = str(frame_type or "")
         if not typ:
@@ -1828,6 +2000,28 @@ class CommandQueue:
         elif self.mode == "legacy_pipelined":
             candidates = [it for it in self.items if it["result"] == "awaiting_response"]
         else:
+            return None
+        if typ == "ERR":
+            f = fields if isinstance(fields, dict) else {}
+            code = str(f.get("code") or "")
+            if code not in UNSUPPORTED_ERR_CODES:
+                return None
+            for item in candidates:
+                item["received"] = False
+                item["received_mono_s"] = now
+                item["received_utc"] = utc_now()
+                item["receive_offset_ms"] = round((now - (self.started_mono if self.started_mono is not None else now)) * 1000.0, 3)
+                item["elapsed_ms"] = round(max(0.0, now - item["sent_mono_s"]) * 1000.0, 3)
+                item["waited_ms"] = item["elapsed_ms"]
+                item["result"] = "unsupported"
+                item["timed_out"] = False
+                item["response_event"] = "ERR"
+                item["detail"] = "device replied ERR code=%s (old init without this command)" % (code or "UNSUPPORTED_COMMAND")
+                if self.in_flight is item:
+                    self.in_flight = None
+                self._emit(item, "command_unsupported", detail=item["detail"])
+                self._maybe_complete_stage(item["_stage_idx"], now)
+                return item
             return None
         for item in candidates:
             if typ not in command_response_types(item["command"]):
@@ -1856,7 +2050,7 @@ class CommandQueue:
         # No response was received; elapsed_ms is the observed wait until the
         # host classified the command as timed out (never a fabricated reply).
         item["elapsed_ms"] = item["waited_ms"]
-        item["detail"] = "no matching response within %.3f ms" % (self.timeout_s * 1000.0)
+        item["detail"] = "no matching response within %.3f ms" % item["timeout_ms"]
         if self.in_flight is item:
             self.in_flight = None
         self._emit(item, "command_timeout")
@@ -1870,12 +2064,16 @@ class CommandQueue:
         expired = []
         if self.mode == "queued":
             it = self.in_flight
-            if it is not None and it["result"] == "awaiting_response" and now - it["sent_mono_s"] + 1e-9 >= self.timeout_s:
+            if (it is not None and it["result"] == "awaiting_response"
+                    and now + 1e-9 >= (it.get("deadline_mono_s")
+                                       if it.get("deadline_mono_s") is not None
+                                       else it["sent_mono_s"] + self.timeout_s)):
                 self._timeout(it, now)
                 expired.append(it)
         elif self.mode == "legacy_pipelined":
             for it in self.items:
-                if it["result"] == "awaiting_response" and now - it["sent_mono_s"] + 1e-9 >= self.timeout_s:
+                if (it["result"] == "awaiting_response"
+                        and now + 1e-9 >= it["sent_mono_s"] + it["timeout_s"]):
                     self._timeout(it, now)
                     expired.append(it)
         return expired
@@ -1930,6 +2128,7 @@ class CommandQueue:
         sent = [it for it in items if it["sent"]]
         responded = [it for it in items if it["result"] == "response"]
         timed_out = [it for it in items if it["result"] == "timeout"]
+        unsupported = [it for it in items if it["result"] == "unsupported"]
         without = [it for it in sent if not it["received"]]
         last_success = responded[-1] if responded else None
         last_without = without[-1] if without else None
@@ -1945,11 +2144,13 @@ class CommandQueue:
             stages_view.append({
                 "name": st["name"], "commands": list(st["commands"]),
                 "begun": st["begun"], "completed": st["completed"],
+                "finished": st["completed"],
                 "abandoned": st["abandoned"],
                 "started_mono_s": st["started_mono_s"],
                 "completed_mono_s": st["completed_mono_s"],
                 "responded": sum(1 for it in sitems if it["result"] == "response"),
                 "timed_out": sum(1 for it in sitems if it["result"] == "timeout"),
+                "unsupported": sum(1 for it in sitems if it["result"] == "unsupported"),
                 "total": len(sitems),
                 "successful": bool(sitems and all(it["result"] == "response" for it in sitems)),
             })
@@ -1963,6 +2164,9 @@ class CommandQueue:
             "description": self.description,
             "command_timeout_s": self.timeout_s,
             "timeout_ms": round(self.timeout_s * 1000.0, 3),
+            "detail_command_timeout_s": self.detail_timeout_s,
+            "detail_command_hard_timeout_s": self.detail_hard_timeout_s,
+            "detail_progress_frames": self.detail_progress_events,
             "stage_interval_s": self.stage_interval_s,
             "started_mono_s": self.started_mono,
             "finished": self.finished,
@@ -1973,6 +2177,7 @@ class CommandQueue:
             "sent_count": len(sent),
             "responded_count": len(responded),
             "timed_out_count": len(timed_out),
+            "unsupported_count": len(unsupported),
             "without_response_count": len(without),
             "not_sent_count": sum(1 for it in items if it["result"] == "not_sent"),
             "awaiting_count": sum(1 for it in items if it["result"] == "awaiting_response"),
@@ -1984,6 +2189,7 @@ class CommandQueue:
                 "cancelled": sum(1 for it in items if it["result"].startswith("cancelled_") or it["result"] == "no_response_before_close"),
                 "write_failed": sum(1 for it in items if it["result"] == "write_failed"),
                 "not_sent": sum(1 for it in items if it["result"] == "not_sent"),
+                "unsupported": len(unsupported),
             },
             "command_interval_ms": ({
                 "min": min(intervals), "max": max(intervals),
@@ -2031,6 +2237,8 @@ class KeepalivePolicy:
         self.pongs_late = 0
         self.unsolicited_pongs = 0
         self.pong_timeouts = 0
+        self.busy_deferrals = 0
+        self.deferred_busy_s = 0.0
         self.last_ping_at = None
         self.pending_ping_at = None
         self.last_rtt_ms = None
@@ -2066,6 +2274,30 @@ class KeepalivePolicy:
         self.pending_ping_at = None
         self.pong_timeouts += 1
         return True
+
+    def defer_pending_while_busy(self, now: float) -> float:
+        """Do not age a pending PONG deadline while the device is busy.
+
+        The diagnostic MCU serves the command transport synchronously: while
+        it emits a multi-frame command response (or a long legacy reply) it
+        cannot read the next PING.  A PONG may therefore still be sitting
+        behind data already sent for that command.  The collector suspends
+        the pending-PONG countdown during host-observed command activity;
+        the PONG is then judged against its full timeout once the device is
+        idle again.  Returns the monotonic seconds deferred in this call.
+        """
+        if self.pending_ping_at is None:
+            return 0.0
+        now = float(now)
+        delta = max(0.0, now - self.pending_ping_at) if self.pending_ping_at is not None else 0.0
+        # pending_ping_at was already moved forward on the previous busy
+        # iteration, so delta is only the time since that last hold; add it
+        # to the diagnostic total without ever letting the deadline expire.
+        if delta > 0.0:
+            self.deferred_busy_s += delta
+        self.busy_deferrals += 1
+        self.pending_ping_at = now
+        return delta
 
     def on_pong(self, now: float) -> tuple[str, float | None]:
         self.pongs_received += 1
@@ -2115,6 +2347,8 @@ class KeepalivePolicy:
             "pongs_late": self.pongs_late,
             "unsolicited_pongs": self.unsolicited_pongs,
             "pong_timeouts": self.pong_timeouts,
+            "busy_deferrals": self.busy_deferrals,
+            "deferred_busy_s": round(self.deferred_busy_s, 3),
             "last_rtt_ms": self.last_rtt_ms,
             "max_rtt_ms": self.max_rtt_ms,
             "avg_rtt_ms": avg,
@@ -2123,11 +2357,17 @@ class KeepalivePolicy:
 
 class SessionWriter:
     """Per-connection evidence writer. Data is not persisted until HELLO validates."""
-    def __init__(self, run_root: Path, session_no: int, port: str, baud: int):
+    def __init__(self, run_root: Path, session_no: int, port: str, baud: int,
+                 simulated: bool = False):
         self.run_root = run_root
         self.session_no = session_no
         self.port = port
         self.baud = baud
+        self.simulated = bool(simulated)
+        # P3-C.29 additive detail telemetry (in-memory bounded reassembly;
+        # persisted only after HELLO acceptance along with the raw evidence).
+        self.detail = P329DetailTracker(simulated=self.simulated)
+        self._telemetry_dirty = False
         self.final_dir = run_root / ("session_%03d" % session_no)
         self.tmp_dir = run_root / (".session_%03d.partial" % session_no)
         self.accepted = False
@@ -2260,10 +2500,14 @@ class SessionWriter:
         return rec
 
     def arm_command_queue(self, plan: dict, timeout: float = DEFAULT_COMMAND_TIMEOUT,
-                          stage_interval: float = DEFAULT_STAGE_INTERVAL) -> CommandQueue:
+                          stage_interval: float = DEFAULT_STAGE_INTERVAL,
+                          detail_timeout: float = DEFAULT_DETAIL_COMMAND_TIMEOUT,
+                          detail_hard_timeout: float = DETAIL_COMMAND_HARD_TIMEOUT) -> CommandQueue:
         """Attach the collector 1.3.0 ordered command queue to this session."""
         self.command_queue = CommandQueue(plan, timeout=timeout, stage_interval=stage_interval,
-                                          on_record=self.note_command)
+                                          on_record=self.note_command,
+                                          detail_timeout=detail_timeout,
+                                          detail_hard_timeout=detail_hard_timeout)
         return self.command_queue
 
     def note_keepalive(self, event: str, **fields) -> dict:
@@ -2299,6 +2543,7 @@ class SessionWriter:
             "hello_received": self.accepted,
             "first_rx_utc": self.first_rx_utc,
             "hello_utc": self.hello_utc,
+            "hello_mono_s": self.accepted_mono,
             "hello_challenges": self.hello_challenges,
             "hello_challenge_bytes": self.hello_challenge_bytes,
             "preamble_frames": self.preamble_frames,
@@ -2322,6 +2567,7 @@ class SessionWriter:
         self._files["diag"] = open(self.tmp_dir / "diagnostics.log", "w", encoding="utf-8", newline="\n")
         self._files["keepalive"] = open(self.tmp_dir / "keepalive.jsonl", "w", encoding="utf-8", newline="\n")
         self._files["commands"] = open(self.tmp_dir / "commands.jsonl", "w", encoding="utf-8", newline="\n")
+        self._files["telemetry"] = open(self.tmp_dir / "telemetry.jsonl", "w", encoding="utf-8", newline="\n")
         csv_fh = open(self.tmp_dir / "status.csv", "w", encoding="utf-8", newline="")
         self._files["csv"] = csv_fh
         self._writers["csv"] = csv.writer(csv_fh, lineterminator="\n")
@@ -2344,6 +2590,24 @@ class SessionWriter:
         self._raw_chunk("tx", data, host)
         if self.accepted:
             self._flush_chunks([self._pending_chunks.pop()])
+        if command in P329_DETAIL_COMMANDS:
+            if self.detail.expect(command) and self.accepted:
+                self._write_telemetry_update()
+
+    def telemetry_status(self) -> dict:
+        """P3-C.29 derived diagnostic domain telemetry (never raw evidence)."""
+        return self.detail.telemetry(simulated=bool(self.simulated or self.detail.simulated))
+
+    def _write_telemetry_update(self) -> None:
+        self._telemetry_dirty = True
+        fh = self._files.get("telemetry")
+        if fh is not None and not fh.closed:
+            rec = {"host_time": utc_now(),
+                   "host_mono_ms": round((time.monotonic() - self.t0) * 1000.0, 3),
+                   "session": self.session_no,
+                   "telemetry": self.telemetry_status()}
+            fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
+            fh.flush()
 
     def _flush_chunks(self, chunks: list[dict]) -> None:
         for rec in chunks:
@@ -2416,6 +2680,10 @@ class SessionWriter:
         self.connected_utc = utc_now()
         self.hello_utc = utc_now()
         hello = self.hello_fields if isinstance(self.hello_fields, dict) else {}
+        if (str(hello.get("simulated", "")).lower() in ("1", "true", "yes", "simulated")
+                or str(hello.get("evidence_class", "")).upper() == "SIMULATED"):
+            self.simulated = True
+            self.detail.simulated = True
         self._hello_log_seq = self._as_int(hello.get("log_seq"))
         for key in BOOT_TOKEN_FIELDS:
             if hello.get(key) not in (None, ""):
@@ -2424,7 +2692,8 @@ class SessionWriter:
         self.note_handshake("hello_accepted",
                             proto=self.hello_fields.get("proto"),
                             version=self.hello_fields.get("version"),
-                            preamble_frames_replayed=self.preamble_replayed)
+                            preamble_frames_replayed=self.preamble_replayed,
+                            hello_mono_s=self.accepted_mono)
         self._flush_chunks(self._pending_chunks)
         self._pending_chunks.clear()
         # Replay any known v2 preamble frames that arrived before HELLO.
@@ -2476,6 +2745,7 @@ class SessionWriter:
             ev["malformed_tail"] = True
         if parsed["type"] == "END":
             self.end_event = ev
+        detail_changed = bool(self.detail.ingest(parsed, ev))
         if self.accepted:
             if pending_raw:
                 self._files["raw"].write(pending_raw)
@@ -2485,8 +2755,30 @@ class SessionWriter:
             self.last_event_utc = ev["host_time"]
             self.last_event_type = ev["event"]
             self._note_evidence(ev["event"], ev["fields"])
+            if (ev["event"] == "ERR"
+                    and str((ev.get("fields") or {}).get("code") or "") in UNSUPPORTED_ERR_CODES
+                    and self.command_queue is not None):
+                inflight = self.command_queue.in_flight
+                if inflight is not None and self.detail.mark_unsupported(
+                        inflight.get("command"), str((ev.get("fields") or {}).get("code")),
+                        ev.get("raw")):
+                    detail_changed = True
             if self.command_queue is not None:
-                self.command_queue.on_frame(ev["event"], time.monotonic(), ev["host_time"])
+                if (detail_changed and self.detail.last_progress
+                        and self.command_queue.note_detail_progress(
+                            self.detail.last_progress, time.monotonic())):
+                    pass  # deadline extension is accounted on the queue item
+                self.command_queue.on_frame(ev["event"], time.monotonic(), ev["host_time"],
+                                            fields=ev["fields"])
+            # Per-DECODED records can arrive hundreds of times for one export
+            # (up to the 32768-record bound).  Serialising the whole growing
+            # telemetry document after every one of them produced hundreds of
+            # MB and starved the serial read loop.  Raw chunks, META, END and
+            # command lifecycle changes are still journaled immediately; the
+            # final telemetry.json (and live/latest in-memory snapshots, which
+            # are recomputed on every publish) always contain every record.
+            if detail_changed and not (ev["event"].endswith("_DECODED") and self.accepted):
+                self._write_telemetry_update()
         else:
             self._pending_events.append(ev)
 
@@ -2539,6 +2831,7 @@ class SessionWriter:
             "accepted": self.accepted, "connected": connected,
             "state": "connected" if connected else "disconnected",
             "started_utc": self.started_utc, "connected_utc": self.connected_utc,
+            "t0_mono_s": self.t0, "accepted_mono_s": self.accepted_mono,
             "disconnected_utc": utc_now() if self.disconnected_mono is not None else None,
             "duration_s": round(max(0.0, end_mono - base), 3),
             "session_wall_duration_s": round(max(0.0, end_mono - self.t0), 3),
@@ -2552,6 +2845,7 @@ class SessionWriter:
             "handshake": {
                 "hello_received": self.accepted, "first_rx_utc": self.first_rx_utc,
                 "hello_utc": self.hello_utc, "hello_challenges": self.hello_challenges,
+                "hello_mono_s": self.accepted_mono,
                 "preamble_frames": self.preamble_frames, "preamble_replayed": self.preamble_replayed,
                 "events": list(self.handshake_events),
             },
@@ -2561,6 +2855,8 @@ class SessionWriter:
             "last_event_utc": self.last_event_utc, "last_event_type": self.last_event_type,
             "last_rx_mono_s": self.last_rx_mono, "max_rx_gap_ms": self.max_rx_gap_ms,
             "partial": True, "mode": self.mode,
+            "simulated": bool(self.simulated or self.detail.simulated),
+            "telemetry": self.telemetry_status(),
         }
 
     def finalize(self, close_reason: str) -> dict | None:
@@ -2578,14 +2874,23 @@ class SessionWriter:
             commands_summary = self.command_queue.finish(close_reason, ended_mono)
         else:
             commands_summary = CommandQueue({"mode": "none", "preset": "none", "stages": []}).status()
+        # P3-C.29: freeze detail reassembly (marks any unfinished export as
+        # incomplete) and persist the final telemetry snapshot inside the
+        # session directory before hashing files.
+        self.detail.finalize(close_reason)
+        self._write_telemetry_update()
+        telemetry_doc = self.telemetry_status()
+        (self.tmp_dir / "telemetry.json").write_text(
+            json.dumps(telemetry_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         self._files["raw"].flush()
-        for key in ("chunks", "events", "diag", "csv", "keepalive", "commands"):
+        for key in ("chunks", "events", "diag", "csv", "keepalive", "commands", "telemetry"):
             self._files[key].flush()
             self._files[key].close()
         self._files["raw"].close()
         ended_utc, ended_ms = utc_now(), unix_ms()
         files = {}
-        for name in ("raw.bin", "raw_chunks.jsonl", "events.jsonl", "status.csv", "diagnostics.log", "keepalive.jsonl", "commands.jsonl"):
+        for name in ("raw.bin", "raw_chunks.jsonl", "events.jsonl", "status.csv", "diagnostics.log",
+                     "keepalive.jsonl", "commands.jsonl", "telemetry.jsonl", "telemetry.json"):
             p = self.tmp_dir / name
             files[name] = {"bytes": p.stat().st_size, "sha256": sha256_file(p)}
         summary = {
@@ -2607,6 +2912,11 @@ class SessionWriter:
             "disconnected_utc": ended_utc,
             "active_duration_s": round(max(0.0, ended_mono - self.accepted_mono), 3) if self.accepted_mono is not None else 0.0,
             "active_duration_ms": round(max(0.0, ended_mono - self.accepted_mono) * 1000.0, 3) if self.accepted_mono is not None else 0.0,
+            "t0_mono_s": self.t0, "accepted_mono_s": self.accepted_mono,
+            "disconnected_mono_s": self.disconnected_mono,
+            "simulated": bool(self.simulated or self.detail.simulated),
+            "telemetry_schema": P329_DETAIL_SCHEMA,
+            "telemetry": telemetry_doc,
             "boot_evidence": self.boot_evidence_status(),
             "event_counts": dict(sorted(self.counts.items())), "files": files,
             "end_frame": self.end_event,
@@ -2923,6 +3233,7 @@ class RunContext:
         self.status_published = False
         self.status_last_error: str | None = None
         self.command_plan = getattr(args, "_command_plan", None)
+        self.simulated = bool(getattr(args, "simulated", False))
         self._log_lock = threading.Lock()
         self.log_fh = open(self.out_dir / "collector.log", "a", encoding="utf-8", newline="\n")
 
@@ -2955,7 +3266,8 @@ class RunContext:
 
     def new_session(self, port: str, baud: int) -> SessionWriter:
         self.session_counter += 1
-        writer = SessionWriter(self.out_dir, self.session_counter, port, baud)
+        writer = SessionWriter(self.out_dir, self.session_counter, port, baud,
+                               simulated=self.simulated)
         writer.mode = self.mode
         self.live_writers.append(writer)
         self.current_writer = writer
@@ -2996,19 +3308,52 @@ class RunContext:
             usb_meta = None
             if self.usb_monitor is not None:
                 usb_meta = {"enabled": True, "status": getattr(self.usb_monitor, "status", None)}
+            # Fixed-schema latest telemetry: newest connected session, else
+            # the most recently closed/known session; never mixes sessions.
+            latest_entry = None
+            for entry in reversed(entries):
+                if entry.get("connected") is True or entry.get("state") == "connected":
+                    latest_entry = entry
+                    break
+            if latest_entry is None and entries:
+                latest_entry = entries[-1]
+            tel_entry = latest_entry or {}
+            tel_source = tel_entry.get("telemetry")
+            tel_doc = (tel_source if isinstance(tel_source, dict) and tel_source.get("schema") == P329_DETAIL_SCHEMA
+                       else p329_empty_telemetry(self.simulated))
+            sim = bool(self.simulated or tel_doc.get("simulated") or tel_entry.get("simulated"))
+            published_utc = utc_now()
+            latest = p329_make_latest_telemetry(
+                tel_doc, mode=self.mode, out_dir=self.out_dir, finished=bool(finished),
+                exit_reason=exit_reason, exit_code=exit_code,
+                active_session=active_session, updated_utc=published_utc,
+                updated_mono_s=now, run_simulated=sim,
+                session=tel_entry.get("session"),
+                session_state=tel_entry.get("state"),
+                connected=bool(tel_entry.get("connected")))
+            latest["tool"] = TOOL
+            latest["version"] = VERSION
             doc = {
                 "schema": LIVE_STATUS_SCHEMA, "tool": TOOL, "version": VERSION,
                 "mode": self.mode, "out_dir": str(self.out_dir),
-                "started_utc": self.started_utc, "updated_utc": utc_now(),
+                "started_utc": self.started_utc, "updated_utc": published_utc,
                 "updated_unix_ms": unix_ms(), "updated_mono_s": now,
                 "finished": bool(finished), "exit_reason": exit_reason, "exit_code": exit_code,
                 "active": active_session is not None, "active_session": active_session,
                 "sessions": entries, "usb_monitor": usb_meta,
+                "simulated": sim,
+                "latest_telemetry": {"schema": P329_LATEST_TELEMETRY_SCHEMA,
+                                     "path": "latest_telemetry.json",
+                                     "session": tel_entry.get("session"),
+                                     "interfaces": tel_doc.get("states", {})},
                 "note": "host-derived realtime view; an incomplete session (partial=true) is LIVE only while connected",
             }
             tmp = self.out_dir / ".live_status.json.tmp"
             tmp.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
             os.replace(tmp, self.out_dir / "live_status.json")
+            tmp2 = self.out_dir / ".latest_telemetry.json.tmp"
+            tmp2.write_text(json.dumps(latest, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+            os.replace(tmp2, self.out_dir / "latest_telemetry.json")
             self.last_status_publish_mono = now
             self.status_published = True
             self.status_last_error = None
@@ -3092,6 +3437,10 @@ class RunContext:
         self.log("CLASSIFICATION %s device_session=%s usb_monitor_status=%s usb_monitor_enabled=%s snapshots_ok=%s" % (
             classification, str(session_state["verified_session"]).lower(), usb_summary.get("status"),
             str(bool(usb_summary.get("enabled"))).lower(), usb_summary.get("snapshots_ok")))
+        # Publish the final live/latest documents BEFORE hashing the run
+        # directory, so their bytes in manifest["files"] are final.
+        self.publish_status(finished=True, exit_reason=exit_reason, exit_code=exit_code,
+                            sessions_override=self.sessions, force=True)
         files = {}
         for p in sorted(self.out_dir.rglob("*")):
             if p.is_file() and p.name != "manifest.json":
@@ -3133,12 +3482,22 @@ class RunContext:
             "commands_schema": COMMANDS_SCHEMA,
             "live_status_schema": LIVE_STATUS_SCHEMA,
             "live_status_path": "live_status.json",
+            "simulated": bool(self.simulated),
+            "evidence_class": "SIMULATED" if self.simulated else "REAL_DEVICE",
+            "detail_telemetry_schema": P329_DETAIL_SCHEMA,
+            "latest_telemetry_schema": P329_LATEST_TELEMETRY_SCHEMA,
+            "latest_telemetry_path": "latest_telemetry.json",
+            "detail_commands": list(P329_DETAIL_COMMANDS),
             "command_policy": {
                 "one_in_flight": True, "ordered": True, "no_overlapping_writes": True,
                 "default_preset": DEFAULT_PRESET,
                 "presets": {k: list(v) for k, v in COMMAND_PRESETS.items()},
                 "staged_preset_order": list(STAGED_PRESET_ORDER),
                 "default_command_timeout_s": DEFAULT_COMMAND_TIMEOUT,
+                "default_detail_command_timeout_s": DEFAULT_DETAIL_COMMAND_TIMEOUT,
+                "detail_command_hard_timeout_s": DETAIL_COMMAND_HARD_TIMEOUT,
+                "detail_timeout_policy": "per-command; validated META/chunk/DECODED progress extends the deadline up to the hard cap",
+                "keepalive_while_command_busy": "PING send and pending-PONG expiry deferred until no command is awaiting_response",
                 "default_keepalive_interval_s": DEFAULT_PING_INTERVAL,
                 "default_pong_timeout_s": DEFAULT_PONG_TIMEOUT,
                 "same_session_for_all_stages": True,
@@ -3156,8 +3515,6 @@ class RunContext:
             "note": "host timestamps are UTC from the Windows host clock; device uptime_ms is the gadget monotonic clock",
         }
         (self.out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        self.publish_status(finished=True, exit_reason=exit_reason, exit_code=exit_code,
-                            sessions_override=self.sessions, force=True)
         self.log_fh.close()
         return exit_code
 
@@ -3173,8 +3530,9 @@ def parse_commands(text: str) -> list[str]:
 
 
 def collect_live(args: argparse.Namespace) -> int:
-    if not IS_WINDOWS:
-        print("collect is Windows-only in this build; replay and self-test run everywhere", file=sys.stderr)
+    if not IS_WINDOWS and not getattr(args, "port", None):
+        print("collect on POSIX requires an explicit --port (e.g. a pty slave for offline/simulated E2E); "
+              "Windows auto-discovery is unavailable here; replay and self-test run everywhere", file=sys.stderr)
         return 2
     try:
         command_plan = build_command_plan(commands=getattr(args, "commands", None),
@@ -3185,7 +3543,9 @@ def collect_live(args: argparse.Namespace) -> int:
     args._command_plan = command_plan
     auto_commands = command_plan["mode"] == "legacy_pipelined"
     commands = list(command_plan["commands"])
-    explicit = normalize_port(args.port) if args.port else None
+    explicit = ((normalize_port(args.port) if IS_WINDOWS else args.port.strip())
+                if args.port else None)
+    serial_cls = Win32Serial if IS_WINDOWS else PosixSerial
     out = Path(args.out).resolve()
     ctx = RunContext(out, "collect-live", args)
     ctx.log("%s %s target VID=%s PID=%s serial_prefix=%s explicit_port=%s" %
@@ -3247,7 +3607,7 @@ def collect_live(args: argparse.Namespace) -> int:
                     break
                 port = cand["port"]
                 try:
-                    ser = Win32Serial(port, args.baud)
+                    ser = serial_cls(port, args.baud)
                 except SerialAccessError as exc:
                     ctx.log("OPEN_FAILED %s" % exc)
                     continue
@@ -3268,6 +3628,7 @@ def collect_live(args: argparse.Namespace) -> int:
                 commands_sent = False
                 command_queue = None
                 logged_command_responses: set[int] = set()
+                logged_command_unsupported: set[int] = set()
                 identity_rejected = False
                 try:
                     while True:
@@ -3304,14 +3665,23 @@ def collect_live(args: argparse.Namespace) -> int:
                                                           error=str(exc))
                                     ctx.log("HELLO_CHALLENGE_FAILED port=%s attempt=%d error=%s" %
                                             (port, attempt, exc))
+                        command_busy = bool(command_queue is not None and any(
+                            it.get("result") == "awaiting_response" for it in command_queue.items))
                         if writer.accepted and keepalive.started is not None:
-                            if keepalive.expire_pong(now):
+                            if command_busy:
+                                # The MCU serves commands synchronously.  While
+                                # any command is awaiting its response (a long
+                                # detail export in particular) neither send a
+                                # new PING nor age an already-pending PONG
+                                # deadline: it may be queued behind that data.
+                                keepalive.defer_pending_while_busy(now)
+                            elif keepalive.expire_pong(now):
                                 writer.note_keepalive("pong_timeout",
                                                       pong_timeout_s=keepalive.pong_timeout,
                                                       timeouts_total=keepalive.pong_timeouts)
                                 ctx.log("KEEPALIVE_PONG_TIMEOUT port=%s timeouts=%d" %
                                         (port, keepalive.pong_timeouts))
-                            if keepalive.take_ping(now):
+                            if not command_busy and keepalive.take_ping(now):
                                 try:
                                     ser.write(PING_COMMAND)
                                 except SerialAccessError as exc:
@@ -3345,6 +3715,11 @@ def collect_live(args: argparse.Namespace) -> int:
                                                  done_item["command"], done_item.get("response_event"),
                                                  done_item.get("sent_utc"), done_item.get("received_utc"),
                                                  done_item.get("elapsed_ms") or 0.0))
+                                    elif done_item.get("result") == "unsupported" and done_item["index"] not in logged_command_unsupported:
+                                        logged_command_unsupported.add(done_item["index"])
+                                        ctx.log("COMMAND_UNSUPPORTED port=%s index=%d/%d stage=%s command=%s response_event=ERR result=unsupported waiting_for_next=1" %
+                                                (port, done_item["index"], len(command_queue.items), done_item["stage"],
+                                                 done_item["command"]))
                             if writer.accepted and not commands_sent:
                                 send_commands = list(commands)
                                 queue_plan = command_plan
@@ -3362,7 +3737,9 @@ def collect_live(args: argparse.Namespace) -> int:
                                     command_queue = writer.arm_command_queue(
                                         queue_plan,
                                         timeout=getattr(args, "command_timeout", DEFAULT_COMMAND_TIMEOUT),
-                                        stage_interval=getattr(args, "stage_interval", DEFAULT_STAGE_INTERVAL))
+                                        stage_interval=getattr(args, "stage_interval", DEFAULT_STAGE_INTERVAL),
+                                        detail_timeout=getattr(args, "detail_command_timeout", DEFAULT_DETAIL_COMMAND_TIMEOUT),
+                                        detail_hard_timeout=getattr(args, "detail_hard_timeout", DETAIL_COMMAND_HARD_TIMEOUT))
                                     ctx.log("COMMAND_PLAN port=%s mode=%s preset=%s protocol=%s stages=%d commands=%d one_in_flight=%d same_session=1 command_timeout_s=%.3f stage_interval_s=%.3f" %
                                             (port, queue_plan["mode"], queue_plan.get("preset"), writer.hello_fields.get("proto"),
                                              len(queue_plan["stages"]), len(send_commands),
@@ -3461,10 +3838,12 @@ def collect_live(args: argparse.Namespace) -> int:
                                          command_queue.timeout_s, item.get("interval_since_prev_send_ms")))
                             expired_items = command_queue.expire(pump_now)
                             for timed_out in expired_items:
-                                ctx.log("COMMAND_TIMEOUT port=%s index=%d/%d stage=%s command=%s elapsed_ms=%.3f timeout_ms=%.3f classification=timeout waiting_for_next=1" %
+                                ctx.log("COMMAND_TIMEOUT port=%s index=%d/%d stage=%s command=%s elapsed_ms=%.3f timeout_ms=%.3f progress_frames=%d progress_extensions=%d classification=timeout waiting_for_next=1" %
                                         (port, timed_out["index"], len(command_queue.items), timed_out["stage"],
                                          timed_out["command"], timed_out.get("elapsed_ms") or 0.0,
-                                         command_queue.timeout_s * 1000.0))
+                                         timed_out.get("timeout_ms") or command_queue.timeout_s * 1000.0,
+                                         timed_out.get("progress_frames") or 0,
+                                         timed_out.get("progress_extensions") or 0))
                         ctx.publish_status()
                 except IdentityError as exc:
                     ctx.reject(writer, exc.reason, exc.observed_type, exc.raw_len,
@@ -3732,7 +4111,11 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--preset", "--stages", dest="preset", default=None, metavar="NAME",
                    help="collector 1.3.0 staged diagnostic flow inside ONE accepted session: minimal, system, power, touch, extras, full/staged/all, or a comma-separated list in order (preset names: %s). Each stage/command is queued one at a time. Mutually exclusive with --commands. Default when neither option is given: %s (minimal -> system -> power -> touch -> extras)" % (", ".join(COMMAND_PRESETS), DEFAULT_PRESET))
     c.add_argument("--command-timeout", type=float, default=DEFAULT_COMMAND_TIMEOUT, metavar="SECONDS",
-                   help="per-command response timeout in queued/preset mode; a timeout is classified separately from a late or valid response (default %.1f)" % DEFAULT_COMMAND_TIMEOUT)
+                   help="per-command response timeout for ordinary queued commands in queued/preset mode; a timeout is classified separately from a late or valid response (default %.1f). P3-C.29 detail commands use --detail-command-timeout instead" % DEFAULT_COMMAND_TIMEOUT)
+    c.add_argument("--detail-command-timeout", type=float, default=DEFAULT_DETAIL_COMMAND_TIMEOUT, metavar="SECONDS",
+                   help="initial and per-progress idle timeout for WDT_DETAIL/REGULATOR_DETAIL/BATTERY_DETAIL/MT6360/VBIF/TOUCH_DETAIL/ANDROID_OBS in queued mode; every validated META/chunk/DECODED extends it (default %.1f)" % DEFAULT_DETAIL_COMMAND_TIMEOUT)
+    c.add_argument("--detail-hard-timeout", type=float, default=DETAIL_COMMAND_HARD_TIMEOUT, metavar="SECONDS",
+                   help="absolute cap from send time for a progress-extended detail command (default %.1f)" % DETAIL_COMMAND_HARD_TIMEOUT)
     c.add_argument("--stage-interval", type=float, default=DEFAULT_STAGE_INTERVAL, metavar="SECONDS",
                    help="optional gap between completed stages of the same session; 0 = next stage immediately after the previous stage's last response/timeout (default %.1f)" % DEFAULT_STAGE_INTERVAL)
     c.add_argument("--no-hello-challenge", action="store_true", help="do not send read-only HELLO challenges after opening a candidate port")
@@ -3741,7 +4124,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--hello-retry-interval", type=float, default=DEFAULT_HELLO_RETRY_INTERVAL,
                    help="seconds between HELLO challenges (default %.1f)" % DEFAULT_HELLO_RETRY_INTERVAL)
     c.add_argument("--ping-interval", type=float, default=DEFAULT_PING_INTERVAL, metavar="SECONDS",
-                   help="after HELLO acceptance send PING on the same open COM session every N monotonic seconds (default %.1f)" % DEFAULT_PING_INTERVAL)
+                   help="after HELLO acceptance send PING on the same open COM session every N monotonic seconds while no command is awaiting a response; PING send and pending-PONG expiry are deferred while the device is busy answering a command (default %.1f)" % DEFAULT_PING_INTERVAL)
     c.add_argument("--pong-timeout", type=float, default=DEFAULT_PONG_TIMEOUT, metavar="SECONDS",
                    help="seconds to wait for PONG before recording a keepalive timeout (default %.1f)" % DEFAULT_PONG_TIMEOUT)
     c.add_argument("--no-keepalive", action="store_true",
@@ -3758,6 +4141,8 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--stop-on-end", dest="stop_on_end", action="store_true", default=True, help="finish cleanly when the gadget sends its END frame (default)")
     c.add_argument("--continue-after-end", dest="stop_on_end", action="store_false")
     c.add_argument("--no-usb-events", action="store_true", help="disable the passive USB PnP/COM event monitor (no usb_events.jsonl, pnp_snapshots.jsonl or usb_event_summary.json)")
+    c.add_argument("--simulated", action="store_true",
+                   help="mark this run as SIMULATED (fixture/PTY/init.sim evidence); propagated to live_status.json, latest_telemetry.json and manifest.json. Never inferred from a version string.")
     c.add_argument("--usb-poll-interval", type=float, default=DEFAULT_USB_POLL_INTERVAL, metavar="SECONDS", help="passive WMI snapshot interval in seconds, 0.1..60 (default %(default)s)")
     w = sub.add_parser("watch", help="passively watch USB PnP/COM events only; never opens a serial port")
     w.add_argument("--out", required=True, help="new output directory for passive event logs and summary")
@@ -3768,6 +4153,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out", required=True)
     r.add_argument("--baud", type=int, default=115200)
     r.add_argument("--chunk-size", type=int, default=37, help="deliberately split reads into small chunks to exercise line buffering")
+    r.add_argument("--simulated", action="store_true",
+                   help="mark replayed fixture transcript evidence as SIMULATED")
     l = sub.add_parser("list", help="list Windows COM ports mapped to the begonia diagnostic VID/PID")
     l.add_argument("--all", action="store_true", help="show every COM PnP port, marking target matches")
     l.add_argument("--json", action="store_true")

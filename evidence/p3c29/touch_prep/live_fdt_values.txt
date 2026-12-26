@@ -1,0 +1,55 @@
+== children ==
+/ts_novatek:
+novatek,cfg_0
+novatek,cfg_1
+novatek-mp-criteria-nvtpid@0
+/spi5@11019000:
+touch_spi@0
+/spi5@11019000/touch_spi@0:
+== touch root ==
+/ts_novatek compatible = 6e 6f 76 61 74 65 6b 2c 4e 56 54 2d 74 73 2d 73 70 69 0
+/ts_novatek status = 6f 6b 0
+/ts_novatek spi-max-frequency = 4c4b40
+/ts_novatek novatek,config-array-size = 2
+/ts_novatek novatek,reset-gpio = 1d 2 0
+/ts_novatek novatek,irq-gpio = 1d 1 2001
+/ts_novatek novatek,reset-tddi = 1d 2c 0
+/ts_novatek novatek,swrst-n8-addr = 3f0fe
+/ts_novatek novatek,spi-rd-fast-addr = 3f310
+/ts_novatek pinctrl-names = 70 6d 78 5f 74 73 5f 61 63 74 69 76 65 0 70 6d 78 5f 74 73 5f 73 75 73 70 65 6e 64 0
+/ts_novatek pinctrl-0 = 180 181
+/ts_novatek pinctrl-1 = 182 183
+/ts_novatek phandle = 145
+== /ts_novatek/novatek,cfg_0 ==
+/ts_novatek/novatek,cfg_0 novatek,fw-name = 6e 6f 76 61 74 65 6b 5f 6e 74 33 36 36 37 32 61 5f 67 37 5f 66 77 30 31 2e 62 69 6e 0
+/ts_novatek/novatek,cfg_0 novatek,mp-name = 6e 6f 76 61 74 65 6b 5f 6e 74 33 36 36 37 32 61 5f 67 37 5f 6d 70 30 31 2e 62 69 6e 0
+/ts_novatek/novatek,cfg_0 novatek,tp-vendor = 53
+/ts_novatek/novatek,cfg_0 novatek,display-maker = 42
+/ts_novatek/novatek,cfg_0 novatek,clicknum-file-name = 6e 76 74 2b 63 73 6f 74 0
+== /ts_novatek/novatek,cfg_1 ==
+/ts_novatek/novatek,cfg_1 novatek,fw-name = 6e 6f 76 61 74 65 6b 5f 6e 74 33 36 36 37 32 61 5f 67 37 5f 66 77 30 32 2e 62 69 6e 0
+/ts_novatek/novatek,cfg_1 novatek,mp-name = 6e 6f 76 61 74 65 6b 5f 6e 74 33 36 36 37 32 61 5f 67 37 5f 6d 70 30 32 2e 62 69 6e 0
+/ts_novatek/novatek,cfg_1 novatek,tp-vendor = 46
+/ts_novatek/novatek,cfg_1 novatek,display-maker = 36
+/ts_novatek/novatek,cfg_1 novatek,clicknum-file-name = 6e 76 74 2b 74 69 61 6e 6d 61 0
+== SPI controller ==
+/spi5@11019000 compatible = 6d656469 6174656b 2c6d7436 3736352d 73706900
+/spi5@11019000 status = Error at 'status': FDT_ERR_NOTFOUND
+/spi5@11019000 reg = 0 11019000 0 1000
+/spi5@11019000 clocks = 12 37 12 7 21 4d
+/spi5@11019000 clock-names = 70 61 72 65 6e 74 2d 63 6c 6b 0 73 65 6c 2d 63 6c 6b 0 73 70 69 2d 63 6c 6b 0
+/spi5@11019000 interrupts = 0 9d 8
+/spi5@11019000 mediatek,pad-select = 0
+/spi5@11019000 phandle = 113
+/spi5@11019000 #address-cells = 1
+/spi5@11019000 #size-cells = 0
+== SPI child ==
+/spi5@11019000/touch_spi@0 compatible = 78 69 61 6f 6d 69 2c 73 70 69 2d 66 6f 72 2d 74 70 0
+/spi5@11019000/touch_spi@0 status = 6f 6b 0
+/spi5@11019000/touch_spi@0 reg = 0
+/spi5@11019000/touch_spi@0 spi-max-frequency = 989680
+/spi5@11019000/touch_spi@0 interrupt-parent = Error at 'interrupt-parent': FDT_ERR_NOTFOUND
+/spi5@11019000/touch_spi@0 interrupts = Error at 'interrupts': FDT_ERR_NOTFOUND
+== alias ==
+/aliases spi5 = Error at '/aliases': FDT_ERR_NOTFOUND
+/aliases ts_novatek = Error at '/aliases': FDT_ERR_NOTFOUND

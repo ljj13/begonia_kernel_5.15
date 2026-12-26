@@ -35,11 +35,15 @@ HELLO_V3 = b3(HELLO_V3_INNER, "HELLO", 1)
 
 class CommandPresetTests(unittest.TestCase):
     def test_version_and_presets_are_exact_and_ordered(self):
-        self.assertEqual(collector.VERSION, "1.3.0")
+        self.assertEqual(collector.VERSION, "1.4.0")
         self.assertEqual(collector.COMMAND_PRESETS["minimal"], ["VERSION", "UPTIME", "HEARTBEAT", "BOOT_STAGE"])
         self.assertEqual(collector.COMMAND_PRESETS["system"], ["USB", "UFS", "WATCHDOG", "RTC", "REGULATOR"])
         self.assertEqual(collector.COMMAND_PRESETS["power"], ["BATTERY", "THERMAL"])
         self.assertEqual(collector.COMMAND_PRESETS["touch"], ["TOUCH", "DRIVER_STATUS"])
+        self.assertEqual(collector.COMMAND_PRESETS["extras"], ["REBOOT_REASON", "ERROR", "SUMMARY"])
+        self.assertEqual(collector.COMMAND_PRESETS["detail"],
+                         ["WDT_DETAIL", "REGULATOR_DETAIL", "BATTERY_DETAIL", "MT6360",
+                          "VBIF", "TOUCH_DETAIL", "ANDROID_OBS"])
         for name in ("minimal", "system", "power", "touch"):
             plan = collector.build_command_plan(preset=name)
             self.assertEqual(plan["mode"], "queued")
@@ -52,13 +56,13 @@ class CommandPresetTests(unittest.TestCase):
         self.assertEqual(plan["mode"], "queued")
         self.assertEqual(plan["preset"], "full")
         self.assertEqual([s["name"] for s in plan["stages"]],
-                         ["minimal", "system", "power", "touch", "extras"])
+                         ["minimal", "system", "power", "touch", "extras", "detail"])
         expected = []
-        for name in ["minimal", "system", "power", "touch", "extras"]:
+        for name in ["minimal", "system", "power", "touch", "extras", "detail"]:
             expected.extend(collector.COMMAND_PRESETS[name])
         self.assertEqual(plan["commands"], expected)
         self.assertEqual(len(plan["commands"]), len(set(plan["commands"])))
-        self.assertEqual(len(expected), 16)
+        self.assertEqual(len(expected), 23)
         parser = collector.build_parser()
         args = parser.parse_args(["collect", "--out", "x"])
         self.assertIsNone(args.commands)
@@ -124,7 +128,7 @@ class CommandQueueVirtualTests(unittest.TestCase):
         self.assertEqual(st["timed_out_count"], 0)
         self.assertEqual(st["results"], {"response": 4})
         self.assertEqual(st["timeout_classification"],
-                         {"response": 4, "timeout": 0, "cancelled": 0, "write_failed": 0, "not_sent": 0})
+                         {"response": 4, "timeout": 0, "cancelled": 0, "write_failed": 0, "not_sent": 0, "unsupported": 0})
         for it, sent_t, recv_t, delay in zip(st["commands"], [s[1] for s in sends], receives, delays):
             self.assertEqual(it["result"], "response")
             self.assertTrue(it["sent"] and it["received"] and not it["timed_out"])
@@ -181,7 +185,7 @@ class CommandQueueVirtualTests(unittest.TestCase):
         st = q.status()
         self.assertEqual(st["results"], {"timeout": 1, "response": 1})
         self.assertEqual(st["timeout_classification"],
-                         {"response": 1, "timeout": 1, "cancelled": 0, "write_failed": 0, "not_sent": 0})
+                         {"response": 1, "timeout": 1, "cancelled": 0, "write_failed": 0, "not_sent": 0, "unsupported": 0})
         self.assertEqual(st["last_successful_command"]["command"], "UPTIME")
         self.assertAlmostEqual(st["last_successful_command"]["elapsed_ms"], 250.0, places=6)
         self.assertEqual(st["last_sent_without_response"]["command"], "VERSION")
@@ -207,7 +211,7 @@ class CommandQueueVirtualTests(unittest.TestCase):
         self.assertTrue(any(s["abandoned"] for s in st["stages"]))
 
     def test_long_duration_virtual_clock_over_600_seconds(self):
-        # 80 rounds of the complete 16-command set = 1280 commands, answered
+        # 80 rounds of the complete 23-command V1.4 set = 1840 commands, answered
         # with varied real-looking latencies; every 13th command times out.
         names = collector.build_command_plan()["commands"]
         plan = collector.build_command_plan(commands=",".join(names * 80))
@@ -234,12 +238,16 @@ class CommandQueueVirtualTests(unittest.TestCase):
             q.mark_sent(item, now)
             previous_send = now
             if item["index"] % 13 == 0:
-                expired = q.expire(now + 2.999)
+                # Ordinary commands use the short --command-timeout. The
+                # seven additive detail commands use the longer progress
+                # timeout (60 s default) even when no progress arrives.
+                wait_s = 60.0 if item["timeout_policy"] == "detail_progress" else 3.0
+                expired = q.expire(now + wait_s - 0.001)
                 self.assertEqual(expired, [])
-                expired = q.expire(now + 3.0)
+                expired = q.expire(now + wait_s)
                 self.assertEqual([e["index"] for e in expired], [item["index"]])
                 timed_out += 1
-                now += 3.0
+                now += wait_s
             else:
                 typ = collector.command_response_types(item["command"])[0]
                 delay = delays[(item["index"] - 1) % len(delays)]
@@ -250,18 +258,20 @@ class CommandQueueVirtualTests(unittest.TestCase):
         elapsed = now - start
         st = q.status()
         self.assertGreaterEqual(elapsed, 600.0, "virtual long-duration run must span >= 600 simulated seconds")
-        self.assertEqual(st["total"], 1280)
-        self.assertEqual(st["sent_count"], 1280)
+        total_n = len(names) * 80
+        expect_timeouts = total_n // 13
+        self.assertEqual(st["total"], total_n)
+        self.assertEqual(st["sent_count"], total_n)
         self.assertEqual(st["responded_count"], responded)
         self.assertEqual(st["timed_out_count"], timed_out)
-        self.assertEqual(timed_out, 98)
-        self.assertEqual(responded + timed_out, 1280)
+        self.assertEqual(timed_out, expect_timeouts)
+        self.assertEqual(responded + timed_out, total_n)
         self.assertEqual(st["results"], {"response": responded, "timeout": timed_out})
         self.assertEqual(st["timeout_classification"]["response"], responded)
         self.assertEqual(st["timeout_classification"]["timeout"], timed_out)
         self.assertTrue(st["completed"])
         self.assertEqual(st["last_successful_stage"], "custom")
-        self.assertEqual(st["command_interval_ms"]["count"], 1279)
+        self.assertEqual(st["command_interval_ms"]["count"], total_n - 1)
         self.assertTrue(all(it["elapsed_ms"] is not None for it in st["commands"]))
         self.assertTrue(all(it["sent_utc"] and (it["received_utc"] or it["result"] == "timeout")
                             for it in st["commands"]))
@@ -464,7 +474,7 @@ class LiveStatusPublicationTests(unittest.TestCase):
                 self.assertTrue(ctx.publish_status(force=True))
                 doc = json.loads((out / "live_status.json").read_text(encoding="utf-8"))
                 self.assertEqual(doc["schema"], collector.LIVE_STATUS_SCHEMA)
-                self.assertEqual(doc["version"], "1.3.0")
+                self.assertEqual(doc["version"], "1.4.0")
                 self.assertFalse(doc["finished"])
                 self.assertTrue(doc["active"])
                 self.assertEqual(doc["active_session"], 1)
@@ -599,8 +609,8 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
             rc, out, peer = self._run(tmp, "--duration", "0.9", "--command-timeout", "0.2")
             self.assertEqual(rc, 0)
             manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(manifest["version"], "1.3.0")
-            self.assertEqual(manifest["collector_version"], "1.3.0")
+            self.assertEqual(manifest["version"], "1.4.0")
+            self.assertEqual(manifest["collector_version"], "1.4.0")
             self.assertEqual(len(manifest["sessions"]), 1, "all stages must be appended to the same accepted session")
             s = manifest["sessions"][0]
             self.assertEqual(s["protocol_version"], "3")
@@ -611,16 +621,16 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
             self.assertEqual(cmds["mode"], "queued")
             self.assertEqual(cmds["preset"], "full")
             self.assertEqual([it["command"] for it in cmds["commands"]], plan["commands"])
-            self.assertEqual(cmds["total"], 16)
-            self.assertEqual(cmds["sent_count"], 16)
-            self.assertEqual(cmds["responded_count"], 16)
+            self.assertEqual(cmds["total"], 23)
+            self.assertEqual(cmds["sent_count"], 23)
+            self.assertEqual(cmds["responded_count"], 23)
             self.assertEqual(cmds["timed_out_count"], 0)
             self.assertTrue(cmds["completed"])
-            self.assertEqual(cmds["results"], {"response": 16})
+            self.assertEqual(cmds["results"], {"response": 23})
             self.assertEqual(cmds["last_successful_command"]["command"], plan["commands"][-1])
-            self.assertEqual(cmds["last_successful_stage"], "extras")
+            self.assertEqual(cmds["last_successful_stage"], "detail")
             self.assertIsNone(cmds["last_sent_without_response"])
-            self.assertEqual([st["name"] for st in cmds["stages"]], ["minimal", "system", "power", "touch", "extras"])
+            self.assertEqual([st["name"] for st in cmds["stages"]], ["minimal", "system", "power", "touch", "extras", "detail"])
             self.assertTrue(all(st["successful"] for st in cmds["stages"]))
             for it in cmds["commands"]:
                 self.assertEqual(it["result"], "response")
@@ -631,7 +641,7 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
                 self.assertTrue(it["sent_utc"] and it["received_utc"])
             intervals = [it["interval_since_prev_send_ms"] for it in cmds["commands"][1:]]
             self.assertTrue(all(v is not None and v >= 0 for v in intervals))
-            self.assertEqual(cmds["command_interval_ms"]["count"], 15)
+            self.assertEqual(cmds["command_interval_ms"]["count"], 22)
             # The wire saw HELLO exactly once and each command exactly once, in order, no PINGs (<20s).
             serial = peer.instances[0]
             self.assertEqual(serial.written[0], collector.HELLO_CHALLENGE)
@@ -643,12 +653,12 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
             command_records = [json.loads(line) for line in (out / "session_001" / "commands.jsonl").read_text(encoding="utf-8").splitlines()]
             events = [r["event"] for r in command_records]
             self.assertEqual(events.count("command_plan"), 1)
-            self.assertEqual(events.count("command_queued"), 16)
-            self.assertEqual(events.count("command_sent"), 16)
-            self.assertEqual(events.count("command_response"), 16)
+            self.assertEqual(events.count("command_queued"), 23)
+            self.assertEqual(events.count("command_sent"), 23)
+            self.assertEqual(events.count("command_response"), 23)
             self.assertEqual(events.count("command_timeout"), 0)
-            self.assertEqual(events.count("stage_begin"), 5)
-            self.assertEqual(events.count("stage_complete"), 5)
+            self.assertEqual(events.count("stage_begin"), 6)
+            self.assertEqual(events.count("stage_complete"), 6)
             self.assertEqual([r["command"] for r in command_records if r["event"] == "command_sent"], plan["commands"])
             self.assertTrue(all(r["received_utc"] and r["elapsed_ms"] is not None
                                 for r in command_records if r["event"] == "command_response"))
@@ -656,8 +666,8 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
             self.assertEqual(log_text.count("HANDSHAKE_OK"), 1)
             self.assertIn("COMMAND_PLAN port=COM8 mode=queued preset=full", log_text)
             self.assertIn("same_session=1", log_text)
-            self.assertEqual(log_text.count("COMMAND_SENT port=COM8"), 16)
-            self.assertEqual(log_text.count("COMMAND_RESPONSE port=COM8"), 16)
+            self.assertEqual(log_text.count("COMMAND_SENT port=COM8"), 23)
+            self.assertEqual(log_text.count("COMMAND_RESPONSE port=COM8"), 23)
             self.assertNotIn("COMMAND_TIMEOUT", log_text)
             for cmd in plan["commands"]:
                 self.assertIn("command=%s" % cmd, log_text)
@@ -684,7 +694,7 @@ class LiveCollectorIntegrationTests(unittest.TestCase):
             self.assertEqual(cmds["preset"], "custom")
             self.assertEqual(cmds["results"], {"response": 1, "timeout": 1})
             self.assertEqual(cmds["timeout_classification"],
-                             {"response": 1, "timeout": 1, "cancelled": 0, "write_failed": 0, "not_sent": 0})
+                             {"response": 1, "timeout": 1, "cancelled": 0, "write_failed": 0, "not_sent": 0, "unsupported": 0})
             self.assertEqual(cmds["last_successful_command"]["command"], "VERSION")
             self.assertEqual(cmds["last_sent_without_response"]["command"], "UPTIME")
             self.assertEqual(cmds["last_sent_without_response"]["result"], "timeout")
