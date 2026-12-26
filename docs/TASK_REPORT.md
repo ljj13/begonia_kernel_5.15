@@ -4799,3 +4799,103 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 - `SHA256SUMS.txt`：Windows 本地生成的对全部交付内容（除校验单本身和回执）的 SHA-256 清单；`DELIVERY_RECEIPT.txt`：最终文档提交、全部实际 CI 结果、清单摘要/文件数/总字节、独立重读校验计数与失配数。验收程序实际重读每个文件并比对清单，结果见回执；这不是把本机临时目录、`_scratch` 或模拟 session 输入当作交付。
 
 **最终边界**：这轮完成了离线工程修复、真实编译与打包、真实用户态工具联调、源证据与 CI；没有执行新的真机写入、刷写、E5 消耗或硬件有效性实验。模拟数据明确标成 SIMULATED；15 问的逐项证据与限制见前文，尤其不能把本地/托管 CI 绿灯或模拟长跑表述成真机 touch、供电、充电、显示或重启已经验证。
+
+## §52 P3-C.30：E5 真机实验前最终准备（v30.3 离线候选，判定 BLOCKED）
+
+**最终判定：`BLOCKED`（需要变更，尚不可上机），当前不应刷写，也不存在“已推荐”的实验镜像。**
+这不是工具未跑完：动态模拟链路、候选编译和托管构建均已完成；阻塞来自源码级可核实的触摸 pinctrl 偏差。按实机 FDT 的原始属性推进 native 5.15 驱动会在电源/复位前的 pinctrl 阶段返回 `-EINVAL`，且没有足够证据安全改写该偏置。没有为了得到“绿灯”而伪造属性、强制 ID、屏蔽错误或把模拟结果说成真机结果。本轮未写设备、未执行 adb/fastboot、未创建或消耗 E5 凭据、未启动真实 watcher。E4 v24.2、B 线、v30.1、v30.2 均未覆盖。
+
+### 52.1 触摸：已证实的错位、离线修正和不能上机的原因
+
+- **所有权错位有实机 FDT 证据。** live FDT（252389 B，SHA-256 `cb5a163aa9fb456736059766079b81242f3af4e04401a1c8117131d1ba57975a`）把 `pinctrl-names`、`pinctrl-0`、`pinctrl-1` 放在 `/ts_novatek`；真实 SPI consumer 是 `/spi5@11019000/touch_spi@0`。native `nvt_pinctrl_init()` 用 SPI child 的 `dev` 做 `devm_pinctrl_get()`，拿不到 root 的 states；原驱动 ENOENT/ENODEV 对 optional pinctrl 只记 SKIP 并继续，因此引脚根本没应用，后面的 reset/SPI 探测可能具有误导性。
+- **只做有证据的规范化。** `kernel/src/drivers/soc/mediatek/begonia_dt_compat.c`（+264 行）仅在 root `/ts_novatek` 的属性形状、名称、2-cell states、唯一有效 phandles 全部验证通过，且 SPI child 没有冲突 pinctrl 时，才把这三个引用复制到 `/spi5@11019000/touch_spi@0`。root-only 得到修正；child-only 不猜；两者相同保持；两者冲突、无 root、坏 phandles、部分状态、缺 suspend 不写；成功后幂等，失败有内存快照回滚。未创造 GPIO、phandle、电源、时钟或固件映射，root 的 reset/IRQ/firmware 属性不动。
+- **第二层阻塞是真实的 bias 编码，不是测试失败。** native MT6785 `bias_set_combo` 只接受 0/1/100…103；实机两个 active pin 的原始 bias response 都是 `11`（pin1 pull-down、pin2 pull-up）。vendor 4.14 setter 同样不认 11，但 vendor probe 遇 `pinctrl_select_state()` 错误只记日志并继续；native 5.15 的 `nvt_pinctrl_init()` 遇错误返回。修正所有权后 native 会到达 select 并 fail-closed 于 `-EINVAL`，停在 reset/chip ID/firmware 前。没有依据把 11 猜成 1、关闭引脚或改 vendor 表，所以未作这种“修复”。故 v30.3 是**可用于继续审查的离线候选，不是可刷候选**；不把“修正错位”等同于“Touch 已可工作”。
+- **SPI/固件边界。** 树内按配置应使用 mode 0、8 bit、controller 与 child 上限取小的 5 MHz（child 声明 10 MHz）；这是代码/DT 的预期，不是真机时钟实测，未新增频率改写。vendor 固件六份 Intel HEX 仅能静态解码/校验（各 326684 B 文件，解码 118784 B），真实安装路径、trim ID 和加载成功未由真机证明；未将 HEX 猜成安装后的 raw binary，未硬编码 chip ID/强制通过。诊断设计保留固件下载前逐级探测，模拟中能解出 18 ladder 步和 18 legacy stages；富场景的 chip ID `0x36672C`、trim entry 3、坐标全部是 MOCK_FIXTURE，不能作为真实硬件值。无新硬件证据。
+- 内核验证：`begonia_dt_compat` 宿主回归 **83/83**（无 live fixture 与带真实 live FDT 两遍都通过；涵盖 12 个 touch 规范化案例），日志在 `evidence/p3c30/verification/dt_compat_host.log` 与 `dt_compat_live_fdt.log`。原 Touch 驱动仍 fail-closed；其既有宿主逻辑测试不等于 MT6785 实机验证。
+
+### 52.2 v30.3 候选与可复现验证
+
+- WSL 内核 `common` 提交 `574859f8de205ed020751d33d4d088718fd6d0a9`，树对象 `077ae6e9ffafeda60a443a11be28df1194901dc9`，父 `69c50900c436c7d771fef9aa5c8937c79d4bda32`。只改 `BUILD.bazel`（新增 v30.3 成对 target）、新增 `arch/arm64/configs/begonia_gki_v303_combined.config`、上述 compat 源；Git 模式为 100644。对应 `patches/0085-prepare-v30.3-touch-pinctrl-ownership-candidate.patch` 经 `git format-patch` 导出，可真实被修正后的托管 apply 流程接收。
+- **真实本地 Kleaf Thin-LTO**（不是仅单 TU）：`WS/artifacts/dist_p3c30_v303_combined_20261226_170120`，`BUILD_OK`/`FINALIZE_OK`；proc 生命周期 `PASS`、错误空数组；栈帧门禁上限 2048、实测 288、最大 `bwd_show` 1184、失败空数组。构建参数 JOBS=6、LOCAL=1、LTO=thin。旧构建目录未复用为候选。
+- 关键完整 SHA-256：`Image.gz`（16,201,989 B）`fbd7787ba87d7135a46a4bbd5abf25dfab8d1c7955018910dd35c950c195b682`；`Image` `affd803d6c9ed8a4a11c234b5d6cf89eaf03e411587f9e826a034ebfa92a1071`；`vmlinux` `f676a9add4ddedcffa7b8622c28d7dd0a9c75adab1fab312d5b341c9a586b751`；DTB `32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4`；提交时 `.config` `be87647f78cd2a7c0f64620d5e31c52c332f3e2ef57b2018aa68d774841df1b4`。
+- **离线镜像，不作为推荐发布**：`boot_EXPERIMENTAL_OFFLINE_ONLY.img`，16,566,272 B，SHA-256 `3737c31506b09ea9d110c20684364053760533559596edd352a25bbbe0ca38ee`。pack 几何 6/6、boot_id `780f54b1abe2dd0e9a22fb3e2c80c2aabcb37189`、独立结构验证 **58/58 PASS**。复用未改动的静态 ARM64 诊断 init/ramdisk（init SHA-256 `705970a151f5bd03234da5d6f0e5f42340b16ce210da5aa000cb68607103706f`；ramdisk `affe8640c68aec2420390bbf80d9351bb43674cd943907245248838765697a7f`）；未重打无变化资源。
+- 保留 regulator audit、`clk_ignore_unused`、`cpuidle.off=1`、SimpleDRM、独立诊断 initramfs、USB CDC ACM、watchdog core、1800 s 设备总超时、900 s 主机不活动超时、`usbdiag.proto=3`。没有 GPU/native DRM、面板供电或 PLL 新操作。新增源只为处理触摸属性规范化，不代表已经验证物理触摸。
+- 实际 GitHub：产品/工具提交 `7e33cf343678f105a1c90ad9730a9bdad1a2b144`；修正补丁格式后的代码提交 `153a3571b7b7995eeca6255b4065144fd76b7c82`。其[普通 CI 51929056124](https://github.com/ljj13/begonia_kernel_5.15/actions/runs/51929056124) **success 4/4**，[手动 true hosted full-build 51929114242](https://github.com/ljj13/begonia_kernel_5.15/actions/runs/51929114242) 在 `153a3571` 上 **success**：preflight 与 full kernel build (Kleaf/AOSP prebuilt clang Thin-LTO) 均通过。前次 `51927892300` 因导出补丁无 mbox 头失败，已修为真实 format-patch 并重跑；失败保留为历史，不用旧的绿色运行冒充本轮。
+- `c2a67290607bdbebb56f582a373210c73e73e499` 加入最终验收器和证据。[普通 CI 51932209927](https://github.com/ljj13/begonia_kernel_5.15/actions/runs/51932209927) **completed / success，4/4 jobs**。该提交不改内核/生产协议；托管 full-build 已覆盖产品和补丁，不靠重复 dispatch 堆绿。
+
+### 52.3 持续采样与 Dashboard：实际跑过的联合链路
+
+不是手工拼理想响应包：用实际 `init.c` 的已构建模拟进程 `init.sim`（SHA-256 `c8a1c7e618ec0c6865bb0d08794e120d224991bf8c3754ec248568bde3a2f61e`），在 QEMU user 下经真实 POSIX PTY 接**独立 Collector 1.5.0 CLI 子进程** `collect --preset full --detail-periodic on --simulated --no-usb-events`，产物再由真实 **Dashboard 3.2.0** 服务读取，并由 Node/Chrome 159 CDP 实际截屏。运行器 `p330_longrun.py` 只向隔离 fake root 原子改写 synthetic fixtures；每次变化有前后 SHA，128 个文件替换/32 个 generation，全部声明 SIMULATED。没有真实设备、内核启动或 USB 硬件。
+
+- Collector 在完整预设的七个详情首轮后周期重采， parsec 级源码 `p330_periodic.py`。周期（stale after）：WDT_DETAIL 5 s（12.5）；TOUCH_DETAIL 2 s（5）；BATTERY_DETAIL、VBIF、MT6360 各 10 s（25）；ANDROID_OBS 15 s（37.5）；REGULATOR_DETAIL 30 s（75）。单在途、有界队列/历史、coalesce 代替无限积压，大响应中途不被 PING/下一条覆盖；HELLO/PONG 优先。浏览器新增 `sampling` 模型与采样新鲜度、实时 IRQ/坐标/逐步状态等展示；没有数据的 t=0 不显示 0 当有效读数；会话关闭后保留最后值但必须 STALE，非 LIVE。
+- 最终验收文件 `evidence/p3c30/e2e_dynamic_simulated_final600_acceptance.json`（SHA-256 `a995f4fe2b84064c3d91884e9f9b962b05cebce2aba7a27d200e2b531c4dd458`），独立校验 **30/30 项 PASS，errors 空**。这是本报告唯一用于连续长跑的动态证据；更早的私有 fixture 尝试只做过诊断，未冒充最终。实际有效会话 session 2、协议 3：`duration_s=714.339`、`active_duration_s=664.951`（比 600 多 64.951 s）、`frames_received=42027`、`close_reason=duration_reached`、角色 `device_exit_code=-9` 是模拟器按预期清理、Collector CLI `exit_code=0` 且先结束。桥接 device→host 12,196,022 B、host→device 2,926 B。
+- 首轮 full preset 的 6 组 23 条命令全部有成功响应。之后周期采样总发送 151、响应 150、1 条 REGULATOR_DETAIL 在 host 到时的最后边界取消（非完成样本）、timeout=0、unsupported=0、write_failed=0。PING 发送 52、收到且成功 PONG 52、timeout 0、late 0、pending=false（最好给出完整事实，而非只说 keepalive OK）。
+- 下表计数是 Collector 实际 `periodic_detail.sources`（`attempt/success` 含首次，RTT/数值均模拟）：
+
+| 接口 | 周期尝试/成功 | 截图间真实渲染的不同值 | 实际验证点 |
+|---|---:|---:|---|
+| WDT_DETAIL | 47/47 | 6 | ping 42→…→138 增长，last_ping_ms 同步；另一无回调场景 timeleft 为 UNKNOWN 而非 0 |
+| REGULATOR_DETAIL | 15/14 | 1 静态 | 每完整样本 18371 B、9 分片、44 rails/44 内部关系；末尾一条被 host 停止取消另计 |
+| BATTERY_DETAIL | 30/30 | 4 | 电压/电流向量改变；complete raw 与 decoded 同源、始终未标定；SOC/OCV 仅 provisional |
+| MT6360 | 29/29 | 2 | offline/online、VBUS present 与 raw/online 同代变化；仍是模拟字段 |
+| VBIF | 29/29 | 4 | raw/decoded 同源；界面 analog 显示与最新完整 BATTERY_DETAIL 对应，不把旧 VBIF 定时快照冒充同时刻电池 |
+| TOUCH_DETAIL | 47/47 | 6 | 逐阶段 18 legacy stages、18 ladder steps 全解；UP/DOWN、坐标、事件/帧数/按点数变化 |
+| ANDROID_OBS | 27/27 | 1 静态 | TAB 行保留、stage/record 解码；真实硬件阶段未由此证明 |
+
+- 实际输出 raw/decoded 独立重组与 CRC 已核：WDT 436 B、REG 18371 B、BATTERY 2571 B、MT 919 B、VBIF 2571 B、TOUCH 6169 B、ANDROID 447 B；BATTERY 与 VBIF 同一 raw 快照哈希相同；非零的字节/哈希完整表在验收 JSON `dynamic_samples`。状态映射是明确 SYNTHETIC：BATTERY g1/2/3/4 分别 `(3962 mV,-180000 µA,VBIF2734mV,NTC45800Ω,260 tenths)`、`(3948,-90000,2728,44600,268)`、`(3956,60000,2739,46100,255)`、`(3975,-250000,2742,47000,250)`；WDT `pings=42+3g,last_ping_ms=123456+17000g`；Touch 奇数代 UP、偶数 DOWN，`x=422+((g-1)*17)%400`、`y=900-((g-1)*13)%350`，事件/帧 `17+2g`、touches `8+g`；MT 奇代 offline、偶代 online。仅用来检验“源变→真实传输→重组→渲染→截图变化”，不能外推硬件精度、SOC 或 panel/触控性能。
+
+### 52.4 七槽自动截图及停止边界（诚实披露）
+
+最终真实 Chrome 159 PNG/JSON 在 `evidence/p3c30/e2e_dynamic_simulated_final600/`，manifest 与各截图 SHA 匹配；全部是 `SIMULATED`。页面宽 1600，动态内容高度 2430–2485，不能用 C29 的固定高度规则代替动态验收。没有人工视觉审阅（本会话模型无图像输入），完整性由 PNG 签名/IHDR/文件名/哈希、同刻 API/模型值及 provenance 程序核验，不声称主观视觉检查。
+
+| 槽 | 相对有效 HELLO 的实际秒 | PNG 字节 | PNG 高度 | SHA-256 前 12 位 |
+|---|---:|---:|---:|---|
+| hello | 0.000 | 1308061 | 2459 | `d37b11a25f67` |
+| t30 | 31.055 | 1301323 | 2430 | `0ce96fc1e39c` |
+| t60 | 61.106 | 1312076 | 2458 | `0c64529a99ff` |
+| t120 | 121.856 | 1313533 | 2473 | `2648a6c8a848` |
+| t300 | 303.420 | 1314920 | 2473 | `86c83f6d0778` |
+| t600 | 605.106 | 1321952 | 2473 | `d3e1e4b06df7` |
+| end | 727.008 | 1352307 | 2485 | `9488a29db481` |
+
+七槽全 captured，末槽正确记 `end`；完整哈希/各槽 JSON 哈希见验收 JSON 和 manifest。UTC anchor 为 `2026-12-26T09:12:49.114Z` 的 accepted session；Chrome 所在 Windows 与 WSL 的 monotonic 不通用，跨域 guard 已拒绝该差 700k+s 的错时钟，使用同域 UTC 锚点，未把错误 elapsed 当验证。
+
+- **终止截断，不是完成的坏数据。** 仿真 Collector 到时停止时，REGULATOR_DETAIL 的下一帧正在 wire 上。唯一 `BAD_FRAME` 是 accepted session 最后第 42027 条事件：`b3_length_mismatch`、`partial_at_eof=true`、CRC 未完整可验；`session_summary` 如实是 `crc_errors=1,bad_frames=1`。之前所有完成帧正常；其前一个 cmd 轮次已完成。对应命令是唯一 `cancelled_host_stopped`，未计入成功样本；Collector top `REGULATOR_DETAIL` 保守标 `invalid/missing_end:duration_reached`，periodic 保留 14 个完整成功样本且 Dashboard 取最后完整 raw 并保留 STALE 状态，不把半帧当有效读数。验收器仅接受这一个发生在 host-duration 终点的 partial；其它任何坏帧/提前错误都会失败，同时报告边界而不隐藏计数。真实 E5 软件也须容忍主动停止时的在途截断并以完整样本为准；本次只验证该模拟边界。
+- 新鲜度确非静态假绿灯：t30 全 FRESH；t60 Touch STALE；t120 WDT+TOUCH STALE；t300/t600 为 TOUCH STALE，其它依各自阈值；end 后全源 `session_closed` 且显示 STALE/保留最后值。WDT/Touch 都出现 FRESH→STALE→FRESH 的更新恢复。全部完整样本 metadata/validity/CRC 校验，另核对浏览器实际渲染字段而非只看原始日志。
+
+### 52.5 故障、缺失和回归覆盖
+
+- 独立归档三份短时实际 CLI 模拟验收（时长约 71 s，仅测异常语义，**不计入 ≥600 s 长跑**）：`anomaly_faults_acceptance.json` **16 checks PASS**：WDT 无 get_timeleft 时 registered/timeout/ping 可见而 timeleft UNKNOWN/None；电池 no-sample 时电压电流 raw 为空、未标定且不写 0；VBIF/NTC individually UNAVAILABLE/-19；MT raw/status/chip/vendor_valid 均 mismatch/UNKNOWN、online 缺失不伪 True；Touch all_ff 有 bound 但 chip/trim invalid，18 stages/ladder 可读且只能 tainted，不标 real touch；Android UNKNOWN 原样；REG 正常。`anomaly_unbound_acceptance.json` **19 checks PASS**：Touch 未绑定，18步 UNKNOWN/全 skip，其他源不受污染、healthy control 可区分。`anomaly_missing_acceptance.json` **10 checks PASS**：六接口 ABSENT errno-2、raw 空、complete=false，REG 仍健康。三场景各 23/23 命令有应答、零 timeout/unsupported，文件列于证据目录。
+- 最终源码套件已实际重跑并保存日志：Collector **117 tests OK**（periodic调度、coalesce、stale/终态、chunk/bad CRC/重复分片/断连重分类等）；Web/Dashboard **70 OK（1 skip）**；真实 capture_runner Node **10/10 pass**；E5单独隔离测试见下；协议/生产 init 模拟回归通过，详情含 3 份 2048 B 分片完整 regulator、T17 EOF、ABSENT/EMPTY/TRUNCATED 与长超时 override。所有日志在 `evidence/p3c30/verification/`。这些是 host/模拟测试，不是手机实测。
+
+### 52.6 E5 独立离线原型：PF01–09 逐项做到哪里
+
+新包 `tools/e5_experiment/` 独立于 E4，禁止测试路径触碰设备凭据/真实刷写；`tools/e5_experiment_test/test_e5_experiment.py` **36 tests OK**，CLI `dry-run` 已实际执行并保存 `verification/e5_inert_dry_run.json`，报告 writes=0/device_commands=0/auto_retry=false。只跑了离线单元与纯函数/临时目录；`live_adapter.py` 仅作为未来显式入口代码存在，**没有导入调用它或执行 Windows 实机 handle/Fastboot**，这些实机路径和真实 E5 授权仍须独立审查，不是本轮的已验证能力或授权。
+
+| 原缺口 | 本轮离线实现与测试 | 结论边界 |
+|---|---|---|
+| PF01 身份/镜像锁 | `model.py`：E5/begonia/boot固定，profile绑定 boot/vmlinux/verifier 完整 SHA+字节和 cmdline，authorization绑定 nonce/serial/有效期/toolkit hash；单字节改动、尺寸、过期、错误设备、弱命令行被拒 | 授权模型已实现并测，未签发真实 E5 |
+| PF02 arm/token/时间 | `watcher.py` exclusive ownership/session nonce；干净 armed 文件不能触杀；仅接受 exact owner请求后按 monotonic acceptance开始；原子 own-token 清理，foreign/异常不误删 | 真实 Windows watcher 路径未执行 |
+| PF03 完成证据 | `collector_evidence.py`排除 sim作为实机完成，要求真实绑定/HELLO/相应 session/协议/时间覆盖；单独 host等待不作 kernel active；多会话/周期重启/短/沉默/无HELLO/断连/未知均不判成功 | 阈值900 s仅E5证据设计，未进行实机900 s |
+| PF04 日志/handshake | 正确按 session目录/diagnostics解析，严格 manifest/status/summary一致性和路径；空/尾随/额外/篡改/缺席异常不吞成正常 | 临时 fixture与真实 C29/C30 模拟日志结构，不证明真机写入 |
+| PF05 TOCTOU/single write | `gate.py`私有独占 gate、`PinnedImage`副本与受保护handle、dispatch 前后 reverify，durable intent 后只调用一次 adapter；异常/timeout/模糊返回 result_unknown不降级不重试 | mock adapter和隔离临时文件；实际Windows锁/Fastboot未验 |
+| PF06 进程身份 | `process_identity.py` PID+创建时间+规范路径/cmdline/nonce/role/live快照，PID复用/dead/foreign拒绝，防杀错 owner | 真 OS probe adopter未实机演练 |
+| PF07 超时/边界 | profile强制独立cmdline 1800/900等；driver工具默认值与真实打包验证 C29已完成，本轮继承；fastboot调用有界、超时未知、异常不二次写；坏/过长gate设置写前拒 | 实机调度时延未测 |
+| PF08 reviewed toolkit | `toolkit.py`显式输入才哈希，实际运行文件版本/能力静态核对+hash drift拒绝；最低contracts含周期明细Collector1.5，实际3.2.0 UI满足；`live_adapter`哈希也须显式提供 | 本轮未伪造最终E5授权包；该manifest不是凭据 |
+| PF09 legacy watcher/恢复 | E4脚本历史只读、无改名/解锁；E5恢复独立 `RecoveryAuthorization`/stock字节独立校验，实验拒绝仍可独立恢复一次；保留手动FASTBOOT恢复策略，未自动重复 | 无真实恢复写入；独立工作流仍要未来单独授权才可用 |
+
+- **恢复是否独立于 Dashboard/Collector？** 就新离线设计，是：独立 recovery watcher/gate 的代码路径、stock自己的 SHA/字节和授权验证，单元测试中实验 gate 拒绝后 recovery 仍可用；不依赖 Dashboard 进程存活，亦不篡改/复用 E4 ledger。此独立性仅在隔离 mock 中证明，未在 Windows/设备验证，未部署/启动常驻服务。
+- **异常是否覆盖未来所需？** E5测试包含 normal mock single pinned write、重复runner、wrong device、失败/异常/timeout不重试、恢复独立、无HELLO、host等待≠内核active、短跑、沉默、周期重启、断连、manifest篡改/缺失/额外文件、模拟不得判live、错误PID、恶意arm等。它们是离线策略/状态机检查，不能声称真实故障注入在手机上全部通过。若未来要授权，仍应先对真实Windows filesystem/live adapter路径作独立审计；本轮无真机等待循环。
+
+### 52.7 最终十问
+
+1. **root/child 错位是否确认？** 是，实机 FDT 将 pinctrl 放 root、native 从 SPI child 取。v30.3 仅在有完整证据时规范化；离线两套 83/83。不能因此称硬件 Touch 正常，bias=11 的 fail-closed 是最终 BLOCKED 核心。
+2. **最终 SPI 频率？** 配置/驱动预期最小约束后 **5 MHz**、mode 0、8 bit、CS0；child 写10 MHz并不代表实际跑10。未做真机示波器或传输验证。
+3. **固件前能否获取 chip ID？** 驱动/诊断保留下载前探测，模拟可读 T00–T17、chip/trim 字段，缺固件不会伪造加载成功；但按实机 FDT 在 native pinctrl 先失败，当前候选不能保证在真机到达 T09/ID，实际 ID 与合法 trim 仍未证。
+4. **七详情是否持续刷新？** 是，实际 Collector CLI 周期重采并被 Dashboard 动态展示；WDT47、REG14个完成（另1终止取消）、BAT30、MT29、VBIF29、TOUCH47、ANDROID27成功。周期样本来自模拟，REG/ANDROID 向量本身静态是有意对照，新鲜度与缓存时间仍更新。
+5. **600 s 内各成功采样次数？** 见上表及 52.3，均含首采；总周期尝试224、成功223、唯一取消是到时的未完成 REG。有效活动664.951 s、已保存 t600 真实浏览器截图；不把被取消的半帧算成功。
+6. **E5-PF01…09 逐项解决程度？** 见52.6：全部有独立离线原型/测试，PF01/02/03/05/06/07/08/09策略已编码并做mock边界；PF04解析/对账已测。没有做真实E5授权/设备completion/Windows实际gate/recovery，因此只能称 offline-ready prototype，不是经验收的实机安全系统。
+7. **E5 runner 离线正常异常演练？** 是离线正常单次pinned write、重复/错误镜像/错误设备/写失败/超时/恢复独立及其它异常状态机36项；没有真实写、也不存在自动重试。与52.3的真实CLI模拟是两层证据，不混为同一个“实机”实验。
+8. **Recovery 是否独立 Dashboard/Collector？** 新 recovery gate/authorization逻辑独立、测试中即使 experiment gate refused 仍可用；不依赖它们的进程存活。未部署/实机演练真实恢复；用户手动FASTBOOT路径保留，未执行。
+9. **唯一推荐镜像及完整 SHA？** 当前 **无推荐可刷镜像**。仅为后续审查保留离线候选 `boot_EXPERIMENTAL_OFFLINE_ONLY.img`，完整 SHA-256 `3737c31506b09ea9d110c20684364053760533559596edd352a25bbbe0ca38ee`；其 v30.3来源、真实编译、结构/栈/proc验证可复现，但 Touch 上机阻塞未解除，禁止把它当已推荐制品刷入。
+10. **除硬件未知外仍明确阻塞上机？** 有。已知native MT6785 bias表范围与实机原始响应11冲突，且native遇select错直接失败；offline ownership修正后反而从“跳过但误导继续”变确定停在ID前。硬件究竟怎样才能安全接受该偏置可能需要进一步 vendor寄存器/引脚证据及后续授权实验，不能凭猜测上机。因此最终 **BLOCKED**，不是 READY_FOR_AUTHORIZED_EXPERIMENT。另E5真实出证/恢复路径未经实机验收、固件真实加载未知均保持独立保留项，不用离线工具绿灯抵消。

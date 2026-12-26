@@ -1,0 +1,240 @@
+{
+  "schema": "begonia-p329-offline-acceptance/1",
+  "scenario": "missing",
+  "provenance": "SIMULATED",
+  "scope": "produced init.c simulator (init.sim, qemu-user) -> PTY -> actual Collector CLI -> production Dashboard; no device boot/hardware",
+  "all_pass": true,
+  "checks": {
+    "simulated_not_hardware": true,
+    "real_collector_cli_clean_exit_first": true,
+    "protocol3_handshake_crc_clean": true,
+    "collector_graceful_duration_reached": true,
+    "all_23_full_commands_responded_no_timeout_or_unsupported": true,
+    "keepalive_no_timeouts_all_sent_answered_or_one_pending": true,
+    "six_present_interfaces_transfer_complete_and_identical_to_mock": true,
+    "only_regulator_present_other_six_absent_no_raw": true,
+    "present_regulator_still_healthy": true,
+    "no_touch_data_invented": true
+  },
+  "raw": {
+    "WDT_DETAIL": {
+      "complete_transfer": false,
+      "present": false,
+      "state": "absent",
+      "raw_available": false,
+      "validity": {
+        "flag": "ABSENT",
+        "valid": false,
+        "capture_complete": false,
+        "raw_bytes_complete": false,
+        "device_complete": false
+      },
+      "errors": [],
+      "reason": null,
+      "absent_consistent": true,
+      "expected_kind": "wdt"
+    },
+    "REGULATOR_DETAIL": {
+      "complete_transfer": true,
+      "present": true,
+      "state": "complete",
+      "raw_bytes": 18371,
+      "raw_sha256": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+      "expected_mock_sha256": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+      "equals_mock_fixture": true,
+      "raw_length_matches": true,
+      "source_matches_requested": true,
+      "validity_flag": "VALID",
+      "decoded_kind": "regulator",
+      "decoded_summary_keys": [
+        "audit",
+        "consumer_count",
+        "end_marker_seen",
+        "format",
+        "header",
+        "internal_supplies",
+        "key_rails",
+        "legacy_always_on",
+        "legacy_initial_consumer_supplies_declared_only",
+        "legacy_registered_events",
+        "notice",
+        "real_consumers",
+        "registered",
+        "regulators",
+        "regulators_listed",
+        "relation_count_seen",
+        "relation_truncated",
+        "relations",
+        "total_regulators"
+      ],
+      "simulated": true,
+      "expected_kind": "regulator"
+    },
+    "BATTERY_DETAIL": {
+      "complete_transfer": false,
+      "present": false,
+      "state": "absent",
+      "raw_available": false,
+      "validity": {
+        "flag": "ABSENT",
+        "valid": false,
+        "capture_complete": false,
+        "raw_bytes_complete": false,
+        "device_complete": false
+      },
+      "errors": [],
+      "reason": null,
+      "absent_consistent": true,
+      "expected_kind": "battery"
+    },
+    "MT6360": {
+      "complete_transfer": false,
+      "present": false,
+      "state": "absent",
+      "raw_available": false,
+      "validity": {
+        "flag": "ABSENT",
+        "valid": false,
+        "capture_complete": false,
+        "raw_bytes_complete": false,
+        "device_complete": false
+      },
+      "errors": [],
+      "reason": null,
+      "absent_consistent": true,
+      "expected_kind": "mt6360"
+    },
+    "VBIF": {
+      "complete_transfer": false,
+      "present": false,
+      "state": "absent",
+      "raw_available": false,
+      "validity": {
+        "flag": "ABSENT",
+        "valid": false,
+        "capture_complete": false,
+        "raw_bytes_complete": false,
+        "device_complete": false
+      },
+      "errors": [],
+      "reason": null,
+      "absent_consistent": true,
+      "expected_kind": "vbif"
+    },
+    "TOUCH_DETAIL": {
+      "complete_transfer": false,
+      "present": false,
+      "state": "absent",
+      "raw_available": false,
+      "validity": {
+        "flag": "ABSENT",
+        "valid": false,
+        "capture_complete": false,
+        "raw_bytes_complete": false,
+        "device_complete": false
+      },
+      "errors": [],
+      "reason": null,
+      "absent_consistent": true,
+      "expected_kind": "touch"
+    },
+    "ANDROID_OBS": {
+      "complete_transfer": false,
+      "present": false,
+      "state": "absent",
+      "raw_available": false,
+      "validity": {
+        "flag": "ABSENT",
+        "valid": false,
+        "capture_complete": false,
+        "raw_bytes_complete": false,
+        "device_complete": false
+      },
+      "errors": [],
+      "reason": null,
+      "absent_consistent": true,
+      "expected_kind": "android_obs"
+    }
+  },
+  "session": {
+    "duration_s": 71.327,
+    "active_duration_s": 63.493,
+    "frames_received": 1307,
+    "close_reason": "duration_reached",
+    "protocol_version": "3",
+    "crc_errors": 0,
+    "bad_frames": 0,
+    "simulated": true
+  },
+  "commands": {
+    "total": 23,
+    "sent_count": 23,
+    "responded_count": 23,
+    "timed_out_count": 0,
+    "unsupported_count": 0,
+    "detail_progress_frames": 1148,
+    "results": {
+      "response": 23
+    },
+    "finish_reason": "duration_reached"
+  },
+  "keepalive": {
+    "schema": "begonia-usbdiag-keepalive/1",
+    "enabled": true,
+    "command": "PING",
+    "interval_s": 10.0,
+    "pong_timeout_s": 5.0,
+    "started_mono_s": 88605.11993691,
+    "last_pong_ok_mono_s": 88666.501082795,
+    "last_pong_ok_since_start_ms": 61381.146,
+    "last_ping_mono_s": 88666.067664952,
+    "pending_ping": false,
+    "pings_sent": 3,
+    "ping_write_failures": 0,
+    "pongs_received": 3,
+    "pongs_ok": 3,
+    "pongs_late": 0,
+    "unsolicited_pongs": 0,
+    "pong_timeouts": 0,
+    "busy_deferrals": 0,
+    "deferred_busy_s": 0.0,
+    "last_rtt_ms": 433.418,
+    "max_rtt_ms": 433.418,
+    "avg_rtt_ms": 269.393,
+    "applicable": true,
+    "last_ping_utc": "2026-12-26T05:49:13.086Z",
+    "last_pong_ok_utc": "2026-12-26T05:49:13.517Z",
+    "max_rx_gap_ms": 4269.957,
+    "reauthenticate_on_reconnect": true
+  },
+  "harness": {
+    "transport": "POSIX_PTY_SIMULATION",
+    "runtime": "QEMU_USER",
+    "device_binary": "/mnt/d/Project/REDMI/repo/tools/combined_diag_initramfs/init.sim",
+    "device_binary_sha256": "c8a1c7e618ec0c6865bb0d08794e120d224991bf8c3754ec248568bde3a2f61e",
+    "collector": "/mnt/d/Project/REDMI/repo/tools/usb_diag_collector/usb_diag_collector.py",
+    "collector_cli_pid": 1437030,
+    "collector_exit_code": 0,
+    "device_exit_code": -9,
+    "fixture_scenario": "missing",
+    "fixture_data": "MOCK_FIXTURE",
+    "real_device": false,
+    "kernel_boot": false,
+    "display": false,
+    "usb_hardware": false,
+    "simulated": true
+  },
+  "harness_elapsed_s": 84.895,
+  "bridge": {
+    "device_to_host_bytes": 398737,
+    "host_to_device_bytes": 274
+  },
+  "artifacts": {
+    "init_sim_sha256": "c8a1c7e618ec0c6865bb0d08794e120d224991bf8c3754ec248568bde3a2f61e",
+    "session_summary_sha256": "947d3d28f573e5793264902515db86247d47194307c655b1c5f7c5075d95965a",
+    "latest_telemetry_sha256": "09100520ccb38aad83612c0a625850565d8c2dc4361cfbb8e7a1a24ac29a6157",
+    "collector_source_sha256": "dd668e264422d02f4ecca6f89c830ac0a50d2a6d078c3c300751783dd8863410",
+    "decoder_source_sha256": "4575fde02f1ecd304d1426beb49dc4737e25942a7b89c50adedc18222f917912"
+  },
+  "failed": []
+}
