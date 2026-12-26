@@ -4589,3 +4589,213 @@ Android diag 的 `Image` 40,774,144 B SHA-256 `dfc51cccefd7cc7e6cb9a07ce71e3c7eb
 22. **哪些仅编译/模拟？** GPU 是新完整模块的真实本地 build-only 编译/链接与宿主证据；native DRM 有新本地整树 Kleaf 真编译/链接、局部合并与静态审计，但无硬件运行；touch/power/regulator 主要宿主 mock/静态审计；USB 900s为离线模拟、E4为抓包回放；Android服务/真实UDC/硬件供电/NTC/触摸/GPU/native显示/实屏均未上机。QEMU强于宿主但仍是虚拟 ARM64，不等于硬件。
 23. **E5最值得验证哪张镜像？** 若只选一张，优先未改运行路径的 **android-diag** 作为现役 Android ramdisk 低风险基线（确认能在真实基线里启动/读取 observer）；若目标是获取新增诊断/电源/touch多样数据且已有明确写入恢复授权，选择 combined 的诊断 initramfs需要单独实验与回滚，不与 Android基线混为一谈。native DRM 与 GPU 的 build-only 产物不是本轮推荐上机镜像。本轮无 E5 授权/执行。
 24. **E5能一次性获取哪些新增硬件证据？** combined独立诊断可望取回真实 proc/Pstore/仪表观察：touch ladder 失败点、VBIF/NTC raw/温度/供电模型边界、regulator拓扑、真实 SELinux/mount/exec登记以及USB诊断；android-diag可在现役 Android 中检验 observer 与用户态服务登记但读取受ADB/日志通道限制。它们不能凭一次boot证明GPU频率/Panfrost/native DRM/UDC已通，更不能以未验证中间路径上机；所有设备操作仍须明确授权和可恢复几何，本轮零设备操作。
+
+
+## 51. P3-C.29 / P3-D.13：v30.2 详细诊断传输、真实模拟长跑与 E5 只读预检（2026-12-26）
+
+### 51.1 结论、范围与不可跨越的证据边界
+
+本轮完成的是 **v30.2-combined 的离线工程交付与模拟验收**，不是新一次真机实验。只做离线编辑、编译、用户态/宿主测试、真实 PNG/JSON 采集、Windows 校验和 Git/GitHub 托管构建；**没有写入/启动设备、没有 ADB/fastboot 刷写、没有创建/消耗 E5 授权或额度、没有启动实验 watcher，也没有重新执行 E4**。冻结的 E4 v24.2 文件、既有设备数据和 v30.1 四张候选未被覆盖。
+
+| 结论 | 实际完成 | 不能据此声称 |
+|---|---|---|
+| 实际修复 | MT6360 vendor I2C adapter 引用计数与删除竞争修复进入 v30.2 真内核构建；新协议/Collector/Dashboard 形成闭环 | 没有在 MT6785/MT6360 真机验证调用、供电、刷写或 USB Gadget |
+| 实际构建 | 仅重建 `v30.2-combined`，真实 Kleaf Thin-LTO 新内核、模块、dist、门禁与离线 boot | 其他配置没有独立源码差异，未重打 `android-diag`，未重建 GPU/native DRM，不把它们计入本轮新产物 |
+| 真实工具长跑 | QEMU-user 中真实生产 `init.sim` 经 POSIX PTY 连接独立生产 Collector CLI，再经生产 Web/Chrome CDP 保存定时 PNG 和同刻 JSON；有效会话超过 600 s | 这是 `SIMULATED`、`MOCK_FIXTURE`、用户态/宿主验证；不是 QEMU-system、不是真机、不是实屏，不产生新的硬件读数 |
+| 异常语义 | 对正常、无硬件 sample、UNKNOWN、all-FF、unbound、缺失六接口、长输出分片、重连/坏帧分别留证 | 模拟异常不能替代真机故障注入；电池 SOC/OCV/coulomb 仍未校准，Touch 真正加载/触摸、MT6360 真 I2C 仍需授权后的硬件证据 |
+| 上机建议 | 工程状态仍不足以直接上机；详见 51.8 的明确缺陷与 51.9 的 E5 只读审计 | 本地绿灯、真实 Chrome 截图、托管 full-build 绿灯均不等于可安全上机 |
+
+### 51.2 六个接口、可靠详情协议与消费者
+
+公开读取面维持六个硬件/生命周期入口，Collector 提供七个读取命令是因为 `BATTERY_DETAIL` 与 `VBIF` 从同一个只读 `battery_diag` 导出一致原始快照，便于独立提问而不重复写硬件：
+
+| 新只读命令 | 来源 | 采集/解码边界 |
+|---|---|---|
+| `WDT_DETAIL` | `/proc/begonia_wdt_diag` | watchdog 注册/真实 timeout/ping 计数与 `get_timeleft` 可用性分开；无回调时 `timeleft=UNKNOWN`，不拿计数器猜 |
+| `REGULATOR_DETAIL` | 首选 `/proc/begonia_regulator_diag`；仅主文件 ENOENT 可回退 debugfs `regulator_summary` 并显式标记 | 验证超过旧 16 KB/16 片限制的长输出；本轮模拟 18,371 B、9 片、44 rails/44 relations；回退不是主 `/proc` 缺失的伪装 |
+| `BATTERY_DETAIL` | `/sys/kernel/begonia_power/battery_diag` | 原始 ADC/VBIF/NTC/模型字段与派生量分开；未校准的 OCV/SOC/coulomb 明示，缺失/负 errno 不写零 |
+| `MT6360` | `/proc/begonia_mt6360_diag` | 展示 OF/芯片身份、VBUS、charger 状态及真实失败；mismatch/UNKNOWN 不算 READY |
+| `VBIF` | 同一次只读 `battery_diag` 的 VBIF 投影 | 与 `BATTERY_DETAIL` 原始字节一致；measured、nominal 模型与 UNAVAILABLE/负 errno 区分 |
+| `TOUCH_DETAIL` | `/proc/begonia_touch_diag` | 保留 legacy 字段，可解出全部 T00–T17 legacy stages 与 18 ladder steps；坐标/IRQ/trim 与驱动绑定状态来自真实文本形状 |
+| `ANDROID_OBS` | `/proc/begonia_android_obs` | 保留 TAB 单元与 META/stage/lifecycle/record；未知阶段/零记录不造服务就绪 |
+
+**版本化详情传输**（`tools/combined_diag_initramfs/init.c` 与新增 `tests/detail_transport_tests.py`）：新命令是只读 opt-in，旧命令形状、旧 V3 列表与 legacy 大文本分片保留；旧 init 对新命令返回 `UNSUPPORTED_COMMAND` 时新 Collector 明确记 unsupported。新响应按 `META → CHUNK* → DECODED → END`，proto2 为内联行、proto3 为 B3 包裹；各字段 percent-encode，raw 以 base64 传，2048 raw bytes/片，逐片/总 CRC32，总长/片数/序号/偏移，收到 EOF 才 VALID/complete；有上限 256 KiB 并在达到上限后多读探测，TRUNCATED/READ_ERROR/partial 保真且不报 complete。`DECODED` 是可见的便利投影，保留 `AVAILABLE/UNKNOWN/UNAVAILABLE/NOT_ENABLED/NOT_READ/EMPTY` 与原始记录，不冒充 raw；超解码预算可记 skipped 但不丢 raw。`readonly=1`；传输 errno/validity 与寄存器值分开，传输成功不代表硬件启用。
+
+**超时与长输出**：生产 init 新默认 `timeout=1800 s`、`host_timeout=900 s`，只接受合法命令行覆盖且最后有效值生效，0 语义不清零；真正构建命令写入并验证 `usbdiag.timeout=1800 usbdiag.host_timeout=900 usbdiag.proto=3`。旧 `tools/usb_diag_initramfs` legacy profile 仍保留 600/120，不改旧语义。独立详情/旧 qemu-user 套件通过，见 51.7；旧 `p309` 模拟里的 16 KB legacy 截断只说明旧路限制，不代替新路。
+
+**Collector 1.4.0**（`tools/usb_diag_collector/usb_diag_collector.py` + `p329_detail.py`）：只增七个白名单命令与 `detail`、六阶段 `full` 计划（23 命令），保留旧预设/旧解帧；v3 外层 CRC 与详情内层 CRC 分别校验，重复/缺片/末片/总 CRC 严格；持久化 raw 字节、每接口状态、latest_telemetry、解码与质量；通常等待命令时和详情活跃时推迟 PING，避免 C 侧单线程处理长传输时把正常进展误判为 PONG 超时。详情默认单命令预算 60 s，不把旧的 3 s 短命令 SLA 套到 18 KB 读。真实 CLI 新增 POSIX PTY/串口显式路径，`--simulated` 只标来源，手写身份仍不能把模拟升为 LIVE。二进制 raw UTF-8 替换仅用于文本展示，SHA 用原始字节；新增源码回归覆盖真实 colon legacy、all-FF、unbound 与 T17 后还有尾随 legacy 行的情况。
+
+**Web 3.1**：`diagnostics.py/server.py/ui.html` 读生产 Collector 模型的七接口/六类状态并保留 legacy；真实错误与 not-calibrated/UNKNOWN 区分，缺数据不默认零。capture runner 用本机 Chrome/Edge CDP `Page.captureScreenshot` 保存整页原始 PNG，并在同一暂停刷新点保存渲染的 `/api/status` JSON；不自己画图。它校验 HELLO 的跨主机单调时钟域，拒跨 WSL/Windows 时钟后以同一 HELLO UTC 作为 host wall 锚点；模拟来源始终标 `SIMULATED`。本轮又修复真实的瞬态问题：初见有效 HELLO 后 `/api/status` 短暂未提供 anchor 时，旧守卫会按“从未 HELLO”超时并把剩余槽误记 missed。新 `1.0.2` 把初始等待截止仅在尚未取得首个有效 anchor 时适用，后续瞬态不可用保留 pending 并重试，采集碰撞时也不写无效 PNG；10/10 宿主测试（新增回归）及完整重跑见 51.5。
+
+### 51.3 MT6360：不是只加诊断，修了真实 vendor I2C 生命周期缺陷
+
+源文件 `kernel/src/drivers/power/supply/begonia_mt6360_vbus.c` 在最终 common 提交 `69c50900c436c7d771fef9aa5c8937c79d4bda32`（父 `5f50d7cc2fc01a7ac1718750b6448010aa944999`，tree `0612b46e7103a7ad0c2e823954082401b360fd3f`）；源快照 SHA-256 `164eb3a4d0b1837581f83d51644fedfdb1ea05ce84a9abf49cdecc5ca8ba34eb`。这一轮 common 仅三处变化：MT6360 驱动 +123/−20、`BUILD.bazel` +59（仅新增 v30.2 成对 target/fragment）、新 fragment `begonia_gki_v302_combined.config`；此前产品提交 `8a9815213cb34451c972044fe630ddb358e882d7` 已把补丁 0001–0084、工具/证据推 main，CI 父数修正 `f3409dfe452c04f5e30a26f8593f525f4d297dfc` 已推。最终发布 HEAD 与补充见 51.10。
+
+原回调先从 `i2c_for_each_dev` 取到 adapter 设备，却只 `get_device(&adap->dev)`；`i2c_get_adapter` 的正常所有权是 `try_module_get(owner)+get_device`，而 `i2c_put_adapter` 同时 `module_put+put_device`。因此命中 adapter 时模块引用少拿一次却多放一次，存在下溢/卸模块风险。修复配对取得模块和 device 引用，失败/正常析构分别回滚/释放；并通过本树实际 I2C 源码核对的删除协议处理生产/移除竞争：`i2c_del_adapter` 先持 `core_lock` 摘 IDR，再 `i2c_deregister_clients`；sysfs `new_device` 用 `userspace_clients_lock` 包住 IDR 检查及同步创建/probe，最终在解锁后遍历 children。修复沿该锁串行化从 registered-adapter 暂借引用到 `i2c_new_client_device` 发布/probe 的路径，加入 DEL_DEVICE 通知、in-flight/removed 状态与设备地址复用防护；若创建后已被摘除则不保存悬空指针而重试，退出先停新工作、注销 client/driver/notifier/proc，避免 slab 复用误命中或二次注销。
+
+证据 `evidence/p3c29/mt6360_refcount/`（最终 patch、差异、mock 内核头/对象及日志）：宿主真实编译链接最终驱动 TU，再用生命周期桩覆盖 **19/19 场景、651 个 CHECK_OK、0 FAIL**，包括成功/退出、模块 get 失败、device get 失败、分配失败、probe defer、power_supply 注册失败、热删、显式 unbind、无 adapter 重试取消、创建中/创建后 DEL、无关地址/复用旧通知、IDR 摘除与创建/probe 竞态。原生旧实现基线 **16/19 失败、133 CHECK_FAIL**（module ref 下溢、非法 module_put、INVALID stale/second unregister）；中间版本也失败，证明测试确实区分漏洞与修复，而非形式通过。验证是在宿主伪设备生命周期，不代替真实模块加载/卸模块错失窗口压力、真机 I2C 读或硬件可靠性；未声称完全消灭所有 concurrency 可能。
+
+### 51.4 内核、构建、离线打包与可复核哈希
+
+初始 v30.2 构建启动后主动停止，不当交付；最终真构建由 `scripts/build_device.sh` 在冻结的 v30.1 以外新目录 `artifacts/dist_p3c29_v302_combined_20261226_125821` 运行，日志 `logs/v302_combined_20261226_125821.log` 与 `logs/device_build_20261226_125821_mem.txt`。真实 Kleaf Thin-LTO、固定源、新 `vmlinux`/`Image`/器件 DTB/模块元数据；不是复制旧 dist。
+
+| 交付制品（p3c29_v302_combined_20261226_125821） | 字节 | SHA-256 |
+|---|---|---|
+| `Image`（ARM64 5.15.216-android14-11-maybe-dirty） | 41,536,000 | `82eb4fb044666322bad1fee6e9926bd7921385ee9f38a950445823d09ded0505` |
+| `Image.gz` | 16,199,832 | `839c2ef0c80e038936ce440f9e57e0a5c4e2af1b00ed4d4e6d2b090886035bff` |
+| `vmlinux` ELF64 AArch64 | 551,924,576 | `9eaffe0807a617fbaefb6a12fa6f43266ca0d9ecb3cd6b7a98f0c0caefad84bf` |
+| `mt6785-begonia.dtb` / `mt6785.dtb` | 14,486 / 10,416 | `32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4` / `4afa1b5fce7f30f1449649bd9c4dc3b7150fb7f61b030939b076095c39395934` |
+| `.config` | 197,386 | `be87647f78cd2a7c0f64620d5e31c52c332f3e2ef57b2018aa68d774841df1b4` |
+| `System.map` / `Module.symvers` | 10,917,292 / 912,066 | `febe9e5dda27f892a171b2b8b92e37c5642a18016641f5af7719371dc116321d` / `37e3b224215133a7ab210aef2d2f1de9fa1abcd212352670694c7f2f105b8455` |
+| `MANIFEST.txt` / `modules.builtin` | 2,939 / 23,339 | `08f152b84832a46b2e940586cdf0798ced2c447d6aae158133aa79b65e030f5e` / `2fdd653c363825c1d83945b16065535e6af96cf3a93fb734c0b49726c1420269` |
+
+真实构建总结：Bazel elapsed 449.862 s / critical 399.31 s，脚本总 wall 451 s，日志编译进程 70、峰值约 8.6 GiB；`BUILD_OK`、`FINALIZE_OK`、78 entries 的 dist manifest、depmod 完成。`check_begonia_proc_lifecycle.py` 对该新 `vmlinux`/System.map 的执行期符号与 init 段检查 PASS、errors=[]；`check_begonia_stack_frames.py` 实测 281 个可分析函数、0 skipped、0 over limit（≤2048 B），最大既有 `bwd_show=1184 B`，失败列表空。门禁是编译/ELF 和源代码验证，不冒充硬件运行证据。
+
+`.config` 实际有 `CONFIG_BEGONIA_{TOUCH_DIAG,BATTERY,REGULATOR_DIAG,BOOT_DIAG,ANDROID_OBS,ANDROID_DIAG,WAKEUP_DIAG,MT6360_VBUS}=y`、`WATCHDOG_CORE=y`、`DRM_SIMPLEDRM=y`、`PSTORE=y`、`KPROBES=y`、`USB_CONFIGFS_ACM=y`；`CONFIG_DRM_MEDIATEK`、`CONFIG_DRM_PANFROST`、`CONFIG_MTK_IOMMU`、`CONFIG_MTK_CMDQ` 均未启用。没有增加 GPU/native DRM 上机面，也不把 SimpleDRM/编译开关当作手机实屏成功。
+
+**新离线诊断 boot**（`EXPERIMENTAL_OFFLINE_ONLY`，从未刷写/启动设备）：`D:\Project\REDMI\_scratch\p3c29_v302_artifacts\bootimg_combined\pack_20261226_130952\boot_EXPERIMENTAL_OFFLINE_ONLY.img`，**16,564,224 B**，SHA-256 `d1b86aea296720ff5bf7047490e8be43b0f80b41bce5de2cade1523b5df6ff9f`。新 initramfs `combined.cpio.gz` 327,825 B SHA-256 `affe8640c68aec2420390bbf80d9351bb43674cd943907245248838765697a7f`，从其真实生成生产静态 ELF `init` 729,056 B SHA-256 `705970a151f5bd03234da5d6f0e5f42340b16ce210da5aa000cb68607103706f`；cpio 未压缩 731,136 B，16 entries，独立可逆/ELF/静态无动态链接/stock geometry 校验通过。真 build 产 `Image.gz` 16,199,832 B 加 MTK 尾表后 payload 16,214,318 B，Kernel 41,536,000 B；沿用已验证恢复布局、kernel/ramdisk/DTB 偏移与 stock 恢复几何，6/6 geometry、budget 与尾 DTB 检查通过，距分区限额仍有余量。最终独立 `verify_diag_boot_image.py --profile combined` 为 **PASS 58/58，failed=0**（canonical脚本已要求新 cmdline 与 proto3）；独立验证的是结构/来源/命令/ELF，不是手机可启动性证明。
+
+新版追加 cmdline：
+
+```text
+ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 printk.devkmsg=on rdinit=/init usbdiag.timeout=1800 usbdiag.interval=5 usbdiag.fulllog=60 usbdiag.action=poweroff usbdiag.host_timeout=900 usbdiag.proto=3
+```
+
+保留 regulator audit、`clk_ignore_unused`、`cpuidle.off=1`、SimpleDRM 和独立诊断 initramfs；没有把 GPU/native DRM/未确认的 native panel 供电/PLL 引入此包。v30.2 只重建 combined；唯一新内核变化（MT6360 修复）已在 combined 内，android-diag 无独立变化不重新打包，避免把未改候选再命名为新构建。
+
+### 51.5 真实工具闭环：有效 ≥600 s 模拟 + 定时真 PNG/JSON
+
+以下是有效正式验收，不用早期错误目录/私有旧 fixture/被中断尝试：
+
+- 生产设备程序：`repo/tools/combined_diag_initramfs/init.sim`（QEMU-user 模拟的同一 C 状态机，SHA `c8a1c7e618ec0c6865bb0d08794e120d224991bf8c3754ec248568bde3a2f61e`），由真实 `make` 从新源码构建；其同源生产静态 ELF 已打包进新 boot。
+- 传输为真实 `POSIX PTY` 和 `p329_longrun.py` bridge（模拟 CDC ACM 字符设备到 host）；**独立 Collector CLI 进程**经 `PosixSerial` 打开 PTY，`--preset full --proto3 --simulated`，真实 CommandQueue/KeepalivePolicy/SessionWriter，不再只用进程内 writer。
+- 独立生产 Web server 由真实 headless Chrome 159 加载并每槽冻结/DOM刷新/`Page.captureScreenshot` 截原始整页 PNG，保存相同时间点模型 JSON。`evidence/p3c29/e2e_dashboard_simulated_final600/`，全部图与模型明确 `SIMULATED`，不是实屏或 LIVE 手机。
+
+主场景运行目录 `_scratch/p3c29_final600_v2`（在 repo 外，只把紧凑证据复制进交付）。最终独立验收器 `tools/usb_diag_e2e/p329_validate.py --evidence repo/evidence/p3c29/e2e_dashboard_simulated_final600 --min-active-s 600` 实跑结果：`all_pass=true`、25 项检查全部通过、`failed=[]`。详细报告为交付的 `evidence/p3c29/e2e_dashboard_simulated_final600_acceptance.json`。
+
+| 证据项 | 最终实测（`SIMULATED` / `MOCK_FIXTURE`，非硬件） |
+|---|---|
+| 独立 Collector CLI | 独立子进程 PID 1438281，退出码 0，`collector_exited_first=true`；harness 总耗时 722.313 s；完成后由 harness 终止模拟设备，设备退出码 -9（SIGKILL 清理，不是崩溃结论） |
+| 唯一已接受会话 | `session_001`，proto3，`hello_received=true`；会话 duration **716.416 s**，active **666.789 s**（均 >600），收到 **2698** 帧，关闭 `duration_reached`，`crc_errors=0`、`bad_frames=0` |
+| 全量命令 | 6 阶段/23 命令，total/sent/responded **23/23/23**，timeouts **0**，unsupported **0**，results.response=23，详情进展帧 **1742** |
+| Keepalive | PING 65，PONG received/ok 65/65，timeouts **0**，pending=false，busy_deferrals 0；平均 RTT **167.634 ms**、最大 **338.63 ms**（这是模拟 PTY/host 调度时延，不是硬件 USB RTT） |
+| PTY 桥计数 | device→host **931,960 B**，host→device 560 B |
+| 输入代码身份 | `init.sim` `c8a1c7e618ec0c6865bb0d08794e120d224991bf8c3754ec248568bde3a2f61e`；Collector `dd668e264422d02f4ecca6f89c830ac0a50d2a6d078c3c300751783dd8863410`；真实文本解码器 `4575fde02f1ecd304d1426beb49dc4737e25942a7b89c50adedc18222f917912` |
+| 输出证据身份 | `session_summary.json` `6c9bb873405464c93436862a8c5999fb425cb944688a309e3cbae1a9e7d9d57e`；`latest_telemetry.json` `68b770be7628879e15c79f7c211ffb183451f048c927e174322378129fce64f4`；独立验收 JSON 本文件 `a7ac689b38d917429ae9a8a187e3f12ea647e244feff1be5710c21888c5df487` |
+
+七个新接口的原始字符/字节数与 SHA-256 由独立验收器对夹具和交付的 latest raw 再核对，全一致：
+
+| 新接口 | 模拟来源 | raw 字节 | raw SHA-256 | 解码 kind |
+|---|---|---:|---|---|
+| `WDT_DETAIL` | `/proc/begonia_wdt_diag` | 436 | `f72a5f8e6d7cc5991852e341aa8a3278595abcaaa859d3c6fae6fc8b172ae490` | `wdt` |
+| `REGULATOR_DETAIL` | `/proc/begonia_regulator_diag` | 18,371 | `50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea` | `regulator` |
+| `BATTERY_DETAIL` | `/sys/kernel/begonia_power/battery_diag` | 2,571 | `3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d` | `battery` |
+| `MT6360` | `/proc/begonia_mt6360_diag` | 919 | `c7e096c480b6243166dc50af04f6c35008639db30665dc6e39002a62e11c7e4c` | `mt6360` |
+| `VBIF` | 同次 `battery_diag`（VBIF 投影） | 2,571 | `3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d` | `vbif` |
+| `TOUCH_DETAIL` | `/proc/begonia_touch_diag` | 6,169 | `89540cd25c0cc2bee2513529128bd975ffc16757540b29ff5a520b5045dde070` | `touch` |
+| `ANDROID_OBS` | `/proc/begonia_android_obs` | 447 | `4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e` | `android_obs` |
+
+`BATTERY_DETAIL` 与 `VBIF` 的字节和 SHA 一致是同一只读来源的独立投影；不是因为复制了错误解码。七项均为 `present=true`、`VALID`、完整传输且与相应 mock 原始字节同一 SHA，不含硬件测量成分。
+
+**截图证据**：capture manifest runner `1.0.2`，真实 Chrome `HeadlessChrome/159.0.0.0`、CDP，viewport1600×1100，完整页面输出 **1600×2203**（下面七张均原始 Page.captureScreenshot PNG，签名字节/IHDR宽高/文件 SHA 与 manifest、各 JSON `screenshot` 互证）；每槽另有同刻 `/api/status` 模型 JSON，不是事后补造时间戳。PNG/JSON 是程序化校验，不声称做了人工全图视觉审阅。
+
+| 槽 | 计划 T+（s） | 实际 T+（s） | UTC 抓取时刻 | PNG 字节 | PNG SHA-256 | 同刻 JSON 字节 |
+|---|---:|---:|---|---:|---|---:|
+| `hello` | 0 | 0.175 | 2026-12-26T06:10:04.382Z | 1,168,008 | `505765fe4ca1a2c9e27b1208f1cd9948fa948a48d69e4cfebfcc84e15a56220f` | 304,597 |
+| `t30` | 30 | 30.831 | 2026-12-26T06:10:35.477Z | 1,193,701 | `fbd4ab9762f2ab73794b3307723d66561b47a715778b8374ee2f057dfe75b142` | 2,228,424 |
+| `t60` | 60 | 60.960 | 2026-12-26T06:11:05.606Z | 1,185,114 | `928e2a314538b1a691767e66b3518b6360e22ade309b2b4fe0698497bbd11658` | 2,232,670 |
+| `t120` | 120 | 121.095 | 2026-12-26T06:12:05.770Z | 1,182,614 | `27ab055b310ae76922644427a43c7424c885ceb67e1d2e3a2e9d30a07083be5b` | 2,241,028 |
+| `t300` | 300 | 300.542 | 2026-12-26T06:15:04.545Z | 1,176,932 | `3119901b7b69cda99c6bd252fe2e19e362d056bf9ceea1824950be0cabbc338c` | 2,266,446 |
+| `t600` | 600 | 600.806 | 2026-12-26T06:20:05.605Z | 1,175,630 | `ce4ee1bb0837e513e842b8fe91799401f0014e27a685eb3fa97deeb3ba086db6` | 2,274,063 |
+| `end` | 结束事件 | 713.428 | 2026-12-26T06:21:57.497Z | 1,179,289 | `6aec66afe3e687b3235ba0af35fad92c8b89a968f3bf847c08878ead5808010d` | 2,281,139 |
+
+完整 `capture-manifest.json` SHA-256 `e17b46b57e3794c67eadcbcfbd4f32a6fc40bc9ded8e6ab169a291b454cfaad8`，`A_hello` 等对应真实文件前缀 `v302-final-simulated-rich600-20261226T061002947Z__`。模型里 `provenance=SIMULATED`、设备/宿主硬件/显示/实屏标志 false；列出的相对偏移由首个有效 HELLO 的 UTC 锚点与同域 runner 墙钟核验。`t600` 与 `end` 两个不同槽均存在且终态为 `end`；可能同时有独立的 t600 captured 记录。最终退出码 `0`，`finished_utc=2026-12-26T06:21:57.825Z`。
+
+**其他真实 CLI 场景**（同一个正式 `p329_validate.py`，各自实际短会话而非冒充 600s；Collector 都 23/23 responded、timeout=unsupported=0，此前/当前代码不含硬件）：
+
+| 场景与证据报告 | 实际 active / session duration；frames | PING/PONG；完成检查 | 关键断言（由 raw/decoded 实跑得到） |
+|---|---|---|---|
+| `faults` / `faults_acceptance.json` | 66.952 / 71.467 s；1,749 | 5/5；16/16，`failed=[]` | WDT timeleft UNKNOWN、电池无 sample 且 NTC/VBIF 为 UNAVAILABLE(−19)、MT mismatch/UNKNOWN、Touch all-FF/unbound 语义分层而无假绿 |
+| `unbound` / `unbound_acceptance.json` | 63.457 / 71.412 s；1,869 | 1/1；19/19，`failed=[]` | 仅 Touch driver_bound=false，18 legacy/18 ladder 均 UNKNOWN 且 ok=0；PASS 计数不造出来；其他健康对照不受污染 |
+| `missing` / `missing_acceptance.json` | 63.493 / 71.327 s；1,307 | 3/3；10/10，`failed=[]` | 仅 Regulator 仍完整；其余六入口 ABSENT/present=0/errno=−2、无 raw，且没有把不存在的硬件字段补零 |
+
+`faults` 正常电池之外使用无硬件 sample 的完整 guard 文本；WDT 真实 timeout/ping 已配置但无 get_timeleft；MT 原始 VBUS 字节 0x13→UNKNOWN、chip 0x51→0xff/MISMATCH errno−19/vendor_valid=0，charger online 也未残留为 true；Touch all-FF 仍确认 bound 但 chip invalid、trim=−1、real=false、18 legacy/18 ladder 中有实据的9步 PASS，其余不伪造；Android 阶段 UNKNOWN 但保留原始行；Regulator 超旧上限完整。`unbound` 仅 Touch unbound（其他健康对照，18 UNKNOWN）；`missing` 仅 Regulator 可读，其余六入口全为 ABSENT/present0/errno−2 且不造 raw，真正工作仍 healthy。这些是语义完整性/失败保真证据，不是故障注入到 MT6785。
+
+**坏帧/重连补充**：真实旧离线协议 bridge（真实 Collector `SessionWriter/CommandQueue/KeepalivePolicy`，但注入是进程内，不冒充新 CLI）`offline_e2e.py --duration 24 --inject-bad-frame --reconnect-test` 在 `_scratch/p3c29_reconnect_probe2` 完成 exit0：两个已认证会话各自 `duration_reached`，分别95与49有效帧、每会话实际收到1个坏帧并记 `BAD_FRAME=1`/CRC error=1，重连后继续接受且未把坏帧当有效授权；该补充用于坏帧/重连，不取代上面有效 CLI 证据。宿主套件另有重复/缺片/内层坏 CRC、恢复后新 session 不丢旧等回归。**本轮没有真机 USB/Gadget 实验，没有新的硬件 CRC/drop/host RTT 样本。**
+
+### 51.6 与冻结 E4 v24.2 及 v30.1 的实际差异
+
+这一节把旧的实测基线与本轮离线候选分开列，避免把先前 E4 的硬件成功转记到 v30.2。
+
+| 维度 | E4 v24.2-combined（冻结、历史真机） | v30.1-combined（既有离线） | v30.2-combined（本轮新离线） |
+|---|---|---|---|
+| 真机状态 | 唯一历史 E4，冻结 boot SHA-256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`，16,478,208 B；真机成功后再 stock 恢复 | 未上机、不重打；boot `55fe7d8bad…` 见 §50.7，仅离线候选 | 新离线 `d1b86aea…` 16,564,224 B，未上机；未写设备/未生成 E5 |
+| Kernel | v24.2 common `d4d76508…`，历史设备报告 Linux 5.15.216-android14-11；真机只证明那个已知可用子集 | 新真的 v30.1 dist；ARM64 Image 41,470,464 B `bbcc6038…`，vmlinux 551,815,824 B `3a3a5121…` | 新真的 v30.2 dist；Image 41,536,000 B `82eb4fb0…`（+65,536 B），vmlinux 551,924,576 B `9eaffe08…`；同一调用/树差是 MT6360 实际修复及新目标元数据 |
+| Ramdisk/init | v24.2-combined 旧诊断控制链（p3d7-3.0/proto3、legacy 命令）；不能沿用 E4 作为继续写实验依据 | cpio.gz 322,877 B `29124fbf…`；生产 ELF 729,056 B `5b0e71e0…`；旧详情限长、默认600/120 | cpio.gz 327,825 B `affe8640…`；新 ELF SHA `705970…`；可靠详情七命令/CRC/状态、1800/900；不同字节哈希不是覆盖旧包 |
+| DTB | 历史 stock/E4 对应基线，板级真实数据不重写 | mt6785-begonia.dtb 14,486 B `32150709…`（编译树） | 同一编译 DTB 哈希 `32150709…` 14,486 B，不伪造新增 board/firmware 设备节点；一般 mt6785.dtb10416B |
+| 实际 cmdline | 历史 E4 的旧诊断值（原生 E4 连续566.881s/active566.748）；不可套到更长新用面 | boot header实查仍 `usbdiag.timeout=600 host_timeout=120 proto=3`；已不足以未来600+余量 | `timeout=1800 host_timeout=900 proto=3`、内核/loglevel/rdinit等；生产默认与打包/verify 三處一致 |
+| 驱动/配置差异 | E4共证据的旧驱动集合；不追溯宣称含本轮修复 | v30.1已带前期 P2/P3/P7 的 Touch/Battery/observer 等；combined `.config` 哈希 `be8764…` | **同 config 哈希 `be8764…`**；相对 v30.1最明确内核变更是 MT6360 I2C 生命周期实际修复，不能把已有 Touch/power 代码重新计为本轮新增 |
+| 协议/采集 | E4真机历史十六命令等；其串口证据与成功恢复真实但有限 | legacy/旧分块与早期模型；受16×1000截断、短详情命令易超时、keepalive会打断长读、跨域时间/截图不可靠等限制 | 新可靠详情七命令、独立CLI真实PTY、105 Collector tests、Web3.1/runner1.0.2真PNG+JSON；仍是模拟，**不覆盖 E4 唯一真机记录** |
+
+比较边界：这不是对 E4 冻结文件的修改，也不是把 v30.2 直接与真机安全等同。E4 的历史连续566.881 s、本轮的模拟 active 666.789 s是不同测量对象，不能混为一个硬件 uptime。
+
+### 51.7 实跑测试、静/动态边界及 E5 只读预检
+
+新增/更新的正式回归（证据 `repo/evidence/p3c29/verification/`）：Collector `python3 -B -m unittest discover -s tests` **105 tests，OK，8.672 s**；Web Python **70 tests OK（skipped=1）**；Node runner **10/10 pass、0 skipped**，`node --check`通过；真实 `make test` 的 legacy init qemu-user 4/4与详情套件 **8/8**（proto2/proto3 正常18步/多 TAB、absent/empty/fallback、18371 B9片、over-limit262144B128片 truncated，defaults1800/900、覆盖最后有效、0与invalid）；E5只读预检 **15 tests OK**（纯内存/只读历史，不运行真实阶段或创建授权）。MATLAB/Python等辅助验证独立于接线 C，测试源码的 fixture 由 lead 修改后实际重新跑过产物，不以代理自述代替日志。
+
+E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果随 `tools/e5_preflight_test/`、`evidence/p3c29/e5_preflight/`。结论：**目前只有历史 E4 runner/gate，不是可授权用于 v30.2 的 E5**；E4 ValidateSet 固定 E4 的旧 hash/size/420s，ledger 已 consumed=1/remaining=0，改产品名不能绕过。旧代码已有可保留的优点：只目标 begonia/只 boot、完整 SHA/精确 size、先占额度再写、失败不自动重试/不退额度、独立 stock 校验恢复、恢复不消耗实验额度。但只读审计列出的缺口必须在未来另行授权并实现/复核后才谈 E5：
+
+- 尚无独立 E5 授权/绑定、ARMD 普通可删且计时不是从授权 arm 开始、无并发互斥/actor身份强约束，不能把旧 E4 外推为新 E5。
+- `normal_completion` 仅等够时间，未强制 first valid verified HELLO/持续 session/frames，沉默可能被误算正常；panic诊断扫顶层而非实际 session_NNN 子路径且吞异常；FIRST_HANDSHAKE 引用字段形状错误；诊断读取不作为新机安全成功充分条件。
+- fastboot 恢复路径另起且验证到写入存在 TOCTOU、flash 无超时、PID存活不等于同一受控actor，自动 `-UserAssistOk` 不可直接复用；旧 `recovery_watcher.ps1` 无 arm 门禁，不能运行。
+- 旧 E4 420 s gate不适用于更久实验：旧 END约tboot+604.6s/collector余量约4.6s。v30.2 combined三方超时1800/900已一致；legacy保留600/120。未来若另获授权可单独评估新 runner/计划，**本轮不创建凭据、不测试真实写路径、不运行 watcher**。
+
+### 51.8 十五问逐项回答（只报告本轮真实结果）
+
+1. **引用计数是否配对？** 是，MT6360 命中 adapter 的两处所有权已按实际 `i2c_get_adapter/i2c_put_adapter` 与 module get/device get 配对，并有失败回滚、通知/创建删除竞态、地址复用等最终 19/19 桩生命周期场景、651 CHECK_OK、0 FAIL；旧基线16/19失败133 CHECK_FAIL，中间版本亦被识别。边界是真实内核 I2C 全栈/卸模块时序与硬件未测，详见51.3。
+2. **六个新增接口是否真接 USB？** 新生产 init 已实编并进入新 boot，七命令经真实 init 模拟二进制→PTY→独立 Collector CLI→生产 Web/Chrome 实跑；但 PTY/QEMU-user 是模拟 USB-CDC 传输，没有新手机枚举/真实 Gadget/实板，不能称真机 USB 验收。
+3. **生产 init.c 是否端到端？** 是，限定模拟：同源 `init.sim` qemu-user 执行真实传输状态机，Collector 子进程和 Dashboard 全链路有最终主场景、异常、缺失、恢复证据；独立生产静态 init 已打包，未真实上电运行，不将旧 E4 运行误计本文新证据。
+4. **WDT 真 timeout/ping 是否验证？** 真内核构建有 `WDT_DETAIL`/watchdog core 与真实统计字段解包；模拟只验证真实格式里已配置 timeout/ping 计数与 `timeleft=UNKNOWN` 不猜值。本轮未在真 watchdog 硬件运行或验证真实超时复位，不说真机复位测试通过。
+5. **MT6360 真实失败原因？** 修的是实际 vendor I2C adapter 的模块引用生命周期缺陷及竞态（不是 UAF 标题泛称）；宿主正反/中间对照证明下溢与非法释放路径被修复。前端保留真实 I2C/chip/VBUS mismatch/UNKNOWN，但硬件返回码/真机充电是否恢复未验证。
+6. **VBIF/NTC/电池模型是否完整？** 新模拟按实际内核输出形状覆盖未校准/无 sample/负 errno、原始 VBIF/ADC、NTC 测量与 MOSFET/电压模型 provisional；raw、decoded、validity 均保留，不以 nominal/estimated 当实测或把 UNAVAILABLE 当0。仍缺每机采样校准、真实 NTC/ADC/电池放电数据，工程模型不等于精密电量计。
+7. **Touch T00–T17 是否逐阶段？** 是，解码器修复真实 legacy 换行/T17 后仍有 ladder 的非贪婪匹配，旧18 stages和新18 ladder 都保留、all-FF/unbound 逐步可解；真实内置 Touch 驱动源码未改。这里验证的是模拟真实文本与 Collect/Dashboard 路径，原生硬件 SPI/IRQ/坐标触摸未证。
+8. **真实固件加载条件？** 未具备/未证明。audit-only子任务零 kernel edit：live FDT有 cfg_0/fw01、cfg_1/fw02 子节点与 enabled SPI child，vendor Intel HEX可解出118784 B raw，但 vendored HEX存在不等同于运行加载/trim合法/固件适配；公共树 DTS/pinctrl资源仍不满足即插即用，不能猜型号/ID或强行加载。
+9. **Regulator 长输出是否完整？** 新路径18,371 B/9 chunk/44 rails/44 relations以合法性、CRC、尾 END 及 raw 等值验证，超过旧16×1000不再截；超256KiB则明确 TRUNCATED。模拟真格式及 fallback 可区分；没有从真机节点取回新 regulator 读数。
+10. **Dashboard 截图/JSON 是否自动保存？** 是，生产 Chrome/CDP 真 PNG+同刻模型，首次有效 HELLO/T+30/60/120/300/600/结束，主场景全部按新 runner1.0.2最终七槽成功；含SIMULATED明确标识。没有声称截图经人工逐图目视或来自手机实屏。
+11. **单会话是否≥600 s？** 最终真实工具模拟 `666.789 s`有效采集 >600（duration716.416 s），跨过 T+600截图并正常 duration_reached；这是模拟，不是新的真机持续时时间。E4旧真机566.881 s仍独立历史事实，不能冒称上机超过600。
+12. **栈帧/生命周期门禁是否全过？** 对真新 v30.2 vmlinux：proc/ELF寿命门禁 PASS、栈帧281测量0skip0超限最大1184≤2048；模拟 init/Collector 生命周期/状态机/10分钟场景按上述证据过。只证明这些静态/模拟门，不等于手机运行时无崩溃。
+13. **候选完整 SHA-256？** 是，v30.2新离线 boot 16,564,224 B `d1b86aea296720ff5bf7047490e8be43b0f80b41bce5de2cade1523b5df6ff9f`；dist内核/ramdisk/DTB/config与交付清单见51.4/51.10，独立 verifier PASS58/58并交付重读全检。不是 E4，不是一个可称已刷写的制品。
+14. **一次真机实验有无新增证据？** 无新增且未做。用户限制禁止真机操作/E5消耗，本轮零刷写/设备启动，只有离线构建、模拟/真实用户态工具、只读历史审计及托管 CI。没有任何 2026-12-26 本轮新硬件读数可报告。
+15. **是否仍不适合上机？哪些明确缺陷？** 是，不应把本轮任何候选直接上机。至少：真实内核 MT6360/电源/Touch/UFS/Android 服务与 USB硬件/Touch 固件合法性未证，电池仍 provisional 未校准；公共树 native touch 资源/固件和可靠供电PLL未确认；模拟绿灯不能替代 exhibit；E5 runner 有上述安全缺口且未授权/未签发、旧 E4额度耗尽，禁止复用旧 gate；硬件输入会写入/影响设备，本轮无恢复授权/操作。未来只有另行获授权的独立实验与合格 E5 才能获取真机增量证据。
+
+### 51.9 发布、GitHub 真 CI 与 Windows 交付
+
+**发布提交链与源码身份（main）**
+
+- `8a9815213cb34451c972044fe630ddb358e882d7`：P3-C.29 第一版实现与审计工具，已由后续提交完善，不单独作为最终验收版本。
+- `f3409dfe`：修正托管构建的补丁父数（84），属于 CI 修复，不改变本地候选制品。
+- `32e0b04fcd743643defb28ae6d6dea8aae42fb11`：最终 `init.c`、Collector 1.4.0/解码器、Dashboard 3.1.0、`capture_runner.mjs` 1.0.2、离线验收器、v30.2 内核补丁/配置快照、已执行的验证证据及最终七槽真实 PNG/JSON。
+- `2e0e230d6d6e2207eed4e602bf256f7d980aa236`：把基础树预期固定到已核验的 `0612b46e7103a7ad0c2e823954082401b360fd3f`；该提交是最终报告之外的最后一个代码/证据/CI 配置提交。
+- 内核工作树 `common` 核验提交为 `69c50900c436c7d771fef9aa5c8937c79d4bda32`，其树对象为上述 `0612…`；与 `afaaa030…` 固定基线加 `patches/0001…0084` 的复现结果一致。本报告只追加 `docs/TASK_REPORT.md` §51；报告专属的文档提交会在交付回执中记录，不改变上述候选制品或工具源码。
+
+**GitHub 实际执行结果**
+
+| 工作流运行 | 所验证提交 | 时间（UTC，2026-12-26） | 最终结果 |
+|---|---|---|---|
+| [普通 CI 51909319374](https://github.com/ljj13/begonia_kernel_5.15/actions/runs/51909319374) | `2e0e230d…` | 06:28:54–06:32:19 | **success，4/4 jobs**：源码身份与补丁复现、DTS/Kconfig 检查、来源和 SHA-256 清单、P3 静态门禁 |
+| [托管 full-build 51909336359](https://github.com/ljj13/begonia_kernel_5.15/actions/runs/51909336359) | `2e0e230d…` | 06:29:04–06:51:20 | **success**：预检通过；Kleaf/AOSP prebuilt clang Thin-LTO 构建、产物校验、校验和/来源清单与上传步骤全部成功 |
+
+托管 full-build 的工作区是 GitHub 按 `patches/0001…0084` 从固定下载基线重建的，源码树核验为 `0612…`；它是独立构建环境的绿灯，**不是对手机实机启动的验证，也不宣称其编译产物与本机 dist 逐字节相同**。本机交付的 boot 是对已核验本机 v30.2 Thin-LTO vmlinux/Image 的离线专用打包，和托管成功分别有证据。之前尝试中补丁父数、仓库快照与预期树常量不一致均已修正；失败尝试不计入成功，也不作为最终制品的缺陷计数。最终成功结果来自上述 `2e0e230d…` 提交；报告只读更新后的普通 CI 结果与最终文档提交见 `source/verified_identity.json` 和 `DELIVERY_RECEIPT.txt`。
+
+**Windows 交付与完整性**
+
+交付根为 `D:\Project\REDMI\__gki_deliver\p3c29_v302_20261226`。重要制品/证据位置：
+
+- `dist/`：真实编译输出（含 `Image.gz`、`Image`、`vmlinux`、`vmlinux.symvers`、DTB、`.config`、`System.map`、`Module.symvers`、`modules.*`、`proc_lifecycle_acceptance.json`、`stack_frame_acceptance.json` 等）。
+- `bootimg/pack_20261226_130952/boot_EXPERIMENTAL_OFFLINE_ONLY.img`：仅离线/实验，未刷写；SHA-256 `d1b86aea296720ff5bf7047490e8be43b0f80b41bce5de2cade1523b5df6ff9f`。
+- `ramdisk/`：本轮的专用诊断 initramfs，包含实际静态 ARM64 `init`；不是 E4 原始 ramdisk。
+- `evidence/`：失败形态、四个独立验收 JSON、最终七个真实截图和模型、工具验证日志、MT6360 正反对照；只读 E5 审计从仓库已有 evidence 目录同步。
+- `reports/TASK_REPORT.md`：本报告快照；`source/0084-fix-p3c29-close-MT6360-adapter-lifetime-races-and-ad.patch`、内核配置/文件哈希与 `verified_identity.json`：源码谱系。
+- `SHA256SUMS.txt`：Windows 本地生成的对全部交付内容（除校验单本身和回执）的 SHA-256 清单；`DELIVERY_RECEIPT.txt`：最终文档提交、全部实际 CI 结果、清单摘要/文件数/总字节、独立重读校验计数与失配数。验收程序实际重读每个文件并比对清单，结果见回执；这不是把本机临时目录、`_scratch` 或模拟 session 输入当作交付。
+
+**最终边界**：这轮完成了离线工程修复、真实编译与打包、真实用户态工具联调、源证据与 CI；没有执行新的真机写入、刷写、E5 消耗或硬件有效性实验。模拟数据明确标成 SIMULATED；15 问的逐项证据与限制见前文，尤其不能把本地/托管 CI 绿灯或模拟长跑表述成真机 touch、供电、充电、显示或重启已经验证。
