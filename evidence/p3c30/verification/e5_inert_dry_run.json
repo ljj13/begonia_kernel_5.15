@@ -1,0 +1,11 @@
+{
+  "auto_retry": false,
+  "device_commands": 0,
+  "experiment_id": "E5",
+  "manifest_changes": 0,
+  "note": "Inert description only. A launcher must hold the exclusive gate before any live dispatch.",
+  "partition": "boot",
+  "product": "begonia",
+  "schema": "e5-inert-dry-run/1",
+  "writes": 0
+}

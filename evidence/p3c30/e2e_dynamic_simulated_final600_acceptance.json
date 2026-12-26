@@ -1,0 +1,3492 @@
+{
+  "schema": "begonia-p330-dynamic-offline-acceptance/1",
+  "provenance": "SIMULATED",
+  "scope": "disposable synthetic fixture values read by init.sim under qemu-user -> PTY -> actual Collector CLI1.5 --detail-periodic on -> production Dashboard3.2 -> real Chrome; no device",
+  "all_pass": true,
+  "failed": [],
+  "validation_errors": [],
+  "checks": {
+    "only_host_side_simulated_fixture": true,
+    "collector_clean_exit_first": true,
+    "single_session_long_active_capture": true,
+    "wire_errors_are_absent_or_exactly_one_terminal_partial": true,
+    "initial_full_preset_all_stages_completed": true,
+    "initial_full_preset_all_answered_cleanly": true,
+    "only_unanswered_command_is_cancelled_terminal_detail": true,
+    "keepalive_all_answered_no_timeout": true,
+    "dynamic_run_declared_only": true,
+    "all_requested_mutations_atomic_and_coherent": true,
+    "fake_tree_final_files_match_mutation_chain": true,
+    "periodic_validated_and_enabled_for_all_sources": true,
+    "every_source_really_resampled_with_valid_crc_history": true,
+    "synthetic_changes_observed_on_each_mutable_source": true,
+    "fresh_and_stale_ages_were_both_persisted": true,
+    "closed_session_marks_all_sources_session_closed": true,
+    "capture_anchor_bound_to_accepted_session_valid": true,
+    "capture_simulated_everywhere": true,
+    "first_milestone_through_end_timing": true,
+    "terminal_after_six_hundred_second_capture": true,
+    "seven_real_pngs_dynamic_height_hashes_match_manifest_and_model": true,
+    "captured_api_is_version_3_2_with_periodic_sampling": true,
+    "captured_sampling_metadata_is_valid_and_complete_from_t30": true,
+    "six_hundred_and_end_views_expose_all_seven_periodic_sources": true,
+    "captured_freshness_chips_are_explicit": true,
+    "initial_capture_has_no_sample_and_all_sources_marked_stale": true,
+    "freshness_visibly_changes_and_not_all_sources_stay_fresh": true,
+    "rendered_dynamic_values_match_capture_sampling_state": true,
+    "capture_json_exposes_changed_rendered_values": true,
+    "terminal_capture_keeps_values_but_marks_not_live": true
+  },
+  "session": {
+    "session": 2,
+    "duration_s": 714.339,
+    "active_duration_s": 664.951,
+    "frames_received": 42027,
+    "close_reason": "duration_reached",
+    "protocol_version": "3",
+    "crc_errors": 1,
+    "bad_frames": 1,
+    "simulated": true
+  },
+  "commands": {
+    "total": 151,
+    "sent_count": 151,
+    "responded_count": 150,
+    "timed_out_count": 0,
+    "unsupported_count": 0,
+    "detail_progress_frames": 40870,
+    "finish_reason": "duration_reached",
+    "cancelled_count": 1,
+    "write_failed_count": 0,
+    "awaiting_count": 0
+  },
+  "terminal_wire_boundary": {
+    "kind": "one_terminal_partial_at_host_duration_stop",
+    "wire_partial_count": 1,
+    "interface": "REGULATOR_DETAIL",
+    "frame_type": "REGULATOR_DETAIL_DECODED",
+    "error": "b3_length_mismatch",
+    "partial_at_eof": true,
+    "frame_crc_ok": false,
+    "terminal_host_time": "2026-12-26T09:24:43.348Z",
+    "terminal_line_no": 42027,
+    "session_event_rows": 42027,
+    "top_interface_state": "invalid",
+    "top_interface_errors": [
+      "missing_end:duration_reached"
+    ],
+    "explanation": "The host ended the simulated session mid-frame. This is not a completed corrupt sample; valid periodic history is retained."
+  },
+  "keepalive": {
+    "schema": "begonia-usbdiag-keepalive/1",
+    "enabled": true,
+    "command": "PING",
+    "interval_s": 10.0,
+    "pong_timeout_s": 5.0,
+    "started_mono_s": 100085.160722997,
+    "last_pong_ok_mono_s": 100739.013882636,
+    "last_pong_ok_since_start_ms": 653853.16,
+    "last_ping_mono_s": 100738.723797503,
+    "pending_ping": false,
+    "pings_sent": 52,
+    "ping_write_failures": 0,
+    "pongs_received": 52,
+    "pongs_ok": 52,
+    "pongs_late": 0,
+    "unsolicited_pongs": 0,
+    "pong_timeouts": 0,
+    "busy_deferrals": 0,
+    "deferred_busy_s": 0.0,
+    "last_rtt_ms": 290.085,
+    "max_rtt_ms": 2635.451,
+    "avg_rtt_ms": 782.573,
+    "applicable": true,
+    "last_ping_utc": "2026-12-26T09:24:32.057Z",
+    "last_pong_ok_utc": "2026-12-26T09:24:32.345Z",
+    "max_rx_gap_ms": 2086.33,
+    "reauthenticate_on_reconnect": true
+  },
+  "dynamic_samples": {
+    "WDT_DETAIL": {
+      "observed_successes_total": 47,
+      "periodic_successes_observed": 46,
+      "distinct_raw_states": 31,
+      "hash_sample_counts": {
+        "f72a5f8e6d7cc5991852e341aa8a3278595abcaaa859d3c6fae6fc8b172ae490": 1,
+        "62a46a3546626a4fd65bf44e1176387590f444efdc69a7306dc4158edd601e5f": 1,
+        "c96a96276fc56b26fb16e103151341dea86048d95cb9684b6e139944a6010627": 2,
+        "32d7b33a9e4e4d07528da199d37516fe8d4674722eadfb09cb0978cd967fc9d5": 1,
+        "77d300ba9c5e617c055bcb035ec4ddf951d3c0b7978e8327eecf2a29af11ca84": 2,
+        "0a4a8889209609310a042c0f86851ebc6f9e8e858bcae0e0937c34d70e9ca6de": 1,
+        "03c27a6027d326188b1522181ddce3084337d9e0c1dfc734a04a9087bef95126": 2,
+        "04cd63f1848296e9fee456e647411ada152696622a477abe44b356c9f1aef778": 1,
+        "3e457bba6744f2a2af30b0d627af1bed75681817acf02ad38aefff9aa97a7530": 2,
+        "14b2789e8d400f61827c9b99d3c5cdee9c3527e76ae2f985899d2007b8802f57": 1,
+        "b9d35aecd4fb6eafcd4b1611f6a2064a10dd71976c5c917cba6dc54bb637f151": 2,
+        "c7b4e07fb9d820eba1235f9b6faadcd52ac3d4a484b40237af33f5524ca96b2b": 2,
+        "4d76ad7a16d83f81432fce54898a22be87e6bea54815f53757f4dea25fc01ffa": 1,
+        "727247655d86d24d2b28bd87c38b852b3aa0c59fb4b325d9cb7ba597136f403b": 2,
+        "7357da2a4cca6e0b97a12b9507d2fddb75eb73364dc93a4fc2c0719839895da6": 1,
+        "02a2602b50875fdc0d224acf1bf4f919174e612856bbbf5c967b5d83da13b5f9": 2,
+        "def6e498aa34603755faf1a490d1ed66dcdbd109e046de7cfe03a63334fae442": 1,
+        "802e4a2829aafa3b8db918f551145719581591c2684c711907a72355613ac8ec": 1,
+        "2c3d6b46c569f7869a012342ac9be0c9044496b39eb568c4b4cff4aa4a14cb2e": 2,
+        "eeb7816322d0a31dddf0d576eea30cb85d9758ddb5db5ba14061c2ae41aa5938": 1,
+        "17cce9804e74a46cdeb46b32e49d506341e1fbe39718db83fba913161a128cbb": 2,
+        "eab8fb43b6a260b0a9a03b5268b7bfe728a111f0e766304ee5cd133911144d68": 3,
+        "8fd644eaa45b03fd85c60e7b9d206dc80b660caf1407b8e986cc72781bd76429": 1,
+        "fc5e599ef7f6a54eef705d02255fd27fcdccb302a2d16bb139f83386843d625e": 1,
+        "8116f68de53b834d526b8634cbb17f1cb18faca17276d609965a42608c563367": 2,
+        "49b8e468ccc63c02876e753bb2f26f6db47931d57802767fa92360667df66974": 2,
+        "746ae6336fd5c87961c581823cfaca6a5593edd816eb81ed5ae0e17b5e9e0163": 1,
+        "71bb151d0b770efa0e291ed06f43a032b6fe93aaccc003ba22a06de6ccaad95e": 2,
+        "39ed859925d37ff9d09a3e815112e94cf22386ee9edb533fa399dbc4d779b72a": 1,
+        "dabd14d6295f6e4b727338f98e3d8730ac03a37e3f90dc7a1178bf099047ed97": 1,
+        "f0593107c3d463b7cdc9ac99cbe3c8908f48dc85e813060d85a92f9d04ec4515": 2
+      },
+      "representative_generations": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        22,
+        23,
+        24,
+        25,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 100094.14306,
+        "raw_sha256": "f72a5f8e6d7cc5991852e341aa8a3278595abcaaa859d3c6fae6fc8b172ae490",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "ping_count": 42,
+          "last_ping_ms": 123456
+        },
+        "expected": {
+          "ping_count": 42,
+          "last_ping_ms": 123456
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 213,
+        "sample_seq": 46,
+        "host_receive_mono_s": 100732.103034,
+        "raw_sha256": "f0593107c3d463b7cdc9ac99cbe3c8908f48dc85e813060d85a92f9d04ec4515",
+        "generation_classes": [
+          32
+        ],
+        "got": {
+          "ping_count": 138,
+          "last_ping_ms": 667456
+        },
+        "expected": {
+          "ping_count": 138,
+          "last_ping_ms": 667456
+        }
+      }
+    },
+    "REGULATOR_DETAIL": {
+      "observed_successes_total": 14,
+      "periodic_successes_observed": 13,
+      "distinct_raw_states": 1,
+      "hash_sample_counts": {
+        "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea": 14
+      },
+      "representative_generations": [
+        0
+      ],
+      "top_interface": {
+        "state": "invalid",
+        "complete": false,
+        "raw_available": false,
+        "errors": [
+          "missing_end:duration_reached"
+        ],
+        "matches_complete_validated_sample": false,
+        "cancelled_inflight_at_host_stop": true
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 100100.583656,
+        "raw_sha256": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "regulators": 44,
+          "relations": 44,
+          "registered": 301,
+          "format": "begonia-regulator-diag-v1"
+        },
+        "expected": {
+          "regulators": 44,
+          "relations": 44,
+          "registered": 301,
+          "format": "begonia-regulator-diag-v1"
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 202,
+        "sample_seq": 13,
+        "host_receive_mono_s": 100704.75292,
+        "raw_sha256": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "regulators": 44,
+          "relations": 44,
+          "registered": 301,
+          "format": "begonia-regulator-diag-v1"
+        },
+        "expected": {
+          "regulators": 44,
+          "relations": 44,
+          "registered": 301,
+          "format": "begonia-regulator-diag-v1"
+        }
+      }
+    },
+    "BATTERY_DETAIL": {
+      "observed_successes_total": 30,
+      "periodic_successes_observed": 29,
+      "distinct_raw_states": 4,
+      "hash_sample_counts": {
+        "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed": 9,
+        "2ebf97af6b1aafdd6250ce3eb040ea0b21d7645cf74d556b467abbba031c9047": 9,
+        "06905ea1a64a0425b278619bdff0bb4aba4c3e26e21b60e07d2d4536490061c9": 6,
+        "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d": 6
+      },
+      "representative_generations": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 100102.62633,
+        "raw_sha256": "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed",
+        "generation_classes": [
+          1,
+          5,
+          9,
+          13,
+          17,
+          21,
+          25,
+          29
+        ],
+        "got": {
+          "vbif_measured_mv": 2734,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 45800,
+          "ntc_temp_tenths": 260,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration",
+          "voltage_mv": 3962,
+          "current_uA": -180000
+        },
+        "expected": {
+          "vbif_measured_mv": 2734,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 45800,
+          "ntc_temp_tenths": 260,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration",
+          "voltage_mv": 3962,
+          "current_uA": -180000
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 215,
+        "sample_seq": 29,
+        "host_receive_mono_s": 100737.894488,
+        "raw_sha256": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+        "generation_classes": [
+          0,
+          4,
+          8,
+          12,
+          16,
+          20,
+          24,
+          28,
+          32
+        ],
+        "got": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration",
+          "voltage_mv": 3975,
+          "current_uA": -250000
+        },
+        "expected": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration",
+          "voltage_mv": 3975,
+          "current_uA": -250000
+        }
+      }
+    },
+    "MT6360": {
+      "observed_successes_total": 29,
+      "periodic_successes_observed": 28,
+      "distinct_raw_states": 2,
+      "hash_sample_counts": {
+        "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9": 17,
+        "c7e096c480b6243166dc50af04f6c35008639db30665dc6e39002a62e11c7e4c": 12
+      },
+      "representative_generations": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 100103.371737,
+        "raw_sha256": "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9",
+        "generation_classes": [
+          1,
+          3,
+          5,
+          7,
+          9,
+          11,
+          13,
+          15,
+          17,
+          19,
+          21,
+          23,
+          25,
+          27,
+          29,
+          31
+        ],
+        "got": {
+          "state": "READY",
+          "online": false,
+          "present": false
+        },
+        "expected": {
+          "state": "READY",
+          "online": false,
+          "present": false
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 211,
+        "sample_seq": 28,
+        "host_receive_mono_s": 100728.110824,
+        "raw_sha256": "c7e096c480b6243166dc50af04f6c35008639db30665dc6e39002a62e11c7e4c",
+        "generation_classes": [
+          0,
+          2,
+          4,
+          6,
+          8,
+          10,
+          12,
+          14,
+          16,
+          18,
+          20,
+          22,
+          24,
+          26,
+          28,
+          30,
+          32
+        ],
+        "got": {
+          "state": "READY",
+          "online": true,
+          "present": true
+        },
+        "expected": {
+          "state": "READY",
+          "online": true,
+          "present": true
+        }
+      }
+    },
+    "VBIF": {
+      "observed_successes_total": 29,
+      "periodic_successes_observed": 28,
+      "distinct_raw_states": 4,
+      "hash_sample_counts": {
+        "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed": 7,
+        "2ebf97af6b1aafdd6250ce3eb040ea0b21d7645cf74d556b467abbba031c9047": 7,
+        "06905ea1a64a0425b278619bdff0bb4aba4c3e26e21b60e07d2d4536490061c9": 8,
+        "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d": 7
+      },
+      "representative_generations": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 100104.753482,
+        "raw_sha256": "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed",
+        "generation_classes": [
+          1,
+          5,
+          9,
+          13,
+          17,
+          21,
+          25,
+          29
+        ],
+        "got": {
+          "vbif_measured_mv": 2734,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 45800,
+          "ntc_temp_tenths": 260,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration"
+        },
+        "expected": {
+          "vbif_measured_mv": 2734,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 45800,
+          "ntc_temp_tenths": 260,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration"
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 212,
+        "sample_seq": 28,
+        "host_receive_mono_s": 100730.468675,
+        "raw_sha256": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+        "generation_classes": [
+          0,
+          4,
+          8,
+          12,
+          16,
+          20,
+          24,
+          28,
+          32
+        ],
+        "got": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration"
+        },
+        "expected": {
+          "vbif_measured_mv": 2742,
+          "vbif_measured_status": "MEASURED_VALID",
+          "vbif_nominal_mv": 2800,
+          "ntc_resistance_ohm": 47000,
+          "ntc_temp_tenths": 250,
+          "calibration": "not_calibrated",
+          "vbif_measurement_quality": "measured_vendor_ratio_conversion_no_per_die_calibration"
+        }
+      }
+    },
+    "TOUCH_DETAIL": {
+      "observed_successes_total": 47,
+      "periodic_successes_observed": 46,
+      "distinct_raw_states": 31,
+      "hash_sample_counts": {
+        "4a8414fb990fbfb8aecf56874d614ebba88bc390b8d1534078096ab2522843bd": 2,
+        "a91b6cac82a6a3c997d43b46b6e3ab61853e92921d04f2afff5c12dc453df7b9": 1,
+        "f255be293694b264b39dc326605a1d61f9b121956f66502ee86ff0cd93e1544f": 2,
+        "d42d348e4b4ba14a539b7527f09f3bca6fce7024ce26f6896c39c76f44ce91c7": 2,
+        "20a35fe8ed03a40b1df7791da23f3de665900ef2e93dfb5516b966fc0db68f7e": 1,
+        "108aa17d8cda0c3e273ef0be6a8a4cba4adcadd6d70bd00a3043b34d352de464": 1,
+        "729b8e5a38c2ad2f1e3a941653a1639c42c177bf62f0023580cd12329df95eaa": 1,
+        "2f99c3055041fa06421bb0843e904dec479e6b0cdbf4a62eb86972a115815101": 3,
+        "3bbf4d0c75d2abe939b44b05ca2461f44592acd616d9471a1414f4aec5936f17": 1,
+        "cae7ffe4d775c73c9ecd499313c2b42451b57a590a3f3817912a445f776097ec": 2,
+        "df6d59d56bc215d537519355484b24cab4516c114b08e64354d8f8d1484f8591": 2,
+        "365a5ba29c72e60ec4ea24d90f1fc2500eeee6ec1fcde3db66db3de3bdf399cf": 1,
+        "ba303e7bc70d8056cc9793219af9a098d24c1faf4430e9d9b8fac4bd8c4b6f43": 2,
+        "634f6aa4a8962ffabd1ac6e39a101f117bcaaaae11fb42531ec8e14407d30a8a": 2,
+        "9866f6ea5502e113664dc28a74cc9215ccdfa1d7a6f1ff07e4d8c4da148244b3": 1,
+        "6d8fd86c254b8e7357966c4e069511545e0b37055db9bde3b140681458b01fd5": 2,
+        "07b12aecc187f95b1cfb35c278ecc36e49b93f1a848f0b1fcc0b6f91705ece62": 1,
+        "4b34bb0a73228c42c77438e55718d0989e6e8333754aac18af9d51fa49786254": 1,
+        "70978322e5bffb321e1c780efbd7efe0103c334b314f1d4b4d6fc9f71b7a7203": 2,
+        "1decc1d5d0e310658166845aed1e271dfbcd03c856277e77bee42653d4a416af": 1,
+        "f8b7fbc9bbc383854c40230c6ad2b05d0efa8bb17cce9a290f7137d508fab731": 2,
+        "68324c59e944dd7dd9085fd96e5ffbec1714a4a78eec8b76f8d03f0ba5e7252a": 1,
+        "8c12d302c8727ccefe6560bf6b2fe993fa03d134cf79c90dab3b12d61967868e": 1,
+        "59b38cb8806efcb719e23ac4f18348da1286e7778e0da125170a8c6654e974b9": 2,
+        "5ad3148c7de2b70dbdbb7608d16dae7e3f1235ebd76840f5c5cdb9115537543b": 1,
+        "1f76c3442c47c5ccc0ee7ed701c767494f44973cbe5a190ff8b6b88e055198d3": 2,
+        "89f50bcf27d4fd38e65788968b14743acd959916d9f18cf96a2736f596b29d55": 1,
+        "23d0fd3aa6b1441dba77637021a21946d06555c55a48f98250671afa176ed029": 2,
+        "775ab5b86c33f2d6017a15d42449c787f94031e6109edb76d98458d9649e185d": 1,
+        "73570be12b828dc1a1c3d2115287edd4491de77139e1cb1ed51569b4aaad7826": 1,
+        "aef5f83241225f44a89fa3f2c335ebf33ebd0994dc22ee329963d23735d465af": 2
+      },
+      "representative_generations": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 100110.378275,
+        "raw_sha256": "4a8414fb990fbfb8aecf56874d614ebba88bc390b8d1534078096ab2522843bd",
+        "generation_classes": [
+          1
+        ],
+        "got": {
+          "state": "UP",
+          "points": 0,
+          "x": 422,
+          "y": 900,
+          "frames": 19,
+          "touches": 9,
+          "up": 1,
+          "down": 0,
+          "last_points": 0,
+          "real_touch": true,
+          "stages": 18,
+          "ladder_steps": 18,
+          "steps_ok": 18
+        },
+        "expected": {
+          "state": "UP",
+          "points": 0,
+          "x": 422,
+          "y": 900,
+          "frames": 19,
+          "touches": 9,
+          "up": 1,
+          "down": 0,
+          "last_points": 0,
+          "real_touch": true,
+          "stages": 18,
+          "ladder_steps": 18,
+          "steps_ok": 18
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 214,
+        "sample_seq": 46,
+        "host_receive_mono_s": 100735.940097,
+        "raw_sha256": "aef5f83241225f44a89fa3f2c335ebf33ebd0994dc22ee329963d23735d465af",
+        "generation_classes": [
+          32
+        ],
+        "got": {
+          "state": "DOWN",
+          "points": 1,
+          "x": 549,
+          "y": 847,
+          "frames": 81,
+          "touches": 40,
+          "up": 31,
+          "down": 1,
+          "last_points": 1,
+          "real_touch": true,
+          "stages": 18,
+          "ladder_steps": 18,
+          "steps_ok": 18
+        },
+        "expected": {
+          "state": "DOWN",
+          "points": 1,
+          "x": 549,
+          "y": 847,
+          "frames": 81,
+          "touches": 40,
+          "up": 31,
+          "down": 1,
+          "last_points": 1,
+          "real_touch": true,
+          "stages": 18,
+          "ladder_steps": 18,
+          "steps_ok": 18
+        }
+      }
+    },
+    "ANDROID_OBS": {
+      "observed_successes_total": 27,
+      "periodic_successes_observed": 26,
+      "distinct_raw_states": 1,
+      "hash_sample_counts": {
+        "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e": 27
+      },
+      "representative_generations": [
+        0
+      ],
+      "top_interface": {
+        "state": "complete",
+        "complete": true,
+        "raw_available": true,
+        "errors": [],
+        "matches_complete_validated_sample": true,
+        "cancelled_inflight_at_host_stop": false
+      },
+      "pages_share_latest_interface": true,
+      "first": {
+        "kind": "initial",
+        "round": null,
+        "sample_seq": 0,
+        "host_receive_mono_s": 100112.329159,
+        "raw_sha256": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "stage_count": 1,
+          "records_count": 1,
+          "stage": "early"
+        },
+        "expected": {
+          "stage_count": 1,
+          "records_count": 1,
+          "stage": "early"
+        }
+      },
+      "last": {
+        "kind": "periodic",
+        "round": 216,
+        "sample_seq": 26,
+        "host_receive_mono_s": 100738.562089,
+        "raw_sha256": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+        "generation_classes": [
+          0
+        ],
+        "got": {
+          "stage_count": 1,
+          "records_count": 1,
+          "stage": "early"
+        },
+        "expected": {
+          "stage_count": 1,
+          "records_count": 1,
+          "stage": "early"
+        }
+      }
+    }
+  },
+  "freshness_rows_per_source": {
+    "WDT_DETAIL": {
+      "awaiting_first_success": 29,
+      "fresh": 972,
+      "stale": 239,
+      "session_closed": 1
+    },
+    "REGULATOR_DETAIL": {
+      "awaiting_first_success": 41,
+      "fresh": 1199,
+      "session_closed": 1
+    },
+    "BATTERY_DETAIL": {
+      "awaiting_first_success": 46,
+      "fresh": 1105,
+      "stale": 89,
+      "session_closed": 1
+    },
+    "MT6360": {
+      "awaiting_first_success": 50,
+      "fresh": 1091,
+      "stale": 99,
+      "session_closed": 1
+    },
+    "VBIF": {
+      "awaiting_first_success": 55,
+      "fresh": 1115,
+      "stale": 70,
+      "session_closed": 1
+    },
+    "TOUCH_DETAIL": {
+      "awaiting_first_success": 62,
+      "fresh": 645,
+      "stale": 533,
+      "session_closed": 1
+    },
+    "ANDROID_OBS": {
+      "awaiting_first_success": 66,
+      "fresh": 1174,
+      "session_closed": 1
+    }
+  },
+  "periodic_final_counts": {
+    "attempt_count": 224,
+    "cancelled_count": 1,
+    "coalesced_count": 67,
+    "deferred_count": 1300,
+    "failure_count": 1,
+    "invalid_sample_count": 0,
+    "queued_count": 217,
+    "stale_capture_count": 0,
+    "success_count": 223,
+    "timeout_count": 0,
+    "unsupported_count": 0,
+    "write_failed_count": 0
+  },
+  "periodic_final_sources": {
+    "WDT_DETAIL": {
+      "period_s": 5.0,
+      "stale_after_s": 12.5,
+      "attempt_count": 47,
+      "success_count": 47,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "deferred_count": 228,
+      "coalesced_count": 0,
+      "sample_seq": 46,
+      "attempt_seq": 47,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "REGULATOR_DETAIL": {
+      "period_s": 30.0,
+      "stale_after_s": 75.0,
+      "attempt_count": 15,
+      "success_count": 14,
+      "failure_count": 1,
+      "cancelled_count": 1,
+      "deferred_count": 81,
+      "coalesced_count": 0,
+      "sample_seq": 14,
+      "attempt_seq": 15,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "BATTERY_DETAIL": {
+      "period_s": 10.0,
+      "stale_after_s": 25.0,
+      "attempt_count": 30,
+      "success_count": 30,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "deferred_count": 163,
+      "coalesced_count": 0,
+      "sample_seq": 29,
+      "attempt_seq": 30,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "MT6360": {
+      "period_s": 10.0,
+      "stale_after_s": 25.0,
+      "attempt_count": 29,
+      "success_count": 29,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "deferred_count": 174,
+      "coalesced_count": 0,
+      "sample_seq": 28,
+      "attempt_seq": 29,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "VBIF": {
+      "period_s": 10.0,
+      "stale_after_s": 25.0,
+      "attempt_count": 29,
+      "success_count": 29,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "deferred_count": 202,
+      "coalesced_count": 0,
+      "sample_seq": 28,
+      "attempt_seq": 29,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "TOUCH_DETAIL": {
+      "period_s": 2.0,
+      "stale_after_s": 5.0,
+      "attempt_count": 47,
+      "success_count": 47,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "deferred_count": 271,
+      "coalesced_count": 67,
+      "sample_seq": 46,
+      "attempt_seq": 47,
+      "freshness": "session_closed",
+      "state": "finished"
+    },
+    "ANDROID_OBS": {
+      "period_s": 15.0,
+      "stale_after_s": 37.5,
+      "attempt_count": 27,
+      "success_count": 27,
+      "failure_count": 0,
+      "cancelled_count": 0,
+      "deferred_count": 181,
+      "coalesced_count": 0,
+      "sample_seq": 26,
+      "attempt_seq": 27,
+      "freshness": "session_closed",
+      "state": "finished"
+    }
+  },
+  "harness": {
+    "elapsed_s": 744.49,
+    "parameters": {
+      "collector_duration_s": 670.0,
+      "hard_timeout_s": 745.0,
+      "device_timeout_s": 1800,
+      "host_timeout_s": 900,
+      "ping_interval_s": 10.0,
+      "pong_timeout_s": 5.0,
+      "command_timeout_s": 60.0,
+      "preset": "full",
+      "max_chunk": 64,
+      "chunk_delay_s": 0.0005,
+      "dynamic": true,
+      "mutation_start_s": 20.0,
+      "mutation_interval_s": 20.0,
+      "mutation_count": 32
+    },
+    "bridge": {
+      "device_to_host_bytes": 12196022,
+      "host_to_device_bytes": 2926
+    },
+    "provenance": {
+      "transport": "POSIX_PTY_SIMULATION",
+      "runtime": "QEMU_USER",
+      "device_binary": "/mnt/d/Project/REDMI/repo/tools/combined_diag_initramfs/init.sim",
+      "device_binary_sha256": "c8a1c7e618ec0c6865bb0d08794e120d224991bf8c3754ec248568bde3a2f61e",
+      "collector": "/mnt/d/Project/REDMI/repo/tools/usb_diag_collector/usb_diag_collector.py",
+      "collector_cli_pid": 1563826,
+      "collector_exit_code": 0,
+      "device_exit_code": -9,
+      "fixture_scenario": "rich-dynamic",
+      "fixture_data": "MOCK_FIXTURE",
+      "real_device": false,
+      "kernel_boot": false,
+      "display": false,
+      "usb_hardware": false,
+      "simulated": true,
+      "dynamic_simulated_fixture": true
+    },
+    "mutations": {
+      "applied": 128,
+      "requested": 32
+    }
+  },
+  "capture": {
+    "anchor": {
+      "status": "ANCHORED",
+      "valid": true,
+      "basis_kind": "utc",
+      "session": 2,
+      "clock_guard": {
+        "checked": true,
+        "accepted": false,
+        "tolerance_s": 5,
+        "monotonic_elapsed_s": 733826.666,
+        "wall_elapsed_s": 0,
+        "difference_s": 733826.666,
+        "reason": "monotonic anchor is from another clock domain or has excessive clock skew; raw monotonic elapsed differs from UTC elapsed for the same HELLO"
+      }
+    },
+    "screens": [
+      {
+        "id": "hello",
+        "state": "captured",
+        "provenance": "SIMULATED",
+        "scheduled_offset_s": 0,
+        "actual_offset_s": 0,
+        "capture_utc": "2026-12-26T09:12:50.591Z",
+        "png_bytes": 1308061,
+        "png_sha256": "d37b11a25f67568ce69f2855a2165ee40e10d6a8bc66bb60081fe5d679f4f1c5",
+        "json_bytes": 435169,
+        "png_ihdr": [
+          1600,
+          2459
+        ],
+        "sha_matches_manifest": true,
+        "sha_matches_model_screenshot": true,
+        "json_sha256": "392413636b2fd87bf87c183e7be9fda89ad6624b6158b0cc18785087586fec8a",
+        "sync_json_is_simulated": true
+      },
+      {
+        "id": "t30",
+        "state": "captured",
+        "provenance": "SIMULATED",
+        "scheduled_offset_s": 30,
+        "actual_offset_s": 31.055,
+        "capture_utc": "2026-12-26T09:13:22.179Z",
+        "png_bytes": 1301323,
+        "png_sha256": "0ce96fc1e39c701ddd14366d1e78882bfbbbcc0af28b76df1cb59865388c7491",
+        "json_bytes": 3735408,
+        "png_ihdr": [
+          1600,
+          2430
+        ],
+        "sha_matches_manifest": true,
+        "sha_matches_model_screenshot": true,
+        "json_sha256": "ff63e47594a37f0b27435fded4e4fe494e51987951e894d3ddebea146da84099",
+        "sync_json_is_simulated": true
+      },
+      {
+        "id": "t60",
+        "state": "captured",
+        "provenance": "SIMULATED",
+        "scheduled_offset_s": 60,
+        "actual_offset_s": 61.106,
+        "capture_utc": "2026-12-26T09:13:52.184Z",
+        "png_bytes": 1312076,
+        "png_sha256": "0c64529a99ff31cb22cf98b80ae880224c01a96b3a1400e55ab9a7301996a21d",
+        "json_bytes": 3731941,
+        "png_ihdr": [
+          1600,
+          2458
+        ],
+        "sha_matches_manifest": true,
+        "sha_matches_model_screenshot": true,
+        "json_sha256": "92f7bb8418804870decee587f530d0deca3cf10a279b61201f55b8e242ab733d",
+        "sync_json_is_simulated": true
+      },
+      {
+        "id": "t120",
+        "state": "captured",
+        "provenance": "SIMULATED",
+        "scheduled_offset_s": 120,
+        "actual_offset_s": 121.856,
+        "capture_utc": "2026-12-26T09:14:53.206Z",
+        "png_bytes": 1313533,
+        "png_sha256": "2648a6c8a84893c076445966b05e1ade2f27004306cd328e09c7d5fc8dcf3391",
+        "json_bytes": 4242106,
+        "png_ihdr": [
+          1600,
+          2473
+        ],
+        "sha_matches_manifest": true,
+        "sha_matches_model_screenshot": true,
+        "json_sha256": "f46f3d9584b07cd6d477480dd9e1a2058f09643b0e326999ddc3a2097c9436ca",
+        "sync_json_is_simulated": true
+      },
+      {
+        "id": "t300",
+        "state": "captured",
+        "provenance": "SIMULATED",
+        "scheduled_offset_s": 300,
+        "actual_offset_s": 303.42,
+        "capture_utc": "2026-12-26T09:17:55.211Z",
+        "png_bytes": 1314920,
+        "png_sha256": "86c83f6d0778888e78ca1747c2e348715bafa03281708eb233960de73021c1e9",
+        "json_bytes": 3870846,
+        "png_ihdr": [
+          1600,
+          2473
+        ],
+        "sha_matches_manifest": true,
+        "sha_matches_model_screenshot": true,
+        "json_sha256": "0f85539418ac0adfe0a0056245d926d084b7f82d159ba5d2ecc99f7da6725e43",
+        "sync_json_is_simulated": true
+      },
+      {
+        "id": "t600",
+        "state": "captured",
+        "provenance": "SIMULATED",
+        "scheduled_offset_s": 600,
+        "actual_offset_s": 605.106,
+        "capture_utc": "2026-12-26T09:22:57.580Z",
+        "png_bytes": 1321952,
+        "png_sha256": "d3e1e4b06df7662746a1a473db62e45d8bb1783153aefb1bc12dd7c2c1508441",
+        "json_bytes": 4225101,
+        "png_ihdr": [
+          1600,
+          2473
+        ],
+        "sha_matches_manifest": true,
+        "sha_matches_model_screenshot": true,
+        "json_sha256": "554a13ce68e01f0ee541c38555d709edc2f5cb7a7b8bbe919c32c35c6408f918",
+        "sync_json_is_simulated": true
+      },
+      {
+        "id": "end",
+        "state": "end",
+        "provenance": "SIMULATED",
+        "scheduled_offset_s": null,
+        "actual_offset_s": 727.008,
+        "capture_utc": "2026-12-26T09:25:00.069Z",
+        "png_bytes": 1352307,
+        "png_sha256": "9488a29db4814b91608876d2cf10a7f450144d5d65438fdbea762d4169ba383f",
+        "json_bytes": 4414833,
+        "png_ihdr": [
+          1600,
+          2485
+        ],
+        "sha_matches_manifest": true,
+        "sha_matches_model_screenshot": true,
+        "json_sha256": "7edd6d60fc0b3f4632987226f0c6272be91ca71bb997fcbdb42f4ecf1c3f62be",
+        "sync_json_is_simulated": true
+      }
+    ],
+    "dashboard_model_screens": [
+      {
+        "slot": "hello",
+        "dashboard_version": "3.2.0",
+        "collector_target": "1.5.0",
+        "state": "SIMULATED",
+        "sampling_available": true,
+        "validated": true,
+        "session": 2,
+        "sampling_finished": false,
+        "sampling_summary": {
+          "total": 7,
+          "reported": 7,
+          "tracked": 7,
+          "with_value": 0,
+          "fresh": 0,
+          "stale": 7,
+          "disabled": 0,
+          "unknown": 0
+        },
+        "sources": {
+          "WDT_DETAIL": {
+            "freshness": "awaiting_first_success",
+            "display_freshness": "STALE",
+            "has_value": false,
+            "usable": false,
+            "hash": null,
+            "length": null,
+            "generation_classes": [],
+            "sampling_metadata_ok": false
+          },
+          "REGULATOR_DETAIL": {
+            "freshness": "awaiting_first_success",
+            "display_freshness": "STALE",
+            "has_value": false,
+            "usable": false,
+            "hash": null,
+            "length": null,
+            "generation_classes": [],
+            "sampling_metadata_ok": false
+          },
+          "BATTERY_DETAIL": {
+            "freshness": "awaiting_first_success",
+            "display_freshness": "STALE",
+            "has_value": false,
+            "usable": false,
+            "hash": null,
+            "length": null,
+            "generation_classes": [],
+            "sampling_metadata_ok": false
+          },
+          "VBIF": {
+            "freshness": "awaiting_first_success",
+            "display_freshness": "STALE",
+            "has_value": false,
+            "usable": false,
+            "hash": null,
+            "length": null,
+            "generation_classes": [],
+            "sampling_metadata_ok": false
+          },
+          "MT6360": {
+            "freshness": "awaiting_first_success",
+            "display_freshness": "STALE",
+            "has_value": false,
+            "usable": false,
+            "hash": null,
+            "length": null,
+            "generation_classes": [],
+            "sampling_metadata_ok": false
+          },
+          "TOUCH_DETAIL": {
+            "freshness": "awaiting_first_success",
+            "display_freshness": "STALE",
+            "has_value": false,
+            "usable": false,
+            "hash": null,
+            "length": null,
+            "generation_classes": [],
+            "sampling_metadata_ok": false
+          },
+          "ANDROID_OBS": {
+            "freshness": "awaiting_first_success",
+            "display_freshness": "STALE",
+            "has_value": false,
+            "usable": false,
+            "hash": null,
+            "length": null,
+            "generation_classes": [],
+            "sampling_metadata_ok": false
+          }
+        },
+        "rendered": {}
+      },
+      {
+        "slot": "t30",
+        "dashboard_version": "3.2.0",
+        "collector_target": "1.5.0",
+        "state": "SIMULATED",
+        "sampling_available": true,
+        "validated": true,
+        "session": 2,
+        "sampling_finished": false,
+        "sampling_summary": {
+          "total": 7,
+          "reported": 7,
+          "tracked": 7,
+          "with_value": 7,
+          "fresh": 7,
+          "stale": 0,
+          "disabled": 0,
+          "unknown": 0
+        },
+        "sources": {
+          "WDT_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "62a46a3546626a4fd65bf44e1176387590f444efdc69a7306dc4158edd601e5f",
+            "length": 436,
+            "generation_classes": [
+              1
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 1,
+            "rx": 100113.498033,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "REGULATOR_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+            "length": 18371,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "initial",
+            "round": null,
+            "rx": 100100.583656,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "BATTERY_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed",
+            "length": 2571,
+            "generation_classes": [
+              1,
+              5,
+              9,
+              13,
+              17,
+              21,
+              25,
+              29
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "initial",
+            "round": null,
+            "rx": 100102.62633,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "VBIF": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed",
+            "length": 2571,
+            "generation_classes": [
+              1,
+              5,
+              9,
+              13,
+              17,
+              21,
+              25,
+              29
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "initial",
+            "round": null,
+            "rx": 100104.753482,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "MT6360": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9",
+            "length": 919,
+            "generation_classes": [
+              1,
+              3,
+              5,
+              7,
+              9,
+              11,
+              13,
+              15,
+              17,
+              19,
+              21,
+              23,
+              25,
+              27,
+              29,
+              31
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "initial",
+            "round": null,
+            "rx": 100103.371737,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "TOUCH_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "4a8414fb990fbfb8aecf56874d614ebba88bc390b8d1534078096ab2522843bd",
+            "length": 6167,
+            "generation_classes": [
+              1
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "initial",
+            "round": null,
+            "rx": 100110.378275,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "ANDROID_OBS": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+            "length": 447,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "initial",
+            "round": null,
+            "rx": 100112.329159,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          }
+        },
+        "rendered": {
+          "WDT_DETAIL": {
+            "got": {
+              "ping_count": 45,
+              "last_ping_ms": 140456
+            },
+            "expected_matching_generations": [
+              1
+            ]
+          },
+          "BATTERY_DETAIL": {
+            "got": {
+              "voltage_mv": 3962,
+              "current_uA": -180000,
+              "calibration": "not_calibrated"
+            },
+            "expected_matching_generations": [
+              1,
+              5,
+              9,
+              13,
+              17,
+              21,
+              25,
+              29
+            ]
+          },
+          "BATTERY_DIAG_RAW_ANALOG": {
+            "got": {
+              "vbif_measured_mv": 2734,
+              "vbif_measured_status": "MEASURED_VALID",
+              "vbif_nominal_mv": 2800,
+              "vbif_calibration_status": "not_factory_calibrated",
+              "ntc_resistance_ohm": 45800,
+              "ntc_temp_tenths": 260
+            },
+            "expected_matching_generations": [
+              1,
+              5,
+              9,
+              13,
+              17,
+              21,
+              25,
+              29
+            ]
+          },
+          "MT6360": {
+            "got": {
+              "state": "READY",
+              "vbus_present": 0,
+              "charger_online": "offline",
+              "chip_id_raw": "0x51"
+            },
+            "expected_matching_generations": [
+              1,
+              3,
+              5,
+              7,
+              9,
+              11,
+              13,
+              15,
+              17,
+              19,
+              21,
+              23,
+              25,
+              27,
+              29,
+              31
+            ]
+          },
+          "TOUCH_DETAIL": {
+            "got": {
+              "state": "UP",
+              "points": 0,
+              "x": 422,
+              "y": 900,
+              "frames": 19,
+              "touch_events": 19,
+              "touches": 9,
+              "up": 1,
+              "down": 0
+            },
+            "expected_matching_generations": [
+              1
+            ]
+          },
+          "REGULATOR_DETAIL": {
+            "got": {
+              "registered": 301,
+              "regulators_listed": 44,
+              "relations": 44
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          },
+          "ANDROID_OBS": {
+            "got": {
+              "row_count": 8,
+              "rows_stored": 8,
+              "early_marker_rendered": true
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          }
+        }
+      },
+      {
+        "slot": "t60",
+        "dashboard_version": "3.2.0",
+        "collector_target": "1.5.0",
+        "state": "SIMULATED",
+        "sampling_available": true,
+        "validated": true,
+        "session": 2,
+        "sampling_finished": false,
+        "sampling_summary": {
+          "total": 7,
+          "reported": 7,
+          "tracked": 7,
+          "with_value": 7,
+          "fresh": 6,
+          "stale": 1,
+          "disabled": 0,
+          "unknown": 0
+        },
+        "sources": {
+          "WDT_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "c96a96276fc56b26fb16e103151341dea86048d95cb9684b6e139944a6010627",
+            "length": 436,
+            "generation_classes": [
+              2
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 10,
+            "rx": 100134.260904,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "REGULATOR_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+            "length": 18371,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "initial",
+            "round": null,
+            "rx": 100100.583656,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "BATTERY_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "2ebf97af6b1aafdd6250ce3eb040ea0b21d7645cf74d556b467abbba031c9047",
+            "length": 2570,
+            "generation_classes": [
+              2,
+              6,
+              10,
+              14,
+              18,
+              22,
+              26,
+              30
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 9,
+            "rx": 100133.640391,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "VBIF": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "2ebf97af6b1aafdd6250ce3eb040ea0b21d7645cf74d556b467abbba031c9047",
+            "length": 2570,
+            "generation_classes": [
+              2,
+              6,
+              10,
+              14,
+              18,
+              22,
+              26,
+              30
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 5,
+            "rx": 100123.967044,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "MT6360": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "c7e096c480b6243166dc50af04f6c35008639db30665dc6e39002a62e11c7e4c",
+            "length": 919,
+            "generation_classes": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10,
+              12,
+              14,
+              16,
+              18,
+              20,
+              22,
+              24,
+              26,
+              28,
+              30,
+              32
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 4,
+            "rx": 100122.446128,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "TOUCH_DETAIL": {
+            "freshness": "stale",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "a91b6cac82a6a3c997d43b46b6e3ab61853e92921d04f2afff5c12dc453df7b9",
+            "length": 6170,
+            "generation_classes": [
+              2
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 7,
+            "rx": 100130.436349,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "ANDROID_OBS": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+            "length": 447,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 8,
+            "rx": 100132.124314,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          }
+        },
+        "rendered": {
+          "WDT_DETAIL": {
+            "got": {
+              "ping_count": 48,
+              "last_ping_ms": 157456
+            },
+            "expected_matching_generations": [
+              2
+            ]
+          },
+          "BATTERY_DETAIL": {
+            "got": {
+              "voltage_mv": 3948,
+              "current_uA": -90000,
+              "calibration": "not_calibrated"
+            },
+            "expected_matching_generations": [
+              2,
+              6,
+              10,
+              14,
+              18,
+              22,
+              26,
+              30
+            ]
+          },
+          "BATTERY_DIAG_RAW_ANALOG": {
+            "got": {
+              "vbif_measured_mv": 2728,
+              "vbif_measured_status": "MEASURED_VALID",
+              "vbif_nominal_mv": 2800,
+              "vbif_calibration_status": "not_factory_calibrated",
+              "ntc_resistance_ohm": 44600,
+              "ntc_temp_tenths": 268
+            },
+            "expected_matching_generations": [
+              2,
+              6,
+              10,
+              14,
+              18,
+              22,
+              26,
+              30
+            ]
+          },
+          "MT6360": {
+            "got": {
+              "state": "READY",
+              "vbus_present": 1,
+              "charger_online": "online",
+              "chip_id_raw": "0x51"
+            },
+            "expected_matching_generations": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10,
+              12,
+              14,
+              16,
+              18,
+              20,
+              22,
+              24,
+              26,
+              28,
+              30,
+              32
+            ]
+          },
+          "TOUCH_DETAIL": {
+            "got": {
+              "state": "DOWN",
+              "points": 1,
+              "x": 439,
+              "y": 887,
+              "frames": 21,
+              "touch_events": 21,
+              "touches": 10,
+              "up": 1,
+              "down": 1
+            },
+            "expected_matching_generations": [
+              2
+            ]
+          },
+          "REGULATOR_DETAIL": {
+            "got": {
+              "registered": 301,
+              "regulators_listed": 44,
+              "relations": 44
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          },
+          "ANDROID_OBS": {
+            "got": {
+              "row_count": 8,
+              "rows_stored": 8,
+              "early_marker_rendered": true
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          }
+        }
+      },
+      {
+        "slot": "t120",
+        "dashboard_version": "3.2.0",
+        "collector_target": "1.5.0",
+        "state": "SIMULATED",
+        "sampling_available": true,
+        "validated": true,
+        "session": 2,
+        "sampling_finished": false,
+        "sampling_summary": {
+          "total": 7,
+          "reported": 7,
+          "tracked": 7,
+          "with_value": 7,
+          "fresh": 5,
+          "stale": 2,
+          "disabled": 0,
+          "unknown": 0
+        },
+        "sources": {
+          "WDT_DETAIL": {
+            "freshness": "stale",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "77d300ba9c5e617c055bcb035ec4ddf951d3c0b7978e8327eecf2a29af11ca84",
+            "length": 436,
+            "generation_classes": [
+              4
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 24,
+            "rx": 100174.456777,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "REGULATOR_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+            "length": 18371,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 28,
+            "rx": 100194.478222,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "BATTERY_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+            "length": 2571,
+            "generation_classes": [
+              0,
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 23,
+            "rx": 100173.977813,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "VBIF": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed",
+            "length": 2571,
+            "generation_classes": [
+              1,
+              5,
+              9,
+              13,
+              17,
+              21,
+              25,
+              29
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 29,
+            "rx": 100198.408754,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "MT6360": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9",
+            "length": 919,
+            "generation_classes": [
+              1,
+              3,
+              5,
+              7,
+              9,
+              11,
+              13,
+              15,
+              17,
+              19,
+              21,
+              23,
+              25,
+              27,
+              29,
+              31
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 27,
+            "rx": 100183.609131,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "TOUCH_DETAIL": {
+            "freshness": "stale",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "d42d348e4b4ba14a539b7527f09f3bca6fce7024ce26f6896c39c76f44ce91c7",
+            "length": 6170,
+            "generation_classes": [
+              4
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 25,
+            "rx": 100180.487306,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "ANDROID_OBS": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+            "length": 447,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 26,
+            "rx": 100182.4343,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          }
+        },
+        "rendered": {
+          "WDT_DETAIL": {
+            "got": {
+              "ping_count": 54,
+              "last_ping_ms": 191456
+            },
+            "expected_matching_generations": [
+              4
+            ]
+          },
+          "BATTERY_DETAIL": {
+            "got": {
+              "voltage_mv": 3975,
+              "current_uA": -250000,
+              "calibration": "not_calibrated"
+            },
+            "expected_matching_generations": [
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32
+            ]
+          },
+          "BATTERY_DIAG_RAW_ANALOG": {
+            "got": {
+              "vbif_measured_mv": 2742,
+              "vbif_measured_status": "MEASURED_VALID",
+              "vbif_nominal_mv": 2800,
+              "vbif_calibration_status": "not_factory_calibrated",
+              "ntc_resistance_ohm": 47000,
+              "ntc_temp_tenths": 250
+            },
+            "expected_matching_generations": [
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32
+            ]
+          },
+          "MT6360": {
+            "got": {
+              "state": "READY",
+              "vbus_present": 0,
+              "charger_online": "offline",
+              "chip_id_raw": "0x51"
+            },
+            "expected_matching_generations": [
+              1,
+              3,
+              5,
+              7,
+              9,
+              11,
+              13,
+              15,
+              17,
+              19,
+              21,
+              23,
+              25,
+              27,
+              29,
+              31
+            ]
+          },
+          "TOUCH_DETAIL": {
+            "got": {
+              "state": "DOWN",
+              "points": 1,
+              "x": 473,
+              "y": 861,
+              "frames": 25,
+              "touch_events": 25,
+              "touches": 12,
+              "up": 3,
+              "down": 1
+            },
+            "expected_matching_generations": [
+              4
+            ]
+          },
+          "REGULATOR_DETAIL": {
+            "got": {
+              "registered": 301,
+              "regulators_listed": 44,
+              "relations": 44
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          },
+          "ANDROID_OBS": {
+            "got": {
+              "row_count": 8,
+              "rows_stored": 8,
+              "early_marker_rendered": true
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          }
+        }
+      },
+      {
+        "slot": "t300",
+        "dashboard_version": "3.2.0",
+        "collector_target": "1.5.0",
+        "state": "SIMULATED",
+        "sampling_available": true,
+        "validated": true,
+        "session": 2,
+        "sampling_finished": false,
+        "sampling_summary": {
+          "total": 7,
+          "reported": 7,
+          "tracked": 7,
+          "with_value": 7,
+          "fresh": 6,
+          "stale": 1,
+          "disabled": 0,
+          "unknown": 0
+        },
+        "sources": {
+          "WDT_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "7357da2a4cca6e0b97a12b9507d2fddb75eb73364dc93a4fc2c0719839895da6",
+            "length": 436,
+            "generation_classes": [
+              14
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 93,
+            "rx": 100364.163042,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "REGULATOR_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+            "length": 18371,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 78,
+            "rx": 100332.115547,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "BATTERY_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "6f69c968ed1dac0e6f3651900093186b1f53d0028b30d8fb54b77e24084213ed",
+            "length": 2571,
+            "generation_classes": [
+              1,
+              5,
+              9,
+              13,
+              17,
+              21,
+              25,
+              29
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 87,
+            "rx": 100352.838575,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "VBIF": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "2ebf97af6b1aafdd6250ce3eb040ea0b21d7645cf74d556b467abbba031c9047",
+            "length": 2570,
+            "generation_classes": [
+              2,
+              6,
+              10,
+              14,
+              18,
+              22,
+              26,
+              30
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 91,
+            "rx": 100362.720765,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "MT6360": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9",
+            "length": 919,
+            "generation_classes": [
+              1,
+              3,
+              5,
+              7,
+              9,
+              11,
+              13,
+              15,
+              17,
+              19,
+              21,
+              23,
+              25,
+              27,
+              29,
+              31
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 88,
+            "rx": 100353.911777,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "TOUCH_DETAIL": {
+            "freshness": "stale",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "ba303e7bc70d8056cc9793219af9a098d24c1faf4430e9d9b8fac4bd8c4b6f43",
+            "length": 6169,
+            "generation_classes": [
+              13
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 90,
+            "rx": 100360.865938,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "ANDROID_OBS": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+            "length": 447,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 92,
+            "rx": 100363.557544,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          }
+        },
+        "rendered": {
+          "WDT_DETAIL": {
+            "got": {
+              "ping_count": 84,
+              "last_ping_ms": 361456
+            },
+            "expected_matching_generations": [
+              14
+            ]
+          },
+          "BATTERY_DETAIL": {
+            "got": {
+              "voltage_mv": 3962,
+              "current_uA": -180000,
+              "calibration": "not_calibrated"
+            },
+            "expected_matching_generations": [
+              1,
+              5,
+              9,
+              13,
+              17,
+              21,
+              25,
+              29
+            ]
+          },
+          "BATTERY_DIAG_RAW_ANALOG": {
+            "got": {
+              "vbif_measured_mv": 2734,
+              "vbif_measured_status": "MEASURED_VALID",
+              "vbif_nominal_mv": 2800,
+              "vbif_calibration_status": "not_factory_calibrated",
+              "ntc_resistance_ohm": 45800,
+              "ntc_temp_tenths": 260
+            },
+            "expected_matching_generations": [
+              1,
+              5,
+              9,
+              13,
+              17,
+              21,
+              25,
+              29
+            ]
+          },
+          "MT6360": {
+            "got": {
+              "state": "READY",
+              "vbus_present": 0,
+              "charger_online": "offline",
+              "chip_id_raw": "0x51"
+            },
+            "expected_matching_generations": [
+              1,
+              3,
+              5,
+              7,
+              9,
+              11,
+              13,
+              15,
+              17,
+              19,
+              21,
+              23,
+              25,
+              27,
+              29,
+              31
+            ]
+          },
+          "TOUCH_DETAIL": {
+            "got": {
+              "state": "UP",
+              "points": 0,
+              "x": 626,
+              "y": 744,
+              "frames": 43,
+              "touch_events": 43,
+              "touches": 21,
+              "up": 13,
+              "down": 0
+            },
+            "expected_matching_generations": [
+              13
+            ]
+          },
+          "REGULATOR_DETAIL": {
+            "got": {
+              "registered": 301,
+              "regulators_listed": 44,
+              "relations": 44
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          },
+          "ANDROID_OBS": {
+            "got": {
+              "row_count": 8,
+              "rows_stored": 8,
+              "early_marker_rendered": true
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          }
+        }
+      },
+      {
+        "slot": "t600",
+        "dashboard_version": "3.2.0",
+        "collector_target": "1.5.0",
+        "state": "SIMULATED",
+        "sampling_available": true,
+        "validated": true,
+        "session": 2,
+        "sampling_finished": false,
+        "sampling_summary": {
+          "total": 7,
+          "reported": 7,
+          "tracked": 7,
+          "with_value": 7,
+          "fresh": 6,
+          "stale": 1,
+          "disabled": 0,
+          "unknown": 0
+        },
+        "sources": {
+          "WDT_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "746ae6336fd5c87961c581823cfaca6a5593edd816eb81ed5ae0e17b5e9e0163",
+            "length": 437,
+            "generation_classes": [
+              28
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 184,
+            "rx": 100644.02124,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "REGULATOR_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+            "length": 18371,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 170,
+            "rx": 100612.748743,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "BATTERY_DETAIL": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "06905ea1a64a0425b278619bdff0bb4aba4c3e26e21b60e07d2d4536490061c9",
+            "length": 2569,
+            "generation_classes": [
+              3,
+              7,
+              11,
+              15,
+              19,
+              23,
+              27,
+              31
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 180,
+            "rx": 100634.313156,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "VBIF": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+            "length": 2571,
+            "generation_classes": [
+              0,
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 183,
+            "rx": 100643.279053,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "MT6360": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "08f78685803de7ea642109b04ff50b31482db9054bc34745364d3085c16235f9",
+            "length": 919,
+            "generation_classes": [
+              1,
+              3,
+              5,
+              7,
+              9,
+              11,
+              13,
+              15,
+              17,
+              19,
+              21,
+              23,
+              25,
+              27,
+              29,
+              31
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 181,
+            "rx": 100637.834562,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "TOUCH_DETAIL": {
+            "freshness": "stale",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "1f76c3442c47c5ccc0ee7ed701c767494f44973cbe5a190ff8b6b88e055198d3",
+            "length": 6169,
+            "generation_classes": [
+              27
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 182,
+            "rx": 100641.769594,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "ANDROID_OBS": {
+            "freshness": "fresh",
+            "display_freshness": "FRESH",
+            "has_value": true,
+            "usable": true,
+            "hash": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+            "length": 447,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 179,
+            "rx": 100632.836007,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          }
+        },
+        "rendered": {
+          "WDT_DETAIL": {
+            "got": {
+              "ping_count": 126,
+              "last_ping_ms": 599456
+            },
+            "expected_matching_generations": [
+              28
+            ]
+          },
+          "BATTERY_DETAIL": {
+            "got": {
+              "voltage_mv": 3956,
+              "current_uA": 60000,
+              "calibration": "not_calibrated"
+            },
+            "expected_matching_generations": [
+              3,
+              7,
+              11,
+              15,
+              19,
+              23,
+              27,
+              31
+            ]
+          },
+          "BATTERY_DIAG_RAW_ANALOG": {
+            "got": {
+              "vbif_measured_mv": 2739,
+              "vbif_measured_status": "MEASURED_VALID",
+              "vbif_nominal_mv": 2800,
+              "vbif_calibration_status": "not_factory_calibrated",
+              "ntc_resistance_ohm": 46100,
+              "ntc_temp_tenths": 255
+            },
+            "expected_matching_generations": [
+              3,
+              7,
+              11,
+              15,
+              19,
+              23,
+              27,
+              31
+            ]
+          },
+          "MT6360": {
+            "got": {
+              "state": "READY",
+              "vbus_present": 0,
+              "charger_online": "offline",
+              "chip_id_raw": "0x51"
+            },
+            "expected_matching_generations": [
+              1,
+              3,
+              5,
+              7,
+              9,
+              11,
+              13,
+              15,
+              17,
+              19,
+              21,
+              23,
+              25,
+              27,
+              29,
+              31
+            ]
+          },
+          "TOUCH_DETAIL": {
+            "got": {
+              "state": "UP",
+              "points": 0,
+              "x": 464,
+              "y": 562,
+              "frames": 71,
+              "touch_events": 71,
+              "touches": 35,
+              "up": 27,
+              "down": 0
+            },
+            "expected_matching_generations": [
+              27
+            ]
+          },
+          "REGULATOR_DETAIL": {
+            "got": {
+              "registered": 301,
+              "regulators_listed": 44,
+              "relations": 44
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          },
+          "ANDROID_OBS": {
+            "got": {
+              "row_count": 8,
+              "rows_stored": 8,
+              "early_marker_rendered": true
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          }
+        }
+      },
+      {
+        "slot": "end",
+        "dashboard_version": "3.2.0",
+        "collector_target": "1.5.0",
+        "state": "SIMULATED",
+        "sampling_available": true,
+        "validated": true,
+        "session": 2,
+        "sampling_finished": true,
+        "sampling_summary": {
+          "total": 7,
+          "reported": 7,
+          "tracked": 7,
+          "with_value": 7,
+          "fresh": 0,
+          "stale": 7,
+          "disabled": 0,
+          "unknown": 0
+        },
+        "sources": {
+          "WDT_DETAIL": {
+            "freshness": "session_closed",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "f0593107c3d463b7cdc9ac99cbe3c8908f48dc85e813060d85a92f9d04ec4515",
+            "length": 437,
+            "generation_classes": [
+              32
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 213,
+            "rx": 100732.103034,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "REGULATOR_DETAIL": {
+            "freshness": "session_closed",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "50b02e177a95771da374e7bc7bce889ae68893c8c7332e7f9e6d67736e5e68ea",
+            "length": 18371,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 202,
+            "rx": 100704.75292,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "BATTERY_DETAIL": {
+            "freshness": "session_closed",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+            "length": 2571,
+            "generation_classes": [
+              0,
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 215,
+            "rx": 100737.894488,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "VBIF": {
+            "freshness": "session_closed",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "3cb061c297cc262aa47844941e54ecb6d6a7c12fb4a9c3d9971b59b85a78f37d",
+            "length": 2571,
+            "generation_classes": [
+              0,
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 212,
+            "rx": 100730.468675,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "MT6360": {
+            "freshness": "session_closed",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "c7e096c480b6243166dc50af04f6c35008639db30665dc6e39002a62e11c7e4c",
+            "length": 919,
+            "generation_classes": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10,
+              12,
+              14,
+              16,
+              18,
+              20,
+              22,
+              24,
+              26,
+              28,
+              30,
+              32
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 211,
+            "rx": 100728.110824,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "TOUCH_DETAIL": {
+            "freshness": "session_closed",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "aef5f83241225f44a89fa3f2c335ebf33ebd0994dc22ee329963d23735d465af",
+            "length": 6171,
+            "generation_classes": [
+              32
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 214,
+            "rx": 100735.940097,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          },
+          "ANDROID_OBS": {
+            "freshness": "session_closed",
+            "display_freshness": "STALE",
+            "has_value": true,
+            "usable": true,
+            "hash": "4cc9390046076c17b50dd68da7a5faeedde00479fbdabb4951dbf322731bab5e",
+            "length": 447,
+            "generation_classes": [
+              0
+            ],
+            "sampling_metadata_ok": true,
+            "kind": "periodic",
+            "round": 216,
+            "rx": 100738.562089,
+            "decoded_summary_exposed_here": false,
+            "raw_exposed_here": false
+          }
+        },
+        "rendered": {
+          "WDT_DETAIL": {
+            "got": {
+              "ping_count": 138,
+              "last_ping_ms": 667456
+            },
+            "expected_matching_generations": [
+              32
+            ]
+          },
+          "BATTERY_DETAIL": {
+            "got": {
+              "voltage_mv": 3975,
+              "current_uA": -250000,
+              "calibration": "not_calibrated"
+            },
+            "expected_matching_generations": [
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32
+            ]
+          },
+          "BATTERY_DIAG_RAW_ANALOG": {
+            "got": {
+              "vbif_measured_mv": 2742,
+              "vbif_measured_status": "MEASURED_VALID",
+              "vbif_nominal_mv": 2800,
+              "vbif_calibration_status": "not_factory_calibrated",
+              "ntc_resistance_ohm": 47000,
+              "ntc_temp_tenths": 250
+            },
+            "expected_matching_generations": [
+              4,
+              8,
+              12,
+              16,
+              20,
+              24,
+              28,
+              32
+            ]
+          },
+          "MT6360": {
+            "got": {
+              "state": "READY",
+              "vbus_present": 1,
+              "charger_online": "online",
+              "chip_id_raw": "0x51"
+            },
+            "expected_matching_generations": [
+              0,
+              2,
+              4,
+              6,
+              8,
+              10,
+              12,
+              14,
+              16,
+              18,
+              20,
+              22,
+              24,
+              26,
+              28,
+              30,
+              32
+            ]
+          },
+          "TOUCH_DETAIL": {
+            "got": {
+              "state": "DOWN",
+              "points": 1,
+              "x": 549,
+              "y": 847,
+              "frames": 81,
+              "touch_events": 81,
+              "touches": 40,
+              "up": 31,
+              "down": 1
+            },
+            "expected_matching_generations": [
+              32
+            ]
+          },
+          "REGULATOR_DETAIL": {
+            "got": {
+              "registered": 301,
+              "regulators_listed": 44,
+              "relations": 44
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          },
+          "ANDROID_OBS": {
+            "got": {
+              "row_count": 8,
+              "rows_stored": 8,
+              "early_marker_rendered": true
+            },
+            "expected_matching_generations": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          }
+        }
+      }
+    ],
+    "freshness_display_history": {
+      "WDT_DETAIL": [
+        "FRESH",
+        "FRESH",
+        "STALE",
+        "FRESH",
+        "FRESH",
+        "STALE"
+      ],
+      "REGULATOR_DETAIL": [
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "STALE"
+      ],
+      "BATTERY_DETAIL": [
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "STALE"
+      ],
+      "MT6360": [
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "STALE"
+      ],
+      "VBIF": [
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "STALE"
+      ],
+      "TOUCH_DETAIL": [
+        "FRESH",
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "ANDROID_OBS": [
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "FRESH",
+        "STALE"
+      ]
+    },
+    "distinct_rendered_values_per_source": {
+      "WDT_DETAIL": 6,
+      "BATTERY_DETAIL": 4,
+      "BATTERY_DIAG_RAW_ANALOG": 4,
+      "MT6360": 2,
+      "TOUCH_DETAIL": 6
+    },
+    "note": "SIMULATED fixture render only. Sampling metadata omits bulk decoded/raw; rendered sections were checked against the synthetic generator."
+  },
+  "artifacts": {
+    "session_summary_sha256": "68c12efc742999cac670e7eebf4e0c4c1755d80d6d38f9cc8413e1f1a5811d5f",
+    "telemetry_history_sha256": "71a4f719c92c0078acf96c6959b238346e6dfb2d36db82e70975007e79d90da4",
+    "latest_telemetry_sha256": "97b296ca5d1a4e9d2b6a7cf26d4a8b8a41562a1f8da862268e5e634429ae6ee7",
+    "mutations_sha256": "4c3f2e14fd5e0fd294fa64568efc7192f8da05b4b562a45180da5e29aad1efaa",
+    "collector_source_sha256": "724717a1da7dff633ce307bab68f64c319cb7231ace189b508590187f4aed739",
+    "periodic_source_sha256": "dddcbbb4fe0a0cd3684707baadd4a73b338c4c95b66b7c1c339eee397439fbfd",
+    "validator_source_sha256": "43244e34aaad95646b104ab41e56376eba4abee2adf64fb5309b05d8f1af3d29"
+  }
+}

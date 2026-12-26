@@ -1,0 +1,30 @@
+.[dashboard] 127.0.0.1 - "GET /api/status HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "GET / HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "GET /api/export.json?raw=1 HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "POST /api/status HTTP/1.1" 405 -
+.......s...[dashboard] 127.0.0.1 - "GET /api/export.json?raw=1 HTTP/1.1" 200 -
+.[dashboard] 127.0.0.1 - "GET /api/status HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "GET / HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "GET /api/health HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "HEAD /api/status HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "HEAD / HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "POST /api/status HTTP/1.1" 405 -
+[dashboard] 127.0.0.1 - "PUT /api/status HTTP/1.1" 405 -
+[dashboard] 127.0.0.1 - "PATCH /api/status HTTP/1.1" 405 -
+[dashboard] 127.0.0.1 - "DELETE /api/status HTTP/1.1" 405 -
+[dashboard] 127.0.0.1 - "OPTIONS /api/status HTTP/1.1" 405 -
+[dashboard] 127.0.0.1 - "GET /not-a-route HTTP/1.1" 404 -
+.....................[dashboard] 127.0.0.1 - "GET /api/status HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "GET / HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "POST /api/status HTTP/1.1" 405 -
+[dashboard] 127.0.0.1 - "PUT /api/status HTTP/1.1" 405 -
+[dashboard] 127.0.0.1 - "DELETE /api/status HTTP/1.1" 405 -
+[dashboard] 127.0.0.1 - "PATCH /api/status HTTP/1.1" 405 -
+..........................[dashboard] 127.0.0.1 - "GET / HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "GET /ui.html HTTP/1.1" 200 -
+[dashboard] 127.0.0.1 - "GET /ui_live_model.js HTTP/1.1" 200 -
+..........
+----------------------------------------------------------------------
+Ran 70 tests in 3.922s
+
+OK (skipped=1)

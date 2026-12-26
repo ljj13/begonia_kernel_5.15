@@ -1,0 +1,60 @@
+TAP version 13
+# Subtest: runner version and CLI defaults are explicit
+ok 1 - runner version and CLI defaults are explicit
+  ---
+  duration_ms: 2.513661
+  ...
+# Subtest: cross-host WSL monotonic epoch is rejected using local UTC elapsed
+ok 2 - cross-host WSL monotonic epoch is rejected using local UTC elapsed
+  ---
+  duration_ms: 0.368507
+  ...
+# Subtest: same-domain anchor is accepted only within clock-skew tolerance
+ok 3 - same-domain anchor is accepted only within clock-skew tolerance
+  ---
+  duration_ms: 0.334197
+  ...
+# Subtest: wall-clock basis is usable when honest and marked by the server
+ok 4 - wall-clock basis is usable when honest and marked by the server
+  ---
+  duration_ms: 0.275423
+  ...
+# Subtest: first valid HELLO anchors the schedule, not runner start
+ok 5 - first valid HELLO anchors the schedule, not runner start
+  ---
+  duration_ms: 1.609096
+  ...
+# Subtest: on-time thresholds are monotone and every checkpoint is distinct
+ok 6 - on-time thresholds are monotone and every checkpoint is distinct
+  ---
+  duration_ms: 0.637438
+  ...
+# Subtest: finished before due marks remaining missed and captures end separately
+ok 7 - finished before due marks remaining missed and captures end separately
+  ---
+  duration_ms: 0.475406
+  ...
+# Subtest: T+600 capture followed by experiment end are not duplicates
+ok 8 - T+600 capture followed by experiment end are not duplicates
+  ---
+  duration_ms: 0.47479
+  ...
+# Subtest: screen provenance never promotes offline or simulated data to LIVE
+ok 9 - screen provenance never promotes offline or simulated data to LIVE
+  ---
+  duration_ms: 0.423653
+  ...
+# Subtest: a later transient missing anchor never turns an already-started run into no-HELLO
+ok 10 - a later transient missing anchor never turns an already-started run into no-HELLO
+  ---
+  duration_ms: 0.282932
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 317.711311
