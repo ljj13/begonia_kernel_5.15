@@ -902,6 +902,10 @@ static int __init begonia_phandle_uses(const void *fdt, u32 handle)
 	return uses;
 }
 
+#ifdef CONFIG_BEGONIA_MFG_RAILS
+#include "begonia_mfg_dt.h"
+#endif
+
 /*
  * Normalize the vendor UFS host + M-PHY nodes in place.  Every property
  * update is idempotent and node offsets are re-resolved after each change
@@ -2752,6 +2756,19 @@ void __init begonia_dt_compat_early_fixup(void)
 				     BEGONIA_DT_TAG, regsafe_err);
 			regsafe_changed = 0;
 		}
+	}
+#endif
+
+#ifdef CONFIG_BEGONIA_MFG_RAILS
+	if (regs_cloned > 0) {
+		err = begonia_mfg_bind(newfdt);
+		if (err == -EUCLEAN) {
+			fixup_err = err;
+			goto err_free;
+		}
+		if (err)
+			begonia_diag(1, "%s: MFG supplies unchanged (%d)\n",
+				     BEGONIA_DT_TAG, err);
 	}
 #endif
 

@@ -1,0 +1,516 @@
+diff --git a/mali_kbase_core_linux.c b/mali_kbase_core_linux.c
+--- a/mali_kbase_core_linux.c
++++ b/mali_kbase_core_linux.c
+@@ -206,6 +206,7 @@
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+ #include "platform/mtk_platform_common.h"
++#include <mtk_gpufreq.h>
+ 
+ #if defined(MTK_GPU_BM_2)
+ #include <gpu_bm.h>
+@@ -219,6 +220,7 @@
+ #endif
+ 
+ #ifdef ENABLE_COMMON_DVFS
++#include <begonia_ged.h>
+ /* MTK GPU DVFS */
+ #include <mali_kbase_pm_internal.h>
+ static struct kbase_device *g_malidev;
+@@ -228,20 +230,6 @@
+ 	return g_malidev;
+ }
+ 
+-void mtk_gpu_dvfs_commit(unsigned long ui32NewFreqID, GED_DVFS_COMMIT_TYPE eCommitType, int *pbCommited)
+-{
+-	int ret;
+-
+-	ret = mtk_set_mt_gpufreq_target(ui32NewFreqID);
+-
+-	if (pbCommited) {
+-		if (ret == 0)
+-			*pbCommited = true;
+-		else
+-			*pbCommited = false;
+-	}
+-
+-}
+ #endif /* ENABLE_COMMON_DVFS */
+ 
+ #if defined(MTK_GPU_BM_2)
+@@ -4450,6 +4438,15 @@
+ 
+ 	mali_kbase_print_cs_experimental();
+ 
++	/* The vendor power callback writes MFG registers after a void hook.
++	 * Reject before initialization, not via its 0/1 reset-state return.
++	 */
++	err = begonia_kbase_power_check(&pdev->dev);
++	if (err) {
++		dev_err(&pdev->dev, "MFG power provider unavailable: %d\n", err);
++		return err;
++	}
++
+ 	kbdev = kbase_device_alloc();
+ 	if (!kbdev) {
+ 		dev_err(&pdev->dev, "Allocate device failed\n");
+diff --git a/include/begonia_ged.h b/include/begonia_ged.h
+new file mode 100644
+--- /dev/null
++++ b/include/begonia_ged.h
+@@ -0,0 +1,25 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_GED_H
++#define BEGONIA_GED_H
++
++#include <ged_dvfs.h>
++
++/* Single MT6785 GPU. In-module provider owns ops until unbind returns.
++ * Callbacks run under g_flag_lock: sleepable, no reentry, no g_mfg_lock.
++ * count is immutable for a binding. Rebind after any OPP remapping.
++ * apply must validate live policy and return 0 only for confirmed success
++ * at the requested logical index, never for queueing/clamping/no-op stubs.
++ */
++struct begonia_ged_ops {
++	unsigned int count;
++	int (*apply)(unsigned int idx);
++};
++
++int begonia_ged_bind(const struct begonia_ged_ops *ops);
++int begonia_ged_unbind(const struct begonia_ged_ops *ops);
++int begonia_ged_last(unsigned int *idx);
++int begonia_ged_resume(void);
++void mtk_gpu_dvfs_commit(unsigned long idx, GED_DVFS_COMMIT_TYPE type,
++			 int *committed);
++
++#endif
+diff --git a/include/mtk_gpufreq.h b/include/mtk_gpufreq.h
+--- a/include/mtk_gpufreq.h
++++ b/include/mtk_gpufreq.h
+@@ -44,9 +44,9 @@
+ /*
+  * Read-only MT6785 clock observation.  Unlike the legacy unsigned kHz hook
+  * below, this reports CCF lookup failures without inventing a frequency.
+- * rate_khz is the selected MFG source's cached CCF rate.  It is an actually
+- * delivered GPU clock only if gate_enabled (the whole path) is true.
+- * mux_enabled and mfgcfg_enabled retain the individual provider states.
++ * rate_khz is the configured MFG rate, never a physical measurement.
++ * With CONFIG_BEGONIA_GPUFREQ_RO, enabled flags describe CCF software votes
++ * only; the call fails without both votes and does not probe MFG registers.
+  * This routine neither changes a rate, parent, divider nor a gate.
+  */
+ struct mtk_gpu_clock_status {
+@@ -119,4 +119,8 @@
+  */
+ extern int mt_gpufreq_get_immed_gpu_temp(void);
+ 
++/* Begonia 5.15: called before any kbase allocations or MMIO. */
++struct device;
++int begonia_kbase_power_check(struct device *dev);
++
+ #endif /* _MT_GPUFREQ_H_ */
+diff --git a/platform/mt6785/mali_kbase_config_mt6785.c b/platform/mt6785/mali_kbase_config_mt6785.c
+--- a/platform/mt6785/mali_kbase_config_mt6785.c
++++ b/platform/mt6785/mali_kbase_config_mt6785.c
+@@ -32,7 +32,7 @@
+ #include "mali_kbase_cpu_mt6785.h"
+ #include "mali_kbase_config_platform.h"
+ #include "platform/mtk_platform_common.h"
+-#include "ged_dvfs.h"
++#include <begonia_ged.h>
+ #include "mtk_gpufreq.h"
+ #include "mtk_idle.h"
+ #ifdef CONFIG_MTK_GPU_SWPM_SUPPORT
+@@ -48,7 +48,6 @@
+ DEFINE_MUTEX(g_mfg_lock);
+ 
+ static void *g_MFG_base;
+-static int g_curFreqID;
+ static int g_is_suspend;
+ 
+ static void __mtk_check_MFG_bus_idle(void)
+@@ -152,8 +151,13 @@
+ 			0x4 | (aee_rr_curr_gpu_dvfs_status() & 0xF0));
+ #endif
+ 
+-	/* resume frequency */
+-	mtk_set_mt_gpufreq_target(g_curFreqID);
++	/* No saved BSS index. Resolve under the provider lock at replay. */
++	{
++		int rc = begonia_ged_resume();
++
++		if (rc && rc != -ENODATA)
++			pr_warn_ratelimited("MFG: GED restore rejected: %d\n", rc);
++	}
+ 
+ #ifdef MT_GPUFREQ_SRAM_DEBUG
+ 	aee_rr_rec_gpu_dvfs_status(
+@@ -209,8 +213,7 @@
+ 			0x9 | (aee_rr_curr_gpu_dvfs_status() & 0xF0));
+ #endif
+ 
+-	/* suspend frequency */
+-	g_curFreqID = mtk_get_ged_dvfs_last_commit_idx();
++	/* Successful GED history survives suspend, not provider removal. */
+ 
+ #ifdef MT_GPUFREQ_SRAM_DEBUG
+ 	aee_rr_rec_gpu_dvfs_status(
+diff --git a/platform/mtk_platform_common/mtk_platform_common.c b/platform/mtk_platform_common/mtk_platform_common.c
+--- a/platform/mtk_platform_common/mtk_platform_common.c
++++ b/platform/mtk_platform_common/mtk_platform_common.c
+@@ -15,6 +15,10 @@
+ #include <mali_kbase_mem.h>
+ 
+ #include <linux/proc_fs.h>
++#ifdef CONFIG_BEGONIA_GPUFREQ_RO
++#include <linux/begonia_gpufreq.h>
++#include <linux/begonia_gpu_idx.h>
++#endif
+ 
+ #include <platform/mtk_platform_common.h>
+ #ifdef ENABLE_COMMON_DVFS
+@@ -23,7 +27,7 @@
+ #include <mali_kbase_pm_internal.h>
+ 
+ #include <ged_log.h>
+-#include <ged_dvfs.h>
++#include <begonia_ged.h>
+ 
+ #include <linux/workqueue.h>
+ 
+@@ -181,21 +185,40 @@
+ 	.proc_release = single_release,
+ };
+ 
++/* Display only: neither a vendor policy index nor a GED acknowledgement.
++ * The active hardware segment is unknown. Name the reference explicitly.
++ */
++static void begonia_show_stock_index(struct seq_file *m)
++{
++#ifdef CONFIG_BEGONIA_GPUFREQ_RO
++	unsigned int khz, idx;
++	int rc;
++
++	rc = begonia_mfg_voted_rate_khz(&khz);
++	if (!rc)
++		rc = begonia_gpu_opp_index(khz, 28, &idx);
++	if (rc)
++		seq_printf(m, "stock28 reference index unavailable: %d\n", rc);
++	else
++		seq_printf(m, "CCF %u kHz, stock28 reference index: %u\n", khz, idx);
++#else
++	seq_puts(m, "stock28 reference index unavailable: no CCF observer\n");
++#endif
++}
++
+ /* 2. For GL/CL utilization */
+ static int proc_gpu_utilization_show(struct seq_file *m, void *v)
+ {
+ #ifdef ENABLE_COMMON_DVFS
+ 	unsigned long gl, cl0, cl1;
+-	unsigned int iCurrentFreq;
+-
+-	iCurrentFreq = mt_gpufreq_get_cur_freq_index();
+ 
+ 	gl = kbasep_get_gl_utilization();
+ 	cl0 = kbasep_get_cl_js0_utilization();
+ 	cl1 = kbasep_get_cl_js1_utilization();
+ 
+-	seq_printf(m, "gpu/cljs0/cljs1=%lu/%lu/%lu, frequency index=%d power(0:off, 1:0n):%d\n",
+-		gl, cl0, cl1, iCurrentFreq, mtk_get_vgpu_power_on_flag());
++	seq_printf(m, "gpu/cljs0/cljs1=%lu/%lu/%lu, power(0:off, 1:0n):%d\n",
++		gl, cl0, cl1, mtk_get_vgpu_power_on_flag());
++	begonia_show_stock_index(m);
+ #else
+ 	seq_puts(m, "GPU DVFS doesn't support\n");
+ #endif /* ENABLE_COMMON_DVFS */
+@@ -218,15 +241,7 @@
+ /* 3. For query GPU frequency index */
+ static int proc_gpu_frequency_show(struct seq_file *m, void *v)
+ {
+-#ifdef ENABLE_COMMON_DVFS
+-	unsigned int iCurrentFreq;
+-
+-	iCurrentFreq = mt_gpufreq_get_cur_freq_index();
+-
+-	seq_printf(m, "GPU Frequency Index: %u\n", iCurrentFreq);
+-#else
+-	seq_puts(m, "GPU DVFS doesn't support\n");
+-#endif /* ENABLE_COMMON_DVFS */
++	begonia_show_stock_index(m);
+ 
+ 	return 0;
+ }
+@@ -476,46 +491,145 @@
+ 	return 0;
+ }
+ 
++/* Only acknowledged GED requests populate history. Unlike vendor GED's
++ * pre-callback request cache, a rejected request is never replayable.
++ */
++static const struct begonia_ged_ops *ged_ops;
++static unsigned long ged_ack = ULONG_MAX;
++
++int begonia_ged_bind(const struct begonia_ged_ops *ops)
++{
++	int ret = 0;
++
++	if (!ops || !ops->apply || !ops->count || ops->count > INT_MAX)
++		return -EINVAL;
++	mutex_lock(&g_flag_lock);
++	if (ged_ops)
++		ret = -EBUSY;
++	else {
++		ged_ack = ULONG_MAX;
++		ged_ops = ops;
++	}
++	mutex_unlock(&g_flag_lock);
++	return ret;
++}
++
++int begonia_ged_unbind(const struct begonia_ged_ops *ops)
++{
++	int ret = 0;
++
++	mutex_lock(&g_flag_lock);
++	if (!ops || ged_ops != ops)
++		ret = -ENOENT;
++	else {
++		ged_ops = NULL;
++		ged_ack = ULONG_MAX;
++	}
++	mutex_unlock(&g_flag_lock);
++	return ret;
++}
++
++int begonia_ged_last(unsigned int *idx)
++{
++	int ret = 0;
++
++	if (!idx)
++		return -EINVAL;
++	mutex_lock(&g_flag_lock);
++	if (ged_ack == ULONG_MAX)
++		ret = -ENODATA;
++	else
++		*idx = ged_ack;
++	mutex_unlock(&g_flag_lock);
++	return ret;
++}
++
++/* Vendor signature, ULONG_MAX means no acknowledged request, not OPP0. */
++unsigned long ged_dvfs_get_last_commit_idx(void)
++{
++	unsigned int idx;
++
++	return begonia_ged_last(&idx) ? ULONG_MAX : idx;
++}
++
++static int ged_apply_locked(unsigned long idx)
++{
++	int rc;
++
++	if (!ged_ops)
++		return -EOPNOTSUPP;
++	if (idx >= ged_ops->count)
++		return -ERANGE;
++	if (g_vgpu_power_on_flag != MTK_VGPU_POWER_ON)
++		return -EAGAIN;
++	rc = ged_ops->apply(idx);
++	return rc > 0 ? -EIO : rc;
++}
++
++void mtk_gpu_dvfs_commit(unsigned long idx, GED_DVFS_COMMIT_TYPE type,
++			 int *committed)
++{
++	int rc;
++
++	(void)type;
++	mutex_lock(&g_flag_lock);
++	rc = ged_apply_locked(idx);
++	if (!rc)
++		ged_ack = idx;
++	if (committed)
++		*committed = !rc;
++	mutex_unlock(&g_flag_lock);
++}
++
++/* Direct targets and resume are not new GED commits. */
+ int mtk_set_mt_gpufreq_target(int freq_id)
+ {
+-#ifdef ENABLE_COMMON_DVFS
++	int rc;
++
++	if (freq_id < 0)
++		return -EINVAL;
++	mutex_lock(&g_flag_lock);
++	rc = ged_apply_locked(freq_id);
++	mutex_unlock(&g_flag_lock);
++	return rc;
++}
++
++int begonia_ged_resume(void)
++{
++	int rc = -ENODATA;
++
++	mutex_lock(&g_flag_lock);
++	if (ged_ack != ULONG_MAX)
++		rc = ged_apply_locked(ged_ack);
++	mutex_unlock(&g_flag_lock);
++	return rc;
++}
++
++unsigned long mtk_get_ged_dvfs_last_commit_idx(void)
++{
++	return ged_dvfs_get_last_commit_idx();
++}
++
++int mtk_common_init(struct platform_device *pdev, struct kbase_device *kbdev)
++{
+ 	int ret = 0;
+ 
+-	mutex_lock(&g_flag_lock);
+-
+-	if (mtk_get_vgpu_power_on_flag() == MTK_VGPU_POWER_ON)
+-		ret = mt_gpufreq_target(freq_id, false);
+-
+-	mutex_unlock(&g_flag_lock);
++	mtk_mfg_counter_init();
+ 
+ 	return ret;
+-#else
+-	pr_alert("MALI: GPU DVFS doesn't support\n");
+-#endif /* ENABLE_COMMON_DVFS */
+-
+-	return 0;
+-}
+-
+-unsigned long mtk_get_ged_dvfs_last_commit_idx(void)
+-{
+-	return ged_dvfs_get_last_commit_idx();
+-}
+-
+-int mtk_common_init(struct platform_device *pdev, struct kbase_device *kbdev)
++}
++
++int mtk_common_deinit(struct platform_device *pdev, struct kbase_device *kbdev)
+ {
+ 	int ret = 0;
+ 
+-	mtk_mfg_counter_init();
++	mutex_lock(&g_flag_lock);
++	ged_ops = NULL;
++	ged_ack = ULONG_MAX;
++	g_vgpu_power_on_flag = MTK_VGPU_POWER_OFF;
++	mutex_unlock(&g_flag_lock);
++	mtk_mfg_counter_destroy();
+ 
+ 	return ret;
+ }
+ 
+-int mtk_common_deinit(struct platform_device *pdev, struct kbase_device *kbdev)
+-{
+-	int ret = 0;
+-
+-	mtk_mfg_counter_destroy();
+-
+-	return ret;
+-}
+-
+diff --git a/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c b/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c
+--- a/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c
++++ b/platform/mtk_platform_common/mtk_vendor_stubs_5_15.c
+@@ -6,7 +6,7 @@
+  * mt_gpufreq_get_cur_freq reads the registered MT6785 CCF provider; see
+  * mtk_gpu_clock_read_status below.
+  *
+- * P5 (begonia, build-only) - the three remaining hooks are NO-PROVIDER STUBS
++ * P5 (begonia, build-only) - the two remaining power hooks are NO-PROVIDER STUBS
+  * and are counted as such in evidence/p3c28/p5_gpu/inventory.md:
+  *  - mt_gpufreq_power_control_enable/_disable: the vendor 4.14 provider
+  *    (drivers/misc/mediatek/base/power/mt6785/mtk_gpufreq_core.c) drives
+@@ -17,12 +17,8 @@
+  *    platform glue declares the hooks void, so they keep the void ABI, touch no
+  *    hardware, and publish -EOPNOTSUPP through mtk_gpu_power_control_apply()
+  *    / mtk_gpu_power_control_last_rc() instead of a silent success.
+- *  - ged_dvfs_get_last_commit_idx: vendor GED (ged_dvfs.c) keeps
+- *    g_ged_dvfs_commit_idx as the index it last handed to gpufreq; no GED or
+- *    gpufreq commit path exists here, and mtk_set_mt_gpufreq_target() cannot
+- *    commit anything, so there is no honest index to report.  The hook keeps
+- *    the vendor BSS-initial value 0, documented as "no commit ever made".
+- *
++ * GED acknowledgement tracking now lives in mtk_platform_common.c.
++ * No hardware commit provider is bound in this build.
+  * Also P5: the CCF lookup is now provider-specific.  The earlier helper asked
+  * the topckgen provider for every id, so MFGCFG_BG3D (id 1) would have been
+  * resolved against topckgen, not mfgcfg.  mux and gate are now looked up from
+@@ -92,6 +88,26 @@
+ 	mtk_gpu_power_control_apply(false, cg, mtcmos, buck);
+ }
+ 
++#ifdef CONFIG_BEGONIA_GPUFREQ_RO
++#include <linux/begonia_gpufreq.h>
++
++int mtk_gpu_clock_read_status(struct mtk_gpu_clock_status *status)
++{
++	int ret;
++
++	if (!status)
++		return -EINVAL;
++	memset(status, 0, sizeof(*status));
++	ret = begonia_mfg_voted_rate_khz(&status->rate_khz);
++	if (ret)
++		return ret;
++	/* Both software votes were present; not physical gate readbacks. */
++	status->mux_enabled = true;
++	status->mfgcfg_enabled = true;
++	status->gate_enabled = true;
++	return 0;
++}
++#else
+ /*
+  * Resolve a clock already registered by a onecell provider, without needing
+  * a consumer DT clocks property.  of_clk_get_from_provider() returns a
+@@ -183,6 +199,8 @@
+ 	return ret;
+ }
+ 
++#endif
++
+ unsigned int mt_gpufreq_get_cur_freq(void)
+ {
+ 	struct mtk_gpu_clock_status status;
+@@ -195,15 +213,6 @@
+ 		return 0;
+ 	return status.rate_khz;
+ }
+-
+-/*
+- * GED commit index (no provider).  Vendor GED stores the OPP index it last
+- * committed; that is a request-history value, not a measured frequency.  No
+- * GED/gpufreq commit path exists in this build (ENABLE_COMMON_DVFS is unset,
+- * mtk_set_mt_gpufreq_target() only logs), so 0 is the documented
+- * "no commit ever made" value and must not be read as OPP0.
+- */
+-unsigned long ged_dvfs_get_last_commit_idx(void) { return 0; }
+ 
+ /* ---- real GPU power-change notifier (P3-C.21 P4) ---- */
+ struct begonia_gpu_notify {
+@@ -269,3 +278,17 @@
+ 		it->cb(power_on);
+ 	mutex_unlock(&begonia_gpu_notify_lock);
+ }
++
++/* Even a complete DT is not a power sequencer. Keep probe closed until
++ * real enable/disable hooks and rollback replace the unsupported hooks.
++ */
++int begonia_kbase_power_check(struct device *dev)
++{
++#ifdef CONFIG_BEGONIA_GPUFREQ_RO
++	int rc = begonia_mfg_check_suppliers(dev);
++
++	if (rc)
++		pr_err("mali mtk: MFG supplier preflight: %d\n", rc);
++#endif
++	return -EOPNOTSUPP;
++}

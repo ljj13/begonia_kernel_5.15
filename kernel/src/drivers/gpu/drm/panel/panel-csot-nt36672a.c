@@ -205,8 +205,17 @@ static int csot_prepare(struct drm_panel *panel)
 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
 		if (ret)
 			gpiod_set_value_cansleep(ctx->reset, 0);
-		else
+		else {
 			ctx->prepared = true;
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+			/* Never invoke the consumer under csot_lock. The
+			 * no-permission path also returns 0 from csot_measure.
+			 */
+			if (of_property_read_bool(ctx->dev->of_node,
+						  "xiaomi,allow-csot-lockdown-read"))
+				begonia_nvt_panel_ready();
+#endif
+		}
 	}
 	return ret;
 }

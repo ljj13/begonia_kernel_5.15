@@ -89,6 +89,13 @@ config BEGONIA_BOOT_DIAG
 	  the device tree identity the kernel actually received and initcall
 	  stage markers; not enabled in the normal device target.
 
+config BEGONIA_MFG_RAILS
+	bool "Read-only Begonia GPU rail consumers"
+	depends on BEGONIA_GPUFREQ_RO && BEGONIA_DT_COMPAT && REGULATOR && OF
+	help
+	  Resolve VGPU11 and VPU by exact MT6359 provider nodes. Sample
+	  regulator enable flags and selectors only. Never enable the GPU.
+
 config BEGONIA_DT_COMPAT
 	bool "Begonia (MT6785) legacy vendor DT compatibility layer"
 	depends on ARCH_MEDIATEK

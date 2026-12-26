@@ -862,6 +862,17 @@ config BEGONIA_POWER_MON
 
 	  Say M or Y here to include this driver.  If unsure, say N.
 
+config BEGONIA_MT6359_PASSIVE_IIO
+	bool "MT6359 passive BAT_TEMP and VBIF IIO provider"
+	depends on BEGONIA_POWER_MON=y && IIO=y && OF
+	default n
+	help
+	  Publish diagnostic 12-bit voltage codes from ADC3 and ADC11 via
+	  the existing MT6359 monitor. No conversion request, mux change,
+	  reset or power control. Not for thermal protection or charging.
+	  Returns -EAGAIN if the result is not ready; hardware sample age
+	  and mux selection are unknown. If unsure, say N.
+
 config BEGONIA_MT6359_IIO_DIAG
 	bool "Begonia MT6359 audited IIO pair diagnostic (build only)"
 	depends on IIO=y && OF

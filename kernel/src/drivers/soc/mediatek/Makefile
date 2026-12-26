@@ -14,3 +14,6 @@ obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o
 obj-$(CONFIG_BEGONIA_ANDROID_DIAG) += begonia_android_diag.o
 obj-$(CONFIG_BEGONIA_ANDROID_OBS) += begonia_android_obs.o
 obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpufreq.o
+
+obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpu_idx.o
+obj-$(CONFIG_BEGONIA_MFG_RAILS) += begonia_mfg_rails.o

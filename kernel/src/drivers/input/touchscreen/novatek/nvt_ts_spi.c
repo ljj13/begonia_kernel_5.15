@@ -1228,6 +1228,102 @@ static int nvt_vendor_gpio(struct device_node *np, const char *name, u32 pin)
 	return ret;
 }
 
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+/* Built-in only. A late panel prepare isn't a driver_bound() event.
+ * Remember only the SPI transport node, not the separate vendor config
+ * node, a failed probe's devres, or a reference to its SPI controller.
+ * Lock order: nvt_panel_lock -> csot_lock. Neither held over attach.
+ */
+static DEFINE_MUTEX(nvt_panel_lock);
+static struct device_node *nvt_panel_waiter;
+static bool nvt_panel_registered;
+static bool nvt_panel_stopped;
+
+static int nvt_panel_read(struct device_node *np, u8 *out, size_t len)
+{
+	int ret;
+
+	/* Serialize reading and arming against publication: a racing prepare
+	 * either supplied the bytes or its notification sees the waiter.
+	 */
+	mutex_lock(&nvt_panel_lock);
+	ret = begonia_panel_get_lockdown(out, len);
+	if (ret == -EPROBE_DEFER) {
+		if (!nvt_panel_stopped && !nvt_panel_waiter)
+			nvt_panel_waiter = of_node_get(np);
+	} else if (nvt_panel_waiter == np) {
+		/* A normal driver-core retry got here before our work. */
+		of_node_put(nvt_panel_waiter);
+		nvt_panel_waiter = NULL;
+	}
+	mutex_unlock(&nvt_panel_lock);
+	return ret;
+}
+
+static void nvt_panel_attach_work(struct work_struct *work)
+{
+	u8 bytes[BEGONIA_LOCKDOWN_SIZE];
+	struct device_node *np;
+	struct device *dev;
+	int ret;
+
+	mutex_lock(&nvt_panel_lock);
+	if (!nvt_panel_registered || !nvt_panel_waiter ||
+	    begonia_panel_get_lockdown(bytes, sizeof(bytes))) {
+		mutex_unlock(&nvt_panel_lock);
+		return;
+	}
+	np = nvt_panel_waiter;
+	nvt_panel_waiter = NULL;
+	mutex_unlock(&nvt_panel_lock);
+
+	/* Consume once even on failure. device_attach locks the device,
+	 * skips dead/bound devices, matches on the bus and waits out a
+	 * concurrent probe. A fresh probe must re-read live panel bytes.
+	 */
+	dev = bus_find_device_by_of_node(&spi_bus_type, np);
+	if (dev) {
+		if (of_device_is_available(np)) {
+			ret = device_attach(dev);
+			if (ret < 0)
+				dev_dbg(dev, "late panel attach: %d\n", ret);
+		}
+		put_device(dev);
+	}
+	of_node_put(np);
+}
+
+static DECLARE_WORK(nvt_panel_work, nvt_panel_attach_work);
+
+void begonia_nvt_panel_ready(void)
+{
+	mutex_lock(&nvt_panel_lock);
+	if (nvt_panel_registered && nvt_panel_waiter)
+		queue_work(system_freezable_wq, &nvt_panel_work);
+	mutex_unlock(&nvt_panel_lock);
+}
+
+static void nvt_panel_registration(bool registered)
+{
+	u8 bytes[BEGONIA_LOCKDOWN_SIZE];
+
+	mutex_lock(&nvt_panel_lock);
+	nvt_panel_registered = registered;
+	if (!registered) {
+		nvt_panel_stopped = true;
+		of_node_put(nvt_panel_waiter);
+		nvt_panel_waiter = NULL;
+	} else if (nvt_panel_waiter &&
+		   !begonia_panel_get_lockdown(bytes, sizeof(bytes))) {
+		/* Cover publication during synchronous spi_register_driver. */
+		queue_work(system_freezable_wq, &nvt_panel_work);
+	}
+	mutex_unlock(&nvt_panel_lock);
+	if (!registered)
+		cancel_work_sync(&nvt_panel_work);
+}
+#endif
+
 /* In measured mode /chosen may corroborate, never replace a live read.
  * Otherwise /chosen is a handoff for eight bytes measured by trusted display code.
  * Legacy DT lacks this evidence: no speculative cfg_0 download there.
@@ -1256,7 +1352,7 @@ static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
 		return -EINVAL;
 	lockdown = of_get_property(of_chosen, "novatek,lockdown-info", &len);
 #if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
-	ret = begonia_panel_get_lockdown(measured, sizeof(measured));
+	ret = nvt_panel_read(ts->dev->of_node, measured, sizeof(measured));
 	if (ret)
 		return ret;
 	if (of_find_property(of_chosen, "novatek,lockdown-info", NULL) &&
@@ -2707,6 +2803,9 @@ static int __init nvt_ts_init(void)
 						      "spi_register_driver failed before any match");
 		begonia_touch_diag_stage_result(NVT_T01_DRIVER_REGISTERED, ret,
 						"spi_register_driver failed");
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+		nvt_panel_registration(false);
+#endif
 		return ret;
 	}
 	if (candidates && atomic_read(&nvt_probe_entries) == 0)
@@ -2715,12 +2814,18 @@ static int __init nvt_ts_init(void)
 					      "spi child exists but spi core never called probe (no match)");
 	begonia_touch_diag_stage_result(NVT_T01_DRIVER_REGISTERED, 0,
 					"single spi_driver registered");
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	nvt_panel_registration(true);
+#endif
 	pr_info(NVT_LOG_PREFIX "Novatek NVT-ts SPI driver loaded (sole spi_driver)\n");
 	return 0;
 }
 
 static void __exit nvt_ts_exit(void)
 {
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	nvt_panel_registration(false);
+#endif
 	spi_unregister_driver(&nvt_spi_driver);
 }
 

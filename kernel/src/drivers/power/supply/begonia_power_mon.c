@@ -2,7 +2,7 @@
 /*
  * begonia_power_mon.c - read-only MT6359 AUXADC monitor for Xiaomi Begonia
  *
- * The vendor boot chain leaves the MT6359 PMIC AUXADC running.  This driver
+ * Boot firmware may leave ADC results, with no freshness guarantee. This driver
  * passively reads only the ADC result registers through the PMIC regmap.  It
  * never writes a PMIC register, never requests a conversion and never arms,
  * changes or disarms a charger, gauge or thermal protection function.
@@ -36,6 +36,140 @@
 #include <linux/regmap.h>
 #include <linux/sysfs.h>
 #include <linux/types.h>
+
+#ifdef CONFIG_BEGONIA_MT6359_PASSIVE_IIO
+#include <linux/iio/iio.h>
+#include <linux/ktime.h>
+#include <linux/mutex.h>
+#include "begonia_adc_observe.h"
+
+/* Share the existing MFD child's regmap, not a second platform binding.
+ * These are register snapshots, not requests. RDY does not establish age
+ * or mux selection. In particular BATID may also use physical ADC3.
+ */
+struct begonia_mon_iio {
+	struct begonia_mon_reader reader;
+	struct mutex lock;
+	struct begonia_mon_track track[2];
+};
+
+static int begonia_mon_reg_read(void *ctx, u32 reg, u32 *word)
+{
+	return regmap_read(ctx, reg, word);
+}
+
+static int begonia_mon_read_raw(struct iio_dev *indio,
+				const struct iio_chan_spec *chan,
+				int *val, int *val2, long mask)
+{
+	struct begonia_mon_iio *priv = iio_priv(indio);
+	int index = begonia_mon_index(chan->channel);
+	int rc;
+
+	if (mask != IIO_CHAN_INFO_RAW || index < 0)
+		return -EINVAL;
+	mutex_lock(&priv->lock);
+	rc = begonia_mon_observe(&priv->reader, &priv->track[index], chan->channel,
+				 ktime_to_ms(ktime_get_boottime()), val);
+	mutex_unlock(&priv->lock);
+	return rc ? rc : IIO_VAL_INT;
+}
+
+static int begonia_mon_xlate(struct iio_dev *indio,
+			     const struct of_phandle_args *spec)
+{
+	if (spec->args_count != 1)
+		return -EINVAL;
+	return begonia_mon_index(spec->args[0]);
+}
+
+static const struct iio_chan_spec begonia_mon_channels[] = {
+	{ .type = IIO_VOLTAGE, .indexed = 1, .channel = BEGONIA_MON_TEMP,
+	  .datasheet_name = "BAT_TEMP", .info_mask_separate = BIT(IIO_CHAN_INFO_RAW) },
+	{ .type = IIO_VOLTAGE, .indexed = 1, .channel = BEGONIA_MON_VBIF,
+	  .datasheet_name = "VBIF", .info_mask_separate = BIT(IIO_CHAN_INFO_RAW) },
+};
+
+/* Snapshot of IIO observations only; looking here never samples hardware. */
+static ssize_t passive_history_show(struct device *dev,
+				    struct device_attribute *attr, char *buf)
+{
+	struct begonia_mon_iio *priv = iio_priv(dev_to_iio_dev(dev));
+	s64 now, age, span;
+	int i, off = 0;
+
+	mutex_lock(&priv->lock);
+	now = ktime_to_ms(ktime_get_boottime());
+	for (i = 0; i < ARRAY_SIZE(priv->track); i++) {
+		struct begonia_mon_track *t = &priv->track[i];
+
+		age = t->valid && now >= t->last_ms ? now - t->last_ms : -1;
+		span = age >= 0 && !t->last_rc ? t->last_ms - t->since_ms : -1;
+		off += sysfs_emit_at(buf, off,
+			"id=%d source=passive_result conversion_age=unknown mux=unverified ready_reads=%u not_ready=%u errors=%u last_rc=%d last_ready_read_age_ms=%lld changes=%u repeats=%u equal_span_ms=%lld gap_limit_ms=%d\n",
+			begonia_mon_channels[i].channel, t->valid, t->not_ready,
+			t->errors, t->valid || t->not_ready || t->errors ? t->last_rc : -ENODATA,
+			age, t->changes, t->repeats, span, BEGONIA_MON_MAX_GAP_MS);
+	}
+	mutex_unlock(&priv->lock);
+	return off;
+}
+static DEVICE_ATTR_RO(passive_history);
+static struct attribute *begonia_mon_iio_attrs[] = {
+	&dev_attr_passive_history.attr, NULL,
+};
+static const struct attribute_group begonia_mon_iio_group = {
+	.attrs = begonia_mon_iio_attrs,
+};
+static const struct iio_info begonia_mon_info = {
+	.read_raw = begonia_mon_read_raw,
+	.of_xlate = begonia_mon_xlate,
+	.attrs = &begonia_mon_iio_group,
+};
+
+static bool begonia_mon_dt_id(struct device_node *node, const char *name, u32 id)
+{
+	struct device_node *child = of_get_child_by_name(node, name);
+	u32 channel;
+	bool ok;
+
+	if (!child)
+		return false;
+	ok = of_device_is_available(child) &&
+	     of_property_count_u32_elems(child, "channel") == 1 &&
+	     !of_property_read_u32(child, "channel", &channel) && channel == id;
+	of_node_put(child);
+	return ok;
+}
+
+static int begonia_mon_register_iio(struct device *dev, struct mt6397_chip *chip)
+{
+	struct device_node *np = dev->of_node;
+	struct begonia_mon_iio *priv;
+	struct iio_dev *indio;
+	u32 cells;
+
+	if (chip->chip_id != MT6359_CHIP_ID || !np || !of_device_is_available(np) ||
+	    !of_device_is_compatible(np, "mediatek,mt6359-auxadc") ||
+	    of_property_read_u32(np, "#io-channel-cells", &cells) || cells != 1 ||
+	    !begonia_mon_dt_id(np, "vbif", BEGONIA_MON_VBIF) ||
+	    !begonia_mon_dt_id(np, "bat_temp", BEGONIA_MON_TEMP))
+		return -ENODEV;
+	indio = devm_iio_device_alloc(dev, sizeof(*priv));
+	if (!indio)
+		return -ENOMEM;
+	priv = iio_priv(indio);
+	mutex_init(&priv->lock);
+	priv->reader.ctx = chip->regmap;
+	priv->reader.read = begonia_mon_reg_read;
+	indio->name = "mt6359-passive-auxadc";
+	indio->modes = INDIO_DIRECT_MODE;
+	indio->info = &begonia_mon_info;
+	indio->channels = begonia_mon_channels;
+	indio->num_channels = ARRAY_SIZE(begonia_mon_channels);
+	return devm_iio_device_register(dev, indio);
+}
+#endif
 
 /* MT6359 AUXADC result registers (vendor mt6359/registers.h). */
 #define BEGONIA_MT6359_AUXADC_ADC0	0x1088
@@ -247,6 +381,7 @@ static int begonia_power_mon_probe(struct platform_device *pdev)
 {
 	struct mt6397_chip *chip;
 	struct begonia_power_mon *pm;
+	int ret;
 
 	if (!pdev->dev.parent)
 		return -ENODEV;
@@ -270,7 +405,15 @@ static int begonia_power_mon_probe(struct platform_device *pdev)
 		 "read-only AUXADC monitor registered (vbat ratio %u/%u, battemp ratio %u/%u)\n",
 		 pm->vbat_num, pm->vbat_den, pm->tbat_num, pm->tbat_den);
 
-	return devm_device_add_group(&pdev->dev, &begonia_power_mon_group);
+	ret = devm_device_add_group(&pdev->dev, &begonia_power_mon_group);
+	if (ret)
+		return ret;
+#ifdef CONFIG_BEGONIA_MT6359_PASSIVE_IIO
+	ret = begonia_mon_register_iio(&pdev->dev, chip);
+	if (ret)
+		dev_warn(&pdev->dev, "passive IIO unavailable (%d), keeping monitor\n", ret);
+#endif
+	return 0;
 }
 
 static const struct of_device_id begonia_power_mon_of_match[] = {

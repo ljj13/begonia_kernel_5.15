@@ -1,0 +1,936 @@
+From 46bb279005c62607097bcc6a91c81acaeaf69abd Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 06:31:45 +0800
+Subject: [PATCH] begonia: bind read-only GPU rails, resolve segmented OPP and
+ join panel notification with passive ADC
+
+---
+ BUILD.bazel                                   |  62 ++++++++
+ .../arm64/configs/begonia_gki_p337_mfg.config |   2 +
+ drivers/gpu/drm/panel/panel-csot-nt36672a.c   |  11 +-
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 107 ++++++++++++-
+ drivers/power/supply/Kconfig                  |  11 ++
+ drivers/power/supply/begonia_adc_observe.h    |  82 ++++++++++
+ drivers/power/supply/begonia_power_mon.c      | 147 +++++++++++++++++-
+ drivers/soc/mediatek/Kconfig                  |   7 +
+ drivers/soc/mediatek/Makefile                 |   3 +
+ drivers/soc/mediatek/begonia_dt_compat.c      |  17 ++
+ drivers/soc/mediatek/begonia_gpu_idx.c        |  53 +++++++
+ drivers/soc/mediatek/begonia_mfg_dt.h         |  69 ++++++++
+ drivers/soc/mediatek/begonia_mfg_rails.c      | 137 ++++++++++++++++
+ include/linux/begonia_gpu_idx.h               |  12 ++
+ include/linux/begonia_panel.h                 |   1 +
+ 15 files changed, 717 insertions(+), 4 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p337_mfg.config
+ create mode 100644 drivers/power/supply/begonia_adc_observe.h
+ create mode 100644 drivers/soc/mediatek/begonia_gpu_idx.c
+ create mode 100755 drivers/soc/mediatek/begonia_mfg_dt.h
+ create mode 100755 drivers/soc/mediatek/begonia_mfg_rails.c
+ create mode 100644 include/linux/begonia_gpu_idx.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 8307d2100..ba4ec626e 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4860,3 +4860,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++# Build-only; never use for unattended experiments.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p337_mfg_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p337_mfg",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p337_mfg_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p337_mfg_dist",
++    data = [
++        ":kernel_aarch64_begonia_p337_mfg",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p337_mfg.config b/arch/arm64/configs/begonia_gki_p337_mfg.config
+new file mode 100644
+index 000000000..3b8daf781
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p337_mfg.config
+@@ -0,0 +1,2 @@
++CONFIG_BEGONIA_MFG_RAILS=y
++CONFIG_BEGONIA_MT6359_PASSIVE_IIO=y
+diff --git a/drivers/gpu/drm/panel/panel-csot-nt36672a.c b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+index bdb0d4bbc..ef7fe27a5 100644
+--- a/drivers/gpu/drm/panel/panel-csot-nt36672a.c
++++ b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+@@ -205,8 +205,17 @@ static int csot_prepare(struct drm_panel *panel)
+ 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
+ 		if (ret)
+ 			gpiod_set_value_cansleep(ctx->reset, 0);
+-		else
++		else {
+ 			ctx->prepared = true;
++#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
++			/* Never invoke the consumer under csot_lock. The
++			 * no-permission path also returns 0 from csot_measure.
++			 */
++			if (of_property_read_bool(ctx->dev->of_node,
++						  "xiaomi,allow-csot-lockdown-read"))
++				begonia_nvt_panel_ready();
++#endif
++		}
+ 	}
+ 	return ret;
+ }
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 30cf122c8..a8b5daa23 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -1228,6 +1228,102 @@ static int nvt_vendor_gpio(struct device_node *np, const char *name, u32 pin)
+ 	return ret;
+ }
+ 
++#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
++/* Built-in only. A late panel prepare isn't a driver_bound() event.
++ * Remember only the SPI transport node, not the separate vendor config
++ * node, a failed probe's devres, or a reference to its SPI controller.
++ * Lock order: nvt_panel_lock -> csot_lock. Neither held over attach.
++ */
++static DEFINE_MUTEX(nvt_panel_lock);
++static struct device_node *nvt_panel_waiter;
++static bool nvt_panel_registered;
++static bool nvt_panel_stopped;
++
++static int nvt_panel_read(struct device_node *np, u8 *out, size_t len)
++{
++	int ret;
++
++	/* Serialize reading and arming against publication: a racing prepare
++	 * either supplied the bytes or its notification sees the waiter.
++	 */
++	mutex_lock(&nvt_panel_lock);
++	ret = begonia_panel_get_lockdown(out, len);
++	if (ret == -EPROBE_DEFER) {
++		if (!nvt_panel_stopped && !nvt_panel_waiter)
++			nvt_panel_waiter = of_node_get(np);
++	} else if (nvt_panel_waiter == np) {
++		/* A normal driver-core retry got here before our work. */
++		of_node_put(nvt_panel_waiter);
++		nvt_panel_waiter = NULL;
++	}
++	mutex_unlock(&nvt_panel_lock);
++	return ret;
++}
++
++static void nvt_panel_attach_work(struct work_struct *work)
++{
++	u8 bytes[BEGONIA_LOCKDOWN_SIZE];
++	struct device_node *np;
++	struct device *dev;
++	int ret;
++
++	mutex_lock(&nvt_panel_lock);
++	if (!nvt_panel_registered || !nvt_panel_waiter ||
++	    begonia_panel_get_lockdown(bytes, sizeof(bytes))) {
++		mutex_unlock(&nvt_panel_lock);
++		return;
++	}
++	np = nvt_panel_waiter;
++	nvt_panel_waiter = NULL;
++	mutex_unlock(&nvt_panel_lock);
++
++	/* Consume once even on failure. device_attach locks the device,
++	 * skips dead/bound devices, matches on the bus and waits out a
++	 * concurrent probe. A fresh probe must re-read live panel bytes.
++	 */
++	dev = bus_find_device_by_of_node(&spi_bus_type, np);
++	if (dev) {
++		if (of_device_is_available(np)) {
++			ret = device_attach(dev);
++			if (ret < 0)
++				dev_dbg(dev, "late panel attach: %d\n", ret);
++		}
++		put_device(dev);
++	}
++	of_node_put(np);
++}
++
++static DECLARE_WORK(nvt_panel_work, nvt_panel_attach_work);
++
++void begonia_nvt_panel_ready(void)
++{
++	mutex_lock(&nvt_panel_lock);
++	if (nvt_panel_registered && nvt_panel_waiter)
++		queue_work(system_freezable_wq, &nvt_panel_work);
++	mutex_unlock(&nvt_panel_lock);
++}
++
++static void nvt_panel_registration(bool registered)
++{
++	u8 bytes[BEGONIA_LOCKDOWN_SIZE];
++
++	mutex_lock(&nvt_panel_lock);
++	nvt_panel_registered = registered;
++	if (!registered) {
++		nvt_panel_stopped = true;
++		of_node_put(nvt_panel_waiter);
++		nvt_panel_waiter = NULL;
++	} else if (nvt_panel_waiter &&
++		   !begonia_panel_get_lockdown(bytes, sizeof(bytes))) {
++		/* Cover publication during synchronous spi_register_driver. */
++		queue_work(system_freezable_wq, &nvt_panel_work);
++	}
++	mutex_unlock(&nvt_panel_lock);
++	if (!registered)
++		cancel_work_sync(&nvt_panel_work);
++}
++#endif
++
+ /* In measured mode /chosen may corroborate, never replace a live read.
+  * Otherwise /chosen is a handoff for eight bytes measured by trusted display code.
+  * Legacy DT lacks this evidence: no speculative cfg_0 download there.
+@@ -1256,7 +1352,7 @@ static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
+ 		return -EINVAL;
+ 	lockdown = of_get_property(of_chosen, "novatek,lockdown-info", &len);
+ #if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+-	ret = begonia_panel_get_lockdown(measured, sizeof(measured));
++	ret = nvt_panel_read(ts->dev->of_node, measured, sizeof(measured));
+ 	if (ret)
+ 		return ret;
+ 	if (of_find_property(of_chosen, "novatek,lockdown-info", NULL) &&
+@@ -2707,6 +2803,9 @@ static int __init nvt_ts_init(void)
+ 						      "spi_register_driver failed before any match");
+ 		begonia_touch_diag_stage_result(NVT_T01_DRIVER_REGISTERED, ret,
+ 						"spi_register_driver failed");
++#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
++		nvt_panel_registration(false);
++#endif
+ 		return ret;
+ 	}
+ 	if (candidates && atomic_read(&nvt_probe_entries) == 0)
+@@ -2715,12 +2814,18 @@ static int __init nvt_ts_init(void)
+ 					      "spi child exists but spi core never called probe (no match)");
+ 	begonia_touch_diag_stage_result(NVT_T01_DRIVER_REGISTERED, 0,
+ 					"single spi_driver registered");
++#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
++	nvt_panel_registration(true);
++#endif
+ 	pr_info(NVT_LOG_PREFIX "Novatek NVT-ts SPI driver loaded (sole spi_driver)\n");
+ 	return 0;
+ }
+ 
+ static void __exit nvt_ts_exit(void)
+ {
++#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
++	nvt_panel_registration(false);
++#endif
+ 	spi_unregister_driver(&nvt_spi_driver);
+ }
+ 
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index efb431558..2cf2531c5 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -862,6 +862,17 @@ config BEGONIA_POWER_MON
+ 
+ 	  Say M or Y here to include this driver.  If unsure, say N.
+ 
++config BEGONIA_MT6359_PASSIVE_IIO
++	bool "MT6359 passive BAT_TEMP and VBIF IIO provider"
++	depends on BEGONIA_POWER_MON=y && IIO=y && OF
++	default n
++	help
++	  Publish diagnostic 12-bit voltage codes from ADC3 and ADC11 via
++	  the existing MT6359 monitor. No conversion request, mux change,
++	  reset or power control. Not for thermal protection or charging.
++	  Returns -EAGAIN if the result is not ready; hardware sample age
++	  and mux selection are unknown. If unsure, say N.
++
+ config BEGONIA_MT6359_IIO_DIAG
+ 	bool "Begonia MT6359 audited IIO pair diagnostic (build only)"
+ 	depends on IIO=y && OF
+diff --git a/drivers/power/supply/begonia_adc_observe.h b/drivers/power/supply/begonia_adc_observe.h
+new file mode 100644
+index 000000000..daf231edf
+--- /dev/null
++++ b/drivers/power/supply/begonia_adc_observe.h
+@@ -0,0 +1,82 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _BEGONIA_ADC_OBSERVE_H
++#define _BEGONIA_ADC_OBSERVE_H
++#include <linux/types.h>
++#include <linux/errno.h>
++
++/* Selector numbers are MT635x DT ids, not physical ADC numbers.
++ * Stock mt635x-auxadc.c:178-193 and mt6359/registers.h:704,712.
++ */
++#define BEGONIA_MON_TEMP 3
++#define BEGONIA_MON_VBIF 14
++#define BEGONIA_MON_MAX_GAP_MS 30000
++
++struct begonia_mon_track {
++	s64 last_ms, since_ms;
++	u32 valid, not_ready, errors, changes, repeats;
++	int last_rc, last_code;
++};
++
++struct begonia_mon_reader {
++	void *ctx;
++	int (*read)(void *ctx, u32 reg, u32 *word);
++};
++
++static inline int begonia_mon_index(u32 id)
++{
++	if (id == BEGONIA_MON_TEMP)
++		return 0;
++	if (id == BEGONIA_MON_VBIF)
++		return 1;
++	return -EINVAL;
++}
++
++static inline void begonia_mon_increment(u32 *n)
++{
++	if (*n != ~0U)
++		++*n;
++}
++
++/* No held sample is ever returned. Time is successful read start time,
++ * never ADC conversion time. Count consecutive equal observations only.
++ */
++static inline int begonia_mon_observe(const struct begonia_mon_reader *io,
++				      struct begonia_mon_track *track,
++				      u32 id, s64 now, int *val)
++{
++	u32 word = 0;
++	int code, rc;
++
++	if (!io || !io->read || !track || now < 0 || !val || begonia_mon_index(id) < 0)
++		return -EINVAL;
++	rc = io->read(io->ctx, id == BEGONIA_MON_TEMP ? 0x108eU : 0x109eU, &word);
++	if (rc || word > 0xffffU) {
++		begonia_mon_increment(&track->errors);
++		track->last_rc = rc < 0 ? rc : -EIO;
++	} else if (!(word & 0x8000U)) {
++		begonia_mon_increment(&track->not_ready);
++		track->last_rc = -EAGAIN;
++	} else {
++		code = word & 0x0fffU;
++		if (!track->valid || track->last_rc || now < track->last_ms ||
++		    now - track->last_ms > BEGONIA_MON_MAX_GAP_MS) {
++			track->since_ms = now;
++			track->repeats = 0;
++		} else if (track->last_code != code) {
++			begonia_mon_increment(&track->changes);
++			track->since_ms = now;
++			track->repeats = 0;
++		} else {
++			begonia_mon_increment(&track->repeats);
++		}
++		begonia_mon_increment(&track->valid);
++		track->last_ms = now;
++		track->last_code = code;
++		track->last_rc = 0;
++		*val = code;
++		return 0;
++	}
++	track->repeats = 0;
++	return track->last_rc;
++}
++#endif
+diff --git a/drivers/power/supply/begonia_power_mon.c b/drivers/power/supply/begonia_power_mon.c
+index 288de08e1..38ca4bd61 100644
+--- a/drivers/power/supply/begonia_power_mon.c
++++ b/drivers/power/supply/begonia_power_mon.c
+@@ -2,7 +2,7 @@
+ /*
+  * begonia_power_mon.c - read-only MT6359 AUXADC monitor for Xiaomi Begonia
+  *
+- * The vendor boot chain leaves the MT6359 PMIC AUXADC running.  This driver
++ * Boot firmware may leave ADC results, with no freshness guarantee. This driver
+  * passively reads only the ADC result registers through the PMIC regmap.  It
+  * never writes a PMIC register, never requests a conversion and never arms,
+  * changes or disarms a charger, gauge or thermal protection function.
+@@ -37,6 +37,140 @@
+ #include <linux/sysfs.h>
+ #include <linux/types.h>
+ 
++#ifdef CONFIG_BEGONIA_MT6359_PASSIVE_IIO
++#include <linux/iio/iio.h>
++#include <linux/ktime.h>
++#include <linux/mutex.h>
++#include "begonia_adc_observe.h"
++
++/* Share the existing MFD child's regmap, not a second platform binding.
++ * These are register snapshots, not requests. RDY does not establish age
++ * or mux selection. In particular BATID may also use physical ADC3.
++ */
++struct begonia_mon_iio {
++	struct begonia_mon_reader reader;
++	struct mutex lock;
++	struct begonia_mon_track track[2];
++};
++
++static int begonia_mon_reg_read(void *ctx, u32 reg, u32 *word)
++{
++	return regmap_read(ctx, reg, word);
++}
++
++static int begonia_mon_read_raw(struct iio_dev *indio,
++				const struct iio_chan_spec *chan,
++				int *val, int *val2, long mask)
++{
++	struct begonia_mon_iio *priv = iio_priv(indio);
++	int index = begonia_mon_index(chan->channel);
++	int rc;
++
++	if (mask != IIO_CHAN_INFO_RAW || index < 0)
++		return -EINVAL;
++	mutex_lock(&priv->lock);
++	rc = begonia_mon_observe(&priv->reader, &priv->track[index], chan->channel,
++				 ktime_to_ms(ktime_get_boottime()), val);
++	mutex_unlock(&priv->lock);
++	return rc ? rc : IIO_VAL_INT;
++}
++
++static int begonia_mon_xlate(struct iio_dev *indio,
++			     const struct of_phandle_args *spec)
++{
++	if (spec->args_count != 1)
++		return -EINVAL;
++	return begonia_mon_index(spec->args[0]);
++}
++
++static const struct iio_chan_spec begonia_mon_channels[] = {
++	{ .type = IIO_VOLTAGE, .indexed = 1, .channel = BEGONIA_MON_TEMP,
++	  .datasheet_name = "BAT_TEMP", .info_mask_separate = BIT(IIO_CHAN_INFO_RAW) },
++	{ .type = IIO_VOLTAGE, .indexed = 1, .channel = BEGONIA_MON_VBIF,
++	  .datasheet_name = "VBIF", .info_mask_separate = BIT(IIO_CHAN_INFO_RAW) },
++};
++
++/* Snapshot of IIO observations only; looking here never samples hardware. */
++static ssize_t passive_history_show(struct device *dev,
++				    struct device_attribute *attr, char *buf)
++{
++	struct begonia_mon_iio *priv = iio_priv(dev_to_iio_dev(dev));
++	s64 now, age, span;
++	int i, off = 0;
++
++	mutex_lock(&priv->lock);
++	now = ktime_to_ms(ktime_get_boottime());
++	for (i = 0; i < ARRAY_SIZE(priv->track); i++) {
++		struct begonia_mon_track *t = &priv->track[i];
++
++		age = t->valid && now >= t->last_ms ? now - t->last_ms : -1;
++		span = age >= 0 && !t->last_rc ? t->last_ms - t->since_ms : -1;
++		off += sysfs_emit_at(buf, off,
++			"id=%d source=passive_result conversion_age=unknown mux=unverified ready_reads=%u not_ready=%u errors=%u last_rc=%d last_ready_read_age_ms=%lld changes=%u repeats=%u equal_span_ms=%lld gap_limit_ms=%d\n",
++			begonia_mon_channels[i].channel, t->valid, t->not_ready,
++			t->errors, t->valid || t->not_ready || t->errors ? t->last_rc : -ENODATA,
++			age, t->changes, t->repeats, span, BEGONIA_MON_MAX_GAP_MS);
++	}
++	mutex_unlock(&priv->lock);
++	return off;
++}
++static DEVICE_ATTR_RO(passive_history);
++static struct attribute *begonia_mon_iio_attrs[] = {
++	&dev_attr_passive_history.attr, NULL,
++};
++static const struct attribute_group begonia_mon_iio_group = {
++	.attrs = begonia_mon_iio_attrs,
++};
++static const struct iio_info begonia_mon_info = {
++	.read_raw = begonia_mon_read_raw,
++	.of_xlate = begonia_mon_xlate,
++	.attrs = &begonia_mon_iio_group,
++};
++
++static bool begonia_mon_dt_id(struct device_node *node, const char *name, u32 id)
++{
++	struct device_node *child = of_get_child_by_name(node, name);
++	u32 channel;
++	bool ok;
++
++	if (!child)
++		return false;
++	ok = of_device_is_available(child) &&
++	     of_property_count_u32_elems(child, "channel") == 1 &&
++	     !of_property_read_u32(child, "channel", &channel) && channel == id;
++	of_node_put(child);
++	return ok;
++}
++
++static int begonia_mon_register_iio(struct device *dev, struct mt6397_chip *chip)
++{
++	struct device_node *np = dev->of_node;
++	struct begonia_mon_iio *priv;
++	struct iio_dev *indio;
++	u32 cells;
++
++	if (chip->chip_id != MT6359_CHIP_ID || !np || !of_device_is_available(np) ||
++	    !of_device_is_compatible(np, "mediatek,mt6359-auxadc") ||
++	    of_property_read_u32(np, "#io-channel-cells", &cells) || cells != 1 ||
++	    !begonia_mon_dt_id(np, "vbif", BEGONIA_MON_VBIF) ||
++	    !begonia_mon_dt_id(np, "bat_temp", BEGONIA_MON_TEMP))
++		return -ENODEV;
++	indio = devm_iio_device_alloc(dev, sizeof(*priv));
++	if (!indio)
++		return -ENOMEM;
++	priv = iio_priv(indio);
++	mutex_init(&priv->lock);
++	priv->reader.ctx = chip->regmap;
++	priv->reader.read = begonia_mon_reg_read;
++	indio->name = "mt6359-passive-auxadc";
++	indio->modes = INDIO_DIRECT_MODE;
++	indio->info = &begonia_mon_info;
++	indio->channels = begonia_mon_channels;
++	indio->num_channels = ARRAY_SIZE(begonia_mon_channels);
++	return devm_iio_device_register(dev, indio);
++}
++#endif
++
+ /* MT6359 AUXADC result registers (vendor mt6359/registers.h). */
+ #define BEGONIA_MT6359_AUXADC_ADC0	0x1088
+ #define BEGONIA_MT6359_AUXADC_ADC3	0x108e
+@@ -247,6 +381,7 @@ static int begonia_power_mon_probe(struct platform_device *pdev)
+ {
+ 	struct mt6397_chip *chip;
+ 	struct begonia_power_mon *pm;
++	int ret;
+ 
+ 	if (!pdev->dev.parent)
+ 		return -ENODEV;
+@@ -270,7 +405,15 @@ static int begonia_power_mon_probe(struct platform_device *pdev)
+ 		 "read-only AUXADC monitor registered (vbat ratio %u/%u, battemp ratio %u/%u)\n",
+ 		 pm->vbat_num, pm->vbat_den, pm->tbat_num, pm->tbat_den);
+ 
+-	return devm_device_add_group(&pdev->dev, &begonia_power_mon_group);
++	ret = devm_device_add_group(&pdev->dev, &begonia_power_mon_group);
++	if (ret)
++		return ret;
++#ifdef CONFIG_BEGONIA_MT6359_PASSIVE_IIO
++	ret = begonia_mon_register_iio(&pdev->dev, chip);
++	if (ret)
++		dev_warn(&pdev->dev, "passive IIO unavailable (%d), keeping monitor\n", ret);
++#endif
++	return 0;
+ }
+ 
+ static const struct of_device_id begonia_power_mon_of_match[] = {
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 0577421d5..0cb4bfd92 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -89,6 +89,13 @@ config BEGONIA_BOOT_DIAG
+ 	  the device tree identity the kernel actually received and initcall
+ 	  stage markers; not enabled in the normal device target.
+ 
++config BEGONIA_MFG_RAILS
++	bool "Read-only Begonia GPU rail consumers"
++	depends on BEGONIA_GPUFREQ_RO && BEGONIA_DT_COMPAT && REGULATOR && OF
++	help
++	  Resolve VGPU11 and VPU by exact MT6359 provider nodes. Sample
++	  regulator enable flags and selectors only. Never enable the GPU.
++
+ config BEGONIA_DT_COMPAT
+ 	bool "Begonia (MT6785) legacy vendor DT compatibility layer"
+ 	depends on ARCH_MEDIATEK
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index 5a0a17005..fdca75886 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -14,3 +14,6 @@ obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o
+ obj-$(CONFIG_BEGONIA_ANDROID_DIAG) += begonia_android_diag.o
+ obj-$(CONFIG_BEGONIA_ANDROID_OBS) += begonia_android_obs.o
+ obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpufreq.o
++
++obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpu_idx.o
++obj-$(CONFIG_BEGONIA_MFG_RAILS) += begonia_mfg_rails.o
+diff --git a/drivers/soc/mediatek/begonia_dt_compat.c b/drivers/soc/mediatek/begonia_dt_compat.c
+index 0422c568a..0a4278cb9 100644
+--- a/drivers/soc/mediatek/begonia_dt_compat.c
++++ b/drivers/soc/mediatek/begonia_dt_compat.c
+@@ -902,6 +902,10 @@ static int __init begonia_phandle_uses(const void *fdt, u32 handle)
+ 	return uses;
+ }
+ 
++#ifdef CONFIG_BEGONIA_MFG_RAILS
++#include "begonia_mfg_dt.h"
++#endif
++
+ /*
+  * Normalize the vendor UFS host + M-PHY nodes in place.  Every property
+  * update is idempotent and node offsets are re-resolved after each change
+@@ -2755,6 +2759,19 @@ void __init begonia_dt_compat_early_fixup(void)
+ 	}
+ #endif
+ 
++#ifdef CONFIG_BEGONIA_MFG_RAILS
++	if (regs_cloned > 0) {
++		err = begonia_mfg_bind(newfdt);
++		if (err == -EUCLEAN) {
++			fixup_err = err;
++			goto err_free;
++		}
++		if (err)
++			begonia_diag(1, "%s: MFG supplies unchanged (%d)\n",
++				     BEGONIA_DT_TAG, err);
++	}
++#endif
++
+ 	begonia_early_marker("BEGONIA-BOOT: phase=regulators_done renamed=%d\n",
+ 			     regs_cloned);
+ 
+diff --git a/drivers/soc/mediatek/begonia_gpu_idx.c b/drivers/soc/mediatek/begonia_gpu_idx.c
+new file mode 100644
+index 000000000..fb6af39f8
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_gpu_idx.c
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include <linux/begonia_gpu_idx.h>
++#include <linux/errno.h>
++#include <linux/export.h>
++#include <linux/kernel.h>
++
++/* MT6785 mtk_gpufreq_core.h SEG_GPU_DVFS_FREQ0..42, descending kHz.
++ * MT6785T (stock 28) starts at raw index 15, not at the 900 MHz U bin.
++ */
++static const unsigned int opp_khz[] = {
++	900000, 897000, 892000, 888000, 884000, 880000, 875000,
++	871000, 867000, 862000, 858000, 854000, 850000, 835000,
++	821000, 806000, 792000, 778000, 763000, 749000, 735000,
++	720000, 706000, 691000, 677000, 663000, 648000, 634000,
++	620000, 595000, 570000, 545000, 520000, 495000, 470000,
++	445000, 420000, 395000, 370000, 345000, 320000, 295000,
++	270000,
++};
++
++int begonia_gpu_opp_index(unsigned int khz, unsigned int opp_count,
++			  unsigned int *idx)
++{
++	unsigned int first, i;
++
++	if (!idx)
++		return -EINVAL;
++	switch (opp_count) {
++	case 43: /* MT6785U */
++	case 28: /* MT6785T */
++	case 22: /* MT6785 */
++	case 13: /* MT6783 */
++		first = ARRAY_SIZE(opp_khz) - opp_count;
++		break;
++	default:
++		return -EINVAL;
++	}
++	if (!khz)
++		return -ENODATA;
++	/* Half a 26 MHz / 2^14 / {4,8} PLL step is below 199 Hz.
++	 * Nearest-kHz CCF conversion therefore needs no wider tolerance.
++	 * Never clamp an out-of-bin observation to relative index zero.
++	 */
++	if (khz > opp_khz[first] || khz < opp_khz[ARRAY_SIZE(opp_khz) - 1])
++		return -ERANGE;
++	for (i = first; i < ARRAY_SIZE(opp_khz); i++) {
++		if (khz == opp_khz[i]) {
++			*idx = i - first;
++			return 0;
++		}
++	}
++	return -ENOENT;
++}
++EXPORT_SYMBOL_GPL(begonia_gpu_opp_index);
+diff --git a/drivers/soc/mediatek/begonia_mfg_dt.h b/drivers/soc/mediatek/begonia_mfg_dt.h
+new file mode 100755
+index 000000000..14f370330
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_mfg_dt.h
+@@ -0,0 +1,69 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* Called only on the private FDT after MT6359 regulator conversion. */
++static bool __init mfg_available(const void *fdt, int node)
++{
++	int len;
++	const char *s;
++
++	if (node < 0)
++		return false;
++	s = fdt_getprop(fdt, node, "status", &len);
++	return s ? len == 5 && !memcmp(s, "okay", 5) : len == -FDT_ERR_NOTFOUND;
++}
++
++static int __init begonia_mfg_bind(void *fdt)
++{
++	static const char * const nodes[] = { "buck_vgpu11", "buck_vpu" };
++	static const char * const supplies[] = { "vgpu11-supply", "vpu-supply" };
++	const char *path = "/pwrap@1000d000/mt6359-pmic/regulators";
++	int gp = fdt_path_offset(fdt, "/gpufreq");
++	int reg = fdt_path_offset(fdt, path);
++	int i, j, len, ret, present = 0;
++	u32 handles[2];
++
++	if (!mfg_available(fdt, gp) || !mfg_available(fdt, reg) ||
++	    !mfg_available(fdt, fdt_parent_offset(fdt, reg)) ||
++	    !mfg_available(fdt, fdt_path_offset(fdt, "/pwrap@1000d000")) ||
++	    fdt_node_check_compatible(fdt, 0, "mediatek,MT6785") ||
++	    fdt_node_check_compatible(fdt, reg, "mediatek,mt6359-regulator") ||
++	    fdt_node_check_compatible(fdt, gp, "mediatek,mt6785-gpufreq") ||
++	    fdt_node_offset_by_compatible(fdt, -1, "xiaomi,simtray-status") < 0)
++		return -ENODEV;
++
++	for (i = 0; i < 2; i++) {
++		int rail = fdt_subnode_offset(fdt, reg, nodes[i]);
++		const char *s, *name = nodes[i] + 5;
++		const fdt32_t *old;
++
++		if (!mfg_available(fdt, rail))
++			return -ENODEV;
++		s = fdt_getprop(fdt, rail, "regulator-name", &len);
++		if (!s || len != (int)strlen(name) + 1 || memcmp(s, name, len))
++			return -EINVAL;
++		handles[i] = fdt_get_phandle(fdt, rail);
++		if (!handles[i] || handles[i] == ~0U ||
++		    begonia_phandle_uses(fdt, handles[i]) != 1)
++			return -EINVAL;
++		old = fdt_getprop(fdt, gp, supplies[i], &len);
++		if (old) {
++			if (len != 4 || fdt32_to_cpu(*old) != handles[i])
++				return -EEXIST;
++			present++;
++		} else if (len != -FDT_ERR_NOTFOUND) {
++			return -EINVAL;
++		}
++	}
++	if (present)
++		return present == 2 ? 0 : -EEXIST;
++
++	for (i = 0; i < 2; i++) {
++		ret = fdt_setprop_u32(fdt, gp, supplies[i], handles[i]);
++		if (ret) {
++			for (j = 0; j < i; j++)
++				if (fdt_delprop(fdt, gp, supplies[j]))
++					return -EUCLEAN;
++			return -ENOSPC;
++		}
++	}
++	return 0;
++}
+diff --git a/drivers/soc/mediatek/begonia_mfg_rails.c b/drivers/soc/mediatek/begonia_mfg_rails.c
+new file mode 100755
+index 000000000..27a393a9a
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_mfg_rails.c
+@@ -0,0 +1,137 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* MT6785 vendor gpufreq uses VGPU11 for VGPU and VPU for VSRAM_GPU.
++ * These are read-only consumers. No voting, PLL programming or GPU MMIO.
++ */
++#include <linux/begonia_gpufreq.h>
++#include <linux/device.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regulator/consumer.h>
++
++struct mfg_pair {
++	struct regulator *rail[2];
++};
++
++struct mfg_snapshot {
++	int enabled[2];
++	int selector_uv[2];
++};
++
++static int mfg_sample(struct mfg_pair *pair, struct mfg_snapshot *out)
++{
++	struct mfg_snapshot tmp;
++	int i, ret;
++
++	for (i = 0; i < 2; i++) {
++		ret = regulator_is_enabled(pair->rail[i]);
++		if (ret < 0)
++			return ret;
++		tmp.enabled[i] = !!ret;
++		ret = regulator_get_voltage(pair->rail[i]);
++		if (ret < 0)
++			return ret;
++		if (ret < 400000 || ret > 1193750 || ret % 6250)
++			return -ERANGE;
++		tmp.selector_uv[i] = ret;
++	}
++	*out = tmp;
++	return 0;
++}
++
++static ssize_t mfg_rails_show(struct device *dev, struct device_attribute *attr,
++			      char *buf)
++{
++	struct mfg_pair *pair = dev_get_drvdata(dev);
++	struct mfg_snapshot a, b;
++	int ret;
++
++	ret = mfg_sample(pair, &a);
++	if (!ret)
++		ret = mfg_sample(pair, &b);
++	if (ret)
++		return ret;
++	if (memcmp(&a, &b, sizeof(a)))
++		return -EAGAIN;
++	return sysfs_emit(buf, "vgpu11_enabled=%d vgpu11_selector_uv=%d vpu_enabled=%d vpu_selector_uv=%d\n",
++			  a.enabled[0], a.selector_uv[0], a.enabled[1], a.selector_uv[1]);
++}
++static DEVICE_ATTR_RO(mfg_rails);
++
++static ssize_t mfg_suppliers_show(struct device *dev, struct device_attribute *attr,
++				  char *buf)
++{
++	int ret = begonia_mfg_check_suppliers(dev);
++
++	if (ret)
++		return ret;
++	return sysfs_emit(buf, "supplies=2 clocks_resolved=10 power_sequence=unsupported\n");
++}
++static DEVICE_ATTR_RO(mfg_suppliers);
++
++static struct attribute *mfg_attrs[] = {
++	&dev_attr_mfg_rails.attr, &dev_attr_mfg_suppliers.attr, NULL,
++};
++ATTRIBUTE_GROUPS(mfg);
++
++static bool mfg_path(struct device_node *np, const char *path)
++{
++	struct device_node *expected = of_find_node_by_path(path);
++	bool same = expected && expected == np;
++
++	of_node_put(expected);
++	return same;
++}
++
++static int mfg_probe(struct platform_device *pdev)
++{
++	static const char * const names[] = { "vgpu11", "vpu" };
++	static const char * const props[] = { "vgpu11-supply", "vpu-supply" };
++	static const char * const paths[] = {
++		"/pwrap@1000d000/mt6359-pmic/regulators/buck_vgpu11",
++		"/pwrap@1000d000/mt6359-pmic/regulators/buck_vpu",
++	};
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	struct mfg_pair *pair;
++	int i;
++
++	if (!of_machine_is_compatible("mediatek,MT6785") || !np ||
++	    !mfg_path(np, "/gpufreq"))
++		return -ENODEV;
++	pair = devm_kzalloc(dev, sizeof(*pair), GFP_KERNEL);
++	if (!pair)
++		return -ENOMEM;
++	for (i = 0; i < 2; i++) {
++		struct device_node *rail = of_parse_phandle(np, props[i], 0);
++		const char *name;
++		bool valid = rail && of_device_is_available(rail) &&
++			of_property_count_u32_elems(np, props[i]) == 1 &&
++			mfg_path(rail, paths[i]) &&
++			!of_property_read_string(rail, "regulator-name", &name) &&
++			!strcmp(name, names[i]);
++
++		of_node_put(rail);
++		if (!valid)
++			return -EINVAL;
++		pair->rail[i] = devm_regulator_get_optional(dev, names[i]);
++		if (IS_ERR(pair->rail[i]))
++			return dev_err_probe(dev, PTR_ERR(pair->rail[i]),
++					     "%s unavailable\n", names[i]);
++	}
++	platform_set_drvdata(pdev, pair);
++	return 0;
++}
++
++static const struct of_device_id mfg_of_ids[] = {
++	{ .compatible = "mediatek,mt6785-gpufreq" }, { }
++};
++static struct platform_driver mfg_driver = {
++	.probe = mfg_probe,
++	.driver = {
++		.name = "begonia-mfg-rails",
++		.of_match_table = mfg_of_ids,
++		.dev_groups = mfg_groups,
++	},
++};
++builtin_platform_driver(mfg_driver);
+diff --git a/include/linux/begonia_gpu_idx.h b/include/linux/begonia_gpu_idx.h
+new file mode 100644
+index 000000000..bd292b78e
+--- /dev/null
++++ b/include/linux/begonia_gpu_idx.h
+@@ -0,0 +1,12 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _LINUX_BEGONIA_GPU_IDX_H
++#define _LINUX_BEGONIA_GPU_IDX_H
++
++/* Caller selects a known MT6785-family segment by table length. Only a
++ * frequency match, not a detected fuse bin, policy decision or GED commit.
++ * khz is rounded to nearest kHz. On failure *idx remains untouched.
++ */
++int begonia_gpu_opp_index(unsigned int khz, unsigned int opp_count,
++			  unsigned int *idx);
++
++#endif
+diff --git a/include/linux/begonia_panel.h b/include/linux/begonia_panel.h
+index 517e56315..e6e0dc2c5 100644
+--- a/include/linux/begonia_panel.h
++++ b/include/linux/begonia_panel.h
+@@ -8,6 +8,7 @@ struct mipi_dsi_device;
+ 
+ #define BEGONIA_LOCKDOWN_SIZE 8
+ 
++void begonia_nvt_panel_ready(void);
+ int begonia_panel_get_lockdown(u8 *out, size_t len);
+ int mt6785_csot_read_lockdown(struct mipi_dsi_device *panel, u8 *out);
+ 
