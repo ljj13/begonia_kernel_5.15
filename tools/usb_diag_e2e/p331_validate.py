@@ -164,7 +164,7 @@ def main(argv=None):
     report = {
         "schema": "begonia-p331-dynamic-offline-acceptance/1",
         "provenance": "SIMULATED",
-        "scope": "Disposable synthetic fixture values read by init.sim under qemu-user -> PTY -> actual Collector CLI1.6.0 periodic --detail-periodic on -> production Dashboard3.2.0 -> real Chrome; no device, no hardware calibration claim.",
+        "scope": "Disposable synthetic fixture values read by init.sim under qemu-user -> PTY -> actual Collector CLI1.6.0 periodic --detail-periodic on. This validator does not establish a browser capture; that is a separate, explicitly reported check. No device or hardware calibration claim.",
         "all_pass": None, "failed": [], "validation_errors": errors, "checks": checks,
         "session": {k: summary.get(k) for k in ("session", "duration_s", "active_duration_s", "frames_received",
                                                 "close_reason", "protocol_version", "crc_errors", "bad_frames",
