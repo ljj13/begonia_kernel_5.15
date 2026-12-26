@@ -5027,3 +5027,9 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 - 11fe2d23 工具 CI 51995289413；4d56dcf9 CI 51999032595，ID_ONLY hosted 51999037836 通过。离线打包基于 common 第 87 补丁树 e6f834becdc79a19a4114c8bec8f82cc1e28df21，不将云端不同树的构建当作此 boot 的逐位复现。DRM 51999033004 首次 AOSP 503，第二次已链接但缺 btd/bwd open、ops 四符号，未过严格验收。加入诊断 owner，不降低检查。C.34 首次配置与 dash2 的 TEEI=n 冲突，拆分专用 display fragment。双目标本地主包装返回 1，两个 Bazel 日志均完成；分别复验 Image、Image.gz、vmlinux、config 哈希和 ELF proc 检查均通过，以独立 CI 再确认。
 - 功能提交 5015932d4701c345e63387256a5243d389cf2797；89 个内核补丁，common 42435fdbce2453173c3e4379af5bf2e6c2d86778，tree 5d0443759e2b78ab39fc3a04abef1d2c31ede79d。CI 52004700668、native DRM 52004701448、frontends 52004705944 均 success（实际 Thin-LTO full-build）。Collector 129 项通过。两套后续 build-only 不是 boot 授权。
 - Windows `__gki_deliver/p3c32_c33_c34` 按 st04 证据、c33、c34 及工程归档分开。独立复算交付副本 aggregate 与原分析相同；最终提交、全量文件数与 SHA 清单哈希以独立 PowerShell receipt 为准。不上传串号、原始帧、签发材料或原始日志。尚未实现的 GPU 供电、实际调频、实时 ADC 转换、面板身份、故障后自动恢复和其余外设不计通过。
+
+## §55 P3-C.35–36：联合构建与故障返回观测
+
+- C.35（5e8ae176，补丁 90）实现 CSOT 显式授权读取和恢复页、CPU PLL/分频双读、MT6359 IIO 消费、ION import 引用与失败回滚。真实面板授权未添加；频率是寄存器推导而非实测。Midgard 独立补丁增加已确认 GED 历史接口，不拿当前 OPP 冒充提交。尚缺电源序列与 GED 生产者。首个本地联合构建早于重复配置清理，最终 hosted 52011183922 成功。
+- C.36（6961ddb1，补丁 91，tree 617d0ed6d54f408163c3c873e057949c38d360b9）新增 SMB1351 被动识别、Android fork/rename 血缘及可选 PSCI standby 门禁。保留 cpuidle.off；336 条 idle 测试不代表硬件唤醒。CI 52014574732、Thin-LTO 52014575069 成功。旧 C.35 ELF 在 C.36 验收下正确失败 10 项。
+- Windows CM 观察指定父设备离开与重现，要求两次身份和非 fastbootd 核验；主机测试 68 项。仅观察到 stock 父设备，未触发重启。RTC 在正常 bootloader 重启通知路径只读；MT6357/8 的 PDN1 bit 13 不迁移为 MT6359 写入依据。尚无早期挂死后 LK 必进 FASTBOOT 的证据，未执行 E6，不改变设备。交付 `__gki_deliver/p3c35_c36` 仅含离线材料，文件计数与清单摘要见独立回执。
