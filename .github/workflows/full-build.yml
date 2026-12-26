@@ -21,7 +21,7 @@ on:
       target:
         description: "Kleaf dist target"
         required: false
-        default: "//common:kernel_aarch64_begonia_v303_combined_dist"
+        default: "//common:kernel_aarch64_begonia_v304_combined_safe_dist"
         type: string
       lto:
         description: "LTO mode (thin recommended)"
@@ -52,7 +52,7 @@ permissions:
 
 env:
   BASE_COMMIT: afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
-  EXPECTED_TREE: 077ae6e9ffafeda60a443a11be28df1194901dc9
+  EXPECTED_TREE: 870ec329a853689be634f45c754d46f307c56638
 
 jobs:
   # ---------------------------------------------------------------- 资源探测
@@ -146,7 +146,7 @@ jobs:
       WORK_ROOT: ${{ needs.preflight.outputs.root }}
       GKI: ${{ needs.preflight.outputs.root }}/sources/gki
       DIST: ${{ needs.preflight.outputs.root }}/dist
-      TARGET: ${{ inputs.target || '//common:kernel_aarch64_begonia_v303_combined_dist' }}
+      TARGET: ${{ inputs.target || '//common:kernel_aarch64_begonia_v304_combined_safe_dist' }}
       LTO: ${{ inputs.lto || 'thin' }}
       JOBS: ${{ inputs.jobs || '4' }}
     steps:

@@ -1366,6 +1366,18 @@ config TOUCHSCREEN_ZINITIX
 	  To compile this driver as a module, choose M here: the
 	  module will be called zinitix.
 
+config BEGONIA_TOUCH_HW_ISOLATION
+	bool "Hard-isolate Begonia Touch/SPI5 hardware for safe diagnostics"
+	depends on ARCH_MEDIATEK
+	help
+	  When enabled on Begonia, Kbuild omits both the native Novatek
+	  touchscreen driver and the MediaTek spi-mt65xx controller driver from
+	  this kernel.  The passive read-only Touch input diagnostics remain.
+	  This is an explicit compile/link boundary for the isolated combined
+	  diagnostic candidate; it is not a generic Kconfig dependency override
+	  and other SoCs keep the default (n).  Do not enable when Touch or the
+	  MTK SPI controller is required.
+
 config BEGONIA_TOUCH_DIAG
 	bool "Begonia read-only touch input diagnostic interface"
 	depends on INPUT

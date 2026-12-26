@@ -116,5 +116,7 @@ obj-$(CONFIG_TOUCHSCREEN_IQS5XX)	+= iqs5xx.o
 obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
 
 
+ifneq ($(CONFIG_BEGONIA_TOUCH_HW_ISOLATION),y)
 obj-$(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS)	+= novatek/
+endif
 obj-$(CONFIG_BEGONIA_TOUCH_DIAG)	+= begonia_touch_diag.o
