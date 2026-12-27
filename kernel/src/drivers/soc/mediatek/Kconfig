@@ -231,3 +231,12 @@ config BEGONIA_ANDROID_IO
 	help
 	  Record aggregate kernel return values, never buffers or credentials.
 	  A successful ioctl is not proof of a successful HAL or TA operation.
+
+config BEGONIA_BTIF_LOOP
+	bool "Begonia isolated BTIF controller self-test"
+	depends on ARM64 && OF && PM && COMMON_CLK
+	default n
+	help
+	  Bounded internal PIO exchange, not HCI. Requires separate exclusive
+	  ownership of a physically isolated controller with an idle FIFO.
+	  Never enable on a running CONSYS transport.

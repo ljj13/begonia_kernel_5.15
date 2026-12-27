@@ -5095,3 +5095,7 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 
 ## §62 主副充电器状态读取（C.39 后续）
 - 第 104 补丁，tree 0531e08d1048b8c36ac09223f83efa4e30372874。p345_chg01 独立配置 BEGONIA_CHARGER_STABLE_READ=y，FG_ACTIVE 关闭。MT6360 power_supply 在所选状态前后核对 DEV_INFO、CHRDET_EXT，并双读 CHG_STAT 或 USB_STATUS1；离线不猜放电，充电故障返回 EIO。SMB1351 secondary_status 在双读 STATUS4 两侧核对版本、修订，拒绝全 FF。读取失败或观测到变化不发布新样本。仍非原子快照，无法排除两读之间的往返变化；旧 proc 保留对照，未设置充电参数。UBSan 覆盖两组各 65536 对状态、12 处超时、拔线、ID 变化和非法寄存器；本地 Thin-LTO 链接 bc_pmu_read、bc_smb_read、两个属性回调及副充探测。未实测 E5 的设备占用者或真实充电状态。
+- 主副充 882a79c2 CI 52137500535 和 hosted 52137500849 成功，Windows p3c45_chg_offline_882a79c2 11/11 复验。
+
+## §63 MT6785 BTIF 控制器（C.45 后续）
+- 第 105 补丁，tree 29ba0339dba05d669918971c128da1bf38575cde。p345_btif01 新增独立内部 PIO 回环，默认关闭，不匹配 stock 节点。按实机 FDT 要求独占 0x1100c000、0x11000b80、0x11000c00 三窗，仅映射第一窗。需独立物理隔离与上电交接；管理 runtime PM、btifc，检查 DMA、IRQ、睡眠、握手和 FIFO，设置回环位并核对，四字节逐个读写、限次等待，恢复触发寄存器并回读。失败不重发，保留资源并报告隔离要求；超时可能遗留字节，不能靠软件保证物理复位或隔离。UBSan 模拟寄存器覆盖六种忙、逐字节超时、数据不符、MMIO 异常和使能/恢复失败。本地 Thin-LTO 最终链接 bb_probe/get/level/rx/tx、loop_result_show。未创建节点、未执行真实回环；不含 CONSYS 固件、STP、HCI、DMA 传输或蓝牙联网。

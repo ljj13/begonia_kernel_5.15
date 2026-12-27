@@ -1,0 +1,339 @@
+From 0e4d82eb88390d8a56663f2f3d856f3031bb42db Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 00:50:37 +0800
+Subject: [PATCH] soc: mediatek: add isolated MT6785 BTIF PIO loopback probe
+
+---
+ BUILD.bazel                                   |  62 +++++++++
+ .../configs/begonia_gki_p345_btif.config      |   1 +
+ drivers/soc/mediatek/Kconfig                  |   9 ++
+ drivers/soc/mediatek/Makefile                 |   1 +
+ drivers/soc/mediatek/begonia-btif.c           | 126 ++++++++++++++++++
+ drivers/soc/mediatek/begonia-btif.h           |  81 +++++++++++
+ 6 files changed, 280 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p345_btif.config
+ create mode 100644 drivers/soc/mediatek/begonia-btif.c
+ create mode 100644 drivers/soc/mediatek/begonia-btif.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index ea23d5f32..c8d0d943a 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5666,3 +5666,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p345_btif_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p345_btif",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p345_btif_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p345_btif.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p345_btif_dist",
++    data = [
++        ":kernel_aarch64_begonia_p345_btif",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p345_btif.config b/arch/arm64/configs/begonia_gki_p345_btif.config
+new file mode 100644
+index 000000000..748258bd9
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p345_btif.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_BTIF_LOOP=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 5245e9bd6..812c610fe 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -231,3 +231,12 @@ config BEGONIA_ANDROID_IO
+ 	help
+ 	  Record aggregate kernel return values, never buffers or credentials.
+ 	  A successful ioctl is not proof of a successful HAL or TA operation.
++
++config BEGONIA_BTIF_LOOP
++	bool "Begonia isolated BTIF controller self-test"
++	depends on ARM64 && OF && PM && COMMON_CLK
++	default n
++	help
++	  Bounded internal PIO exchange, not HCI. Requires separate exclusive
++	  ownership of a physically isolated controller with an idle FIFO.
++	  Never enable on a running CONSYS transport.
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index 108d5a732..180590cf5 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -19,3 +19,4 @@ obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpu_idx.o
+ obj-$(CONFIG_BEGONIA_MFG_RAILS) += begonia_mfg_rails.o
+ 
+ obj-$(CONFIG_BEGONIA_ANDROID_IO) += begonia_android_io.o
++obj-$(CONFIG_BEGONIA_BTIF_LOOP) += begonia-btif.o
+diff --git a/drivers/soc/mediatek/begonia-btif.c b/drivers/soc/mediatek/begonia-btif.c
+new file mode 100644
+index 000000000..9dbed726a
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-btif.c
+@@ -0,0 +1,126 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Internal PIO only. Does not boot CONSYS or expose a raw transport. */
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include "begonia-btif.h"
++
++struct bb_port {
++	void __iomem *base;
++	int result;
++	unsigned int matched;
++};
++
++static unsigned int bb_get(void *ctx, unsigned int offset)
++{
++	struct bb_port *p = ctx;
++
++	return readl(p->base + offset);
++}
++
++static void bb_level(void *ctx, unsigned int value)
++{
++	struct bb_port *p = ctx;
++
++	writel(value, p->base + BB_TRI);
++}
++
++static void bb_tx(void *ctx, unsigned char byte)
++{
++	struct bb_port *p = ctx;
++
++	writeb(byte, p->base);
++}
++
++static unsigned char bb_rx(void *ctx)
++{
++	struct bb_port *p = ctx;
++
++	return readb(p->base);
++}
++
++static void bb_pause(void)
++{
++	usleep_range(10, 30);
++}
++
++static const struct bb_ops bb_io = {
++	.get = bb_get, .level = bb_level, .rx = bb_rx, .tx = bb_tx, .pause = bb_pause,
++};
++
++static ssize_t loop_result_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct bb_port *p = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "internal_pio result=%d matched=%u quarantine=%d\n",
++			  p->result, p->matched, !!p->result);
++}
++static DEVICE_ATTR_RO(loop_result);
++
++static struct attribute *bb_attrs[] = { &dev_attr_loop_result.attr, NULL };
++ATTRIBUTE_GROUPS(bb);
++
++static int bb_probe(struct platform_device *pdev)
++{
++	static const unsigned long addresses[] = { 0x1100c000, 0x11000b80, 0x11000c00 };
++	struct device *dev = &pdev->dev;
++	struct resource *res;
++	struct bb_port *p;
++	struct clk *clk;
++	int i, ret;
++
++	if (!of_machine_is_compatible("mediatek,MT6785") ||
++	    !of_property_read_bool(dev->of_node, "xiaomi,isolated-btif-handoff") ||
++	    of_device_is_compatible(dev->of_node, "mediatek,btif"))
++		return -EPERM;
++	for (i = 0; i < ARRAY_SIZE(addresses); i++) {
++		res = platform_get_resource(pdev, IORESOURCE_MEM, i);
++		if (!res || res->start != addresses[i] || resource_size(res) != (i ? 128 : 4096))
++			return -EINVAL;
++		if (!devm_request_mem_region(dev, res->start, resource_size(res), dev_name(dev)))
++			return -EBUSY;
++	}
++	p = devm_kzalloc(dev, sizeof(*p), GFP_KERNEL);
++	if (!p)
++		return -ENOMEM;
++	p->base = devm_ioremap(dev, addresses[0], 4096);
++	if (!p->base)
++		return -ENOMEM;
++	clk = devm_clk_get(dev, "btifc");
++	if (IS_ERR(clk))
++		return PTR_ERR(clk);
++	platform_set_drvdata(pdev, p);
++	pm_runtime_enable(dev);
++	ret = pm_runtime_resume_and_get(dev);
++	if (ret < 0)
++		goto disable;
++	ret = clk_prepare_enable(clk);
++	if (!ret) {
++		p->result = bb_run(&bb_io, p, &p->matched);
++		clk_disable_unprepare(clk);
++		/* Keep the resources claimed even after a failed exchange. */
++		if (p->result)
++			dev_err(dev, "BTIF isolated test failed %d; keep isolated until reset\n",
++				p->result);
++	}
++	pm_runtime_put_sync(dev);
++disable:
++	pm_runtime_disable(dev);
++	return ret;
++}
++
++static const struct of_device_id bb_match[] = {
++	{ .compatible = "xiaomi,begonia-btif-loop-lab" }, {}
++};
++MODULE_DEVICE_TABLE(of, bb_match);
++static struct platform_driver bb_driver = {
++	.driver = { .name = "begonia-btif-loop", .of_match_table = bb_match,
++		    .dev_groups = bb_groups, .suppress_bind_attrs = true },
++	.probe = bb_probe,
++};
++module_platform_driver(bb_driver);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/mediatek/begonia-btif.h b/drivers/soc/mediatek/begonia-btif.h
+new file mode 100644
+index 000000000..f78196c1f
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-btif.h
+@@ -0,0 +1,81 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* MT6785 BTIF PIO layout: btif_priv.h and btif_plat.c, mt6785-linux 91d9e26ce3f7. */
++#ifndef BEGONIA_BTIF_H
++#define BEGONIA_BTIF_H
++#define BB_IER 0x04
++#define BB_LSR 0x14
++#define BB_SLEEP 0x48
++#define BB_DMA 0x4c
++#define BB_TRI 0x60
++#define BB_HANDSHAKE 0x6c
++#define BB_LOOP 0x80
++#define BB_DR 1
++#define BB_TEMT 0x40
++struct bb_ops {
++	unsigned int (*get)(void *, unsigned int);
++	void (*level)(void *, unsigned int);
++	void (*tx)(void *, unsigned char);
++	unsigned char (*rx)(void *);
++	void (*pause)(void);
++};
++
++static inline int bb_wait(const struct bb_ops *ops, void *ctx, unsigned int want)
++{
++	unsigned int i, v;
++
++	for (i = 0; i < 100; i++) {
++		v = ops->get(ctx, BB_LSR);
++		if (v == ~0U)
++			return -EIO;
++		if ((v & (BB_TEMT | BB_DR)) == want)
++			return 0;
++		ops->pause();
++	}
++	return -ETIMEDOUT;
++}
++
++/* Only on a hardware-isolated, powered, idle block. Never reset or flush
++ * firmware-owned queues. A timeout may leave one pending byte: quarantine
++ * the endpoint until external reset, do not retry the stream.
++ */
++static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *count)
++{
++	static const unsigned char pattern[] = { 0x55, 0xaa, 0x00, 0xff };
++	unsigned int old, i;
++	int ret;
++
++	*count = 0;
++	old = ops->get(ctx, BB_TRI);
++	if (old & ~0x7fU || ops->get(ctx, BB_IER) ||
++	    (ops->get(ctx, BB_DMA) & 3) || (ops->get(ctx, BB_SLEEP) & 1) ||
++	    (ops->get(ctx, BB_HANDSHAKE) & 1) ||
++	    (ops->get(ctx, BB_LSR) & (BB_TEMT | BB_DR)) != BB_TEMT)
++		return -EBUSY;
++	ops->level(ctx, old | BB_LOOP);
++	ret = -EIO;
++	for (i = 0; i < sizeof(pattern); i++) {
++		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
++			ret = -EIO;
++			break;
++		}
++		ret = bb_wait(ops, ctx, BB_TEMT);
++		if (ret)
++			break;
++		ops->tx(ctx, pattern[i]);
++		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR);
++		if (ret)
++			break;
++		if (ops->rx(ctx) != pattern[i]) {
++			ret = -EBADMSG;
++			break;
++		}
++		(*count)++;
++	}
++	if (!ret)
++		ret = bb_wait(ops, ctx, BB_TEMT);
++	ops->level(ctx, old);
++	if (ops->get(ctx, BB_TRI) != old)
++		return -EUCLEAN;
++	return ret;
++}
++#endif

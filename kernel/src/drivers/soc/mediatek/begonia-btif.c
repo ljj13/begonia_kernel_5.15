@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Internal PIO only. Does not boot CONSYS or expose a raw transport. */
+#include <linux/clk.h>
+#include <linux/delay.h>
+#include <linux/io.h>
+#include <linux/module.h>
+#include <linux/of.h>
+#include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
+#include "begonia-btif.h"
+
+struct bb_port {
+	void __iomem *base;
+	int result;
+	unsigned int matched;
+};
+
+static unsigned int bb_get(void *ctx, unsigned int offset)
+{
+	struct bb_port *p = ctx;
+
+	return readl(p->base + offset);
+}
+
+static void bb_level(void *ctx, unsigned int value)
+{
+	struct bb_port *p = ctx;
+
+	writel(value, p->base + BB_TRI);
+}
+
+static void bb_tx(void *ctx, unsigned char byte)
+{
+	struct bb_port *p = ctx;
+
+	writeb(byte, p->base);
+}
+
+static unsigned char bb_rx(void *ctx)
+{
+	struct bb_port *p = ctx;
+
+	return readb(p->base);
+}
+
+static void bb_pause(void)
+{
+	usleep_range(10, 30);
+}
+
+static const struct bb_ops bb_io = {
+	.get = bb_get, .level = bb_level, .rx = bb_rx, .tx = bb_tx, .pause = bb_pause,
+};
+
+static ssize_t loop_result_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct bb_port *p = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "internal_pio result=%d matched=%u quarantine=%d\n",
+			  p->result, p->matched, !!p->result);
+}
+static DEVICE_ATTR_RO(loop_result);
+
+static struct attribute *bb_attrs[] = { &dev_attr_loop_result.attr, NULL };
+ATTRIBUTE_GROUPS(bb);
+
+static int bb_probe(struct platform_device *pdev)
+{
+	static const unsigned long addresses[] = { 0x1100c000, 0x11000b80, 0x11000c00 };
+	struct device *dev = &pdev->dev;
+	struct resource *res;
+	struct bb_port *p;
+	struct clk *clk;
+	int i, ret;
+
+	if (!of_machine_is_compatible("mediatek,MT6785") ||
+	    !of_property_read_bool(dev->of_node, "xiaomi,isolated-btif-handoff") ||
+	    of_device_is_compatible(dev->of_node, "mediatek,btif"))
+		return -EPERM;
+	for (i = 0; i < ARRAY_SIZE(addresses); i++) {
+		res = platform_get_resource(pdev, IORESOURCE_MEM, i);
+		if (!res || res->start != addresses[i] || resource_size(res) != (i ? 128 : 4096))
+			return -EINVAL;
+		if (!devm_request_mem_region(dev, res->start, resource_size(res), dev_name(dev)))
+			return -EBUSY;
+	}
+	p = devm_kzalloc(dev, sizeof(*p), GFP_KERNEL);
+	if (!p)
+		return -ENOMEM;
+	p->base = devm_ioremap(dev, addresses[0], 4096);
+	if (!p->base)
+		return -ENOMEM;
+	clk = devm_clk_get(dev, "btifc");
+	if (IS_ERR(clk))
+		return PTR_ERR(clk);
+	platform_set_drvdata(pdev, p);
+	pm_runtime_enable(dev);
+	ret = pm_runtime_resume_and_get(dev);
+	if (ret < 0)
+		goto disable;
+	ret = clk_prepare_enable(clk);
+	if (!ret) {
+		p->result = bb_run(&bb_io, p, &p->matched);
+		clk_disable_unprepare(clk);
+		/* Keep the resources claimed even after a failed exchange. */
+		if (p->result)
+			dev_err(dev, "BTIF isolated test failed %d; keep isolated until reset\n",
+				p->result);
+	}
+	pm_runtime_put_sync(dev);
+disable:
+	pm_runtime_disable(dev);
+	return ret;
+}
+
+static const struct of_device_id bb_match[] = {
+	{ .compatible = "xiaomi,begonia-btif-loop-lab" }, {}
+};
+MODULE_DEVICE_TABLE(of, bb_match);
+static struct platform_driver bb_driver = {
+	.driver = { .name = "begonia-btif-loop", .of_match_table = bb_match,
+		    .dev_groups = bb_groups, .suppress_bind_attrs = true },
+	.probe = bb_probe,
+};
+module_platform_driver(bb_driver);
+MODULE_LICENSE("GPL");

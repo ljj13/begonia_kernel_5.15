@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* MT6785 BTIF PIO layout: btif_priv.h and btif_plat.c, mt6785-linux 91d9e26ce3f7. */
+#ifndef BEGONIA_BTIF_H
+#define BEGONIA_BTIF_H
+#define BB_IER 0x04
+#define BB_LSR 0x14
+#define BB_SLEEP 0x48
+#define BB_DMA 0x4c
+#define BB_TRI 0x60
+#define BB_HANDSHAKE 0x6c
+#define BB_LOOP 0x80
+#define BB_DR 1
+#define BB_TEMT 0x40
+struct bb_ops {
+	unsigned int (*get)(void *, unsigned int);
+	void (*level)(void *, unsigned int);
+	void (*tx)(void *, unsigned char);
+	unsigned char (*rx)(void *);
+	void (*pause)(void);
+};
+
+static inline int bb_wait(const struct bb_ops *ops, void *ctx, unsigned int want)
+{
+	unsigned int i, v;
+
+	for (i = 0; i < 100; i++) {
+		v = ops->get(ctx, BB_LSR);
+		if (v == ~0U)
+			return -EIO;
+		if ((v & (BB_TEMT | BB_DR)) == want)
+			return 0;
+		ops->pause();
+	}
+	return -ETIMEDOUT;
+}
+
+/* Only on a hardware-isolated, powered, idle block. Never reset or flush
+ * firmware-owned queues. A timeout may leave one pending byte: quarantine
+ * the endpoint until external reset, do not retry the stream.
+ */
+static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *count)
+{
+	static const unsigned char pattern[] = { 0x55, 0xaa, 0x00, 0xff };
+	unsigned int old, i;
+	int ret;
+
+	*count = 0;
+	old = ops->get(ctx, BB_TRI);
+	if (old & ~0x7fU || ops->get(ctx, BB_IER) ||
+	    (ops->get(ctx, BB_DMA) & 3) || (ops->get(ctx, BB_SLEEP) & 1) ||
+	    (ops->get(ctx, BB_HANDSHAKE) & 1) ||
+	    (ops->get(ctx, BB_LSR) & (BB_TEMT | BB_DR)) != BB_TEMT)
+		return -EBUSY;
+	ops->level(ctx, old | BB_LOOP);
+	ret = -EIO;
+	for (i = 0; i < sizeof(pattern); i++) {
+		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
+			ret = -EIO;
+			break;
+		}
+		ret = bb_wait(ops, ctx, BB_TEMT);
+		if (ret)
+			break;
+		ops->tx(ctx, pattern[i]);
+		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR);
+		if (ret)
+			break;
+		if (ops->rx(ctx) != pattern[i]) {
+			ret = -EBADMSG;
+			break;
+		}
+		(*count)++;
+	}
+	if (!ret)
+		ret = bb_wait(ops, ctx, BB_TEMT);
+	ops->level(ctx, old);
+	if (ops->get(ctx, BB_TRI) != old)
+		return -EUCLEAN;
+	return ret;
+}
+#endif
