@@ -23,22 +23,33 @@ struct bfg_bus {
 
 static int bfg_release(struct bfg_bus *b)
 {
+	unsigned int status;
 	int drop, ret = b->update(b->ctx, BFG_CTL, BFG_CMD, BFG_CLEAR);
 
 	if (!ret)
 		ret = b->wait(b->ctx, 0);
 	drop = b->update(b->ctx, BFG_CTL, BFG_CMD, 0);
+	if (!ret && !drop) {
+		ret = b->read(b->ctx, BFG_CTL, &status);
+		if (!ret && (status & (BFG_CMD | BFG_ACK)))
+			ret = -EIO;
+	}
 	b->dirty = !!(ret || drop);
 	return ret ? ret : drop;
 }
 
 static int bfg_stop(struct bfg_bus *b)
 {
+	unsigned int status;
 	int ret = b->dirty ? bfg_release(b) : 0;
 	int off = 0;
 
 	if (b->restore_off) {
 		off = b->update(b->ctx, BFG_ON_REG, 1, 0);
+		if (!off)
+			off = b->read(b->ctx, BFG_ON_REG, &status);
+		if (!off && (status & 1))
+			off = -EIO;
 		if (!off)
 			b->restore_off = 0;
 	}

@@ -5125,3 +5125,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §68 C.45 独占 BTIF GPS PIO 接收父端
 - 第 111 补丁，tree 2fe5634f15a0644e12e6371218999341dafa8a63。p345_gpio2（指 GPS PIO 通道 2，并非 GPIO2）在独占且外部已供电的实验节点下注册 §67 子设备。要求 stock BTIF 和 CONSYS 均停用，独占三段资源，通过 runtime PM、btifc、LSR 和 readb 读取 FIFO。拒绝非空交接、DMA、IRQ、环回、睡眠和握手；单次流，关闭清零、撤销时钟与 PM，活跃时禁止系统挂起。没有新增 DT 节点。
 - 按 Suzaku stp_core.c 9c6eb85f1dfd:1773–1844、1886–1909，采用 mandatory BTIF 非 SDIO 帧，1–1999 B，只接受通道 2，严格要求保留字节和尾部两字节为零（非校验和）。不在载荷中搜索同步字。ASan/UBSan 用寄存器替身逐字节输入全部 1999 种合法长度并通过 §67 续送到 37 字节接收端；2097 种非法长度、5 种帧错误、6 种寄存器故障通过。Thin-LTO 最终 ELF 核实 bg_probe/claim/receive/release、bgn_probe/poll、gnss_insert_raw。未验证实际 FIFO 吞吐、溢出或失步；此驱动不启动 WMT、固件和共享多路传输，不等同正常 GNSS 定位。
+- 第 111 补丁 CI 52162186329 通过；hosted 52162187531 已启动。
+
+## §69 C.39 主动 ADC 的迟到转换与温度参考漂移
+- 第 112 补丁，tree 131fc68c4dc7584e349d6dffdb118d550da1def3。p339_fg 独立实验目标保留被动对照。电压只请求 ADC0；温度按 VBIF11 → NTC3 → VBIF11 采样，以两次参考均值换算，越界拒绝，参考变化超过 xiaomi,vbif-max-drift-mv 返回 -EAGAIN。默认要求两次毫伏数相等；这是保守实验策略，并非 PMIC 精度保证。
+- 写请求返回不确定或等候超时后，本实例禁止再次触发 AUXADC，以免上轮迟到 RDY 被当成本轮结果；不复位共享 ADC，须外部确认静止后重新探测。独立 FGADC 锁存释放与 FG_ON 回滚均读回验证，失败保留清理标志。ASan/UBSan：18 个事务注错、静默丢写、迟到转换隔离和 4096 种末次 VBIF 原码通过。Thin-LTO 最终链接存在 fg_probe、fg_get、bfg_convert、bfg_release 和 begonia_battery_probe。未上机，不能证明 E5 旧值现象已在硬件消失。

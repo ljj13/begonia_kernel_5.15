@@ -14,6 +14,8 @@
 struct bfg {
 	struct mutex lock;
 	struct bfg_bus bus;
+	struct bfg_adc adc;
+	u32 drift_mv;
 	struct begonia_bat_profile profile;
 	u32 rfg, tune, full, base_car, base_pm, ocv;
 	bool anchored, stopped;
@@ -62,28 +64,19 @@ static int fg_scale(struct bfg *g, struct bfg_raw *raw, bool average, int *ua)
 static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
 {
 	struct bfg_raw raw;
-	int mv, rail, ntc, ret;
+	int mv, ret;
 	s64 delta, charge;
-	u64 ohms;
 
 	if (g->stopped)
 		return -ESHUTDOWN;
-	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW || prop == POWER_SUPPLY_PROP_TEMP) {
-		ret = bfg_adc_read(g->bus.ctx, &mv, &rail, &ntc);
+	if (prop == POWER_SUPPLY_PROP_TEMP)
+		return bfg_temperature(&g->adc, g->drift_mv, out);
+	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
+		ret = bfg_convert(&g->adc, 0, &mv);
 		if (ret)
 			return ret;
-		if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
-			if (mv < 2000 || mv > 5000)
-				return -ERANGE;
-			*out = mv * 1000;
-			return 0;
-		}
-		if (rail < 2500 || rail > 3100 || ntc <= 0 || ntc >= rail)
-			return -ERANGE;
-		ohms = div_u64((u64)ntc * BEGONIA_BAT_TEMP_PULLUP_OHM, rail - ntc);
-		if (ohms < 3014 || ohms > 195652)
-			return -ERANGE;
-		return begonia_bat_ntc_res_to_temp_tenths(ohms, out);
+		*out = mv * 1000;
+		return 0;
 	}
 	ret = bfg_sample(&g->bus, &raw);
 	if (ret)
@@ -204,6 +197,13 @@ static int fg_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 	mutex_init(&g->lock);
+	/* No drift allowance unless a qualified lab profile supplies one. */
+	if (of_find_property(np, "xiaomi,vbif-max-drift-mv", NULL) &&
+	    (of_property_count_u32_elems(np, "xiaomi,vbif-max-drift-mv") != 1 ||
+	     of_property_read_u32(np, "xiaomi,vbif-max-drift-mv", &g->drift_mv) ||
+	     g->drift_mv > 600))
+		return -EINVAL;
+	g->adc.map = chip->regmap;
 	g->bus.ctx = chip->regmap;
 	g->bus.read = fg_read;
 	g->bus.update = fg_update;

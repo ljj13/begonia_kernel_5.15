@@ -7,7 +7,7 @@
 #include <asm-generic/errno.h>
 #include "begonia_battery_calc.h"
 #include "begonia_fg_txn.h"
-struct sim { unsigned int ctl, on; int n, fail, timeout, lost; };
+struct sim { unsigned int ctl, on; int n, fail, timeout, lost, ignored; };
 static int err(struct sim *s) { return ++s->n == s->fail ? -EIO : 0; }
 static int rd(void *p, unsigned int r, unsigned int *v)
 {
@@ -30,6 +30,7 @@ static int wr(void *p, unsigned int r, unsigned int mask, unsigned int v)
 	struct sim *s = p;
 	unsigned int *reg = r == BFG_CTL ? &s->ctl : &s->on;
 	assert((r == BFG_CTL && mask == 9) || (r == BFG_ON_REG && mask == 1));
+	if (!v && s->ignored == (int)r) return 0;
 	*reg = (*reg & ~mask) | v;
 	return err(s); /* uncertain write reached device */
 }
@@ -61,17 +62,18 @@ static void run(int fail, int timeout, int lost, int already)
 	assert(s.ctl == 0x40 && s.on == 6u + already);
 }
 #define BIT(n) (1u << (n))
-struct regmap { int ch, phase, stale, never, bad; };
+struct regmap { int ch, phase, stale, never, bad, count, drift, fail_read; };
 static int regmap_write(struct regmap *m, int r, unsigned int v)
 {
 	assert(r == 0x1108 && (v == 1 || v == 8 || v == 2048));
 	m->ch = __builtin_ctz(v); m->phase = 1;
-	return m->bad == m->ch ? -EIO : 0;
+	return m->bad == ++m->count ? -EIO : 0;
 }
 static int regmap_read(struct regmap *m, int r, unsigned int *v)
 {
 	int ch = (r - 0x1088) / 2;
-	*v = 0x8000 | (ch == 0 ? 21320 : ch == 11 ? 2549 : 749);
+	if (m->fail_read) return -EIO;
+	*v = 0x8000 | (ch == 0 ? 21320 : ch == 11 ? 2549 + (m->count == 3 ? m->drift : 0) : 749);
 	if (m->phase && m->ch == ch && !m->stale && (m->phase++ == 1 || m->never))
 		*v &= 0x7fff;
 	return 0;
@@ -85,13 +87,35 @@ int main(void)
 	struct bfg_bus b = { .ctx=&s, .read=rd, .update=wr, .wait=wait_ack };
 	int i;
 	assert(bfg_start(&b) == -EBUSY && s.n == 1 && s.ctl == BFG_ACK);
-	for (i = 0; i <= 17; i++) run(i, 0, 0, 0);
+	for (i = 0; i <= 18; i++) run(i, 0, 0, 0);
 	run(0, 1, 0, 0); run(0, 2, 0, 0); run(0, 0, 1, 0); run(0, 0, 0, 1);
-	for (i = 0; i < 6; i++) {
-		struct regmap m = { .stale=i==1, .never=i==2, .bad=i==3?0:i==4?11:i==5?3:-1 };
-		int v=-1, r=-1, t=-1, ret=bfg_adc_read(&m,&v,&r,&t);
-		if (!i) assert(!ret && v==4098 && r==2800 && t==822);
-		else assert(ret == (i<3?-ETIMEDOUT:-EIO) && v==-1 && r==-1 && t==-1);
+	s.ctl = 0; s.ignored = BFG_CTL;
+	struct bfg_raw raw = { .car=123 };
+	assert(!bfg_start(&b));
+	assert(bfg_sample(&b,&raw)==-EIO && b.dirty && raw.car==123);
+	s.ignored = BFG_ON_REG;
+	assert(!bfg_sample(&b,&raw) && !b.dirty);
+	assert(bfg_stop(&b)==-EIO && b.restore_off);
+	s.ignored = 0;
+	assert(!bfg_stop(&b) && !b.restore_off);
+	for (i=0; i<8; i++) {
+		struct regmap m = { .stale=i==1, .never=i==2, .bad=i-2, .drift=i==6?10:0, .fail_read=i==7 };
+		struct bfg_adc adc = { .map=&m };
+		int t=-999, ret=bfg_temperature(&adc,0,&t), count=m.count;
+		if (!i) { assert(!ret && count==3 && t>=230 && t<=260); continue; }
+		assert(t==-999 && ret==(i<3?-ETIMEDOUT:i==6?-EAGAIN:-EIO));
+		m.stale=m.never=m.bad=m.fail_read=0;
+		if (i<=5) {
+			assert(adc.uncertain && bfg_convert(&adc,0,&t)==-EIO);
+			assert(m.count==count && t==-999);
+		} else assert(!adc.uncertain && !bfg_convert(&adc,0,&t) && t==4098);
 	}
-	puts("PASS FGADC transaction, 17 injected faults, timeouts, lost ACK, external ownership, ADC freshness and rollback");
+	for (i=-2549; i<=1546; i++) {
+		struct regmap m = { .drift=i };
+		struct bfg_adc adc = { .map=&m };
+		int t=-999, mv=(2549+i)*4500/4096, ret=bfg_temperature(&adc,5,&t);
+		assert(ret == (mv<2500 || mv>3100 ? -ERANGE : mv<2795 || mv>2805 ? -EAGAIN : 0));
+		assert(!adc.uncertain && (ret ? t==-999 : t>=230 && t<=260));
+	}
+	puts("PASS 18 FG faults, ignored clear/off, 4096 VBIF codes, timeout quarantine, independent VBAT");
 }

@@ -1,0 +1,194 @@
+From b30f9f4df49a2e0649d747612a6288a239180382 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 04:11:02 +0800
+Subject: [PATCH] power: supply: quarantine uncertain MT6359 strobes and
+ bracket NTC
+
+---
+ drivers/power/supply/begonia_fg_active.c | 32 ++++++++---------
+ drivers/power/supply/begonia_fg_adc.h    | 46 ++++++++++++++++++------
+ drivers/power/supply/begonia_fg_txn.h    | 11 ++++++
+ 3 files changed, 63 insertions(+), 26 deletions(-)
+
+diff --git a/drivers/power/supply/begonia_fg_active.c b/drivers/power/supply/begonia_fg_active.c
+index 6c0b09445..77155e5e7 100644
+--- a/drivers/power/supply/begonia_fg_active.c
++++ b/drivers/power/supply/begonia_fg_active.c
+@@ -14,6 +14,8 @@
+ struct bfg {
+ 	struct mutex lock;
+ 	struct bfg_bus bus;
++	struct bfg_adc adc;
++	u32 drift_mv;
+ 	struct begonia_bat_profile profile;
+ 	u32 rfg, tune, full, base_car, base_pm, ocv;
+ 	bool anchored, stopped;
+@@ -62,28 +64,19 @@ static int fg_scale(struct bfg *g, struct bfg_raw *raw, bool average, int *ua)
+ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
+ {
+ 	struct bfg_raw raw;
+-	int mv, rail, ntc, ret;
++	int mv, ret;
+ 	s64 delta, charge;
+-	u64 ohms;
+ 
+ 	if (g->stopped)
+ 		return -ESHUTDOWN;
+-	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW || prop == POWER_SUPPLY_PROP_TEMP) {
+-		ret = bfg_adc_read(g->bus.ctx, &mv, &rail, &ntc);
++	if (prop == POWER_SUPPLY_PROP_TEMP)
++		return bfg_temperature(&g->adc, g->drift_mv, out);
++	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
++		ret = bfg_convert(&g->adc, 0, &mv);
+ 		if (ret)
+ 			return ret;
+-		if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
+-			if (mv < 2000 || mv > 5000)
+-				return -ERANGE;
+-			*out = mv * 1000;
+-			return 0;
+-		}
+-		if (rail < 2500 || rail > 3100 || ntc <= 0 || ntc >= rail)
+-			return -ERANGE;
+-		ohms = div_u64((u64)ntc * BEGONIA_BAT_TEMP_PULLUP_OHM, rail - ntc);
+-		if (ohms < 3014 || ohms > 195652)
+-			return -ERANGE;
+-		return begonia_bat_ntc_res_to_temp_tenths(ohms, out);
++		*out = mv * 1000;
++		return 0;
+ 	}
+ 	ret = bfg_sample(&g->bus, &raw);
+ 	if (ret)
+@@ -204,6 +197,13 @@ static int fg_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return ret;
+ 	mutex_init(&g->lock);
++	/* No drift allowance unless a qualified lab profile supplies one. */
++	if (of_find_property(np, "xiaomi,vbif-max-drift-mv", NULL) &&
++	    (of_property_count_u32_elems(np, "xiaomi,vbif-max-drift-mv") != 1 ||
++	     of_property_read_u32(np, "xiaomi,vbif-max-drift-mv", &g->drift_mv) ||
++	     g->drift_mv > 600))
++		return -EINVAL;
++	g->adc.map = chip->regmap;
+ 	g->bus.ctx = chip->regmap;
+ 	g->bus.read = fg_read;
+ 	g->bus.update = fg_update;
+diff --git a/drivers/power/supply/begonia_fg_adc.h b/drivers/power/supply/begonia_fg_adc.h
+index d57a07169..f64a6b324 100644
+--- a/drivers/power/supply/begonia_fg_adc.h
++++ b/drivers/power/supply/begonia_fg_adc.h
+@@ -5,14 +5,29 @@
+  */
+ #ifndef BEGONIA_FG_ADC_H
+ #define BEGONIA_FG_ADC_H
+-static int bfg_convert(struct regmap *map, unsigned int ch, int *mv)
++struct bfg_adc {
++	struct regmap *map;
++	bool uncertain;
++};
++
++static int bfg_convert(struct bfg_adc *adc, unsigned int ch, int *mv)
+ {
++	struct regmap *map = adc->map;
+ 	unsigned int reg = 0x1088 + 2 * ch, before, val;
+ 	int ret;
+ 
++	/* A late completion from a prior timeout could be mistaken for
++	 * this request. There is no verified per-channel cancel command.
++	 * Do not issue another strobe until external quiescence/reprobe.
++	 */
++	if (adc->uncertain)
++		return -EIO;
++	if (ch != 0 && ch != 3 && ch != 11)
++		return -EINVAL;
+ 	ret = regmap_read(map, reg, &before);
+ 	if (ret)
+ 		return ret;
++	adc->uncertain = true;
+ 	ret = regmap_write(map, 0x1108, BIT(ch));
+ 	if (ret)
+ 		return ret;
+@@ -28,25 +43,36 @@ static int bfg_convert(struct regmap *map, unsigned int ch, int *mv)
+ 	ret = regmap_read_poll_timeout(map, reg, val, val & BIT(15), 100, 32000);
+ 	if (ret)
+ 		return ret;
++	adc->uncertain = false;
+ 	if (!ch)
+ 		return begonia_bat_adc_raw_to_mv(val & 0x7fff, mv);
+ 	return begonia_bat_temp_adc_raw_to_mv(val & 0xfff, mv);
+ }
+ 
+-static int bfg_adc_read(struct regmap *map, int *vbat, int *rail, int *ntc)
++/* Bracket the thermistor with fresh rail measurements. The optional
++ * drift budget is a lab acceptance criterion in mV, not a PMIC limit.
++ */
++static int bfg_temperature(struct bfg_adc *adc, unsigned int budget, int *out)
+ {
+-	int v, r, t, ret;
++	int first, last, ntc, rail, ret;
++	u64 ohms;
+ 
+-	ret = bfg_convert(map, 0, &v);
++	ret = bfg_convert(adc, 11, &first);
+ 	if (!ret)
+-		ret = bfg_convert(map, 11, &r);
++		ret = bfg_convert(adc, 3, &ntc);
+ 	if (!ret)
+-		ret = bfg_convert(map, 3, &t);
++		ret = bfg_convert(adc, 11, &last);
+ 	if (ret)
+ 		return ret;
+-	*vbat = v;
+-	*rail = r;
+-	*ntc = t;
+-	return 0;
++	if (first < 2500 || last < 2500 || first > 3100 || last > 3100 ||
++	    ntc <= 0 || ntc >= first || ntc >= last)
++		return -ERANGE;
++	if ((unsigned int)(first > last ? first - last : last - first) > budget)
++		return -EAGAIN;
++	rail = (first + last) / 2;
++	ohms = div_u64((u64)ntc * BEGONIA_BAT_TEMP_PULLUP_OHM, rail - ntc);
++	if (ohms < 3014 || ohms > 195652)
++		return -ERANGE;
++	return begonia_bat_ntc_res_to_temp_tenths(ohms, out);
+ }
+ #endif
+diff --git a/drivers/power/supply/begonia_fg_txn.h b/drivers/power/supply/begonia_fg_txn.h
+index 3a4ef9c06..02f7873ae 100644
+--- a/drivers/power/supply/begonia_fg_txn.h
++++ b/drivers/power/supply/begonia_fg_txn.h
+@@ -23,22 +23,33 @@ struct bfg_bus {
+ 
+ static int bfg_release(struct bfg_bus *b)
+ {
++	unsigned int status;
+ 	int drop, ret = b->update(b->ctx, BFG_CTL, BFG_CMD, BFG_CLEAR);
+ 
+ 	if (!ret)
+ 		ret = b->wait(b->ctx, 0);
+ 	drop = b->update(b->ctx, BFG_CTL, BFG_CMD, 0);
++	if (!ret && !drop) {
++		ret = b->read(b->ctx, BFG_CTL, &status);
++		if (!ret && (status & (BFG_CMD | BFG_ACK)))
++			ret = -EIO;
++	}
+ 	b->dirty = !!(ret || drop);
+ 	return ret ? ret : drop;
+ }
+ 
+ static int bfg_stop(struct bfg_bus *b)
+ {
++	unsigned int status;
+ 	int ret = b->dirty ? bfg_release(b) : 0;
+ 	int off = 0;
+ 
+ 	if (b->restore_off) {
+ 		off = b->update(b->ctx, BFG_ON_REG, 1, 0);
++		if (!off)
++			off = b->read(b->ctx, BFG_ON_REG, &status);
++		if (!off && (status & 1))
++			off = -EIO;
+ 		if (!off)
+ 			b->restore_off = 0;
+ 	}
