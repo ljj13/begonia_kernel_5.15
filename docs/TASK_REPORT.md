@@ -5110,3 +5110,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §65 C.45 FPC 中断与系统唤醒
 - 第 108 补丁，tree 4d8186e055589af6793701f13bc9f938d02d4b61。实机 /fingerprint 同时列 FPC/Goodix，SPI 另列 Goodix，不能据此认定已装 FPC。独立 p345_fpir01 不创建节点，仅接收确认独占且外部供电的 FPC 专用交接。对照 Suzaku 0d2ec0ae973e fpc1022_tee.c:407–422、595–614，校验 MT6785 GPIO4 和上升沿 EINT4 同源，使用 GPIOD_ASIS、线程化 IRQ、PM core wake IRQ 和 2000 ms 唤醒事件，root 只读累计边沿数。无 SPI、复位、图像、认证、TEE 指令。未验证实际模组或睡眠唤醒。
 - ASan/UBSan 测试 1048576 组线号和触发类型、36 组参数宽度、96 个字段翻转、4 种资源获取与释放路径；并非实机中断。Thin-LTO ELF 确认 bfp_probe、bfp_thread、bfp_attach、bfp_cleanup。
+- 第 108 补丁 CI 52151964052 和 hosted 52151965178 均成功。
+
+## §66 C.45 GPS 天线放大器开关
+- 第 109 补丁，tree 79893c5d6da9e1388def7052156a6e7ec258cd42。本机 FDT gpslna@0/1/2 的 pinmux=0x4a00，初始低、OH 高、OL 低，状态由已启用的 MT6785 CONSYS 持有。独立 p345_lna01 默认不加节点，拒绝启用中的 CONSYS，要求独占交接、GPIO74 高有效且已为低输出。不照搬 slew-rate（SR/DIR 别名）。仅开放 regulator 开关操作，不声明电压。不是 GNSS 数据链路，尚无定位验证。
+- 通过真实 GPIO direction/output 和回读实现开关，启用失败尝试拉低，低电平未确认禁止再次启用，shutdown 和卸载拉低。主机 ASan/UBSan 1114112 组 GPIO 参数和 256 组写后故障、回读及回退组合通过；Thin-LTO ELF 核实 blna_probe、enable、disable、stop。没有在手机上操作 GPIO。

@@ -255,3 +255,11 @@ config BEGONIA_FP_IRQ
 	help
 	  Rising edge notification only, for a separately confirmed FPC
 	  module with exclusive IRQ ownership and externally managed power.
+
+config BEGONIA_GPS_LNA
+	bool "Begonia GPS LNA switch (exclusive handoff only)"
+	depends on REGULATOR && OF_GPIO && ARM64
+	default n
+	help
+	  Consumer-controlled active-high antenna amplifier switch on GPIO74.
+	  Requires a separate board description with vendor CONSYS disabled.

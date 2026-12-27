@@ -1,0 +1,340 @@
+From d69a6f3ef9abcbcac5475a46b755af700ae4ea9c Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 02:51:50 +0800
+Subject: [PATCH] soc: mediatek: support exclusive Begonia GPS LNA switch
+
+---
+ BUILD.bazel                                   |  62 +++++++
+ .../arm64/configs/begonia_gki_p345_lna.config |   1 +
+ drivers/soc/mediatek/Kconfig                  |   8 +
+ drivers/soc/mediatek/Makefile                 |   1 +
+ drivers/soc/mediatek/begonia-gps-lna.c        | 166 ++++++++++++++++++
+ drivers/soc/mediatek/begonia-gps-lna.h        |  43 +++++
+ 6 files changed, 281 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p345_lna.config
+ create mode 100644 drivers/soc/mediatek/begonia-gps-lna.c
+ create mode 100644 drivers/soc/mediatek/begonia-gps-lna.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 85e0479ae..38ada8e02 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5914,3 +5914,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p345_lna_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p345_lna",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p345_lna_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p345_lna.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p345_lna_dist",
++    data = [
++        ":kernel_aarch64_begonia_p345_lna",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p345_lna.config b/arch/arm64/configs/begonia_gki_p345_lna.config
+new file mode 100644
+index 000000000..452eb2914
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p345_lna.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_GPS_LNA=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index ebf6cf154..1b285ca7b 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -255,3 +255,11 @@ config BEGONIA_FP_IRQ
+ 	help
+ 	  Rising edge notification only, for a separately confirmed FPC
+ 	  module with exclusive IRQ ownership and externally managed power.
++
++config BEGONIA_GPS_LNA
++	bool "Begonia GPS LNA switch (exclusive handoff only)"
++	depends on REGULATOR && OF_GPIO && ARM64
++	default n
++	help
++	  Consumer-controlled active-high antenna amplifier switch on GPIO74.
++	  Requires a separate board description with vendor CONSYS disabled.
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index d194540c0..e188f31f5 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -21,3 +21,4 @@ obj-$(CONFIG_BEGONIA_MFG_RAILS) += begonia_mfg_rails.o
+ obj-$(CONFIG_BEGONIA_ANDROID_IO) += begonia_android_io.o
+ obj-$(CONFIG_BEGONIA_BTIF_LOOP) += begonia-btif.o
+ obj-$(CONFIG_BEGONIA_FP_IRQ) += begonia-fp-irq.o
++obj-$(CONFIG_BEGONIA_GPS_LNA) += begonia-gps-lna.o
+diff --git a/drivers/soc/mediatek/begonia-gps-lna.c b/drivers/soc/mediatek/begonia-gps-lna.c
+new file mode 100644
+index 000000000..d4e3e8472
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-gps-lna.c
+@@ -0,0 +1,166 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Begonia: GPS LNA active-high gate, not a GNSS receiver or a voltage rail.
++ * The vendor CONSYS owner must relinquish GPIO74 and all LNA pinctrl states
++ * before instantiating the lab node. Do not replay SR (aliases DIR).
++ */
++#include <linux/gpio/consumer.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/regulator/driver.h>
++#include <linux/regulator/machine.h>
++#include "begonia-gps-lna.h"
++
++struct blna {
++	struct gpio_desc *gate;
++	struct device *dev;
++	struct mutex lock;
++	int fault;
++	bool stopped;
++};
++
++static int blna_read(void *ctx)
++{
++	struct blna *l = ctx;
++	int ret = gpiod_get_direction(l->gate);
++
++	if (ret)
++		return ret < 0 ? ret : -EIO;
++	return gpiod_get_raw_value_cansleep(l->gate);
++}
++
++static int blna_drive(void *ctx, int high)
++{
++	struct blna *l = ctx;
++
++	return gpiod_direction_output_raw(l->gate, high);
++}
++
++static const struct blna_io blna_ops = { .read = blna_read, .drive = blna_drive };
++
++static int blna_set(struct regulator_dev *rdev, int on)
++{
++	struct blna *l = rdev_get_drvdata(rdev);
++	int ret;
++
++	mutex_lock(&l->lock);
++	ret = on && l->stopped ? -ESHUTDOWN : blna_switch(&blna_ops, l, on, &l->fault);
++	if (l->fault)
++		dev_err_ratelimited(l->dev, "LNA low not confirmed: %d\n", ret);
++	mutex_unlock(&l->lock);
++	return ret;
++}
++
++static int blna_enable(struct regulator_dev *rdev)
++{
++	return blna_set(rdev, 1);
++}
++
++static int blna_disable(struct regulator_dev *rdev)
++{
++	return blna_set(rdev, 0);
++}
++
++static int blna_enabled(struct regulator_dev *rdev)
++{
++	struct blna *l = rdev_get_drvdata(rdev);
++	int ret;
++
++	mutex_lock(&l->lock);
++	ret = l->fault ? -EIO : blna_read(l);
++	mutex_unlock(&l->lock);
++	return ret;
++}
++
++static const struct regulator_ops blna_reg_ops = {
++	.enable = blna_enable, .disable = blna_disable, .is_enabled = blna_enabled,
++};
++static const struct regulator_desc blna_desc = {
++	.name = "begonia-gps-lna", .type = REGULATOR_VOLTAGE,
++	.owner = THIS_MODULE, .ops = &blna_reg_ops,
++};
++
++static void blna_stop(void *ctx)
++{
++	struct blna *l = ctx;
++
++	mutex_lock(&l->lock);
++	l->stopped = true;
++	if (blna_switch(&blna_ops, l, 0, &l->fault))
++		dev_err(l->dev, "shutdown: LNA low unconfirmed\n");
++	mutex_unlock(&l->lock);
++}
++
++static void blna_shutdown(struct platform_device *pdev)
++{
++	blna_stop(platform_get_drvdata(pdev));
++}
++
++static int blna_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node, *conn;
++	struct regulator_init_data init = {};
++	struct regulator_config cfg = {};
++	struct regulator_dev *rdev;
++	struct of_phandle_args g = {};
++	struct blna *l;
++	int ret;
++
++	if (!np || !of_machine_is_compatible("mediatek,MT6785") ||
++	    !of_property_read_bool(np, "xiaomi,exclusive-lna-handoff") ||
++	    of_property_count_strings(np, "compatible") != 1 ||
++	    of_find_property(np, "pinctrl-0", NULL) ||
++	    of_find_property(np, "regulator-always-on", NULL) ||
++	    of_find_property(np, "regulator-boot-on", NULL) ||
++	    of_count_phandle_with_args(np, "enable-gpios", "#gpio-cells") != 1)
++		return -EINVAL;
++	for_each_compatible_node(conn, NULL, "mediatek,mt6785-consys") {
++		if (of_device_is_available(conn)) {
++			of_node_put(conn);
++			return -EBUSY;
++		}
++	}
++	ret = of_parse_phandle_with_args(np, "enable-gpios", "#gpio-cells", 0, &g);
++	if (ret)
++		return ret;
++	ret = of_device_is_compatible(g.np, "mediatek,mt6785-pinctrl") &&
++		blna_valid(g.args_count, g.args[0], g.args[1]);
++	of_node_put(g.np);
++	if (!ret)
++		return -EINVAL;
++	l = devm_kzalloc(dev, sizeof(*l), GFP_KERNEL);
++	if (!l)
++		return -ENOMEM;
++	l->dev = dev;
++	mutex_init(&l->lock);
++	l->gate = devm_gpiod_get(dev, "enable", GPIOD_ASIS);
++	if (IS_ERR(l->gate))
++		return PTR_ERR(l->gate);
++	ret = blna_read(l);
++	if (ret)
++		return ret < 0 ? ret : -EBUSY;
++	platform_set_drvdata(pdev, l);
++	ret = devm_add_action_or_reset(dev, blna_stop, l);
++	if (ret)
++		return ret;
++	init.constraints.valid_ops_mask = REGULATOR_CHANGE_STATUS;
++	cfg.dev = dev;
++	cfg.init_data = &init;
++	cfg.driver_data = l;
++	cfg.of_node = np;
++	rdev = devm_regulator_register(dev, &blna_desc, &cfg);
++	return PTR_ERR_OR_ZERO(rdev);
++}
++
++static const struct of_device_id blna_match[] = {
++	{ .compatible = "xiaomi,begonia-gps-lna-lab" }, {}
++};
++MODULE_DEVICE_TABLE(of, blna_match);
++static struct platform_driver blna_driver = {
++	.probe = blna_probe, .shutdown = blna_shutdown,
++	.driver = { .name = "begonia-gps-lna", .of_match_table = blna_match },
++};
++module_platform_driver(blna_driver);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/mediatek/begonia-gps-lna.h b/drivers/soc/mediatek/begonia-gps-lna.h
+new file mode 100644
+index 000000000..4fd246f30
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-gps-lna.h
+@@ -0,0 +1,43 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_GPS_LNA_H
++#define BEGONIA_GPS_LNA_H
++
++static inline int blna_valid(unsigned int count, unsigned int pin, unsigned int flags)
++{
++	return count == 2 && pin == 74 && !flags;
++}
++
++struct blna_io {
++	int (*read)(void *ctx);
++	int (*drive)(void *ctx, int high);
++};
++
++/* Direction writes may reach the pad even when the provider reports failure.
++ * Never leave a failed enable unopposed. A failed low verification locks out
++ * future enables until a successful explicit disable. Caller serializes I/O.
++ */
++static inline int blna_switch(const struct blna_io *ops, void *ctx, int on, int *fault)
++{
++	int ret, low;
++
++	if (on && *fault)
++		return -EIO;
++	ret = ops->drive(ctx, on);
++	if (!ret) {
++		ret = ops->read(ctx);
++		if (ret == on) {
++			*fault = 0;
++			return 0;
++		}
++		if (ret >= 0)
++			ret = -EIO;
++	}
++	*fault = 1;
++	if (on) {
++		low = ops->drive(ctx, 0);
++		if (!low && !ops->read(ctx))
++			*fault = 0;
++	}
++	return ret;
++}
++#endif
