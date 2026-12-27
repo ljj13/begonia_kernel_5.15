@@ -280,3 +280,11 @@ config BEGONIA_AP_CCIF
 	  Observe AP CCIF0 busy and receive bits while holding an AP clock
 	  vote. Requires a dedicated lab node with a pinned interconnect.
 	  No modem startup, SRAM access, ACK or transmit support.
+
+config BEGONIA_WLAN_AXI
+	bool "Begonia Gen4m AXI host queues (isolated lab)"
+	depends on ARM64 && OF_RESERVED_MEM && HAS_DMA && DMA_DECLARE_COHERENT
+	default n
+	help
+	  Set up command buffers, TX and RX descriptors in a dedicated lab
+	  coherent pool. No MMIO or firmware handoff. No WLAN interface.

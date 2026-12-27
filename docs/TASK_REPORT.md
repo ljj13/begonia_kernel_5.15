@@ -5170,3 +5170,9 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §77 C.45 AP CCIF0 信道状态观测
 - 补丁 120，tree 0147b50226638e33ed7883e75c62f3bc96610d19。历史 FDT 中 mddriver 与 ap_ccif0 共用 0x10209000/0x1000，故不绑定原节点。独立实验节点要求 AP 独占、互连保持可访问、24 信道配置；这些条件须由板级实现保证，属性本身不是硬件证明。采用 Suzaku 0d2ec0ae973e 的 mt6785/ccif_hif_platform.h:35–89 中 MD_GENERATION > 6292 分支和 ccci_hif_ccif.c:209–219。仅 root 读取时申请 infra-ccif-ap 时钟，最多三轮双读 BUSY、RCHNUM，返回环队列、SRAM 通知、异常和序列错误位；不是原子快照。无 ACK、门铃写、报文或共享内存读取，无 MD 启动、DPMAIF、蜂窝数据或通话能力。
 - 独立 p345_ccif01 Thin-LTO，AP_CCIF=y、FG_ACTIVE 未启用；ELF 含 bcc_driver、bcc_probe、bcc_suspend、bcc_resume、channel_state_show。ASan/UBSan 替身验证 16777216 对互补位图、96 次保留位注入、最大重试、时钟失败与睡眠互斥路径。未测真实时钟与基带。
+- 补丁 120 的 CI 52187664762 与 full-build 52187666340 均成功，Windows 11/11。
+
+## §78 C.45 Gen4m AXI 主机队列
+- 补丁 121，tree f01624e65ae9b256a325d8757015f00b27afd8d6。依据 mkukuruza 91d9e26ce3f7 gen4m 的 axi.c:548–629、hif_pdma.h:66–108、hal_pdma.c:1551–1552,1611–1634，选择非 CONNAC2X 的 256 项实验配置，不断言 stock 固件使用此变体。沿用 live FDT 的 3 MiB、16 MiB 对齐和地址范围，仅允许私有 no-map 实验池及已停机独占交接；不占用重叠 CONSYS 窗口，不给原节点添加属性。
+- 驱动独立申请 2+1 MiB 两段 coherent DMA，拒绝不符预期的总线地址；两段 CPU 映射不假设连续。前段四个 TX 环、两个 RX 环、256 个 4 KiB 命令槽及 16 个 3840 B 事件槽，后段 256 个按 8 B 对齐的数据槽，实际包长需板级明确给出。构造小端 RX 描述符，释放顺序为数据、元数据、池。没有写 PDMA 基址、启动 DMA、修改 EMI 保护、加载固件或注册网络设备；未验证无线连接。
+- p345_wlan01 Thin-LTO 链接 bwa_driver、bwa_probe、bwa_release。ASan/UBSan 4096 种长度各核对 272 个 RX 描述符；61441 个无效长度、128 个 DMA 地址扰动及 CPU 同址均拒绝。仅为内存布局测试，不含真机或实际 DMA 传输。

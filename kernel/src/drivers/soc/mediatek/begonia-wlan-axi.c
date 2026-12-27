@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* MT6785 Gen4m AXI host allocation only. No queue base writes or DMA start. */
+#include <linux/dma-mapping.h>
+#include <linux/module.h>
+#include <linux/sizes.h>
+#include <linux/of.h>
+#include <linux/of_reserved_mem.h>
+#include <linux/platform_device.h>
+#include "begonia-wlan-axi.h"
+
+static void bwa_release(void *arg)
+{
+	of_reserved_mem_device_release(arg);
+}
+
+static int bwa_alloc(struct device *dev, struct bwa_block *b, size_t len)
+{
+	dma_addr_t addr;
+
+	b->cpu = dmam_alloc_coherent(dev, len, &addr, GFP_KERNEL);
+	if (!b->cpu)
+		return -ENOMEM;
+	b->dma = addr;
+	return 0;
+}
+
+static int bwa_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct device_node *np = dev->of_node, *mem;
+	struct reserved_mem *rmem;
+	struct bwa_pool *pool;
+	u32 size;
+	int ret;
+
+	/* Require a private, quiesced identity-mapped lab pool, never the
+	 * live CONSYS window or a concurrent owner of the stock Wi-Fi pool.
+	 */
+	if (!of_property_read_bool(np, "xiaomi,exclusive-quiesced-axi-pool") ||
+	    of_find_property(np, "reg", NULL) || of_find_property(np, "iommus", NULL) ||
+	    of_property_count_u32_elems(np, "memory-region") != 1 ||
+	    of_property_count_u32_elems(np, "xiaomi,rx-max-pkt-size") != 1 ||
+	    of_property_read_u32(np, "xiaomi,rx-max-pkt-size", &size) ||
+	    !size || size > BWA_DATA / BWA_NR)
+		return -EINVAL;
+	mem = of_parse_phandle(np, "memory-region", 0);
+	if (!mem)
+		return -EINVAL;
+	rmem = of_reserved_mem_lookup(mem);
+	ret = !of_device_is_compatible(mem, "shared-dma-pool") ||
+	      !of_property_read_bool(mem, "no-map") ||
+	      !of_property_read_bool(mem, "xiaomi,private-axi-lab") ||
+	      of_property_read_bool(mem, "reusable") ||
+	      of_property_read_bool(mem, "linux,dma-default");
+	of_node_put(mem);
+	if (ret || !rmem || rmem->size != BWA_META + BWA_DATA ||
+	    rmem->base < 0x40000000ULL || rmem->base > 0xc0000000ULL - rmem->size ||
+	    !IS_ALIGNED(rmem->base, SZ_16M))
+		return -EINVAL;
+	pool = devm_kzalloc(dev, sizeof(*pool), GFP_KERNEL);
+	if (!pool)
+		return -ENOMEM;
+	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
+	if (ret)
+		return ret;
+	ret = of_reserved_mem_device_init(dev);
+	if (ret)
+		return ret;
+	/* devres unwinds data, metadata, then the coherent pool attachment. */
+	ret = devm_add_action_or_reset(dev, bwa_release, dev);
+	if (ret)
+		return ret;
+	ret = bwa_alloc(dev, &pool->meta, BWA_META);
+	if (ret)
+		return ret;
+	ret = bwa_alloc(dev, &pool->data, BWA_DATA);
+	if (ret)
+		return ret;
+	ret = bwa_init(pool, rmem->base, size);
+	if (ret)
+		return ret;
+	dma_wmb();
+	platform_set_drvdata(pdev, pool);
+	dev_info(dev, "AXI queues staged: 4 TX, 2 RX, data stride %u; DMA disabled\n",
+		 pool->stride);
+	return 0;
+}
+
+static const struct of_device_id bwa_ids[] = {
+	{ .compatible = "xiaomi,begonia-gen4m-axi256-lab" }, { }
+};
+MODULE_DEVICE_TABLE(of, bwa_ids);
+static struct platform_driver bwa_driver = {
+	.probe = bwa_probe,
+	.driver = {
+		.name = "begonia-wlan-axi-lab",
+		.of_match_table = bwa_ids,
+	},
+};
+module_platform_driver(bwa_driver);
+MODULE_LICENSE("GPL");
