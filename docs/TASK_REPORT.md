@@ -5145,3 +5145,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §72 C.40 Novatek PM 失败与回滚
 - 补丁 115，tree ce64adb32123ab5770546d7bd37316e69c9ff0eb。原先深睡写入失败、休眠及激活引脚选择失败仍可返回成功。现在撤销 SRAM 和芯片有效状态，释放触点并保持 IRQ 屏蔽。暂停中止时主动尝试恢复 active 和重新排队，不依赖 PM core 再调用 resume；保留首个失败码。激活或排队失败时重新尝试停放，记录二次错误，重复 suspend 不会清除该错误。只有原有复位、ID、固件检查成功后才允许开 IRQ。auto_update=0 不下载。
 - 对实际 PM 回调抽取编译，ASan/UBSan 128 组输入组合（含重复状态）、重复 suspend/resume、移除与无设备通过。p340_split03 Thin-LTO 最终 ELF 确认 nvt_ts_suspend、nvt_ts_resume、nvt_pm_restart_locked、nvt_fw_work_fn；主机边界替身不能证明实机调度、SPI 或触摸事件。没有新 DT 授权或刷写。
+- 第 115 补丁 CI 52173375544 成功。hosted 52173376800 首次在获取 AOSP 时 HTTP 503 Backend.max_conn，原提交重跑。
+
+## §73 C.43 CPUFreq 桥钟与电压恢复
+- 第 116 补丁，tree f088779a26c7dcf9ef4c4c2d8c36f2feb9900ca2。中间时钟启用后独占速率，释放顺序相反；拒绝双簇 PLL/MUX 与桥钟、CCI 的直接危险别名。切换前复查桥钟精确速率和供电使能。追踪双轨投票，补齐未改变电压时的初始约束；写入迟到且原投票未变时以 regulator_sync_voltage 恢复，二次失败禁止继续切换。
+- 生产 b43_target + 主机 CCF/regulator 替身，三档合成表：18 正常、248 单故障恢复、1030 二次故障隔离、156 次同步、4 漂移或失能拒绝。ASan/UBSan 通过；GCC 对原有 clk_round_rate 有符号比较保留警告。p343_cpu02 本地 Thin-LTO 成功，ELF 含 b43_target、b43_commit_rails、clk_rate_exclusive_get、regulator_sync_voltage。未替代硬件分档、实测稳压和 PLL 锁定，仍保持固定 CCI、稳定配置与设备原状。

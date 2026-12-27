@@ -1,0 +1,148 @@
+From b1d2596b4917bc4cf9962ecfb8f190dcf6f8edbe Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 05:40:28 +0800
+Subject: [PATCH] cpufreq: begonia: pin bridge rates and reconcile rollback
+ rail votes
+
+---
+ drivers/cpufreq/begonia-dvfs.c | 74 ++++++++++++++++++++++++++++++----
+ 1 file changed, 66 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/cpufreq/begonia-dvfs.c b/drivers/cpufreq/begonia-dvfs.c
+index 32b358485..5f7962b5f 100644
+--- a/drivers/cpufreq/begonia-dvfs.c
++++ b/drivers/cpufreq/begonia-dvfs.c
+@@ -18,6 +18,8 @@ struct b43_cluster {
+ 	struct b43_io io;
+ 	struct cpufreq_frequency_table table[17];
+ 	int bridge_uv, floor_uv;
++	int vote[2];
++	unsigned long bridge_hz;
+ 	bool fault;
+ };
+ 
+@@ -38,13 +40,45 @@ static int b43_read(void *ctx, bool ram)
+ static int b43_write(void *ctx, bool ram, int uv)
+ {
+ 	struct b43_cluster *c = ctx;
+-	int rc = regulator_set_voltage(c->rail[ram], uv, uv);
++	int rc;
++
++	/* A failed selector write may have reached the PMIC but not updated
++	 * the regulator core vote. Replay even an identical rollback request.
++	 */
++	if (c->vote[ram] == uv)
++		rc = regulator_sync_voltage(c->rail[ram]);
++	else
++		rc = regulator_set_voltage(c->rail[ram], uv, uv);
++	if (!rc)
++		c->vote[ram] = uv;
+ 
+ 	/* MT6359 regulator core handles ramp; allow additional settling. */
+ 	usleep_range(100, 150);
+ 	return rc;
+ }
+ 
++static int b43_commit_rails(struct b43_cluster *c, int v, int s)
++{
++	int i, rc;
++
++	rc = b43_track(&c->io, v, s);
++	if (rc)
++		return rc;
++	/* Claim both constraints even on initial handoff or a no-op step. */
++	for (i = 0; i < 2; i++) {
++		int uv = i ? s : v;
++
++		if (c->vote[i] == uv)
++			continue;
++		rc = b43_write(c, i, uv);
++		if (rc)
++			return rc;
++		if (b43_read(c, false) != v || b43_read(c, true) != s)
++			return -EIO;
++	}
++	return 0;
++}
++
+ static int b43_required(struct b43_cluster *c, unsigned long hz)
+ {
+ 	struct cpufreq_frequency_table *e;
+@@ -83,10 +117,11 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+ 	    !clk_is_match(clk_get_parent(c->mux), c->pll) || clk_get_rate(c->pll) != old ||
+ 	    !b43_valid(v, s) || !b43_required(c, old) || v < b43_required(c, old) ||
+ 	    v < c->floor_uv || clk_round_rate(c->pll, hz) != hz ||
+-	    !clk_get_rate(c->bridge) || b43_required(c, clk_get_rate(c->bridge)) != c->bridge_uv)
++	    regulator_is_enabled(c->rail[0]) <= 0 || regulator_is_enabled(c->rail[1]) <= 0 ||
++	    clk_get_rate(c->bridge) != c->bridge_hz)
+ 		goto out;
+ 	peak = max(max(v, uv), c->bridge_uv);
+-	rc = b43_track(&c->io, peak, max(850000, peak + 100000));
++	rc = b43_commit_rails(c, peak, max(850000, peak + 100000));
+ 	if (rc)
+ 		goto restore_rails;
+ 	rc = b43_parent(c, c->bridge);
+@@ -99,18 +134,18 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+ 		rc = b43_parent(c, c->pll);
+ 	if (rc)
+ 		goto restore_clock;
+-	rc = b43_track(&c->io, uv, max(850000, uv + 100000));
++	rc = b43_commit_rails(c, uv, max(850000, uv + 100000));
+ 	if (!rc)
+ 		goto out;
+ 	/* Never return to the previous PLL without re-establishing headroom. */
+-	if (b43_track(&c->io, peak, max(850000, peak + 100000)))
++	if (b43_commit_rails(c, peak, max(850000, peak + 100000)))
+ 		goto fault;
+ restore_clock:
+ 	if (b43_parent(c, c->bridge) || clk_set_rate(c->pll, old) ||
+ 	    clk_get_rate(c->pll) != old || b43_parent(c, c->pll))
+ 		goto fault;
+ restore_rails:
+-	if (!b43_track(&c->io, v, s))
++	if (!b43_commit_rails(c, v, s))
+ 		goto out;
+ fault:
+ 	c->fault = true;
+@@ -205,9 +240,19 @@ static int b43_init_cluster(struct device *dev, struct b43_cluster *c, int cl, i
+ 	rc = devm_add_action_or_reset(dev, b43_disable, c->bridge);
+ 	if (rc)
+ 		return rc;
+-	if (!clk_get_rate(c->bridge))
++	/* Keep the intermediate source stable for the entire switch,
++	 * including a rollback. Release exclusivity before dropping enable.
++	 */
++	rc = clk_rate_exclusive_get(c->bridge);
++	if (rc)
++		return rc;
++	rc = devm_add_action_or_reset(dev, b43_unlock, c->bridge);
++	if (rc)
++		return rc;
++	c->bridge_hz = clk_get_rate(c->bridge);
++	if (!c->bridge_hz)
+ 		return -ERANGE;
+-	c->bridge_uv = b43_required(c, clk_get_rate(c->bridge));
++	c->bridge_uv = b43_required(c, c->bridge_hz);
+ 	return c->bridge_uv ? 0 : -ERANGE;
+ }
+ 
+@@ -261,6 +306,19 @@ static int b43_probe(struct platform_device *pdev)
+ 		if (rc)
+ 			return rc;
+ 	}
++	/* Never retune the other cluster's live source or either bridge. */
++	if (clk_is_match(d->cl[0].pll, d->cl[1].pll) ||
++	    clk_is_match(d->cl[0].mux, d->cl[1].mux))
++		return -EINVAL;
++	for (i = 0; i < 2; i++) {
++		struct b43_cluster *c = &d->cl[i], *other = &d->cl[!i];
++
++		if (clk_is_match(c->bridge, other->pll) ||
++		    clk_is_match(c->bridge, other->mux) ||
++		    clk_is_match(c->pll, other->mux) ||
++		    clk_is_match(c->pll, d->cci) || clk_is_match(c->mux, d->cci))
++			return -EINVAL;
++	}
+ 	b43_driver.driver_data = d;
+ 	rc = cpufreq_register_driver(&b43_driver);
+ 	if (rc)
