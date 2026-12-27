@@ -164,6 +164,7 @@ struct begonia_ion_handle {
 	int id;
 	unsigned int refs;
 	unsigned int pending;
+	bool local_system;
 };
 
 struct begonia_ion_client {
@@ -348,7 +349,7 @@ static struct dma_buf *begonia_ion_drop_locked(struct begonia_ion_client *client
  * prevents rollback from discarding an unrelated recycled ID.
  */
 static int begonia_ion_publish_handle(struct file *filp, struct dma_buf *buf,
-				      __s32 __user *out)
+				      __s32 __user *out, bool local_system)
 {
 	struct begonia_ion_client *client = filp->private_data;
 	struct begonia_ion_handle *h;
@@ -365,6 +366,8 @@ static int begonia_ion_publish_handle(struct file *filp, struct dma_buf *buf,
 	ret = put_user(h->id, out);
 	mutex_lock(&client->lock);
 	h->pending--;
+	if (!ret && local_system)
+		h->local_system = true;
 	if (ret)
 		last = begonia_ion_drop_locked(client, h);
 	mutex_unlock(&client->lock);
@@ -404,7 +407,7 @@ static long begonia_ion_ioctl_alloc(struct file *filp, void __user *arg,
 	buf = begonia_ion_alloc_buffer(len, align, mask, flags);
 	if (IS_ERR(buf))
 		return PTR_ERR(buf);
-	return begonia_ion_publish_handle(filp, buf, out);
+	return begonia_ion_publish_handle(filp, buf, out, true);
 }
 
 static long begonia_ion_ioctl_free(struct file *filp, void __user *arg)
@@ -467,7 +470,7 @@ static long begonia_ion_ioctl_import(struct file *filp, void __user *arg)
 	if (IS_ERR(dmabuf))
 		return PTR_ERR(dmabuf);
 
-	return begonia_ion_publish_handle(filp, dmabuf, &req->handle);
+	return begonia_ion_publish_handle(filp, dmabuf, &req->handle, false);
 }
 
 static long begonia_ion_ioctl_sync(void __user *arg)
@@ -539,6 +542,101 @@ copy_count:
 	return 0;
 }
 
+#ifdef CONFIG_BEGONIA_ION_MTK_CLEAN
+/* Suzaku ion_drv.h and compat_ion.c: AAPCS32 and arm64 both align the
+ * nested union to 8 (u64 iova). Copy only the consumed cache-sync member.
+ * No address supplied by the caller is used for cache maintenance.
+ */
+struct begonia_mtk_clean64 {
+	u32 sys_cmd, pad;
+	s32 handle;
+	u32 union_pad;
+	u64 va;
+	u32 size, sync_type;
+	u64 iova;
+};
+
+struct begonia_mtk_clean32 {
+	u32 sys_cmd, pad;
+	s32 handle;
+	u32 va, size, sync_type;
+	u64 iova;
+};
+
+static_assert(sizeof(struct begonia_mtk_clean64) == 40);
+static_assert(sizeof(struct begonia_mtk_clean32) == 32);
+
+static long begonia_ion_clean(struct begonia_ion_client *client, int id,
+			      u64 va, u32 size, u32 type, u64 iova)
+{
+	struct begonia_ion_handle *h;
+	struct dma_buf *buf = NULL;
+	int ret = -EINVAL;
+
+	/* CLEAN_BY_RANGE with either VA or size zero means whole buffer.
+	 * Never widen a partial range or accept physical/cache-all operations.
+	 */
+	if (type || iova || (va && size))
+		return -EOPNOTSUPP;
+	if (id <= 0)
+		return -EINVAL;
+	mutex_lock(&client->lock);
+	h = idr_find(&client->handles, id);
+	if (h && h->refs > h->pending) {
+		if (h->local_system) {
+			buf = h->buf;
+			get_dma_buf(buf);
+		} else {
+			ret = -EOPNOTSUPP;
+		}
+	}
+	mutex_unlock(&client->lock);
+	if (!buf)
+		return ret;
+
+	/* Same exporter handoff as ION_IOC_SYNC, CPU writes only. */
+	ret = dma_buf_end_cpu_access(buf, DMA_TO_DEVICE);
+	dma_buf_put(buf);
+	return ret;
+}
+
+static long begonia_ion_custom(struct file *filp, void __user *arg, bool compat)
+{
+#ifdef CONFIG_COMPAT
+	if (compat) {
+		struct begonia_ion_compat_custom_data outer;
+		struct begonia_mtk_clean32 req;
+
+		if (copy_from_user(&outer, arg, sizeof(outer)))
+			return -EFAULT;
+		if (outer.cmd)
+			return -ENOTTY;
+		if (copy_from_user(&req, compat_ptr(outer.arg), sizeof(req)))
+			return -EFAULT;
+		if (req.sys_cmd)
+			return -ENOTTY;
+		return begonia_ion_clean(filp->private_data, req.handle, req.va,
+					 req.size, req.sync_type, req.iova);
+	}
+#endif
+	{
+		struct begonia_ion_custom_data outer;
+		struct begonia_mtk_clean64 req;
+
+		if (copy_from_user(&outer, arg, sizeof(outer)))
+			return -EFAULT;
+		if (outer.cmd)
+			return -ENOTTY;
+		if (copy_from_user(&req, (void __user *)outer.arg, sizeof(req)))
+			return -EFAULT;
+		if (req.sys_cmd)
+			return -ENOTTY;
+		return begonia_ion_clean(filp->private_data, req.handle, req.va,
+					 req.size, req.sync_type, req.iova);
+	}
+}
+#endif
+
 static long begonia_ion_ioctl_native(struct file *filp, unsigned int cmd,
 				     unsigned long arg)
 {
@@ -560,13 +658,12 @@ static long begonia_ion_ioctl_native(struct file *filp, unsigned int cmd,
 		return begonia_io_result(BIO_ION_SYNC, begonia_ion_ioctl_sync(uarg));
 	case BEGONIA_ION_IOC_HEAP_QUERY:
 		return begonia_ion_ioctl_heap_query(uarg);
+#ifdef CONFIG_BEGONIA_ION_MTK_CLEAN
 	case BEGONIA_ION_IOC_CUSTOM:
+		return begonia_io_result(BIO_ION_SYNC,
+					 begonia_ion_custom(filp, uarg, false));
+#endif
 	default:
-		/*
-		 * No MTK custom ioctl backend exists here.  In particular do
-		 * not acknowledge cache, secure-buffer or MVA commands which
-		 * have no implementation behind them.
-		 */
 		return -ENOTTY;
 	}
 }
@@ -593,7 +690,11 @@ static long begonia_ion_ioctl_compat(struct file *filp, unsigned int cmd,
 		return begonia_io_result(BIO_ION_SYNC, begonia_ion_ioctl_sync(uarg));
 	case BEGONIA_ION_IOC_HEAP_QUERY:
 		return begonia_ion_ioctl_heap_query(uarg);
+#ifdef CONFIG_BEGONIA_ION_MTK_CLEAN
 	case BEGONIA_ION_IOC_COMPAT_CUSTOM:
+		return begonia_io_result(BIO_ION_SYNC,
+					 begonia_ion_custom(filp, uarg, true));
+#endif
 	default:
 		return -ENOTTY;
 	}

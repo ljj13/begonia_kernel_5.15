@@ -33,7 +33,15 @@ config BEGONIA_ION_COMPAT
 	  (the legacy system-heap family) is represented.  Cached requests use
 	  the upstream "system" heap and uncached requests use the upstream
 	  "system-uncached" heap.  MTK multimedia, secure, camera, carveout and
-	  MVA heaps and all ION_IOC_CUSTOM commands are deliberately absent.
+	  MVA heaps are absent. Custom cache clean is a separate option.
 
 	  This is an ABI compatibility shim, not the legacy ION subsystem.
 	  Say N unless stock userspace clients must open /dev/ion.
+
+config BEGONIA_ION_MTK_CLEAN
+	bool "Begonia MTK ION whole-buffer cache clean"
+	depends on BEGONIA_ION_COMPAT=y && ARM64
+	default n
+	help
+	  Accept the MTK system/cache clean operation on locally allocated
+	  system handles only. No partial ranges, IOVA, or secure operations.

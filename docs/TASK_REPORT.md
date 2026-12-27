@@ -5155,3 +5155,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §74 C.42 DSI 供电引用与 PHY 失败隔离
 - 补丁 117，tree 2acec1e6d3a899d7a7234e1a615e0ea81e47085c。MT6785 strict 下桥和 DDP 各自记录成功取得的供电引用；一方启动失败再停止不再消耗另一方的引用。DCS 传输、上下电和桥输出切换使用同一互斥锁。拒绝空时钟、非四通道与 RGB888 lane 速率溢出；正常关闭或错误回滚中 PHY 关闭失败则禁止再次取得，不能保证已物理断电。原 DRM void 回调仍无法将硬件故障返回整个 atomic commit。
 - p342_pq03 Thin-LTO 确认 DRM_MEDIATEK、BEGONIA_DSI_PANEL_STRICT、BEGONIA_CSOT_LOCKDOWN，ELF 含 mtk_dsi_claim、mtk_dsi_ddp_start、mtk_dsi_bridge_atomic_pre_enable、mtk_dsi_host_transfer、mtk_dsi_poweroff。实际供电函数 + 替身 ASan/UBSan 通过 65536 种八步序列、4 个取得失败、2 个 PHY 隔离、3 个模式拒绝和旧路径嵌套。并非并发压力或面板实测，未点屏。
+- 补丁 117 CI 52178439862 与 full-build 52178440239 均成功。
+
+## §75 C.44 MTK ION 整缓冲 CPU 写回
+- 补丁 118，tree 3b7673bac890fe7958e8a138912cf59568b2273a。依据 Suzaku 0d2ec0ae973e 的 ion_drv.h:37–105、ion_drv.c:469–532、compat_ion.c:43–90，增加默认关闭的 BEGONIA_ION_MTK_CLEAN，仅 Android I/O 目标打开。旧 CUSTOM 的 SYSTEM / CACHE_SYNC / CLEAN_BY_RANGE 在 VA 或 size 为零、IOVA 为零时执行整个缓冲区的 CPU → 设备交接。仅限本客户端成功发布的系统堆分配，锁内固定 DMA-BUF 引用、锁外调用 dma_buf_end_cpu_access(DMA_TO_DEVICE)，错误原样返回；不使用用户提供地址做缓存操作。纯导入句柄、部分范围、物理地址、全局刷新、失效及安全堆不在此接口支持范围。
+- p344_io02 Thin-LTO，最终 ELF 确认 native、compat、begonia_ion_custom、begonia_ion_clean 和 system_heap_dma_buf_end_cpu_access。主机抽取实际解码函数，ASan/UBSan 双布局 131072 组合通过，涵盖两层复制失败、未发布引用、导入来源、高位地址及 exporter 失败。不是实际 32 位 HAL 调用，也未验证设备端缓存一致性。
