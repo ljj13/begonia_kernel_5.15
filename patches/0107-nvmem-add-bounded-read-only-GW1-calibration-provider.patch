@@ -1,0 +1,273 @@
+From de1ffb69b8854f802fc46632b47b28abfe864f03 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 01:58:35 +0800
+Subject: [PATCH] nvmem: add bounded read-only GW1 calibration provider for
+ Begonia
+
+---
+ BUILD.bazel                                   | 62 ++++++++++++
+ .../arm64/configs/begonia_gki_p345_cal.config |  1 +
+ drivers/nvmem/Kconfig                         |  8 ++
+ drivers/nvmem/Makefile                        |  1 +
+ drivers/nvmem/begonia-camcal.c                | 96 +++++++++++++++++++
+ drivers/nvmem/begonia-camcal.h                | 45 +++++++++
+ 6 files changed, 213 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p345_cal.config
+ create mode 100644 drivers/nvmem/begonia-camcal.c
+ create mode 100644 drivers/nvmem/begonia-camcal.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 3b395b01b..f253f6674 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5790,3 +5790,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p345_cal_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p345_cal",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p345_cal_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p345_cal.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p345_cal_dist",
++    data = [
++        ":kernel_aarch64_begonia_p345_cal",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p345_cal.config b/arch/arm64/configs/begonia_gki_p345_cal.config
+new file mode 100644
+index 000000000..b89d69a3e
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p345_cal.config
+@@ -0,0 +1 @@
++CONFIG_NVMEM_BEGONIA_CAMCAL=y
+diff --git a/drivers/nvmem/Kconfig b/drivers/nvmem/Kconfig
+index da414617a..5bf374f93 100644
+--- a/drivers/nvmem/Kconfig
++++ b/drivers/nvmem/Kconfig
+@@ -301,3 +301,11 @@ config NVMEM_BRCM_NVRAM
+ 	  using I/O mapping.
+ 
+ endif
++
++config NVMEM_BEGONIA_CAMCAL
++	bool "Begonia lab GW1 camera calibration window"
++	depends on NVMEM=y && I2C=y && OF_ADDRESS && ARM64
++	default n
++	help
++	  Read-only random access for a separately confirmed, externally
++	  powered GW1 module. No sensor probing or EEPROM programming.
+diff --git a/drivers/nvmem/Makefile b/drivers/nvmem/Makefile
+index dcbbde35b..8ced837ce 100644
+--- a/drivers/nvmem/Makefile
++++ b/drivers/nvmem/Makefile
+@@ -61,3 +61,4 @@ obj-$(CONFIG_NVMEM_RMEM) 	+= nvmem-rmem.o
+ nvmem-rmem-y			:= rmem.o
+ obj-$(CONFIG_NVMEM_BRCM_NVRAM)	+= nvmem_brcm_nvram.o
+ nvmem_brcm_nvram-y		:= brcm_nvram.o
++obj-$(CONFIG_NVMEM_BEGONIA_CAMCAL) += begonia-camcal.o
+diff --git a/drivers/nvmem/begonia-camcal.c b/drivers/nvmem/begonia-camcal.c
+new file mode 100644
+index 000000000..2c40b6d1d
+--- /dev/null
++++ b/drivers/nvmem/begonia-camcal.c
+@@ -0,0 +1,96 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* MT6785 cam_cal_list.c and common/v2/eeprom_i2c_common_driver.c,
++ * Suzaku 0d2ec0ae973e. No address override, page write or WP operation.
++ */
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/nvmem-provider.h>
++#include <linux/of_address.h>
++#include <linux/slab.h>
++#include "begonia-camcal.h"
++
++struct bc_dev {
++	struct mutex lock;
++	struct i2c_client *client;
++	u32 size;
++};
++
++static int bc_transfer(void *ctx, unsigned char *cmd, unsigned char *dst,
++		       unsigned int len)
++{
++	struct i2c_client *cl = ctx;
++	struct i2c_msg msg[] = {
++		{ .addr = cl->addr, .buf = cmd, .len = 2 },
++		{ .addr = cl->addr, .buf = dst, .len = len, .flags = I2C_M_RD },
++	};
++
++	return i2c_transfer(cl->adapter, msg, ARRAY_SIZE(msg));
++}
++
++static int bc_nvmem_read(void *priv, unsigned int off, void *val, size_t bytes)
++{
++	struct bc_dev *bc = priv;
++	u8 *tmp;
++	int ret;
++
++	if (!bc_range(bc->size, off, bytes))
++		return -EINVAL;
++	tmp = kmalloc_array(2, bytes, GFP_KERNEL);
++	if (!tmp)
++		return -ENOMEM;
++	mutex_lock(&bc->lock);
++	ret = bc_read(bc->client, bc_transfer, bc->size, off, bytes, val, tmp);
++	mutex_unlock(&bc->lock);
++	kfree_sensitive(tmp);
++	return ret;
++}
++
++static int bc_probe(struct i2c_client *cl)
++{
++	struct device *dev = &cl->dev;
++	struct device_node *bus = cl->adapter->dev.of_node;
++	struct nvmem_config cfg = {
++		.dev = dev, .name = "begonia-gw1-cal", .id = NVMEM_DEVID_NONE,
++		.type = NVMEM_TYPE_EEPROM, .owner = THIS_MODULE,
++		.read_only = true, .root_only = true, .ignore_wp = true,
++		.word_size = 1, .stride = 1, .reg_read = bc_nvmem_read,
++	};
++	struct resource res;
++	struct bc_dev *bc;
++	u32 speed, size, id;
++
++	/* The live @50 placeholder and 400 kHz bus are NOT this profile.
++	 * Require a dedicated 100 kHz bus and a separately verified module
++	 * with uninterrupted external power and exclusive AP ownership.
++	 */
++	if (!of_machine_is_compatible("mediatek,MT6785") || !dev->of_node ||
++	    !bus || dev->of_node->parent != bus || cl->addr != 0x51 || cl->flags ||
++	    !of_property_read_bool(dev->of_node, "xiaomi,exclusive-powered-gw1") ||
++	    of_address_to_resource(bus, 0, &res) || res.start != 0x11009000 ||
++	    of_property_read_u32(bus, "id", &id) || id != 2 ||
++	    of_property_read_u32(bus, "clock-frequency", &speed) || speed != 100000 ||
++	    of_property_read_u32(dev->of_node, "size", &size) || !size || size > BC_LIMIT)
++		return -EINVAL;
++	if (!i2c_check_functionality(cl->adapter, I2C_FUNC_I2C))
++		return -EOPNOTSUPP;
++	bc = devm_kzalloc(dev, sizeof(*bc), GFP_KERNEL);
++	if (!bc)
++		return -ENOMEM;
++	mutex_init(&bc->lock);
++	bc->client = cl;
++	bc->size = size;
++	cfg.size = size;
++	cfg.priv = bc;
++	return PTR_ERR_OR_ZERO(devm_nvmem_register(dev, &cfg));
++}
++
++static const struct of_device_id bc_of[] = {
++	{ .compatible = "xiaomi,begonia-gw1-cal-lab" }, {}
++};
++MODULE_DEVICE_TABLE(of, bc_of);
++static struct i2c_driver bc_driver = {
++	.driver = { .name = "begonia-gw1-cal", .of_match_table = bc_of },
++	.probe_new = bc_probe,
++};
++module_i2c_driver(bc_driver);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/nvmem/begonia-camcal.h b/drivers/nvmem/begonia-camcal.h
+new file mode 100644
+index 000000000..949ba0428
+--- /dev/null
++++ b/drivers/nvmem/begonia-camcal.h
+@@ -0,0 +1,45 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_CAMCAL_H
++#define BEGONIA_CAMCAL_H
++/* MT6785 S5KGW1 Sunny/Ofilm use 8-bit write ID A2. This is a
++ * conservative lab window, NOT a claim of the actual EEPROM capacity.
++ */
++#define BC_LIMIT 4096U
++#define BC_CHUNK 16U
++
++typedef int (*bc_xfer)(void *, unsigned char *, unsigned char *, unsigned int);
++
++static inline int bc_range(unsigned int size, unsigned int off, size_t n)
++{
++	return size && size <= BC_LIMIT && off < size && n && n <= size - off;
++}
++
++/* `tmp` is private workspace of 2*n bytes. Never return partial results. */
++static inline int bc_read(void *ctx, bc_xfer xfer, unsigned int size,
++			  unsigned int off, size_t n, void *out, unsigned char *tmp)
++{
++	unsigned int pass, pos, len, addr;
++	unsigned char cmd[2];
++	int ret;
++
++	if (!bc_range(size, off, n))
++		return -EINVAL;
++	for (pass = 0; pass < 2; pass++) {
++		for (pos = 0; pos < n; pos += len) {
++			addr = off + pos;
++			len = BC_CHUNK - (addr % BC_CHUNK);
++			if (len > n - pos)
++				len = n - pos;
++			cmd[0] = addr >> 8;
++			cmd[1] = addr;
++			ret = xfer(ctx, cmd, tmp + pass * n + pos, len);
++			if (ret != 2)
++				return ret < 0 ? ret : -EIO;
++		}
++	}
++	if (memcmp(tmp, tmp + n, n))
++		return -EAGAIN;
++	memcpy(out, tmp, n);
++	return 0;
++}
++#endif

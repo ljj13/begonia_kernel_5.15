@@ -5100,3 +5100,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §63 MT6785 BTIF 控制器（C.45 后续）
 - 第 105 补丁，tree 29ba0339dba05d669918971c128da1bf38575cde。p345_btif01 新增独立内部 PIO 回环，默认关闭，不匹配 stock 节点。按实机 FDT 要求独占 0x1100c000、0x11000b80、0x11000c00 三窗，仅映射第一窗。需独立物理隔离与上电交接；管理 runtime PM、btifc，检查 DMA、IRQ、睡眠、握手和 FIFO，设置回环位并核对，四字节逐个读写、限次等待，恢复触发寄存器并回读。失败不重发，保留资源并报告隔离要求；超时可能遗留字节，不能靠软件保证物理复位或隔离。UBSan 模拟寄存器覆盖六种忙、逐字节超时、数据不符、MMIO 异常和使能/恢复失败。本地 Thin-LTO 最终链接 bb_probe/get/level/rx/tx、loop_result_show。未创建节点、未执行真实回环；不含 CONSYS 固件、STP、HCI、DMA 传输或蓝牙联网。
 - 105 的 CI 52140672988 和 hosted 52140673737 均成功。第 106 补丁 tree f7cad8e710ff096fbdd73e453d096f86e7e7bb49，p345_stp01 将 H4 读本地版本命令拆为两个 mandatory STP 通道零帧，使用内部回环实际 RX 字节，经尾部校验后重组；零尾不是 CRC。额外要求 xiaomi,stp-isolated-echo，无外部发送入口。ASan/UBSan 验证最大 4095 B ACL 样本的 4094 个分割点、聚合、截断、方向、长度和回调错误，旧 PIO 测试通过。Thin-LTO ELF 有 bb_probe、bb_stp_echo、bb_check_echo。不是 HCI 响应或注册，不支持 fullset 或无线通信。
+- 第 106 补丁 CI 52144845253、hosted 52144846224 均成功。
+
+## §64 C.45 GW1 主摄标定存储接口
+- 第 107 补丁，common de1ffb69b8854f802fc46632b47b28abfe864f03，tree f23ca004e349d98a874aad5b99ad93896717391c。Suzaku 0d2ec0ae973e 的 mt6785/cam_cal_list.c:37–38 对 SUNNY/OFILM 标记 8 位写地址 A2（7 位 51），eeprom_i2c_dev.c 标记 100 kHz，common/v2/eeprom_i2c_common_driver.c:65–100 使用两字节大端地址和组合读。实际 FDT i2c2@11009000 是 400 kHz、主摄 EEPROM 占位 50；不改现网节点、不扫地址、不据此认定模组。独立 lab 节点要求外部确认供电及独占、100 kHz、51、声明窗口不超过 4 KiB；上限不是实测容量。
+- p345_cal01 内建只读 NVMEM，root-only，无 WP 或 EEPROM 写入口。互斥、16 B 边界分块、整段两次一致才复制；无硬件快照保证。ASan/UBSan 134640 个窗口、全窗、2048 个失败点及越界拒绝通过。Thin-LTO 最终 ELF 含 bc_probe、bc_transfer、bc_nvmem_read。未读取用户手机标定数据，未验证模组身份、标定格式、传感器供电、CSI、ISP 或成像。
