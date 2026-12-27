@@ -26,3 +26,13 @@ config BEGONIA_TOUCH_ID_ONLY
 	  Diagnose the vendor SPI binding only. After a supported ID, park
 	  the pins and return -ENODEV without input, IRQ handler or firmware.
 	  Non-vendor probes are disabled in this diagnostic build.
+
+config BEGONIA_NVT_SPLIT
+	bool "Begonia NT36672A split-status SPI laboratory transport"
+	depends on TOUCHSCREEN_NOVATEK_NVT_TS=y && BEGONIA_DT_COMPAT
+	depends on PINCTRL && GPIOLIB && !BEGONIA_TOUCH_HW_ISOLATION
+	default n
+	help
+	  Use Dinolek-style SPI command, status and data transfers with
+	  the existing board reset, trim, panel and firmware identity gates.
+	  Laboratory builds only. No fallback to unchecked status bytes.

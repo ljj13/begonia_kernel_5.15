@@ -1,0 +1,304 @@
+From b3eadcd8498e12bb3a26abae2535e5482e384f14 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 17:09:39 +0800
+Subject: [PATCH] input: Novatek: backport split SPI messages with strict board
+ identity gates
+
+---
+ BUILD.bazel                                   | 62 +++++++++++++++
+ .../configs/begonia_gki_p340_split.config     |  1 +
+ drivers/input/touchscreen/novatek/Kconfig     | 10 +++
+ drivers/input/touchscreen/novatek/nvt_split.h | 75 +++++++++++++++++++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 51 ++++++++++++-
+ 5 files changed, 198 insertions(+), 1 deletion(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p340_split.config
+ create mode 100644 drivers/input/touchscreen/novatek/nvt_split.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 3f8d92453..1e0a6c6f4 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4984,3 +4984,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p340_split_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p340_split",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p340_split_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p340_split.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p340_split_dist",
++    data = [
++        ":kernel_aarch64_begonia_p340_split",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p340_split.config b/arch/arm64/configs/begonia_gki_p340_split.config
+new file mode 100644
+index 000000000..563072931
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p340_split.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_NVT_SPLIT=y
+diff --git a/drivers/input/touchscreen/novatek/Kconfig b/drivers/input/touchscreen/novatek/Kconfig
+index 796e9f49b..497bbca53 100644
+--- a/drivers/input/touchscreen/novatek/Kconfig
++++ b/drivers/input/touchscreen/novatek/Kconfig
+@@ -26,3 +26,13 @@ config BEGONIA_TOUCH_ID_ONLY
+ 	  Diagnose the vendor SPI binding only. After a supported ID, park
+ 	  the pins and return -ENODEV without input, IRQ handler or firmware.
+ 	  Non-vendor probes are disabled in this diagnostic build.
++
++config BEGONIA_NVT_SPLIT
++	bool "Begonia NT36672A split-status SPI laboratory transport"
++	depends on TOUCHSCREEN_NOVATEK_NVT_TS=y && BEGONIA_DT_COMPAT
++	depends on PINCTRL && GPIOLIB && !BEGONIA_TOUCH_HW_ISOLATION
++	default n
++	help
++	  Use Dinolek-style SPI command, status and data transfers with
++	  the existing board reset, trim, panel and firmware identity gates.
++	  Laboratory builds only. No fallback to unchecked status bytes.
+diff --git a/drivers/input/touchscreen/novatek/nvt_split.h b/drivers/input/touchscreen/novatek/nvt_split.h
+new file mode 100644
+index 000000000..d339a9760
+--- /dev/null
++++ b/drivers/input/touchscreen/novatek/nvt_split.h
+@@ -0,0 +1,75 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Based on Dinolek's novatek-nvt-ts-spi.c (811c3c80dac3).
++ * Copyright (c) 2025 Dinolek <git@dinolek.me>
++ * The 5.15 board core keeps ownership of pinctrl, panel, SHA and IRQ.
++ * All buffers below are separate kmalloc allocations, never stack DMA.
++ */
++#ifndef NVT_SPLIT_H
++#define NVT_SPLIT_H
++struct nvt_split {
++	struct spi_device *spi;
++	u8 *page, *cmd, *status, *payload;
++};
++
++/* One message, optional page with CS toggle, command, status and payload.
++ * The controller is allowed to see a page-only write from the board core.
++ * Never infer a page operation from 0xff: offset 0x7f writes alias it.
++ */
++static int nvt_split_sync(struct nvt_split *s, const u8 *tx, u8 *rx,
++			  unsigned int len, unsigned int *actual, bool id_page)
++{
++	struct spi_transfer x[4] = {};
++	struct spi_message msg;
++	unsigned int i = 0, bytes, prefix = id_page ? 3 : 0;
++	int ret;
++
++	*actual = 0;
++	if (!tx || len < (rx ? 3 : 2) || len > NVT_PROTO_MAX_TRANSFER + 1 ||
++	    (!!(tx[0] & 0x80) == !!rx) ||
++	    (id_page && (!rx || tx[0] != 0x4e || len != 8)))
++		return -EINVAL;
++	bytes = len - (rx ? 2 : 1);
++	if (len + prefix > spi_max_message_size(s->spi) ||
++	    max(bytes, prefix) > spi_max_transfer_size(s->spi))
++		return -EMSGSIZE;
++	spi_message_init(&msg);
++	if (id_page) {
++		s->page[0] = 0xff;
++		s->page[1] = 0x1f600 >> 15;
++		s->page[2] = (0x1f600 >> 7) & 0xff;
++		x[i].tx_buf = s->page;
++		x[i].len = 3;
++		x[i].cs_change = 1;
++		spi_message_add_tail(&x[i++], &msg);
++	}
++	*s->cmd = tx[0];
++	x[i].tx_buf = s->cmd;
++	x[i].len = 1;
++	spi_message_add_tail(&x[i++], &msg);
++	if (rx) {
++		*s->status = 0;
++		x[i].rx_buf = s->status;
++		x[i].len = 1;
++		spi_message_add_tail(&x[i++], &msg);
++		x[i].rx_buf = s->payload;
++	} else {
++		memcpy(s->payload, tx + 1, bytes);
++		x[i].tx_buf = s->payload;
++	}
++	x[i].len = bytes;
++	spi_message_add_tail(&x[i], &msg);
++	ret = spi_sync(s->spi, &msg);
++	*actual = msg.actual_length;
++	if (ret || msg.status)
++		return ret ? ret : msg.status;
++	if (*actual != len + prefix)
++		return -EMSGSIZE;
++	if (rx) {
++		if (*s->status != 0xff)
++			return -EIO;
++		rx[1] = *s->status;
++		memcpy(rx + 2, s->payload, bytes);
++	}
++	return 0;
++}
++#endif
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index a8b5daa23..80d947a06 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -44,6 +44,11 @@
+ #include <linux/sysfs.h>
+ #include <linux/workqueue.h>
+ 
++#ifdef CONFIG_BEGONIA_NVT_SPLIT
++#include "nvt_ts_protocol.h"
++#include "nvt_split.h"
++#endif
++
+ #define NVT_DRV_NAME		"nvt_ts_spi"
+ #define NVT_PLATFORM_NAME	"nvt_ts_vendor"
+ #define NVT_TS_NAME		"NVTCapacitiveTouchScreen"
+@@ -139,6 +144,9 @@ struct nvt_ts_data {
+ 	struct spi_device *spi;
+ 	struct input_dev *input_dev;
+ 	struct nvt_wire wire;
++#ifdef CONFIG_BEGONIA_NVT_SPLIT
++	struct nvt_split split;
++#endif
+ 
+ 	struct mutex lock;
+ 	struct workqueue_struct *fw_wq;
+@@ -196,6 +204,12 @@ static int nvt_spi_transfer_once(void *ctx, const u8 *tx, u8 *rx,
+ 				 unsigned int len, unsigned int *actual)
+ {
+ 	struct nvt_ts_data *ts = ctx;
++#ifdef CONFIG_BEGONIA_NVT_SPLIT
++	int ret = nvt_split_sync(&ts->split, tx, rx, len, actual, false);
++
++	begonia_touch_diag_note_xfer(rx != NULL, ret, len, *actual);
++	return ret;
++#else
+ 	struct spi_message msg;
+ 	struct spi_transfer xfer;
+ 	int ret;
+@@ -218,6 +232,7 @@ static int nvt_spi_transfer_once(void *ctx, const u8 *tx, u8 *rx,
+ 	 */
+ 	begonia_touch_diag_note_xfer(rx != NULL, ret, len, msg.actual_length);
+ 	return ret;
++#endif
+ }
+ 
+ /* All SPI helpers below must be called with ts->lock held. */
+@@ -271,7 +286,10 @@ static int nvt_bootloader_reset_locked(struct nvt_ts_data *ts)
+ 	ret = nvt_write_addr_locked(ts, ts->swrst_addr, 0x69);
+ 	if (ret)
+ 		return ret;
+-	mdelay(5);
++	if (IS_ENABLED(CONFIG_BEGONIA_NVT_SPLIT))
++		msleep(20);
++	else
++		mdelay(5);
+ 	if (ts->rd_fast_addr)
+ 		ret = nvt_write_addr_locked(ts, ts->rd_fast_addr, 0x00);
+ 	return ret;
+@@ -762,7 +780,21 @@ static int nvt_id_reset_cb(void *ctx)
+ 
+ static int nvt_id_read_cb(void *ctx, unsigned char id[6])
+ {
++#ifdef CONFIG_BEGONIA_NVT_SPLIT
++	struct nvt_ts_data *ts = ctx;
++	u8 tx[8] = { 0x4e }, rx[8] = {};
++	unsigned int actual;
++	int ret;
++
++	/* Only the separately allocated split buffers reach the controller. */
++	ret = nvt_split_sync(&ts->split, tx, rx, sizeof(tx), &actual, true);
++	begonia_touch_diag_note_xfer(true, ret, 11, actual);
++	if (!ret)
++		memcpy(id, rx + 2, 6);
++	return ret;
++#else
+ 	return nvt_wire_read_chip_id(&((struct nvt_ts_data *)ctx)->wire, id);
++#endif
+ }
+ 
+ static void nvt_id_observe_cb(void *ctx, const struct nvt_id_outcome *out)
+@@ -2037,6 +2069,8 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 
+ 	ts->strict_vendor = of_device_is_compatible(transport_np, "xiaomi,spi-for-tp") &&
+ 		of_machine_is_compatible("mediatek,MT6785");
++	if (IS_ENABLED(CONFIG_BEGONIA_NVT_SPLIT) && !ts->strict_vendor)
++		return -ENODEV;
+ 	if (ts->strict_vendor)
+ 		config_np = nvt_vendor_config(transport_np);
+ 	else if (IS_ENABLED(CONFIG_BEGONIA_TOUCH_ID_ONLY))
+@@ -2233,6 +2267,21 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 						"SPI wire buffer allocation failed");
+ 		goto fail;
+ 	}
++#ifdef CONFIG_BEGONIA_NVT_SPLIT
++	if (ts->swrst_addr != 0x3f0fe || ts->rd_fast_addr != 0x3f310) {
++		ret = -EINVAL;
++		goto fail;
++	}
++	ts->split.spi = spi;
++	ts->split.page = devm_kmalloc(dev, 3, GFP_KERNEL);
++	ts->split.cmd = devm_kmalloc(dev, 1, GFP_KERNEL);
++	ts->split.status = devm_kmalloc(dev, 1, GFP_KERNEL);
++	ts->split.payload = devm_kmalloc(dev, NVT_XFER_BUF_LEN, GFP_KERNEL);
++	if (!ts->split.page || !ts->split.cmd || !ts->split.status || !ts->split.payload) {
++		ret = -ENOMEM;
++		goto fail;
++	}
++#endif
+ 	ts->wire.ops.ctx = ts;
+ 	ts->wire.ops.transfer = nvt_spi_transfer_once;
+ 	ts->wire.tx_buf = ts->tx_buf;

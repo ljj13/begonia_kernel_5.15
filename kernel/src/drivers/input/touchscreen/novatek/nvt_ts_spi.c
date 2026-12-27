@@ -44,6 +44,11 @@
 #include <linux/sysfs.h>
 #include <linux/workqueue.h>
 
+#ifdef CONFIG_BEGONIA_NVT_SPLIT
+#include "nvt_ts_protocol.h"
+#include "nvt_split.h"
+#endif
+
 #define NVT_DRV_NAME		"nvt_ts_spi"
 #define NVT_PLATFORM_NAME	"nvt_ts_vendor"
 #define NVT_TS_NAME		"NVTCapacitiveTouchScreen"
@@ -139,6 +144,9 @@ struct nvt_ts_data {
 	struct spi_device *spi;
 	struct input_dev *input_dev;
 	struct nvt_wire wire;
+#ifdef CONFIG_BEGONIA_NVT_SPLIT
+	struct nvt_split split;
+#endif
 
 	struct mutex lock;
 	struct workqueue_struct *fw_wq;
@@ -196,6 +204,12 @@ static int nvt_spi_transfer_once(void *ctx, const u8 *tx, u8 *rx,
 				 unsigned int len, unsigned int *actual)
 {
 	struct nvt_ts_data *ts = ctx;
+#ifdef CONFIG_BEGONIA_NVT_SPLIT
+	int ret = nvt_split_sync(&ts->split, tx, rx, len, actual, false);
+
+	begonia_touch_diag_note_xfer(rx != NULL, ret, len, *actual);
+	return ret;
+#else
 	struct spi_message msg;
 	struct spi_transfer xfer;
 	int ret;
@@ -218,6 +232,7 @@ static int nvt_spi_transfer_once(void *ctx, const u8 *tx, u8 *rx,
 	 */
 	begonia_touch_diag_note_xfer(rx != NULL, ret, len, msg.actual_length);
 	return ret;
+#endif
 }
 
 /* All SPI helpers below must be called with ts->lock held. */
@@ -271,7 +286,10 @@ static int nvt_bootloader_reset_locked(struct nvt_ts_data *ts)
 	ret = nvt_write_addr_locked(ts, ts->swrst_addr, 0x69);
 	if (ret)
 		return ret;
-	mdelay(5);
+	if (IS_ENABLED(CONFIG_BEGONIA_NVT_SPLIT))
+		msleep(20);
+	else
+		mdelay(5);
 	if (ts->rd_fast_addr)
 		ret = nvt_write_addr_locked(ts, ts->rd_fast_addr, 0x00);
 	return ret;
@@ -762,7 +780,21 @@ static int nvt_id_reset_cb(void *ctx)
 
 static int nvt_id_read_cb(void *ctx, unsigned char id[6])
 {
+#ifdef CONFIG_BEGONIA_NVT_SPLIT
+	struct nvt_ts_data *ts = ctx;
+	u8 tx[8] = { 0x4e }, rx[8] = {};
+	unsigned int actual;
+	int ret;
+
+	/* Only the separately allocated split buffers reach the controller. */
+	ret = nvt_split_sync(&ts->split, tx, rx, sizeof(tx), &actual, true);
+	begonia_touch_diag_note_xfer(true, ret, 11, actual);
+	if (!ret)
+		memcpy(id, rx + 2, 6);
+	return ret;
+#else
 	return nvt_wire_read_chip_id(&((struct nvt_ts_data *)ctx)->wire, id);
+#endif
 }
 
 static void nvt_id_observe_cb(void *ctx, const struct nvt_id_outcome *out)
@@ -2037,6 +2069,8 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 
 	ts->strict_vendor = of_device_is_compatible(transport_np, "xiaomi,spi-for-tp") &&
 		of_machine_is_compatible("mediatek,MT6785");
+	if (IS_ENABLED(CONFIG_BEGONIA_NVT_SPLIT) && !ts->strict_vendor)
+		return -ENODEV;
 	if (ts->strict_vendor)
 		config_np = nvt_vendor_config(transport_np);
 	else if (IS_ENABLED(CONFIG_BEGONIA_TOUCH_ID_ONLY))
@@ -2233,6 +2267,21 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 						"SPI wire buffer allocation failed");
 		goto fail;
 	}
+#ifdef CONFIG_BEGONIA_NVT_SPLIT
+	if (ts->swrst_addr != 0x3f0fe || ts->rd_fast_addr != 0x3f310) {
+		ret = -EINVAL;
+		goto fail;
+	}
+	ts->split.spi = spi;
+	ts->split.page = devm_kmalloc(dev, 3, GFP_KERNEL);
+	ts->split.cmd = devm_kmalloc(dev, 1, GFP_KERNEL);
+	ts->split.status = devm_kmalloc(dev, 1, GFP_KERNEL);
+	ts->split.payload = devm_kmalloc(dev, NVT_XFER_BUF_LEN, GFP_KERNEL);
+	if (!ts->split.page || !ts->split.cmd || !ts->split.status || !ts->split.payload) {
+		ret = -ENOMEM;
+		goto fail;
+	}
+#endif
 	ts->wire.ops.ctx = ts;
 	ts->wire.ops.transfer = nvt_spi_transfer_once;
 	ts->wire.tx_buf = ts->tx_buf;
