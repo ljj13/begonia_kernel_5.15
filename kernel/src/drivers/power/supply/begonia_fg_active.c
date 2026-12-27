@@ -10,6 +10,8 @@
 #include "begonia_battery_calc.h"
 #include "begonia_fg_txn.h"
 #include "begonia_fg_adc.h"
+#include "begonia_fg_seed.h"
+#include <linux/timekeeping.h>
 
 struct bfg {
 	struct mutex lock;
@@ -17,7 +19,7 @@ struct bfg {
 	struct bfg_adc adc;
 	u32 drift_mv;
 	struct begonia_bat_profile profile;
-	u32 rfg, tune, full, base_car, base_pm, ocv;
+	u32 rfg, tune, full, base_car, base_uah, ocv, lk_deadline_ms;
 	bool anchored, stopped;
 };
 
@@ -79,8 +81,13 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 		return 0;
 	}
 	ret = bfg_sample(&g->bus, &raw);
-	if (ret)
+	if (ret) {
+		/* FG_ON loss/reset cannot be distinguished from a bus fault.
+		 * Keep current sampling usable but never reuse a suspect CAR base.
+		 */
+		g->anchored = false;
 		return ret;
+	}
 	switch (prop) {
 	case POWER_SUPPLY_PROP_CURRENT_NOW:
 	case POWER_SUPPLY_PROP_CURRENT_AVG:
@@ -95,9 +102,7 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 			g->anchored = false;
 			return -ERANGE;
 		}
-		ret = begonia_bat_estimate_uah(g->base_pm, delta, g->full, &charge);
-		if (ret)
-			return ret;
+		charge = clamp_t(s64, g->base_uah + delta, 0, g->full);
 		*out = prop == POWER_SUPPLY_PROP_CAPACITY ?
 			div_s64(charge * 100, g->full) : charge;
 		return 0;
@@ -137,26 +142,54 @@ static int fg_profile(struct bfg *g, struct device_node *np)
 	struct begonia_bat_profile *p = &g->profile;
 	const char *key = "xiaomi,ocv-discharge-table";
 	int i, n;
+	bool lk = of_property_read_bool(np, "xiaomi,use-lk-swocv");
+	bool fixed = !!of_find_property(np, "xiaomi,boot-ocv-microvolt", NULL);
+	const char *limit = "xiaomi,lk-max-anchor-age-ms";
+	struct device_node *chosen;
+	const unsigned char *prop;
+	int len = 0, ret;
 
 	if (!of_find_property(np, key, NULL))
-		return 0;
+		return (lk || fixed || of_find_property(np, limit, NULL)) ? -EINVAL : 0;
+	if (lk == fixed || lk != !!of_find_property(np, limit, NULL))
+		return -EINVAL;
 	n = of_property_count_u32_elems(np, key);
 	if (n < 4 || n % 2 || n > BEGONIA_BAT_MAX_PROFILE_ROWS * 2)
 		return -EINVAL;
 	p->rows = n / 2;
 	for (i = 0; i < p->rows; i++) {
 		if (of_property_read_u32_index(np, key, 2 * i, &p->v[i]) ||
-		    of_property_read_u32_index(np, key, 2 * i + 1, &p->q[i]) ||
-		    p->v[i] < 2000 || p->v[i] > 5000 || p->q[i] > 200000 ||
-		    (!i && p->q[i]) || (i && (p->v[i] >= p->v[i-1] || p->q[i] <= p->q[i-1])))
+		    of_property_read_u32_index(np, key, 2 * i + 1, &p->q[i]))
 			return -EINVAL;
 	}
-	g->full = p->q[p->rows - 1] * 100;
-	if (of_property_read_u32(np, "xiaomi,boot-ocv-microvolt", &g->ocv))
-		return -ENODATA;
-	if (g->ocv < p->v[p->rows - 1] * 1000 || g->ocv > p->v[0] * 1000)
-		return -ERANGE;
-	return begonia_bat_ocv_permille(p, g->ocv / 1000, &g->base_pm);
+	if (lk) {
+		if (of_property_count_u32_elems(np, limit) != 1 ||
+		    of_property_read_u32(np, limit, &g->lk_deadline_ms) ||
+		    !g->lk_deadline_ms || g->lk_deadline_ms > 60000)
+			return -EINVAL;
+		chosen = of_find_node_by_path("/chosen");
+		if (!chosen)
+			return -ENODATA;
+		prop = of_get_property(chosen, "atag,fg_swocv_v", &len);
+		ret = bfg_lk_uv(prop, len, &g->ocv);
+		of_node_put(chosen);
+		if (ret)
+			return ret;
+	} else if (of_property_count_u32_elems(np, "xiaomi,boot-ocv-microvolt") != 1 ||
+		   of_property_read_u32(np, "xiaomi,boot-ocv-microvolt", &g->ocv)) {
+		return -EINVAL;
+	}
+	ret = bfg_ocv_uah(p, g->ocv, &g->base_uah);
+	if (!ret)
+		g->full = p->q[p->rows - 1] * 100;
+	return ret;
+}
+
+/* Kernel boottime only: this cannot measure time spent in LK. */
+static bool fg_seed_expired(struct bfg *g)
+{
+	return g->lk_deadline_ms &&
+		ktime_get_boottime_ns() > (u64)g->lk_deadline_ms * NSEC_PER_MSEC;
 }
 
 static void fg_cleanup(void *data)
@@ -212,6 +245,8 @@ static int fg_probe(struct platform_device *pdev)
 	ret = devm_add_action_or_reset(dev, fg_cleanup, g);
 	if (ret)
 		return ret;
+	if (fg_seed_expired(g))
+		return -ESTALE;
 	ret = bfg_start(&g->bus);
 	if (ret)
 		return ret;
@@ -220,6 +255,8 @@ static int fg_probe(struct platform_device *pdev)
 	ret = bfg_sample(&g->bus, &raw);
 	if (ret)
 		return ret;
+	if (fg_seed_expired(g))
+		return -ESTALE;
 	g->base_car = raw.car;
 	g->anchored = !!g->full;
 	cfg.drv_data = g;

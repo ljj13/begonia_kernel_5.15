@@ -1,0 +1,202 @@
+From 22e5e110c608b32fec6b3e8821d4b2d075eb22b8 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 06:59:15 +0800
+Subject: [PATCH] power: begonia: qualify LK SWOCV handoff and preserve sub-mV
+ anchors
+
+---
+ drivers/power/supply/begonia_fg_active.c | 67 ++++++++++++++++++------
+ drivers/power/supply/begonia_fg_seed.h   | 53 +++++++++++++++++++
+ 2 files changed, 105 insertions(+), 15 deletions(-)
+ create mode 100644 drivers/power/supply/begonia_fg_seed.h
+
+diff --git a/drivers/power/supply/begonia_fg_active.c b/drivers/power/supply/begonia_fg_active.c
+index 77155e5e7..9de2bfc9d 100644
+--- a/drivers/power/supply/begonia_fg_active.c
++++ b/drivers/power/supply/begonia_fg_active.c
+@@ -10,6 +10,8 @@
+ #include "begonia_battery_calc.h"
+ #include "begonia_fg_txn.h"
+ #include "begonia_fg_adc.h"
++#include "begonia_fg_seed.h"
++#include <linux/timekeeping.h>
+ 
+ struct bfg {
+ 	struct mutex lock;
+@@ -17,7 +19,7 @@ struct bfg {
+ 	struct bfg_adc adc;
+ 	u32 drift_mv;
+ 	struct begonia_bat_profile profile;
+-	u32 rfg, tune, full, base_car, base_pm, ocv;
++	u32 rfg, tune, full, base_car, base_uah, ocv, lk_deadline_ms;
+ 	bool anchored, stopped;
+ };
+ 
+@@ -79,8 +81,13 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
+ 		return 0;
+ 	}
+ 	ret = bfg_sample(&g->bus, &raw);
+-	if (ret)
++	if (ret) {
++		/* FG_ON loss/reset cannot be distinguished from a bus fault.
++		 * Keep current sampling usable but never reuse a suspect CAR base.
++		 */
++		g->anchored = false;
+ 		return ret;
++	}
+ 	switch (prop) {
+ 	case POWER_SUPPLY_PROP_CURRENT_NOW:
+ 	case POWER_SUPPLY_PROP_CURRENT_AVG:
+@@ -95,9 +102,7 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
+ 			g->anchored = false;
+ 			return -ERANGE;
+ 		}
+-		ret = begonia_bat_estimate_uah(g->base_pm, delta, g->full, &charge);
+-		if (ret)
+-			return ret;
++		charge = clamp_t(s64, g->base_uah + delta, 0, g->full);
+ 		*out = prop == POWER_SUPPLY_PROP_CAPACITY ?
+ 			div_s64(charge * 100, g->full) : charge;
+ 		return 0;
+@@ -137,26 +142,54 @@ static int fg_profile(struct bfg *g, struct device_node *np)
+ 	struct begonia_bat_profile *p = &g->profile;
+ 	const char *key = "xiaomi,ocv-discharge-table";
+ 	int i, n;
++	bool lk = of_property_read_bool(np, "xiaomi,use-lk-swocv");
++	bool fixed = !!of_find_property(np, "xiaomi,boot-ocv-microvolt", NULL);
++	const char *limit = "xiaomi,lk-max-anchor-age-ms";
++	struct device_node *chosen;
++	const unsigned char *prop;
++	int len = 0, ret;
+ 
+ 	if (!of_find_property(np, key, NULL))
+-		return 0;
++		return (lk || fixed || of_find_property(np, limit, NULL)) ? -EINVAL : 0;
++	if (lk == fixed || lk != !!of_find_property(np, limit, NULL))
++		return -EINVAL;
+ 	n = of_property_count_u32_elems(np, key);
+ 	if (n < 4 || n % 2 || n > BEGONIA_BAT_MAX_PROFILE_ROWS * 2)
+ 		return -EINVAL;
+ 	p->rows = n / 2;
+ 	for (i = 0; i < p->rows; i++) {
+ 		if (of_property_read_u32_index(np, key, 2 * i, &p->v[i]) ||
+-		    of_property_read_u32_index(np, key, 2 * i + 1, &p->q[i]) ||
+-		    p->v[i] < 2000 || p->v[i] > 5000 || p->q[i] > 200000 ||
+-		    (!i && p->q[i]) || (i && (p->v[i] >= p->v[i-1] || p->q[i] <= p->q[i-1])))
++		    of_property_read_u32_index(np, key, 2 * i + 1, &p->q[i]))
+ 			return -EINVAL;
+ 	}
+-	g->full = p->q[p->rows - 1] * 100;
+-	if (of_property_read_u32(np, "xiaomi,boot-ocv-microvolt", &g->ocv))
+-		return -ENODATA;
+-	if (g->ocv < p->v[p->rows - 1] * 1000 || g->ocv > p->v[0] * 1000)
+-		return -ERANGE;
+-	return begonia_bat_ocv_permille(p, g->ocv / 1000, &g->base_pm);
++	if (lk) {
++		if (of_property_count_u32_elems(np, limit) != 1 ||
++		    of_property_read_u32(np, limit, &g->lk_deadline_ms) ||
++		    !g->lk_deadline_ms || g->lk_deadline_ms > 60000)
++			return -EINVAL;
++		chosen = of_find_node_by_path("/chosen");
++		if (!chosen)
++			return -ENODATA;
++		prop = of_get_property(chosen, "atag,fg_swocv_v", &len);
++		ret = bfg_lk_uv(prop, len, &g->ocv);
++		of_node_put(chosen);
++		if (ret)
++			return ret;
++	} else if (of_property_count_u32_elems(np, "xiaomi,boot-ocv-microvolt") != 1 ||
++		   of_property_read_u32(np, "xiaomi,boot-ocv-microvolt", &g->ocv)) {
++		return -EINVAL;
++	}
++	ret = bfg_ocv_uah(p, g->ocv, &g->base_uah);
++	if (!ret)
++		g->full = p->q[p->rows - 1] * 100;
++	return ret;
++}
++
++/* Kernel boottime only: this cannot measure time spent in LK. */
++static bool fg_seed_expired(struct bfg *g)
++{
++	return g->lk_deadline_ms &&
++		ktime_get_boottime_ns() > (u64)g->lk_deadline_ms * NSEC_PER_MSEC;
+ }
+ 
+ static void fg_cleanup(void *data)
+@@ -212,6 +245,8 @@ static int fg_probe(struct platform_device *pdev)
+ 	ret = devm_add_action_or_reset(dev, fg_cleanup, g);
+ 	if (ret)
+ 		return ret;
++	if (fg_seed_expired(g))
++		return -ESTALE;
+ 	ret = bfg_start(&g->bus);
+ 	if (ret)
+ 		return ret;
+@@ -220,6 +255,8 @@ static int fg_probe(struct platform_device *pdev)
+ 	ret = bfg_sample(&g->bus, &raw);
+ 	if (ret)
+ 		return ret;
++	if (fg_seed_expired(g))
++		return -ESTALE;
+ 	g->base_car = raw.car;
+ 	g->anchored = !!g->full;
+ 	cfg.drv_data = g;
+diff --git a/drivers/power/supply/begonia_fg_seed.h b/drivers/power/supply/begonia_fg_seed.h
+new file mode 100644
+index 000000000..58fa1a626
+--- /dev/null
++++ b/drivers/power/supply/begonia_fg_seed.h
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_FG_SEED_H
++#define BEGONIA_FG_SEED_H
++/* LK atag,fg_swocv_v is decimal in 0.1 mV, often not NUL terminated.
++ * Do not interpret boot_voltage (loaded mV) as an OCV. */
++static int bfg_lk_uv(const unsigned char *p, int len, unsigned int *uv)
++{
++	unsigned int v = 0;
++	int i;
++
++	if (!p || !uv)
++		return -ENODATA;
++	if (len != 5 && !(len == 6 && !p[5]))
++		return -EINVAL;
++	for (i = 0; i < 5; i++) {
++		if (p[i] < '0' || p[i] > '9')
++			return -EINVAL;
++		v = v * 10 + p[i] - '0';
++	}
++	if (v <= 30000 || v > 50000)
++		return -ERANGE;
++	*uv = v * 100;
++	return 0;
++}
++
++/* No extrapolation. Retain the 100 uV LK precision through interpolation.
++ * Profile q is 0.1 mAh discharged, starting at 0. */
++static int bfg_ocv_uah(const struct begonia_bat_profile *p, u32 uv, u32 *uah)
++{
++	u32 hi, lo, dq, full;
++	int i;
++
++	if (!p || !uah || p->rows < 2 || p->rows > BEGONIA_BAT_MAX_PROFILE_ROWS || p->q[0])
++		return -EINVAL;
++	for (i = 0; i < p->rows; i++) {
++		if (p->v[i] < 2000 || p->v[i] > 5000 || p->q[i] > 200000 ||
++		    (i && (p->v[i] >= p->v[i - 1] || p->q[i] <= p->q[i - 1])))
++			return -EINVAL;
++	}
++	full = p->q[p->rows - 1] * 100;
++	for (i = 1; i < p->rows; i++) {
++		hi = p->v[i - 1] * 1000;
++		lo = p->v[i] * 1000;
++		if (uv < lo || uv > hi)
++			continue;
++		dq = (p->q[i] - p->q[i - 1]) * 100;
++		*uah = full - p->q[i - 1] * 100 -
++			div_u64((u64)dq * (hi - uv), hi - lo);
++		return 0;
++	}
++	return -ERANGE;
++}
++#endif

@@ -5160,3 +5160,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §75 C.44 MTK ION 整缓冲 CPU 写回
 - 补丁 118，tree 3b7673bac890fe7958e8a138912cf59568b2273a。依据 Suzaku 0d2ec0ae973e 的 ion_drv.h:37–105、ion_drv.c:469–532、compat_ion.c:43–90，增加默认关闭的 BEGONIA_ION_MTK_CLEAN，仅 Android I/O 目标打开。旧 CUSTOM 的 SYSTEM / CACHE_SYNC / CLEAN_BY_RANGE 在 VA 或 size 为零、IOVA 为零时执行整个缓冲区的 CPU → 设备交接。仅限本客户端成功发布的系统堆分配，锁内固定 DMA-BUF 引用、锁外调用 dma_buf_end_cpu_access(DMA_TO_DEVICE)，错误原样返回；不使用用户提供地址做缓存操作。纯导入句柄、部分范围、物理地址、全局刷新、失效及安全堆不在此接口支持范围。
 - p344_io02 Thin-LTO，最终 ELF 确认 native、compat、begonia_ion_custom、begonia_ion_clean 和 system_heap_dma_buf_end_cpu_access。主机抽取实际解码函数，ASan/UBSan 双布局 131072 组合通过，涵盖两层复制失败、未发布引用、导入来源、高位地址及 exporter 失败。不是实际 32 位 HAL 调用，也未验证设备端缓存一致性。
+- 补丁 118 CI 52182396520、full-build 52182397433 均成功。
+
+## §76 C.39 LK 开路电压交接与 CAR 失效
+- 补丁 119，tree 3efc3f7fc5ab6a754167f380f7100b7ca25678a6。主动实验驱动允许在合格曲线下显式选择 xiaomi,use-lk-swocv，与固定实验锚点互斥。历史 stock FDT /chosen/atag,fg_swocv_v 非 NUL ASCII 42230，按 0.1 mV 得 4,223,000 µV；不以 boot_voltage 4241 或带载 ADC 替代。保留亚毫伏精度，按分段放电量直接插值到 µAh，不再先量化至千分比。要求 xiaomi,lk-max-anchor-age-ms 为 1–60000，开启前、首个 CAR 后均检查内核 boottime，不能计入 LK 自身耗时。锁存读失败后撤销估算，恢复读数不自动恢复旧基准；没有证明计数器从未静默复位。
+- p339_fg03 Thin-LTO 保留被动 begonia_battery_probe 及主动 fg_probe、fg_profile、bfg_sample、fg_get。ASan/UBSan 抽取实际解析和估算路径，20 万个十进制输入、字节损坏、1000001 个曲线点、16 个 DT 组合、期限、回绕及失效测试通过。未修改 stock DT，未在手机部署，曲线与实际容量未校准。
