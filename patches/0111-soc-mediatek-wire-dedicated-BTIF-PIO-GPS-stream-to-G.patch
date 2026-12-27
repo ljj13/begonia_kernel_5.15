@@ -1,0 +1,418 @@
+From 55156e28e23981f978f597d2f2650586a048029d Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 03:47:25 +0800
+Subject: [PATCH] soc: mediatek: wire dedicated BTIF PIO GPS stream to GNSS
+
+---
+ BUILD.bazel                                   |  62 ++++++
+ .../configs/begonia_gki_p345_gpio2.config     |   2 +
+ drivers/soc/mediatek/Kconfig                  |   8 +
+ drivers/soc/mediatek/Makefile                 |   1 +
+ drivers/soc/mediatek/begonia-gps-pio.c        | 196 ++++++++++++++++++
+ drivers/soc/mediatek/begonia-gps-pio.h        |  90 ++++++++
+ 6 files changed, 359 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p345_gpio2.config
+ create mode 100644 drivers/soc/mediatek/begonia-gps-pio.c
+ create mode 100644 drivers/soc/mediatek/begonia-gps-pio.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 5abff55cf..0117bb36c 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6038,3 +6038,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p345_gpio2_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p345_gpio2",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p345_gpio2_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p345_gpio2.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p345_gpio2_dist",
++    data = [
++        ":kernel_aarch64_begonia_p345_gpio2",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p345_gpio2.config b/arch/arm64/configs/begonia_gki_p345_gpio2.config
+new file mode 100644
+index 000000000..8afb6d6de
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p345_gpio2.config
+@@ -0,0 +1,2 @@
++CONFIG_GNSS_BEGONIA_STP=y
++CONFIG_BEGONIA_GPS_PIO=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 1b285ca7b..40769bb47 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -263,3 +263,11 @@ config BEGONIA_GPS_LNA
+ 	help
+ 	  Consumer-controlled active-high antenna amplifier switch on GPIO74.
+ 	  Requires a separate board description with vendor CONSYS disabled.
++
++config BEGONIA_GPS_PIO
++	bool "Begonia dedicated GPS STP PIO receive parent"
++	depends on GNSS_BEGONIA_STP && OF && ARM64 && PM_SLEEP && COMMON_CLK
++	default n
++	help
++	  Consume a single exclusive already powered GPS-only BTIF stream.
++	  No TX, shared mode, firmware startup or vendor DT conversion.
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index e188f31f5..d5b0eaead 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -22,3 +22,4 @@ obj-$(CONFIG_BEGONIA_ANDROID_IO) += begonia_android_io.o
+ obj-$(CONFIG_BEGONIA_BTIF_LOOP) += begonia-btif.o
+ obj-$(CONFIG_BEGONIA_FP_IRQ) += begonia-fp-irq.o
+ obj-$(CONFIG_BEGONIA_GPS_LNA) += begonia-gps-lna.o
++obj-$(CONFIG_BEGONIA_GPS_PIO) += begonia-gps-pio.o
+diff --git a/drivers/soc/mediatek/begonia-gps-pio.c b/drivers/soc/mediatek/begonia-gps-pio.c
+new file mode 100644
+index 000000000..5ddaeca17
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-gps-pio.c
+@@ -0,0 +1,196 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* One isolated, already powered GPS stream. Never take over live CONSYS. */
++#include <linux/clk.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/platform_data/begonia-gnss.h>
++#include <linux/pm_runtime.h>
++#include "begonia-gps-pio.h"
++
++struct bg_port {
++	struct device *dev;
++	void __iomem *base;
++	struct clk *clk;
++	struct mutex lock;
++	bool used, active, suspended;
++	struct bg_frame frame;
++	struct platform_device *child;
++};
++
++static unsigned int bg_get(void *ctx, unsigned int off)
++{
++	struct bg_port *p = ctx;
++
++	return readl(p->base + off);
++}
++
++static unsigned char bg_read(void *ctx)
++{
++	struct bg_port *p = ctx;
++
++	return readb(p->base);
++}
++
++static const struct bb_ops bg_ops = { .get = bg_get, .rx = bg_read };
++
++static int bg_claim(void *ctx, unsigned int channel)
++{
++	struct bg_port *p = ctx;
++	int ret = -EBUSY;
++
++	if (channel != 2)
++		return -EINVAL;
++	mutex_lock(&p->lock);
++	if (p->used || p->suspended)
++		goto out;
++	ret = pm_runtime_resume_and_get(p->dev);
++	if (ret < 0)
++		goto out;
++	ret = clk_prepare_enable(p->clk);
++	if (ret)
++		goto put;
++	/* A nonempty FIFO cannot prove frame alignment or generation. Do
++	 * not drain it. Require a new externally isolated handoff instead. */
++	p->used = true;
++	ret = bg_guard(&bg_ops, p);
++	if (!ret && (bg_get(p, BB_LSR) & (BB_TEMT | BB_DR)) != BB_TEMT)
++		ret = -EBUSY;
++	if (!ret) {
++		p->active = true;
++		goto out;
++	}
++	clk_disable_unprepare(p->clk);
++put:
++	pm_runtime_put_sync(p->dev);
++out:
++	mutex_unlock(&p->lock);
++	return ret;
++}
++
++static int bg_receive(void *ctx, unsigned int channel, unsigned char *buf, unsigned int size)
++{
++	struct bg_port *p = ctx;
++	int ret = -ENOLINK;
++
++	mutex_lock(&p->lock);
++	if (channel == 2 && p->active)
++		ret = bg_recv(&p->frame, &bg_ops, p, buf, size);
++	mutex_unlock(&p->lock);
++	return ret;
++}
++
++static int bg_release(void *ctx, unsigned int channel)
++{
++	struct bg_port *p = ctx;
++	int ret = -EINVAL;
++
++	mutex_lock(&p->lock);
++	if (channel == 2 && p->active) {
++		p->active = false;
++		memzero_explicit(&p->frame, sizeof(p->frame));
++		clk_disable_unprepare(p->clk);
++		ret = pm_runtime_put_sync(p->dev);
++	}
++	mutex_unlock(&p->lock);
++	return ret < 0 ? ret : 0;
++}
++
++static int bg_suspend(struct device *dev)
++{
++	struct bg_port *p = dev_get_drvdata(dev);
++	int ret;
++
++	mutex_lock(&p->lock);
++	ret = p->active ? -EBUSY : 0;
++	if (!ret)
++		p->suspended = true;
++	mutex_unlock(&p->lock);
++	return ret;
++}
++
++static int bg_resume(struct device *dev)
++{
++	struct bg_port *p = dev_get_drvdata(dev);
++
++	mutex_lock(&p->lock);
++	p->suspended = false;
++	mutex_unlock(&p->lock);
++	return 0;
++}
++static SIMPLE_DEV_PM_OPS(bg_pm, bg_suspend, bg_resume);
++
++static int bg_probe(struct platform_device *pdev)
++{
++	static const unsigned long addr[] = { 0x1100c000, 0x11000b80, 0x11000c00 };
++	struct device *dev = &pdev->dev;
++	struct device_node *np;
++	struct resource *res;
++	struct bg_port *p;
++	struct begonia_gnss_link link = {
++		.claim = bg_claim, .recv = bg_receive, .release = bg_release,
++	};
++	int i;
++
++	if (!of_machine_is_compatible("mediatek,MT6785") ||
++	    of_property_count_strings(dev->of_node, "compatible") != 1 ||
++	    !of_property_read_bool(dev->of_node, "xiaomi,exclusive-powered-gps-pio") ||
++	    !of_property_read_bool(dev->of_node, "xiaomi,mandatory-channel2-only"))
++		return -EPERM;
++	for_each_of_allnodes(np) {
++		if (of_device_is_available(np) &&
++		    (of_device_is_compatible(np, "mediatek,btif") ||
++		     of_device_is_compatible(np, "mediatek,mt6785-consys"))) {
++			of_node_put(np);
++			return -EBUSY;
++		}
++	}
++	for (i = 0; i < ARRAY_SIZE(addr); i++) {
++		res = platform_get_resource(pdev, IORESOURCE_MEM, i);
++		if (!res || res->start != addr[i] || resource_size(res) != (i ? 128 : 4096))
++			return -EINVAL;
++		if (!devm_request_mem_region(dev, res->start, resource_size(res), dev_name(dev)))
++			return -EBUSY;
++	}
++	p = devm_kzalloc(dev, sizeof(*p), GFP_KERNEL);
++	if (!p)
++		return -ENOMEM;
++	mutex_init(&p->lock);
++	p->dev = dev;
++	p->base = devm_ioremap(dev, addr[0], 4096);
++	if (!p->base)
++		return -ENOMEM;
++	p->clk = devm_clk_get(dev, "btifc");
++	if (IS_ERR(p->clk))
++		return PTR_ERR(p->clk);
++	platform_set_drvdata(pdev, p);
++	link.ctx = p;
++	pm_runtime_enable(dev);
++	p->child = platform_device_register_data(dev, "begonia-stp-gnss",
++			PLATFORM_DEVID_AUTO, &link, sizeof(link));
++	if (IS_ERR(p->child)) {
++		pm_runtime_disable(dev);
++		return PTR_ERR(p->child);
++	}
++	return 0;
++}
++
++static int bg_remove(struct platform_device *pdev)
++{
++	struct bg_port *p = platform_get_drvdata(pdev);
++
++	platform_device_unregister(p->child);
++	pm_runtime_disable(p->dev);
++	return 0;
++}
++static const struct of_device_id bg_match[] = {
++	{ .compatible = "xiaomi,begonia-gps-pio-lab" }, {}
++};
++MODULE_DEVICE_TABLE(of, bg_match);
++static struct platform_driver bg_driver = {
++	.probe = bg_probe, .remove = bg_remove,
++	.driver = { .name = "begonia-gps-pio", .of_match_table = bg_match, .pm = &bg_pm },
++};
++module_platform_driver(bg_driver);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/mediatek/begonia-gps-pio.h b/drivers/soc/mediatek/begonia-gps-pio.h
+new file mode 100644
+index 000000000..29bd9f1c6
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-gps-pio.h
+@@ -0,0 +1,90 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_GPS_PIO_H
++#define BEGONIA_GPS_PIO_H
++#include "begonia-btif.h"
++
++/* Suzaku stp_core.c:1773-1844,1886-1909: mandatory BTIF, not SDIO.
++ * Dedicated GPS only. No hunt for sync inside a payload. */
++struct bg_frame {
++	unsigned int pos, len, sent;
++	int error;
++	unsigned char data[1999];
++};
++
++static inline int bg_byte(struct bg_frame *f, unsigned char b)
++{
++	switch (f->pos) {
++	case 0:
++		if (b != 0x80)
++			return -EPROTO;
++		break;
++	case 1:
++		if ((b & 0xf0) != 0x20)
++			return -EPROTO;
++		f->len = (b & 15) << 8;
++		break;
++	case 2:
++		f->len |= b;
++		if (!f->len || f->len > sizeof(f->data))
++			return -EMSGSIZE;
++		break;
++	case 3:
++		if (b)
++			return -EPROTO;
++		break;
++	default:
++		if (f->pos < f->len + 4)
++			f->data[f->pos - 4] = b;
++		else if (b)
++			return -EBADMSG;
++	}
++	f->pos++;
++	return 0;
++}
++
++static inline int bg_guard(const struct bb_ops *ops, void *ctx)
++{
++	if (ops->get(ctx, BB_IER) || (ops->get(ctx, BB_DMA) & 3) ||
++	    (ops->get(ctx, BB_TRI) & BB_LOOP) || (ops->get(ctx, BB_SLEEP) & 1) ||
++	    (ops->get(ctx, BB_HANDSHAKE) & 1))
++		return -EBUSY;
++	return 0;
++}
++
++/* Return bytes only after both zero trailer bytes. Bounded to 2005 port
++ * reads per invocation. An idle port preserves the partial frame. */
++static inline int bg_recv(struct bg_frame *f, const struct bb_ops *ops, void *ctx,
++			  unsigned char *out, unsigned int cap)
++{
++	unsigned int i, n, status;
++	int ret;
++
++	if (f->error)
++		return f->error;
++	if (!cap || !out)
++		return -EINVAL;
++	ret = bg_guard(ops, ctx);
++	if (ret)
++		return f->error = ret;
++	for (i = 0; i < 2005 && f->pos < f->len + 6; i++) {
++		status = ops->get(ctx, BB_LSR);
++		if (status == ~0U)
++			return f->error = -EIO;
++		if (!(status & BB_DR))
++			return -EAGAIN;
++		ret = bg_byte(f, ops->rx(ctx));
++		if (ret)
++			return f->error = ret;
++	}
++	if (f->pos != f->len + 6)
++		return -EAGAIN;
++	n = f->len - f->sent;
++	if (n > cap)
++		n = cap;
++	memcpy(out, f->data + f->sent, n);
++	f->sent += n;
++	if (f->sent == f->len)
++		f->pos = f->sent = f->len = 0;
++	return n;
++}
++#endif

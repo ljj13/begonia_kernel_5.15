@@ -5120,3 +5120,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §67 C.45 GNSS 接收客户端
 - 第 110 补丁，tree 9aaf1fda5efefadd7683ed67505e86bd6e01c8a9。按 Suzaku stp_chrdev_gps.c:304、1018–1037、1091–1100 与 stp_exp.h:47，使用 GPS 通道 2 而非 GPSL5。独立 p345_gnss01 接入 Linux GNSS_TYPE_MTK；首次打开向父驱动申请独占，末次关闭同步撤销工作、清空中转缓冲并释放，致命接收错误另行注销并唤醒读取者。无写入口，未抓取、记录定位内容。
 - 每批至多 8 次、每次 512 B；FIFO 不足保留后缀，不能据此推断上游永不丢包。ASan/UBSan 131840 个拆分点和 8 个空闲、错误、边界用例通过；ELF 见 bgn_probe/open/poll/close/disconnect 和 gnss_insert_raw。仍需真实 WMT/STP 父驱动完成电源、claim、recv 和 release；未创建设备，未实测并发移除、搜星或定位。前一目标的 GPIO74 开关未自动连接。
+- 第 110 补丁 CI 52159127975、hosted 52159128409 成功。
+
+## §68 C.45 独占 BTIF GPS PIO 接收父端
+- 第 111 补丁，tree 2fe5634f15a0644e12e6371218999341dafa8a63。p345_gpio2（指 GPS PIO 通道 2，并非 GPIO2）在独占且外部已供电的实验节点下注册 §67 子设备。要求 stock BTIF 和 CONSYS 均停用，独占三段资源，通过 runtime PM、btifc、LSR 和 readb 读取 FIFO。拒绝非空交接、DMA、IRQ、环回、睡眠和握手；单次流，关闭清零、撤销时钟与 PM，活跃时禁止系统挂起。没有新增 DT 节点。
+- 按 Suzaku stp_core.c 9c6eb85f1dfd:1773–1844、1886–1909，采用 mandatory BTIF 非 SDIO 帧，1–1999 B，只接受通道 2，严格要求保留字节和尾部两字节为零（非校验和）。不在载荷中搜索同步字。ASan/UBSan 用寄存器替身逐字节输入全部 1999 种合法长度并通过 §67 续送到 37 字节接收端；2097 种非法长度、5 种帧错误、6 种寄存器故障通过。Thin-LTO 最终 ELF 核实 bg_probe/claim/receive/release、bgn_probe/poll、gnss_insert_raw。未验证实际 FIFO 吞吐、溢出或失步；此驱动不启动 WMT、固件和共享多路传输，不等同正常 GNSS 定位。

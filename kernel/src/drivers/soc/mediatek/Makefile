@@ -22,3 +22,4 @@ obj-$(CONFIG_BEGONIA_ANDROID_IO) += begonia_android_io.o
 obj-$(CONFIG_BEGONIA_BTIF_LOOP) += begonia-btif.o
 obj-$(CONFIG_BEGONIA_FP_IRQ) += begonia-fp-irq.o
 obj-$(CONFIG_BEGONIA_GPS_LNA) += begonia-gps-lna.o
+obj-$(CONFIG_BEGONIA_GPS_PIO) += begonia-gps-pio.o

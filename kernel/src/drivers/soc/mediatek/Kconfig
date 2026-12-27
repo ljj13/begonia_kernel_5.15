@@ -263,3 +263,11 @@ config BEGONIA_GPS_LNA
 	help
 	  Consumer-controlled active-high antenna amplifier switch on GPIO74.
 	  Requires a separate board description with vendor CONSYS disabled.
+
+config BEGONIA_GPS_PIO
+	bool "Begonia dedicated GPS STP PIO receive parent"
+	depends on GNSS_BEGONIA_STP && OF && ARM64 && PM_SLEEP && COMMON_CLK
+	default n
+	help
+	  Consume a single exclusive already powered GPS-only BTIF stream.
+	  No TX, shared mode, firmware startup or vendor DT conversion.
