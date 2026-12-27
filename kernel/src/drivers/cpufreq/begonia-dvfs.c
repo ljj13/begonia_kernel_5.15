@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* MT6785 offline CPUFreq profile. No firmware DVFS ownership takeover. */
+#include <linux/clk.h>
+#include <linux/cpu.h>
+#include <linux/cpufreq.h>
+#include <linux/delay.h>
+#include <linux/module.h>
+#include <linux/of.h>
+#include <linux/platform_device.h>
+#include <linux/regulator/consumer.h>
+#include <asm/unaligned.h>
+#include "begonia-opp.h"
+#include "begonia-dvfs.h"
+
+struct b43_cluster {
+	struct clk *mux, *pll, *bridge;
+	struct regulator *rail[2];
+	struct b43_io io;
+	struct cpufreq_frequency_table table[17];
+	int bridge_uv, floor_uv;
+	bool fault;
+};
+
+struct b43 {
+	struct b43_cluster cl[2];
+	struct clk *cci;
+	unsigned long cci_hz;
+	struct mutex lock;
+};
+
+static int b43_read(void *ctx, bool ram)
+{
+	struct b43_cluster *c = ctx;
+
+	return regulator_get_voltage(c->rail[ram]);
+}
+
+static int b43_write(void *ctx, bool ram, int uv)
+{
+	struct b43_cluster *c = ctx;
+	int rc = regulator_set_voltage(c->rail[ram], uv, uv);
+
+	/* MT6359 regulator core handles ramp; allow additional settling. */
+	usleep_range(100, 150);
+	return rc;
+}
+
+static int b43_required(struct b43_cluster *c, unsigned long hz)
+{
+	struct cpufreq_frequency_table *e;
+	int uv = 0;
+
+	cpufreq_for_each_entry(e, c->table) {
+		if (e->frequency * 1000UL < hz)
+			break;
+		uv = e->driver_data;
+	}
+	return uv;
+}
+
+static int b43_parent(struct b43_cluster *c, struct clk *parent)
+{
+	int rc = clk_set_parent(c->mux, parent);
+
+	if (rc)
+		return rc;
+	return clk_is_match(clk_get_parent(c->mux), parent) &&
+	       clk_get_rate(c->mux) == clk_get_rate(parent) ? 0 : -EIO;
+}
+
+static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+{
+	struct b43 *d = cpufreq_get_driver_data();
+	struct b43_cluster *c = policy->driver_data;
+	unsigned long hz = c->table[index].frequency * 1000UL, old;
+	int uv = c->table[index].driver_data, v, s, peak, rc = -EIO;
+
+	mutex_lock(&d->lock);
+	old = clk_get_rate(c->mux);
+	v = b43_read(c, false);
+	s = b43_read(c, true);
+	if (c->fault || clk_get_rate(d->cci) != d->cci_hz || !old ||
+	    !clk_is_match(clk_get_parent(c->mux), c->pll) || clk_get_rate(c->pll) != old ||
+	    !b43_valid(v, s) || !b43_required(c, old) || v < b43_required(c, old) ||
+	    v < c->floor_uv || clk_round_rate(c->pll, hz) != hz ||
+	    !clk_get_rate(c->bridge) || b43_required(c, clk_get_rate(c->bridge)) != c->bridge_uv)
+		goto out;
+	peak = max(max(v, uv), c->bridge_uv);
+	rc = b43_track(&c->io, peak, max(850000, peak + 100000));
+	if (rc)
+		goto restore_rails;
+	rc = b43_parent(c, c->bridge);
+	if (rc)
+		goto restore_clock;
+	rc = clk_set_rate(c->pll, hz);
+	if (!rc && clk_get_rate(c->pll) != hz)
+		rc = -EIO;
+	if (!rc)
+		rc = b43_parent(c, c->pll);
+	if (rc)
+		goto restore_clock;
+	rc = b43_track(&c->io, uv, max(850000, uv + 100000));
+	if (!rc)
+		goto out;
+	/* Never return to the previous PLL without re-establishing headroom. */
+	if (b43_track(&c->io, peak, max(850000, peak + 100000)))
+		goto fault;
+restore_clock:
+	if (b43_parent(c, c->bridge) || clk_set_rate(c->pll, old) ||
+	    clk_get_rate(c->pll) != old || b43_parent(c, c->pll))
+		goto fault;
+restore_rails:
+	if (!b43_track(&c->io, v, s))
+		goto out;
+fault:
+	c->fault = true;
+	pr_err("begonia-dvfs: cpu%u rollback uncertain, transitions disabled\n", policy->cpu);
+	rc = -EIO;
+out:
+	mutex_unlock(&d->lock);
+	return rc;
+}
+
+static int b43_policy(struct cpufreq_policy *p)
+{
+	struct b43 *d = cpufreq_get_driver_data();
+	struct b43_cluster *c = &d->cl[p->cpu >= 6];
+	int cpu;
+
+	cpumask_clear(p->cpus);
+	for_each_possible_cpu(cpu)
+		if ((cpu >= 6) == (p->cpu >= 6))
+			cpumask_set_cpu(cpu, p->cpus);
+	p->driver_data = c;
+	p->clk = c->mux;
+	p->freq_table = c->table;
+	p->cpuinfo.transition_latency = 3000000;
+	return 0;
+}
+
+static struct cpufreq_driver b43_driver = {
+	.name = "begonia-lab",
+	.flags = CPUFREQ_HAVE_GOVERNOR_PER_POLICY | CPUFREQ_IS_COOLING_DEV,
+	.init = b43_policy, .verify = cpufreq_generic_frequency_table_verify,
+	.get = cpufreq_generic_get, .target_index = b43_target,
+};
+
+static void b43_disable(void *clk)
+{
+	clk_disable_unprepare(clk);
+}
+
+static void b43_unlock(void *clk)
+{
+	clk_rate_exclusive_put(clk);
+}
+
+static int b43_init_cluster(struct device *dev, struct b43_cluster *c, int cl, int level)
+{
+	const struct begonia_opp *op = begonia_opps[level][cl];
+	unsigned long old;
+	int i, n = 0, rc, v, s;
+
+	c->mux = devm_clk_get(dev, cl ? "big" : "little");
+	if (IS_ERR(c->mux))
+		return PTR_ERR(c->mux);
+	c->pll = devm_clk_get(dev, cl ? "armpll-l" : "armpll-ll");
+	if (IS_ERR(c->pll))
+		return PTR_ERR(c->pll);
+	c->bridge = devm_clk_get(dev, cl ? "bridge-l" : "bridge-ll");
+	if (IS_ERR(c->bridge))
+		return PTR_ERR(c->bridge);
+	if (!clk_is_match(clk_get_parent(c->mux), c->pll) ||
+	    clk_is_match(c->bridge, c->pll) || clk_is_match(c->bridge, c->mux))
+		return -EINVAL;
+	c->rail[0] = devm_regulator_get_optional(dev, cl ? "vproc1" : "vproc2");
+	c->rail[1] = devm_regulator_get_optional(dev, cl ? "vsram-proc1" : "vsram-proc2");
+	for (i = 0; i < 2; i++) {
+		if (IS_ERR(c->rail[i]))
+			return PTR_ERR(c->rail[i]);
+		if (regulator_is_enabled(c->rail[i]) <= 0)
+			return -ENODEV;
+	}
+	c->io = (struct b43_io){ c, b43_read, b43_write };
+	for (i = 0; i < 16; i++) {
+		v = max_t(int, op[i].uv, c->floor_uv);
+		s = max(850000, v + 100000);
+		if (!b43_valid(v, s) || clk_round_rate(c->pll, op[i].khz * 1000UL) != op[i].khz * 1000UL ||
+		    regulator_is_supported_voltage(c->rail[0], v, v) <= 0 ||
+		    regulator_is_supported_voltage(c->rail[1], s, s) <= 0)
+			continue;
+		c->table[n].frequency = op[i].khz;
+		c->table[n++].driver_data = v;
+	}
+	c->table[n].frequency = CPUFREQ_TABLE_END;
+	old = clk_get_rate(c->mux);
+	v = b43_read(c, false);
+	s = b43_read(c, true);
+	if (n < 2 || !old || !b43_valid(v, s) || !b43_required(c, old) ||
+	    v < b43_required(c, old) || old != clk_get_rate(c->pll))
+		return -ERANGE;
+	rc = clk_prepare_enable(c->bridge);
+	if (rc)
+		return rc;
+	rc = devm_add_action_or_reset(dev, b43_disable, c->bridge);
+	if (rc)
+		return rc;
+	if (!clk_get_rate(c->bridge))
+		return -ERANGE;
+	c->bridge_uv = b43_required(c, clk_get_rate(c->bridge));
+	return c->bridge_uv ? 0 : -ERANGE;
+}
+
+static int b43_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct b43 *d;
+	const u8 *tag;
+	int level, len, rc, i;
+	u32 floor, rate, state, change;
+	struct device_node *np;
+
+	if (b43_driver.driver_data || num_possible_cpus() != 8 ||
+	    !of_property_read_bool(dev->of_node, "xiaomi,exclusive-dvfs-handoff") ||
+	    of_property_read_u32(dev->of_node, "xiaomi,cci-fixed-hz", &rate) || !rate ||
+	    of_property_read_u32(dev->of_node, "xiaomi,cci-min-microvolt", &floor) ||
+	    floor < 600000 || floor > 1018750 || floor % 6250)
+		return -EINVAL;
+	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-dvfsp");
+	if (!np)
+		return -ENODEV;
+	rc = of_property_read_u32(np, "state", &state);
+	if (!rc)
+		rc = of_property_read_u32(np, "change_flag", &change);
+	of_node_put(np);
+	if (rc)
+		return rc;
+	tag = of_get_property(of_chosen, "atag,devinfo", &len);
+	level = begonia_level(tag, len, state, change);
+	if (level < 0)
+		return level;
+	d = devm_kzalloc(dev, sizeof(*d), GFP_KERNEL);
+	if (!d)
+		return -ENOMEM;
+	mutex_init(&d->lock);
+	d->cci = devm_clk_get(dev, "cci");
+	if (IS_ERR(d->cci))
+		return PTR_ERR(d->cci);
+	rc = clk_rate_exclusive_get(d->cci);
+	if (rc)
+		return rc;
+	rc = devm_add_action_or_reset(dev, b43_unlock, d->cci);
+	if (rc)
+		return rc;
+	d->cci_hz = rate;
+	if (clk_get_rate(d->cci) != rate)
+		return -ERANGE;
+	d->cl[0].floor_uv = floor;
+	for (i = 0; i < 2; i++) {
+		rc = b43_init_cluster(dev, &d->cl[i], i, level);
+		if (rc)
+			return rc;
+	}
+	b43_driver.driver_data = d;
+	rc = cpufreq_register_driver(&b43_driver);
+	if (rc)
+		b43_driver.driver_data = NULL;
+	return rc;
+}
+
+static int b43_remove(struct platform_device *pdev)
+{
+	cpufreq_unregister_driver(&b43_driver);
+	b43_driver.driver_data = NULL;
+	return 0;
+}
+
+static const struct of_device_id b43_ids[] = {
+	{ .compatible = "xiaomi,begonia-cpufreq-lab" }, {}
+};
+static struct platform_driver b43_platform = {
+	.driver = { .name = "begonia-cpufreq-lab", .of_match_table = b43_ids,
+		    .suppress_bind_attrs = true },
+	.probe = b43_probe,
+	.remove = b43_remove,
+};
+builtin_platform_driver(b43_platform);
+MODULE_LICENSE("GPL");

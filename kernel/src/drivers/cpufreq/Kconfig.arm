@@ -374,3 +374,12 @@ config ARM_PXA2xx_CPUFREQ
 	  This add the CPUFreq driver support for Intel PXA2xx SOCs.
 
 	  If in doubt, say N.
+
+config MTK_BEGONIA_CPUFREQ_LAB
+	bool "MT6785 two-cluster lab CPUFreq driver"
+	depends on ARM64 && MTK_BEGONIA_CPU_OPP && CPU_THERMAL && REGULATOR && COMMON_CLK
+	default n
+	help
+	  Requires explicit DVFS handover, fixed CCI with validated lower
+	  voltage constraint, dedicated bridge clocks and stock silicon tag.
+	  No existing DT is activated. Keep off on production systems.
