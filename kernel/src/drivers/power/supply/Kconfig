@@ -883,6 +883,15 @@ config BEGONIA_MT6359_IIO_DIAG
 	  conversions. Leave off on live systems until arbitration, calibration
 	  and timeout handling have been verified.
 
+config BEGONIA_FG_ACTIVE
+	bool "Begonia exclusive active MT6359 gauge (offline lab only)"
+	depends on POWER_SUPPLY && REGMAP && OF && MFD_MT6397
+	default n
+	help
+	  Writes FG_ON, latch control and ADC request strobes. Requires an
+	  exclusive PMIC child with a lab-only compatible. No node supplied.
+	  Do not enable on devices with concurrent FG or AUXADC owners.
+
 config BEGONIA_BATTERY
 	tristate "Read-only MT6359 fuel-gauge battery for Xiaomi Begonia"
 	depends on POWER_SUPPLY && REGMAP && OF

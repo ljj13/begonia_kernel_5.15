@@ -1,0 +1,556 @@
+From 45acfdbe6ad42511784c10b072a6b874c26e1fce Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 16:40:51 +0800
+Subject: [PATCH] power: supply: add exclusive Begonia lab MT6359 FGADC and
+ AUXADC target
+
+---
+ BUILD.bazel                                   |  62 +++++
+ arch/arm64/configs/begonia_gki_p339_fg.config |   1 +
+ drivers/power/supply/Kconfig                  |   9 +
+ drivers/power/supply/Makefile                 |   1 +
+ drivers/power/supply/begonia_fg_active.c      | 244 ++++++++++++++++++
+ drivers/power/supply/begonia_fg_adc.h         |  52 ++++
+ drivers/power/supply/begonia_fg_txn.h         | 116 +++++++++
+ 7 files changed, 485 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p339_fg.config
+ create mode 100644 drivers/power/supply/begonia_fg_active.c
+ create mode 100644 drivers/power/supply/begonia_fg_adc.h
+ create mode 100644 drivers/power/supply/begonia_fg_txn.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index ba4ec626e..3f8d92453 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -4922,3 +4922,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p339_fg_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p339_fg",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p339_fg_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p339_fg.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p339_fg_dist",
++    data = [
++        ":kernel_aarch64_begonia_p339_fg",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p339_fg.config b/arch/arm64/configs/begonia_gki_p339_fg.config
+new file mode 100644
+index 000000000..461bf9cc0
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p339_fg.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_FG_ACTIVE=y
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 2cf2531c5..ece620226 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -883,6 +883,15 @@ config BEGONIA_MT6359_IIO_DIAG
+ 	  conversions. Leave off on live systems until arbitration, calibration
+ 	  and timeout handling have been verified.
+ 
++config BEGONIA_FG_ACTIVE
++	bool "Begonia exclusive active MT6359 gauge (offline lab only)"
++	depends on POWER_SUPPLY && REGMAP && OF && MFD_MT6397
++	default n
++	help
++	  Writes FG_ON, latch control and ADC request strobes. Requires an
++	  exclusive PMIC child with a lab-only compatible. No node supplied.
++	  Do not enable on devices with concurrent FG or AUXADC owners.
++
+ config BEGONIA_BATTERY
+ 	tristate "Read-only MT6359 fuel-gauge battery for Xiaomi Begonia"
+ 	depends on POWER_SUPPLY && REGMAP && OF
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index e396f4bfd..04398230f 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -110,3 +110,4 @@ obj-$(CONFIG_BEGONIA_BATTERY)	+= begonia_battery.o
+ obj-$(CONFIG_BEGONIA_REBOOT_DIAG)	+= begonia_reboot_diag.o
+ obj-$(CONFIG_BEGONIA_WAKEUP_DIAG)	+= begonia_wakeup_diag.o
+ obj-$(CONFIG_BEGONIA_MT6360_VBUS)	+= begonia_mt6360_vbus.o
++obj-$(CONFIG_BEGONIA_FG_ACTIVE)	+= begonia_fg_active.o
+diff --git a/drivers/power/supply/begonia_fg_active.c b/drivers/power/supply/begonia_fg_active.c
+new file mode 100644
+index 000000000..6c0b09445
+--- /dev/null
++++ b/drivers/power/supply/begonia_fg_active.c
+@@ -0,0 +1,244 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Begonia offline-only, exclusive MT6359 gauge. Never bind stock gauge nodes. */
++#include <linux/module.h>
++#include <linux/delay.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/power_supply.h>
++#include <linux/regmap.h>
++#include <linux/mfd/mt6397/core.h>
++#include "begonia_battery_calc.h"
++#include "begonia_fg_txn.h"
++#include "begonia_fg_adc.h"
++
++struct bfg {
++	struct mutex lock;
++	struct bfg_bus bus;
++	struct begonia_bat_profile profile;
++	u32 rfg, tune, full, base_car, base_pm, ocv;
++	bool anchored, stopped;
++};
++
++static int fg_read(void *map, unsigned int reg, unsigned int *v)
++{
++	return regmap_read(map, reg, v);
++}
++
++static int fg_update(void *map, unsigned int reg, unsigned int mask, unsigned int v)
++{
++	return regmap_update_bits(map, reg, mask, v);
++}
++
++static int fg_wait(void *map, int asserted)
++{
++	unsigned int v;
++
++	return regmap_read_poll_timeout((struct regmap *)map, BFG_CTL, v,
++				       !!(v & BFG_ACK) == asserted, 20, 20000);
++}
++
++static int fg_scale(struct bfg *g, struct bfg_raw *raw, bool average, int *ua)
++{
++	s64 v;
++
++	if (average) {
++		if (!(raw->avg_hi & BIT(15)))
++			return -ENODATA;
++		v = sign_extend32(((raw->avg_hi & 0xfff) << 16) | raw->avg_lo, 27);
++		v = div_s64(v * 305176 * g->tune, 1000000);
++		v = div_s64(v * 50, g->rfg * 100);
++	} else {
++		v = div_s64((s64)begonia_mt6359_counts(raw->instant) * 610352, 100000);
++		v = div_s64(v * 50, g->rfg);
++		v = div_s64(v * g->tune, 1000);
++	}
++	v *= 100;
++	if (v > INT_MAX || v < INT_MIN)
++		return -ERANGE;
++	*ua = v;
++	return 0;
++}
++
++static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
++{
++	struct bfg_raw raw;
++	int mv, rail, ntc, ret;
++	s64 delta, charge;
++	u64 ohms;
++
++	if (g->stopped)
++		return -ESHUTDOWN;
++	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW || prop == POWER_SUPPLY_PROP_TEMP) {
++		ret = bfg_adc_read(g->bus.ctx, &mv, &rail, &ntc);
++		if (ret)
++			return ret;
++		if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
++			if (mv < 2000 || mv > 5000)
++				return -ERANGE;
++			*out = mv * 1000;
++			return 0;
++		}
++		if (rail < 2500 || rail > 3100 || ntc <= 0 || ntc >= rail)
++			return -ERANGE;
++		ohms = div_u64((u64)ntc * BEGONIA_BAT_TEMP_PULLUP_OHM, rail - ntc);
++		if (ohms < 3014 || ohms > 195652)
++			return -ERANGE;
++		return begonia_bat_ntc_res_to_temp_tenths(ohms, out);
++	}
++	ret = bfg_sample(&g->bus, &raw);
++	if (ret)
++		return ret;
++	switch (prop) {
++	case POWER_SUPPLY_PROP_CURRENT_NOW:
++	case POWER_SUPPLY_PROP_CURRENT_AVG:
++		return fg_scale(g, &raw, prop == POWER_SUPPLY_PROP_CURRENT_AVG, out);
++	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
++	case POWER_SUPPLY_PROP_CAPACITY:
++		if (!g->anchored)
++			return -ENODATA;
++		/* 85 nAh per tick, signed modulo-32 difference from boot. */
++		delta = div_s64((s64)(s32)(raw.car - g->base_car) * 85, 1000);
++		if (delta > g->full || delta < -(s64)g->full) {
++			g->anchored = false;
++			return -ERANGE;
++		}
++		ret = begonia_bat_estimate_uah(g->base_pm, delta, g->full, &charge);
++		if (ret)
++			return ret;
++		*out = prop == POWER_SUPPLY_PROP_CAPACITY ?
++			div_s64(charge * 100, g->full) : charge;
++		return 0;
++	default:
++		return -EINVAL;
++	}
++}
++
++static int fg_get(struct power_supply *psy, enum power_supply_property prop,
++		  union power_supply_propval *val)
++{
++	struct bfg *g = power_supply_get_drvdata(psy);
++	int ret;
++
++	mutex_lock(&g->lock);
++	ret = fg_get_locked(g, prop, &val->intval);
++	mutex_unlock(&g->lock);
++	return ret;
++}
++
++static const enum power_supply_property fg_props[] = {
++	POWER_SUPPLY_PROP_CURRENT_NOW, POWER_SUPPLY_PROP_CURRENT_AVG,
++	POWER_SUPPLY_PROP_VOLTAGE_NOW, POWER_SUPPLY_PROP_TEMP,
++	POWER_SUPPLY_PROP_CHARGE_COUNTER, POWER_SUPPLY_PROP_CAPACITY,
++};
++static const struct power_supply_desc fg_desc = {
++	.name = "begonia-fg-lab", .type = POWER_SUPPLY_TYPE_BATTERY,
++	.properties = fg_props, .num_properties = ARRAY_SIZE(fg_props),
++	.get_property = fg_get,
++};
++
++/* Never seed from a loaded terminal voltage. The lab board must supply a
++ * validated curve (mV, discharged 0.1 mAh pairs) and a boot OCV in uV.
++ */
++static int fg_profile(struct bfg *g, struct device_node *np)
++{
++	struct begonia_bat_profile *p = &g->profile;
++	const char *key = "xiaomi,ocv-discharge-table";
++	int i, n;
++
++	if (!of_find_property(np, key, NULL))
++		return 0;
++	n = of_property_count_u32_elems(np, key);
++	if (n < 4 || n % 2 || n > BEGONIA_BAT_MAX_PROFILE_ROWS * 2)
++		return -EINVAL;
++	p->rows = n / 2;
++	for (i = 0; i < p->rows; i++) {
++		if (of_property_read_u32_index(np, key, 2 * i, &p->v[i]) ||
++		    of_property_read_u32_index(np, key, 2 * i + 1, &p->q[i]) ||
++		    p->v[i] < 2000 || p->v[i] > 5000 || p->q[i] > 200000 ||
++		    (!i && p->q[i]) || (i && (p->v[i] >= p->v[i-1] || p->q[i] <= p->q[i-1])))
++			return -EINVAL;
++	}
++	g->full = p->q[p->rows - 1] * 100;
++	if (of_property_read_u32(np, "xiaomi,boot-ocv-microvolt", &g->ocv))
++		return -ENODATA;
++	if (g->ocv < p->v[p->rows - 1] * 1000 || g->ocv > p->v[0] * 1000)
++		return -ERANGE;
++	return begonia_bat_ocv_permille(p, g->ocv / 1000, &g->base_pm);
++}
++
++static void fg_cleanup(void *data)
++{
++	struct bfg *g = data;
++
++	mutex_lock(&g->lock);
++	g->stopped = true;
++	if (bfg_stop(&g->bus))
++		pr_err("begonia-fg: PMIC rollback incomplete\n");
++	mutex_unlock(&g->lock);
++}
++
++static int fg_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	struct power_supply_config cfg = {};
++	struct mt6397_chip *chip;
++	struct bfg_raw raw;
++	struct bfg *g;
++	int ret;
++
++	if (!dev->parent || !of_device_is_compatible(dev->parent->of_node, "mediatek,mt6359") ||
++	    !of_property_read_bool(np, "xiaomi,exclusive-fg-and-auxadc"))
++		return -ENODEV;
++	chip = dev_get_drvdata(dev->parent);
++	if (!chip || !chip->regmap)
++		return -EPROBE_DEFER;
++	g = devm_kzalloc(dev, sizeof(*g), GFP_KERNEL);
++	if (!g)
++		return -ENOMEM;
++	if (of_property_read_u32(np, "mediatek,r-fg-value", &g->rfg) ||
++	    of_property_read_u32(np, "mediatek,car-tune-value", &g->tune) ||
++	    !g->rfg || g->rfg > 100 || !g->tune || g->tune > 2000)
++		return -EINVAL;
++	ret = fg_profile(g, np);
++	if (ret)
++		return ret;
++	mutex_init(&g->lock);
++	g->bus.ctx = chip->regmap;
++	g->bus.read = fg_read;
++	g->bus.update = fg_update;
++	g->bus.wait = fg_wait;
++	platform_set_drvdata(pdev, g);
++	ret = devm_add_action_or_reset(dev, fg_cleanup, g);
++	if (ret)
++		return ret;
++	ret = bfg_start(&g->bus);
++	if (ret)
++		return ret;
++	if (g->bus.restore_off)
++		msleep(100);
++	ret = bfg_sample(&g->bus, &raw);
++	if (ret)
++		return ret;
++	g->base_car = raw.car;
++	g->anchored = !!g->full;
++	cfg.drv_data = g;
++	cfg.of_node = np;
++	return PTR_ERR_OR_ZERO(devm_power_supply_register(dev, &fg_desc, &cfg));
++}
++
++static void fg_shutdown(struct platform_device *pdev)
++{
++	fg_cleanup(platform_get_drvdata(pdev));
++}
++
++static const struct of_device_id fg_ids[] = {
++	{ .compatible = "xiaomi,begonia-mt6359-fg-lab" }, {}
++};
++MODULE_DEVICE_TABLE(of, fg_ids);
++static struct platform_driver fg_driver = {
++	.driver = { .name = "begonia-fg-lab", .of_match_table = fg_ids },
++	.probe = fg_probe, .shutdown = fg_shutdown,
++};
++module_platform_driver(fg_driver);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/power/supply/begonia_fg_adc.h b/drivers/power/supply/begonia_fg_adc.h
+new file mode 100644
+index 000000000..d57a07169
+--- /dev/null
++++ b/drivers/power/supply/begonia_fg_adc.h
+@@ -0,0 +1,52 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* MT6359 request strobes/ratios: mt6359-auxadc.c, 91d9e26ce3f7.
++ * No shared ADC reset. If RDY was high, require an observed low phase.
++ * Missing a short pulse is a lost sample, not permission to reuse old data.
++ */
++#ifndef BEGONIA_FG_ADC_H
++#define BEGONIA_FG_ADC_H
++static int bfg_convert(struct regmap *map, unsigned int ch, int *mv)
++{
++	unsigned int reg = 0x1088 + 2 * ch, before, val;
++	int ret;
++
++	ret = regmap_read(map, reg, &before);
++	if (ret)
++		return ret;
++	ret = regmap_write(map, 0x1108, BIT(ch));
++	if (ret)
++		return ret;
++	if (before & BIT(15)) {
++		ret = regmap_read_poll_timeout(map, reg, val, !(val & BIT(15)), 5, 2000);
++		if (ret)
++			return ret;
++	}
++	if (ch)
++		usleep_range(80, 120);
++	else
++		usleep_range(1280, 1500);
++	ret = regmap_read_poll_timeout(map, reg, val, val & BIT(15), 100, 32000);
++	if (ret)
++		return ret;
++	if (!ch)
++		return begonia_bat_adc_raw_to_mv(val & 0x7fff, mv);
++	return begonia_bat_temp_adc_raw_to_mv(val & 0xfff, mv);
++}
++
++static int bfg_adc_read(struct regmap *map, int *vbat, int *rail, int *ntc)
++{
++	int v, r, t, ret;
++
++	ret = bfg_convert(map, 0, &v);
++	if (!ret)
++		ret = bfg_convert(map, 11, &r);
++	if (!ret)
++		ret = bfg_convert(map, 3, &t);
++	if (ret)
++		return ret;
++	*vbat = v;
++	*rail = r;
++	*ntc = t;
++	return 0;
++}
++#endif
+diff --git a/drivers/power/supply/begonia_fg_txn.h b/drivers/power/supply/begonia_fg_txn.h
+new file mode 100644
+index 000000000..3a4ef9c06
+--- /dev/null
++++ b/drivers/power/supply/begonia_fg_txn.h
+@@ -0,0 +1,116 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* MT6785 FGADC: command sequence adapted from mt6359_gauge.c at
++ * kalpakprod/mt6785-linux 91d9e26ce3f7. Caller serializes all transactions.
++ */
++#ifndef BEGONIA_FG_TXN_H
++#define BEGONIA_FG_TXN_H
++#define BFG_ON_REG 0xd08
++#define BFG_CTL 0xd0a
++#define BFG_REQ 1U
++#define BFG_CLEAR 8U
++#define BFG_ACK 0x8000U
++#define BFG_CMD (BFG_REQ | BFG_CLEAR)
++struct bfg_raw {
++	unsigned int car, instant, avg_lo, avg_hi;
++};
++struct bfg_bus {
++	void *ctx;
++	int (*read)(void *, unsigned int, unsigned int *);
++	int (*update)(void *, unsigned int, unsigned int, unsigned int);
++	int (*wait)(void *, int);
++	int restore_off, dirty;
++};
++
++static int bfg_release(struct bfg_bus *b)
++{
++	int drop, ret = b->update(b->ctx, BFG_CTL, BFG_CMD, BFG_CLEAR);
++
++	if (!ret)
++		ret = b->wait(b->ctx, 0);
++	drop = b->update(b->ctx, BFG_CTL, BFG_CMD, 0);
++	b->dirty = !!(ret || drop);
++	return ret ? ret : drop;
++}
++
++static int bfg_stop(struct bfg_bus *b)
++{
++	int ret = b->dirty ? bfg_release(b) : 0;
++	int off = 0;
++
++	if (b->restore_off) {
++		off = b->update(b->ctx, BFG_ON_REG, 1, 0);
++		if (!off)
++			b->restore_off = 0;
++	}
++	return ret ? ret : off;
++}
++
++static int bfg_idle(struct bfg_bus *b)
++{
++	unsigned int v;
++	int ret = b->read(b->ctx, BFG_CTL, &v);
++
++	if (ret)
++		return ret;
++	return v & (BFG_CMD | BFG_ACK) ? -EBUSY : 0;
++}
++
++static int bfg_start(struct bfg_bus *b)
++{
++	unsigned int val;
++	int ret = bfg_idle(b);
++
++	if (ret)
++		return ret;
++	ret = b->read(b->ctx, BFG_ON_REG, &val);
++	if (ret || (val & 1))
++		return ret;
++	/* A failed bus write may have reached the chip. Arm rollback first. */
++	b->restore_off = 1;
++	ret = b->update(b->ctx, BFG_ON_REG, 1, 1);
++	if (!ret)
++		ret = b->read(b->ctx, BFG_ON_REG, &val);
++	return ret ? ret : (val & 1 ? 0 : -EIO);
++}
++
++static int bfg_sample(struct bfg_bus *b, struct bfg_raw *out)
++{
++	static const unsigned int regs[] = { 0xd16, 0xd18, 0xd8a, 0xd2c, 0xd2e };
++	unsigned int i, v[5], status;
++	int ret, release;
++
++	if (b->dirty) {
++		ret = bfg_release(b);
++		if (ret)
++			return ret;
++	}
++	ret = bfg_idle(b);
++	if (ret)
++		return ret;
++	ret = b->read(b->ctx, BFG_ON_REG, &status);
++	if (ret || !(status & 1))
++		return ret ? ret : -EIO;
++	b->dirty = 1;
++	ret = b->update(b->ctx, BFG_CTL, BFG_CMD, BFG_REQ);
++	if (!ret)
++		ret = b->wait(b->ctx, 1);
++	for (i = 0; !ret && i < 5; i++) {
++		ret = b->read(b->ctx, regs[i], &v[i]);
++		if (!ret && v[i] > 0xffff)
++			ret = -ERANGE;
++	}
++	if (!ret) {
++		ret = b->read(b->ctx, BFG_CTL, &status);
++		if (!ret && !(status & BFG_ACK))
++			ret = -EIO;
++	}
++	release = bfg_release(b);
++	if (ret || release)
++		return ret ? ret : release;
++	out->car = v[0] | (v[1] << 16);
++	out->instant = v[2];
++	out->avg_lo = v[3];
++	out->avg_hi = v[4];
++	return 0;
++}
++#endif

@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Begonia offline-only, exclusive MT6359 gauge. Never bind stock gauge nodes. */
+#include <linux/module.h>
+#include <linux/delay.h>
+#include <linux/of.h>
+#include <linux/platform_device.h>
+#include <linux/power_supply.h>
+#include <linux/regmap.h>
+#include <linux/mfd/mt6397/core.h>
+#include "begonia_battery_calc.h"
+#include "begonia_fg_txn.h"
+#include "begonia_fg_adc.h"
+
+struct bfg {
+	struct mutex lock;
+	struct bfg_bus bus;
+	struct begonia_bat_profile profile;
+	u32 rfg, tune, full, base_car, base_pm, ocv;
+	bool anchored, stopped;
+};
+
+static int fg_read(void *map, unsigned int reg, unsigned int *v)
+{
+	return regmap_read(map, reg, v);
+}
+
+static int fg_update(void *map, unsigned int reg, unsigned int mask, unsigned int v)
+{
+	return regmap_update_bits(map, reg, mask, v);
+}
+
+static int fg_wait(void *map, int asserted)
+{
+	unsigned int v;
+
+	return regmap_read_poll_timeout((struct regmap *)map, BFG_CTL, v,
+				       !!(v & BFG_ACK) == asserted, 20, 20000);
+}
+
+static int fg_scale(struct bfg *g, struct bfg_raw *raw, bool average, int *ua)
+{
+	s64 v;
+
+	if (average) {
+		if (!(raw->avg_hi & BIT(15)))
+			return -ENODATA;
+		v = sign_extend32(((raw->avg_hi & 0xfff) << 16) | raw->avg_lo, 27);
+		v = div_s64(v * 305176 * g->tune, 1000000);
+		v = div_s64(v * 50, g->rfg * 100);
+	} else {
+		v = div_s64((s64)begonia_mt6359_counts(raw->instant) * 610352, 100000);
+		v = div_s64(v * 50, g->rfg);
+		v = div_s64(v * g->tune, 1000);
+	}
+	v *= 100;
+	if (v > INT_MAX || v < INT_MIN)
+		return -ERANGE;
+	*ua = v;
+	return 0;
+}
+
+static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
+{
+	struct bfg_raw raw;
+	int mv, rail, ntc, ret;
+	s64 delta, charge;
+	u64 ohms;
+
+	if (g->stopped)
+		return -ESHUTDOWN;
+	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW || prop == POWER_SUPPLY_PROP_TEMP) {
+		ret = bfg_adc_read(g->bus.ctx, &mv, &rail, &ntc);
+		if (ret)
+			return ret;
+		if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
+			if (mv < 2000 || mv > 5000)
+				return -ERANGE;
+			*out = mv * 1000;
+			return 0;
+		}
+		if (rail < 2500 || rail > 3100 || ntc <= 0 || ntc >= rail)
+			return -ERANGE;
+		ohms = div_u64((u64)ntc * BEGONIA_BAT_TEMP_PULLUP_OHM, rail - ntc);
+		if (ohms < 3014 || ohms > 195652)
+			return -ERANGE;
+		return begonia_bat_ntc_res_to_temp_tenths(ohms, out);
+	}
+	ret = bfg_sample(&g->bus, &raw);
+	if (ret)
+		return ret;
+	switch (prop) {
+	case POWER_SUPPLY_PROP_CURRENT_NOW:
+	case POWER_SUPPLY_PROP_CURRENT_AVG:
+		return fg_scale(g, &raw, prop == POWER_SUPPLY_PROP_CURRENT_AVG, out);
+	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
+	case POWER_SUPPLY_PROP_CAPACITY:
+		if (!g->anchored)
+			return -ENODATA;
+		/* 85 nAh per tick, signed modulo-32 difference from boot. */
+		delta = div_s64((s64)(s32)(raw.car - g->base_car) * 85, 1000);
+		if (delta > g->full || delta < -(s64)g->full) {
+			g->anchored = false;
+			return -ERANGE;
+		}
+		ret = begonia_bat_estimate_uah(g->base_pm, delta, g->full, &charge);
+		if (ret)
+			return ret;
+		*out = prop == POWER_SUPPLY_PROP_CAPACITY ?
+			div_s64(charge * 100, g->full) : charge;
+		return 0;
+	default:
+		return -EINVAL;
+	}
+}
+
+static int fg_get(struct power_supply *psy, enum power_supply_property prop,
+		  union power_supply_propval *val)
+{
+	struct bfg *g = power_supply_get_drvdata(psy);
+	int ret;
+
+	mutex_lock(&g->lock);
+	ret = fg_get_locked(g, prop, &val->intval);
+	mutex_unlock(&g->lock);
+	return ret;
+}
+
+static const enum power_supply_property fg_props[] = {
+	POWER_SUPPLY_PROP_CURRENT_NOW, POWER_SUPPLY_PROP_CURRENT_AVG,
+	POWER_SUPPLY_PROP_VOLTAGE_NOW, POWER_SUPPLY_PROP_TEMP,
+	POWER_SUPPLY_PROP_CHARGE_COUNTER, POWER_SUPPLY_PROP_CAPACITY,
+};
+static const struct power_supply_desc fg_desc = {
+	.name = "begonia-fg-lab", .type = POWER_SUPPLY_TYPE_BATTERY,
+	.properties = fg_props, .num_properties = ARRAY_SIZE(fg_props),
+	.get_property = fg_get,
+};
+
+/* Never seed from a loaded terminal voltage. The lab board must supply a
+ * validated curve (mV, discharged 0.1 mAh pairs) and a boot OCV in uV.
+ */
+static int fg_profile(struct bfg *g, struct device_node *np)
+{
+	struct begonia_bat_profile *p = &g->profile;
+	const char *key = "xiaomi,ocv-discharge-table";
+	int i, n;
+
+	if (!of_find_property(np, key, NULL))
+		return 0;
+	n = of_property_count_u32_elems(np, key);
+	if (n < 4 || n % 2 || n > BEGONIA_BAT_MAX_PROFILE_ROWS * 2)
+		return -EINVAL;
+	p->rows = n / 2;
+	for (i = 0; i < p->rows; i++) {
+		if (of_property_read_u32_index(np, key, 2 * i, &p->v[i]) ||
+		    of_property_read_u32_index(np, key, 2 * i + 1, &p->q[i]) ||
+		    p->v[i] < 2000 || p->v[i] > 5000 || p->q[i] > 200000 ||
+		    (!i && p->q[i]) || (i && (p->v[i] >= p->v[i-1] || p->q[i] <= p->q[i-1])))
+			return -EINVAL;
+	}
+	g->full = p->q[p->rows - 1] * 100;
+	if (of_property_read_u32(np, "xiaomi,boot-ocv-microvolt", &g->ocv))
+		return -ENODATA;
+	if (g->ocv < p->v[p->rows - 1] * 1000 || g->ocv > p->v[0] * 1000)
+		return -ERANGE;
+	return begonia_bat_ocv_permille(p, g->ocv / 1000, &g->base_pm);
+}
+
+static void fg_cleanup(void *data)
+{
+	struct bfg *g = data;
+
+	mutex_lock(&g->lock);
+	g->stopped = true;
+	if (bfg_stop(&g->bus))
+		pr_err("begonia-fg: PMIC rollback incomplete\n");
+	mutex_unlock(&g->lock);
+}
+
+static int fg_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct device_node *np = dev->of_node;
+	struct power_supply_config cfg = {};
+	struct mt6397_chip *chip;
+	struct bfg_raw raw;
+	struct bfg *g;
+	int ret;
+
+	if (!dev->parent || !of_device_is_compatible(dev->parent->of_node, "mediatek,mt6359") ||
+	    !of_property_read_bool(np, "xiaomi,exclusive-fg-and-auxadc"))
+		return -ENODEV;
+	chip = dev_get_drvdata(dev->parent);
+	if (!chip || !chip->regmap)
+		return -EPROBE_DEFER;
+	g = devm_kzalloc(dev, sizeof(*g), GFP_KERNEL);
+	if (!g)
+		return -ENOMEM;
+	if (of_property_read_u32(np, "mediatek,r-fg-value", &g->rfg) ||
+	    of_property_read_u32(np, "mediatek,car-tune-value", &g->tune) ||
+	    !g->rfg || g->rfg > 100 || !g->tune || g->tune > 2000)
+		return -EINVAL;
+	ret = fg_profile(g, np);
+	if (ret)
+		return ret;
+	mutex_init(&g->lock);
+	g->bus.ctx = chip->regmap;
+	g->bus.read = fg_read;
+	g->bus.update = fg_update;
+	g->bus.wait = fg_wait;
+	platform_set_drvdata(pdev, g);
+	ret = devm_add_action_or_reset(dev, fg_cleanup, g);
+	if (ret)
+		return ret;
+	ret = bfg_start(&g->bus);
+	if (ret)
+		return ret;
+	if (g->bus.restore_off)
+		msleep(100);
+	ret = bfg_sample(&g->bus, &raw);
+	if (ret)
+		return ret;
+	g->base_car = raw.car;
+	g->anchored = !!g->full;
+	cfg.drv_data = g;
+	cfg.of_node = np;
+	return PTR_ERR_OR_ZERO(devm_power_supply_register(dev, &fg_desc, &cfg));
+}
+
+static void fg_shutdown(struct platform_device *pdev)
+{
+	fg_cleanup(platform_get_drvdata(pdev));
+}
+
+static const struct of_device_id fg_ids[] = {
+	{ .compatible = "xiaomi,begonia-mt6359-fg-lab" }, {}
+};
+MODULE_DEVICE_TABLE(of, fg_ids);
+static struct platform_driver fg_driver = {
+	.driver = { .name = "begonia-fg-lab", .of_match_table = fg_ids },
+	.probe = fg_probe, .shutdown = fg_shutdown,
+};
+module_platform_driver(fg_driver);
+MODULE_LICENSE("GPL");
