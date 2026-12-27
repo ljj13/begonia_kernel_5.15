@@ -17,6 +17,13 @@ int panfrost_mt6785_set_opp(struct panfrost_device *pfdev,
 			    struct dev_pm_opp *opp, bool handoff);
 
 struct panfrost_devfreq {
+#ifdef CONFIG_DRM_PANFROST_MT6785_LAB
+	/* Immutable allowed triples after handoff; not a speed-bin selector. */
+	unsigned int nr_rates;
+	struct {
+		unsigned long hz, rounded, uv;
+	} rates[64];
+#endif
 	struct regulator *mali, *sram;
 	int mali_request, sram_request;
 	struct devfreq *devfreq;

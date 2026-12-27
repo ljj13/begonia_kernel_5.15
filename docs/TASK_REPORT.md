@@ -5135,3 +5135,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §70 C.40 Novatek 分段固件 SRAM 传输
 - 第 113 补丁，tree f58bde9e349fe04071a219bc3d0584ff22e3841c。按 Dinolek 811c3c80dac3 的 FORCE_PAGE 路径，将每块页选择、CS 翻转、命令与载荷放入同一 SPI 消息，地址 0 亦显式选页。以控制器消息上限减 4、传输上限、63 KiB 三者最小值分块。下载循环复位前检查所有有效分区的 23 位地址及额外末字节；短写中断当前尝试，不猜测游标，沿用原有限整包复位重试。未改面板选择、摘要检查或旧传输协议。
 - 真实头文件的 ASan/UBSan 消息记录器穷举 8388608 个地址、16384 对限额，验证最大块、短写、状态及既有负例。p340_split 本地 Thin-LTO 链接核实 nvt_fw_work_fn、nvt_split_limit、nvt_split_sync、nvt_ts_irq_thread。未下发任何设备固件；页地址可编码不等于芯片支持该内存范围，实机 trim、时序、SRAM CRC 和 IRQ 仍未验证。
+- 第 113 补丁 CI 52168439565、hosted 52168440360 均成功。
+
+## §71 C.41 Panfrost 调频表预检和迟到写入恢复
+- 第 114 补丁，tree 26ebf044d52dc6f193e35aaf17c5d246e5f30282。p341_pan 在首次调频前枚举可用 OPP（1–64 项），验证 270 MHz 起点、806 MHz 上限、电压单调与步长、两路目标电压支持、时钟取整单调及误差。运行时请求的频率、电压、取整结果必须匹配已核对条目；不替代器件分档或证明 PLL 稳定。PMIC 已执行写入而总线报错时，重试不能单凭实际电压跳过消费者投票；现同时检查上次成功请求值。本策略为停在已知步骤、重读后收敛，并非故障时无条件反向调频。
+- ASan/UBSan：1849 组双轨组合、16741 个写入或读回故障及重试，校验最终电压与投票一致；另测 10 种表异常和运行时三种漂移。Thin-LTO ELF 确认 panfrost_mt6785_set_opp、panfrost_devfreq_target、dev_pm_opp_find_freq_ceil、regulator_is_supported_voltage。未部署、未消除 Kbase stub、未验证功耗和温控。

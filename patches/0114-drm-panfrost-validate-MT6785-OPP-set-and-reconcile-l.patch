@@ -1,0 +1,134 @@
+From f5f01cb2484c757781fb716638619de3f465e5bb Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 05:00:12 +0800
+Subject: [PATCH] drm: panfrost: validate MT6785 OPP set and reconcile late
+ rail errors
+
+---
+ drivers/gpu/drm/panfrost/panfrost_devfreq.h |  7 ++
+ drivers/gpu/drm/panfrost/panfrost_mt6785.c  | 73 ++++++++++++++++++++-
+ 2 files changed, 79 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/panfrost/panfrost_devfreq.h b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+index 063063bf3..f31927172 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.h
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+@@ -17,6 +17,13 @@ int panfrost_mt6785_set_opp(struct panfrost_device *pfdev,
+ 			    struct dev_pm_opp *opp, bool handoff);
+ 
+ struct panfrost_devfreq {
++#ifdef CONFIG_DRM_PANFROST_MT6785_LAB
++	/* Immutable allowed triples after handoff; not a speed-bin selector. */
++	unsigned int nr_rates;
++	struct {
++		unsigned long hz, rounded, uv;
++	} rates[64];
++#endif
+ 	struct regulator *mali, *sram;
+ 	int mali_request, sram_request;
+ 	struct devfreq *devfreq;
+diff --git a/drivers/gpu/drm/panfrost/panfrost_mt6785.c b/drivers/gpu/drm/panfrost/panfrost_mt6785.c
+index dfc873536..622c9f1ca 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_mt6785.c
++++ b/drivers/gpu/drm/panfrost/panfrost_mt6785.c
+@@ -31,7 +31,10 @@ static int mt6785_write_uv(struct regulator *reg, int *request, int *old, int uv
+ 	unsigned int delay;
+ 	int ret;
+ 
+-	if (*old == uv)
++	/* A late bus error can move the selector without updating the
++	 * consumer constraint. Require both to agree before skipping a vote.
++	 */
++	if (*old == uv && *request == uv)
+ 		return 0;
+ 
+ 	/*
+@@ -107,6 +110,59 @@ static int mt6785_set_clock(struct clk *clk, unsigned long hz, unsigned long rou
+ 	return clk_get_rate(clk) == rounded ? 0 : -EIO;
+ }
+ 
++/* Check every available OPP before issuing the first DVFS request. A
++ * successful floor transition alone says nothing about the upper bins.
++ * The board must already have selected the correct speed bin.
++ */
++static int mt6785_validate_table(struct panfrost_device *pfdev)
++{
++	struct panfrost_devfreq *df = &pfdev->pfdevfreq;
++	unsigned long freq = 0, uv, last_uv = 0, last_rate = 0;
++	struct dev_pm_opp *opp;
++	int i, count, ret, sram;
++	long rounded;
++
++	df->nr_rates = 0;
++	count = dev_pm_opp_get_opp_count(pfdev->dev);
++	if (count < 0)
++		return count;
++	if (!count || (unsigned int)count > ARRAY_SIZE(df->rates))
++		return -ERANGE;
++	for (i = 0; i < count; i++) {
++		opp = dev_pm_opp_find_freq_ceil(pfdev->dev, &freq);
++		if (IS_ERR(opp))
++			return PTR_ERR(opp);
++		uv = dev_pm_opp_get_voltage(opp);
++		dev_pm_opp_put(opp);
++		if ((!i && freq != 270000000) || freq > 806000000 ||
++		    uv < 612500 || uv > 875000 || uv % MT6785_STEP_UV || uv < last_uv)
++			return -ERANGE;
++		rounded = clk_round_rate(pfdev->clock, freq);
++		if (rounded < 0)
++			return rounded;
++		if ((unsigned long)rounded <= last_rate || (unsigned long)rounded > freq ||
++		    freq - rounded >= 400)
++			return -ERANGE;
++		sram = mt6785_sram_uv(uv);
++		ret = regulator_is_supported_voltage(df->mali, uv, uv);
++		if (ret <= 0)
++			return ret ? ret : -ERANGE;
++		ret = regulator_is_supported_voltage(df->sram, sram, sram);
++		if (ret <= 0)
++			return ret ? ret : -ERANGE;
++		df->rates[i].hz = freq;
++		df->rates[i].rounded = rounded;
++		df->rates[i].uv = uv;
++		last_rate = rounded;
++		last_uv = uv;
++		freq++;
++	}
++	if (dev_pm_opp_get_opp_count(pfdev->dev) != count)
++		return -EAGAIN;
++	df->nr_rates = count;
++	return 0;
++}
++
+ /*
+  * MFG_ASYNC and MFG own the enables in that order. Panfrost owns only
+  * the voltage requests. Do not let a failed change advance the clock,
+@@ -121,6 +177,13 @@ int panfrost_mt6785_set_opp(struct panfrost_device *pfdev, struct dev_pm_opp *op
+ 	unsigned long rate = clk_get_rate(pfdev->clock);
+ 	long rounded;
+ 	int ret, gpu, sram;
++	unsigned int i;
++
++	if (handoff) {
++		ret = mt6785_validate_table(pfdev);
++		if (ret)
++			return ret;
++	}
+ 
+ 	if (!rate || hz < 270000000 || hz > 806000000 || goal < 612500 || goal > 875000 || goal % MT6785_STEP_UV)
+ 		return -ERANGE;
+@@ -132,6 +195,14 @@ int panfrost_mt6785_set_opp(struct panfrost_device *pfdev, struct dev_pm_opp *op
+ 	if (!rounded || (unsigned long)rounded > hz || hz - rounded >= 400)
+ 		return -ERANGE;
+ 
++	/* Refuse a changed voltage, new OPP or changed PLL rounding. */
++	for (i = 0; i < df->nr_rates; i++)
++		if (df->rates[i].hz == hz && df->rates[i].uv == goal &&
++		    df->rates[i].rounded == (unsigned long)rounded)
++			break;
++	if (i == df->nr_rates)
++		return -ESTALE;
++
+ 	ret = regulator_is_enabled(df->sram);
+ 	if (ret <= 0)
+ 		return ret ? ret : -EIO;
