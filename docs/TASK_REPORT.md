@@ -5165,3 +5165,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §76 C.39 LK 开路电压交接与 CAR 失效
 - 补丁 119，tree 3efc3f7fc5ab6a754167f380f7100b7ca25678a6。主动实验驱动允许在合格曲线下显式选择 xiaomi,use-lk-swocv，与固定实验锚点互斥。历史 stock FDT /chosen/atag,fg_swocv_v 非 NUL ASCII 42230，按 0.1 mV 得 4,223,000 µV；不以 boot_voltage 4241 或带载 ADC 替代。保留亚毫伏精度，按分段放电量直接插值到 µAh，不再先量化至千分比。要求 xiaomi,lk-max-anchor-age-ms 为 1–60000，开启前、首个 CAR 后均检查内核 boottime，不能计入 LK 自身耗时。锁存读失败后撤销估算，恢复读数不自动恢复旧基准；没有证明计数器从未静默复位。
 - p339_fg03 Thin-LTO 保留被动 begonia_battery_probe 及主动 fg_probe、fg_profile、bfg_sample、fg_get。ASan/UBSan 抽取实际解析和估算路径，20 万个十进制输入、字节损坏、1000001 个曲线点、16 个 DT 组合、期限、回绕及失效测试通过。未修改 stock DT，未在手机部署，曲线与实际容量未校准。
+- 补丁 119 CI 52184896295、full-build 52184896878 均成功。
+
+## §77 C.45 AP CCIF0 信道状态观测
+- 补丁 120，tree 0147b50226638e33ed7883e75c62f3bc96610d19。历史 FDT 中 mddriver 与 ap_ccif0 共用 0x10209000/0x1000，故不绑定原节点。独立实验节点要求 AP 独占、互连保持可访问、24 信道配置；这些条件须由板级实现保证，属性本身不是硬件证明。采用 Suzaku 0d2ec0ae973e 的 mt6785/ccif_hif_platform.h:35–89 中 MD_GENERATION > 6292 分支和 ccci_hif_ccif.c:209–219。仅 root 读取时申请 infra-ccif-ap 时钟，最多三轮双读 BUSY、RCHNUM，返回环队列、SRAM 通知、异常和序列错误位；不是原子快照。无 ACK、门铃写、报文或共享内存读取，无 MD 启动、DPMAIF、蜂窝数据或通话能力。
+- 独立 p345_ccif01 Thin-LTO，AP_CCIF=y、FG_ACTIVE 未启用；ELF 含 bcc_driver、bcc_probe、bcc_suspend、bcc_resume、channel_state_show。ASan/UBSan 替身验证 16777216 对互补位图、96 次保留位注入、最大重试、时钟失败与睡眠互斥路径。未测真实时钟与基带。

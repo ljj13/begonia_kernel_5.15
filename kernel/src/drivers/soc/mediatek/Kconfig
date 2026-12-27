@@ -271,3 +271,12 @@ config BEGONIA_GPS_PIO
 	help
 	  Consume a single exclusive already powered GPS-only BTIF stream.
 	  No TX, shared mode, firmware startup or vendor DT conversion.
+
+config BEGONIA_AP_CCIF
+	bool "Begonia AP CCIF0 channel status (isolated lab)"
+	depends on OF && ARM64 && PM_SLEEP && COMMON_CLK
+	default n
+	help
+	  Observe AP CCIF0 busy and receive bits while holding an AP clock
+	  vote. Requires a dedicated lab node with a pinned interconnect.
+	  No modem startup, SRAM access, ACK or transmit support.

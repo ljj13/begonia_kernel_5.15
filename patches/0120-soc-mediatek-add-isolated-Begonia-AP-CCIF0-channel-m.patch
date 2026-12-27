@@ -1,0 +1,294 @@
+From aa8f8e3636b7a53766beb8187827480fdd12474c Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 07:22:43 +0800
+Subject: [PATCH] soc: mediatek: add isolated Begonia AP CCIF0 channel monitor
+
+---
+ BUILD.bazel                                   |  62 +++++++++
+ .../configs/begonia_gki_p345_ccif.config      |   1 +
+ drivers/soc/mediatek/Kconfig                  |   9 ++
+ drivers/soc/mediatek/Makefile                 |   1 +
+ drivers/soc/mediatek/begonia-ccif.c           | 130 ++++++++++++++++++
+ drivers/soc/mediatek/begonia-ccif.h           |  32 +++++
+ 6 files changed, 235 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p345_ccif.config
+ create mode 100644 drivers/soc/mediatek/begonia-ccif.c
+ create mode 100644 drivers/soc/mediatek/begonia-ccif.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 0117bb36c..3050870a3 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6100,3 +6100,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p345_ccif_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p345_ccif",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p345_ccif_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p345_ccif.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p345_ccif_dist",
++    data = [
++        ":kernel_aarch64_begonia_p345_ccif",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p345_ccif.config b/arch/arm64/configs/begonia_gki_p345_ccif.config
+new file mode 100644
+index 000000000..be723a1b9
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p345_ccif.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_AP_CCIF=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 40769bb47..18e271ab8 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -271,3 +271,12 @@ config BEGONIA_GPS_PIO
+ 	help
+ 	  Consume a single exclusive already powered GPS-only BTIF stream.
+ 	  No TX, shared mode, firmware startup or vendor DT conversion.
++
++config BEGONIA_AP_CCIF
++	bool "Begonia AP CCIF0 channel status (isolated lab)"
++	depends on OF && ARM64 && PM_SLEEP && COMMON_CLK
++	default n
++	help
++	  Observe AP CCIF0 busy and receive bits while holding an AP clock
++	  vote. Requires a dedicated lab node with a pinned interconnect.
++	  No modem startup, SRAM access, ACK or transmit support.
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index d5b0eaead..21505ab66 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -23,3 +23,4 @@ obj-$(CONFIG_BEGONIA_BTIF_LOOP) += begonia-btif.o
+ obj-$(CONFIG_BEGONIA_FP_IRQ) += begonia-fp-irq.o
+ obj-$(CONFIG_BEGONIA_GPS_LNA) += begonia-gps-lna.o
+ obj-$(CONFIG_BEGONIA_GPS_PIO) += begonia-gps-pio.o
++obj-$(CONFIG_BEGONIA_AP_CCIF) += begonia-ccif.o
+diff --git a/drivers/soc/mediatek/begonia-ccif.c b/drivers/soc/mediatek/begonia-ccif.c
+new file mode 100644
+index 000000000..d695aa862
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-ccif.c
+@@ -0,0 +1,130 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* AP CCIF0 state only, no reset, ACK, doorbell, payload or modem access.
++ * Requires an isolated lab host with the interconnect already accessible
++ * for the lifetime of the binding. Never bind the overlapping stock nodes.
++ */
++#include <linux/clk.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include "begonia-ccif.h"
++
++struct bcc {
++	struct clk *clk;
++	void __iomem *base;
++	struct mutex lock;
++	bool suspended;
++};
++
++static u32 bcc_read(void *data, unsigned int offset)
++{
++	struct bcc *cc = data;
++
++	return readl(cc->base + offset);
++}
++
++static ssize_t channel_state_show(struct device *dev,
++				  struct device_attribute *attr, char *buf)
++{
++	struct bcc *cc = dev_get_drvdata(dev);
++	struct bcc_pair state;
++	int ret;
++
++	mutex_lock(&cc->lock);
++	if (cc->suspended) {
++		ret = -EHOSTDOWN;
++		goto out;
++	}
++	ret = clk_prepare_enable(cc->clk);
++	if (ret)
++		goto out;
++	ret = bcc_snapshot(cc, bcc_read, &state);
++	clk_disable_unprepare(cc->clk);
++	if (!ret)
++		ret = sysfs_emit(buf, "busy=%06x pending=%06x rx_ring=%02x rx_sram=%u rx_exception=%x seq_error=%u\n",
++				 state.busy, state.pending, state.pending & 0xff,
++				 (state.pending >> 15) & 1, (state.pending >> 16) & 15,
++				 (state.pending >> 21) & 1);
++out:
++	mutex_unlock(&cc->lock);
++	return ret;
++}
++static DEVICE_ATTR(channel_state, 0400, channel_state_show, NULL);
++static struct attribute *bcc_attrs[] = { &dev_attr_channel_state.attr, NULL };
++ATTRIBUTE_GROUPS(bcc);
++
++static int bcc_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	struct resource *res;
++	struct bcc *cc;
++
++	if (!of_property_read_bool(np, "xiaomi,exclusive-ap-ccif0-handoff") ||
++	    !of_property_read_bool(np, "xiaomi,md-interconnect-pinned") ||
++	    !of_property_read_bool(np, "xiaomi,ccif-24-channels") ||
++	    of_count_phandle_with_args(np, "clocks", "#clock-cells") != 1 ||
++	    of_find_property(np, "power-domains", NULL))
++		return -EINVAL;
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res || res->start != 0x10209000 || resource_size(res) != 0x1000 ||
++	    platform_get_resource(pdev, IORESOURCE_MEM, 1))
++		return -EINVAL;
++	cc = devm_kzalloc(dev, sizeof(*cc), GFP_KERNEL);
++	if (!cc)
++		return -ENOMEM;
++	cc->clk = devm_clk_get(dev, "infra-ccif-ap");
++	if (IS_ERR(cc->clk))
++		return PTR_ERR(cc->clk);
++	cc->base = devm_ioremap_resource(dev, res);
++	if (IS_ERR(cc->base))
++		return PTR_ERR(cc->base);
++	mutex_init(&cc->lock);
++	platform_set_drvdata(pdev, cc);
++	return 0;
++}
++
++static int bcc_suspend(struct device *dev)
++{
++	struct bcc *cc = dev_get_drvdata(dev);
++
++	mutex_lock(&cc->lock);
++	cc->suspended = true;
++	mutex_unlock(&cc->lock);
++	return 0;
++}
++
++static int bcc_resume(struct device *dev)
++{
++	struct bcc *cc = dev_get_drvdata(dev);
++
++	mutex_lock(&cc->lock);
++	cc->suspended = false;
++	mutex_unlock(&cc->lock);
++	return 0;
++}
++
++static void bcc_shutdown(struct platform_device *pdev)
++{
++	bcc_suspend(&pdev->dev);
++}
++
++static SIMPLE_DEV_PM_OPS(bcc_pm, bcc_suspend, bcc_resume);
++static const struct of_device_id bcc_ids[] = {
++	{ .compatible = "xiaomi,begonia-ccif0-lab" }, { }
++};
++MODULE_DEVICE_TABLE(of, bcc_ids);
++static struct platform_driver bcc_driver = {
++	.probe = bcc_probe,
++	.shutdown = bcc_shutdown,
++	.driver = {
++		.name = "begonia-ccif0-lab",
++		.of_match_table = bcc_ids,
++		.dev_groups = bcc_groups,
++		.pm = &bcc_pm,
++	},
++};
++module_platform_driver(bcc_driver);
++MODULE_LICENSE("GPL");
+diff --git a/drivers/soc/mediatek/begonia-ccif.h b/drivers/soc/mediatek/begonia-ccif.h
+new file mode 100644
+index 000000000..57424a1e9
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-ccif.h
+@@ -0,0 +1,32 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_CCIF_H
++#define BEGONIA_CCIF_H
++/* MT6785 ccif_hif_platform.h: AP-side only. Never read ACK or SRAM. */
++#define BCC_BUSY 0x04
++#define BCC_RX 0x10
++#define BCC_MASK 0xffffffU
++struct bcc_pair {
++	u32 busy, pending;
++};
++
++static int bcc_snapshot(void *ctx, u32 (*read_reg)(void *, unsigned int),
++			struct bcc_pair *out)
++{
++	struct bcc_pair a, b;
++	int i;
++
++	for (i = 0; i < 3; i++) {
++		a.busy = read_reg(ctx, BCC_BUSY);
++		a.pending = read_reg(ctx, BCC_RX);
++		b.busy = read_reg(ctx, BCC_BUSY);
++		b.pending = read_reg(ctx, BCC_RX);
++		if ((a.busy | a.pending | b.busy | b.pending) & ~BCC_MASK)
++			return -EIO;
++		if (a.busy == b.busy && a.pending == b.pending) {
++			*out = a;
++			return 0;
++		}
++	}
++	return -EAGAIN;
++}
++#endif
