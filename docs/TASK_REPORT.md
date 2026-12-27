@@ -5105,3 +5105,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §64 C.45 GW1 主摄标定存储接口
 - 第 107 补丁，common de1ffb69b8854f802fc46632b47b28abfe864f03，tree f23ca004e349d98a874aad5b99ad93896717391c。Suzaku 0d2ec0ae973e 的 mt6785/cam_cal_list.c:37–38 对 SUNNY/OFILM 标记 8 位写地址 A2（7 位 51），eeprom_i2c_dev.c 标记 100 kHz，common/v2/eeprom_i2c_common_driver.c:65–100 使用两字节大端地址和组合读。实际 FDT i2c2@11009000 是 400 kHz、主摄 EEPROM 占位 50；不改现网节点、不扫地址、不据此认定模组。独立 lab 节点要求外部确认供电及独占、100 kHz、51、声明窗口不超过 4 KiB；上限不是实测容量。
 - p345_cal01 内建只读 NVMEM，root-only，无 WP 或 EEPROM 写入口。互斥、16 B 边界分块、整段两次一致才复制；无硬件快照保证。ASan/UBSan 134640 个窗口、全窗、2048 个失败点及越界拒绝通过。Thin-LTO 最终 ELF 含 bc_probe、bc_transfer、bc_nvmem_read。未读取用户手机标定数据，未验证模组身份、标定格式、传感器供电、CSI、ISP 或成像。
+- 第 107 补丁 CI 52148876858 和 hosted 52148877997 均成功。
+
+## §65 C.45 FPC 中断与系统唤醒
+- 第 108 补丁，tree 4d8186e055589af6793701f13bc9f938d02d4b61。实机 /fingerprint 同时列 FPC/Goodix，SPI 另列 Goodix，不能据此认定已装 FPC。独立 p345_fpir01 不创建节点，仅接收确认独占且外部供电的 FPC 专用交接。对照 Suzaku 0d2ec0ae973e fpc1022_tee.c:407–422、595–614，校验 MT6785 GPIO4 和上升沿 EINT4 同源，使用 GPIOD_ASIS、线程化 IRQ、PM core wake IRQ 和 2000 ms 唤醒事件，root 只读累计边沿数。无 SPI、复位、图像、认证、TEE 指令。未验证实际模组或睡眠唤醒。
+- ASan/UBSan 测试 1048576 组线号和触发类型、36 组参数宽度、96 个字段翻转、4 种资源获取与释放路径；并非实机中断。Thin-LTO ELF 确认 bfp_probe、bfp_thread、bfp_attach、bfp_cleanup。

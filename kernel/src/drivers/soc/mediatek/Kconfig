@@ -247,3 +247,11 @@ config BEGONIA_STP_ECHO
 	default n
 	help
 	  Exercise H4 framing on an isolated loop only, not a radio endpoint.
+
+config BEGONIA_FP_IRQ
+	bool "Begonia FPC IRQ and wake handoff"
+	depends on GPIOLIB && OF_IRQ && PM_SLEEP && ARM64
+	default n
+	help
+	  Rising edge notification only, for a separately confirmed FPC
+	  module with exclusive IRQ ownership and externally managed power.
