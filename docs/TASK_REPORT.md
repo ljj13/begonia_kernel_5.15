@@ -5068,3 +5068,19 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 - Panfrost 7c70abdd：CI 52089976718、Thin-LTO full-build 52089977600 均成功；Windows 独立复验 11/11，624145677 B。
 - Kbase 分支：在原 midgard 的新副本上重放 p337，p341/build.py 以编译记录重建 core、MT6785 config、platform common、vendor hooks。混用 LLVM 18 位码与 17 链接失败后统一到 GKI r487747c，保留原保护参数。ARM64 四对象 ld.lld -r 产物 f572ae5722e736eafe15e12592110035a41fb1e8cdbff784c4efa58a938f281d。仅该实验副本替换两个固定不支持的供电 hook 后端：按序取得四域 runtime PM 引用、检查双轨、开启 BG3D，反向释放，put 失败隔离。11 点故障和正常周期 UBSan 通过。MFG idle 改 20 ms 有界等待；失效不切电。GED 仅在有显式 QoS 上限、已启用 OPP 和足够电压时才尝试 CCF 调频并读回，不写电压。
 - Kbase 旧 PM 回调把返回值解释为是否需要复位，不能向上可靠传递上电错误，故保留 probe 拒绝，不调用实验 bind。没有可加载新模块、没有实机注册或有效 GED 提交，运行态消除 0 项。上述云构建仅覆盖 Panfrost，外部 Kbase 依赖本地 midgard 及 out_p3c18_v24 构建记录。两个目标不可同时控制同一 GPU。
+
+## §59 P3-C.42–43：显示旁路和双簇 CPUFreq 实验目标
+
+- C.42 b3fff9f7，第 96 补丁，tree c8ebe9f53035df3fb7dca6c5105bc63517568ea6。p342_pq02 本地 Thin-LTO，CI 52106218138 和 hosted 52106219031 成功。OVL0 → RDMA0 → COLOR0 → CCORR0 → AAL0 → GAMMA0 → POSTMASK0 → DITHER0 → DSI0；固定链只启用 relay，不做 LUT、CTM、圆角 DMA。保留原直连与 simpledrm。新配置、MMSYS 属性和专用节点缺一不可。POSTMASK MUTEX bit 21；五个窗口分别校验 MMIO、GCE 子系统及原始宽度，PM 和时钟配对。30 个异常资源、131072 个尺寸分支通过，最终 ELF 含 pq_probe/config/start/stop/on/off、驱动和路径。未证明实际背光、MIPI PHY 时序、点屏或硬件 CMDQ 提交。
+- C.43 3182e260，第 97 补丁，tree 6c80fcbe47015f9de6a0e5c5f0c3ed36ef6798b1。p343_cpu01 本地 Thin-LTO 最终 ELF 含 b43_policy/target/track/parent。实验平台按 stock 分档过滤不能精确取整、供电不支持及 VPROC 高于 1018750 µV 的 OPP。小簇 VPROC2、大簇 VPROC1，要求独立 SRAM 消费者、固定 CCI 及明确所有权交接，不修改现有 DT。切桥时钟前升压，切回 PLL 并验证后降压；回退不确定锁住后续转换。74800 组电压往返与 667824 次注入通过，仅验证调压算法，不是 PLL 或供电实测。未完成动态 CCI、DVFSRC、MTCMOS 或深度 idle 验证，稳定保护不移除。
+- Windows p3c42_pq_offline_b3fff9f7 与 p3c43_cpu_offline_3182e260 各 11/11 SHA256 复验；两者均未部署。C.43 CI 52110167432、hosted 52110167913 均成功。
+
+## §60 P3-C.44：Android 接口与 Microtrust 生命周期
+
+- 9252102b，第 98 补丁，tree 5b03ec64a103d6a35e3e73abeb525d29ba68fc88。p344_io01 本地 Thin-LTO 链接确认 keymaster_init/ioctl、binder_ioctl、ffs_func_bind、begonia_ion_ioctl_native、begonia_io_record/show。Keymaster 字符设备先注册再创建设备节点，检查错误指针，逆序释放并延迟发布；compat_ptr_ioctl 处理兼容指针，等待可被信号中断。原 TEEI 初始化信号量与安全世界通信保留；未实测 TA、解密、Keymaster HAL。此生命周期修复作用于启用该前端的新构建，历史镜像不变。
+- 默认关闭的 BEGONIA_ANDROID_IO 汇总 13 类内核接口结果，不记录密钥、缓冲区、进程或句柄。Binder 三个设备合并计数，FunctionFS 不区分功能实例。仅反映相应调用返回，不证明服务注册、USB 数据传输或 Android 启动。主机 UBSan 覆盖四处注册失败、逆序退出及返回值透传；Windows p3c44_io_offline_9252102b 11/11 SHA256 复验。CI 52114446824、hosted 52114447875 均成功。
+
+## §61 P3-C.45：外设独立构建
+
+- 829da085，第 99 补丁，tree 448538534a5153e05f7c3aed90927ae5d86af900。由真实 FDT 的 kp@10010000、72 项映射（115、114、其余 0）、消抖 0x400 和 stock mtk-kpd 输入能力适配。五组 MEM 读取、低有效去重、线程 IRQ、MSC_SCAN、挂起恢复重同步及解绑恢复消抖；不接管 PMIC 电源键，不配置唤醒。专用 compatible、kpd 时钟和交接属性均为必要条件，stock 节点不直接绑定。UBSan 262144 种转换与 77 个拒绝项，未模拟为实际输入。
+- p345_keys01 本地 Thin-LTO 最终 ELF 有 bkp_probe/irq/restore/suspend/resume。Windows p3c45_keys_offline_829da085 11/11 SHA256 复验。CI 52118821351、hosted 52118822076 已触发。未验证时钟供给、IRQ 或按键实测；不代表其他外设完成。
