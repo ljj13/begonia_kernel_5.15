@@ -954,4 +954,12 @@ config BEGONIA_MT6360_OF_ONLY
 	  Build-only diagnostic. Never create or unregister a DT client.
 	  An existing bound driver retains ownership, even if no data results.
 
+config BEGONIA_CHARGER_STABLE_READ
+	bool "Bracket Begonia primary and secondary charger reads"
+	depends on BEGONIA_MT6360_OF_ONLY && BEGONIA_SMB1351_ID=y
+	default n
+	help
+	  Verify identity and selected status twice. Adds I2C transactions
+	  per property, no charger configuration. Lab profile only.
+
 endif # POWER_SUPPLY

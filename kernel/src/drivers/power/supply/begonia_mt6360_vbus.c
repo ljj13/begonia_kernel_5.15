@@ -299,6 +299,17 @@ static const struct proc_ops begonia_mt6360_proc_ops = {
 	.proc_release = single_release,
 };
 
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
+#include "begonia_charge_sample.h"
+static int bc_pmu_read(void *ctx, unsigned int reg)
+{
+	u8 raw;
+	int err = begonia_mt6360_read_reg(ctx, reg, &raw);
+
+	return err ?: raw;
+}
+#endif
+
 /* Standard read-only power_supply view; no set_property callback is defined. */
 static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
 					    enum power_supply_property psp,
@@ -307,15 +318,63 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
 	struct i2c_client *client;
 	u8 regval = 0;
 	int ret;
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
+	int online, sample;
+	unsigned int reg;
+#endif
 
 	mutex_lock(&g_diag_lock);
 	client = g_client;
-	if (!client) {
+	if (!client || client != power_supply_get_drvdata(psy)) {
 		mutex_unlock(&g_diag_lock);
 		return -ENODEV;
 	}
 
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
 	switch (psp) {
+	case POWER_SUPPLY_PROP_PRESENT:
+	case POWER_SUPPLY_PROP_ONLINE:
+		reg = BEGONIA_MT6360_REG_FOD_STAT;
+		break;
+	case POWER_SUPPLY_PROP_STATUS:
+	case POWER_SUPPLY_PROP_CHARGE_TYPE:
+		reg = BEGONIA_MT6360_REG_CHG_STAT;
+		break;
+	case POWER_SUPPLY_PROP_USB_TYPE:
+		reg = BEGONIA_MT6360_REG_USB_STATUS1;
+		break;
+	default:
+		ret = -EOPNOTSUPP;
+		goto done;
+	}
+	ret = bc_primary(client, bc_pmu_read, reg, g_chip_id_raw, &online, &sample);
+	if (ret)
+		goto done;
+	if (reg == BEGONIA_MT6360_REG_FOD_STAT) {
+		val->intval = online;
+		goto done;
+	}
+	if (!online) {
+		/* Cable absence is not a battery current measurement. */
+		if (psp == POWER_SUPPLY_PROP_STATUS)
+			val->intval = POWER_SUPPLY_STATUS_UNKNOWN;
+		else if (psp == POWER_SUPPLY_PROP_CHARGE_TYPE)
+			val->intval = POWER_SUPPLY_CHARGE_TYPE_NONE;
+		else
+			val->intval = POWER_SUPPLY_USB_TYPE_UNKNOWN;
+		goto done;
+	}
+	regval = sample;
+	if (reg == BEGONIA_MT6360_REG_CHG_STAT &&
+	    begonia_mt6360_charge_state(regval) == BEGONIA_MT6360_CHG_FAULT) {
+		ret = -EIO;
+		goto done;
+	}
+#endif
+	switch (psp) {
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
+	case POWER_SUPPLY_PROP_STATUS:
+#else
 	case POWER_SUPPLY_PROP_ONLINE:
 	case POWER_SUPPLY_PROP_PRESENT:
 		ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_FOD_STAT, &regval);
@@ -333,6 +392,7 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
 		ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_CHG_STAT, &regval);
 		if (ret)
 			break;
+#endif
 		switch (begonia_mt6360_charge_state(regval)) {
 		case BEGONIA_MT6360_CHG_NOT_CHARGING:
 			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
@@ -349,9 +409,11 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
 		}
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_TYPE:
+#ifndef CONFIG_BEGONIA_CHARGER_STABLE_READ
 		ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_CHG_STAT, &regval);
 		if (ret)
 			break;
+#endif
 		if (begonia_mt6360_charge_state(regval) == BEGONIA_MT6360_CHG_CHARGING)
 			val->intval = begonia_mt6360_vbat_lvl(regval) ?
 				      POWER_SUPPLY_CHARGE_TYPE_FAST :
@@ -360,9 +422,11 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
 			val->intval = POWER_SUPPLY_CHARGE_TYPE_NONE;
 		break;
 	case POWER_SUPPLY_PROP_USB_TYPE:
+#ifndef CONFIG_BEGONIA_CHARGER_STABLE_READ
 		ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_USB_STATUS1, &regval);
 		if (ret)
 			break;
+#endif
 		switch (begonia_mt6360_usb_status(regval)) {
 		case 2: /* SDP */
 		case 3: /* SDP_NSTD */
@@ -383,6 +447,9 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
 		ret = -EOPNOTSUPP;
 		break;
 	}
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
+done:
+#endif
 	mutex_unlock(&g_diag_lock);
 	return ret;
 }
@@ -465,7 +532,7 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
 				    const struct i2c_device_id *id)
 {
 	struct power_supply_config cfg = {
-		.drv_data = NULL,
+		.drv_data = client,
 		.of_node = NULL,
 	};
 	u8 dev_info = 0;

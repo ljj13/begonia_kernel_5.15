@@ -31,14 +31,28 @@ static ssize_t secondary_id_show(struct device *dev,
 }
 static DEVICE_ATTR_RO(secondary_id);
 
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
+#include "../power/supply/begonia_charge_sample.h"
+static int bc_smb_read(void *ctx, unsigned int reg)
+{
+	return i2c_smbus_read_byte_data(ctx, reg);
+}
+#endif
+
 static ssize_t secondary_status_show(struct device *dev,
 				     struct device_attribute *attr, char *buf)
 {
 	static const char * const phase[] = { "none", "pre", "fast", "taper" };
 	int val;
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
+	const struct begonia_smb *smb = dev_get_drvdata(dev);
+
+	val = bc_secondary(to_i2c_client(dev), bc_smb_read, smb->version, smb->revision);
+#else
 
 	/* A single status snapshot, not the primary charger or battery state. */
 	val = i2c_smbus_read_byte_data(to_i2c_client(dev), SMB_STATUS_4);
+#endif
 	if (val < 0)
 		return val;
 	return sysfs_emit(buf, "status4=0x%02x phase=%s enabled=%u done=%u\n",

@@ -5091,3 +5091,7 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 - 第 102 补丁，tree c22e4f9b1d760723a12f46cc4f659526623dab2a。另建 p345_card01，将 DL1/UL1 经 DPCM 接 ADDA 和 mt6359-snd-codec-aif1，双侧协议 2 CLK P2。校准前要求独立节点与独占交接；三路在 0–42 相位逐次等完成位清空及重新置位，各等待上限 10 ms，不接受固定相位回退。恢复测试寄存器和引脚，失败尝试还原相位与协议。5.15 codec enable/disable 为 void，不保证捕获所有 PMIC 错误或完整物理回滚。UBSan 穷举 74088 组边沿及无变化、非法相位和 done 缺失，非硬件测量。本地 Thin-LTO 链接 bk_probe/init/set、AFE、codec 和校准开关。未接入其他机型功放、语音链路或 ACCDET；未创建 DT、未部署，实际 DAPM、音频与复位后校准仍待验证。
 - 声卡 3b6d0cf6 的 CI 52130496841、hosted 52130498002 均成功；Windows p3c45_card_offline_3b6d0cf6 11/11 复验。
 - 第 103 补丁，tree 245b61152b5bc9bfaea2b81fa23ccb820109c500。p345_scp01 回移 sensorFIFO 布局及单位转换，独立只读 IIO 前端提供加速度、磁场、角速度、照度和接近共 11 个直接读通道。按 44 字节槽回溯，双读帧与指针，拒绝过期、未来和 flush；分轴读非原子，双读无法排除整圈 ABA。UBSan 覆盖 707263 个指针对及错误路径，Thin-LTO 最终 ELF 含 bf_probe/read/channels/driver。仅接受独立 no-map 镜像与 boottime 协议。stock FDT 的 SCP-reserved 是整体保留区，不是已证实的样本子区；未新增生产者、未映射该区、未启动固件或发 IPI，不能视为已在手机采到数据。
+- 传感器前端 fedb83e5 的 CI 52134152215、hosted 52134154444 均成功，Windows p3c45_scp_offline_fedb83e5 11/11 复验。
+
+## §62 主副充电器状态读取（C.39 后续）
+- 第 104 补丁，tree 0531e08d1048b8c36ac09223f83efa4e30372874。p345_chg01 独立配置 BEGONIA_CHARGER_STABLE_READ=y，FG_ACTIVE 关闭。MT6360 power_supply 在所选状态前后核对 DEV_INFO、CHRDET_EXT，并双读 CHG_STAT 或 USB_STATUS1；离线不猜放电，充电故障返回 EIO。SMB1351 secondary_status 在双读 STATUS4 两侧核对版本、修订，拒绝全 FF。读取失败或观测到变化不发布新样本。仍非原子快照，无法排除两读之间的往返变化；旧 proc 保留对照，未设置充电参数。UBSan 覆盖两组各 65536 对状态、12 处超时、拔线、ID 变化和非法寄存器；本地 Thin-LTO 链接 bc_pmu_read、bc_smb_read、两个属性回调及副充探测。未实测 E5 的设备占用者或真实充电状态。

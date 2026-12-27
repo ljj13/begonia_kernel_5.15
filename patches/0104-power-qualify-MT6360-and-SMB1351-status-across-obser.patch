@@ -1,0 +1,361 @@
+From 84e03679371b471a018f52bd956990bfd205e853 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 00:24:42 +0800
+Subject: [PATCH] power: qualify MT6360 and SMB1351 status across observed I2C
+ transitions
+
+---
+ BUILD.bazel                                   | 62 ++++++++++++++++
+ .../arm64/configs/begonia_gki_p345_chg.config |  1 +
+ drivers/i2c/begonia_smb1351_id.c              | 14 ++++
+ drivers/power/supply/Kconfig                  |  8 ++
+ drivers/power/supply/begonia_charge_sample.h  | 73 +++++++++++++++++++
+ drivers/power/supply/begonia_mt6360_vbus.c    | 71 +++++++++++++++++-
+ 6 files changed, 227 insertions(+), 2 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p345_chg.config
+ create mode 100644 drivers/power/supply/begonia_charge_sample.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 5a98a0397..ea23d5f32 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5604,3 +5604,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p345_chg_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p345_chg",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p345_chg_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p345_chg.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p345_chg_dist",
++    data = [
++        ":kernel_aarch64_begonia_p345_chg",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p345_chg.config b/arch/arm64/configs/begonia_gki_p345_chg.config
+new file mode 100644
+index 000000000..07a3bf606
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p345_chg.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_CHARGER_STABLE_READ=y
+diff --git a/drivers/i2c/begonia_smb1351_id.c b/drivers/i2c/begonia_smb1351_id.c
+index d09bb0249..62444d3aa 100644
+--- a/drivers/i2c/begonia_smb1351_id.c
++++ b/drivers/i2c/begonia_smb1351_id.c
+@@ -31,14 +31,28 @@ static ssize_t secondary_id_show(struct device *dev,
+ }
+ static DEVICE_ATTR_RO(secondary_id);
+ 
++#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
++#include "../power/supply/begonia_charge_sample.h"
++static int bc_smb_read(void *ctx, unsigned int reg)
++{
++	return i2c_smbus_read_byte_data(ctx, reg);
++}
++#endif
++
+ static ssize_t secondary_status_show(struct device *dev,
+ 				     struct device_attribute *attr, char *buf)
+ {
+ 	static const char * const phase[] = { "none", "pre", "fast", "taper" };
+ 	int val;
++#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
++	const struct begonia_smb *smb = dev_get_drvdata(dev);
++
++	val = bc_secondary(to_i2c_client(dev), bc_smb_read, smb->version, smb->revision);
++#else
+ 
+ 	/* A single status snapshot, not the primary charger or battery state. */
+ 	val = i2c_smbus_read_byte_data(to_i2c_client(dev), SMB_STATUS_4);
++#endif
+ 	if (val < 0)
+ 		return val;
+ 	return sysfs_emit(buf, "status4=0x%02x phase=%s enabled=%u done=%u\n",
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index ece620226..9ad2a4bb0 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -954,4 +954,12 @@ config BEGONIA_MT6360_OF_ONLY
+ 	  Build-only diagnostic. Never create or unregister a DT client.
+ 	  An existing bound driver retains ownership, even if no data results.
+ 
++config BEGONIA_CHARGER_STABLE_READ
++	bool "Bracket Begonia primary and secondary charger reads"
++	depends on BEGONIA_MT6360_OF_ONLY && BEGONIA_SMB1351_ID=y
++	default n
++	help
++	  Verify identity and selected status twice. Adds I2C transactions
++	  per property, no charger configuration. Lab profile only.
++
+ endif # POWER_SUPPLY
+diff --git a/drivers/power/supply/begonia_charge_sample.h b/drivers/power/supply/begonia_charge_sample.h
+new file mode 100644
+index 000000000..5abc1b753
+--- /dev/null
++++ b/drivers/power/supply/begonia_charge_sample.h
+@@ -0,0 +1,73 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_CHARGE_SAMPLE_H
++#define BEGONIA_CHARGE_SAMPLE_H
++#include "begonia_mt6360_diag.h"
++
++typedef int (*bc_read_fn)(void *, unsigned int);
++
++/* The diagnostic bus permits no writes other than register selection.
++ * Bracket a status byte with power detection and chip identity. This
++ * rejects observed transitions, not a detach/reattach between reads.
++ */
++static inline int bc_primary(void *ctx, bc_read_fn rd, unsigned int reg,
++			     int expected, int *online, int *value)
++{
++	int id, a, b, x = 0, y;
++
++	if (reg != BEGONIA_MT6360_REG_CHG_STAT && reg != BEGONIA_MT6360_REG_USB_STATUS1 &&
++	    reg != BEGONIA_MT6360_REG_FOD_STAT)
++		return -EINVAL;
++	id = rd(ctx, BEGONIA_MT6360_REG_DEV_INFO);
++	if (id < 0)
++		return id;
++	if (id != expected || begonia_mt6360_check_chip(id))
++		return -ENODEV;
++	a = rd(ctx, BEGONIA_MT6360_REG_FOD_STAT);
++	if (a < 0)
++		return a;
++	if (begonia_mt6360_vbus_present(a) && reg != BEGONIA_MT6360_REG_FOD_STAT) {
++		x = rd(ctx, reg);
++		if (x < 0)
++			return x;
++		y = rd(ctx, reg);
++		if (y < 0)
++			return y;
++		if (x != y)
++			return -EAGAIN;
++	}
++	b = rd(ctx, BEGONIA_MT6360_REG_FOD_STAT);
++	if (b < 0)
++		return b;
++	if (begonia_mt6360_vbus_present(a) != begonia_mt6360_vbus_present(b))
++		return -EAGAIN;
++	b = rd(ctx, BEGONIA_MT6360_REG_DEV_INFO);
++	if (b < 0)
++		return b;
++	if (b != id)
++		return -ENODEV;
++	*online = begonia_mt6360_vbus_present(a);
++	*value = x;
++	return 0;
++}
++
++static inline int bc_secondary(void *ctx, bc_read_fn rd, int ver, int rev)
++{
++	static const unsigned int regs[] = { 0x2e, 0x3f, 0x3a, 0x3a, 0x3f, 0x2e };
++	int i, v, status = 0;
++
++	for (i = 0; i < 6; i++) {
++		v = rd(ctx, regs[i]);
++		if (v < 0)
++			return v;
++		if (v == 0xff)
++			return -ENODATA;
++		if ((regs[i] == 0x2e && v != ver) || (regs[i] == 0x3f && v != rev))
++			return -ENODEV;
++		if (i == 2)
++			status = v;
++		if (i == 3 && status != v)
++			return -EAGAIN;
++	}
++	return status;
++}
++#endif
+diff --git a/drivers/power/supply/begonia_mt6360_vbus.c b/drivers/power/supply/begonia_mt6360_vbus.c
+index f2f3dafb4..7125781b4 100644
+--- a/drivers/power/supply/begonia_mt6360_vbus.c
++++ b/drivers/power/supply/begonia_mt6360_vbus.c
+@@ -299,6 +299,17 @@ static const struct proc_ops begonia_mt6360_proc_ops = {
+ 	.proc_release = single_release,
+ };
+ 
++#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
++#include "begonia_charge_sample.h"
++static int bc_pmu_read(void *ctx, unsigned int reg)
++{
++	u8 raw;
++	int err = begonia_mt6360_read_reg(ctx, reg, &raw);
++
++	return err ?: raw;
++}
++#endif
++
+ /* Standard read-only power_supply view; no set_property callback is defined. */
+ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
+ 					    enum power_supply_property psp,
+@@ -307,15 +318,63 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
+ 	struct i2c_client *client;
+ 	u8 regval = 0;
+ 	int ret;
++#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
++	int online, sample;
++	unsigned int reg;
++#endif
+ 
+ 	mutex_lock(&g_diag_lock);
+ 	client = g_client;
+-	if (!client) {
++	if (!client || client != power_supply_get_drvdata(psy)) {
+ 		mutex_unlock(&g_diag_lock);
+ 		return -ENODEV;
+ 	}
+ 
++#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
++	switch (psp) {
++	case POWER_SUPPLY_PROP_PRESENT:
++	case POWER_SUPPLY_PROP_ONLINE:
++		reg = BEGONIA_MT6360_REG_FOD_STAT;
++		break;
++	case POWER_SUPPLY_PROP_STATUS:
++	case POWER_SUPPLY_PROP_CHARGE_TYPE:
++		reg = BEGONIA_MT6360_REG_CHG_STAT;
++		break;
++	case POWER_SUPPLY_PROP_USB_TYPE:
++		reg = BEGONIA_MT6360_REG_USB_STATUS1;
++		break;
++	default:
++		ret = -EOPNOTSUPP;
++		goto done;
++	}
++	ret = bc_primary(client, bc_pmu_read, reg, g_chip_id_raw, &online, &sample);
++	if (ret)
++		goto done;
++	if (reg == BEGONIA_MT6360_REG_FOD_STAT) {
++		val->intval = online;
++		goto done;
++	}
++	if (!online) {
++		/* Cable absence is not a battery current measurement. */
++		if (psp == POWER_SUPPLY_PROP_STATUS)
++			val->intval = POWER_SUPPLY_STATUS_UNKNOWN;
++		else if (psp == POWER_SUPPLY_PROP_CHARGE_TYPE)
++			val->intval = POWER_SUPPLY_CHARGE_TYPE_NONE;
++		else
++			val->intval = POWER_SUPPLY_USB_TYPE_UNKNOWN;
++		goto done;
++	}
++	regval = sample;
++	if (reg == BEGONIA_MT6360_REG_CHG_STAT &&
++	    begonia_mt6360_charge_state(regval) == BEGONIA_MT6360_CHG_FAULT) {
++		ret = -EIO;
++		goto done;
++	}
++#endif
+ 	switch (psp) {
++#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
++	case POWER_SUPPLY_PROP_STATUS:
++#else
+ 	case POWER_SUPPLY_PROP_ONLINE:
+ 	case POWER_SUPPLY_PROP_PRESENT:
+ 		ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_FOD_STAT, &regval);
+@@ -333,6 +392,7 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
+ 		ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_CHG_STAT, &regval);
+ 		if (ret)
+ 			break;
++#endif
+ 		switch (begonia_mt6360_charge_state(regval)) {
+ 		case BEGONIA_MT6360_CHG_NOT_CHARGING:
+ 			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
+@@ -349,9 +409,11 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
+ 		}
+ 		break;
+ 	case POWER_SUPPLY_PROP_CHARGE_TYPE:
++#ifndef CONFIG_BEGONIA_CHARGER_STABLE_READ
+ 		ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_CHG_STAT, &regval);
+ 		if (ret)
+ 			break;
++#endif
+ 		if (begonia_mt6360_charge_state(regval) == BEGONIA_MT6360_CHG_CHARGING)
+ 			val->intval = begonia_mt6360_vbat_lvl(regval) ?
+ 				      POWER_SUPPLY_CHARGE_TYPE_FAST :
+@@ -360,9 +422,11 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
+ 			val->intval = POWER_SUPPLY_CHARGE_TYPE_NONE;
+ 		break;
+ 	case POWER_SUPPLY_PROP_USB_TYPE:
++#ifndef CONFIG_BEGONIA_CHARGER_STABLE_READ
+ 		ret = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_USB_STATUS1, &regval);
+ 		if (ret)
+ 			break;
++#endif
+ 		switch (begonia_mt6360_usb_status(regval)) {
+ 		case 2: /* SDP */
+ 		case 3: /* SDP_NSTD */
+@@ -383,6 +447,9 @@ static int begonia_mt6360_vbus_get_property(struct power_supply *psy,
+ 		ret = -EOPNOTSUPP;
+ 		break;
+ 	}
++#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
++done:
++#endif
+ 	mutex_unlock(&g_diag_lock);
+ 	return ret;
+ }
+@@ -465,7 +532,7 @@ static int begonia_mt6360_i2c_probe(struct i2c_client *client,
+ 				    const struct i2c_device_id *id)
+ {
+ 	struct power_supply_config cfg = {
+-		.drv_data = NULL,
++		.drv_data = client,
+ 		.of_node = NULL,
+ 	};
+ 	u8 dev_info = 0;
