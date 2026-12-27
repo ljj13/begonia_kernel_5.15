@@ -208,8 +208,9 @@ struct mtk_dsi {
 	bool lanes_ready;
 #if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
 	int panel_irq;
-	struct mutex transfer_lock;
 #endif
+	struct mutex transfer_lock;
+	bool ddp_power, bridge_power, phy_fault;
 	u32 irq_data;
 	wait_queue_head_t irq_wait_queue;
 	const struct mtk_dsi_driver_data *driver_data;
@@ -612,6 +613,19 @@ static s32 mtk_dsi_switch_to_cmd_mode(struct mtk_dsi *dsi, u8 irq_flag, u32 t)
 	}
 }
 
+/* PHY core retains its power reference when provider power_off fails.
+ * Do not take another reference or retry an ambiguous hardware transition.
+ */
+static void mtk_dsi_release_phy(struct mtk_dsi *dsi)
+{
+	int ret = phy_power_off(dsi->phy);
+
+	if (ret && mtk_dsi_strict(dsi)) {
+		dsi->phy_fault = true;
+		dev_err(dsi->host.dev, "DSI PHY release failed: %d; quarantined\n", ret);
+	}
+}
+
 static int mtk_dsi_poweron(struct mtk_dsi *dsi)
 {
 	struct device *dev = dsi->host.dev;
@@ -680,7 +694,7 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
 err_disable_engine_clk:
 	clk_disable_unprepare(dsi->engine_clk);
 err_phy_power_off:
-	phy_power_off(dsi->phy);
+	mtk_dsi_release_phy(dsi);
 err_refcount:
 	dsi->refcount--;
 	return ret;
@@ -715,9 +729,50 @@ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
 	clk_disable_unprepare(dsi->engine_clk);
 	clk_disable_unprepare(dsi->digital_clk);
 
-	phy_power_off(dsi->phy);
+	mtk_dsi_release_phy(dsi);
 
 	dsi->lanes_ready = false;
+}
+
+/* The bridge and DDP have separate void callbacks. A failed acquisition
+ * must not allow the matching stop to drop the other owner's reference.
+ * Serialize against DCS transfers, including setup and final shutdown.
+ */
+static int mtk_dsi_claim(struct mtk_dsi *dsi, bool *owner)
+{
+	int ret;
+
+	if (!mtk_dsi_strict(dsi))
+		return mtk_dsi_poweron(dsi);
+	mutex_lock(&dsi->transfer_lock);
+	if (dsi->phy_fault)
+		ret = -EIO;
+	else if (*owner)
+		ret = -EALREADY;
+	else if (!dsi->vm.pixelclock || dsi->lanes != 4 ||
+		 dsi->vm.pixelclock > U32_MAX / 6)
+		ret = -ERANGE;
+	else {
+		ret = mtk_dsi_poweron(dsi);
+		if (!ret)
+			*owner = true;
+	}
+	mutex_unlock(&dsi->transfer_lock);
+	return ret;
+}
+
+static void mtk_dsi_drop(struct mtk_dsi *dsi, bool *owner)
+{
+	if (!mtk_dsi_strict(dsi)) {
+		mtk_dsi_poweroff(dsi);
+		return;
+	}
+	mutex_lock(&dsi->transfer_lock);
+	if (*owner) {
+		*owner = false;
+		mtk_dsi_poweroff(dsi);
+	}
+	mutex_unlock(&dsi->transfer_lock);
 }
 
 static void mtk_dsi_lane_ready(struct mtk_dsi *dsi)
@@ -781,7 +836,9 @@ static void mtk_dsi_bridge_atomic_disable(struct drm_bridge *bridge,
 {
 	struct mtk_dsi *dsi = bridge_to_dsi(bridge);
 
+	mutex_lock(&dsi->transfer_lock);
 	mtk_output_dsi_disable(dsi);
+	mutex_unlock(&dsi->transfer_lock);
 }
 
 static void mtk_dsi_bridge_atomic_enable(struct drm_bridge *bridge,
@@ -789,10 +846,10 @@ static void mtk_dsi_bridge_atomic_enable(struct drm_bridge *bridge,
 {
 	struct mtk_dsi *dsi = bridge_to_dsi(bridge);
 
-	if (dsi->refcount == 0)
-		return;
-
-	mtk_output_dsi_enable(dsi);
+	mutex_lock(&dsi->transfer_lock);
+	if (dsi->refcount && (!mtk_dsi_strict(dsi) || dsi->bridge_power))
+		mtk_output_dsi_enable(dsi);
+	mutex_unlock(&dsi->transfer_lock);
 }
 
 static void mtk_dsi_bridge_atomic_pre_enable(struct drm_bridge *bridge,
@@ -801,7 +858,7 @@ static void mtk_dsi_bridge_atomic_pre_enable(struct drm_bridge *bridge,
 	struct mtk_dsi *dsi = bridge_to_dsi(bridge);
 	int ret;
 
-	ret = mtk_dsi_poweron(dsi);
+	ret = mtk_dsi_claim(dsi, &dsi->bridge_power);
 	if (ret < 0)
 		DRM_ERROR("failed to power on dsi\n");
 }
@@ -811,7 +868,7 @@ static void mtk_dsi_bridge_atomic_post_disable(struct drm_bridge *bridge,
 {
 	struct mtk_dsi *dsi = bridge_to_dsi(bridge);
 
-	mtk_dsi_poweroff(dsi);
+	mtk_dsi_drop(dsi, &dsi->bridge_power);
 }
 
 static const struct drm_bridge_funcs mtk_dsi_bridge_funcs = {
@@ -829,15 +886,17 @@ static const struct drm_bridge_funcs mtk_dsi_bridge_funcs = {
 void mtk_dsi_ddp_start(struct device *dev)
 {
 	struct mtk_dsi *dsi = dev_get_drvdata(dev);
+	int ret = mtk_dsi_claim(dsi, &dsi->ddp_power);
 
-	mtk_dsi_poweron(dsi);
+	if (ret)
+		dev_err(dev, "DDP DSI power failed: %d\n", ret);
 }
 
 void mtk_dsi_ddp_stop(struct device *dev)
 {
 	struct mtk_dsi *dsi = dev_get_drvdata(dev);
 
-	mtk_dsi_poweroff(dsi);
+	mtk_dsi_drop(dsi, &dsi->ddp_power);
 }
 
 static int mtk_dsi_host_attach(struct mipi_dsi_host *host,
@@ -1027,17 +1086,16 @@ restore_dsi_mode:
 static ssize_t mtk_dsi_host_transfer(struct mipi_dsi_host *host,
 				     const struct mipi_dsi_msg *msg)
 {
-#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
 	struct mtk_dsi *dsi = host_to_dsi(host);
 	ssize_t ret;
+
+	if (!IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN) && !mtk_dsi_strict(dsi))
+		return mtk_dsi_do_transfer(host, msg);
 
 	mutex_lock(&dsi->transfer_lock);
 	ret = mtk_dsi_do_transfer(host, msg);
 	mutex_unlock(&dsi->transfer_lock);
 	return ret;
-#else
-	return mtk_dsi_do_transfer(host, msg);
-#endif
 }
 
 static const struct mipi_dsi_host_ops mtk_dsi_ops = {
@@ -1218,9 +1276,7 @@ static int mtk_dsi_probe(struct platform_device *pdev)
 	if (!dsi)
 		return -ENOMEM;
 
-#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
 	mutex_init(&dsi->transfer_lock);
-#endif
 	dsi->host.ops = &mtk_dsi_ops;
 	dsi->host.dev = dev;
 	ret = mipi_dsi_host_register(&dsi->host);

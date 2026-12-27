@@ -5150,3 +5150,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §73 C.43 CPUFreq 桥钟与电压恢复
 - 第 116 补丁，tree f088779a26c7dcf9ef4c4c2d8c36f2feb9900ca2。中间时钟启用后独占速率，释放顺序相反；拒绝双簇 PLL/MUX 与桥钟、CCI 的直接危险别名。切换前复查桥钟精确速率和供电使能。追踪双轨投票，补齐未改变电压时的初始约束；写入迟到且原投票未变时以 regulator_sync_voltage 恢复，二次失败禁止继续切换。
 - 生产 b43_target + 主机 CCF/regulator 替身，三档合成表：18 正常、248 单故障恢复、1030 二次故障隔离、156 次同步、4 漂移或失能拒绝。ASan/UBSan 通过；GCC 对原有 clk_round_rate 有符号比较保留警告。p343_cpu02 本地 Thin-LTO 成功，ELF 含 b43_target、b43_commit_rails、clk_rate_exclusive_get、regulator_sync_voltage。未替代硬件分档、实测稳压和 PLL 锁定，仍保持固定 CCI、稳定配置与设备原状。
+- 补丁 115 hosted 52173376800 第二次成功；补丁 116 CI 52175793570、hosted 52175794634 成功。
+
+## §74 C.42 DSI 供电引用与 PHY 失败隔离
+- 补丁 117，tree 2acec1e6d3a899d7a7234e1a615e0ea81e47085c。MT6785 strict 下桥和 DDP 各自记录成功取得的供电引用；一方启动失败再停止不再消耗另一方的引用。DCS 传输、上下电和桥输出切换使用同一互斥锁。拒绝空时钟、非四通道与 RGB888 lane 速率溢出；正常关闭或错误回滚中 PHY 关闭失败则禁止再次取得，不能保证已物理断电。原 DRM void 回调仍无法将硬件故障返回整个 atomic commit。
+- p342_pq03 Thin-LTO 确认 DRM_MEDIATEK、BEGONIA_DSI_PANEL_STRICT、BEGONIA_CSOT_LOCKDOWN，ELF 含 mtk_dsi_claim、mtk_dsi_ddp_start、mtk_dsi_bridge_atomic_pre_enable、mtk_dsi_host_transfer、mtk_dsi_poweroff。实际供电函数 + 替身 ASan/UBSan 通过 65536 种八步序列、4 个取得失败、2 个 PHY 隔离、3 个模式拒绝和旧路径嵌套。并非并发压力或面板实测，未点屏。

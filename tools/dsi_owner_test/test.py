@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Exercise the production DSI power and owner code, not panel commands."""
+from pathlib import Path
+import subprocess, sys, tempfile
+src=(Path(sys.argv[1])/'drivers/gpu/drm/mediatek/mtk_dsi.c').read_text()
+start=src.index('static void mtk_dsi_release_phy(')
+code=src[start:src.index('static void mtk_dsi_lane_ready(',start)]
+pre=r'''
+#include <stdio.h>
+#include <assert.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint32_t u32;
+#define U32_MAX UINT32_MAX
+#define DIV_ROUND_UP_ULL(n,d) (((n)+(d)-1)/(d))
+#define WARN_ON(x) ((x)?(assert(0),1):0)
+#define dev_err(dev,...) ((void)(dev))
+#define writel(v,p) ((void)0)
+enum { MIPI_DSI_FMT_RGB565,MIPI_DSI_FMT_RGB666_PACKED,MIPI_DSI_FMT_RGB666,MIPI_DSI_FMT_RGB888, VM_DONE_INT_FLAG };
+struct device {int dummy;};
+struct data {bool has_shadow_ctl;} drv;
+struct mtk_dsi {
+    struct {struct device *dev;} host;
+    struct {unsigned long pixelclock;} vm;
+    struct data *driver_data;
+    int refcount,transfer_lock,phy,engine_clk,digital_clk,hs_clk,format,lanes;
+    bool phy_fault,lanes_ready,ddp_power,bridge_power;
+    u32 data_rate;
+} d;
+static int fault,phy,clk[3],strict,releases;
+static bool mtk_dsi_strict(struct mtk_dsi *p) { assert(p==&d); return strict; }
+static void mutex_lock(int *l) {assert(!*l); *l=1;}
+static void mutex_unlock(int *l) {assert(*l); *l=0;}
+static int clk_set_rate(int c,unsigned rate) {assert(c==0 && rate==900000000);return fault==1?-EIO:0;}
+static int phy_power_on(int p) {assert(!p && !phy); if(fault==2)return -EIO; phy++; return 0;}
+static int phy_power_off(int p) {assert(!p && phy==1 && !clk[1] && !clk[2]);releases++;if(fault==5 || fault==6)return -EIO;phy--;return 0;}
+static int clk_prepare_enable(int c) {assert(phy && !clk[c]); if(fault==c+2 || (fault==6 && c==2))return -EIO;clk[c]++;return 0;}
+static void clk_disable_unprepare(int c) {assert(clk[c]==1);clk[c]--;}
+static void active(struct mtk_dsi *p) {assert(p==&d && (!strict || p->transfer_lock) && phy && clk[1] && clk[2]);}
+#define mtk_dsi_enable active
+#define mtk_dsi_disable active
+#define mtk_dsi_reset_engine active
+#define mtk_dsi_phy_timconfig active
+#define mtk_dsi_ps_control_vact active
+#define mtk_dsi_set_vm_cmd active
+#define mtk_dsi_config_vdo_timing active
+#define mtk_dsi_set_interrupt_enable active
+#define mtk_dsi_stop active
+#define mtk_dsi_switch_to_cmd_mode(p,f,t) active(p)
+#define mtk_dsi_lane0_ulp_mode_enter active
+#define mtk_dsi_clk_ulp_mode_enter active
+'''
+post=r'''
+static void init(void) {
+    d=(struct mtk_dsi){.vm={150000000},.lanes=4,.engine_clk=1,.digital_clk=2,.driver_data=&drv,.format=MIPI_DSI_FMT_RGB888};
+    strict=1; fault=phy=releases=0; assert(!clk[1] && !clk[2]);
+}
+int main(void) {
+    for(unsigned word=0;word<65536;word++) {
+        init(); int owned[2]={0};
+        for(int j=0;j<8;j++) {
+            unsigned op=(word>>(j*2))&3, id=op&1;
+            bool *owner=id?&d.bridge_power:&d.ddp_power;
+            if(op<2) {int rc=mtk_dsi_claim(&d,owner);assert(rc==(owned[id]?-EALREADY:0));owned[id]=1;}
+            else {mtk_dsi_drop(&d,owner);owned[id]=0;}
+            assert(!d.transfer_lock && d.refcount==owned[0]+owned[1]);
+            assert(phy==!!d.refcount && clk[1]==phy && clk[2]==phy && !d.phy_fault);
+        }
+        mtk_dsi_drop(&d,&d.bridge_power); mtk_dsi_drop(&d,&d.ddp_power);assert(!phy);
+    }
+    for(int i=1;i<=4;i++) {
+        init();fault=i;assert(mtk_dsi_claim(&d,&d.ddp_power)==-EIO && !d.refcount && !phy);
+        fault=0;assert(!mtk_dsi_claim(&d,&d.bridge_power));mtk_dsi_drop(&d,&d.ddp_power);
+        assert(phy && d.refcount==1);mtk_dsi_drop(&d,&d.bridge_power);assert(!phy);
+    }
+    init();fault=5;assert(!mtk_dsi_claim(&d,&d.bridge_power));mtk_dsi_drop(&d,&d.bridge_power);
+    assert(d.phy_fault && mtk_dsi_claim(&d,&d.ddp_power)==-EIO && releases==1);
+    init();fault=6;assert(mtk_dsi_claim(&d,&d.ddp_power)==-EIO && d.phy_fault && !d.refcount);
+    assert(mtk_dsi_claim(&d,&d.bridge_power)==-EIO && releases==1);
+    init();d.lanes=0;assert(mtk_dsi_claim(&d,&d.ddp_power)==-ERANGE);
+    d.lanes=4;d.vm.pixelclock=0;assert(mtk_dsi_claim(&d,&d.ddp_power)==-ERANGE);
+    d.vm.pixelclock=U32_MAX/6+1;assert(mtk_dsi_claim(&d,&d.ddp_power)==-ERANGE && !phy);
+    init();strict=0;assert(!mtk_dsi_claim(&d,&d.ddp_power));assert(!mtk_dsi_claim(&d,&d.ddp_power));
+    assert(d.refcount==2);mtk_dsi_drop(&d,&d.ddp_power);mtk_dsi_drop(&d,&d.ddp_power);assert(!phy);
+    puts("PASS: 65536 DDP/bridge sequences, 4 acquisition failures, 2 PHY quarantine cases, 3 mode guards, legacy nesting");
+}
+'''
+with tempfile.TemporaryDirectory() as tmp:
+    exe=Path(tmp)/'test'
+    subprocess.run(['gcc','-O1','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-sanitize-recover=all','-no-pie','-x','c','-','-o',exe],input=pre+code+post,text=True,check=True)
+    subprocess.run([exe],check=True)
