@@ -1,0 +1,536 @@
+From c68df28cf92479fc9b777f586623f9d39dc60f0e Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 20:06:36 +0800
+Subject: [PATCH] drm/mediatek: add MT6785 guarded relay chain and POSTMASK
+ mutex support
+
+---
+ BUILD.bazel                                   |  62 +++++++
+ arch/arm64/configs/begonia_gki_p342_pq.config |   1 +
+ drivers/gpu/drm/mediatek/Kconfig              |   8 +
+ drivers/gpu/drm/mediatek/Makefile             |   2 +
+ drivers/gpu/drm/mediatek/mt6785_pq.c          | 156 ++++++++++++++++++
+ drivers/gpu/drm/mediatek/mt6785_pq.h          |  31 ++++
+ drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.c   |  12 ++
+ drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.h   |   3 +
+ drivers/gpu/drm/mediatek/mtk_drm_drv.c        |  63 +++++++
+ drivers/gpu/drm/mediatek/mtk_drm_drv.h        |   4 +
+ drivers/soc/mediatek/mtk-mutex.c              |   3 +
+ include/linux/soc/mediatek/mtk-mmsys.h        |   3 +
+ 12 files changed, 348 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p342_pq.config
+ create mode 100644 drivers/gpu/drm/mediatek/mt6785_pq.c
+ create mode 100644 drivers/gpu/drm/mediatek/mt6785_pq.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 9e81137a6..2bfee8d8c 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5108,3 +5108,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p342_pq_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p342_pq",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p342_pq_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p342_pq.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p342_pq_dist",
++    data = [
++        ":kernel_aarch64_begonia_p342_pq",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p342_pq.config b/arch/arm64/configs/begonia_gki_p342_pq.config
+new file mode 100644
+index 000000000..c9b740daa
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p342_pq.config
+@@ -0,0 +1 @@
++CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB=y
+diff --git a/drivers/gpu/drm/mediatek/Kconfig b/drivers/gpu/drm/mediatek/Kconfig
+index 2976d21e9..bcc213919 100644
+--- a/drivers/gpu/drm/mediatek/Kconfig
++++ b/drivers/gpu/drm/mediatek/Kconfig
+@@ -28,3 +28,11 @@ config DRM_MEDIATEK_HDMI
+ 	select PHY_MTK_HDMI
+ 	help
+ 	  DRM/KMS HDMI driver for Mediatek SoCs
++
++config DRM_MEDIATEK_MT6785_PQ_LAB
++	bool "Begonia MT6785 relay-only display filters (experimental)"
++	depends on DRM_MEDIATEK=y && MTK_CMDQ=y && PM_GENERIC_DOMAINS_OF
++	default n
++	help
++	  Require a separate qualified MMSYS node and five relay-only
++	  components. No stock FDT mutations or automatic display takeover.
+diff --git a/drivers/gpu/drm/mediatek/Makefile b/drivers/gpu/drm/mediatek/Makefile
+index 29098d7c8..b81a20222 100644
+--- a/drivers/gpu/drm/mediatek/Makefile
++++ b/drivers/gpu/drm/mediatek/Makefile
+@@ -21,3 +21,5 @@ mediatek-drm-hdmi-objs := mtk_cec.o \
+ 			  mtk_hdmi_ddc.o
+ 
+ obj-$(CONFIG_DRM_MEDIATEK_HDMI) += mediatek-drm-hdmi.o
++
++mediatek-drm-$(CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB) += mt6785_pq.o
+diff --git a/drivers/gpu/drm/mediatek/mt6785_pq.c b/drivers/gpu/drm/mediatek/mt6785_pq.c
+new file mode 100644
+index 000000000..63ee37393
+--- /dev/null
++++ b/drivers/gpu/drm/mediatek/mt6785_pq.c
+@@ -0,0 +1,156 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* MT6785 relay-only filters, register layout from mt6785-linux 91d9e26ce3f7. */
++#include <linux/clk.h>
++#include <linux/component.h>
++#include <linux/module.h>
++#include <linux/of_device.h>
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
++#include <linux/soc/mediatek/mtk-cmdq.h>
++#include "mtk_disp_drv.h"
++#include "mtk_drm_drv.h"
++#include "mtk_drm_plane.h"
++#include "mtk_drm_ddp_comp.h"
++#include "mt6785_pq.h"
++
++struct pq_priv {
++	struct clk *clk;
++	void __iomem *regs;
++	struct cmdq_client_reg cmdq;
++	bool aal, configured;
++};
++
++static int pq_on(struct device *dev)
++{
++	struct pq_priv *p = dev_get_drvdata(dev);
++	int rc = pm_runtime_resume_and_get(dev);
++
++	if (rc < 0)
++		return rc;
++	p->configured = false;
++	rc = clk_prepare_enable(p->clk);
++	if (rc)
++		pm_runtime_put_sync(dev);
++	return rc;
++}
++
++static void pq_off(struct device *dev)
++{
++	struct pq_priv *p = dev_get_drvdata(dev);
++
++	clk_disable_unprepare(p->clk);
++	pm_runtime_put_sync(dev);
++}
++
++static void pq_config(struct device *dev, unsigned int w, unsigned int h,
++		      unsigned int refresh, unsigned int bpc, struct cmdq_pkt *pkt)
++{
++	struct pq_priv *p = dev_get_drvdata(dev);
++	struct pq_step steps[3];
++	int i, n = pq_plan(w, h, p->aal, steps);
++
++	p->configured = false;
++	if (WARN_ON_ONCE(n < 0))
++		return;
++	for (i = 0; i < n; ++i)
++		mtk_ddp_write(pkt, steps[i].value, &p->cmdq, p->regs, steps[i].offset);
++	p->configured = true;
++}
++
++static void pq_start(struct device *dev)
++{
++	struct pq_priv *p = dev_get_drvdata(dev);
++
++	if (p->configured)
++		writel(BIT(0), p->regs);
++}
++
++static void pq_stop(struct device *dev)
++{
++	struct pq_priv *p = dev_get_drvdata(dev);
++
++	writel(0, p->regs);
++	p->configured = false;
++}
++
++const struct mtk_ddp_comp_funcs mt6785_pq_funcs = {
++	.clk_enable = pq_on, .clk_disable = pq_off, .config = pq_config,
++	.start = pq_start, .stop = pq_stop,
++};
++
++static int pq_bind(struct device *dev, struct device *master, void *data)
++{
++	return dev->pm_domain ? 0 : -ENODEV;
++}
++
++static const struct component_ops pq_ops = { .bind = pq_bind };
++
++static const struct of_device_id pq_ids[] = {
++	{ .compatible = "xiaomi,begonia-relay-ccorr", .data = (void *)0x1400f000UL },
++	{ .compatible = "xiaomi,begonia-relay-aal", .data = (void *)0x14010000UL },
++	{ .compatible = "xiaomi,begonia-relay-gamma", .data = (void *)0x14011000UL },
++	{ .compatible = "xiaomi,begonia-relay-postmask", .data = (void *)0x14021000UL },
++	{ .compatible = "xiaomi,begonia-relay-dither", .data = (void *)0x14012000UL },
++	{}
++};
++
++static int pq_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	unsigned long addr = (unsigned long)of_device_get_match_data(dev);
++	struct resource *res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	struct pq_priv *p;
++	struct device_node *gce;
++	u32 raw[4];
++	int rc;
++
++	if (!res || !addr || !dev->pm_domain ||
++	    of_property_count_strings(dev->of_node, "compatible") != 1)
++		return -EINVAL;
++	p = devm_kzalloc(dev, sizeof(*p), GFP_KERNEL);
++	if (!p)
++		return -ENOMEM;
++	/* Check raw cells before the 5.15 helper truncates to u8/u16. */
++	if (of_property_count_u32_elems(dev->of_node, "mediatek,gce-client-reg") != 4 ||
++	    of_property_read_u32_array(dev->of_node, "mediatek,gce-client-reg", raw, 4) ||
++	    !pq_window(res->start, resource_size(res), addr, raw[2], raw[3], raw[1]))
++		return -EINVAL;
++	gce = of_parse_phandle(dev->of_node, "mediatek,gce-client-reg", 0);
++	if (!gce)
++		return -EINVAL;
++	rc = of_device_is_available(gce) && of_device_is_compatible(gce, "mediatek,mt6785-gce");
++	of_node_put(gce);
++	if (!rc)
++		return -ENODEV;
++	rc = cmdq_dev_get_client_reg(dev, &p->cmdq, 0);
++	if (rc)
++		return rc;
++	if (!pq_window(res->start, resource_size(res), addr, p->cmdq.offset,
++		       p->cmdq.size, p->cmdq.subsys))
++		return -EINVAL;
++	p->regs = devm_ioremap_resource(dev, res);
++	if (IS_ERR(p->regs))
++		return PTR_ERR(p->regs);
++	p->clk = devm_clk_get(dev, NULL);
++	if (IS_ERR(p->clk))
++		return PTR_ERR(p->clk);
++	p->aal = addr == 0x14010000;
++	platform_set_drvdata(pdev, p);
++	pm_runtime_enable(dev);
++	rc = component_add(dev, &pq_ops);
++	if (rc)
++		pm_runtime_disable(dev);
++	return rc;
++}
++
++static int pq_remove(struct platform_device *pdev)
++{
++	component_del(&pdev->dev, &pq_ops);
++	pm_runtime_disable(&pdev->dev);
++	return 0;
++}
++
++struct platform_driver mt6785_pq_driver = {
++	.probe = pq_probe, .remove = pq_remove,
++	.driver = { .name = "mt6785-pq-relay", .of_match_table = pq_ids },
++};
+diff --git a/drivers/gpu/drm/mediatek/mt6785_pq.h b/drivers/gpu/drm/mediatek/mt6785_pq.h
+new file mode 100644
+index 000000000..3d25c4392
+--- /dev/null
++++ b/drivers/gpu/drm/mediatek/mt6785_pq.h
+@@ -0,0 +1,31 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef MT6785_PQ_H
++#define MT6785_PQ_H
++
++/* Fixed routing; no DMA, LUT, round-corner address or CTM programming. */
++struct pq_step { unsigned int offset, value; };
++
++static inline int pq_plan(unsigned int w, unsigned int h, bool aal,
++			  struct pq_step *steps)
++{
++	unsigned int size;
++	int n = 0;
++
++	if (!steps || !w || !h || w > 4095 || h > 4095)
++		return -EINVAL;
++	size = (w << 16) | h;
++	steps[n++] = (struct pq_step){ 0x30, size };
++	if (aal)
++		steps[n++] = (struct pq_step){ 0x4d8, size };
++	steps[n++] = (struct pq_step){ 0x20, 1 };
++	return n;
++}
++
++static inline bool pq_window(unsigned long long base, unsigned long long len,
++			     unsigned int expected, unsigned int offset,
++			     unsigned int span, unsigned int subsys)
++{
++	return base == expected && len == 0x1000 && offset == (expected & 0xffff) &&
++	       span == len && subsys == (expected >> 16) - 0x1400 + 1;
++}
++#endif
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.c b/drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.c
+index 22d23668b..f9522aa9e 100644
+--- a/drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.c
++++ b/drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.c
+@@ -321,6 +321,9 @@ static const char * const mtk_ddp_comp_stem[MTK_DDP_COMP_TYPE_MAX] = {
+ 	[MTK_DISP_UFOE] = "ufoe",
+ 	[MTK_DSI] = "dsi",
+ 	[MTK_DPI] = "dpi",
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	[MTK_DISP_POSTMASK] = "postmask",
++#endif
+ 	[MTK_DISP_PWM] = "pwm",
+ 	[MTK_DISP_MUTEX] = "mutex",
+ 	[MTK_DISP_OD] = "od",
+@@ -334,6 +337,9 @@ struct mtk_ddp_comp_match {
+ };
+ 
+ static const struct mtk_ddp_comp_match mtk_ddp_matches[DDP_COMPONENT_ID_MAX] = {
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	[DDP_COMPONENT_POSTMASK0] = { MTK_DISP_POSTMASK, 0, &mt6785_pq_funcs },
++#endif
+ 	[DDP_COMPONENT_AAL0]	= { MTK_DISP_AAL,	0, &ddp_aal },
+ 	[DDP_COMPONENT_AAL1]	= { MTK_DISP_AAL,	1, &ddp_aal },
+ 	[DDP_COMPONENT_BLS]	= { MTK_DISP_BLS,	0, NULL },
+@@ -464,6 +470,12 @@ int mtk_ddp_comp_init(struct device_node *node, struct mtk_ddp_comp *comp,
+ 	}
+ 	comp->dev = &comp_pdev->dev;
+ 
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	if (of_match_node(mt6785_pq_driver.driver.of_match_table, node)) {
++		comp->funcs = &mt6785_pq_funcs;
++		return 0;
++	}
++#endif
+ 	/* Only DMA capable components need the LARB property */
+ 	if (type == MTK_DISP_OVL ||
+ 	    type == MTK_DISP_OVL_2L ||
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.h b/drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.h
+index fa9616505..5e0267d28 100644
+--- a/drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.h
++++ b/drivers/gpu/drm/mediatek/mtk_drm_ddp_comp.h
+@@ -34,6 +34,9 @@ enum mtk_ddp_comp_type {
+ 	MTK_DISP_MUTEX,
+ 	MTK_DISP_OD,
+ 	MTK_DISP_BLS,
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	MTK_DISP_POSTMASK,
++#endif
+ 	MTK_DDP_COMP_TYPE_MAX,
+ };
+ 
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.c b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
+index bfa5dc162..2424c7ff5 100644
+--- a/drivers/gpu/drm/mediatek/mtk_drm_drv.c
++++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
+@@ -217,6 +217,18 @@ static const struct mtk_mmsys_driver_data mt8183_mmsys_driver_data = {
+ 	.ext_len = ARRAY_SIZE(mt8183_mtk_ddp_ext),
+ };
+ 
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++/* Keep OVL0 -> RDMA0; no speculative 2L crossbar handover. */
++static const enum mtk_ddp_comp_id mt6785_pq_path[] = {
++	DDP_COMPONENT_OVL0, DDP_COMPONENT_RDMA0, DDP_COMPONENT_COLOR0,
++	DDP_COMPONENT_CCORR, DDP_COMPONENT_AAL0, DDP_COMPONENT_GAMMA,
++	DDP_COMPONENT_POSTMASK0, DDP_COMPONENT_DITHER, DDP_COMPONENT_DSI0,
++};
++static const struct mtk_mmsys_driver_data mt6785_pq_data = {
++	.main_path = mt6785_pq_path,
++	.main_len = ARRAY_SIZE(mt6785_pq_path),
++};
++#endif
+ static const struct mtk_mmsys_driver_data mt6785_mmsys_driver_data = {
+ 	.main_path = mt6785_mtk_ddp_main,
+ 	.main_len = ARRAY_SIZE(mt6785_mtk_ddp_main),
+@@ -444,6 +456,18 @@ static const struct of_device_id mtk_ddp_comp_dt_ids[] = {
+ 	  .data = (void *)MTK_DISP_WDMA },
+ 	{ .compatible = "mediatek,mt8167-disp-ccorr",
+ 	  .data = (void *)MTK_DISP_CCORR },
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	{ .compatible = "xiaomi,begonia-relay-ccorr",
++	  .data = (void *)MTK_DISP_CCORR },
++	{ .compatible = "xiaomi,begonia-relay-aal",
++	  .data = (void *)MTK_DISP_AAL },
++	{ .compatible = "xiaomi,begonia-relay-gamma",
++	  .data = (void *)MTK_DISP_GAMMA },
++	{ .compatible = "xiaomi,begonia-relay-postmask",
++	  .data = (void *)MTK_DISP_POSTMASK },
++	{ .compatible = "xiaomi,begonia-relay-dither",
++	  .data = (void *)MTK_DISP_DITHER },
++#endif
+ 	{ .compatible = "mediatek,mt8183-disp-ccorr",
+ 	  .data = (void *)MTK_DISP_CCORR },
+ 	{ .compatible = "mediatek,mt2701-disp-color",
+@@ -559,6 +583,11 @@ static int mtk_drm_probe(struct platform_device *pdev)
+ 
+ 	private->data = of_id->data;
+ 
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	if (private->data == &mt6785_mmsys_driver_data &&
++	    of_property_read_bool(phandle, "xiaomi,qualified-pq-relay"))
++		private->data = &mt6785_pq_data;
++#endif
+ 	/* Iterate over sibling DISP function blocks */
+ 	for_each_child_of_node(phandle->parent, node) {
+ 		const struct of_device_id *of_id;
+@@ -589,6 +618,22 @@ static int mtk_drm_probe(struct platform_device *pdev)
+ 			continue;
+ 		}
+ 
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++		if (private->data == &mt6785_pq_data) {
++			bool filter = comp_type == MTK_DISP_AAL || comp_type == MTK_DISP_CCORR ||
++				comp_type == MTK_DISP_GAMMA || comp_type == MTK_DISP_POSTMASK ||
++				comp_type == MTK_DISP_DITHER;
++
++			if (private->comp_node[comp_id] ||
++			    (filter && !of_match_node(mt6785_pq_driver.driver.of_match_table, node))) {
++				ret = -EINVAL;
++				of_node_put(node);
++				goto err_node;
++			}
++		} else if (of_match_node(mt6785_pq_driver.driver.of_match_table, node)) {
++			continue;
++		}
++#endif
+ 		private->comp_node[comp_id] = of_node_get(node);
+ 
+ 		/*
+@@ -597,6 +642,9 @@ static int mtk_drm_probe(struct platform_device *pdev)
+ 		 * DDP component structure. The others are initialized here.
+ 		 */
+ 		if (comp_type == MTK_DISP_AAL ||
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++		    of_match_node(mt6785_pq_driver.driver.of_match_table, node) ||
++#endif
+ 		    comp_type == MTK_DISP_CCORR ||
+ 		    comp_type == MTK_DISP_COLOR ||
+ 		    comp_type == MTK_DISP_GAMMA ||
+@@ -618,6 +666,18 @@ static int mtk_drm_probe(struct platform_device *pdev)
+ 		}
+ 	}
+ 
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	if (private->data == &mt6785_pq_data) {
++		unsigned int i;
++
++		for (i = 0; i < ARRAY_SIZE(mt6785_pq_path); i++) {
++			if (!private->comp_node[mt6785_pq_path[i]]) {
++				ret = -ENODEV;
++				goto err_node;
++			}
++		}
++	}
++#endif
+ 	if (!private->mutex_node) {
+ 		dev_err(dev, "Failed to find disp-mutex node\n");
+ 		ret = -ENODEV;
+@@ -700,6 +760,9 @@ static struct platform_driver * const mtk_drm_drivers[] = {
+ 	&mtk_disp_aal_driver,
+ 	&mtk_disp_ccorr_driver,
+ 	&mtk_disp_color_driver,
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	&mt6785_pq_driver,
++#endif
+ 	&mtk_disp_gamma_driver,
+ 	&mtk_disp_ovl_driver,
+ 	&mtk_disp_rdma_driver,
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.h b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
+index 3e7d1e6fb..588fc2f8a 100644
+--- a/drivers/gpu/drm/mediatek/mtk_drm_drv.h
++++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
+@@ -49,6 +49,10 @@ struct mtk_drm_private {
+ extern struct platform_driver mtk_disp_aal_driver;
+ extern struct platform_driver mtk_disp_ccorr_driver;
+ extern struct platform_driver mtk_disp_color_driver;
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++extern struct platform_driver mt6785_pq_driver;
++extern const struct mtk_ddp_comp_funcs mt6785_pq_funcs;
++#endif
+ extern struct platform_driver mtk_disp_gamma_driver;
+ extern struct platform_driver mtk_disp_ovl_driver;
+ extern struct platform_driver mtk_disp_rdma_driver;
+diff --git a/drivers/soc/mediatek/mtk-mutex.c b/drivers/soc/mediatek/mtk-mutex.c
+index c4156e8e5..37a4b719c 100644
+--- a/drivers/soc/mediatek/mtk-mutex.c
++++ b/drivers/soc/mediatek/mtk-mutex.c
+@@ -269,6 +269,9 @@ static const unsigned int mt8183_mutex_sof[MUTEX_SOF_DSI3 + 1] = {
+  * Only entries backed by a 5.15 component enum are populated.
+  */
+ static const unsigned int mt6785_mutex_mod[DDP_COMPONENT_ID_MAX] = {
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	[DDP_COMPONENT_POSTMASK0] = 21,
++#endif
+ 	[DDP_COMPONENT_AAL0] = MT6785_MUTEX_MOD_DISP_AAL0,
+ 	[DDP_COMPONENT_CCORR] = MT6785_MUTEX_MOD_DISP_CCORR0,
+ 	[DDP_COMPONENT_COLOR0] = MT6785_MUTEX_MOD_DISP_COLOR0,
+diff --git a/include/linux/soc/mediatek/mtk-mmsys.h b/include/linux/soc/mediatek/mtk-mmsys.h
+index 2228bf613..ebb0d384d 100644
+--- a/include/linux/soc/mediatek/mtk-mmsys.h
++++ b/include/linux/soc/mediatek/mtk-mmsys.h
+@@ -39,6 +39,9 @@ enum mtk_ddp_comp_id {
+ 	DDP_COMPONENT_UFOE,
+ 	DDP_COMPONENT_WDMA0,
+ 	DDP_COMPONENT_WDMA1,
++#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
++	DDP_COMPONENT_POSTMASK0,
++#endif
+ 	DDP_COMPONENT_ID_MAX,
+ };
+ 

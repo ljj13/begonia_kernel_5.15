@@ -269,6 +269,9 @@ static const unsigned int mt8183_mutex_sof[MUTEX_SOF_DSI3 + 1] = {
  * Only entries backed by a 5.15 component enum are populated.
  */
 static const unsigned int mt6785_mutex_mod[DDP_COMPONENT_ID_MAX] = {
+#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
+	[DDP_COMPONENT_POSTMASK0] = 21,
+#endif
 	[DDP_COMPONENT_AAL0] = MT6785_MUTEX_MOD_DISP_AAL0,
 	[DDP_COMPONENT_CCORR] = MT6785_MUTEX_MOD_DISP_CCORR0,
 	[DDP_COMPONENT_COLOR0] = MT6785_MUTEX_MOD_DISP_COLOR0,

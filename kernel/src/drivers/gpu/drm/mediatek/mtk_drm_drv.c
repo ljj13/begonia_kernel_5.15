@@ -217,6 +217,18 @@ static const struct mtk_mmsys_driver_data mt8183_mmsys_driver_data = {
 	.ext_len = ARRAY_SIZE(mt8183_mtk_ddp_ext),
 };
 
+#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
+/* Keep OVL0 -> RDMA0; no speculative 2L crossbar handover. */
+static const enum mtk_ddp_comp_id mt6785_pq_path[] = {
+	DDP_COMPONENT_OVL0, DDP_COMPONENT_RDMA0, DDP_COMPONENT_COLOR0,
+	DDP_COMPONENT_CCORR, DDP_COMPONENT_AAL0, DDP_COMPONENT_GAMMA,
+	DDP_COMPONENT_POSTMASK0, DDP_COMPONENT_DITHER, DDP_COMPONENT_DSI0,
+};
+static const struct mtk_mmsys_driver_data mt6785_pq_data = {
+	.main_path = mt6785_pq_path,
+	.main_len = ARRAY_SIZE(mt6785_pq_path),
+};
+#endif
 static const struct mtk_mmsys_driver_data mt6785_mmsys_driver_data = {
 	.main_path = mt6785_mtk_ddp_main,
 	.main_len = ARRAY_SIZE(mt6785_mtk_ddp_main),
@@ -444,6 +456,18 @@ static const struct of_device_id mtk_ddp_comp_dt_ids[] = {
 	  .data = (void *)MTK_DISP_WDMA },
 	{ .compatible = "mediatek,mt8167-disp-ccorr",
 	  .data = (void *)MTK_DISP_CCORR },
+#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
+	{ .compatible = "xiaomi,begonia-relay-ccorr",
+	  .data = (void *)MTK_DISP_CCORR },
+	{ .compatible = "xiaomi,begonia-relay-aal",
+	  .data = (void *)MTK_DISP_AAL },
+	{ .compatible = "xiaomi,begonia-relay-gamma",
+	  .data = (void *)MTK_DISP_GAMMA },
+	{ .compatible = "xiaomi,begonia-relay-postmask",
+	  .data = (void *)MTK_DISP_POSTMASK },
+	{ .compatible = "xiaomi,begonia-relay-dither",
+	  .data = (void *)MTK_DISP_DITHER },
+#endif
 	{ .compatible = "mediatek,mt8183-disp-ccorr",
 	  .data = (void *)MTK_DISP_CCORR },
 	{ .compatible = "mediatek,mt2701-disp-color",
@@ -559,6 +583,11 @@ static int mtk_drm_probe(struct platform_device *pdev)
 
 	private->data = of_id->data;
 
+#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
+	if (private->data == &mt6785_mmsys_driver_data &&
+	    of_property_read_bool(phandle, "xiaomi,qualified-pq-relay"))
+		private->data = &mt6785_pq_data;
+#endif
 	/* Iterate over sibling DISP function blocks */
 	for_each_child_of_node(phandle->parent, node) {
 		const struct of_device_id *of_id;
@@ -589,6 +618,22 @@ static int mtk_drm_probe(struct platform_device *pdev)
 			continue;
 		}
 
+#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
+		if (private->data == &mt6785_pq_data) {
+			bool filter = comp_type == MTK_DISP_AAL || comp_type == MTK_DISP_CCORR ||
+				comp_type == MTK_DISP_GAMMA || comp_type == MTK_DISP_POSTMASK ||
+				comp_type == MTK_DISP_DITHER;
+
+			if (private->comp_node[comp_id] ||
+			    (filter && !of_match_node(mt6785_pq_driver.driver.of_match_table, node))) {
+				ret = -EINVAL;
+				of_node_put(node);
+				goto err_node;
+			}
+		} else if (of_match_node(mt6785_pq_driver.driver.of_match_table, node)) {
+			continue;
+		}
+#endif
 		private->comp_node[comp_id] = of_node_get(node);
 
 		/*
@@ -597,6 +642,9 @@ static int mtk_drm_probe(struct platform_device *pdev)
 		 * DDP component structure. The others are initialized here.
 		 */
 		if (comp_type == MTK_DISP_AAL ||
+#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
+		    of_match_node(mt6785_pq_driver.driver.of_match_table, node) ||
+#endif
 		    comp_type == MTK_DISP_CCORR ||
 		    comp_type == MTK_DISP_COLOR ||
 		    comp_type == MTK_DISP_GAMMA ||
@@ -618,6 +666,18 @@ static int mtk_drm_probe(struct platform_device *pdev)
 		}
 	}
 
+#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
+	if (private->data == &mt6785_pq_data) {
+		unsigned int i;
+
+		for (i = 0; i < ARRAY_SIZE(mt6785_pq_path); i++) {
+			if (!private->comp_node[mt6785_pq_path[i]]) {
+				ret = -ENODEV;
+				goto err_node;
+			}
+		}
+	}
+#endif
 	if (!private->mutex_node) {
 		dev_err(dev, "Failed to find disp-mutex node\n");
 		ret = -ENODEV;
@@ -700,6 +760,9 @@ static struct platform_driver * const mtk_drm_drivers[] = {
 	&mtk_disp_aal_driver,
 	&mtk_disp_ccorr_driver,
 	&mtk_disp_color_driver,
+#ifdef CONFIG_DRM_MEDIATEK_MT6785_PQ_LAB
+	&mt6785_pq_driver,
+#endif
 	&mtk_disp_gamma_driver,
 	&mtk_disp_ovl_driver,
 	&mtk_disp_rdma_driver,
