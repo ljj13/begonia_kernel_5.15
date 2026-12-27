@@ -5115,3 +5115,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §66 C.45 GPS 天线放大器开关
 - 第 109 补丁，tree 79893c5d6da9e1388def7052156a6e7ec258cd42。本机 FDT gpslna@0/1/2 的 pinmux=0x4a00，初始低、OH 高、OL 低，状态由已启用的 MT6785 CONSYS 持有。独立 p345_lna01 默认不加节点，拒绝启用中的 CONSYS，要求独占交接、GPIO74 高有效且已为低输出。不照搬 slew-rate（SR/DIR 别名）。仅开放 regulator 开关操作，不声明电压。不是 GNSS 数据链路，尚无定位验证。
 - 通过真实 GPIO direction/output 和回读实现开关，启用失败尝试拉低，低电平未确认禁止再次启用，shutdown 和卸载拉低。主机 ASan/UBSan 1114112 组 GPIO 参数和 256 组写后故障、回读及回退组合通过；Thin-LTO ELF 核实 blna_probe、enable、disable、stop。没有在手机上操作 GPIO。
+- 第 109 补丁 CI 52155461376、hosted 52155460965 成功。
+
+## §67 C.45 GNSS 接收客户端
+- 第 110 补丁，tree 9aaf1fda5efefadd7683ed67505e86bd6e01c8a9。按 Suzaku stp_chrdev_gps.c:304、1018–1037、1091–1100 与 stp_exp.h:47，使用 GPS 通道 2 而非 GPSL5。独立 p345_gnss01 接入 Linux GNSS_TYPE_MTK；首次打开向父驱动申请独占，末次关闭同步撤销工作、清空中转缓冲并释放，致命接收错误另行注销并唤醒读取者。无写入口，未抓取、记录定位内容。
+- 每批至多 8 次、每次 512 B；FIFO 不足保留后缀，不能据此推断上游永不丢包。ASan/UBSan 131840 个拆分点和 8 个空闲、错误、边界用例通过；ELF 见 bgn_probe/open/poll/close/disconnect 和 gnss_insert_raw。仍需真实 WMT/STP 父驱动完成电源、claim、recv 和 release；未创建设备，未实测并发移除、搜星或定位。前一目标的 GPIO74 开关未自动连接。

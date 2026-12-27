@@ -1,0 +1,338 @@
+From fa74646b2df9b45b4ac25992fc5b8ae841e7c195 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 03:21:39 +0800
+Subject: [PATCH] gnss: add bounded Begonia STP GPS RX client
+
+---
+ BUILD.bazel                                   |  62 ++++++++
+ .../configs/begonia_gki_p345_gnss.config      |   1 +
+ drivers/gnss/Kconfig                          |   8 +
+ drivers/gnss/Makefile                         |   1 +
+ drivers/gnss/begonia-gnss-rx.h                |  37 +++++
+ drivers/gnss/begonia-stp-gnss.c               | 142 ++++++++++++++++++
+ include/linux/platform_data/begonia-gnss.h    |  20 +++
+ 7 files changed, 271 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p345_gnss.config
+ create mode 100644 drivers/gnss/begonia-gnss-rx.h
+ create mode 100644 drivers/gnss/begonia-stp-gnss.c
+ create mode 100644 include/linux/platform_data/begonia-gnss.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 38ada8e02..5abff55cf 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5976,3 +5976,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p345_gnss_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p345_gnss",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p345_gnss_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p345_gnss.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p345_gnss_dist",
++    data = [
++        ":kernel_aarch64_begonia_p345_gnss",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p345_gnss.config b/arch/arm64/configs/begonia_gki_p345_gnss.config
+new file mode 100644
+index 000000000..7bcaabc76
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p345_gnss.config
+@@ -0,0 +1 @@
++CONFIG_GNSS_BEGONIA_STP=y
+diff --git a/drivers/gnss/Kconfig b/drivers/gnss/Kconfig
+index bd12e3d57..0baf902e0 100644
+--- a/drivers/gnss/Kconfig
++++ b/drivers/gnss/Kconfig
+@@ -55,3 +55,11 @@ config GNSS_UBX_SERIAL
+ 	  If unsure, say N.
+ 
+ endif # GNSS
++
++config GNSS_BEGONIA_STP
++	bool "Begonia MT6785 STP GPS RX client"
++	depends on GNSS=y && ARM64
++	default n
++	help
++	  Receive GPS bytes on STP channel 2 from a board transport parent.
++	  No WMT provider is instantiated here. Not a serial GNSS device.
+diff --git a/drivers/gnss/Makefile b/drivers/gnss/Makefile
+index 451f11401..0ecdccdb4 100644
+--- a/drivers/gnss/Makefile
++++ b/drivers/gnss/Makefile
+@@ -17,3 +17,4 @@ gnss-sirf-y := sirf.o
+ 
+ obj-$(CONFIG_GNSS_UBX_SERIAL)		+= gnss-ubx.o
+ gnss-ubx-y := ubx.o
++obj-$(CONFIG_GNSS_BEGONIA_STP) += begonia-stp-gnss.o
+diff --git a/drivers/gnss/begonia-gnss-rx.h b/drivers/gnss/begonia-gnss-rx.h
+new file mode 100644
+index 000000000..fe170f322
+--- /dev/null
++++ b/drivers/gnss/begonia-gnss-rx.h
+@@ -0,0 +1,37 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_GNSS_RX_H
++#define BEGONIA_GNSS_RX_H
++#define BGN_CHANNEL 2U /* Suzaku stp_exp.h GPS_TASK_INDX, not L5 */
++struct bgn_rx {
++	unsigned char data[512];
++	unsigned int pos, len;
++};
++
++/* One nonblocking STP read and one FIFO insertion at most per call.
++ * Retain any suffix until the GNSS reader makes space. */
++static inline int bgn_pump(struct bgn_rx *rx, const struct begonia_gnss_link *link,
++			   int (*push)(void *, const unsigned char *, unsigned int),
++			   void *ctx)
++{
++	int n;
++
++	if (rx->pos > rx->len || rx->len > sizeof(rx->data))
++		return -EIO;
++	if (rx->pos == rx->len) {
++		n = link->recv(link->ctx, BGN_CHANNEL, rx->data, sizeof(rx->data));
++		if (n <= 0)
++			return n == -EAGAIN ? 0 : n;
++		if ((unsigned int)n > sizeof(rx->data))
++			return -EOVERFLOW;
++		rx->pos = 0;
++		rx->len = n;
++	}
++	n = push(ctx, rx->data + rx->pos, rx->len - rx->pos);
++	if (n < 0)
++		return n;
++	if ((unsigned int)n > rx->len - rx->pos)
++		return -EOVERFLOW;
++	rx->pos += n;
++	return n;
++}
++#endif
+diff --git a/drivers/gnss/begonia-stp-gnss.c b/drivers/gnss/begonia-stp-gnss.c
+new file mode 100644
+index 000000000..57497edd7
+--- /dev/null
++++ b/drivers/gnss/begonia-stp-gnss.c
+@@ -0,0 +1,142 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Receive-only MT6785 STP GPS endpoint. No WMT power or transport emulation. */
++#include <linux/gnss.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/platform_data/begonia-gnss.h>
++#include <linux/workqueue.h>
++#include "begonia-gnss-rx.h"
++
++struct bgn {
++	struct gnss_device *gdev;
++	const struct begonia_gnss_link *link;
++	struct bgn_rx rx;
++	struct delayed_work poll;
++	struct work_struct disconnect;
++	atomic_t registered;
++	bool running;
++	bool failed;
++};
++
++/* Separate worker: GNSS deregistration invokes close, which drains poll. */
++static void bgn_disconnect(struct work_struct *work)
++{
++	struct bgn *b = container_of(work, struct bgn, disconnect);
++
++	if (atomic_xchg(&b->registered, 0))
++		gnss_deregister_device(b->gdev);
++}
++
++static int bgn_push(void *ctx, const unsigned char *buf, unsigned int n)
++{
++	return gnss_insert_raw(ctx, buf, n);
++}
++
++static void bgn_poll(struct work_struct *work)
++{
++	struct bgn *b = container_of(to_delayed_work(work), struct bgn, poll);
++	int i, ret = 0;
++
++	for (i = 0; i < 8 && READ_ONCE(b->running); i++) {
++		ret = bgn_pump(&b->rx, b->link, bgn_push, b->gdev);
++		if (ret <= 0)
++			break;
++	}
++	if (ret < 0) {
++		WRITE_ONCE(b->failed, true);
++		dev_err(&b->gdev->dev, "GPS link lost: %d\n", ret);
++		schedule_work(&b->disconnect);
++		return;
++	}
++	if (READ_ONCE(b->running))
++		queue_delayed_work(system_freezable_wq, &b->poll,
++				   msecs_to_jiffies(ret ? 1 : 20));
++}
++
++/* The GNSS core serializes first open, last close and disconnect. */
++static int bgn_open(struct gnss_device *gdev)
++{
++	struct bgn *b = gnss_get_drvdata(gdev);
++	int ret;
++
++	if (!atomic_read(&b->registered) || READ_ONCE(b->failed))
++		return -ENODEV;
++	ret = b->link->claim(b->link->ctx, BGN_CHANNEL);
++	if (ret)
++		return ret < 0 ? ret : -EPROTO;
++	WRITE_ONCE(b->running, true);
++	queue_delayed_work(system_freezable_wq, &b->poll, 0);
++	return 0;
++}
++
++static void bgn_close(struct gnss_device *gdev)
++{
++	struct bgn *b = gnss_get_drvdata(gdev);
++	int ret;
++
++	WRITE_ONCE(b->running, false);
++	cancel_delayed_work_sync(&b->poll);
++	memzero_explicit(&b->rx, sizeof(b->rx));
++	ret = b->link->release(b->link->ctx, BGN_CHANNEL);
++	if (ret) {
++		WRITE_ONCE(b->failed, true);
++		dev_err(&gdev->dev, "GPS release failed: %d\n", ret);
++	}
++}
++
++static const struct gnss_operations bgn_ops = {
++	.open = bgn_open, .close = bgn_close,
++};
++
++static int bgn_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	const struct begonia_gnss_link *link = dev_get_platdata(dev);
++	struct bgn *b;
++	int ret;
++
++	if (!dev->parent || !link || !link->claim || !link->release || !link->recv)
++		return -EINVAL;
++	b = devm_kzalloc(dev, sizeof(*b), GFP_KERNEL);
++	if (!b)
++		return -ENOMEM;
++	b->link = link;
++	INIT_DELAYED_WORK(&b->poll, bgn_poll);
++	INIT_WORK(&b->disconnect, bgn_disconnect);
++	b->gdev = gnss_allocate_device(dev);
++	if (IS_ERR(b->gdev))
++		return PTR_ERR(b->gdev);
++	b->gdev->type = GNSS_TYPE_MTK;
++	b->gdev->ops = &bgn_ops;
++	gnss_set_drvdata(b->gdev, b);
++	platform_set_drvdata(pdev, b);
++	ret = gnss_register_device(b->gdev);
++	if (ret) {
++		/* cdev may have been visible briefly during device_add. */
++		down_write(&b->gdev->rwsem);
++		b->gdev->disconnected = true;
++		up_write(&b->gdev->rwsem);
++		gnss_put_device(b->gdev);
++		return ret;
++	}
++	atomic_set(&b->registered, 1);
++	return 0;
++}
++
++static int bgn_remove(struct platform_device *pdev)
++{
++	struct bgn *b = platform_get_drvdata(pdev);
++
++	if (atomic_xchg(&b->registered, 0))
++		gnss_deregister_device(b->gdev);
++	cancel_work_sync(&b->disconnect);
++	gnss_put_device(b->gdev);
++	return 0;
++}
++
++static struct platform_driver bgn_driver = {
++	.probe = bgn_probe, .remove = bgn_remove,
++	.driver = { .name = "begonia-stp-gnss" },
++};
++module_platform_driver(bgn_driver);
++MODULE_LICENSE("GPL");
+diff --git a/include/linux/platform_data/begonia-gnss.h b/include/linux/platform_data/begonia-gnss.h
+new file mode 100644
+index 000000000..177651d21
+--- /dev/null
++++ b/include/linux/platform_data/begonia-gnss.h
+@@ -0,0 +1,20 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _LINUX_BEGONIA_GNSS_H
++#define _LINUX_BEGONIA_GNSS_H
++
++/* Platform data for a begonia-stp-gnss child. The parent must unregister
++ * the child synchronously before tearing down WMT or its callback code.
++ * All calls run in process context. claim() must exclusively reserve and
++ * flush channel 2, acquire GPS power and verify readiness, unwinding on
++ * any negative errno. recv() must be bounded and nonblocking, returning
++ * bytes, zero, or -EAGAIN when idle. Lost ownership/reset is fatal; do
++ * not silently switch generations. release() drops the reservation and
++ * the same power vote. No raw vendor boolean return values here.
++ */
++struct begonia_gnss_link {
++	void *ctx;
++	int (*claim)(void *ctx, unsigned int channel);
++	int (*recv)(void *ctx, unsigned int channel, unsigned char *buf, unsigned int size);
++	int (*release)(void *ctx, unsigned int channel);
++};
++#endif
