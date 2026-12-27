@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0
+
+config DRM_PANFROST
+	tristate "Panfrost (DRM support for ARM Mali Midgard/Bifrost GPUs)"
+	depends on DRM
+	depends on ARM || ARM64 || COMPILE_TEST
+	depends on !GENERIC_ATOMIC64    # for IOMMU_IO_PGTABLE_LPAE
+	depends on MMU
+	select DRM_SCHED
+	select IOMMU_SUPPORT
+	select IOMMU_IO_PGTABLE_LPAE
+	select DRM_GEM_SHMEM_HELPER
+	select PM_DEVFREQ
+	select DEVFREQ_GOV_SIMPLE_ONDEMAND
+	help
+	  DRM driver for ARM Mali Midgard (T6xx, T7xx, T8xx) and
+	  Bifrost (G3x, G5x, G7x) GPUs.
+
+config DRM_PANFROST_MT6785_LAB
+	bool "MT6785 Panfrost dual rail development profile"
+	depends on DRM_PANFROST=y && REGULATOR && PM_GENERIC_DOMAINS_OF
+	depends on DEVFREQ_THERMAL && COMMON_CLK
+	default n
+	help
+	  Enable the MT6359 dual-rail OPP path only for a separately qualified
+	  MT6785 node. MFG_ASYNC and MFG must own supply enables. No legacy
+	  vendor node is converted. Never bind concurrently with Kbase.

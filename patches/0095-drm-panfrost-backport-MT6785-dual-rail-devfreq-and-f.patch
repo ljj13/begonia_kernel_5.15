@@ -1,0 +1,589 @@
+From 1d2fe979e92b9b022fb737f9241ed994c8be5d14 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 17:41:27 +0800
+Subject: [PATCH] drm/panfrost: backport MT6785 dual-rail devfreq and four-core
+ domain lab profile
+
+Port rail tracking from mkukuruza/mt6785-linux 91d9e26ce3f75ad7889e8b7a441670060a5bdbdf. Require qualified DT and reject negative handoff gaps.
+---
+ BUILD.bazel                                   |  62 +++++++
+ .../arm64/configs/begonia_gki_p341_pan.config |   2 +
+ drivers/gpu/drm/panfrost/Kconfig              |  10 +
+ drivers/gpu/drm/panfrost/Makefile             |   1 +
+ drivers/gpu/drm/panfrost/panfrost_devfreq.c   |  40 +++-
+ drivers/gpu/drm/panfrost/panfrost_devfreq.h   |   5 +
+ drivers/gpu/drm/panfrost/panfrost_device.c    |  27 ++-
+ drivers/gpu/drm/panfrost/panfrost_device.h    |   3 +-
+ drivers/gpu/drm/panfrost/panfrost_drv.c       |  25 +++
+ drivers/gpu/drm/panfrost/panfrost_mt6785.c    | 174 ++++++++++++++++++
+ 10 files changed, 335 insertions(+), 14 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p341_pan.config
+ create mode 100644 drivers/gpu/drm/panfrost/panfrost_mt6785.c
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 1e0a6c6f4..9e81137a6 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5046,3 +5046,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p341_pan_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p341_pan",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p341_pan_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p341_pan.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p341_pan_dist",
++    data = [
++        ":kernel_aarch64_begonia_p341_pan",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p341_pan.config b/arch/arm64/configs/begonia_gki_p341_pan.config
+new file mode 100644
+index 000000000..34f1d448d
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p341_pan.config
+@@ -0,0 +1,2 @@
++CONFIG_DRM_PANFROST=y
++CONFIG_DRM_PANFROST_MT6785_LAB=y
+diff --git a/drivers/gpu/drm/panfrost/Kconfig b/drivers/gpu/drm/panfrost/Kconfig
+index 77f4d32e5..138f13bb5 100644
+--- a/drivers/gpu/drm/panfrost/Kconfig
++++ b/drivers/gpu/drm/panfrost/Kconfig
+@@ -15,3 +15,13 @@ config DRM_PANFROST
+ 	help
+ 	  DRM driver for ARM Mali Midgard (T6xx, T7xx, T8xx) and
+ 	  Bifrost (G3x, G5x, G7x) GPUs.
++
++config DRM_PANFROST_MT6785_LAB
++	bool "MT6785 Panfrost dual rail development profile"
++	depends on DRM_PANFROST=y && REGULATOR && PM_GENERIC_DOMAINS_OF
++	depends on DEVFREQ_THERMAL && COMMON_CLK
++	default n
++	help
++	  Enable the MT6359 dual-rail OPP path only for a separately qualified
++	  MT6785 node. MFG_ASYNC and MFG must own supply enables. No legacy
++	  vendor node is converted. Never bind concurrently with Kbase.
+diff --git a/drivers/gpu/drm/panfrost/Makefile b/drivers/gpu/drm/panfrost/Makefile
+index b71935862..cd42118b5 100644
+--- a/drivers/gpu/drm/panfrost/Makefile
++++ b/drivers/gpu/drm/panfrost/Makefile
+@@ -12,3 +12,4 @@ panfrost-y := \
+ 	panfrost_perfcnt.o
+ 
+ obj-$(CONFIG_DRM_PANFROST) += panfrost.o
++panfrost-$(CONFIG_DRM_PANFROST_MT6785_LAB) += panfrost_mt6785.o
+diff --git a/drivers/gpu/drm/panfrost/panfrost_devfreq.c b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+index be36dd060..681f6036f 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.c
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+@@ -2,6 +2,7 @@
+ /* Copyright 2019 Collabora ltd. */
+ 
+ #include <linux/clk.h>
++#include <linux/regulator/consumer.h>
+ #include <linux/devfreq.h>
+ #include <linux/devfreq_cooling.h>
+ #include <linux/platform_device.h>
+@@ -29,12 +30,18 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
+ 				   u32 flags)
+ {
+ 	struct dev_pm_opp *opp;
++	struct panfrost_device *pfdev = dev_get_drvdata(dev);
++	int ret;
+ 
+ 	opp = devfreq_recommended_opp(dev, freq, flags);
+ 	if (IS_ERR(opp))
+ 		return PTR_ERR(opp);
++	if (pfdev->comp->set_opp) {
++		ret = pfdev->comp->set_opp(pfdev, opp, false);
++		dev_pm_opp_put(opp);
++		return ret;
++	}
+ 	dev_pm_opp_put(opp);
+-
+ 	return dev_pm_opp_set_rate(dev, *freq);
+ }
+ 
+@@ -69,7 +76,7 @@ static int panfrost_devfreq_get_dev_status(struct device *dev,
+ 
+ 	dev_dbg(pfdev->dev, "busy %lu total %lu %lu %% freq %lu MHz\n",
+ 		status->busy_time, status->total_time,
+-		status->busy_time / (status->total_time / 100),
++		status->busy_time / max_t(unsigned long, 1, status->total_time / 100),
+ 		status->current_frequency / 1000 / 1000);
+ 
+ 	return 0;
+@@ -92,6 +99,15 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 	struct thermal_cooling_device *cooling;
+ 	struct panfrost_devfreq *pfdevfreq = &pfdev->pfdevfreq;
+ 
++	if (pfdev->comp->set_opp) {
++		pfdevfreq->sram = devm_regulator_get_optional(dev, "sram");
++		if (IS_ERR(pfdevfreq->sram))
++			return PTR_ERR(pfdevfreq->sram);
++		pfdevfreq->mali = devm_regulator_get_optional(dev, "mali");
++		if (IS_ERR(pfdevfreq->mali))
++			return PTR_ERR(pfdevfreq->mali);
++		goto add_table;
++	}
+ 	if (pfdev->comp->num_supplies > 1) {
+ 		/*
+ 		 * GPUs with more than 1 supply require platform-specific handling:
+@@ -112,10 +128,11 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 		}
+ 	}
+ 
++add_table:
+ 	ret = devm_pm_opp_of_add_table(dev);
+ 	if (ret) {
+ 		/* Optional, continue without devfreq */
+-		if (ret == -ENODEV)
++		if (ret == -ENODEV && !pfdev->comp->set_opp)
+ 			ret = 0;
+ 		return ret;
+ 	}
+@@ -125,7 +142,7 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 
+ 	panfrost_devfreq_reset(pfdevfreq);
+ 
+-	cur_freq = clk_get_rate(pfdev->clock);
++	cur_freq = pfdev->comp->set_opp ? 0 : clk_get_rate(pfdev->clock);
+ 
+ 	opp = devfreq_recommended_opp(dev, &cur_freq, 0);
+ 	if (IS_ERR(opp))
+@@ -137,14 +154,14 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 	 * Set the recommend OPP this will enable and configure the regulator
+ 	 * if any and will avoid a switch off by regulator_late_cleanup()
+ 	 */
+-	ret = dev_pm_opp_set_opp(dev, opp);
++	ret = pfdev->comp->set_opp ? pfdev->comp->set_opp(pfdev, opp, true) :
++		dev_pm_opp_set_opp(dev, opp);
++	dev_pm_opp_put(opp);
+ 	if (ret) {
+ 		DRM_DEV_ERROR(dev, "Couldn't set recommended OPP\n");
+ 		return ret;
+ 	}
+ 
+-	dev_pm_opp_put(opp);
+-
+ 	/*
+ 	 * Setup default thresholds for the simple_ondemand governor.
+ 	 * The values are chosen based on experiments.
+@@ -162,6 +179,11 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 	pfdevfreq->devfreq = devfreq;
+ 
+ 	cooling = devfreq_cooling_em_register(devfreq, NULL);
++	if (IS_ERR(cooling) && pfdev->comp->set_opp) {
++		devm_devfreq_remove_device(dev, devfreq);
++		pfdevfreq->devfreq = NULL;
++		return PTR_ERR(cooling);
++	}
+ 	if (IS_ERR(cooling))
+ 		DRM_DEV_INFO(dev, "Failed to register cooling device\n");
+ 	else
+@@ -178,6 +200,10 @@ void panfrost_devfreq_fini(struct panfrost_device *pfdev)
+ 		devfreq_cooling_unregister(pfdevfreq->cooling);
+ 		pfdevfreq->cooling = NULL;
+ 	}
++	if (pfdev->comp->set_opp && pfdevfreq->devfreq) {
++		devm_devfreq_remove_device(pfdev->dev, pfdevfreq->devfreq);
++		pfdevfreq->devfreq = NULL;
++	}
+ }
+ 
+ void panfrost_devfreq_resume(struct panfrost_device *pfdev)
+diff --git a/drivers/gpu/drm/panfrost/panfrost_devfreq.h b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+index 1514c1f9d..063063bf3 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.h
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+@@ -12,8 +12,13 @@ struct devfreq;
+ struct thermal_cooling_device;
+ 
+ struct panfrost_device;
++struct dev_pm_opp;
++int panfrost_mt6785_set_opp(struct panfrost_device *pfdev,
++			    struct dev_pm_opp *opp, bool handoff);
+ 
+ struct panfrost_devfreq {
++	struct regulator *mali, *sram;
++	int mali_request, sram_request;
+ 	struct devfreq *devfreq;
+ 	struct thermal_cooling_device *cooling;
+ 	struct devfreq_simple_ondemand_data gov_data;
+diff --git a/drivers/gpu/drm/panfrost/panfrost_device.c b/drivers/gpu/drm/panfrost/panfrost_device.c
+index bd9b7be63..d6e6854c3 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_device.c
++++ b/drivers/gpu/drm/panfrost/panfrost_device.c
+@@ -206,10 +206,16 @@ int panfrost_device_init(struct panfrost_device *pfdev)
+ 
+ 	spin_lock_init(&pfdev->as_lock);
+ 
++	/* MT6785 domain parents own the rail enables before clock access. */
++	if (pfdev->comp->set_opp) {
++		err = panfrost_pm_domain_init(pfdev);
++		if (err)
++			return err;
++	}
+ 	err = panfrost_clk_init(pfdev);
+ 	if (err) {
+ 		dev_err(pfdev->dev, "clk init failed %d\n", err);
+-		return err;
++		goto out_early_domains;
+ 	}
+ 
+ 	err = panfrost_devfreq_init(pfdev);
+@@ -232,9 +238,11 @@ int panfrost_device_init(struct panfrost_device *pfdev)
+ 		goto out_regulator;
+ 	}
+ 
+-	err = panfrost_pm_domain_init(pfdev);
+-	if (err)
+-		goto out_reset;
++	if (!pfdev->comp->set_opp) {
++		err = panfrost_pm_domain_init(pfdev);
++		if (err)
++			goto out_reset;
++	}
+ 
+ 	res = platform_get_resource(pfdev->pdev, IORESOURCE_MEM, 0);
+ 	pfdev->iomem = devm_ioremap_resource(pfdev->dev, res);
+@@ -267,7 +275,8 @@ int panfrost_device_init(struct panfrost_device *pfdev)
+ out_gpu:
+ 	panfrost_gpu_fini(pfdev);
+ out_pm_domain:
+-	panfrost_pm_domain_fini(pfdev);
++	if (!pfdev->comp->set_opp)
++		panfrost_pm_domain_fini(pfdev);
+ out_reset:
+ 	panfrost_reset_fini(pfdev);
+ out_regulator:
+@@ -276,6 +285,9 @@ int panfrost_device_init(struct panfrost_device *pfdev)
+ 	panfrost_devfreq_fini(pfdev);
+ out_clk:
+ 	panfrost_clk_fini(pfdev);
++out_early_domains:
++	if (pfdev->comp->set_opp)
++		panfrost_pm_domain_fini(pfdev);
+ 	return err;
+ }
+ 
+@@ -285,11 +297,14 @@ void panfrost_device_fini(struct panfrost_device *pfdev)
+ 	panfrost_job_fini(pfdev);
+ 	panfrost_mmu_fini(pfdev);
+ 	panfrost_gpu_fini(pfdev);
+-	panfrost_pm_domain_fini(pfdev);
++	if (!pfdev->comp->set_opp)
++		panfrost_pm_domain_fini(pfdev);
+ 	panfrost_reset_fini(pfdev);
+ 	panfrost_devfreq_fini(pfdev);
+ 	panfrost_regulator_fini(pfdev);
+ 	panfrost_clk_fini(pfdev);
++	if (pfdev->comp->set_opp)
++		panfrost_pm_domain_fini(pfdev);
+ }
+ 
+ #define PANFROST_EXCEPTION(id) \
+diff --git a/drivers/gpu/drm/panfrost/panfrost_device.h b/drivers/gpu/drm/panfrost/panfrost_device.h
+index 8b25278f3..c6e98a2ba 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_device.h
++++ b/drivers/gpu/drm/panfrost/panfrost_device.h
+@@ -22,7 +22,7 @@ struct panfrost_job;
+ struct panfrost_perfcnt;
+ 
+ #define NUM_JOB_SLOTS 3
+-#define MAX_PM_DOMAINS 3
++#define MAX_PM_DOMAINS 4
+ 
+ struct panfrost_features {
+ 	u16 id;
+@@ -61,6 +61,7 @@ struct panfrost_features {
+  * compatible string, typically SoC-specific.
+  */
+ struct panfrost_compatible {
++	int (*set_opp)(struct panfrost_device *, struct dev_pm_opp *, bool);
+ 	/* Supplies count and names. */
+ 	int num_supplies;
+ 	const char * const *supply_names;
+diff --git a/drivers/gpu/drm/panfrost/panfrost_drv.c b/drivers/gpu/drm/panfrost/panfrost_drv.c
+index 80dbb9a02..3b10b099f 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -562,6 +562,18 @@ static int panfrost_probe(struct platform_device *pdev)
+ 	if (!pfdev->comp)
+ 		return -ENODEV;
+ 
++#ifdef CONFIG_DRM_PANFROST_MT6785_LAB
++	/* Never fall through to a generic Bifrost binding on this board. */
++	if ((of_machine_is_compatible("mediatek,MT6785") ||
++	     of_machine_is_compatible("mediatek,mt6785")) && !pfdev->comp->set_opp)
++		return -ENODEV;
++	if (pfdev->comp->set_opp &&
++	    (!of_property_read_bool(pdev->dev.of_node, "xiaomi,qualified-gpu-opp-table") ||
++	     !of_find_property(pdev->dev.of_node, "mali-supply", NULL) ||
++	     !of_find_property(pdev->dev.of_node, "sram-supply", NULL) ||
++	     !of_find_property(pdev->dev.of_node, "operating-points-v2", NULL)))
++		return -EINVAL;
++#endif
+ 	pfdev->coherent = device_get_dma_attr(&pdev->dev) == DEV_DMA_COHERENT;
+ 
+ 	/* Allocate and initialze the DRM device. */
+@@ -642,6 +654,16 @@ static const struct panfrost_compatible amlogic_data = {
+ 
+ const char * const mediatek_mt8183_supplies[] = { "mali", "sram" };
+ const char * const mediatek_mt8183_pm_domains[] = { "core0", "core1", "core2" };
++#ifdef CONFIG_DRM_PANFROST_MT6785_LAB
++static const char * const mt6785_domains[] = { "core0", "core1", "core2", "core3" };
++static const struct panfrost_compatible mt6785_data = {
++	.num_supplies = ARRAY_SIZE(mediatek_mt8183_supplies),
++	.supply_names = mediatek_mt8183_supplies,
++	.num_pm_domains = ARRAY_SIZE(mt6785_domains),
++	.pm_domain_names = mt6785_domains,
++	.set_opp = panfrost_mt6785_set_opp,
++};
++#endif
+ static const struct panfrost_compatible mediatek_mt8183_data = {
+ 	.num_supplies = ARRAY_SIZE(mediatek_mt8183_supplies),
+ 	.supply_names = mediatek_mt8183_supplies,
+@@ -665,6 +687,9 @@ static const struct of_device_id dt_match[] = {
+ 	{ .compatible = "arm,mali-t860", .data = &default_data, },
+ 	{ .compatible = "arm,mali-t880", .data = &default_data, },
+ 	{ .compatible = "arm,mali-bifrost", .data = &default_data, },
++#ifdef CONFIG_DRM_PANFROST_MT6785_LAB
++	{ .compatible = "mediatek,mt6785-mali", .data = &mt6785_data },
++#endif
+ 	{ .compatible = "mediatek,mt8183-mali", .data = &mediatek_mt8183_data },
+ 	{}
+ };
+diff --git a/drivers/gpu/drm/panfrost/panfrost_mt6785.c b/drivers/gpu/drm/panfrost/panfrost_mt6785.c
+new file mode 100644
+index 000000000..dfc873536
+--- /dev/null
++++ b/drivers/gpu/drm/panfrost/panfrost_mt6785.c
+@@ -0,0 +1,174 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Backported from mt6785-linux 91d9e26ce3f7 for 5.15.
++ * MT6785, MT6359 VGPU11 and VPU (GPU SRAM).
++ * Limits and sequencing from MediaTek's MT6785 mtk_gpufreq_core.c.
++ * As in mtk-cci-devfreq, track both selectors across intermediate steps.
++ */
++
++#ifndef PANFROST_MT6785_HOST_TEST
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/pm_opp.h>
++#include <linux/regulator/consumer.h>
++
++#include "panfrost_device.h"
++#include "panfrost_devfreq.h"
++#endif
++
++#define MT6785_STEP_UV		6250
++#define MT6785_MAX_DELTA_UV	350000
++#define MT6785_SRAM_MIN_UV	850000
++#define MT6785_SRAM_OFFSET_UV	100000
++
++static int mt6785_sram_uv(int gpu_uv)
++{
++	return max(MT6785_SRAM_MIN_UV, gpu_uv + MT6785_SRAM_OFFSET_UV);
++}
++
++static int mt6785_write_uv(struct regulator *reg, int *request, int *old, int uv)
++{
++	unsigned int delay;
++	int ret;
++
++	if (*old == uv)
++		return 0;
++
++	/*
++	 * A consumer vote can outlive a selector across suspend. Repeating
++	 * the same vote is a no-op in the regulator core. Re-apply that
++	 * exact constraint only at its proper step, never both at once.
++	 */
++	if (*request == uv) {
++		ret = regulator_sync_voltage(reg);
++	} else {
++		ret = regulator_set_voltage(reg, uv, uv);
++		if (!ret)
++			*request = uv;
++	}
++
++	/* Even a failed bus transaction may have reached the PMIC. */
++	delay = 52 + (uv > *old ? 1 : 2) * (abs(uv - *old) / MT6785_STEP_UV + 1);
++	usleep_range(delay, delay + 30);
++	if (ret)
++		return ret;
++
++	ret = regulator_get_voltage(reg);
++	if (ret < 0)
++		return ret;
++	if (ret != uv)
++		return -EIO;
++
++	*old = uv;
++	return 0;
++}
++
++/*
++ * Keep SRAM - GPU within 0..350 mV even between writes. At the extremes
++ * a single step would give 975 - 612.5 = 362.5 mV. The first pass can
++ * cover up to 250 mV of GPU movement, the second covers the remainder.
++ * On error stop at the last safe step. Re-read both selectors on retry.
++ */
++static int mt6785_track(struct panfrost_devfreq *df, int gpu, int sram, int goal)
++{
++	int i, step, ret;
++
++	for (i = 0; i < 2; i++) {
++		if (gpu < goal) {
++			step = min(mt6785_sram_uv(goal), gpu + MT6785_MAX_DELTA_UV);
++			ret = mt6785_write_uv(df->sram, &df->sram_request, &sram, step);
++			if (ret)
++				return ret;
++			step = min(goal, sram - MT6785_SRAM_OFFSET_UV);
++			ret = mt6785_write_uv(df->mali, &df->mali_request, &gpu, step);
++		} else {
++			step = max(goal, sram - MT6785_MAX_DELTA_UV);
++			ret = mt6785_write_uv(df->mali, &df->mali_request, &gpu, step);
++			if (ret)
++				return ret;
++			ret = mt6785_write_uv(df->sram, &df->sram_request, &sram,
++					      mt6785_sram_uv(gpu));
++		}
++		if (ret)
++			return ret;
++		if (gpu == goal && sram == mt6785_sram_uv(goal))
++			return 0;
++	}
++
++	return -ERANGE;
++}
++
++static int mt6785_set_clock(struct clk *clk, unsigned long hz, unsigned long rounded)
++{
++	int ret = clk_set_rate(clk, hz);
++
++	if (ret)
++		return ret;
++	return clk_get_rate(clk) == rounded ? 0 : -EIO;
++}
++
++/*
++ * MFG_ASYNC and MFG own the enables in that order. Panfrost owns only
++ * the voltage requests. Do not let a failed change advance the clock,
++ * or lower either voltage until the slow clock is confirmed.
++ */
++int panfrost_mt6785_set_opp(struct panfrost_device *pfdev, struct dev_pm_opp *opp,
++			    bool handoff)
++{
++	struct panfrost_devfreq *df = &pfdev->pfdevfreq;
++	unsigned long hz = dev_pm_opp_get_freq(opp);
++	unsigned long goal = dev_pm_opp_get_voltage(opp);
++	unsigned long rate = clk_get_rate(pfdev->clock);
++	long rounded;
++	int ret, gpu, sram;
++
++	if (!rate || hz < 270000000 || hz > 806000000 || goal < 612500 || goal > 875000 || goal % MT6785_STEP_UV)
++		return -ERANGE;
++
++	/* The 26 MHz PLL with 14 fractional bits and /4 or /8 rounds down. */
++	rounded = clk_round_rate(pfdev->clock, hz);
++	if (rounded < 0)
++		return rounded;
++	if (!rounded || (unsigned long)rounded > hz || hz - rounded >= 400)
++		return -ERANGE;
++
++	ret = regulator_is_enabled(df->sram);
++	if (ret <= 0)
++		return ret ? ret : -EIO;
++	ret = regulator_is_enabled(df->mali);
++	if (ret <= 0)
++		return ret ? ret : -EIO;
++
++	gpu = regulator_get_voltage(df->mali);
++	if (gpu < 0)
++		return gpu;
++	sram = regulator_get_voltage(df->sram);
++	if (sram < 0)
++		return sram;
++
++	if (gpu < 575000 || gpu > 875000 || gpu % MT6785_STEP_UV ||
++	    sram < MT6785_SRAM_MIN_UV || sram > 975000 || sram % MT6785_STEP_UV ||
++	    sram - gpu > MT6785_MAX_DELTA_UV)
++		return -ERANGE;
++
++	/*
++	 * Reject negative gaps rather than repair a live handoff. The lab
++	 * profile requires a prequalified 270 MHz floor.
++	 */
++	if (sram < gpu || (handoff && hz != 270000000))
++		return -ERANGE;
++
++	if (rate > (unsigned long)rounded) {
++		ret = mt6785_set_clock(pfdev->clock, hz, rounded);
++		if (ret)
++			return ret;
++	}
++
++	ret = mt6785_track(df, gpu, sram, goal);
++	if (ret)
++		return ret;
++
++	if (rate < (unsigned long)rounded)
++		return mt6785_set_clock(pfdev->clock, hz, rounded);
++	return 0;
++}

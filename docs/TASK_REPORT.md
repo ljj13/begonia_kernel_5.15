@@ -5053,3 +5053,15 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 
 - Linux 5.15 的离线开发线和已交付 C.37 保持可构建状态；B 线继续冻结。没有新增真机刷写、恢复操作、固件下载或硬件测试。后续自动工作的最高优先级是：先建立 Novatek 参考事务与本机 vendor 事务的逐位对照和测试替身，再尝试有独立兼容性依据的修正；随后从参考提炼能在现有 5.15 树独立编译、具备资源生命周期与失败回滚的 GPU 电压供应单元，之后才讨论 PLL/OPP 调频和原生显示接管。电池应优先解决实际 FGADC 锁存可读取性，再谈容量与温度。
 - E6 的未满足门禁仍是芯片真实身份、SPI5 与复位/中断/固件的闭环，以及不依赖人工按键和观察屏幕的故障恢复验证。参考源码、报告或编译成功均不能代替这些条件。
+
+## §57 P3-C.39–40：主动电量计与独立触摸传输实验
+
+- C.39 提交 6b7c3db4，补丁 93，tree bc2c20cc74d5c7a3c353920dd53da0cb91f6ee02。p339_fg 单独开启 BEGONIA_FG_ACTIVE。FG_ON 仅在原关闭时置位并负责回退；拒绝接管外部锁存。一次 ACK 下读取 CAR、CUR、IAVG，释放失败不发布数据。ADC0/11/3 请求独立，原 RDY 为高时必须看见低再高；可能错过短脉冲，不用旧值顶替。电流需显式 Rfg/tune，容量依赖已验证的外部 OCV 曲线和启动锚点，85 nAh/tick 为参考尺度。没有提供实验专用 PMIC 子节点或校准数据，未验证实际独占和硬件新鲜度，未替换被动电池。MT6360、SMB1351 不计作本补丁新增能力。
+- 生产事务头通过 UBSan 主机测试（17 处故障注入、锁存超时、丢 ACK、外部占用、ADC 失败）。本地 Thin-LTO 链接 fg_probe、bfg_sample、bfg_convert、fg_cleanup 与 begonia_battery_probe；CI 52082942719、full-build 52082943732 成功。Windows p3c39_fg_offline_6b7c3db4 复验 11 项、621476509 B。
+- C.40 提交 8849ae2f，补丁 94，tree 409b42010f79ba82863d1a0a7440771fb61c1f38。p340_split 独立选择 Dinolek 7.1 风格分段传输；读取 trim 时同一消息内发页并切 CS，再发命令、收状态和数据。其他页操作保留板级核心的独立消息。20 ms 软件复位等待，校验地址；复用严格板级 pinctrl、面板、摘要校验、SRAM 下载、IRQ 和输入实现，并非完整替换上游核心。原传输仍可单独构建。无主动电量计。UBSan 记录器验证 256 种状态、11 种短传输、全 FF/00 拒绝。实际 Thin-LTO 链接 nvt_split_sync、nvt_id_read_cb、nvt_ts_spi_probe；Windows p3c40_split_offline_8849ae2f 复验 11 项、621268061 B。未证明 MTK 控制器实际 CS 波形、面板身份、下载成功或触摸事件，均非可刷写候选。无真机操作。
+- C.40 CI 52086032441、full-build 52086032845 均成功。
+
+## §58 P3-C.41：Panfrost 双轨调频
+
+- 补丁 95，common 1d2fe979e92b9b022fb737f9241ed994c8be5d14，tree 93b67439d9f76ce8feabaf9fdfeca45eec961899。p341_pan 独立开启 DRM_PANFROST_MT6785_LAB。基于 mkukuruza/mt6785-linux 91d9e26ce3f7 回移 VGPU11/VPU 选择器跟踪。四个 core 域先于时钟挂接，父域负责供电使能，驱动检查轨状态。升频前先调压，降压前先确认低频；读取回验失败停止，后续调用重新读硬件，不盲反写。要求合格 OPP 表显式标志和 270 MHz 入口，拒绝负轨差。冷却注册失败撤销 devfreq。
+- 主机 UBSan 直接编译调频生产函数，1849 个选择器起止组合、16741 次错误注入与重试通过；不代表实际 OPP 配对或真机测试。Thin-LTO Image a1a97620063583c5a2c59f39ca1b5c91ed998df6348eee1fcbc3a33ce83a8b96，ELF 含 panfrost_mt6785_set_opp、panfrost_devfreq_target、panfrost_probe、GPU、MMU、job init。未部署 DT、未验证分档、MFG 父域供电、实际温度、功耗或渲染；不替代 Android Kbase，本补丁消除其 stub 0 个。
