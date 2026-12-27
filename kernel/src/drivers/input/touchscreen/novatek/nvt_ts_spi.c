@@ -153,6 +153,7 @@ struct nvt_ts_data {
 	struct delayed_work fw_work;
 	bool removing;
 	bool suspended;
+	int park_error;
 	bool fw_loaded;
 	bool irq_masked;
 	bool first_input_delivered;
@@ -2578,19 +2579,58 @@ static void nvt_ts_remove_common(struct nvt_ts_data *ts)
 	nvt_release_owner(ts->spi);
 }
 
+/* Caller holds lock. Only the reset/ID/firmware worker may unmask IRQ.
+ * A failed suspend callback is not guaranteed a matching PM resume.
+ */
+static int nvt_pm_restart_locked(struct nvt_ts_data *ts)
+{
+	int ret;
+
+	lockdep_assert_held(&ts->lock);
+	ret = nvt_pinctrl_set_active(ts);
+	if (ret)
+		goto park;
+	if (auto_update) {
+		if (!ts->fw_wq) {
+			ret = -ENODEV;
+			goto park;
+		}
+		if (!queue_delayed_work(ts->fw_wq, &ts->fw_work, 0)) {
+			ret = -EBUSY;
+			goto park;
+		}
+	}
+	ts->suspended = false;
+	ts->park_error = 0;
+	begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
+			auto_update ? "PM reset/ID and firmware queued" : "PM auto_update disabled");
+	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ,
+			auto_update ? NVT_LAD_RUNNING : NVT_LAD_SKIP, 0,
+			"PM active pins; IRQ remains masked");
+	return 0;
+park:
+	ts->park_error = nvt_pinctrl_set_suspend(ts);
+	dev_err(ts->dev, NVT_LOG_PREFIX "PM restart failed=%d repark=%d\n",
+		ret, ts->park_error);
+	begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
+			"PM restart failed; IRQ remains masked");
+	return ret;
+}
+
 static int nvt_ts_suspend(struct device *dev)
 {
 	struct nvt_ts_data *ts = dev_get_drvdata(dev);
-	int ret = 0;
+	int ret = 0, recovery;
 	int i;
 
 	if (!ts)
 		return 0;
 	cancel_delayed_work_sync(&ts->fw_work);
 	mutex_lock(&ts->lock);
-	if (ts->suspended) {
+	if (ts->removing || ts->suspended) {
+		ret = ts->removing ? -ENODEV : ts->park_error;
 		mutex_unlock(&ts->lock);
-		return 0;
+		return ret;
 	}
 	ts->suspended = true;
 	if (!ts->irq_masked) {
@@ -2614,59 +2654,43 @@ static int nvt_ts_suspend(struct device *dev)
 		input_report_key(ts->input_dev, BTN_TOUCH, false);
 		input_sync(ts->input_dev);
 	}
-	nvt_pinctrl_set_suspend(ts);
-	begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
-				      "suspended; touch input inactive");
+	/* SRAM and ID evidence expire even on an ambiguous sleep write. */
+	ts->fw_loaded = false;
+	ts->chip_id_valid = false;
+	begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM, "PM firmware invalidated");
+	begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS, "PM input inactive");
 	begonia_touch_diag_set_irq(ts->irq, ts->irq_flags, true, false);
 	begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING, 0,
-				      "IRQ requested but masked while suspended");
+			"PM IRQ masked");
 	begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH, NVT_LAD_SKIP, 0,
-				      "suspended; touch input inactive");
+			"PM input inactive");
 	begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD, NVT_LAD_SKIP, 0,
-				      "suspended; no coordinates");
+			"PM coordinates invalidated");
+	if (!ret)
+		ret = nvt_pinctrl_set_suspend(ts);
+	if (ret) {
+		recovery = nvt_pm_restart_locked(ts);
+		dev_err(ts->dev, NVT_LOG_PREFIX "suspend aborted=%d restart=%d\n",
+			ret, recovery);
+	}
 	mutex_unlock(&ts->lock);
-	dev_info(ts->dev, NVT_LOG_PREFIX "suspend complete (deep-sleep ret=%d)\n",
-		 ret);
-	return 0;
+	return ret;
 }
 
 static int nvt_ts_resume(struct device *dev)
 {
 	struct nvt_ts_data *ts = dev_get_drvdata(dev);
+	int ret = 0;
 
 	if (!ts)
 		return 0;
 	mutex_lock(&ts->lock);
-	if (!ts->suspended) {
-		mutex_unlock(&ts->lock);
-		return 0;
-	}
-	if (nvt_pinctrl_set_active(ts) && ts->strict_vendor) {
-		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
-					      "resume active failed; still suspended");
-		mutex_unlock(&ts->lock);
-		return 0;
-	}
-	ts->suspended = false;
-	if (ts->fw_wq && (auto_update || ts->fw_loaded)) {
-		ts->fw_loaded = false;
-		begonia_touch_diag_reset_stage(NVT_T16_FIRMWARE_SRAM,
-					      "resume queued fresh reset/ID check and firmware");
-		begonia_touch_diag_reset_stage(NVT_T17_INPUT_EVENTS,
-					      "resume pending firmware; input events inactive");
-		begonia_touch_diag_set_ladder(NVT_LAD_T14_IRQ, NVT_LAD_RUNNING,
-					      0, "resume reloads firmware; IRQ masked");
-		begonia_touch_diag_set_ladder(NVT_LAD_T16_FIRST_TOUCH,
-					      NVT_LAD_UNKNOWN, 0,
-					      "resume pending firmware; no touch yet");
-		begonia_touch_diag_set_ladder(NVT_LAD_T17_FIRST_COORD,
-					      NVT_LAD_UNKNOWN, 0,
-					      "resume pending firmware; no coordinate");
-		queue_delayed_work(ts->fw_wq, &ts->fw_work, 0);
-	}
+	if (ts->removing)
+		ret = -ENODEV;
+	else if (ts->suspended)
+		ret = nvt_pm_restart_locked(ts);
 	mutex_unlock(&ts->lock);
-	dev_info(ts->dev, NVT_LOG_PREFIX "resume queued firmware re-download\n");
-	return 0;
+	return ret;
 }
 
 static const struct dev_pm_ops nvt_ts_pm_ops = {

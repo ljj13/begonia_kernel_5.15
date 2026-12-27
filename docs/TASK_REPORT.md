@@ -5140,3 +5140,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §71 C.41 Panfrost 调频表预检和迟到写入恢复
 - 第 114 补丁，tree 26ebf044d52dc6f193e35aaf17c5d246e5f30282。p341_pan 在首次调频前枚举可用 OPP（1–64 项），验证 270 MHz 起点、806 MHz 上限、电压单调与步长、两路目标电压支持、时钟取整单调及误差。运行时请求的频率、电压、取整结果必须匹配已核对条目；不替代器件分档或证明 PLL 稳定。PMIC 已执行写入而总线报错时，重试不能单凭实际电压跳过消费者投票；现同时检查上次成功请求值。本策略为停在已知步骤、重读后收敛，并非故障时无条件反向调频。
 - ASan/UBSan：1849 组双轨组合、16741 个写入或读回故障及重试，校验最终电压与投票一致；另测 10 种表异常和运行时三种漂移。Thin-LTO ELF 确认 panfrost_mt6785_set_opp、panfrost_devfreq_target、dev_pm_opp_find_freq_ceil、regulator_is_supported_voltage。未部署、未消除 Kbase stub、未验证功耗和温控。
+- 第 114 补丁 CI 52170871232、hosted 52170872678 均成功。
+
+## §72 C.40 Novatek PM 失败与回滚
+- 补丁 115，tree ce64adb32123ab5770546d7bd37316e69c9ff0eb。原先深睡写入失败、休眠及激活引脚选择失败仍可返回成功。现在撤销 SRAM 和芯片有效状态，释放触点并保持 IRQ 屏蔽。暂停中止时主动尝试恢复 active 和重新排队，不依赖 PM core 再调用 resume；保留首个失败码。激活或排队失败时重新尝试停放，记录二次错误，重复 suspend 不会清除该错误。只有原有复位、ID、固件检查成功后才允许开 IRQ。auto_update=0 不下载。
+- 对实际 PM 回调抽取编译，ASan/UBSan 128 组输入组合（含重复状态）、重复 suspend/resume、移除与无设备通过。p340_split03 Thin-LTO 最终 ELF 确认 nvt_ts_suspend、nvt_ts_resume、nvt_pm_restart_locked、nvt_fw_work_fn；主机边界替身不能证明实机调度、SPI 或触摸事件。没有新 DT 授权或刷写。
