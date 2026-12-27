@@ -222,3 +222,11 @@ config SND_SOC_MT6785_LAB
 	help
 	  MT6785 PCM, ADDA, I2S, TDM and hostless components. Requires
 	  separate clock/reset handoff. No machine card is instantiated.
+
+config SND_SOC_BEGONIA_CARD_LAB
+	bool "Begonia MT6359 DPCM development card"
+	depends on SND_SOC_MT6785_LAB=y && SND_SOC_MT6359=y && PM
+	default n
+	help
+	  Isolated DL1/UL1 laboratory card. Requires dedicated DT nodes,
+	  idle codec and exclusive MTKAIF ownership. Not for stock DT.

@@ -14,3 +14,4 @@ snd-soc-mt6785-afe-y := \
 
 snd-soc-mt6785-afe-y += mtk-dai-adda-common.o
 obj-$(CONFIG_SND_SOC_MT6785_LAB) += snd-soc-mt6785-afe.o
+obj-$(CONFIG_SND_SOC_BEGONIA_CARD_LAB) += begonia-card.o
