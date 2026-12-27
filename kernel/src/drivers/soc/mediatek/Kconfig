@@ -240,3 +240,10 @@ config BEGONIA_BTIF_LOOP
 	  Bounded internal PIO exchange, not HCI. Requires separate exclusive
 	  ownership of a physically isolated controller with an idle FIFO.
 	  Never enable on a running CONSYS transport.
+
+config BEGONIA_STP_ECHO
+	bool "BTIF internal STP mandatory framing test"
+	depends on BEGONIA_BTIF_LOOP
+	default n
+	help
+	  Exercise H4 framing on an isolated loop only, not a radio endpoint.

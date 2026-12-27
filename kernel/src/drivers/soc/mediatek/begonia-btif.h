@@ -38,9 +38,11 @@ static inline int bb_wait(const struct bb_ops *ops, void *ctx, unsigned int want
  * firmware-owned queues. A timeout may leave one pending byte: quarantine
  * the endpoint until external reset, do not retry the stream.
  */
-static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *count)
+static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int *count,
+			      const unsigned char *pattern, unsigned int size,
+			      unsigned char *received)
 {
-	static const unsigned char pattern[] = { 0x55, 0xaa, 0x00, 0xff };
+	unsigned char byte;
 	unsigned int old, i;
 	int ret;
 
@@ -53,7 +55,7 @@ static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *coun
 		return -EBUSY;
 	ops->level(ctx, old | BB_LOOP);
 	ret = -EIO;
-	for (i = 0; i < sizeof(pattern); i++) {
+	for (i = 0; i < size; i++) {
 		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
 			ret = -EIO;
 			break;
@@ -65,7 +67,10 @@ static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *coun
 		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR);
 		if (ret)
 			break;
-		if (ops->rx(ctx) != pattern[i]) {
+		byte = ops->rx(ctx);
+		if (received)
+			received[i] = byte;
+		if (byte != pattern[i]) {
 			ret = -EBADMSG;
 			break;
 		}
@@ -77,5 +82,12 @@ static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *coun
 	if (ops->get(ctx, BB_TRI) != old)
 		return -EUCLEAN;
 	return ret;
+}
+
+static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *count)
+{
+	static const unsigned char pattern[] = { 0x55, 0xaa, 0x00, 0xff };
+
+	return bb_exchange(ops, ctx, count, pattern, sizeof(pattern), 0);
 }
 #endif

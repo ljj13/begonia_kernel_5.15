@@ -64,6 +64,43 @@ static DEVICE_ATTR_RO(loop_result);
 static struct attribute *bb_attrs[] = { &dev_attr_loop_result.attr, NULL };
 ATTRIBUTE_GROUPS(bb);
 
+#ifdef CONFIG_BEGONIA_STP_ECHO
+#include "begonia-stp.h"
+/* Read Local Version Information; loopback only. No HCI response implied. */
+static const unsigned char bb_version[] = { 1, 1, 0x10, 0 };
+
+static int bb_check_echo(void *ctx, const unsigned char *p, unsigned int n)
+{
+	unsigned int *seen = ctx;
+
+	if (*seen || n != sizeof(bb_version) || memcmp(p, bb_version, n))
+		return -EBADMSG;
+	(*seen)++;
+	return 0;
+}
+
+static int bb_stp_echo(struct bb_port *p)
+{
+	unsigned char tx[16], rx[16], stage[4], h4[4];
+	struct bst_rx r = { .h4 = h4, .cap = sizeof(h4) };
+	unsigned int seen = 0;
+	int i, n, ret;
+
+	n = bst_wrap(tx, sizeof(tx), bb_version, 2);
+	if (n != 8 || bst_wrap(tx + 8, 8, bb_version + 2, 2) != 8)
+		return -EINVAL;
+	ret = bb_exchange(&bb_io, p, &p->matched, tx, sizeof(tx), rx);
+	if (ret)
+		return ret;
+	for (i = 0; i < sizeof(rx); i++) {
+		ret = bst_feed(&r, stage, sizeof(stage), rx[i], 1, bb_check_echo, &seen);
+		if (ret)
+			return ret;
+	}
+	return seen == 1 && !r.pos && !r.have ? 0 : -EBADMSG;
+}
+#endif
+
 static int bb_probe(struct platform_device *pdev)
 {
 	static const unsigned long addresses[] = { 0x1100c000, 0x11000b80, 0x11000c00 };
@@ -73,6 +110,9 @@ static int bb_probe(struct platform_device *pdev)
 	struct clk *clk;
 	int i, ret;
 
+	if (IS_ENABLED(CONFIG_BEGONIA_STP_ECHO) &&
+	    !of_property_read_bool(dev->of_node, "xiaomi,stp-isolated-echo"))
+		return -EPERM;
 	if (!of_machine_is_compatible("mediatek,MT6785") ||
 	    !of_property_read_bool(dev->of_node, "xiaomi,isolated-btif-handoff") ||
 	    of_device_is_compatible(dev->of_node, "mediatek,btif"))
@@ -100,7 +140,11 @@ static int bb_probe(struct platform_device *pdev)
 		goto disable;
 	ret = clk_prepare_enable(clk);
 	if (!ret) {
+#ifdef CONFIG_BEGONIA_STP_ECHO
+		p->result = bb_stp_echo(p);
+#else
 		p->result = bb_run(&bb_io, p, &p->matched);
+#endif
 		clk_disable_unprepare(clk);
 		/* Keep the resources claimed even after a failed exchange. */
 		if (p->result)

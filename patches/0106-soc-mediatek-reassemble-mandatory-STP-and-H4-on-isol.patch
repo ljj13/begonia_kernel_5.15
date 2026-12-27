@@ -1,0 +1,363 @@
+From 4fb292c7510eac21bdfae1753ab6aa94b37a1b23 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 01:24:02 +0800
+Subject: [PATCH] soc: mediatek: reassemble mandatory STP and H4 on isolated
+ BTIF loop
+
+---
+ BUILD.bazel                                   |  62 +++++++++
+ .../arm64/configs/begonia_gki_p345_stp.config |   2 +
+ drivers/soc/mediatek/Kconfig                  |   7 +
+ drivers/soc/mediatek/begonia-btif.c           |  44 ++++++
+ drivers/soc/mediatek/begonia-btif.h           |  20 ++-
+ drivers/soc/mediatek/begonia-stp.h            | 126 ++++++++++++++++++
+ 6 files changed, 257 insertions(+), 4 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p345_stp.config
+ create mode 100644 drivers/soc/mediatek/begonia-stp.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index c8d0d943a..3b395b01b 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5728,3 +5728,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p345_stp_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p345_stp",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p345_stp_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p345_stp.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p345_stp_dist",
++    data = [
++        ":kernel_aarch64_begonia_p345_stp",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p345_stp.config b/arch/arm64/configs/begonia_gki_p345_stp.config
+new file mode 100644
+index 000000000..a85a21001
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p345_stp.config
+@@ -0,0 +1,2 @@
++CONFIG_BEGONIA_BTIF_LOOP=y
++CONFIG_BEGONIA_STP_ECHO=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 812c610fe..79b45d0db 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -240,3 +240,10 @@ config BEGONIA_BTIF_LOOP
+ 	  Bounded internal PIO exchange, not HCI. Requires separate exclusive
+ 	  ownership of a physically isolated controller with an idle FIFO.
+ 	  Never enable on a running CONSYS transport.
++
++config BEGONIA_STP_ECHO
++	bool "BTIF internal STP mandatory framing test"
++	depends on BEGONIA_BTIF_LOOP
++	default n
++	help
++	  Exercise H4 framing on an isolated loop only, not a radio endpoint.
+diff --git a/drivers/soc/mediatek/begonia-btif.c b/drivers/soc/mediatek/begonia-btif.c
+index 9dbed726a..dda54e8fe 100644
+--- a/drivers/soc/mediatek/begonia-btif.c
++++ b/drivers/soc/mediatek/begonia-btif.c
+@@ -64,6 +64,43 @@ static DEVICE_ATTR_RO(loop_result);
+ static struct attribute *bb_attrs[] = { &dev_attr_loop_result.attr, NULL };
+ ATTRIBUTE_GROUPS(bb);
+ 
++#ifdef CONFIG_BEGONIA_STP_ECHO
++#include "begonia-stp.h"
++/* Read Local Version Information; loopback only. No HCI response implied. */
++static const unsigned char bb_version[] = { 1, 1, 0x10, 0 };
++
++static int bb_check_echo(void *ctx, const unsigned char *p, unsigned int n)
++{
++	unsigned int *seen = ctx;
++
++	if (*seen || n != sizeof(bb_version) || memcmp(p, bb_version, n))
++		return -EBADMSG;
++	(*seen)++;
++	return 0;
++}
++
++static int bb_stp_echo(struct bb_port *p)
++{
++	unsigned char tx[16], rx[16], stage[4], h4[4];
++	struct bst_rx r = { .h4 = h4, .cap = sizeof(h4) };
++	unsigned int seen = 0;
++	int i, n, ret;
++
++	n = bst_wrap(tx, sizeof(tx), bb_version, 2);
++	if (n != 8 || bst_wrap(tx + 8, 8, bb_version + 2, 2) != 8)
++		return -EINVAL;
++	ret = bb_exchange(&bb_io, p, &p->matched, tx, sizeof(tx), rx);
++	if (ret)
++		return ret;
++	for (i = 0; i < sizeof(rx); i++) {
++		ret = bst_feed(&r, stage, sizeof(stage), rx[i], 1, bb_check_echo, &seen);
++		if (ret)
++			return ret;
++	}
++	return seen == 1 && !r.pos && !r.have ? 0 : -EBADMSG;
++}
++#endif
++
+ static int bb_probe(struct platform_device *pdev)
+ {
+ 	static const unsigned long addresses[] = { 0x1100c000, 0x11000b80, 0x11000c00 };
+@@ -73,6 +110,9 @@ static int bb_probe(struct platform_device *pdev)
+ 	struct clk *clk;
+ 	int i, ret;
+ 
++	if (IS_ENABLED(CONFIG_BEGONIA_STP_ECHO) &&
++	    !of_property_read_bool(dev->of_node, "xiaomi,stp-isolated-echo"))
++		return -EPERM;
+ 	if (!of_machine_is_compatible("mediatek,MT6785") ||
+ 	    !of_property_read_bool(dev->of_node, "xiaomi,isolated-btif-handoff") ||
+ 	    of_device_is_compatible(dev->of_node, "mediatek,btif"))
+@@ -100,7 +140,11 @@ static int bb_probe(struct platform_device *pdev)
+ 		goto disable;
+ 	ret = clk_prepare_enable(clk);
+ 	if (!ret) {
++#ifdef CONFIG_BEGONIA_STP_ECHO
++		p->result = bb_stp_echo(p);
++#else
+ 		p->result = bb_run(&bb_io, p, &p->matched);
++#endif
+ 		clk_disable_unprepare(clk);
+ 		/* Keep the resources claimed even after a failed exchange. */
+ 		if (p->result)
+diff --git a/drivers/soc/mediatek/begonia-btif.h b/drivers/soc/mediatek/begonia-btif.h
+index f78196c1f..154172703 100644
+--- a/drivers/soc/mediatek/begonia-btif.h
++++ b/drivers/soc/mediatek/begonia-btif.h
+@@ -38,9 +38,11 @@ static inline int bb_wait(const struct bb_ops *ops, void *ctx, unsigned int want
+  * firmware-owned queues. A timeout may leave one pending byte: quarantine
+  * the endpoint until external reset, do not retry the stream.
+  */
+-static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *count)
++static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int *count,
++			      const unsigned char *pattern, unsigned int size,
++			      unsigned char *received)
+ {
+-	static const unsigned char pattern[] = { 0x55, 0xaa, 0x00, 0xff };
++	unsigned char byte;
+ 	unsigned int old, i;
+ 	int ret;
+ 
+@@ -53,7 +55,7 @@ static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *coun
+ 		return -EBUSY;
+ 	ops->level(ctx, old | BB_LOOP);
+ 	ret = -EIO;
+-	for (i = 0; i < sizeof(pattern); i++) {
++	for (i = 0; i < size; i++) {
+ 		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
+ 			ret = -EIO;
+ 			break;
+@@ -65,7 +67,10 @@ static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *coun
+ 		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR);
+ 		if (ret)
+ 			break;
+-		if (ops->rx(ctx) != pattern[i]) {
++		byte = ops->rx(ctx);
++		if (received)
++			received[i] = byte;
++		if (byte != pattern[i]) {
+ 			ret = -EBADMSG;
+ 			break;
+ 		}
+@@ -78,4 +83,11 @@ static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *coun
+ 		return -EUCLEAN;
+ 	return ret;
+ }
++
++static inline int bb_run(const struct bb_ops *ops, void *ctx, unsigned int *count)
++{
++	static const unsigned char pattern[] = { 0x55, 0xaa, 0x00, 0xff };
++
++	return bb_exchange(ops, ctx, count, pattern, sizeof(pattern), 0);
++}
+ #endif
+diff --git a/drivers/soc/mediatek/begonia-stp.h b/drivers/soc/mediatek/begonia-stp.h
+new file mode 100644
+index 000000000..c1742b71b
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-stp.h
+@@ -0,0 +1,126 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* BTIF mandatory mode only, stp_core.c 91d9e26ce3f7:1163-1181.
++ * Channel zero is a byte stream. STP boundaries do not delimit H4.
++ * The zero trailer is padding, NOT an integrity check. Caller serializes
++ * and discards the whole state on a framing or consumer error.
++ */
++#ifndef BEGONIA_STP_H
++#define BEGONIA_STP_H
++#define BST_MAX 4095U
++struct bst_rx {
++	unsigned int pos, len, have, need;
++	unsigned char *h4;
++	unsigned int cap;
++	int error;
++};
++
++typedef int (*bst_emit)(void *, const unsigned char *, unsigned int);
++
++static inline int bst_wrap(unsigned char *dst, unsigned int cap,
++			   const unsigned char *src, unsigned int len)
++{
++	if (!len || len > BST_MAX || cap < len + 6)
++		return -EMSGSIZE;
++	memmove(dst + 4, src, len);
++	dst[0] = 0x80;
++	dst[1] = len >> 8;
++	dst[2] = len;
++	dst[3] = dst[len + 4] = dst[len + 5] = 0;
++	return len + 6;
++}
++
++/* A command is valid only on internal echo, never on normal RX. */
++static inline int bst_h4(struct bst_rx *r, unsigned char b, int echo)
++{
++	unsigned char *p = r->h4;
++	unsigned int hdr;
++
++	if (r->have >= r->cap)
++		return -EMSGSIZE;
++	p[r->have++] = b;
++	switch (p[0]) {
++	case 1:
++		if (!echo)
++			return -EPROTO;
++		hdr = 4;
++		break;
++	case 2:
++		hdr = 5;
++		break;
++	case 3:
++		hdr = 4;
++		break;
++	case 4:
++		hdr = 3;
++		break;
++	default:
++		return -EPROTO;
++	}
++	if (r->have == hdr) {
++		r->need = hdr + (p[0] == 2 ? p[3] + (p[4] << 8) : p[hdr - 1]);
++		if (r->need > r->cap)
++			return -EMSGSIZE;
++	}
++	return 0;
++}
++
++/* Stage one whole STP payload until both trailer bytes are validated. */
++static inline int bst_feed(struct bst_rx *r, unsigned char *stage,
++			   unsigned int room, unsigned char b, int echo,
++			   bst_emit emit, void *ctx)
++{
++	unsigned int i;
++	int ret;
++
++	if (r->error)
++		return r->error;
++	switch (r->pos) {
++	case 0:
++		if (b != 0x80)
++			goto bad;
++		break;
++	case 1:
++		if (b & 0xf0)
++			goto bad;
++		r->len = b << 8;
++		break;
++	case 2:
++		r->len |= b;
++		if (!r->len || r->len > room)
++			return r->error = -EMSGSIZE;
++		break;
++	case 3:
++		if (b)
++			goto bad;
++		break;
++	default:
++		if (r->len > room)
++			return r->error = -EMSGSIZE;
++		if (r->pos < r->len + 4) {
++			stage[r->pos - 4] = b;
++			break;
++		}
++		if (b)
++			goto bad;
++		if (r->pos == r->len + 4)
++			break;
++		for (i = 0; i < r->len; i++) {
++			ret = bst_h4(r, stage[i], echo);
++			if (ret)
++				return r->error = ret;
++			if (r->have == r->need) {
++				ret = emit(ctx, r->h4, r->have);
++				if (ret)
++					return r->error = ret;
++				r->have = r->need = 0;
++			}
++		}
++		r->pos = 0;
++		return 0;
++	}
++	r->pos++;
++	return 0;
++bad:
++	return r->error = -EPROTO;
++}
++#endif
