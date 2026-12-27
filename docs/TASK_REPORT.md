@@ -5083,4 +5083,5 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §61 P3-C.45：外设独立构建
 
 - 829da085，第 99 补丁，tree 448538534a5153e05f7c3aed90927ae5d86af900。由真实 FDT 的 kp@10010000、72 项映射（115、114、其余 0）、消抖 0x400 和 stock mtk-kpd 输入能力适配。五组 MEM 读取、低有效去重、线程 IRQ、MSC_SCAN、挂起恢复重同步及解绑恢复消抖；不接管 PMIC 电源键，不配置唤醒。专用 compatible、kpd 时钟和交接属性均为必要条件，stock 节点不直接绑定。UBSan 262144 种转换与 77 个拒绝项，未模拟为实际输入。
-- p345_keys01 本地 Thin-LTO 最终 ELF 有 bkp_probe/irq/restore/suspend/resume。Windows p3c45_keys_offline_829da085 11/11 SHA256 复验。CI 52118821351、hosted 52118822076 已触发。未验证时钟供给、IRQ 或按键实测；不代表其他外设完成。
+- p345_keys01 本地 Thin-LTO 最终 ELF 有 bkp_probe/irq/restore/suspend/resume。Windows p3c45_keys_offline_829da085 11/11 SHA256 复验。CI 52118821351 取消，后续文档提交同源码 CI 52119074318、按键 hosted 52118822076 成功。未验证时钟供给、IRQ 或按键实测；不代表其他外设完成。
+- 第 100 补丁，tree ef63c53a195c4b0e55575e81ceecea69e60f589d。p345_vib01 独立构建的 MT6359 VIBR 驱动将 FF_RUMBLE 上升沿转换为固定 2.8 V 单脉冲；要求专用节点、交接标记、独占供电及 25/9/9 参数。25 ms 是软件延时关断目标，不是硬件截止保证；禁用失败保留约束、有限重试并锁止后续脉冲，不能保证 PMIC 通信失败时物理停转。未部署。UBSan 正常路径、7 个 I/O 故障、2 个读回不符和已有占用共 11 项通过；本地 Thin-LTO 最终链接 bv_probe/play/on/off/quiesce/suspend/resume。调度时延和马达参数待实测。
