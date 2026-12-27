@@ -1,0 +1,573 @@
+From 6e4c2b60b8ff50644ceb558709bd553b04937586 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sun, 27 Dec 2026 21:16:38 +0800
+Subject: [PATCH] android: pair Keymaster cdev unwind and observe kernel
+ interface outcomes
+
+---
+ BUILD.bazel                                   |  62 ++++++++++
+ arch/arm64/configs/begonia_gki_p344_io.config |   1 +
+ drivers/android/binder.c                      |   9 ++
+ drivers/dma-buf/heaps/begonia_ion_compat.c    |  21 ++--
+ .../mediatek/teei/ut_keymaster/ut_keymaster.c | 113 ++++++++----------
+ drivers/soc/mediatek/Kconfig                  |   9 ++
+ drivers/soc/mediatek/Makefile                 |   2 +
+ drivers/soc/mediatek/begonia_android_io.c     |  57 +++++++++
+ drivers/soc/mediatek/begonia_android_obs.c    |   4 +
+ drivers/usb/gadget/function/f_fs.c            |  19 ++-
+ include/linux/begonia_android_io.h            |  24 ++++
+ 11 files changed, 243 insertions(+), 78 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p344_io.config
+ create mode 100644 drivers/soc/mediatek/begonia_android_io.c
+ create mode 100644 include/linux/begonia_android_io.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index ceb79571c..4c8648315 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5232,3 +5232,65 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p344_io_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p344_io",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p344_io_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p344_io.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p344_io_dist",
++    data = [
++        ":kernel_aarch64_begonia_p344_io",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p344_io.config b/arch/arm64/configs/begonia_gki_p344_io.config
+new file mode 100644
+index 000000000..6785d13a2
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p344_io.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_ANDROID_IO=y
+diff --git a/drivers/android/binder.c b/drivers/android/binder.c
+index 5df43ee96..51a15e051 100644
+--- a/drivers/android/binder.c
++++ b/drivers/android/binder.c
+@@ -42,6 +42,7 @@
+ 
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
++#include <linux/begonia_android_io.h>
+ #include <linux/fdtable.h>
+ #include <linux/file.h>
+ #include <linux/freezer.h>
+@@ -6068,6 +6069,14 @@ static long binder_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
+ 	if (ret && ret != -EINTR)
+ 		pr_info("%d:%d ioctl %x %lx returned %d\n", proc->pid, current->pid, cmd, arg, ret);
+ err_unlocked:
++#ifdef CONFIG_BEGONIA_ANDROID_IO
++	if (cmd == BINDER_VERSION)
++		begonia_io_record(BIO_BINDER_VERSION, ret);
++	else if (cmd == BINDER_SET_CONTEXT_MGR || cmd == BINDER_SET_CONTEXT_MGR_EXT)
++		begonia_io_record(BIO_BINDER_MANAGER, ret);
++	else if (cmd == BINDER_WRITE_READ)
++		begonia_io_record(BIO_BINDER_RW, ret);
++#endif
+ 	trace_binder_ioctl_done(ret);
+ 	return ret;
+ }
+diff --git a/drivers/dma-buf/heaps/begonia_ion_compat.c b/drivers/dma-buf/heaps/begonia_ion_compat.c
+index c3e26a2e4..cfa158951 100644
+--- a/drivers/dma-buf/heaps/begonia_ion_compat.c
++++ b/drivers/dma-buf/heaps/begonia_ion_compat.c
+@@ -12,6 +12,7 @@
+  * camera, carveout and MVA functionality is deliberately not advertised or
+  * emulated.
+  */
++#include <linux/begonia_android_io.h>
+ #include <linux/compat.h>
+ #include <linux/build_bug.h>
+ #include <linux/dma-buf.h>
+@@ -545,18 +546,18 @@ static long begonia_ion_ioctl_native(struct file *filp, unsigned int cmd,
+ 
+ 	switch (cmd) {
+ 	case BEGONIA_ION_IOC_ALLOC_FD:
+-		return begonia_ion_ioctl_alloc_fd(uarg);
++		return begonia_io_result(BIO_ION_ALLOC, begonia_ion_ioctl_alloc_fd(uarg));
+ 	case BEGONIA_ION_IOC_ALLOC:
+-		return begonia_ion_ioctl_alloc(filp, uarg, false);
++		return begonia_io_result(BIO_ION_ALLOC, begonia_ion_ioctl_alloc(filp, uarg, false));
+ 	case BEGONIA_ION_IOC_FREE:
+ 		return begonia_ion_ioctl_free(filp, uarg);
+ 	case BEGONIA_ION_IOC_MAP:
+ 	case BEGONIA_ION_IOC_SHARE:
+-		return begonia_ion_ioctl_export(filp, uarg);
++		return begonia_io_result(BIO_ION_EXPORT, begonia_ion_ioctl_export(filp, uarg));
+ 	case BEGONIA_ION_IOC_IMPORT:
+-		return begonia_ion_ioctl_import(filp, uarg);
++		return begonia_io_result(BIO_ION_IMPORT, begonia_ion_ioctl_import(filp, uarg));
+ 	case BEGONIA_ION_IOC_SYNC:
+-		return begonia_ion_ioctl_sync(uarg);
++		return begonia_io_result(BIO_ION_SYNC, begonia_ion_ioctl_sync(uarg));
+ 	case BEGONIA_ION_IOC_HEAP_QUERY:
+ 		return begonia_ion_ioctl_heap_query(uarg);
+ 	case BEGONIA_ION_IOC_CUSTOM:
+@@ -578,18 +579,18 @@ static long begonia_ion_ioctl_compat(struct file *filp, unsigned int cmd,
+ 
+ 	switch (cmd) {
+ 	case BEGONIA_ION_IOC_ALLOC_FD:
+-		return begonia_ion_ioctl_alloc_fd(uarg);
++		return begonia_io_result(BIO_ION_ALLOC, begonia_ion_ioctl_alloc_fd(uarg));
+ 	case BEGONIA_ION_IOC_COMPAT_ALLOC:
+-		return begonia_ion_ioctl_alloc(filp, uarg, true);
++		return begonia_io_result(BIO_ION_ALLOC, begonia_ion_ioctl_alloc(filp, uarg, true));
+ 	case BEGONIA_ION_IOC_FREE:
+ 		return begonia_ion_ioctl_free(filp, uarg);
+ 	case BEGONIA_ION_IOC_MAP:
+ 	case BEGONIA_ION_IOC_SHARE:
+-		return begonia_ion_ioctl_export(filp, uarg);
++		return begonia_io_result(BIO_ION_EXPORT, begonia_ion_ioctl_export(filp, uarg));
+ 	case BEGONIA_ION_IOC_IMPORT:
+-		return begonia_ion_ioctl_import(filp, uarg);
++		return begonia_io_result(BIO_ION_IMPORT, begonia_ion_ioctl_import(filp, uarg));
+ 	case BEGONIA_ION_IOC_SYNC:
+-		return begonia_ion_ioctl_sync(uarg);
++		return begonia_io_result(BIO_ION_SYNC, begonia_ion_ioctl_sync(uarg));
+ 	case BEGONIA_ION_IOC_HEAP_QUERY:
+ 		return begonia_ion_ioctl_heap_query(uarg);
+ 	case BEGONIA_ION_IOC_COMPAT_CUSTOM:
+diff --git a/drivers/misc/mediatek/teei/ut_keymaster/ut_keymaster.c b/drivers/misc/mediatek/teei/ut_keymaster/ut_keymaster.c
+index d0f5700f4..99b585838 100644
+--- a/drivers/misc/mediatek/teei/ut_keymaster/ut_keymaster.c
++++ b/drivers/misc/mediatek/teei/ut_keymaster/ut_keymaster.c
+@@ -12,6 +12,7 @@
+  * GNU General Public License for more details.
+  */
+ 
++#include <linux/begonia_android_io.h>
+ #include <linux/kernel.h>
+ #include <linux/platform_device.h>
+ #include <linux/module.h>
+@@ -43,7 +44,7 @@
+ #define KEYMASTER_SIZE			(128 * 1024)
+ #define DEV_NAME			"ut_keymaster"
+ 
+-static int keymaster_major = KEYMASTER_MAJOR;
++
+ static struct class *driver_class;
+ static dev_t devno;
+ struct semaphore keymaster_api_lock;
+@@ -52,20 +53,21 @@ struct keymaster_dev {
+ 	struct cdev cdev;
+ 	struct semaphore sem;
+ };
+-struct keymaster_dev *keymaster_devp;
++static struct keymaster_dev km_storage;
++static struct keymaster_dev *keymaster_devp;
+ 
+ int keymaster_open(struct inode *inode, struct file *filp)
+ {
+ 
+ 	IMSG_DEBUG("!!!!!microtrust kernel open keymaster dev operation!!!\n");
+ 
+-	if (keymaster_devp != NULL)
+-		filp->private_data = keymaster_devp;
++	filp->private_data = smp_load_acquire(&keymaster_devp);
++	if (filp->private_data)
++		return begonia_io_result(BIO_KM_OPEN, 0);
+ 	else {
+ 		IMSG_ERROR("microtrust keymaster_devp is NULL\n");
+-		return -EINVAL;
++		return begonia_io_result(BIO_KM_OPEN, -ENODEV);
+ 	}
+-	return 0;
+ }
+ 
+ int keymaster_release(struct inode *inode, struct file *filp)
+@@ -77,7 +79,8 @@ static long keymaster_ioctl(struct file *filp,
+ 				unsigned int cmd, unsigned long arg)
+ {
+ 
+-	down(&keymaster_api_lock);
++	if (down_interruptible(&keymaster_api_lock))
++		return -ERESTARTSYS;
+ 
+ 	switch (cmd) {
+ 
+@@ -85,8 +88,8 @@ static long keymaster_ioctl(struct file *filp,
+ 		IMSG_DEBUG("microtrust keymaster mem clear.\n");
+ 		break;
+ 	case CMD_KM_MEM_SEND:
+-		if (send_keymaster_command((void *)arg,
+-		KEYMASTER_SIZE)) {
++		if (begonia_io_result(BIO_KM_SEND,
++				       send_keymaster_command((void *)arg, KEYMASTER_SIZE) ? -EFAULT : 0)) {
+ 			IMSG_ERROR("keymaster transfer_data failed.\n");
+ 			up(&keymaster_api_lock);
+ 			return -EFAULT;
+@@ -130,81 +133,59 @@ static const struct file_operations keymaster_fops = {
+ 	.write = keymaster_write,
+ 	.unlocked_ioctl = keymaster_ioctl,
+ #ifdef CONFIG_COMPAT
+-	.compat_ioctl = keymaster_ioctl,
++	.compat_ioctl = compat_ptr_ioctl,
+ #endif
+ 	.open = keymaster_open,
+ 	.release = keymaster_release,
+ };
+ 
+-static void keymaster_setup_cdev(struct keymaster_dev *dev, int index)
++static int km_register(void)
+ {
+-	int err = 0;
+-	int devno = MKDEV(keymaster_major, index);
+-
+-	cdev_init(&dev->cdev, &keymaster_fops);
+-	dev->cdev.owner = keymaster_fops.owner;
+-	err = cdev_add(&dev->cdev, devno, 1);
+-	if (err)
+-		IMSG_ERROR("Error %d adding keymaster %d.\n", err, index);
+-}
+-
+-int keymaster_init(void)
+-{
+-	int result = 0;
+-	struct device *class_dev = NULL;
+-
+-	devno = MKDEV(keymaster_major, 0);
+-	result = alloc_chrdev_region(&devno, 0, 1, DEV_NAME);
+-	keymaster_major = MAJOR(devno);
+-	TZ_SEMA_INIT_0(&(keymaster_api_lock));
+-	if (result < 0)
+-		return result;
+-
+-	driver_class = NULL;
++	struct device *node;
++	int ret;
++
++	TZ_SEMA_INIT_0(&keymaster_api_lock);
++	TZ_SEMA_INIT_1(&km_storage.sem);
++	ret = alloc_chrdev_region(&devno, 0, 1, DEV_NAME);
++	if (ret)
++		return ret;
+ 	driver_class = class_create(THIS_MODULE, DEV_NAME);
+ 	if (IS_ERR(driver_class)) {
+-		result = -ENOMEM;
+-		IMSG_ERROR("ut_keymaster class_create failed %d.\n", result);
+-		goto unregister_chrdev_region;
+-	}
+-
+-	class_dev = device_create(driver_class, NULL, devno, NULL, DEV_NAME);
+-	if (!class_dev) {
+-		result = -ENOMEM;
+-		IMSG_ERROR("keymaster device_create failed %d.\n", result);
+-		goto class_destroy;
++		ret = PTR_ERR(driver_class);
++		goto out_region;
+ 	}
+-	keymaster_devp = NULL;
+-	keymaster_devp = vmalloc(sizeof(struct keymaster_dev));
+-	if (keymaster_devp == NULL) {
+-		result = -ENOMEM;
+-		goto class_device_destroy;
++	cdev_init(&km_storage.cdev, &keymaster_fops);
++	km_storage.cdev.owner = THIS_MODULE;
++	ret = cdev_add(&km_storage.cdev, devno, 1);
++	if (ret)
++		goto out_class;
++	node = device_create(driver_class, NULL, devno, NULL, DEV_NAME);
++	if (IS_ERR(node)) {
++		ret = PTR_ERR(node);
++		cdev_del(&km_storage.cdev);
++		goto out_class;
+ 	}
+-	memset(keymaster_devp, 0, sizeof(struct keymaster_dev));
+-	keymaster_setup_cdev(keymaster_devp, 0);
+-	TZ_SEMA_INIT_1(&keymaster_devp->sem);
+-
+-	IMSG_DEBUG("[%s][%d]create ut_keymaster device node successfully!\n",
+-			__func__, __LINE__);
+-	goto return_fn;
+-
+-class_device_destroy:
+-	device_destroy(driver_class, devno);
+-class_destroy:
++	smp_store_release(&keymaster_devp, &km_storage);
++	return 0;
++out_class:
+ 	class_destroy(driver_class);
+-unregister_chrdev_region:
++out_region:
+ 	unregister_chrdev_region(devno, 1);
+-return_fn:
+-	return result;
++	return ret;
++}
++
++int keymaster_init(void)
++{
++	return begonia_io_result(BIO_KM_NODE, km_register());
+ }
+ 
+ void keymaster_exit(void)
+ {
++	smp_store_release(&keymaster_devp, NULL);
+ 	device_destroy(driver_class, devno);
++	cdev_del(&km_storage.cdev);
+ 	class_destroy(driver_class);
+-	cdev_del(&keymaster_devp->cdev);
+-	vfree(keymaster_devp);
+-	unregister_chrdev_region(MKDEV(keymaster_major, 0), 1);
++	unregister_chrdev_region(devno, 1);
+ }
+ 
+ MODULE_AUTHOR("Microtrust");
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 0cb4bfd92..5245e9bd6 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -222,3 +222,12 @@ config BEGONIA_ANDROID_OBS
+ 	  and is reported as userspace-only, never faked.
+ 
+ endmenu
++
++config BEGONIA_ANDROID_IO
++	bool "Begonia Android interface result counters"
++	depends on BEGONIA_ANDROID_OBS=y && BEGONIA_TEEI_KEYMASTER=y
++	depends on ANDROID_BINDER_IPC=y && BEGONIA_ION_COMPAT=y && USB_F_FS=y
++	default n
++	help
++	  Record aggregate kernel return values, never buffers or credentials.
++	  A successful ioctl is not proof of a successful HAL or TA operation.
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index fdca75886..108d5a732 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -17,3 +17,5 @@ obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpufreq.o
+ 
+ obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpu_idx.o
+ obj-$(CONFIG_BEGONIA_MFG_RAILS) += begonia_mfg_rails.o
++
++obj-$(CONFIG_BEGONIA_ANDROID_IO) += begonia_android_io.o
+diff --git a/drivers/soc/mediatek/begonia_android_io.c b/drivers/soc/mediatek/begonia_android_io.c
+new file mode 100644
+index 000000000..a7eac2674
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_android_io.c
+@@ -0,0 +1,57 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Aggregate kernel return codes only. No Binder objects, fds or TEE data. */
++#include <linux/begonia_android_io.h>
++#include <linux/ktime.h>
++#include <linux/seq_file.h>
++#include <linux/spinlock.h>
++
++static const char * const labels[] = {
++	"binder_version", "binder_manager", "binder_rw",
++	"ffs_bind", "ffs_enable", "ffs_disable",
++	"ion_alloc", "ion_import", "ion_export", "ion_sync",
++	"km_node", "km_open", "km_send"
++};
++struct io_result {
++	u64 ok, failed, first_ns, last_ns;
++	long last_error;
++};
++static DEFINE_SPINLOCK(io_lock);
++static struct io_result results[BIO_STAGES];
++
++void begonia_io_record(enum bio_stage stage, long rc)
++{
++	struct io_result *r;
++	unsigned long flags;
++
++	if ((unsigned int)stage >= BIO_STAGES)
++		return;
++	r = &results[stage];
++	spin_lock_irqsave(&io_lock, flags);
++	r->last_ns = ktime_get_boottime_ns();
++	if (!r->ok && !r->failed)
++		r->first_ns = r->last_ns;
++	if (rc < 0) {
++		r->failed++;
++		r->last_error = rc;
++	} else {
++		r->ok++;
++	}
++	spin_unlock_irqrestore(&io_lock, flags);
++}
++
++void begonia_io_show(struct seq_file *m)
++{
++	unsigned long flags;
++	int i;
++
++	BUILD_BUG_ON(ARRAY_SIZE(labels) != BIO_STAGES);
++	for (i = 0; i < BIO_STAGES; i++) {
++		struct io_result r;
++
++		spin_lock_irqsave(&io_lock, flags);
++		r = results[i];
++		spin_unlock_irqrestore(&io_lock, flags);
++		seq_printf(m, "META\tio_%s\tok=%llu failed=%llu last_errno=%ld first_ns=%llu last_ns=%llu\n",
++			   labels[i], r.ok, r.failed, r.last_error, r.first_ns, r.last_ns);
++	}
++}
+diff --git a/drivers/soc/mediatek/begonia_android_obs.c b/drivers/soc/mediatek/begonia_android_obs.c
+index e5f11e32c..1f7326bcd 100644
+--- a/drivers/soc/mediatek/begonia_android_obs.c
++++ b/drivers/soc/mediatek/begonia_android_obs.c
+@@ -27,6 +27,7 @@
+  * panic/oops/shutdown so the console zone carries it across a warm reset.
+  * No new pstore backend, no memory reservation, no write path to userdata.
+  */
++#include <linux/begonia_android_io.h>
+ #include <linux/kernel.h>
+ #include <linux/init.h>
+ #include <linux/proc_fs.h>
+@@ -684,6 +685,9 @@ static int aobs_show(struct seq_file *m, void *v)
+ 	seq_puts(m, "META\tevent_sources\tsched_process_exec,sched_process_exit,kretprobe:path_mount,android_rvh_selinux_is_initialized\n");
+ 	seq_puts(m, "META\tservice_registration_kernel_source\tnone_userspace_only\n");
+ 	begonia_teei_frontend_show(m);
++#ifdef CONFIG_BEGONIA_ANDROID_IO
++	begonia_io_show(m);
++#endif
+ 	aobs_lineage_show(m);
+ 	seq_printf(m, "#AOBS\tSCHEMA\t%d\n", AOBS_CORE_SCHEMA);
+ 
+diff --git a/drivers/usb/gadget/function/f_fs.c b/drivers/usb/gadget/function/f_fs.c
+index 51fa66d8e..fb6bbc3ee 100644
+--- a/drivers/usb/gadget/function/f_fs.c
++++ b/drivers/usb/gadget/function/f_fs.c
+@@ -14,6 +14,7 @@
+ /* #define DEBUG */
+ /* #define VERBOSE_DEBUG */
+ 
++#include <linux/begonia_android_io.h>
+ #include <linux/blkdev.h>
+ #include <linux/pagemap.h>
+ #include <linux/export.h>
+@@ -3299,7 +3300,7 @@ static int _ffs_func_bind(struct usb_configuration *c,
+ 	return ret;
+ }
+ 
+-static int ffs_func_bind(struct usb_configuration *c,
++static int begonia_do_ffs_bind(struct usb_configuration *c,
+ 			 struct usb_function *f)
+ {
+ 	struct f_fs_opts *ffs_opts = ffs_do_functionfs_bind(f, c);
+@@ -3316,6 +3317,13 @@ static int ffs_func_bind(struct usb_configuration *c,
+ 	return ret;
+ }
+ 
++static int ffs_func_bind(struct usb_configuration *c,
++			 struct usb_function *f)
++{
++	return begonia_io_result(BIO_FFS_BIND,
++				 begonia_do_ffs_bind(c, f));
++}
++
+ 
+ /* Other USB function hooks *************************************************/
+ 
+@@ -3326,7 +3334,7 @@ static void ffs_reset_work(struct work_struct *work)
+ 	ffs_data_reset(ffs);
+ }
+ 
+-static int ffs_func_set_alt(struct usb_function *f,
++static int begonia_do_ffs_set_alt(struct usb_function *f,
+ 			    unsigned interface, unsigned alt)
+ {
+ 	struct ffs_function *func = ffs_func_from_usb(f);
+@@ -3364,6 +3372,13 @@ static int ffs_func_set_alt(struct usb_function *f,
+ 	return ret;
+ }
+ 
++static int ffs_func_set_alt(struct usb_function *f,
++			    unsigned interface, unsigned alt)
++{
++	return begonia_io_result(alt == (unsigned)-1 ? BIO_FFS_DISABLE : BIO_FFS_ENABLE,
++				 begonia_do_ffs_set_alt(f, interface, alt));
++}
++
+ static void ffs_func_disable(struct usb_function *f)
+ {
+ 	ffs_func_set_alt(f, 0, (unsigned)-1);
+diff --git a/include/linux/begonia_android_io.h b/include/linux/begonia_android_io.h
+new file mode 100644
+index 000000000..3536d7351
+--- /dev/null
++++ b/include/linux/begonia_android_io.h
+@@ -0,0 +1,24 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _BEGONIA_ANDROID_IO_H
++#define _BEGONIA_ANDROID_IO_H
++
++enum bio_stage {
++	BIO_BINDER_VERSION, BIO_BINDER_MANAGER, BIO_BINDER_RW,
++	BIO_FFS_BIND, BIO_FFS_ENABLE, BIO_FFS_DISABLE,
++	BIO_ION_ALLOC, BIO_ION_IMPORT, BIO_ION_EXPORT, BIO_ION_SYNC,
++	BIO_KM_NODE, BIO_KM_OPEN, BIO_KM_SEND, BIO_STAGES
++};
++
++#ifdef CONFIG_BEGONIA_ANDROID_IO
++struct seq_file;
++void begonia_io_show(struct seq_file *m);
++void begonia_io_record(enum bio_stage stage, long rc);
++#define begonia_io_result(stage, expr) ({ \
++	typeof(expr) __bio_ret = (expr); \
++	begonia_io_record(stage, __bio_ret); \
++	__bio_ret; \
++})
++#else
++#define begonia_io_result(stage, expr) (expr)
++#endif
++#endif

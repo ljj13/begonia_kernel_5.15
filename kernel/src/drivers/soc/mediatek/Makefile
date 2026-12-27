@@ -17,3 +17,5 @@ obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpufreq.o
 
 obj-$(CONFIG_BEGONIA_GPUFREQ_RO) += begonia_gpu_idx.o
 obj-$(CONFIG_BEGONIA_MFG_RAILS) += begonia_mfg_rails.o
+
+obj-$(CONFIG_BEGONIA_ANDROID_IO) += begonia_android_io.o

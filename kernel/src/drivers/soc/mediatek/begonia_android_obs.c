@@ -27,6 +27,7 @@
  * panic/oops/shutdown so the console zone carries it across a warm reset.
  * No new pstore backend, no memory reservation, no write path to userdata.
  */
+#include <linux/begonia_android_io.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
 #include <linux/proc_fs.h>
@@ -684,6 +685,9 @@ static int aobs_show(struct seq_file *m, void *v)
 	seq_puts(m, "META\tevent_sources\tsched_process_exec,sched_process_exit,kretprobe:path_mount,android_rvh_selinux_is_initialized\n");
 	seq_puts(m, "META\tservice_registration_kernel_source\tnone_userspace_only\n");
 	begonia_teei_frontend_show(m);
+#ifdef CONFIG_BEGONIA_ANDROID_IO
+	begonia_io_show(m);
+#endif
 	aobs_lineage_show(m);
 	seq_printf(m, "#AOBS\tSCHEMA\t%d\n", AOBS_CORE_SCHEMA);
 

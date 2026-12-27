@@ -222,3 +222,12 @@ config BEGONIA_ANDROID_OBS
 	  and is reported as userspace-only, never faked.
 
 endmenu
+
+config BEGONIA_ANDROID_IO
+	bool "Begonia Android interface result counters"
+	depends on BEGONIA_ANDROID_OBS=y && BEGONIA_TEEI_KEYMASTER=y
+	depends on ANDROID_BINDER_IPC=y && BEGONIA_ION_COMPAT=y && USB_F_FS=y
+	default n
+	help
+	  Record aggregate kernel return values, never buffers or credentials.
+	  A successful ioctl is not proof of a successful HAL or TA operation.

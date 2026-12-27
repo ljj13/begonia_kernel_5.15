@@ -12,6 +12,7 @@
  * camera, carveout and MVA functionality is deliberately not advertised or
  * emulated.
  */
+#include <linux/begonia_android_io.h>
 #include <linux/compat.h>
 #include <linux/build_bug.h>
 #include <linux/dma-buf.h>
@@ -545,18 +546,18 @@ static long begonia_ion_ioctl_native(struct file *filp, unsigned int cmd,
 
 	switch (cmd) {
 	case BEGONIA_ION_IOC_ALLOC_FD:
-		return begonia_ion_ioctl_alloc_fd(uarg);
+		return begonia_io_result(BIO_ION_ALLOC, begonia_ion_ioctl_alloc_fd(uarg));
 	case BEGONIA_ION_IOC_ALLOC:
-		return begonia_ion_ioctl_alloc(filp, uarg, false);
+		return begonia_io_result(BIO_ION_ALLOC, begonia_ion_ioctl_alloc(filp, uarg, false));
 	case BEGONIA_ION_IOC_FREE:
 		return begonia_ion_ioctl_free(filp, uarg);
 	case BEGONIA_ION_IOC_MAP:
 	case BEGONIA_ION_IOC_SHARE:
-		return begonia_ion_ioctl_export(filp, uarg);
+		return begonia_io_result(BIO_ION_EXPORT, begonia_ion_ioctl_export(filp, uarg));
 	case BEGONIA_ION_IOC_IMPORT:
-		return begonia_ion_ioctl_import(filp, uarg);
+		return begonia_io_result(BIO_ION_IMPORT, begonia_ion_ioctl_import(filp, uarg));
 	case BEGONIA_ION_IOC_SYNC:
-		return begonia_ion_ioctl_sync(uarg);
+		return begonia_io_result(BIO_ION_SYNC, begonia_ion_ioctl_sync(uarg));
 	case BEGONIA_ION_IOC_HEAP_QUERY:
 		return begonia_ion_ioctl_heap_query(uarg);
 	case BEGONIA_ION_IOC_CUSTOM:
@@ -578,18 +579,18 @@ static long begonia_ion_ioctl_compat(struct file *filp, unsigned int cmd,
 
 	switch (cmd) {
 	case BEGONIA_ION_IOC_ALLOC_FD:
-		return begonia_ion_ioctl_alloc_fd(uarg);
+		return begonia_io_result(BIO_ION_ALLOC, begonia_ion_ioctl_alloc_fd(uarg));
 	case BEGONIA_ION_IOC_COMPAT_ALLOC:
-		return begonia_ion_ioctl_alloc(filp, uarg, true);
+		return begonia_io_result(BIO_ION_ALLOC, begonia_ion_ioctl_alloc(filp, uarg, true));
 	case BEGONIA_ION_IOC_FREE:
 		return begonia_ion_ioctl_free(filp, uarg);
 	case BEGONIA_ION_IOC_MAP:
 	case BEGONIA_ION_IOC_SHARE:
-		return begonia_ion_ioctl_export(filp, uarg);
+		return begonia_io_result(BIO_ION_EXPORT, begonia_ion_ioctl_export(filp, uarg));
 	case BEGONIA_ION_IOC_IMPORT:
-		return begonia_ion_ioctl_import(filp, uarg);
+		return begonia_io_result(BIO_ION_IMPORT, begonia_ion_ioctl_import(filp, uarg));
 	case BEGONIA_ION_IOC_SYNC:
-		return begonia_ion_ioctl_sync(uarg);
+		return begonia_io_result(BIO_ION_SYNC, begonia_ion_ioctl_sync(uarg));
 	case BEGONIA_ION_IOC_HEAP_QUERY:
 		return begonia_ion_ioctl_heap_query(uarg);
 	case BEGONIA_ION_IOC_COMPAT_CUSTOM:

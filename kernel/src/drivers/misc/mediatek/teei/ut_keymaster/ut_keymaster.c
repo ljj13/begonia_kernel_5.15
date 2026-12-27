@@ -12,6 +12,7 @@
  * GNU General Public License for more details.
  */
 
+#include <linux/begonia_android_io.h>
 #include <linux/kernel.h>
 #include <linux/platform_device.h>
 #include <linux/module.h>
@@ -43,7 +44,7 @@
 #define KEYMASTER_SIZE			(128 * 1024)
 #define DEV_NAME			"ut_keymaster"
 
-static int keymaster_major = KEYMASTER_MAJOR;
+
 static struct class *driver_class;
 static dev_t devno;
 struct semaphore keymaster_api_lock;
@@ -52,20 +53,21 @@ struct keymaster_dev {
 	struct cdev cdev;
 	struct semaphore sem;
 };
-struct keymaster_dev *keymaster_devp;
+static struct keymaster_dev km_storage;
+static struct keymaster_dev *keymaster_devp;
 
 int keymaster_open(struct inode *inode, struct file *filp)
 {
 
 	IMSG_DEBUG("!!!!!microtrust kernel open keymaster dev operation!!!\n");
 
-	if (keymaster_devp != NULL)
-		filp->private_data = keymaster_devp;
+	filp->private_data = smp_load_acquire(&keymaster_devp);
+	if (filp->private_data)
+		return begonia_io_result(BIO_KM_OPEN, 0);
 	else {
 		IMSG_ERROR("microtrust keymaster_devp is NULL\n");
-		return -EINVAL;
+		return begonia_io_result(BIO_KM_OPEN, -ENODEV);
 	}
-	return 0;
 }
 
 int keymaster_release(struct inode *inode, struct file *filp)
@@ -77,7 +79,8 @@ static long keymaster_ioctl(struct file *filp,
 				unsigned int cmd, unsigned long arg)
 {
 
-	down(&keymaster_api_lock);
+	if (down_interruptible(&keymaster_api_lock))
+		return -ERESTARTSYS;
 
 	switch (cmd) {
 
@@ -85,8 +88,8 @@ static long keymaster_ioctl(struct file *filp,
 		IMSG_DEBUG("microtrust keymaster mem clear.\n");
 		break;
 	case CMD_KM_MEM_SEND:
-		if (send_keymaster_command((void *)arg,
-		KEYMASTER_SIZE)) {
+		if (begonia_io_result(BIO_KM_SEND,
+				       send_keymaster_command((void *)arg, KEYMASTER_SIZE) ? -EFAULT : 0)) {
 			IMSG_ERROR("keymaster transfer_data failed.\n");
 			up(&keymaster_api_lock);
 			return -EFAULT;
@@ -130,81 +133,59 @@ static const struct file_operations keymaster_fops = {
 	.write = keymaster_write,
 	.unlocked_ioctl = keymaster_ioctl,
 #ifdef CONFIG_COMPAT
-	.compat_ioctl = keymaster_ioctl,
+	.compat_ioctl = compat_ptr_ioctl,
 #endif
 	.open = keymaster_open,
 	.release = keymaster_release,
 };
 
-static void keymaster_setup_cdev(struct keymaster_dev *dev, int index)
+static int km_register(void)
 {
-	int err = 0;
-	int devno = MKDEV(keymaster_major, index);
+	struct device *node;
+	int ret;
 
-	cdev_init(&dev->cdev, &keymaster_fops);
-	dev->cdev.owner = keymaster_fops.owner;
-	err = cdev_add(&dev->cdev, devno, 1);
-	if (err)
-		IMSG_ERROR("Error %d adding keymaster %d.\n", err, index);
+	TZ_SEMA_INIT_0(&keymaster_api_lock);
+	TZ_SEMA_INIT_1(&km_storage.sem);
+	ret = alloc_chrdev_region(&devno, 0, 1, DEV_NAME);
+	if (ret)
+		return ret;
+	driver_class = class_create(THIS_MODULE, DEV_NAME);
+	if (IS_ERR(driver_class)) {
+		ret = PTR_ERR(driver_class);
+		goto out_region;
+	}
+	cdev_init(&km_storage.cdev, &keymaster_fops);
+	km_storage.cdev.owner = THIS_MODULE;
+	ret = cdev_add(&km_storage.cdev, devno, 1);
+	if (ret)
+		goto out_class;
+	node = device_create(driver_class, NULL, devno, NULL, DEV_NAME);
+	if (IS_ERR(node)) {
+		ret = PTR_ERR(node);
+		cdev_del(&km_storage.cdev);
+		goto out_class;
+	}
+	smp_store_release(&keymaster_devp, &km_storage);
+	return 0;
+out_class:
+	class_destroy(driver_class);
+out_region:
+	unregister_chrdev_region(devno, 1);
+	return ret;
 }
 
 int keymaster_init(void)
 {
-	int result = 0;
-	struct device *class_dev = NULL;
-
-	devno = MKDEV(keymaster_major, 0);
-	result = alloc_chrdev_region(&devno, 0, 1, DEV_NAME);
-	keymaster_major = MAJOR(devno);
-	TZ_SEMA_INIT_0(&(keymaster_api_lock));
-	if (result < 0)
-		return result;
-
-	driver_class = NULL;
-	driver_class = class_create(THIS_MODULE, DEV_NAME);
-	if (IS_ERR(driver_class)) {
-		result = -ENOMEM;
-		IMSG_ERROR("ut_keymaster class_create failed %d.\n", result);
-		goto unregister_chrdev_region;
-	}
-
-	class_dev = device_create(driver_class, NULL, devno, NULL, DEV_NAME);
-	if (!class_dev) {
-		result = -ENOMEM;
-		IMSG_ERROR("keymaster device_create failed %d.\n", result);
-		goto class_destroy;
-	}
-	keymaster_devp = NULL;
-	keymaster_devp = vmalloc(sizeof(struct keymaster_dev));
-	if (keymaster_devp == NULL) {
-		result = -ENOMEM;
-		goto class_device_destroy;
-	}
-	memset(keymaster_devp, 0, sizeof(struct keymaster_dev));
-	keymaster_setup_cdev(keymaster_devp, 0);
-	TZ_SEMA_INIT_1(&keymaster_devp->sem);
-
-	IMSG_DEBUG("[%s][%d]create ut_keymaster device node successfully!\n",
-			__func__, __LINE__);
-	goto return_fn;
-
-class_device_destroy:
-	device_destroy(driver_class, devno);
-class_destroy:
-	class_destroy(driver_class);
-unregister_chrdev_region:
-	unregister_chrdev_region(devno, 1);
-return_fn:
-	return result;
+	return begonia_io_result(BIO_KM_NODE, km_register());
 }
 
 void keymaster_exit(void)
 {
+	smp_store_release(&keymaster_devp, NULL);
 	device_destroy(driver_class, devno);
+	cdev_del(&km_storage.cdev);
 	class_destroy(driver_class);
-	cdev_del(&keymaster_devp->cdev);
-	vfree(keymaster_devp);
-	unregister_chrdev_region(MKDEV(keymaster_major, 0), 1);
+	unregister_chrdev_region(devno, 1);
 }
 
 MODULE_AUTHOR("Microtrust");
