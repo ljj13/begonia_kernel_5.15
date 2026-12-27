@@ -18,13 +18,15 @@ static void spi_message_add_tail(struct spi_transfer *t, struct spi_message *m)
 {
 	assert(m->n < 4); m->x[m->n++] = t;
 }
+static unsigned int expected_addr, expected_len;
+static u8 source[NVT_PROTO_MAX_TRANSFER];
 static int spi_sync(struct spi_device *s, struct spi_message *m)
 {
-	unsigned int i, start = m->n == 4;
+	unsigned int i, start = m->n == 4 || expected_len;
 	s->count++;
 	if (start) {
 		assert(m->x[0]->cs_change && m->x[0]->len == 3);
-		assert(!memcmp(m->x[0]->tx_buf,"\xff\x03\xec",3));
+		if (!expected_len) assert(!memcmp(m->x[0]->tx_buf,"\xff\x03\xec",3));
 	}
 	for (i=0;i<m->n;i++) {
 		assert(!m->x[i]->cs_change || (start && !i));
@@ -32,7 +34,13 @@ static int spi_sync(struct spi_device *s, struct spi_message *m)
 		m->actual_length += m->x[i]->len;
 	}
 	assert(m->x[start]->len == 1);
-	if (m->n == 2) {
+	if (expected_len) {
+		const u8 *page = m->x[0]->tx_buf;
+		assert(m->n==3 && page[0]==0xff && (*m->x[1]->tx_buf & 0x80));
+		assert(((page[1]<<15u)|(page[2]<<7u)|(*m->x[1]->tx_buf & 127u))==expected_addr);
+		assert(m->x[2]->len==expected_len && m->x[2]->tx_buf!=source);
+		assert(!memcmp(m->x[2]->tx_buf,source,expected_len));
+	} else if (m->n == 2) {
 		assert(*m->x[0]->tx_buf == 0xfe && *m->x[1]->tx_buf == 0x69);
 	} else {
 		assert(*m->x[start]->tx_buf == 0x4e && m->x[start+1]->len == 1);
@@ -48,7 +56,8 @@ static int spi_sync(struct spi_device *s, struct spi_message *m)
 int main(void)
 {
 	struct spi_device spi = { .max_msg=11,.max_xfer=6,.fill=0xff };
-	u8 page[3],cmd,status,buf[6],tx[8]={0x4e},rx[8],write_cmd[]={0xfe,0x69};
+	static u8 buf[NVT_PROTO_MAX_TRANSFER];
+	u8 page[3],cmd,status,tx[8]={0x4e},rx[8],write_cmd[]={0xfe,0x69};
 	struct nvt_split s = { &spi,page,&cmd,&status,buf };
 	unsigned int i, actual, count;
 	for(i=0;i<256;i++) {
@@ -79,5 +88,37 @@ int main(void)
 	assert(nvt_split_sync(&s,tx,NULL,8,&actual,false)==-EINVAL);
 	assert(nvt_split_sync(&s,write_cmd,rx,2,&actual,false)==-EINVAL);
 	assert(count==spi.count);
+	for (i=0;i<sizeof(source);i++) source[i]=i*37;
+	for (i=0;i<128;i++) for (unsigned int j=0;j<128;j++) {
+		spi.max_msg=i; spi.max_xfer=j;
+		unsigned int limit=(i<=4 || j<3)?0:(j<i-4?j:i-4);
+		assert(nvt_split_limit(&s)==limit);
+		count=spi.count;
+		assert(nvt_split_sram(&s,0,source,limit+1,&actual)==-EMSGSIZE);
+		assert(!actual && count==spi.count);
+	}
+	spi.max_msg=spi.max_xfer=~0U;
+	assert(nvt_split_limit(&s)==sizeof(source));
+	expected_len=1;
+	for (i=0;i<0x800000;i++) {
+		expected_addr=i;
+		assert(!nvt_split_sram(&s,i,source,1,&actual) && actual==5);
+	}
+	expected_addr=0; expected_len=sizeof(source);
+	assert(!nvt_split_sram(&s,0,source,expected_len,&actual));
+	assert(actual==expected_len+4);
+	for (i=1;i<=expected_len+4;i+=127) {
+		spi.short_by=i;
+		assert(nvt_split_sram(&s,0,source,expected_len,&actual)==-EMSGSIZE);
+	}
+	spi.short_by=0; spi.status=-EPIPE;
+	assert(nvt_split_sram(&s,0,source,expected_len,&actual)==-EPIPE);
+	count=spi.count;
+	assert(nvt_split_region(0,~0U)==-ERANGE);
+	assert(nvt_split_sram(&s,0x7fffff,source,2,&actual)==-ERANGE);
+	assert(nvt_split_sram(&s,0x800000,source,1,&actual)==-ERANGE);
+	assert(nvt_split_sram(&s,0,source,0,&actual)==-EINVAL);
+	assert(spi.count==count);
+	puts("PASS FORCE_PAGE 8388608 addresses, 16384 controller limits, 63KiB payload and truncated transfers");
 	puts("PASS split SPI: all status bytes, 11 short lengths, CS/page order, transport errors, all-FF/00 rejection; no hardware evidence");
 }

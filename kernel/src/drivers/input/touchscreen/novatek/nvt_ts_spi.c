@@ -236,11 +236,14 @@ static int nvt_spi_transfer_once(void *ctx, const u8 *tx, u8 *rx,
 }
 
 /* All SPI helpers below must be called with ts->lock held. */
+#ifndef CONFIG_BEGONIA_NVT_SPLIT
 static int nvt_spi_xfer_locked(struct nvt_ts_data *ts, const u8 *tx, u8 *rx,
 			       size_t len)
 {
 	return nvt_transport_xfer(&ts->wire.ops, tx, rx, len);
 }
+
+#endif
 
 static int nvt_write_locked(struct nvt_ts_data *ts, const u8 *buf, u16 len)
 {
@@ -593,12 +596,26 @@ static void nvt_fw_pkg_release(struct nvt_fw_pkg *pkg)
 static int nvt_write_sram_locked(struct nvt_ts_data *ts, const u8 *fwdata,
 				 u32 sram_addr, u32 size, u32 bin_addr)
 {
-	u8 *tx = ts->tx_buf;
 	int ret;
+#ifdef CONFIG_BEGONIA_NVT_SPLIT
+	u32 cap = nvt_split_limit(&ts->split);
+	unsigned int actual;
+
+	if (!cap)
+		return -EMSGSIZE;
+#else
+	u8 *tx = ts->tx_buf;
+	u32 cap = NVT_TRANSFER_LEN;
+#endif
 
 	while (size) {
-		u32 len = min_t(u32, size, NVT_TRANSFER_LEN);
+		u32 len = min_t(u32, size, cap);
 
+#ifdef CONFIG_BEGONIA_NVT_SPLIT
+		ret = nvt_split_sram(&ts->split, sram_addr, fwdata + bin_addr,
+				     len, &actual);
+		begonia_touch_diag_note_xfer(false, ret, len + 4, actual);
+#else
 		ret = nvt_set_page_locked(ts, sram_addr);
 		if (ret)
 			return ret;
@@ -606,6 +623,7 @@ static int nvt_write_sram_locked(struct nvt_ts_data *ts, const u8 *fwdata,
 		tx[0] = (sram_addr & 0x7F) | 0x80;
 		memcpy(tx + 1, fwdata + bin_addr, len);
 		ret = nvt_spi_xfer_locked(ts, tx, NULL, (size_t)len + 1);
+#endif
 		if (ret)
 			return ret;
 		sram_addr += len;
@@ -649,6 +667,18 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
 	int retry;
 	int ret;
 
+#ifdef CONFIG_BEGONIA_NVT_SPLIT
+	unsigned int i;
+
+	if (!nvt_split_limit(&ts->split))
+		return -EMSGSIZE;
+	for (i = 0; i < pkg->nr_parts; i++) {
+		const struct nvt_part *part = &pkg->parts[i];
+
+		if (part->size && nvt_split_region(part->sram_addr, part->size))
+			return -ERANGE;
+	}
+#endif
 	for (retry = 0; retry < 3; retry++) {
 		dev_info(ts->dev,
 			 NVT_LOG_PREFIX "firmware download attempt %d: %s (%zu bytes, %u partitions)\n",

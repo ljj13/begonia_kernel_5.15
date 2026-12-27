@@ -5130,3 +5130,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §69 C.39 主动 ADC 的迟到转换与温度参考漂移
 - 第 112 补丁，tree 131fc68c4dc7584e349d6dffdb118d550da1def3。p339_fg 独立实验目标保留被动对照。电压只请求 ADC0；温度按 VBIF11 → NTC3 → VBIF11 采样，以两次参考均值换算，越界拒绝，参考变化超过 xiaomi,vbif-max-drift-mv 返回 -EAGAIN。默认要求两次毫伏数相等；这是保守实验策略，并非 PMIC 精度保证。
 - 写请求返回不确定或等候超时后，本实例禁止再次触发 AUXADC，以免上轮迟到 RDY 被当成本轮结果；不复位共享 ADC，须外部确认静止后重新探测。独立 FGADC 锁存释放与 FG_ON 回滚均读回验证，失败保留清理标志。ASan/UBSan：18 个事务注错、静默丢写、迟到转换隔离和 4096 种末次 VBIF 原码通过。Thin-LTO 最终链接存在 fg_probe、fg_get、bfg_convert、bfg_release 和 begonia_battery_probe。未上机，不能证明 E5 旧值现象已在硬件消失。
+- 第 111 补丁 hosted 52162187531、第 112 补丁 CI 52165115658 和 hosted 52165116860 均成功。
+
+## §70 C.40 Novatek 分段固件 SRAM 传输
+- 第 113 补丁，tree f58bde9e349fe04071a219bc3d0584ff22e3841c。按 Dinolek 811c3c80dac3 的 FORCE_PAGE 路径，将每块页选择、CS 翻转、命令与载荷放入同一 SPI 消息，地址 0 亦显式选页。以控制器消息上限减 4、传输上限、63 KiB 三者最小值分块。下载循环复位前检查所有有效分区的 23 位地址及额外末字节；短写中断当前尝试，不猜测游标，沿用原有限整包复位重试。未改面板选择、摘要检查或旧传输协议。
+- 真实头文件的 ASan/UBSan 消息记录器穷举 8388608 个地址、16384 对限额，验证最大块、短写、状态及既有负例。p340_split 本地 Thin-LTO 链接核实 nvt_fw_work_fn、nvt_split_limit、nvt_split_sync、nvt_ts_irq_thread。未下发任何设备固件；页地址可编码不等于芯片支持该内存范围，实机 trim、时序、SRAM CRC 和 IRQ 仍未验证。
