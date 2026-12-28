@@ -5182,3 +5182,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 - 补丁 122，tree 972f746f4a294dd7084797ad9ae1db5524f21295。此前仅比较本次 CAR 与开机锚点，短时间内小于整包容量的复位跳变可能误报为真实电量。现在有 OCV 曲线时必需 xiaomi,car-envelope-ua-ticks-ms 三个板级值（以名义计数标度表示的电流绝对值上限、突发 tick 余量、最大锁存间隔）；不提供推测默认值。无曲线模式不发布容量。电流校准字段也必须严格单值。
 - 锁存前后取 boottime，以前一轮开始到本轮完成为保守窗口。所有成功锁存均核对带符号模差，过期、倒退、过量变化均撤销容量锚点，电流仍可独立读取；累计以 85 nAh/tick 保留小数。不能排除阈值以内的复位、恒定旧读数或间隔内相抵的脉冲；未校准实机参数。未改被动路径或手机。
 - p339_fg04 本地 Thin-LTO 最终链接 fg_driver、fg_probe、fg_get，ELF 含新属性。ASan/UBSan 验证 1440000 个双向边界及相邻拒绝、200000 步分数积分、半圈差、时间回退和失效；旧 LK 与 OCV 测试同步通过。
+- 122 CI 52193586593 通过，full-build 52193587689 首次下载 AOSP 时 HTTP 503 Backend.max_conn reached，在原提交重跑。Windows 11/11。
+
+## §80 C.41 Panfrost 运行时恢复顺序
+- 补丁 123，tree 149a16a6b0abc002cf559aade53f36f82cc006c7。MT6785 双轨路径在 devfreq 暂停后按其锁冻结目标请求；休眠时的调频请求返回 EHOSTDOWN。拒绝叠加独立 suspend OPP。恢复时精确重查上一次成功频点，沿用表快照、调压器、PLL 检查，成功后才进入 GPU reset；频点失效或轨道恢复失败不触发复位。恢复 governor 失败时尝试重新暂停并请求 GPU power-off。按 5.15 devfreq.c:1148–1212 的计数先行语义做反向配对，回滚失败另报错，不声称电源已恢复。通用非双轨 PM 路径保留。
+- p341_pan03 本地 Thin-LTO 最终链接 panfrost_device_resume、panfrost_device_suspend、panfrost_mt6785_set_opp。提取实际回调进行 ASan/UBSan 测试，96 种替身故障/初始计数组合通过，检查冻结拒绝、重试、复位顺序与计数平衡；不是实际 governor 嵌套、运行时电源域或芯片复位测试。底层 reset 和 power-off 仍为 void 接口，未证明真实硬件成功。

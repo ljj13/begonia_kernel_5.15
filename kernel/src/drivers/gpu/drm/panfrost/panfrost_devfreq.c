@@ -33,6 +33,9 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
 	struct panfrost_device *pfdev = dev_get_drvdata(dev);
 	int ret;
 
+	/* devfreq serializes targets, including PM QoS updates, under lock. */
+	if (pfdev->comp->set_opp && pfdev->pfdevfreq.opp_frozen)
+		return -EHOSTDOWN;
 	opp = devfreq_recommended_opp(dev, freq, flags);
 	if (IS_ERR(opp))
 		return PTR_ERR(opp);
@@ -136,6 +139,11 @@ add_table:
 			ret = 0;
 		return ret;
 	}
+	/* A second suspend OPP policy would issue targets while the domains
+	 * are gated. This profile uses the last successful devfreq OPP.
+	 */
+	if (pfdev->comp->set_opp && dev_pm_opp_get_suspend_opp_freq(dev))
+		return -EINVAL;
 	pfdevfreq->opp_of_table_added = true;
 
 	spin_lock_init(&pfdevfreq->lock);
@@ -204,6 +212,79 @@ void panfrost_devfreq_fini(struct panfrost_device *pfdev)
 		devm_devfreq_remove_device(pfdev->dev, pfdevfreq->devfreq);
 		pfdevfreq->devfreq = NULL;
 	}
+}
+
+/* Android 5.15 changes suspend_count before invoking the governor, even
+ * on error. Balance each failed transition without holding df->lock across
+ * the governor callbacks (which may synchronously drain delayed work).
+ */
+int panfrost_opp_freeze(struct panfrost_device *pfdev)
+{
+	struct panfrost_devfreq *p = &pfdev->pfdevfreq;
+	struct devfreq *df = p->devfreq;
+	int ret;
+
+	if (!df)
+		return -ENODEV;
+	ret = devfreq_suspend_device(df);
+	if (ret) {
+		if (devfreq_resume_device(df))
+			dev_err(pfdev->dev, "devfreq suspend rollback failed\n");
+		return ret;
+	}
+	mutex_lock(&df->lock);
+	p->opp_frozen = true;
+	mutex_unlock(&df->lock);
+	return 0;
+}
+
+int panfrost_opp_restore(struct panfrost_device *pfdev)
+{
+	struct panfrost_devfreq *p = &pfdev->pfdevfreq;
+	struct devfreq *df = p->devfreq;
+	struct dev_pm_opp *opp;
+	int ret;
+
+	if (!df)
+		return -ENODEV;
+	mutex_lock(&df->lock);
+	if (!p->opp_frozen) {
+		ret = -EINVAL;
+		goto out;
+	}
+	opp = dev_pm_opp_find_freq_exact(pfdev->dev, df->previous_freq, true);
+	if (IS_ERR(opp)) {
+		ret = PTR_ERR(opp);
+		goto out;
+	}
+	/* Reconcile both selectors and PLL before the first GPU reset. */
+	ret = pfdev->comp->set_opp(pfdev, opp, false);
+	dev_pm_opp_put(opp);
+out:
+	mutex_unlock(&df->lock);
+	return ret;
+}
+
+int panfrost_opp_thaw(struct panfrost_device *pfdev)
+{
+	struct panfrost_devfreq *p = &pfdev->pfdevfreq;
+	struct devfreq *df = p->devfreq;
+	unsigned long flags;
+	int ret;
+
+	spin_lock_irqsave(&p->lock, flags);
+	panfrost_devfreq_reset(p);
+	spin_unlock_irqrestore(&p->lock, flags);
+	ret = devfreq_resume_device(df);
+	if (ret) {
+		if (devfreq_suspend_device(df))
+			dev_err(pfdev->dev, "devfreq resume rollback failed\n");
+		return ret;
+	}
+	mutex_lock(&df->lock);
+	p->opp_frozen = false;
+	mutex_unlock(&df->lock);
+	return 0;
 }
 
 void panfrost_devfreq_resume(struct panfrost_device *pfdev)

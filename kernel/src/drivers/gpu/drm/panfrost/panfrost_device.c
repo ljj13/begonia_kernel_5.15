@@ -417,7 +417,18 @@ int panfrost_device_resume(struct device *dev)
 {
 	struct platform_device *pdev = to_platform_device(dev);
 	struct panfrost_device *pfdev = platform_get_drvdata(pdev);
+	int ret;
 
+	if (pfdev->comp->set_opp) {
+		ret = panfrost_opp_restore(pfdev);
+		if (ret)
+			return ret;
+		panfrost_device_reset(pfdev);
+		ret = panfrost_opp_thaw(pfdev);
+		if (ret)
+			panfrost_gpu_power_off(pfdev);
+		return ret;
+	}
 	panfrost_device_reset(pfdev);
 	panfrost_devfreq_resume(pfdev);
 
@@ -432,7 +443,14 @@ int panfrost_device_suspend(struct device *dev)
 	if (!panfrost_job_is_idle(pfdev))
 		return -EBUSY;
 
-	panfrost_devfreq_suspend(pfdev);
+	if (pfdev->comp->set_opp) {
+		int ret = panfrost_opp_freeze(pfdev);
+
+		if (ret)
+			return ret;
+	} else {
+		panfrost_devfreq_suspend(pfdev);
+	}
 	panfrost_gpu_power_off(pfdev);
 
 	return 0;

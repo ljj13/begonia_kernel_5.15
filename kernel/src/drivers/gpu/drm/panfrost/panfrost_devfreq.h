@@ -30,6 +30,7 @@ struct panfrost_devfreq {
 	struct thermal_cooling_device *cooling;
 	struct devfreq_simple_ondemand_data gov_data;
 	bool opp_of_table_added;
+	bool opp_frozen; /* devfreq->lock */
 
 	ktime_t busy_time;
 	ktime_t idle_time;
@@ -45,6 +46,9 @@ struct panfrost_devfreq {
 int panfrost_devfreq_init(struct panfrost_device *pfdev);
 void panfrost_devfreq_fini(struct panfrost_device *pfdev);
 
+int panfrost_opp_freeze(struct panfrost_device *pfdev);
+int panfrost_opp_restore(struct panfrost_device *pfdev);
+int panfrost_opp_thaw(struct panfrost_device *pfdev);
 void panfrost_devfreq_resume(struct panfrost_device *pfdev);
 void panfrost_devfreq_suspend(struct panfrost_device *pfdev);
 
