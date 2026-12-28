@@ -23,7 +23,7 @@ struct begonia_bat_profile {int rows; u32 q[128],v[128];};
 #include "begonia_fg_track.h"
 #define NSEC_PER_MSEC 1000000
 struct device_node {int lk,fixed,limit,table;};
-struct bfg {struct begonia_bat_profile profile;u32 full,ocv,base_uah,lk_deadline_ms,drift_mv;struct bfg_track track;int bus,adc;bool stopped,anchored;};
+struct bfg {struct begonia_bat_profile profile;u32 full,ocv,base_uah,lk_deadline_ms,drift_mv;struct bfg_track track;int bus,adc;bool stopped,anchored,sleeping;};
 struct bfg_raw {u32 car;};
 enum power_supply_property {POWER_SUPPLY_PROP_CURRENT_NOW,POWER_SUPPLY_PROP_CURRENT_AVG,POWER_SUPPLY_PROP_TEMP,POWER_SUPPLY_PROP_VOLTAGE_NOW,POWER_SUPPLY_PROP_CHARGE_COUNTER,POWER_SUPPLY_PROP_CAPACITY};
 static u64 now;

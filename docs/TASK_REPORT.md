@@ -5193,3 +5193,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 - 补丁 124，tree c9cd55c361db133b0a03e5fc64be3635cd95e6aa。更正 §80 的接口描述：5.15 的 soft_reset 本身返回 int，但原 panfrost_device_reset 是 void 并丢弃返回值；power_off 旧实现向三个掩码写零。MT6785 实验路径现在直接处理 soft_reset 错误，未成功不执行后续核心上电、MMU 恢复或作业中断使能。
 - 参考 mkukuruza 91d9e26ce3f7 panfrost_gpu.c:451–503，使用实际 present 低字掩码，上电 L2→shader→tiler，断电 shader→tiler→L2。拒绝空掩码、高字和异常 READY，先等待 PWRTRANS 清零，再联合确认 READY 和 PWRTRANS；子单元超时不继续关 L2。探测与恢复上电失败尝试逆向清理；运行时休眠失败尝试重建并解冻，成功才返回 EAGAIN，否则 EIO。未改调度器超时复位路径及通用 SoC 原有路径，设备移除仍只能记录掉电失败，不是实机电源保证。
 - p341_pan04 本地 Thin-LTO 链接 panfrost_mt6785_cores、mt6785_core_step、panfrost_device_resume/suspend。ASan/UBSan 768 个 PM 替身组合、上下电顺序、12 个 READY/PWRTRANS 故障及忙、异常 READY、高位掩码用例通过。无实际 GPU 供电或设备操作。
+- 补丁 124 CI 52199297887、full-build 52199298969 成功，Windows 11/11。
+
+## §82 C.39 主动 FGADC 休眠和恢复
+- 补丁 125，tree fafb2383fa0ad518cb1ac7c5033db25cd0433b21。实验驱动在系统 suspend/freeze 前与属性读争用同一把锁，排空软件事务，只回收自身 dirty 锁存并核验空闲；失败不放行，休眠期间读返回 EHOSTDOWN。恢复只核验空闲和 FG_ON，不清外来命令、不重开 FG、不解除 ADC 隔离。普通唤醒不重置 CAR 时间窗；映像恢复丢弃旧锚点及开关所有权。无依据确认此前超时 ADC 的硬件完成，仍需外部静默保证。
+- p339_fg05 Thin-LTO 实链 fg_pm、fg_suspend/resume/restore。主机 ASan/UBSan 128 组回调故障、互斥排空及 shutdown 优先级通过，OCV 和 CAR 窗口回归通过；不代表手机实际休眠或真实容量验收。

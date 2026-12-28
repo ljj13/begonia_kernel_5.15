@@ -22,7 +22,7 @@ struct bfg {
 	struct begonia_bat_profile profile;
 	struct bfg_track track;
 	u32 rfg, tune, full, base_uah, ocv, lk_deadline_ms;
-	bool anchored, stopped;
+	bool anchored, stopped, sleeping;
 };
 
 static int fg_read(void *map, unsigned int reg, unsigned int *v)
@@ -75,6 +75,8 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 
 	if (g->stopped)
 		return -ESHUTDOWN;
+	if (g->sleeping)
+		return -EHOSTDOWN;
 	if (prop == POWER_SUPPLY_PROP_TEMP)
 		return bfg_temperature(&g->adc, g->drift_mv, out);
 	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
@@ -289,6 +291,81 @@ static int fg_probe(struct platform_device *pdev)
 	return PTR_ERR_OR_ZERO(devm_power_supply_register(dev, &fg_desc, &cfg));
 }
 
+/* Drain sysfs/uevent reads before the parent regmap becomes unavailable.
+ * Keep FG_ON untouched across sleep: cycling it would lose the CAR base.
+ * No ADC request is ever retried or unquarantined by system resume.
+ */
+static int __maybe_unused fg_suspend(struct device *dev)
+{
+	struct bfg *g = dev_get_drvdata(dev);
+	int ret = 0;
+
+	mutex_lock(&g->lock);
+	if (g->stopped || g->sleeping)
+		goto out;
+	if (g->bus.dirty)
+		ret = bfg_release(&g->bus);
+	if (!ret)
+		ret = bfg_idle(&g->bus);
+	if (ret)
+		g->anchored = false;
+	else
+		g->sleeping = true;
+out:
+	mutex_unlock(&g->lock);
+	return ret;
+}
+
+static int __maybe_unused fg_resume(struct device *dev)
+{
+	struct bfg *g = dev_get_drvdata(dev);
+	unsigned int status;
+	int ret = 0;
+
+	mutex_lock(&g->lock);
+	if (g->stopped || !g->sleeping)
+		goto out;
+	/* Never re-enable a gauge or clear a foreign latch on resume. */
+	ret = bfg_idle(&g->bus);
+	if (!ret)
+		ret = g->bus.read(g->bus.ctx, BFG_ON_REG, &status);
+	if (!ret && !(status & 1))
+		ret = -EIO;
+	if (ret) {
+		g->anchored = false;
+		goto out;
+	}
+	g->sleeping = false;
+	/* The first successful post-resume latch must still pass the
+	 * boottime and delta envelope; do not move either endpoint here.
+	 */
+out:
+	mutex_unlock(&g->lock);
+	return ret;
+}
+
+static int __maybe_unused fg_restore(struct device *dev)
+{
+	struct bfg *g = dev_get_drvdata(dev);
+
+	mutex_lock(&g->lock);
+	g->anchored = false;
+	/* Ownership of an enable vote cannot survive a cold restore. */
+	g->bus.restore_off = 0;
+	g->sleeping = true;
+	mutex_unlock(&g->lock);
+	return fg_resume(dev);
+}
+
+static const struct dev_pm_ops fg_pm = {
+#ifdef CONFIG_PM_SLEEP
+	.suspend = fg_suspend, .resume = fg_resume,
+	.freeze = fg_suspend, .thaw = fg_resume,
+	.poweroff = fg_suspend, .restore = fg_restore,
+#endif
+};
+
+
 static void fg_shutdown(struct platform_device *pdev)
 {
 	fg_cleanup(platform_get_drvdata(pdev));
@@ -299,7 +376,7 @@ static const struct of_device_id fg_ids[] = {
 };
 MODULE_DEVICE_TABLE(of, fg_ids);
 static struct platform_driver fg_driver = {
-	.driver = { .name = "begonia-fg-lab", .of_match_table = fg_ids },
+	.driver = { .name = "begonia-fg-lab", .of_match_table = fg_ids, .pm = &fg_pm },
 	.probe = fg_probe, .shutdown = fg_shutdown,
 };
 module_platform_driver(fg_driver);
