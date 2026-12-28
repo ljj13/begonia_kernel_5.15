@@ -13,7 +13,7 @@ pre = r'''
 #include <assert.h>
 #include <stdio.h>
 struct nvt_ts_data {
-    bool suspended, removing, irq_masked, chip_id_valid, fw_loaded;
+    bool suspended, removing, irq_masked, chip_id_valid, fw_loaded, contacts_live;
     int park_error, irq, lock, fw_work, max_fingers;
     void *fw_wq;
 };

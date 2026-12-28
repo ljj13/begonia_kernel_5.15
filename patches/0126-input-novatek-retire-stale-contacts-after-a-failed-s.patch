@@ -1,0 +1,110 @@
+From 32ed1ffcf866ae5e407ec1276949560b608eb305 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 09:48:21 +0800
+Subject: [PATCH] input: novatek: retire stale contacts after a failed split
+ IRQ frame
+
+---
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 36 +++++++++++++++++--
+ 1 file changed, 33 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 5b844e984..0ce6af75b 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -157,6 +157,7 @@ struct nvt_ts_data {
+ 	bool fw_loaded;
+ 	bool irq_masked;
+ 	bool first_input_delivered;
++	bool contacts_live;
+ 	int irq;
+ 	unsigned long irq_flags;
+ 
+@@ -1198,6 +1199,22 @@ static void nvt_sink_sync(void *ctx)
+ 	input_sync(ctx);
+ }
+ 
++static void nvt_cancel_contacts_locked(struct nvt_ts_data *ts)
++{
++	unsigned int i;
++
++	lockdep_assert_held(&ts->lock);
++	if (!ts->contacts_live)
++		return;
++	for (i = 0; i < ts->max_fingers; i++) {
++		input_mt_slot(ts->input_dev, i);
++		input_mt_report_slot_state(ts->input_dev, MT_TOOL_FINGER, false);
++	}
++	input_report_key(ts->input_dev, BTN_TOUCH, false);
++	input_sync(ts->input_dev);
++	ts->contacts_live = false;
++}
++
+ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ {
+ 	struct nvt_ts_data *ts = data;
+@@ -1227,7 +1244,7 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ 		dev_err_ratelimited(ts->dev,
+ 				    NVT_LOG_PREFIX "interrupt SPI read failed: %d\n",
+ 				    ret);
+-		goto out_unlock;
++		goto lost_frame;
+ 	}
+ 	ret = nvt_decode_irq(point_data, sizeof(point_data), ts->max_fingers,
+ 			       ts->abs_x_max, ts->abs_y_max, &frame);
+@@ -1237,7 +1254,7 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ 					      ret, 0, 0, 0);
+ 		begonia_touch_diag_note_error(NVT_T17_INPUT_EVENTS, ret,
+ 					     "point frame decode rejected");
+-		goto out_unlock;
++		goto lost_frame;
+ 	}
+ 	points = ret;
+ 	/*
+@@ -1250,18 +1267,28 @@ static irqreturn_t nvt_ts_irq_thread(int irq, void *data)
+ 					      ret, 0, 0, 0);
+ 		begonia_touch_diag_note_error(NVT_T17_INPUT_EVENTS, ret,
+ 					     "touch frame emit to evdev failed");
+-		goto out_unlock;
++		goto lost_frame;
+ 	}
+ 	begonia_touch_diag_note_frame(point_data, sizeof(point_data),
+ 				      points, (unsigned int)points,
+ 				      points > 0 ? frame.point[0].x : 0U,
+ 				      points > 0 ? frame.point[0].y : 0U);
++	ts->contacts_live = points > 0;
+ 	if (points > 0 && !ts->first_input_delivered) {
+ 		ts->first_input_delivered = true;
+ 		begonia_touch_diag_stage_result(NVT_T17_INPUT_EVENTS, 0,
+ 					       "contact submitted to input core");
+ 	}
++	goto out_unlock;
+ 
++lost_frame:
++	/* A dropped final IRQ may be the last edge until the next gesture.
++	 * End the previous contacts once. Do not manufacture a decoded frame
++	 * or mark a first input success on this error path. A transient error
++	 * can consequently split a gesture in the experimental transport.
++	 */
++	if (IS_ENABLED(CONFIG_BEGONIA_NVT_SPLIT))
++		nvt_cancel_contacts_locked(ts);
+ out_unlock:
+ 	mutex_unlock(&ts->lock);
+ 	return IRQ_HANDLED;
+@@ -2564,6 +2591,8 @@ static void nvt_ts_remove_common(struct nvt_ts_data *ts)
+ 
+ 	mutex_lock(&ts->lock);
+ 	ts->removing = true;
++	if (IS_ENABLED(CONFIG_BEGONIA_NVT_SPLIT))
++		nvt_cancel_contacts_locked(ts);
+ 	ts->fw_loaded = false;
+ 	if (!ts->irq_masked) {
+ 		disable_irq_nosync(ts->irq);
+@@ -2653,6 +2682,7 @@ static int nvt_ts_suspend(struct device *dev)
+ 		}
+ 		input_report_key(ts->input_dev, BTN_TOUCH, false);
+ 		input_sync(ts->input_dev);
++		ts->contacts_live = false;
+ 	}
+ 	/* SRAM and ID evidence expire even on an ambiguous sleep write. */
+ 	ts->fw_loaded = false;

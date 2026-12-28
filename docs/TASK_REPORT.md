@@ -5198,3 +5198,8 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §82 C.39 主动 FGADC 休眠和恢复
 - 补丁 125，tree fafb2383fa0ad518cb1ac7c5033db25cd0433b21。实验驱动在系统 suspend/freeze 前与属性读争用同一把锁，排空软件事务，只回收自身 dirty 锁存并核验空闲；失败不放行，休眠期间读返回 EHOSTDOWN。恢复只核验空闲和 FG_ON，不清外来命令、不重开 FG、不解除 ADC 隔离。普通唤醒不重置 CAR 时间窗；映像恢复丢弃旧锚点及开关所有权。无依据确认此前超时 ADC 的硬件完成，仍需外部静默保证。
 - p339_fg05 Thin-LTO 实链 fg_pm、fg_suspend/resume/restore。主机 ASan/UBSan 128 组回调故障、互斥排空及 shutdown 优先级通过，OCV 和 CAR 窗口回归通过；不代表手机实际休眠或真实容量验收。
+- 补丁 125 CI 52202442640 成功，Windows 11/11。
+
+## §83 C.40 Novatek 末帧异常的输入清理
+- 补丁 126，tree dd7b0439a0dd6e2bc954acac9be4be7fe5b565fb。若最后一次 IRQ 发生 SPI 失败、解码拒绝或提交失败，下一次中断可能要等到后续手势。分段实验配置在此前确有活动触点时清空所有 MT 槽并释放 BTN_TOUCH，一次同步后连续错误不重复释放；移除时同样清理。故障不生成坐标或首次触摸成功证据。代价是瞬时故障可能切断一个连续手势。对照配置不启用故障释放，芯片 ID 和固件校验不变。
+- p340_split04 本地 Thin-LTO 实链 nvt_ts_irq_thread、nvt_cancel_contacts_locked、nvt_ts_suspend。ASan/UBSan 生产 IRQ 控制流 312500 个六步序列、63 种门禁状态，PM 128 组合通过。测试替代 SPI、解码和输入接收端，不验证实际点位、IRQ 触发或面板。
