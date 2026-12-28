@@ -644,14 +644,16 @@ def discover_windows_ports(include_all: bool = False) -> list[dict]:
     if os.name != "nt":
         return []
     import subprocess
-    ps = ("Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '\\(COM\\d+\\)' } | "
+    ps = ("[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+          "Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '\\(COM\\d+\\)' } | "
           "Select-Object Name,PNPDeviceID,Manufacturer,Status | ConvertTo-Json -Compress")
     try:
-        cp = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                            capture_output=True, text=True, timeout=30, check=True)
+        cp = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps],
+                            stdin=subprocess.DEVNULL, capture_output=True, text=False,
+                            creationflags=subprocess.CREATE_NO_WINDOW, timeout=30, check=True)
     except Exception as exc:
         raise RuntimeError("Windows PnP port discovery failed: %s" % exc) from exc
-    raw = cp.stdout.strip()
+    raw = (cp.stdout or b"").decode("utf-8-sig").strip()
     if not raw:
         return []
     rows = json.loads(raw)
