@@ -1,0 +1,156 @@
+From 02d2f17d687bcebe4c8fb07992e52a6aa28df768 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 09:01:46 +0800
+Subject: [PATCH] drm: panfrost: propagate MT6785 core and reset timeouts
+
+---
+ drivers/gpu/drm/panfrost/panfrost_device.c | 25 +++++++--
+ drivers/gpu/drm/panfrost/panfrost_gpu.c    | 63 ++++++++++++++++++++++
+ drivers/gpu/drm/panfrost/panfrost_gpu.h    |  1 +
+ 3 files changed, 84 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/gpu/drm/panfrost/panfrost_device.c b/drivers/gpu/drm/panfrost/panfrost_device.c
+index 929b6d0f3..02ed5410f 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_device.c
++++ b/drivers/gpu/drm/panfrost/panfrost_device.c
+@@ -423,10 +423,17 @@ int panfrost_device_resume(struct device *dev)
+ 		ret = panfrost_opp_restore(pfdev);
+ 		if (ret)
+ 			return ret;
+-		panfrost_device_reset(pfdev);
+-		ret = panfrost_opp_thaw(pfdev);
++		ret = panfrost_gpu_soft_reset(pfdev);
+ 		if (ret)
+-			panfrost_gpu_power_off(pfdev);
++			return ret;
++		ret = panfrost_mt6785_cores(pfdev, true);
++		if (!ret) {
++			panfrost_mmu_reset(pfdev);
++			panfrost_job_enable_interrupts(pfdev);
++			ret = panfrost_opp_thaw(pfdev);
++		}
++		if (ret && panfrost_mt6785_cores(pfdev, false))
++			dev_err(dev, "GPU resume rollback failed\n");
+ 		return ret;
+ 	}
+ 	panfrost_device_reset(pfdev);
+@@ -448,9 +455,17 @@ int panfrost_device_suspend(struct device *dev)
+ 
+ 		if (ret)
+ 			return ret;
+-	} else {
+-		panfrost_devfreq_suspend(pfdev);
++		ret = panfrost_mt6785_cores(pfdev, false);
++		if (!ret)
++			return 0;
++		/* Do not permit autosuspend after incomplete reconstruction. */
++		if (panfrost_mt6785_cores(pfdev, true) || panfrost_opp_thaw(pfdev)) {
++			dev_err(dev, "GPU suspend rollback failed\n");
++			return -EIO;
++		}
++		return -EAGAIN;
+ 	}
++	panfrost_devfreq_suspend(pfdev);
+ 	panfrost_gpu_power_off(pfdev);
+ 
+ 	return 0;
+diff --git a/drivers/gpu/drm/panfrost/panfrost_gpu.c b/drivers/gpu/drm/panfrost/panfrost_gpu.c
+index 813c75950..3523b819c 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_gpu.c
++++ b/drivers/gpu/drm/panfrost/panfrost_gpu.c
+@@ -315,6 +315,58 @@ static void panfrost_gpu_init_features(struct panfrost_device *pfdev)
+ 		 pfdev->features.shader_present, pfdev->features.l2_present);
+ }
+ 
++/* MT6785 lab only. Ordering follows mt6785-linux 91d9e26ce3f7,
++ * panfrost_gpu.c:451-503. Check READY too: a zero transition bitmap
++ * alone can precede acceptance of the request. Never gate L2 after a
++ * child timeout. Only the low-word topology is supported here.
++ */
++static int mt6785_core_step(struct panfrost_device *pfdev, u32 request,
++			    u32 ready, u32 trans, u32 mask, bool on)
++{
++	u32 val, goal = on ? mask : 0;
++	int ret;
++
++	ret = readl_poll_timeout(pfdev->iomem + trans, val, !val, 10, 2000);
++	if (ret)
++		return ret;
++	val = readl(pfdev->iomem + ready);
++	if (val & ~mask)
++		return -EIO;
++	if (val != goal)
++		gpu_write(pfdev, request, mask);
++	return readl_poll_timeout(pfdev->iomem + ready, val,
++				   val == goal && !readl(pfdev->iomem + trans),
++				   10, on ? 20000 : 2000);
++}
++
++int panfrost_mt6785_cores(struct panfrost_device *pfdev, bool on)
++{
++	u64 l2 = pfdev->features.l2_present;
++	u64 shader = pfdev->features.shader_present;
++	u64 tiler = pfdev->features.tiler_present;
++	int ret;
++
++	if (!l2 || !shader || !tiler || (l2 | shader | tiler) >= U32_MAX)
++		return -ERANGE;
++	if (on) {
++		panfrost_gpu_init_quirks(pfdev);
++		ret = mt6785_core_step(pfdev, L2_PWRON_LO, L2_READY_LO,
++				       L2_PWRTRANS_LO, l2, true);
++		if (ret)
++			return ret;
++	}
++	ret = mt6785_core_step(pfdev, on ? SHADER_PWRON_LO : SHADER_PWROFF_LO,
++			       SHADER_READY_LO, SHADER_PWRTRANS_LO, shader, on);
++	if (ret)
++		return ret;
++	ret = mt6785_core_step(pfdev, on ? TILER_PWRON_LO : TILER_PWROFF_LO,
++			       TILER_READY_LO, TILER_PWRTRANS_LO, tiler, on);
++	if (ret || on)
++		return ret;
++	return mt6785_core_step(pfdev, L2_PWROFF_LO, L2_READY_LO,
++				L2_PWRTRANS_LO, l2, false);
++}
++
+ void panfrost_gpu_power_on(struct panfrost_device *pfdev)
+ {
+ 	int ret;
+@@ -377,6 +429,12 @@ int panfrost_gpu_init(struct panfrost_device *pfdev)
+ 		return err;
+ 	}
+ 
++	if (pfdev->comp->set_opp) {
++		err = panfrost_mt6785_cores(pfdev, true);
++		if (err && panfrost_mt6785_cores(pfdev, false))
++			dev_err(pfdev->dev, "GPU probe rollback failed\n");
++		return err;
++	}
+ 	panfrost_gpu_power_on(pfdev);
+ 
+ 	return 0;
+@@ -384,6 +442,11 @@ int panfrost_gpu_init(struct panfrost_device *pfdev)
+ 
+ void panfrost_gpu_fini(struct panfrost_device *pfdev)
+ {
++	if (pfdev->comp->set_opp) {
++		if (panfrost_mt6785_cores(pfdev, false))
++			dev_err(pfdev->dev, "GPU shutdown incomplete\n");
++		return;
++	}
+ 	panfrost_gpu_power_off(pfdev);
+ }
+ 
+diff --git a/drivers/gpu/drm/panfrost/panfrost_gpu.h b/drivers/gpu/drm/panfrost/panfrost_gpu.h
+index 468c51e7e..afef1a923 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_gpu.h
++++ b/drivers/gpu/drm/panfrost/panfrost_gpu.h
+@@ -13,6 +13,7 @@ void panfrost_gpu_fini(struct panfrost_device *pfdev);
+ u32 panfrost_gpu_get_latest_flush_id(struct panfrost_device *pfdev);
+ 
+ int panfrost_gpu_soft_reset(struct panfrost_device *pfdev);
++int panfrost_mt6785_cores(struct panfrost_device *pfdev, bool on);
+ void panfrost_gpu_power_on(struct panfrost_device *pfdev);
+ void panfrost_gpu_power_off(struct panfrost_device *pfdev);
+ 

@@ -423,10 +423,17 @@ int panfrost_device_resume(struct device *dev)
 		ret = panfrost_opp_restore(pfdev);
 		if (ret)
 			return ret;
-		panfrost_device_reset(pfdev);
-		ret = panfrost_opp_thaw(pfdev);
+		ret = panfrost_gpu_soft_reset(pfdev);
 		if (ret)
-			panfrost_gpu_power_off(pfdev);
+			return ret;
+		ret = panfrost_mt6785_cores(pfdev, true);
+		if (!ret) {
+			panfrost_mmu_reset(pfdev);
+			panfrost_job_enable_interrupts(pfdev);
+			ret = panfrost_opp_thaw(pfdev);
+		}
+		if (ret && panfrost_mt6785_cores(pfdev, false))
+			dev_err(dev, "GPU resume rollback failed\n");
 		return ret;
 	}
 	panfrost_device_reset(pfdev);
@@ -448,9 +455,17 @@ int panfrost_device_suspend(struct device *dev)
 
 		if (ret)
 			return ret;
-	} else {
-		panfrost_devfreq_suspend(pfdev);
+		ret = panfrost_mt6785_cores(pfdev, false);
+		if (!ret)
+			return 0;
+		/* Do not permit autosuspend after incomplete reconstruction. */
+		if (panfrost_mt6785_cores(pfdev, true) || panfrost_opp_thaw(pfdev)) {
+			dev_err(dev, "GPU suspend rollback failed\n");
+			return -EIO;
+		}
+		return -EAGAIN;
 	}
+	panfrost_devfreq_suspend(pfdev);
 	panfrost_gpu_power_off(pfdev);
 
 	return 0;

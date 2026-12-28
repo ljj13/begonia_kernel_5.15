@@ -5187,3 +5187,9 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §80 C.41 Panfrost 运行时恢复顺序
 - 补丁 123，tree 149a16a6b0abc002cf559aade53f36f82cc006c7。MT6785 双轨路径在 devfreq 暂停后按其锁冻结目标请求；休眠时的调频请求返回 EHOSTDOWN。拒绝叠加独立 suspend OPP。恢复时精确重查上一次成功频点，沿用表快照、调压器、PLL 检查，成功后才进入 GPU reset；频点失效或轨道恢复失败不触发复位。恢复 governor 失败时尝试重新暂停并请求 GPU power-off。按 5.15 devfreq.c:1148–1212 的计数先行语义做反向配对，回滚失败另报错，不声称电源已恢复。通用非双轨 PM 路径保留。
 - p341_pan03 本地 Thin-LTO 最终链接 panfrost_device_resume、panfrost_device_suspend、panfrost_mt6785_set_opp。提取实际回调进行 ASan/UBSan 测试，96 种替身故障/初始计数组合通过，检查冻结拒绝、重试、复位顺序与计数平衡；不是实际 governor 嵌套、运行时电源域或芯片复位测试。底层 reset 和 power-off 仍为 void 接口，未证明真实硬件成功。
+- 补丁 122 的 full-build 52193587689 第二次成功；补丁 123 CI 52196545685 成功，Windows 11/11。
+
+## §81 C.41 MT6785 GPU 核心电源确认
+- 补丁 124，tree c9cd55c361db133b0a03e5fc64be3635cd95e6aa。更正 §80 的接口描述：5.15 的 soft_reset 本身返回 int，但原 panfrost_device_reset 是 void 并丢弃返回值；power_off 旧实现向三个掩码写零。MT6785 实验路径现在直接处理 soft_reset 错误，未成功不执行后续核心上电、MMU 恢复或作业中断使能。
+- 参考 mkukuruza 91d9e26ce3f7 panfrost_gpu.c:451–503，使用实际 present 低字掩码，上电 L2→shader→tiler，断电 shader→tiler→L2。拒绝空掩码、高字和异常 READY，先等待 PWRTRANS 清零，再联合确认 READY 和 PWRTRANS；子单元超时不继续关 L2。探测与恢复上电失败尝试逆向清理；运行时休眠失败尝试重建并解冻，成功才返回 EAGAIN，否则 EIO。未改调度器超时复位路径及通用 SoC 原有路径，设备移除仍只能记录掉电失败，不是实机电源保证。
+- p341_pan04 本地 Thin-LTO 链接 panfrost_mt6785_cores、mt6785_core_step、panfrost_device_resume/suspend。ASan/UBSan 768 个 PM 替身组合、上下电顺序、12 个 READY/PWRTRANS 故障及忙、异常 READY、高位掩码用例通过。无实际 GPU 供电或设备操作。
