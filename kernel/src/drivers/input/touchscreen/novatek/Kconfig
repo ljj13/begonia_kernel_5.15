@@ -58,3 +58,8 @@ config BEGONIA_E71_BUS_TRACE
 	default n
 	help
 	  Evidence only. No enable of the E8 gauge, panel, IRQ or firmware.
+
+config BEGONIA_E72_PANEL
+	bool "Begonia E7.2: require coherent CSOT handoff before SRAM"
+	depends on BEGONIA_CSOT_LOCKDOWN && BEGONIA_NVT_PAD_AUDIT && !BEGONIA_TOUCH_ID_ONLY
+	default n

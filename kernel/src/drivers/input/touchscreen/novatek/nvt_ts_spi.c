@@ -182,6 +182,9 @@ struct nvt_ts_data {
 
 	unsigned int nr_cfg;
 	struct nvt_cfg cfg[NVT_MAX_CFG];
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	u8 measured_panel[BEGONIA_LOCKDOWN_SIZE];
+#endif
 	int cfg_index;
 	char fw_name[NVT_FW_NAME_LEN];
 
@@ -1014,6 +1017,20 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
 		 NVT_LOG_PREFIX "firmware parsed: %u partitions, write size 0x%zx\n",
 		 pkg.nr_parts, pkg.need_write_size);
 
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	/* A blocking firmware lookup can span panel unprepare/re-probe. */
+	{
+		u8 now[BEGONIA_LOCKDOWN_SIZE];
+
+		ret = begonia_panel_get_lockdown(now, sizeof(now));
+		if (ret || memcmp(now, ts->measured_panel, sizeof(now))) {
+			nvt_fw_pkg_release(&pkg);
+			begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+				NVT_LAD_FAIL, -ESTALE, "panel no longer confirmed before SRAM");
+			return -ESTALE;
+		}
+	}
+#endif
 	ret = nvt_download_firmware_locked(ts, &pkg);
 	nvt_fw_pkg_release(&pkg);
 	if (ret) {
@@ -1439,6 +1456,9 @@ static void nvt_panel_registration(bool registered)
  * Otherwise /chosen is a handoff for eight bytes measured by trusted display code.
  * Legacy DT lacks this evidence: no speculative cfg_0 download there.
  */
+#ifdef CONFIG_BEGONIA_E72_PANEL
+#include "nvt_e72.h"
+#endif
 static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
 {
 	static const char * const names[] = {
@@ -1509,6 +1529,17 @@ static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
 	if (seen != 3)
 		return -EINVAL;
 	ts->nr_cfg = 2;
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	{
+		int tag_len = 0;
+		const u8 *tag = of_get_property(of_chosen, "atag,videolfb", &tag_len);
+
+		/* LK can veto a mismatch but never selects a firmware. */
+		if (index != 0 || !nvt_e72_csot(tag, tag_len))
+			return -EINVAL;
+		memcpy(ts->measured_panel, measured, sizeof(measured));
+	}
+#endif
 	ts->cfg_index = index;
 	strscpy(ts->fw_name, names[index], sizeof(ts->fw_name));
 	return 0;
