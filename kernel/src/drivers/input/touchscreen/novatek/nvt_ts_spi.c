@@ -1675,7 +1675,7 @@ static void nvt_regulator_action(void *data)
 	regulator_disable(reg);
 }
 
-static int nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
+static int __maybe_unused nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
 			     struct regulator **out)
 {
 	struct regulator *reg;
@@ -2296,6 +2296,15 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 
 	begonia_touch_diag_stage_begin(NVT_T09_REGULATORS,
 				       "optional vddi/avdd handles");
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	/* Do not vote unknown rails. A missing mapping is not a voltage. */
+	dev_info(dev, "E71 supplies root_vddi=%d root_avdd=%d spi_vddi=%d spi_avdd=%d votes=0\n",
+		 !!of_find_property(config_np, "vddi-supply", NULL),
+		 !!of_find_property(config_np, "avdd-supply", NULL),
+		 !!of_find_property(transport_np, "vddi-supply", NULL),
+		 !!of_find_property(transport_np, "avdd-supply", NULL));
+	ret = 0;
+#else
 	ret = nvt_get_regulator(ts, "vddi", &ts->vddi);
 	if (!ret && ts->vddi)
 		known |= BEGONIA_TOUCH_BOARD_VDDI_HANDLE;
@@ -2306,6 +2315,7 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 			known |= BEGONIA_TOUCH_BOARD_AVDD_HANDLE;
 		nvt_board_diag(ts, known);
 	}
+#endif
 	if (ret) {
 		begonia_touch_diag_set_ladder(NVT_LAD_T06_REGULATORS,
 					      NVT_LAD_FAIL, ret,

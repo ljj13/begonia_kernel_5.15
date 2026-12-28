@@ -50,3 +50,11 @@ config BEGONIA_NVT_PAD_AUDIT
 	  Check the registered provider of the two already claimed lines.
 	  Do not request the SPI lines as GPIO or change their mux. Reject
 	  mismatched mode, disabled MISO input or invalid reset readback.
+
+config BEGONIA_E71_BUS_TRACE
+	bool "Begonia E7.1: bounded SPI5 controller and PMU IRQ evidence"
+	depends on BEGONIA_E6_TRACE && BEGONIA_NVT_PAD_AUDIT && BEGONIA_MT6360_OF_ONLY
+	depends on SPI_MT65XX=y && !BEGONIA_FG_ACTIVE && !DRM_MEDIATEK && !DRM_PANFROST
+	default n
+	help
+	  Evidence only. No enable of the E8 gauge, panel, IRQ or firmware.

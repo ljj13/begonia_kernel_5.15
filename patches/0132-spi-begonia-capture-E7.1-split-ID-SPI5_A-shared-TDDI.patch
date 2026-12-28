@@ -1,0 +1,309 @@
+From 7772e60ba11c237e825005fb2e44a9f50f183985 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 15:24:13 +0800
+Subject: [PATCH] spi: begonia: capture E7.1 split ID, SPI5_A, shared TDDI
+ reset and PMU evidence
+
+---
+ BUILD.bazel                                   | 57 ++++++++++++++++
+ .../arm64/configs/begonia_gki_p349_e71.config |  6 ++
+ drivers/i2c/busses/i2c-mt65xx.c               |  4 +-
+ drivers/input/touchscreen/novatek/Kconfig     |  8 +++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 12 +++-
+ drivers/pinctrl/mediatek/pinctrl-mt6785.c     | 18 +++++
+ drivers/spi/spi-mt65xx.c                      | 65 +++++++++++++++++++
+ 7 files changed, 167 insertions(+), 3 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p349_e71.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 81581f831..a32d965e1 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6395,3 +6395,60 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p349_e71_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p349_e71",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p349_e71_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p349_e71.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p349_e71_dist",
++    data = [
++        ":kernel_aarch64_begonia_p349_e71",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p349_e71.config b/arch/arm64/configs/begonia_gki_p349_e71.config
+new file mode 100644
+index 000000000..e01856f09
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p349_e71.config
+@@ -0,0 +1,6 @@
++CONFIG_BEGONIA_TOUCH_ID_ONLY=y
++CONFIG_BEGONIA_NVT_SPLIT=y
++CONFIG_BEGONIA_MT6360_OF_ONLY=y
++CONFIG_BEGONIA_E6_TRACE=y
++CONFIG_BEGONIA_NVT_PAD_AUDIT=y
++CONFIG_BEGONIA_E71_BUS_TRACE=y
+diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
+index 25f612cc2..3021eed2b 100644
+--- a/drivers/i2c/busses/i2c-mt65xx.c
++++ b/drivers/i2c/busses/i2c-mt65xx.c
+@@ -1067,7 +1067,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
+ 		i2c_put_dma_safe_msg_buf(dma_rd_buf, (msgs + 1), true);
+ 	}
+ 
+-#ifdef CONFIG_BEGONIA_E8_LAB
++#if defined(CONFIG_BEGONIA_E8_LAB) || defined(CONFIG_BEGONIA_E71_BUS_TRACE)
+ 	/* Snapshot before init_hw clears the status. No new register traffic.
+ 	 * The IRQ bits do not identify the particular byte that was NACKed. */
+ 	if (msgs->addr == 0x34 && i2c->dev->of_node &&
+@@ -1077,7 +1077,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
+ 		u16 stat = READ_ONCE(i2c->irq_stat);
+ 
+ 		dev_warn_ratelimited(i2c->dev,
+-			"E8 PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
++			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
+ 			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
+ 			!!(stat & I2C_ACKERR), !!(stat & I2C_HS_NACKERR),
+ 			!!(stat & I2C_ARB_LOST), !!(stat & I2C_TRANSAC_COMP));
+diff --git a/drivers/input/touchscreen/novatek/Kconfig b/drivers/input/touchscreen/novatek/Kconfig
+index 723678b35..45c0eb058 100644
+--- a/drivers/input/touchscreen/novatek/Kconfig
++++ b/drivers/input/touchscreen/novatek/Kconfig
+@@ -50,3 +50,11 @@ config BEGONIA_NVT_PAD_AUDIT
+ 	  Check the registered provider of the two already claimed lines.
+ 	  Do not request the SPI lines as GPIO or change their mux. Reject
+ 	  mismatched mode, disabled MISO input or invalid reset readback.
++
++config BEGONIA_E71_BUS_TRACE
++	bool "Begonia E7.1: bounded SPI5 controller and PMU IRQ evidence"
++	depends on BEGONIA_E6_TRACE && BEGONIA_NVT_PAD_AUDIT && BEGONIA_MT6360_OF_ONLY
++	depends on SPI_MT65XX=y && !BEGONIA_FG_ACTIVE && !DRM_MEDIATEK && !DRM_PANFROST
++	default n
++	help
++	  Evidence only. No enable of the E8 gauge, panel, IRQ or firmware.
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index b15d0b31b..42674fc55 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -1675,7 +1675,7 @@ static void nvt_regulator_action(void *data)
+ 	regulator_disable(reg);
+ }
+ 
+-static int nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
++static int __maybe_unused nvt_get_regulator(struct nvt_ts_data *ts, const char *name,
+ 			     struct regulator **out)
+ {
+ 	struct regulator *reg;
+@@ -2296,6 +2296,15 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 
+ 	begonia_touch_diag_stage_begin(NVT_T09_REGULATORS,
+ 				       "optional vddi/avdd handles");
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	/* Do not vote unknown rails. A missing mapping is not a voltage. */
++	dev_info(dev, "E71 supplies root_vddi=%d root_avdd=%d spi_vddi=%d spi_avdd=%d votes=0\n",
++		 !!of_find_property(config_np, "vddi-supply", NULL),
++		 !!of_find_property(config_np, "avdd-supply", NULL),
++		 !!of_find_property(transport_np, "vddi-supply", NULL),
++		 !!of_find_property(transport_np, "avdd-supply", NULL));
++	ret = 0;
++#else
+ 	ret = nvt_get_regulator(ts, "vddi", &ts->vddi);
+ 	if (!ret && ts->vddi)
+ 		known |= BEGONIA_TOUCH_BOARD_VDDI_HANDLE;
+@@ -2306,6 +2315,7 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 			known |= BEGONIA_TOUCH_BOARD_AVDD_HANDLE;
+ 		nvt_board_diag(ts, known);
+ 	}
++#endif
+ 	if (ret) {
+ 		begonia_touch_diag_set_ladder(NVT_LAD_T06_REGULATORS,
+ 					      NVT_LAD_FAIL, ret,
+diff --git a/drivers/pinctrl/mediatek/pinctrl-mt6785.c b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
+index 404cc609e..9e3334f46 100644
+--- a/drivers/pinctrl/mediatek/pinctrl-mt6785.c
++++ b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
+@@ -889,6 +889,24 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
+ 		dev_info(hw->dev, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
+ 			 pins[i], p->mode, p->dir, p->dout, p->ies);
+ 	}
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	/* GPIO44 is also LCM reset. Never claim, drive, or gate probe on it. */
++	if (hw->soc->npins > 44 && hw->soc->pins[44].number == 44) {
++		const struct mtk_pin_desc *tddi = &hw->soc->pins[44];
++		int mode, dir, out;
++
++		rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_MODE, &mode);
++		if (!rc)
++			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DIR, &dir);
++		if (!rc)
++			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DO, &out);
++		if (!rc)
++			dev_info(hw->dev, "E71 TDDI/LCM pad44 mode=%d dir=%d do=%d read-only\n",
++				 mode, dir, out);
++		else
++			dev_warn(hw->dev, "E71 pad44 unavailable rc=%d\n", rc);
++	}
++#endif
+ 	return begonia_spi5_ready(sample);
+ }
+ #endif
+diff --git a/drivers/spi/spi-mt65xx.c b/drivers/spi/spi-mt65xx.c
+index 30aac6f09..4e684e7b5 100644
+--- a/drivers/spi/spi-mt65xx.c
++++ b/drivers/spi/spi-mt65xx.c
+@@ -110,6 +110,12 @@ struct mtk_spi {
+ 	struct scatterlist *tx_sgl, *rx_sgl;
+ 	u32 tx_sgl_len, rx_sgl_len;
+ 	const struct mtk_spi_compatible *dev_comp;
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	struct spi_message *trace_msg;
++	u32 trace_cs, trace_cfg2, trace_pad, trace_rate, trace_speed;
++	unsigned int trace_edges, trace_transfers;
++	u8 trace_len[4];
++#endif
+ 	u32 spi_clk_hz;
+ };
+ 
+@@ -278,6 +284,29 @@ static int mtk_spi_set_hw_cs_timing(struct spi_device *spi)
+ 	return 0;
+ }
+ 
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++/* The SPI core serializes messages. Do not print between CS and data. */
++static int begonia_spi5_finish(struct spi_master *master, struct spi_message *msg)
++{
++	struct mtk_spi *m = spi_master_get_devdata(master);
++	u32 period;
++
++	if (m->trace_msg != msg)
++		return 0;
++	m->trace_msg = NULL;
++	period = (m->trace_cfg2 & 0xffff) + (m->trace_cfg2 >> 16) + 2;
++	dev_info_ratelimited(&msg->spi->dev,
++		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
++		master->bus_num, msg->spi->chip_select, m->trace_pad,
++		m->spi_clk_hz, m->trace_rate, m->trace_speed, m->trace_cfg2,
++		m->trace_transfers ? m->trace_rate / period : 0,
++		m->trace_edges, m->trace_cs, m->trace_transfers,
++		m->trace_len[0], m->trace_len[1], m->trace_len[2], m->trace_len[3],
++		msg->actual_length, msg->status);
++	return 0;
++}
++#endif
++
+ static int mtk_spi_prepare_message(struct spi_master *master,
+ 				   struct spi_message *msg)
+ {
+@@ -360,6 +389,23 @@ static int mtk_spi_prepare_message(struct spi_master *master,
+ 	}
+ 	writel(reg_val, mdata->base + SPI_CFG1_REG);
+ 
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	if (mdata->dev_comp == &mt6765_compat && master->bus_num == 5 &&
++	    !spi->chip_select && of_device_is_compatible(spi->dev.of_node, "xiaomi,spi-for-tp")) {
++		mdata->trace_pad = readl(mdata->base + SPI_PAD_SEL_REG);
++		mdata->trace_rate = clk_get_rate(mdata->spi_clk);
++		if (mdata->trace_pad || !mdata->trace_rate ||
++		    mdata->trace_rate != mdata->spi_clk_hz) {
++			dev_err(&spi->dev, "E71 pad=%#x clk_ccf=%u cached=%u rejected\n",
++				mdata->trace_pad, mdata->trace_rate, mdata->spi_clk_hz);
++			return -EIO;
++		}
++		mdata->trace_cs = mdata->trace_edges = mdata->trace_transfers = 0;
++		mdata->trace_cfg2 = mdata->trace_speed = 0;
++		memset(mdata->trace_len, 0, sizeof(mdata->trace_len));
++		mdata->trace_msg = msg;
++	}
++#endif
+ 	/* set hw cs timing */
+ 	mtk_spi_set_hw_cs_timing(spi);
+ 	return 0;
+@@ -373,6 +419,13 @@ static void mtk_spi_set_cs(struct spi_device *spi, bool enable)
+ 	if (spi->mode & SPI_CS_HIGH)
+ 		enable = !enable;
+ 
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	if (mdata->trace_msg && mdata->trace_msg->spi == spi) {
++		if (enable && mdata->trace_edges < 32)
++			mdata->trace_cs |= BIT(mdata->trace_edges);
++		mdata->trace_edges++;
++	}
++#endif
+ 	reg_val = readl(mdata->base + SPI_CMD_REG);
+ 	if (!enable) {
+ 		reg_val |= SPI_CMD_PAUSE_EN;
+@@ -407,6 +460,15 @@ static void mtk_spi_prepare_transfer(struct spi_master *master,
+ 		reg_val |= (((sck_time - 1) & 0xffff)
+ 			   << SPI_CFG2_SCK_LOW_OFFSET);
+ 		writel(reg_val, mdata->base + SPI_CFG2_REG);
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++		if (mdata->trace_msg) {
++			mdata->trace_cfg2 = readl(mdata->base + SPI_CFG2_REG);
++			mdata->trace_speed = xfer->speed_hz;
++			if (mdata->trace_transfers < ARRAY_SIZE(mdata->trace_len))
++				mdata->trace_len[mdata->trace_transfers] = min_t(u32, xfer->len, 255);
++			mdata->trace_transfers++;
++		}
++#endif
+ 	} else {
+ 		reg_val = readl(mdata->base + SPI_CFG0_REG);
+ 		reg_val &= ~(0xff << SPI_CFG0_SCK_HIGH_OFFSET);
+@@ -736,6 +798,9 @@ static int mtk_spi_probe(struct platform_device *pdev)
+ 	master->mode_bits = SPI_CPOL | SPI_CPHA | SPI_LSB_FIRST;
+ 
+ 	master->set_cs = mtk_spi_set_cs;
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	master->unprepare_message = begonia_spi5_finish;
++#endif
+ 	master->prepare_message = mtk_spi_prepare_message;
+ 	master->transfer_one = mtk_spi_transfer_one;
+ 	master->can_dma = mtk_spi_can_dma;

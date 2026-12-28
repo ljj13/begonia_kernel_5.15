@@ -58,13 +58,16 @@ int main(void)
 	struct spi_device spi = { .max_msg=11,.max_xfer=6,.fill=0xff };
 	static u8 buf[NVT_PROTO_MAX_TRANSFER];
 	u8 page[3],cmd,status,tx[8]={0x4e},rx[8],write_cmd[]={0xfe,0x69};
-	struct nvt_split s = { &spi,page,&cmd,&status,buf };
+	struct nvt_split s = { .spi=&spi, .page=page, .cmd=&cmd, .status=&status, .payload=buf };
 	unsigned int i, actual, count;
 	for(i=0;i<256;i++) {
 		spi.response=i;
 		memset(rx,0x55,sizeof(rx));
 		int rc=nvt_split_sync(&s,tx,rx,8,&actual,true);
 		assert(actual==11 && rc==(i==255?0:-EIO));
+#ifdef CONFIG_BEGONIA_E6_TRACE
+		assert(s.id_complete && *s.status == i);
+#endif
 		if(i<255) assert(rx[1]==0x55 && rx[7]==0x55);
 	}
 	assert(nvt_classify_chip_id(rx+2)==NVT_ID_ALL_FF);
@@ -74,6 +77,9 @@ int main(void)
 	for(i=1;i<=11;i++) {
 		spi.short_by=i; rx[2]=0xaa;
 		assert(nvt_split_sync(&s,tx,rx,8,&actual,true)==-EMSGSIZE && rx[2]==0xaa);
+#ifdef CONFIG_BEGONIA_E6_TRACE
+		assert(!s.id_complete);
+#endif
 	}
 	spi.short_by=0;spi.status=-EPIPE;
 	assert(nvt_split_sync(&s,tx,rx,8,&actual,true)==-EPIPE);

@@ -889,6 +889,24 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
 		dev_info(hw->dev, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
 			 pins[i], p->mode, p->dir, p->dout, p->ies);
 	}
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	/* GPIO44 is also LCM reset. Never claim, drive, or gate probe on it. */
+	if (hw->soc->npins > 44 && hw->soc->pins[44].number == 44) {
+		const struct mtk_pin_desc *tddi = &hw->soc->pins[44];
+		int mode, dir, out;
+
+		rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_MODE, &mode);
+		if (!rc)
+			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DIR, &dir);
+		if (!rc)
+			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DO, &out);
+		if (!rc)
+			dev_info(hw->dev, "E71 TDDI/LCM pad44 mode=%d dir=%d do=%d read-only\n",
+				 mode, dir, out);
+		else
+			dev_warn(hw->dev, "E71 pad44 unavailable rc=%d\n", rc);
+	}
+#endif
 	return begonia_spi5_ready(sample);
 }
 #endif
