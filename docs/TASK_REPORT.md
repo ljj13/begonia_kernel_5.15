@@ -5213,3 +5213,11 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §85 C.42 MT6785 普通 DSI 读包
 - 补丁 128，common 08d6548e111e10ce6cd33c1dde744914ebf73352，tree 11e983a7a9615859472af60eb7e0fe7e31c0e95e。严格主机读取改走互斥的独占 IRQ 屏蔽与限时轮询：清旧状态并回读，等待 RX，保存四字后才 RACK，再等 CMD_DONE 且非忙。超时隔离，不重发。仅 VC0，generic 0/1/2 参数及 DCS 1 参数。按包型决定数据偏移；长包长度按低字节加高字节左移 8 解析，1–10 字节，超出调用方容量不截断。拒绝错误应答及非对应类型。不代替硬件 CRC/ECC 校验，不改变 CSOT 专用两命令读取。
 - p342_pq05 ARM64 Thin-LTO 严格配置链接 host_transfer、irq、probe。ASan/UBSan 生产函数测试 262144 个长度、1024 个类型组合、32 个模拟事务（RACK 销毁 RX、卡忙、过期完成位、超时、ACK 错误、已有故障），电源和 IRQ 回归通过。未验证实体寄存器时序、面板或背光，未部署。
+
+## §86 P3-C.46 E6：已恢复，触摸识别失败，USB 采集未通过
+
+- 基线 01e715fb，搁置未发布 DSI TX。补丁 129 / d4d5b860，common 3d4f9017452c964c08e4ec728519d173d8db0791，tree 3986a7bc67e9586f1808f5438e2ebbd0f39dc54d。p346_e601 本地 Thin-LTO，最终配置 NVT、ID_ONLY、SPLIT、E6_TRACE 和 MT6360_OF_ONLY 均 y，链接 nvt_ts_spi_probe、nvt_split_sync、begonia_e6_trim/park。未启用原生 DRM、Panfrost、主动 FG；保留 simpledrm 和 regulator audit。boot 16570368 B，8be53e253ebb6a521539131a0c30b259c2e6a91c6d85971fdd07f99402673dbd，58/58。CI 52227724485 通过；对应 full-build 52227725002。
+- 用户在场，stock ADB reboot bootloader、双预检后重新确认。E6 单次实验和独立恢复各 writes_dispatched=1，均成功且重启，无重试。此路径仍依赖用户重新进入 FASTBOOT。恢复后 boot 回读 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84，与实验前及 stock 一致。Suzaku 4.14.356，boot_completed=1、bootanim stopped、96%、36.9°C，用户确认触摸等正常。E6 额度已用尽。
+- 恢复后只读保全 console-ramoops-2，125888 B，a6be545e99cdf1408c3b562e0839f4177f64652802fc4f32845e95120a617874。5.15 日志：spi5.0 已进 probe，IRQ GPIO302、RESET303（板级1/2），active 选中，mode0/8 bit/最大5MHz。到达 ID 路径说明请求、方向、复位通过软件门禁，不证明实际波形。第一次 all_ff，rc=-19，suspend=0；不是 ID 命中后的设计退出。固件未下载。六字节全 FF 为驱动分类，非独立原始帧；未拿到分段状态、长度或 CS 电气实测。
+- MT6360 5-0034 进入 DEV_INFO 读取，不再停在 E5 重复 client -EBUSY，但 -6（ENXIO），未证实芯片身份或 VBUS。被动读 4087mV、名义 -115300µA、未校准 NTC 34.1°C、锚点 -11；VBIF28 rail enabled 不证明 ADC 有效。RTC 设置系统时钟、WDT running 31/15s、regulator 保护跳过、UFS probe_hba ret=0，不是读写或连续性验证。未见可信 panic/Oops；1835.808s 设备超时，UDC_UNBIND_FAILED，1837.617s Power down。
+- Windows 看到 18d1:d6d6 COM8，但子进程 UTF-8 解码 0xb4 失败，stdout=None 后 strip 异常。无 HELLO、无 23 命令响应证据、有效实时采集 0/600 秒，无 LIVE 图。已停止轮询。981c00c4 改 CREATE_NO_WINDOW + Hidden、显式 UTF-8 字节解码与空输出，模拟中文/空值/错误字节回归通过，CI 52228390034 通过；未复刷验证。E7/E8 仅离线。
