@@ -27,6 +27,11 @@
 #define BEGONIA_TOUCH_BOARD_VDDI_HANDLE	0x0040U
 #define BEGONIA_TOUCH_BOARD_AVDD_HANDLE	0x0080U
 
+#ifdef CONFIG_BEGONIA_E6_TRACE
+void begonia_e6_trim(int rc, unsigned int bytes, int status, const u8 *id);
+void begonia_e6_park(int rc);
+#endif
+
 struct begonia_touch_diag_info {
 	bool driver_bound;
 	bool input_registered;

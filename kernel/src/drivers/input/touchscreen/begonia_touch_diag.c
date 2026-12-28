@@ -694,6 +694,60 @@ static const char *btd_trigger_name(unsigned long trigger)
 	}
 }
 
+#ifdef CONFIG_BEGONIA_E6_TRACE
+/* Persist through failed probe/devres cleanup. Never output partial DMA. */
+static struct {
+	int rc, status;
+	unsigned int bytes;
+	u8 id[6];
+} e6_rows[16];
+static unsigned int e6_count;
+static int e6_park = -ENODATA;
+
+void begonia_e6_trim(int rc, unsigned int bytes, int status, const u8 *id)
+{
+	unsigned long flags;
+	unsigned int i;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	i = e6_count++;
+	if (i < ARRAY_SIZE(e6_rows)) {
+		e6_rows[i].rc = rc;
+		e6_rows[i].bytes = bytes;
+		e6_rows[i].status = id ? status : -1;
+		if (id)
+			memcpy(e6_rows[i].id, id, 6);
+	}
+	spin_unlock_irqrestore(&btd_lock, flags);
+}
+
+void begonia_e6_park(int rc)
+{
+	WRITE_ONCE(e6_park, rc);
+}
+
+static void e6_show(struct seq_file *m)
+{
+	typeof(e6_rows) rows;
+	unsigned int count, i;
+	unsigned long flags;
+
+	spin_lock_irqsave(&btd_lock, flags);
+	count = e6_count;
+	memcpy(rows, e6_rows, sizeof(rows));
+	spin_unlock_irqrestore(&btd_lock, flags);
+	seq_printf(m, "e6: id_only=1 split=1 trim_calls=%u park_rc=%d page=ff03ec cs_toggle=1 cmd=4e expected=11\n",
+		   count, READ_ONCE(e6_park));
+	for (i = 0; i < min_t(unsigned int, count, ARRAY_SIZE(rows)); i++) {
+		seq_printf(m, "e6_trim: n=%u rc=%d actual=%u ", i + 1, rows[i].rc, rows[i].bytes);
+		if (rows[i].status < 0)
+			seq_puts(m, "status=NA raw=NA\n");
+		else
+			seq_printf(m, "status=%02x raw=%6phN\n", rows[i].status, rows[i].id);
+	}
+}
+#endif
+
 static int btd_show(struct seq_file *m, void *v)
 {
 	struct begonia_touch_diag_info *pinfo;
@@ -703,6 +757,9 @@ static int btd_show(struct seq_file *m, void *v)
 	if (!pinfo)
 		return -ENOMEM;
 	begonia_touch_diag_get(pinfo);
+#ifdef CONFIG_BEGONIA_E6_TRACE
+	e6_show(m);
+#endif
 #define info (*pinfo)
 	seq_printf(m, "driver: %s\n", info.driver[0] ? info.driver : "none");
 	seq_printf(m, "driver_bound: %s (rc=%d)\n",

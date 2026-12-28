@@ -820,6 +820,10 @@ static int nvt_id_read_cb(void *ctx, unsigned char id[6])
 
 	/* Only the separately allocated split buffers reach the controller. */
 	ret = nvt_split_sync(&ts->split, tx, rx, sizeof(tx), &actual, true);
+#ifdef CONFIG_BEGONIA_E6_TRACE
+	begonia_e6_trim(ret, actual, actual == 11 ? *ts->split.status : -1,
+			 ts->split.id_complete ? ts->split.payload : NULL);
+#endif
 	begonia_touch_diag_note_xfer(true, ret, 11, actual);
 	if (!ret)
 		memcpy(id, rx + 2, 6);
@@ -2562,6 +2566,9 @@ fail:
 	if (ts->strict_vendor && (known & BEGONIA_TOUCH_BOARD_PINCTRL_ACTIVE)) {
 		int park = nvt_pinctrl_set_suspend(ts);
 
+#ifdef CONFIG_BEGONIA_E6_TRACE
+		begonia_e6_park(park);
+#endif
 		dev_info(dev, NVT_LOG_PREFIX "probe stop rc=%d suspend=%d\n", ret, park);
 		if (park && ret == -ENODEV)
 			ret = park;

@@ -1,0 +1,255 @@
+From 3d4f9017452c964c08e4ec728519d173d8db0791 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 12:54:53 +0800
+Subject: [PATCH] input: begonia: isolate E6 split ID probe and retain complete
+ trim transactions
+
+---
+ BUILD.bazel                                   | 57 +++++++++++++++++++
+ arch/arm64/configs/begonia_gki_p346_e6.config |  4 ++
+ .../input/touchscreen/begonia_touch_diag.c    | 57 +++++++++++++++++++
+ drivers/input/touchscreen/novatek/Kconfig     |  5 ++
+ drivers/input/touchscreen/novatek/nvt_split.h |  9 +++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    |  7 +++
+ include/linux/begonia_touch_diag.h            |  5 ++
+ 7 files changed, 144 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p346_e6.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index ec45b8b26..ac117bcdd 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6224,3 +6224,60 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p346_e6_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p346_e6",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p346_e6_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p346_e6.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p346_e6_dist",
++    data = [
++        ":kernel_aarch64_begonia_p346_e6",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p346_e6.config b/arch/arm64/configs/begonia_gki_p346_e6.config
+new file mode 100644
+index 000000000..9e197a26d
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p346_e6.config
+@@ -0,0 +1,4 @@
++CONFIG_BEGONIA_TOUCH_ID_ONLY=y
++CONFIG_BEGONIA_NVT_SPLIT=y
++CONFIG_BEGONIA_MT6360_OF_ONLY=y
++CONFIG_BEGONIA_E6_TRACE=y
+diff --git a/drivers/input/touchscreen/begonia_touch_diag.c b/drivers/input/touchscreen/begonia_touch_diag.c
+index e29af15f5..f0d512528 100644
+--- a/drivers/input/touchscreen/begonia_touch_diag.c
++++ b/drivers/input/touchscreen/begonia_touch_diag.c
+@@ -694,6 +694,60 @@ static const char *btd_trigger_name(unsigned long trigger)
+ 	}
+ }
+ 
++#ifdef CONFIG_BEGONIA_E6_TRACE
++/* Persist through failed probe/devres cleanup. Never output partial DMA. */
++static struct {
++	int rc, status;
++	unsigned int bytes;
++	u8 id[6];
++} e6_rows[16];
++static unsigned int e6_count;
++static int e6_park = -ENODATA;
++
++void begonia_e6_trim(int rc, unsigned int bytes, int status, const u8 *id)
++{
++	unsigned long flags;
++	unsigned int i;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	i = e6_count++;
++	if (i < ARRAY_SIZE(e6_rows)) {
++		e6_rows[i].rc = rc;
++		e6_rows[i].bytes = bytes;
++		e6_rows[i].status = id ? status : -1;
++		if (id)
++			memcpy(e6_rows[i].id, id, 6);
++	}
++	spin_unlock_irqrestore(&btd_lock, flags);
++}
++
++void begonia_e6_park(int rc)
++{
++	WRITE_ONCE(e6_park, rc);
++}
++
++static void e6_show(struct seq_file *m)
++{
++	typeof(e6_rows) rows;
++	unsigned int count, i;
++	unsigned long flags;
++
++	spin_lock_irqsave(&btd_lock, flags);
++	count = e6_count;
++	memcpy(rows, e6_rows, sizeof(rows));
++	spin_unlock_irqrestore(&btd_lock, flags);
++	seq_printf(m, "e6: id_only=1 split=1 trim_calls=%u park_rc=%d page=ff03ec cs_toggle=1 cmd=4e expected=11\n",
++		   count, READ_ONCE(e6_park));
++	for (i = 0; i < min_t(unsigned int, count, ARRAY_SIZE(rows)); i++) {
++		seq_printf(m, "e6_trim: n=%u rc=%d actual=%u ", i + 1, rows[i].rc, rows[i].bytes);
++		if (rows[i].status < 0)
++			seq_puts(m, "status=NA raw=NA\n");
++		else
++			seq_printf(m, "status=%02x raw=%6phN\n", rows[i].status, rows[i].id);
++	}
++}
++#endif
++
+ static int btd_show(struct seq_file *m, void *v)
+ {
+ 	struct begonia_touch_diag_info *pinfo;
+@@ -703,6 +757,9 @@ static int btd_show(struct seq_file *m, void *v)
+ 	if (!pinfo)
+ 		return -ENOMEM;
+ 	begonia_touch_diag_get(pinfo);
++#ifdef CONFIG_BEGONIA_E6_TRACE
++	e6_show(m);
++#endif
+ #define info (*pinfo)
+ 	seq_printf(m, "driver: %s\n", info.driver[0] ? info.driver : "none");
+ 	seq_printf(m, "driver_bound: %s (rc=%d)\n",
+diff --git a/drivers/input/touchscreen/novatek/Kconfig b/drivers/input/touchscreen/novatek/Kconfig
+index 497bbca53..0b5d5f6c1 100644
+--- a/drivers/input/touchscreen/novatek/Kconfig
++++ b/drivers/input/touchscreen/novatek/Kconfig
+@@ -36,3 +36,8 @@ config BEGONIA_NVT_SPLIT
+ 	  Use Dinolek-style SPI command, status and data transfers with
+ 	  the existing board reset, trim, panel and firmware identity gates.
+ 	  Laboratory builds only. No fallback to unchecked status bytes.
++
++config BEGONIA_E6_TRACE
++	bool "Begonia E6 ID-only trim evidence"
++	depends on BEGONIA_TOUCH_ID_ONLY && BEGONIA_NVT_SPLIT && BEGONIA_TOUCH_DIAG=y
++	default n
+diff --git a/drivers/input/touchscreen/novatek/nvt_split.h b/drivers/input/touchscreen/novatek/nvt_split.h
+index 5e1cb86ef..567bc8ec9 100644
+--- a/drivers/input/touchscreen/novatek/nvt_split.h
++++ b/drivers/input/touchscreen/novatek/nvt_split.h
+@@ -7,6 +7,9 @@
+ #ifndef NVT_SPLIT_H
+ #define NVT_SPLIT_H
+ struct nvt_split {
++#ifdef CONFIG_BEGONIA_E6_TRACE
++	bool id_complete;
++#endif
+ 	struct spi_device *spi;
+ 	u8 *page, *cmd, *status, *payload;
+ };
+@@ -23,6 +26,9 @@ static int nvt_split_sync(struct nvt_split *s, const u8 *tx, u8 *rx,
+ 	unsigned int i = 0, bytes, prefix = id_page ? 3 : 0;
+ 	int ret;
+ 
++#ifdef CONFIG_BEGONIA_E6_TRACE
++	s->id_complete = false;
++#endif
+ 	*actual = 0;
+ 	if (!tx || len < (rx ? 3 : 2) || len > NVT_PROTO_MAX_TRANSFER + 1 ||
+ 	    (!!(tx[0] & 0x80) == !!rx) ||
+@@ -64,6 +70,9 @@ static int nvt_split_sync(struct nvt_split *s, const u8 *tx, u8 *rx,
+ 		return ret ? ret : msg.status;
+ 	if (*actual != len + prefix)
+ 		return -EMSGSIZE;
++#ifdef CONFIG_BEGONIA_E6_TRACE
++	s->id_complete = id_page;
++#endif
+ 	if (rx) {
+ 		if (*s->status != 0xff)
+ 			return -EIO;
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 0ce6af75b..9da6ed204 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -820,6 +820,10 @@ static int nvt_id_read_cb(void *ctx, unsigned char id[6])
+ 
+ 	/* Only the separately allocated split buffers reach the controller. */
+ 	ret = nvt_split_sync(&ts->split, tx, rx, sizeof(tx), &actual, true);
++#ifdef CONFIG_BEGONIA_E6_TRACE
++	begonia_e6_trim(ret, actual, actual == 11 ? *ts->split.status : -1,
++			 ts->split.id_complete ? ts->split.payload : NULL);
++#endif
+ 	begonia_touch_diag_note_xfer(true, ret, 11, actual);
+ 	if (!ret)
+ 		memcpy(id, rx + 2, 6);
+@@ -2562,6 +2566,9 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	if (ts->strict_vendor && (known & BEGONIA_TOUCH_BOARD_PINCTRL_ACTIVE)) {
+ 		int park = nvt_pinctrl_set_suspend(ts);
+ 
++#ifdef CONFIG_BEGONIA_E6_TRACE
++		begonia_e6_park(park);
++#endif
+ 		dev_info(dev, NVT_LOG_PREFIX "probe stop rc=%d suspend=%d\n", ret, park);
+ 		if (park && ret == -ENODEV)
+ 			ret = park;
+diff --git a/include/linux/begonia_touch_diag.h b/include/linux/begonia_touch_diag.h
+index 9471af6c5..bf156b41f 100644
+--- a/include/linux/begonia_touch_diag.h
++++ b/include/linux/begonia_touch_diag.h
+@@ -27,6 +27,11 @@
+ #define BEGONIA_TOUCH_BOARD_VDDI_HANDLE	0x0040U
+ #define BEGONIA_TOUCH_BOARD_AVDD_HANDLE	0x0080U
+ 
++#ifdef CONFIG_BEGONIA_E6_TRACE
++void begonia_e6_trim(int rc, unsigned int bytes, int status, const u8 *id);
++void begonia_e6_park(int rc);
++#endif
++
+ struct begonia_touch_diag_info {
+ 	bool driver_bound;
+ 	bool input_registered;

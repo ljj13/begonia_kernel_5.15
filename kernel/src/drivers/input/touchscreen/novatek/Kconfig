@@ -36,3 +36,8 @@ config BEGONIA_NVT_SPLIT
 	  Use Dinolek-style SPI command, status and data transfers with
 	  the existing board reset, trim, panel and firmware identity gates.
 	  Laboratory builds only. No fallback to unchecked status bytes.
+
+config BEGONIA_E6_TRACE
+	bool "Begonia E6 ID-only trim evidence"
+	depends on BEGONIA_TOUCH_ID_ONLY && BEGONIA_NVT_SPLIT && BEGONIA_TOUCH_DIAG=y
+	default n
