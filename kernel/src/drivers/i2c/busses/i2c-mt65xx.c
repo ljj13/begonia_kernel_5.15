@@ -247,6 +247,10 @@ struct mtk_i2c {
 	bool use_push_pull;		/* IO config push-pull mode */
 
 	u16 irq_stat;			/* interrupt status */
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	unsigned int probe_ref_hz;
+	int linux_irq;
+#endif
 	unsigned int clk_src_div;
 	unsigned int speed_hz;		/* The speed in transfer */
 	enum mtk_trans_op op;
@@ -802,6 +806,9 @@ static int mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
 	unsigned int max_clk_div;
 	int ret;
 
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	i2c->probe_ref_hz = parent_clk;
+#endif
 	target_speed = i2c->speed_hz;
 	parent_clk /= i2c->clk_src_div;
 
@@ -863,6 +870,50 @@ static int mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
 	return 0;
 }
 
+/* One record per controller attempt (including combined WRRD). Never
+ * interpret a pre-START failure using the previous transfer's IRQ or op.
+ */
+static inline void mtk_i2c_pmu_trace(struct mtk_i2c *i2c, struct i2c_msg *msg,
+				     const char *stage, int rc, bool started, u16 stat)
+{
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	struct device_node *np = i2c->dev->of_node, *child;
+	u32 addr, scl, sda;
+
+	if (!np || !of_node_name_eq(np, "i2c5") || (msg->flags & I2C_M_TEN))
+		return;
+
+	/* Match the enabled PMU, not an unrelated amp at the same address. */
+	for_each_available_child_of_node(np, child) {
+		if (of_device_is_compatible(child, "mediatek,subpmic") &&
+		    !of_property_read_u32(child, "reg", &addr) && addr == msg->addr)
+			break;
+	}
+	if (!child)
+		return;
+	of_node_put(child);
+
+	/* Vendor DT identifiers only, not pad mux or electrical readback. */
+	if (of_property_read_u32(np, "scl-gpio-id", &scl))
+		scl = U32_MAX;
+	if (of_property_read_u32(np, "sda-gpio-id", &sda))
+		sda = U32_MAX;
+
+	begonia_bus_record(E71_PMU,
+		"Begonia PMU addr=%x stage=%s rc=%d op=%d len=%u/%u start=%d "
+		"irqn=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d "
+		"requested_hz=%u %s_ref=%u div=%u idiv=%u dt_scl_sda=%u/%u pp=%d\n",
+		msg->addr, stage, rc, started ? (int)i2c->op : 0, msg->len,
+		started && i2c->op == I2C_MASTER_WRRD ? msg[1].len : 0,
+		started, i2c->linux_irq, stat, !!(stat & I2C_ACKERR),
+		!!(stat & I2C_HS_NACKERR), !!(stat & I2C_ARB_LOST),
+		!!(stat & I2C_TRANSAC_COMP), i2c->speed_hz,
+		i2c->have_pmic ? "pmic" : "main", i2c->probe_ref_hz,
+		i2c->clk_src_div, i2c->ac_timing.inter_clk_div + 1,
+		scl, sda, i2c->use_push_pull);
+#endif
+}
+
 static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 			       int num, int left_num)
 {
@@ -876,6 +927,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 	u8 *dma_wr_buf = NULL;
 	dma_addr_t rpaddr = 0;
 	dma_addr_t wpaddr = 0;
+	u16 stat;
 	int ret;
 
 	i2c->irq_stat = 0;
@@ -1068,22 +1120,14 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 		i2c_put_dma_safe_msg_buf(dma_rd_buf, (msgs + 1), true);
 	}
 
-#if defined(CONFIG_BEGONIA_E8_LAB) || defined(CONFIG_BEGONIA_E71_BUS_TRACE)
+	stat = READ_ONCE(i2c->irq_stat);
+#ifdef CONFIG_BEGONIA_E8_LAB
 	/* Snapshot before init_hw clears the status. No new register traffic.
 	 * The IRQ bits do not identify the particular byte that was NACKed. */
 	if (msgs->addr == 0x34 && i2c->dev->of_node &&
 	    of_node_name_eq(i2c->dev->of_node, "i2c5") &&
 	    i2c->dev->of_node->phandle == 0x109 &&
-	    (!ret || (i2c->irq_stat & (I2C_HS_NACKERR | I2C_ACKERR)))) {
-		u16 stat = READ_ONCE(i2c->irq_stat);
-
-#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
-		begonia_bus_record(E71_PMU,
-			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
-			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
-			!!(stat & I2C_ACKERR), !!(stat & I2C_HS_NACKERR),
-			!!(stat & I2C_ARB_LOST), !!(stat & I2C_TRANSAC_COMP));
-#endif
+	    (!ret || (stat & (I2C_HS_NACKERR | I2C_ACKERR)))) {
 		dev_warn_ratelimited(i2c->dev,
 			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
 			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
@@ -1092,17 +1136,20 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 	}
 #endif
 	if (ret == 0) {
+		mtk_i2c_pmu_trace(i2c, msgs, "timeout", -ETIMEDOUT, true, stat);
 		dev_dbg(i2c->dev, "addr: %x, transfer timeout\n", msgs->addr);
 		mtk_i2c_init_hw(i2c);
 		return -ETIMEDOUT;
 	}
 
-	if (i2c->irq_stat & (I2C_HS_NACKERR | I2C_ACKERR)) {
+	if (stat & (I2C_HS_NACKERR | I2C_ACKERR)) {
+		mtk_i2c_pmu_trace(i2c, msgs, "nack", -ENXIO, true, stat);
 		dev_dbg(i2c->dev, "addr: %x, transfer ACK error\n", msgs->addr);
 		mtk_i2c_init_hw(i2c);
 		return -ENXIO;
 	}
 
+	mtk_i2c_pmu_trace(i2c, msgs, "ok", 0, true, stat);
 	return 0;
 }
 
@@ -1115,8 +1162,11 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
 	struct mtk_i2c *i2c = i2c_get_adapdata(adap);
 
 	ret = mtk_i2c_clock_enable(i2c);
-	if (ret)
+	if (ret) {
+		if (num > 0)
+			mtk_i2c_pmu_trace(i2c, msgs, "clock", ret, false, 0);
 		return ret;
+	}
 
 	i2c->auto_restart = i2c->dev_comp->auto_restart;
 
@@ -1142,6 +1192,7 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
 		if (!msgs->buf) {
 			dev_dbg(i2c->dev, "data buffer is NULL.\n");
 			ret = -EINVAL;
+			mtk_i2c_pmu_trace(i2c, msgs, "buffer", ret, false, 0);
 			goto err_exit;
 		}
 
@@ -1158,6 +1209,8 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
 
 		/* always use DMA mode. */
 		ret = mtk_i2c_do_transfer(i2c, msgs, num, left_num);
+		if (ret == -ENOMEM)
+			mtk_i2c_pmu_trace(i2c, msgs, "dma", ret, false, 0);
 		if (ret < 0)
 			goto err_exit;
 
@@ -1271,6 +1324,9 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 	irq = platform_get_irq(pdev, 0);
 	if (irq < 0)
 		return irq;
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	i2c->linux_irq = irq;
+#endif
 
 	dev_info(&pdev->dev, "MTK-I2C-RES base=%pR dma=%pR irq=%d\n",
 		 res_base, res, irq);

@@ -345,10 +345,16 @@ static void raw_mirror_write(const char *buf, size_t len)
         (void)write_fd_all(g_log_fd, buf, len);
 }
 
-/*
- * Protocol-only ACM writer.  Unlike channel_write_tty it reports failures so
- * the main loop can close a dead ttyGS fd, reopen it and replay the ring.
- */
+/* A successful tty write only queues bytes. Bound B3 bursts across calls
+ * (including LOG replay and DECODED) without banking idle time. */
+#define B3_BURST_BYTES 2048u
+#define B3_BURST_MS 15u
+static uint64_t g_b3_window_ms;
+static size_t g_b3_used;
+static bool g_b3_resync;
+
+/* Protocol-only ACM writer. A short write is progress on this exact frame,
+ * never permission to restart it. Use one deadline even on repeated EINTR. */
 static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
 {
     int fd = g_acm_fd;
@@ -369,10 +375,34 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
 #endif
     deadline = mono_ms() + budget_ms;
     while (off < len) {
-        ssize_t n = write(fd, buf + off, len - off);
+        size_t want = len - off;
+        uint64_t stamp = mono_ms();
+        ssize_t n;
+
+        if (stamp >= deadline)
+            return off ? (ssize_t)off : -ETIMEDOUT;
+        if (g_wire_proto == 3) {
+            if (stamp - g_b3_window_ms >= B3_BURST_MS) {
+                g_b3_window_ms = stamp;
+                g_b3_used = 0;
+            }
+            if (g_b3_used == B3_BURST_BYTES) {
+                uint64_t wake = g_b3_window_ms + B3_BURST_MS;
+                if (wake > deadline)
+                    wake = deadline;
+                if (poll(NULL, 0, (int)(wake - stamp)) < 0 && errno != EINTR)
+                    return off ? (ssize_t)off : -errno;
+                continue;
+            }
+            if (want > B3_BURST_BYTES - g_b3_used)
+                want = B3_BURST_BYTES - g_b3_used;
+        }
+        n = write(fd, buf + off, want);
 
         if (n > 0) {
             off += (size_t)n;
+            if (g_wire_proto == 3)
+                g_b3_used += (size_t)n;
             g_tx_bytes += (unsigned long long)n;
             continue;
         }
@@ -403,7 +433,7 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
                 continue;
             return off ? (ssize_t)off : -errno;
         }
-        return off ? (ssize_t)off : -(errno ? errno : EIO);
+        return off ? (ssize_t)off : -(n < 0 ? errno : EIO);
     }
     return (ssize_t)off;
 }
@@ -452,12 +482,13 @@ static size_t b3_b64_encode(const unsigned char *in, size_t n, char *out)
  */
 static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
 {
-    static int torn;
     size_t off = 0;
     ssize_t total = 0;
 
-    if (g_wire_proto != 3)
-        return acm_write_raw(buf, len, budget_ms);
+    if (g_wire_proto != 3) {
+        ssize_t wr = acm_write_raw(buf, len, budget_ms);
+        return wr >= 0 && (size_t)wr != len ? -EIO : wr;
+    }
     if (g_acm_fd < 0)
         return -ENODEV;
     if (len == 0)
@@ -511,10 +542,10 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
             return total ? total : -E2BIG;
         /* Never append a new HELLO or END to a known incomplete B3 line.
          * A delimiter is not an acknowledgement: retain the sequence gap. */
-        if (torn) {
+        if (g_b3_resync) {
             if (acm_write_raw("\n", 1, 100) != 1)
                 return total ? total : -EIO;
-            torn = 0;
+            g_b3_resync = false;
         }
         wr = acm_write_raw(frame, (size_t)fn, budget_ms);
         if (wr < 0)
@@ -522,7 +553,7 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
         /* A torn B3 envelope cannot be resumed at the next inner line.  Report
          * failure instead of counting envelope bytes as acknowledged input. */
         if (wr != (ssize_t)fn) {
-            torn = wr > 0;
+            g_b3_resync = true;
             return total ? total : -EIO;
         }
         total += (ssize_t)l;
@@ -1730,6 +1761,10 @@ static bool try_open_acm(void)
     log_line("ACM_SERIAL_OPEN path=/dev/%s fd=%d session=%u proto=%d",
              g_ttygs_name, fd, g_acm_sessions, g_wire_proto);
     g_acm_fd = fd;
+    /* A disconnect may discard a queued suffix even after a full write.
+     * Separate the next HELLO without resetting the boot sequence. */
+    if (g_wire_proto == 3 && g_acm_sessions > 1)
+        g_b3_resync = true;
     acm_send_hello("acm_open");
     acm_replay_ring("acm_open");
     send_status_frame("acm_open");

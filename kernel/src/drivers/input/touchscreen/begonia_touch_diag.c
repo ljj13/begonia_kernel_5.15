@@ -711,7 +711,9 @@ void begonia_e6_trim(int rc, unsigned int bytes, int status, const u8 *id)
 	unsigned int i;
 
 	spin_lock_irqsave(&btd_lock, flags);
-	i = e6_count++;
+	i = e6_count;
+	if (e6_count != UINT_MAX)
+		e6_count++;
 	if (i < ARRAY_SIZE(e6_rows)) {
 		e6_rows[i].rc = rc;
 		e6_rows[i].bytes = bytes;
@@ -731,13 +733,39 @@ void begonia_e6_park(int rc)
 /* Per-source first observations: no payload, no MMIO, no dynamic allocation.
  * Rows are immutable once published. A read uses one common high water mark.
  */
-#define E71_WIDTH 320
+#define E71_WIDTH 352
+struct e71_row {
+	u64 ns;
+	char text[E71_WIDTH];
+};
 struct e71_log {
 	unsigned int count, lost;
-	char row[8][E71_WIDTH];
+	struct e71_row *row;
+	unsigned int capacity;
 };
-static struct e71_log e71_log[E71_LANES];
+/* GPIO rows hold all seven pads, not one field per slot. SPI includes
+ * bootloader resets and page changes as well as the trim transaction. */
+static struct e71_row setup_rows[8], trim_rows[16], spi_rows[64],
+	pmu_rows[16], outcome_rows[32];
+#define E71_BANK(bank) { .row = bank, .capacity = ARRAY_SIZE(bank) }
+static struct e71_log e71_log[E71_LANES] = {
+	[E71_SETUP] = E71_BANK(setup_rows), [E71_TRIM] = E71_BANK(trim_rows),
+	[E71_SPI] = E71_BANK(spi_rows), [E71_PMU] = E71_BANK(pmu_rows),
+	[E71_OUTCOME] = E71_BANK(outcome_rows),
+};
+static const char * const e71_names[] = { "setup", "trim", "spi", "pmu", "outcome" };
 static DEFINE_SPINLOCK(e71_lock);
+static unsigned int e71_attempt;
+
+void begonia_bus_attempt(unsigned int attempt)
+{
+	WRITE_ONCE(e71_attempt, attempt);
+}
+
+unsigned int begonia_bus_current(void)
+{
+	return READ_ONCE(e71_attempt);
+}
 
 void begonia_bus_record(enum e71_lane lane, const char *fmt, ...)
 {
@@ -750,11 +778,14 @@ void begonia_bus_record(enum e71_lane lane, const char *fmt, ...)
 		return;
 	log = &e71_log[lane];
 	spin_lock_irqsave(&e71_lock, flags);
-	if (log->count < ARRAY_SIZE(log->row)) {
+	if (log->count < log->capacity) {
+		struct e71_row *r = &log->row[log->count];
+
+		r->ns = ktime_get_boottime_ns();
 		va_start(args, fmt);
-		n = vsnprintf(log->row[log->count], E71_WIDTH, fmt, args);
+		n = vsnprintf(r->text, E71_WIDTH, fmt, args);
 		va_end(args);
-		if (n > 0 && n < E71_WIDTH) {
+		if (n > 0 && n < E71_WIDTH && r->text[n - 1] == '\n') {
 			log->count++;
 			goto out;
 		}
@@ -778,8 +809,12 @@ static void e71_show(struct seq_file *m)
 	spin_unlock_irqrestore(&e71_lock, flags);
 	for (i = 0; i < E71_LANES; i++) {
 		seq_printf(m, "bus_trace lane=%u retained=%u lost=%u\n", i, count[i], lost[i]);
-		for (j = 0; j < count[i]; j++)
-			seq_puts(m, e71_log[i].row[j]);
+		for (j = 0; j < count[i]; j++) {
+			const struct e71_row *r = &e71_log[i].row[j];
+
+			seq_printf(m, "bus_sample lane=%u seq=%u ns=%llu stage=%s %s",
+				   i, j + 1, r->ns, e71_names[i], r->text);
+		}
 	}
 }
 #endif
@@ -796,6 +831,8 @@ static void e6_show(struct seq_file *m)
 	spin_unlock_irqrestore(&btd_lock, flags);
 	seq_printf(m, "e6: id_only=1 split=1 trim_calls=%u park_rc=%d page=ff03ec cs_toggle=1 cmd=4e expected=11\n",
 		   count, READ_ONCE(e6_park));
+	if (count > ARRAY_SIZE(rows))
+		seq_printf(m, "e6_lost=%u\n", count - (unsigned int)ARRAY_SIZE(rows));
 	for (i = 0; i < min_t(unsigned int, count, ARRAY_SIZE(rows)); i++) {
 		seq_printf(m, "e6_trim: n=%u rc=%d actual=%u ", i + 1, rows[i].rc, rows[i].bytes);
 		if (rows[i].status < 0)

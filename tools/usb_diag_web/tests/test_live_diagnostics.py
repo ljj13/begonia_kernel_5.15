@@ -79,6 +79,26 @@ class WireProjectionTests(unittest.TestCase):
     def setUp(self):
         self.s = diag.new_state()
 
+    def test_touch_bus_raw_is_lossless_and_not_classifier_input(self):
+        rows = []
+        for i, stage in enumerate(("setup", "trim", "spi", "pmu", "outcome")):
+            rows.append(f"bus_trace lane={i} retained=1 lost=0")
+            line = f"bus_sample lane={i} seq=1 ns=123 stage={stage} attempt=0 rc=-5 "
+            rows.append(line.ljust(424, 'x') + ' p44=0/1/1/NA pad44_rc=0')
+        wire(self.s, "TOUCH_DETAIL", "\n".join(rows) + "\n", simulated=True)
+        touch = diag.parse_touch(self.s)
+        trace = touch["bus_trace"]
+        self.assertEqual(trace["lines"], rows)
+        self.assertTrue(trace["simulated"])
+        self.assertEqual(trace["state"], "OBSERVED")
+        self.assertNotEqual(touch["classification"], "REAL_TOUCH")
+        for raw in (rows[:-1], rows[1:], [rows[0].replace('lost=0', 'lost=2')] + rows[1:],
+                    rows[:-1] + [rows[-1].replace('seq=1', 'seq=3')]):
+            wire(self.s, "TOUCH_DETAIL", "\n".join(raw))
+            self.assertEqual(diag.parse_touch(self.s)["bus_trace"]["state"], "INCOMPLETE")
+        wire(self.s, "TOUCH_DETAIL", TOUCH_REAL)
+        self.assertEqual(diag.parse_touch(self.s)["bus_trace"]["state"], "NOT_OBSERVED")
+
     def test_production_snapshots_keep_unknown_and_truthful_units(self):
         wire(self.s, "WDT_DETAIL", WDT)
         wire(self.s, "REGULATOR_DETAIL", REG)

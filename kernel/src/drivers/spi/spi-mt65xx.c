@@ -114,6 +114,8 @@ struct mtk_spi {
 #ifdef CONFIG_BEGONIA_E71_BUS_TRACE
 	struct spi_message *trace_msg;
 	u32 trace_cs, trace_cfg2, trace_pad, trace_rate, trace_speed;
+	u32 trace_pre0, trace_pre1, trace_post0, trace_post1;
+	u32 trace_default, trace_dma, trace_irq[4];
 	unsigned int trace_edges, trace_transfers;
 	u8 trace_len[4];
 #endif
@@ -297,13 +299,19 @@ static int begonia_spi5_finish(struct spi_master *master, struct spi_message *ms
 	m->trace_msg = NULL;
 	period = (m->trace_cfg2 & 0xffff) + (m->trace_cfg2 >> 16) + 2;
 	begonia_bus_record(E71_SPI,
-		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
-		master->bus_num, msg->spi->chip_select, m->trace_pad,
+		"attempt=%u bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
+		begonia_bus_current(), master->bus_num, msg->spi->chip_select, m->trace_pad,
 		m->spi_clk_hz, m->trace_rate, m->trace_speed, m->trace_cfg2,
 		m->trace_transfers ? m->trace_rate / period : 0,
 		m->trace_edges, m->trace_cs, m->trace_transfers,
 		m->trace_len[0], m->trace_len[1], m->trace_len[2], m->trace_len[3],
 		msg->actual_length, msg->status);
+	begonia_bus_record(E71_SPI,
+		"attempt=%u action=timing cs_cycles=%u cfg0=%#x->%#x cfg1=%#x->%#x dma_bits=%#x status0=%#x/%#x/%#x/%#x rc=%d\n",
+		begonia_bus_current(), m->trace_default, m->trace_pre0, m->trace_post0,
+		m->trace_pre1, m->trace_post1, m->trace_dma,
+		READ_ONCE(m->trace_irq[0]), READ_ONCE(m->trace_irq[1]),
+		READ_ONCE(m->trace_irq[2]), READ_ONCE(m->trace_irq[3]), msg->status);
 	dev_info_ratelimited(&msg->spi->dev,
 		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
 		master->bus_num, msg->spi->chip_select, m->trace_pad,
@@ -405,12 +413,20 @@ static int mtk_spi_prepare_message(struct spi_master *master,
 		mdata->trace_rate = clk_get_rate(mdata->spi_clk);
 		if (mdata->trace_pad || !mdata->trace_rate ||
 		    mdata->trace_rate != mdata->spi_clk_hz) {
+			begonia_bus_record(E71_SPI,
+				"attempt=%u action=prepare rc=%d pad=%#x clk_ccf=%u cached=%u\n",
+				begonia_bus_current(), -EIO, mdata->trace_pad,
+				mdata->trace_rate, mdata->spi_clk_hz);
 			dev_err(&spi->dev, "E71 pad=%#x clk_ccf=%u cached=%u rejected\n",
 				mdata->trace_pad, mdata->trace_rate, mdata->spi_clk_hz);
 			return -EIO;
 		}
 		mdata->trace_cs = mdata->trace_edges = mdata->trace_transfers = 0;
 		mdata->trace_cfg2 = mdata->trace_speed = 0;
+		mdata->trace_default = mdata->trace_dma = 0;
+		memset(mdata->trace_irq, 0xff, sizeof(mdata->trace_irq));
+		mdata->trace_pre0 = mdata->trace_post0 = readl(mdata->base + SPI_CFG0_REG);
+		mdata->trace_pre1 = mdata->trace_post1 = readl(mdata->base + SPI_CFG1_REG);
 		memset(mdata->trace_len, 0, sizeof(mdata->trace_len));
 		mdata->trace_msg = msg;
 	}
@@ -447,6 +463,38 @@ static void mtk_spi_set_cs(struct spi_device *spi, bool enable)
 	}
 }
 
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+/* Suzaku 0d2ec0ae973e spi-mt65xx.c:407-457. Only for the audited
+ * SPI5.0 ID transaction path. Preserve explicit timing and packet fields.
+ */
+static u32 begonia_cs_cycles(u32 half_period, bool explicit_delay)
+{
+	if (explicit_delay || !half_period || half_period > 128)
+		return 0;
+	return 2 * half_period;
+}
+
+static void begonia_cs_timing(struct mtk_spi *m, u32 half_period)
+{
+	struct spi_device *s = m->trace_msg->spi;
+	u32 cycles = begonia_cs_cycles(half_period, s->cs_setup.value ||
+				       s->cs_hold.value || s->cs_inactive.value);
+	u32 idle;
+
+	if (cycles) {
+		idle = readl(m->base + SPI_CFG1_REG) & ~SPI_CFG1_CS_IDLE_MASK;
+		writel(((cycles - 1) << SPI_ADJUST_CFG0_CS_HOLD_OFFSET) |
+		       ((cycles - 1) << SPI_ADJUST_CFG0_CS_SETUP_OFFSET),
+		       m->base + SPI_CFG0_REG);
+		writel(idle | ((cycles - 1) << SPI_CFG1_CS_IDLE_OFFSET),
+		       m->base + SPI_CFG1_REG);
+	}
+	m->trace_default = cycles;
+	m->trace_post0 = readl(m->base + SPI_CFG0_REG);
+	m->trace_post1 = readl(m->base + SPI_CFG1_REG);
+}
+#endif
+
 static void mtk_spi_prepare_transfer(struct spi_master *master,
 				     struct spi_transfer *xfer)
 {
@@ -471,6 +519,7 @@ static void mtk_spi_prepare_transfer(struct spi_master *master,
 		writel(reg_val, mdata->base + SPI_CFG2_REG);
 #ifdef CONFIG_BEGONIA_E71_BUS_TRACE
 		if (mdata->trace_msg) {
+			begonia_cs_timing(mdata, sck_time);
 			mdata->trace_cfg2 = readl(mdata->base + SPI_CFG2_REG);
 			mdata->trace_speed = xfer->speed_hz;
 			if (mdata->trace_transfers < ARRAY_SIZE(mdata->trace_len))
@@ -662,7 +711,14 @@ static int mtk_spi_transfer_one(struct spi_master *master,
 				struct spi_device *spi,
 				struct spi_transfer *xfer)
 {
-	if (master->can_dma(master, spi, xfer))
+	bool dma = master->can_dma(master, spi, xfer);
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	struct mtk_spi *m = spi_master_get_devdata(master);
+
+	if (dma && m->trace_msg && m->trace_transfers < 32)
+		m->trace_dma |= BIT(m->trace_transfers);
+#endif
+	if (dma)
 		return mtk_spi_dma_transfer(master, spi, xfer);
 	else
 		return mtk_spi_fifo_transfer(master, spi, xfer);
@@ -699,6 +755,14 @@ static irqreturn_t mtk_spi_interrupt(int irq, void *dev_id)
 	struct spi_transfer *trans = mdata->cur_transfer;
 
 	reg_val = readl(mdata->base + SPI_STATUS0_REG);
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	if (READ_ONCE(mdata->trace_msg)) {
+		unsigned int n = READ_ONCE(mdata->trace_transfers);
+
+		if (n && n <= ARRAY_SIZE(mdata->trace_irq))
+			WRITE_ONCE(mdata->trace_irq[n - 1], reg_val);
+	}
+#endif
 	if (reg_val & MTK_SPI_PAUSE_INT_STATUS)
 		mdata->state = MTK_SPI_PAUSED;
 	else

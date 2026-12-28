@@ -87,10 +87,30 @@ static int fg_read_temp(struct bfg *g, int *out)
 	return 0;
 }
 
+/* The same 2 + 32 ms poll budgets as TEMP, plus VBAT's 1500 us
+ * settling ceiling. This bounds publication, not hardware completion.
+ */
+#define BFG_VBAT_MAX_NS (35500ULL * NSEC_PER_USEC)
+
+static int fg_read_voltage(struct bfg *g, int *out)
+{
+	u64 start = ktime_get_boottime_ns(), end;
+	int mv, ret;
+
+	ret = bfg_convert(&g->adc, 0, &mv);
+	if (ret)
+		return ret;
+	end = ktime_get_boottime_ns();
+	if (end < start || end - start > BFG_VBAT_MAX_NS)
+		return -ESTALE;
+	*out = mv * 1000;
+	return 0;
+}
+
 static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
 {
 	struct bfg_raw raw;
-	int mv, ret;
+	int ret;
 	s64 charge;
 	u64 start, end;
 	int track_err = 0;
@@ -101,13 +121,8 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 		return -EHOSTDOWN;
 	if (prop == POWER_SUPPLY_PROP_TEMP)
 		return fg_read_temp(g, out);
-	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
-		ret = bfg_convert(&g->adc, 0, &mv);
-		if (ret)
-			return ret;
-		*out = mv * 1000;
-		return 0;
-	}
+	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW)
+		return fg_read_voltage(g, out);
 	start = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
 	ret = bfg_sample(&g->bus, &raw);
 	end = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);

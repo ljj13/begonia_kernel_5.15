@@ -853,10 +853,10 @@ MODULE_DESCRIPTION("MediaTek MT6785 Pinctrl Driver");
 #include <linux/gpio/driver.h>
 #include <linux/begonia_spi5_pad.h>
 
-int begonia_spi5_pads(int irq_gpio, int reset_gpio)
+static int begonia_read_pads(int irq_gpio, int reset_gpio, struct begonia_pad *sample,
+			     int *shared_rc)
 {
 	static const unsigned int pins[] = { 1, 2, 35, 36, 37, 38 };
-	struct begonia_pad sample[ARRAY_SIZE(pins)];
 	struct gpio_chip *chip;
 	struct mtk_pinctrl *hw;
 	unsigned int i;
@@ -887,10 +887,6 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
 			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_IES, &p->ies);
 		if (rc)
 			return rc;
-#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
-		begonia_bus_record(E71_PAD, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
-				   pins[i], p->mode, p->dir, p->dout, p->ies);
-#endif
 		dev_info(hw->dev, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
 			 pins[i], p->mode, p->dir, p->dout, p->ies);
 	}
@@ -898,25 +894,38 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
 	/* GPIO44 is also LCM reset. Never claim, drive, or gate probe on it. */
 	if (hw->soc->npins > 44 && hw->soc->pins[44].number == 44) {
 		const struct mtk_pin_desc *tddi = &hw->soc->pins[44];
-		int mode, dir, out;
+		struct begonia_pad *p = &sample[6];
 
-		rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_MODE, &mode);
+		rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_MODE, &p->mode);
 		if (!rc)
-			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DIR, &dir);
+			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DIR, &p->dir);
 		if (!rc)
-			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DO, &out);
-		if (rc)
-			begonia_bus_record(E71_PAD, "pad44 unavailable rc=%d\n", rc);
-		else
-			begonia_bus_record(E71_PAD, "pad44 mode=%d dir=%d do=%d read-only\n",
-					   mode, dir, out);
-		if (!rc)
-			dev_info(hw->dev, "E71 TDDI/LCM pad44 mode=%d dir=%d do=%d read-only\n",
-				 mode, dir, out);
-		else
-			dev_warn(hw->dev, "E71 pad44 unavailable rc=%d\n", rc);
+			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DO, &p->dout);
+		*shared_rc = rc;
 	}
 #endif
 	return begonia_spi5_ready(sample);
+}
+
+int begonia_spi5_pads(int irq_gpio, int reset_gpio, unsigned int attempt)
+{
+	struct begonia_pad p[7];
+	int shared_rc = -ENODATA, rc;
+
+	/* -1 marks fields not reached, never a fabricated low level. */
+	memset(p, 0xff, sizeof(p));
+	rc = begonia_read_pads(irq_gpio, reset_gpio, p, &shared_rc);
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+#define PAD_FIELDS(n) p[n].mode, p[n].dir, p[n].dout, p[n].ies
+	begonia_bus_record(attempt ? E71_TRIM : E71_SETUP,
+		"attempt=%u rc=%d p1=%d/%d/%d/%d p2=%d/%d/%d/%d "
+		"p35=%d/%d/%d/%d p36=%d/%d/%d/%d p37=%d/%d/%d/%d "
+		"p38=%d/%d/%d/%d p44=%d/%d/%d/NA pad44_rc=%d\n",
+		attempt, rc, PAD_FIELDS(0), PAD_FIELDS(1), PAD_FIELDS(2),
+		PAD_FIELDS(3), PAD_FIELDS(4), PAD_FIELDS(5),
+		p[6].mode, p[6].dir, p[6].dout, shared_rc);
+#undef PAD_FIELDS
+#endif
+	return rc;
 }
 #endif

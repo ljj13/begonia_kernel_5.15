@@ -31,6 +31,7 @@ import time
 import zlib
 
 from p329_detail import (
+    LEGACY_DIAG_TYPES,
     DETAIL_COMMANDS as P329_DETAIL_COMMANDS,
     DETAIL_SCHEMA as P329_DETAIL_SCHEMA,
     LATEST_TELEMETRY_SCHEMA as P329_LATEST_TELEMETRY_SCHEMA,
@@ -361,6 +362,36 @@ def validate_hello(parsed: dict) -> tuple[bool, str]:
     if not f.get("version"):
         return False, "hello_version_missing"
     return True, "ok"
+
+
+def classify_rx_error(line: bytes, parsed: dict, session_id, identity: dict) -> dict:
+    """Annotate a rejected physical line. Never feed a suffix back as a frame."""
+    reason = parsed.get('v3_error') or parsed.get('error') or 'unknown'
+    result = {'reason': reason, 'line_bytes': len(line), 'classification': reason}
+    start = line.rfind(b'B3|', 1)
+    if start < 0:
+        return result
+    result.update(classification='embedded_b3', suffix_offset=start)
+    if not line.endswith(b'\n') or not session_id:
+        result['suffix_status'] = 'not_eligible'
+        return result
+    suffix = line[start:-1].removesuffix(b'\r')
+    if not suffix.isascii():
+        result['suffix_status'] = 'non_ascii'
+        return result
+    candidate = _parse_b3_frame(suffix.decode('ascii'))
+    frame = candidate.get('v3', {})
+    ok, why = validate_hello(candidate)
+    if not ok:
+        result['suffix_status'] = candidate.get('v3_error') or why
+    elif frame.get('session_id') != session_id or any(
+            identity.get(key) != candidate['fields'].get(key) for key in ('serial', 'version')):
+        result['suffix_status'] = 'identity_mismatch'
+    elif not all(re.fullmatch('[0-9]{1,20}', frame[k]) for k in ('seq', 'timestamp_ms')):
+        result['suffix_status'] = 'invalid_header'
+    else:
+        result.update(suffix_status='verified_hello_evidence_only', suffix_frame=frame)
+    return result
 
 
 class HandshakePolicy:
@@ -2457,6 +2488,9 @@ class SessionWriter:
         self.counts = collections.Counter()
         self.crc_errors = 0
         self.bad_frames = 0
+        self._rx_session_id = None
+        self._rx_errors = collections.Counter()
+        self._rx_suffixes = collections.Counter()
         # P3-C.31: only an unterminated, plausible B3 prefix at the terminal
         # boundary is accounted here. It is never a validated/decoded frame.
         self.terminal_partial_frames = 0
@@ -2731,6 +2765,28 @@ class SessionWriter:
     def _on_line(self, line_bytes: bytes, terminated: bool) -> None:
         decoded = line_bytes.decode("utf-8", errors="replace")
         parsed = parse_protocol_line(decoded.rstrip("\n"))
+        # Once B3 has been negotiated, unframed text, another session's
+        # traffic and EOF-only candidates cannot complete a command or END.
+        if self.accepted and parsed['type'] not in ('BAD_FRAME', 'UNPARSED'):
+            error = None
+            if self._rx_session_id is not None:
+                if not terminated:
+                    error = 'missing_line_terminator'
+                elif not parsed.get('v3'):
+                    # Mixed-version peers can return legacy diagnostics or ERR.
+                    if (parsed['type'] == 'ERR' or
+                            (parsed['type'] in LEGACY_DIAG_TYPES and
+                             parsed['fields'].get('proto') == '2' and
+                             parsed['fields'].get('readonly') == '1')) and 'B3|' not in decoded:
+                        self._emit(parsed, line_bytes, self._host_fields(), terminated)
+                        return
+                    error = 'unframed_in_b3_session'
+                elif parsed['v3']['session_id'] != self._rx_session_id:
+                    error = 'b3_session_mismatch'
+            elif not terminated and parsed['type'] == 'END':
+                error = 'missing_line_terminator'
+            if error:
+                parsed = {'type': 'UNPARSED', 'raw': parsed['raw'], 'fields': {}, 'error': error}
         host = self._host_fields()
         if parsed.get("type") == "BAD_FRAME":
             if not self.accepted:
@@ -2749,6 +2805,7 @@ class SessionWriter:
             ok, reason = validate_hello(parsed)
             if ok:
                 self.hello_fields = dict(parsed["fields"])
+                self._rx_session_id = parsed.get('v3', {}).get('session_id')
                 self._accept()
                 self._emit(parsed, line_bytes, host, terminated)
                 return
@@ -2831,8 +2888,6 @@ class SessionWriter:
                     self.dropped_frames += seq - self.last_v3_seq - 1
                 if self.last_v3_seq is None or seq > self.last_v3_seq:
                     self.last_v3_seq = seq
-        pending_raw = bytes(self._pending_raw)
-        self._pending_raw.clear()
         ev = {"host_time": host["host_time"], "host_unix_ms": host["host_unix_ms"],
               "host_mono_ms": host["host_mono_ms"], "session": self.session_no,
               "port": self.port, "line_no": self._line_no, "event": event_type,
@@ -2849,6 +2904,13 @@ class SessionWriter:
             ev["frame"] = parsed["v3"]
         if parsed["type"] == "BAD_FRAME" and parsed.get("v3_error"):
             ev["v3_error"] = parsed["v3_error"]
+        if event_type in ('BAD_FRAME', 'UNPARSED'):
+            issue = classify_rx_error(line_bytes, parsed, self._rx_session_id, self.hello_fields)
+            issue['raw_offset'] = self._rx_bytes - len(self._buf) - len(line_bytes)
+            ev['rx_error'] = issue
+            self._rx_errors[issue['reason']] += 1
+            if 'suffix_status' in issue:
+                self._rx_suffixes[issue['suffix_status']] += 1
         if not terminated:
             ev["partial_at_eof"] = True
         if parsed.get("malformed_tail"):
@@ -2857,8 +2919,11 @@ class SessionWriter:
             self.end_event = ev
         detail_changed = bool(self.detail.ingest(parsed, ev))
         if self.accepted:
-            if pending_raw:
-                self._files["raw"].write(pending_raw)
+            # A preamble and HELLO can share a read. Never clear the pending
+            # stream before identity acceptance, even across multiple lines.
+            if self._pending_raw:
+                self._files["raw"].write(self._pending_raw)
+                self._pending_raw.clear()
             self._flush_chunks(self._pending_chunks)
             self._pending_chunks.clear()
             self._write_event(ev)
@@ -3043,6 +3108,7 @@ class SessionWriter:
             "active_duration_s": round(max(0.0, end_mono - base), 3) if self.accepted else 0.0,
             "frames_received": self._line_no, "v3_frames": self.v3_frames,
             "crc_errors": self.crc_errors, "bad_frames": self.bad_frames,
+            "rx_error_counts": dict(self._rx_errors), "rx_suffix_counts": dict(self._rx_suffixes),
             "terminal_partial_frames": self.terminal_partial_frames,
             "dropped_frames": self.dropped_frames,
             "rx_bytes": self._rx_bytes, "tx_bytes": self._tx_bytes, "frames_sent": self._frames_sent,
@@ -3144,6 +3210,7 @@ class SessionWriter:
             "close_reason": close_reason, "line_count": self._line_no,
             "protocol_version": self.hello_fields.get("proto", PROTO_VERSION),
             "v3_frames": self.v3_frames, "crc_errors": self.crc_errors,
+            "rx_error_counts": dict(self._rx_errors), "rx_suffix_counts": dict(self._rx_suffixes),
             "bad_frames": self.bad_frames, "terminal_partial_frames": self.terminal_partial_frames,
             "dropped_frames": self.dropped_frames,
             "handshake": self.handshake_status(),
@@ -4177,7 +4244,13 @@ def collect_live(args: argparse.Namespace) -> int:
                         pump_now = time.monotonic()
                         if (writer.accepted and commands_sent and command_queue is not None
                                 and (not wait_pong or keepalive.pongs_ok > 0)):
-                            if writer.detail_periodic is not None:
+                            # A paced regulator dump can take several seconds. Do
+                            # not start another periodic batch at a long run's
+                            # stop boundary. Still drain, pump the initial queue,
+                            # service PINGs and validate every incoming frame.
+                            if (writer.detail_periodic is not None and
+                                    (run_deadline is None or pump_now - opened < 60 or
+                                     run_deadline - pump_now > 10.0)):
                                 writer.detail_periodic.tick(
                                     pump_now, command_queue, writer.telemetry_status(),
                                     keepalive=keepalive)

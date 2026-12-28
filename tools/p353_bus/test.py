@@ -26,7 +26,13 @@ code = r'''
 #define seq_file _IO_FILE
 #define seq_printf fprintf
 #define seq_puts(f,x) fputs(x,f)
-enum e71_lane {E71_PAD,E71_SPI,E71_PMU,E71_LANES};
+typedef unsigned long long u64;
+#define WRITE_ONCE(a,b) ((a)=(b))
+#define READ_ONCE(a) (a)
+static u64 ktime_get_boottime_ns(void){static u64 ns;return ++ns;}
+enum e71_lane {E71_SETUP,E71_TRIM,E71_SPI,E71_PMU,E71_OUTCOME,E71_LANES};
+#include <stdbool.h>
+static bool g_b3_resync;
 static int g_wire_proto=3,g_acm_fd=1,phase;
 static uint32_t g_v3_session=1,g_v3_seq;
 static uint64_t mono_ms(void){return 0;}
@@ -45,10 +51,10 @@ static ssize_t acm_write_raw(const char *buf,size_t n,unsigned budget){
 static void *push(void *p){for(int i=0;i<10000;i++)begonia_bus_record((long)p,"value=%d\n",i);return NULL;}
 int main(void){
  pthread_t threads[6];char buf[6145];memset(buf,'x',sizeof(buf));memcpy(buf,"TEST ",5);
- begonia_bus_record(-1,"invalid");begonia_bus_record(E71_PAD,"%0400d",1);
+ begonia_bus_record(-1,"invalid");begonia_bus_record(E71_SETUP,"%0400d",1);
  for(long i=0;i<6;i++)assert(!pthread_create(threads+i,NULL,push,(void*)(i%3)));
  for(int i=0;i<6;i++)pthread_join(threads[i],NULL);
- for(int i=0;i<3;i++){assert(e71_log[i].count==8 && e71_log[i].lost==19992+(i==0));assert(!strcmp(e71_log[i].row[0],"value=0\n"));}
+ for(int i=0;i<3;i++){unsigned cap=e71_log[i].capacity;assert(e71_log[i].count==cap && e71_log[i].lost==20000-cap+(i==0));assert(!strcmp(e71_log[i].row[0].text,"value=0\n"));}
  e71_log[0].lost=UINT_MAX;begonia_bus_record(0,"lost");assert(e71_log[0].lost==UINT_MAX);
  FILE *out=tmpfile();assert(out);e71_show(out);assert(ftell(out)>200);fclose(out);
  assert(acm_write_all(buf,6145,50)==-E2BIG);assert(acm_write_all(buf,6144,50)==-EIO);

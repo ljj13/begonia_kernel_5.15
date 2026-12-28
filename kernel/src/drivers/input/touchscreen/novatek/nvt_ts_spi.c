@@ -18,6 +18,7 @@
  * borrowing an spi_device and no second controller instance.
  */
 
+#include <linux/begonia_bus_record.h>
 #include <crypto/sha2.h>
 #include <linux/begonia_panel.h>
 #include <linux/delay.h>
@@ -834,6 +835,11 @@ static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
 
 static int nvt_id_reset_cb(void *ctx)
 {
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	struct nvt_ts_data *ts = ctx;
+
+	begonia_bus_attempt(ts->id_attempts + 1);
+#endif
 	return nvt_bootloader_reset_locked(ctx);
 }
 
@@ -846,7 +852,7 @@ static int nvt_id_read_cb(void *ctx, unsigned char id[6])
 	int ret;
 
 #ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
-	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio);
+	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio, ts->id_attempts + 1);
 	if (ret) {
 		dev_err(&ts->spi->dev, "SPI5_A pre-trim pads rejected: %d\n", ret);
 		return ret;
@@ -879,6 +885,11 @@ static void nvt_id_observe_cb(void *ctx, const struct nvt_id_outcome *out)
 	struct nvt_ts_data *ts = ctx;
 
 	ts->id_attempts = out->attempts;
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	begonia_bus_record(E71_OUTCOME, "attempt=%u rc=%d result=%s valid=%d\n",
+			   out->attempts, out->rc, nvt_id_result_name(out->result), out->valid);
+	begonia_bus_attempt(0);
+#endif
 	if (out->rc)
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "chip id attempt %u: %s rc=%d\n",
@@ -949,6 +960,7 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
 
 	ts->chip_id_valid = false;
 	memset(ts->chip_id, 0, sizeof(ts->chip_id));
+	ts->id_attempts = 0;
 	ret = nvt_run_id_check(&provider, NVT_PROTO_ID_ATTEMPTS, &outcome);
 	ts->id_attempts = outcome.attempts;
 	ts->chip_id_valid = outcome.valid;
@@ -2420,13 +2432,17 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 		ts->spi_max_freq = spi->max_speed_hz;
 	spi->max_speed_hz = ts->spi_max_freq;
 #ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
-	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio);
+	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio, 0);
 	if (ret) {
 		dev_err(dev, "SPI5_A pre-setup pads rejected: %d\n", ret);
 		goto fail;
 	}
 #endif
 	ret = spi_setup(spi);
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	begonia_bus_record(E71_OUTCOME, "attempt=0 action=spi_setup rc=%d speed=%u\n",
+			   ret, spi->max_speed_hz);
+#endif
 	if (ret) {
 		begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
 					      NVT_LAD_SKIP, ret,

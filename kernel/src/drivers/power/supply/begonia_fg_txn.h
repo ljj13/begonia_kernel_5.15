@@ -118,6 +118,13 @@ static int bfg_sample(struct bfg_bus *b, struct bfg_raw *out)
 	release = bfg_release(b);
 	if (ret || release)
 		return ret ? ret : release;
+	/* A reset during the latch or its release invalidates all five
+	 * words, even if ACK was still asserted at the last data read.
+	 * Never re-enable FG here or publish a partial snapshot.
+	 */
+	ret = b->read(b->ctx, BFG_ON_REG, &status);
+	if (ret || !(status & 1))
+		return ret ? ret : -EIO;
 	out->car = v[0] | (v[1] << 16);
 	out->instant = v[2];
 	out->avg_lo = v[3];

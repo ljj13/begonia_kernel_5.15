@@ -1,0 +1,674 @@
+From 4e3e4efb8302f9994030698bcb4b21ced91110fd Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Tue, 29 Dec 2026 05:46:05 +0800
+Subject: [PATCH] begonia: isolate pad stages, restore SPI5 default CS and
+ trace PMU failures
+
+---
+ drivers/i2c/busses/i2c-mt65xx.c               | 82 ++++++++++++++++---
+ .../input/touchscreen/begonia_touch_diag.c    | 55 +++++++++++--
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 20 ++++-
+ drivers/pinctrl/mediatek/pinctrl-mt6785.c     | 49 ++++++-----
+ drivers/power/supply/begonia_fg_active.c      | 31 +++++--
+ drivers/power/supply/begonia_fg_txn.h         |  7 ++
+ drivers/spi/spi-mt65xx.c                      | 70 +++++++++++++++-
+ include/linux/begonia_bus_record.h            |  5 +-
+ include/linux/begonia_spi5_pad.h              |  2 +-
+ 9 files changed, 264 insertions(+), 57 deletions(-)
+
+diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
+index e7cc0c8d8..25e311ee3 100644
+--- a/drivers/i2c/busses/i2c-mt65xx.c
++++ b/drivers/i2c/busses/i2c-mt65xx.c
+@@ -247,6 +247,10 @@ struct mtk_i2c {
+ 	bool use_push_pull;		/* IO config push-pull mode */
+ 
+ 	u16 irq_stat;			/* interrupt status */
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	unsigned int probe_ref_hz;
++	int linux_irq;
++#endif
+ 	unsigned int clk_src_div;
+ 	unsigned int speed_hz;		/* The speed in transfer */
+ 	enum mtk_trans_op op;
+@@ -802,6 +806,9 @@ static int mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
+ 	unsigned int max_clk_div;
+ 	int ret;
+ 
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	i2c->probe_ref_hz = parent_clk;
++#endif
+ 	target_speed = i2c->speed_hz;
+ 	parent_clk /= i2c->clk_src_div;
+ 
+@@ -863,6 +870,50 @@ static int mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
+ 	return 0;
+ }
+ 
++/* One record per controller attempt (including combined WRRD). Never
++ * interpret a pre-START failure using the previous transfer's IRQ or op.
++ */
++static inline void mtk_i2c_pmu_trace(struct mtk_i2c *i2c, struct i2c_msg *msg,
++				     const char *stage, int rc, bool started, u16 stat)
++{
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	struct device_node *np = i2c->dev->of_node, *child;
++	u32 addr, scl, sda;
++
++	if (!np || !of_node_name_eq(np, "i2c5") || (msg->flags & I2C_M_TEN))
++		return;
++
++	/* Match the enabled PMU, not an unrelated amp at the same address. */
++	for_each_available_child_of_node(np, child) {
++		if (of_device_is_compatible(child, "mediatek,subpmic") &&
++		    !of_property_read_u32(child, "reg", &addr) && addr == msg->addr)
++			break;
++	}
++	if (!child)
++		return;
++	of_node_put(child);
++
++	/* Vendor DT identifiers only, not pad mux or electrical readback. */
++	if (of_property_read_u32(np, "scl-gpio-id", &scl))
++		scl = U32_MAX;
++	if (of_property_read_u32(np, "sda-gpio-id", &sda))
++		sda = U32_MAX;
++
++	begonia_bus_record(E71_PMU,
++		"Begonia PMU addr=%x stage=%s rc=%d op=%d len=%u/%u start=%d "
++		"irqn=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d "
++		"requested_hz=%u %s_ref=%u div=%u idiv=%u dt_scl_sda=%u/%u pp=%d\n",
++		msg->addr, stage, rc, started ? (int)i2c->op : 0, msg->len,
++		started && i2c->op == I2C_MASTER_WRRD ? msg[1].len : 0,
++		started, i2c->linux_irq, stat, !!(stat & I2C_ACKERR),
++		!!(stat & I2C_HS_NACKERR), !!(stat & I2C_ARB_LOST),
++		!!(stat & I2C_TRANSAC_COMP), i2c->speed_hz,
++		i2c->have_pmic ? "pmic" : "main", i2c->probe_ref_hz,
++		i2c->clk_src_div, i2c->ac_timing.inter_clk_div + 1,
++		scl, sda, i2c->use_push_pull);
++#endif
++}
++
+ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
+ 			       int num, int left_num)
+ {
+@@ -876,6 +927,7 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
+ 	u8 *dma_wr_buf = NULL;
+ 	dma_addr_t rpaddr = 0;
+ 	dma_addr_t wpaddr = 0;
++	u16 stat;
+ 	int ret;
+ 
+ 	i2c->irq_stat = 0;
+@@ -1068,22 +1120,14 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
+ 		i2c_put_dma_safe_msg_buf(dma_rd_buf, (msgs + 1), true);
+ 	}
+ 
+-#if defined(CONFIG_BEGONIA_E8_LAB) || defined(CONFIG_BEGONIA_E71_BUS_TRACE)
++	stat = READ_ONCE(i2c->irq_stat);
++#ifdef CONFIG_BEGONIA_E8_LAB
+ 	/* Snapshot before init_hw clears the status. No new register traffic.
+ 	 * The IRQ bits do not identify the particular byte that was NACKed. */
+ 	if (msgs->addr == 0x34 && i2c->dev->of_node &&
+ 	    of_node_name_eq(i2c->dev->of_node, "i2c5") &&
+ 	    i2c->dev->of_node->phandle == 0x109 &&
+-	    (!ret || (i2c->irq_stat & (I2C_HS_NACKERR | I2C_ACKERR)))) {
+-		u16 stat = READ_ONCE(i2c->irq_stat);
+-
+-#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+-		begonia_bus_record(E71_PMU,
+-			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
+-			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
+-			!!(stat & I2C_ACKERR), !!(stat & I2C_HS_NACKERR),
+-			!!(stat & I2C_ARB_LOST), !!(stat & I2C_TRANSAC_COMP));
+-#endif
++	    (!ret || (stat & (I2C_HS_NACKERR | I2C_ACKERR)))) {
+ 		dev_warn_ratelimited(i2c->dev,
+ 			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
+ 			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
+@@ -1092,17 +1136,20 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
+ 	}
+ #endif
+ 	if (ret == 0) {
++		mtk_i2c_pmu_trace(i2c, msgs, "timeout", -ETIMEDOUT, true, stat);
+ 		dev_dbg(i2c->dev, "addr: %x, transfer timeout\n", msgs->addr);
+ 		mtk_i2c_init_hw(i2c);
+ 		return -ETIMEDOUT;
+ 	}
+ 
+-	if (i2c->irq_stat & (I2C_HS_NACKERR | I2C_ACKERR)) {
++	if (stat & (I2C_HS_NACKERR | I2C_ACKERR)) {
++		mtk_i2c_pmu_trace(i2c, msgs, "nack", -ENXIO, true, stat);
+ 		dev_dbg(i2c->dev, "addr: %x, transfer ACK error\n", msgs->addr);
+ 		mtk_i2c_init_hw(i2c);
+ 		return -ENXIO;
+ 	}
+ 
++	mtk_i2c_pmu_trace(i2c, msgs, "ok", 0, true, stat);
+ 	return 0;
+ }
+ 
+@@ -1115,8 +1162,11 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
+ 	struct mtk_i2c *i2c = i2c_get_adapdata(adap);
+ 
+ 	ret = mtk_i2c_clock_enable(i2c);
+-	if (ret)
++	if (ret) {
++		if (num > 0)
++			mtk_i2c_pmu_trace(i2c, msgs, "clock", ret, false, 0);
+ 		return ret;
++	}
+ 
+ 	i2c->auto_restart = i2c->dev_comp->auto_restart;
+ 
+@@ -1142,6 +1192,7 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
+ 		if (!msgs->buf) {
+ 			dev_dbg(i2c->dev, "data buffer is NULL.\n");
+ 			ret = -EINVAL;
++			mtk_i2c_pmu_trace(i2c, msgs, "buffer", ret, false, 0);
+ 			goto err_exit;
+ 		}
+ 
+@@ -1158,6 +1209,8 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
+ 
+ 		/* always use DMA mode. */
+ 		ret = mtk_i2c_do_transfer(i2c, msgs, num, left_num);
++		if (ret == -ENOMEM)
++			mtk_i2c_pmu_trace(i2c, msgs, "dma", ret, false, 0);
+ 		if (ret < 0)
+ 			goto err_exit;
+ 
+@@ -1271,6 +1324,9 @@ static int mtk_i2c_probe(struct platform_device *pdev)
+ 	irq = platform_get_irq(pdev, 0);
+ 	if (irq < 0)
+ 		return irq;
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	i2c->linux_irq = irq;
++#endif
+ 
+ 	dev_info(&pdev->dev, "MTK-I2C-RES base=%pR dma=%pR irq=%d\n",
+ 		 res_base, res, irq);
+diff --git a/drivers/input/touchscreen/begonia_touch_diag.c b/drivers/input/touchscreen/begonia_touch_diag.c
+index a16e09fdf..409b739d8 100644
+--- a/drivers/input/touchscreen/begonia_touch_diag.c
++++ b/drivers/input/touchscreen/begonia_touch_diag.c
+@@ -711,7 +711,9 @@ void begonia_e6_trim(int rc, unsigned int bytes, int status, const u8 *id)
+ 	unsigned int i;
+ 
+ 	spin_lock_irqsave(&btd_lock, flags);
+-	i = e6_count++;
++	i = e6_count;
++	if (e6_count != UINT_MAX)
++		e6_count++;
+ 	if (i < ARRAY_SIZE(e6_rows)) {
+ 		e6_rows[i].rc = rc;
+ 		e6_rows[i].bytes = bytes;
+@@ -731,13 +733,39 @@ void begonia_e6_park(int rc)
+ /* Per-source first observations: no payload, no MMIO, no dynamic allocation.
+  * Rows are immutable once published. A read uses one common high water mark.
+  */
+-#define E71_WIDTH 320
++#define E71_WIDTH 352
++struct e71_row {
++	u64 ns;
++	char text[E71_WIDTH];
++};
+ struct e71_log {
+ 	unsigned int count, lost;
+-	char row[8][E71_WIDTH];
++	struct e71_row *row;
++	unsigned int capacity;
++};
++/* GPIO rows hold all seven pads, not one field per slot. SPI includes
++ * bootloader resets and page changes as well as the trim transaction. */
++static struct e71_row setup_rows[8], trim_rows[16], spi_rows[64],
++	pmu_rows[16], outcome_rows[32];
++#define E71_BANK(bank) { .row = bank, .capacity = ARRAY_SIZE(bank) }
++static struct e71_log e71_log[E71_LANES] = {
++	[E71_SETUP] = E71_BANK(setup_rows), [E71_TRIM] = E71_BANK(trim_rows),
++	[E71_SPI] = E71_BANK(spi_rows), [E71_PMU] = E71_BANK(pmu_rows),
++	[E71_OUTCOME] = E71_BANK(outcome_rows),
+ };
+-static struct e71_log e71_log[E71_LANES];
++static const char * const e71_names[] = { "setup", "trim", "spi", "pmu", "outcome" };
+ static DEFINE_SPINLOCK(e71_lock);
++static unsigned int e71_attempt;
++
++void begonia_bus_attempt(unsigned int attempt)
++{
++	WRITE_ONCE(e71_attempt, attempt);
++}
++
++unsigned int begonia_bus_current(void)
++{
++	return READ_ONCE(e71_attempt);
++}
+ 
+ void begonia_bus_record(enum e71_lane lane, const char *fmt, ...)
+ {
+@@ -750,11 +778,14 @@ void begonia_bus_record(enum e71_lane lane, const char *fmt, ...)
+ 		return;
+ 	log = &e71_log[lane];
+ 	spin_lock_irqsave(&e71_lock, flags);
+-	if (log->count < ARRAY_SIZE(log->row)) {
++	if (log->count < log->capacity) {
++		struct e71_row *r = &log->row[log->count];
++
++		r->ns = ktime_get_boottime_ns();
+ 		va_start(args, fmt);
+-		n = vsnprintf(log->row[log->count], E71_WIDTH, fmt, args);
++		n = vsnprintf(r->text, E71_WIDTH, fmt, args);
+ 		va_end(args);
+-		if (n > 0 && n < E71_WIDTH) {
++		if (n > 0 && n < E71_WIDTH && r->text[n - 1] == '\n') {
+ 			log->count++;
+ 			goto out;
+ 		}
+@@ -778,8 +809,12 @@ static void e71_show(struct seq_file *m)
+ 	spin_unlock_irqrestore(&e71_lock, flags);
+ 	for (i = 0; i < E71_LANES; i++) {
+ 		seq_printf(m, "bus_trace lane=%u retained=%u lost=%u\n", i, count[i], lost[i]);
+-		for (j = 0; j < count[i]; j++)
+-			seq_puts(m, e71_log[i].row[j]);
++		for (j = 0; j < count[i]; j++) {
++			const struct e71_row *r = &e71_log[i].row[j];
++
++			seq_printf(m, "bus_sample lane=%u seq=%u ns=%llu stage=%s %s",
++				   i, j + 1, r->ns, e71_names[i], r->text);
++		}
+ 	}
+ }
+ #endif
+@@ -796,6 +831,8 @@ static void e6_show(struct seq_file *m)
+ 	spin_unlock_irqrestore(&btd_lock, flags);
+ 	seq_printf(m, "e6: id_only=1 split=1 trim_calls=%u park_rc=%d page=ff03ec cs_toggle=1 cmd=4e expected=11\n",
+ 		   count, READ_ONCE(e6_park));
++	if (count > ARRAY_SIZE(rows))
++		seq_printf(m, "e6_lost=%u\n", count - (unsigned int)ARRAY_SIZE(rows));
+ 	for (i = 0; i < min_t(unsigned int, count, ARRAY_SIZE(rows)); i++) {
+ 		seq_printf(m, "e6_trim: n=%u rc=%d actual=%u ", i + 1, rows[i].rc, rows[i].bytes);
+ 		if (rows[i].status < 0)
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 06521b29b..1e45d173e 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -18,6 +18,7 @@
+  * borrowing an spi_device and no second controller instance.
+  */
+ 
++#include <linux/begonia_bus_record.h>
+ #include <crypto/sha2.h>
+ #include <linux/begonia_panel.h>
+ #include <linux/delay.h>
+@@ -834,6 +835,11 @@ static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
+ 
+ static int nvt_id_reset_cb(void *ctx)
+ {
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	struct nvt_ts_data *ts = ctx;
++
++	begonia_bus_attempt(ts->id_attempts + 1);
++#endif
+ 	return nvt_bootloader_reset_locked(ctx);
+ }
+ 
+@@ -846,7 +852,7 @@ static int nvt_id_read_cb(void *ctx, unsigned char id[6])
+ 	int ret;
+ 
+ #ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
+-	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio);
++	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio, ts->id_attempts + 1);
+ 	if (ret) {
+ 		dev_err(&ts->spi->dev, "SPI5_A pre-trim pads rejected: %d\n", ret);
+ 		return ret;
+@@ -879,6 +885,11 @@ static void nvt_id_observe_cb(void *ctx, const struct nvt_id_outcome *out)
+ 	struct nvt_ts_data *ts = ctx;
+ 
+ 	ts->id_attempts = out->attempts;
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	begonia_bus_record(E71_OUTCOME, "attempt=%u rc=%d result=%s valid=%d\n",
++			   out->attempts, out->rc, nvt_id_result_name(out->result), out->valid);
++	begonia_bus_attempt(0);
++#endif
+ 	if (out->rc)
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "chip id attempt %u: %s rc=%d\n",
+@@ -949,6 +960,7 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
+ 
+ 	ts->chip_id_valid = false;
+ 	memset(ts->chip_id, 0, sizeof(ts->chip_id));
++	ts->id_attempts = 0;
+ 	ret = nvt_run_id_check(&provider, NVT_PROTO_ID_ATTEMPTS, &outcome);
+ 	ts->id_attempts = outcome.attempts;
+ 	ts->chip_id_valid = outcome.valid;
+@@ -2420,13 +2432,17 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 		ts->spi_max_freq = spi->max_speed_hz;
+ 	spi->max_speed_hz = ts->spi_max_freq;
+ #ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
+-	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio);
++	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio, 0);
+ 	if (ret) {
+ 		dev_err(dev, "SPI5_A pre-setup pads rejected: %d\n", ret);
+ 		goto fail;
+ 	}
+ #endif
+ 	ret = spi_setup(spi);
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	begonia_bus_record(E71_OUTCOME, "attempt=0 action=spi_setup rc=%d speed=%u\n",
++			   ret, spi->max_speed_hz);
++#endif
+ 	if (ret) {
+ 		begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
+ 					      NVT_LAD_SKIP, ret,
+diff --git a/drivers/pinctrl/mediatek/pinctrl-mt6785.c b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
+index 9fe04352e..1491d29f9 100644
+--- a/drivers/pinctrl/mediatek/pinctrl-mt6785.c
++++ b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
+@@ -853,10 +853,10 @@ MODULE_DESCRIPTION("MediaTek MT6785 Pinctrl Driver");
+ #include <linux/gpio/driver.h>
+ #include <linux/begonia_spi5_pad.h>
+ 
+-int begonia_spi5_pads(int irq_gpio, int reset_gpio)
++static int begonia_read_pads(int irq_gpio, int reset_gpio, struct begonia_pad *sample,
++			     int *shared_rc)
+ {
+ 	static const unsigned int pins[] = { 1, 2, 35, 36, 37, 38 };
+-	struct begonia_pad sample[ARRAY_SIZE(pins)];
+ 	struct gpio_chip *chip;
+ 	struct mtk_pinctrl *hw;
+ 	unsigned int i;
+@@ -887,10 +887,6 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
+ 			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_IES, &p->ies);
+ 		if (rc)
+ 			return rc;
+-#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+-		begonia_bus_record(E71_PAD, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
+-				   pins[i], p->mode, p->dir, p->dout, p->ies);
+-#endif
+ 		dev_info(hw->dev, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
+ 			 pins[i], p->mode, p->dir, p->dout, p->ies);
+ 	}
+@@ -898,25 +894,38 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
+ 	/* GPIO44 is also LCM reset. Never claim, drive, or gate probe on it. */
+ 	if (hw->soc->npins > 44 && hw->soc->pins[44].number == 44) {
+ 		const struct mtk_pin_desc *tddi = &hw->soc->pins[44];
+-		int mode, dir, out;
++		struct begonia_pad *p = &sample[6];
+ 
+-		rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_MODE, &mode);
++		rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_MODE, &p->mode);
+ 		if (!rc)
+-			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DIR, &dir);
++			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DIR, &p->dir);
+ 		if (!rc)
+-			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DO, &out);
+-		if (rc)
+-			begonia_bus_record(E71_PAD, "pad44 unavailable rc=%d\n", rc);
+-		else
+-			begonia_bus_record(E71_PAD, "pad44 mode=%d dir=%d do=%d read-only\n",
+-					   mode, dir, out);
+-		if (!rc)
+-			dev_info(hw->dev, "E71 TDDI/LCM pad44 mode=%d dir=%d do=%d read-only\n",
+-				 mode, dir, out);
+-		else
+-			dev_warn(hw->dev, "E71 pad44 unavailable rc=%d\n", rc);
++			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DO, &p->dout);
++		*shared_rc = rc;
+ 	}
+ #endif
+ 	return begonia_spi5_ready(sample);
+ }
++
++int begonia_spi5_pads(int irq_gpio, int reset_gpio, unsigned int attempt)
++{
++	struct begonia_pad p[7];
++	int shared_rc = -ENODATA, rc;
++
++	/* -1 marks fields not reached, never a fabricated low level. */
++	memset(p, 0xff, sizeof(p));
++	rc = begonia_read_pads(irq_gpio, reset_gpio, p, &shared_rc);
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++#define PAD_FIELDS(n) p[n].mode, p[n].dir, p[n].dout, p[n].ies
++	begonia_bus_record(attempt ? E71_TRIM : E71_SETUP,
++		"attempt=%u rc=%d p1=%d/%d/%d/%d p2=%d/%d/%d/%d "
++		"p35=%d/%d/%d/%d p36=%d/%d/%d/%d p37=%d/%d/%d/%d "
++		"p38=%d/%d/%d/%d p44=%d/%d/%d/NA pad44_rc=%d\n",
++		attempt, rc, PAD_FIELDS(0), PAD_FIELDS(1), PAD_FIELDS(2),
++		PAD_FIELDS(3), PAD_FIELDS(4), PAD_FIELDS(5),
++		p[6].mode, p[6].dir, p[6].dout, shared_rc);
++#undef PAD_FIELDS
++#endif
++	return rc;
++}
+ #endif
+diff --git a/drivers/power/supply/begonia_fg_active.c b/drivers/power/supply/begonia_fg_active.c
+index 0752b9cb5..5b4e11e91 100644
+--- a/drivers/power/supply/begonia_fg_active.c
++++ b/drivers/power/supply/begonia_fg_active.c
+@@ -87,10 +87,30 @@ static int fg_read_temp(struct bfg *g, int *out)
+ 	return 0;
+ }
+ 
++/* The same 2 + 32 ms poll budgets as TEMP, plus VBAT's 1500 us
++ * settling ceiling. This bounds publication, not hardware completion.
++ */
++#define BFG_VBAT_MAX_NS (35500ULL * NSEC_PER_USEC)
++
++static int fg_read_voltage(struct bfg *g, int *out)
++{
++	u64 start = ktime_get_boottime_ns(), end;
++	int mv, ret;
++
++	ret = bfg_convert(&g->adc, 0, &mv);
++	if (ret)
++		return ret;
++	end = ktime_get_boottime_ns();
++	if (end < start || end - start > BFG_VBAT_MAX_NS)
++		return -ESTALE;
++	*out = mv * 1000;
++	return 0;
++}
++
+ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
+ {
+ 	struct bfg_raw raw;
+-	int mv, ret;
++	int ret;
+ 	s64 charge;
+ 	u64 start, end;
+ 	int track_err = 0;
+@@ -101,13 +121,8 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
+ 		return -EHOSTDOWN;
+ 	if (prop == POWER_SUPPLY_PROP_TEMP)
+ 		return fg_read_temp(g, out);
+-	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
+-		ret = bfg_convert(&g->adc, 0, &mv);
+-		if (ret)
+-			return ret;
+-		*out = mv * 1000;
+-		return 0;
+-	}
++	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW)
++		return fg_read_voltage(g, out);
+ 	start = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
+ 	ret = bfg_sample(&g->bus, &raw);
+ 	end = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
+diff --git a/drivers/power/supply/begonia_fg_txn.h b/drivers/power/supply/begonia_fg_txn.h
+index 02f7873ae..81bcc35df 100644
+--- a/drivers/power/supply/begonia_fg_txn.h
++++ b/drivers/power/supply/begonia_fg_txn.h
+@@ -118,6 +118,13 @@ static int bfg_sample(struct bfg_bus *b, struct bfg_raw *out)
+ 	release = bfg_release(b);
+ 	if (ret || release)
+ 		return ret ? ret : release;
++	/* A reset during the latch or its release invalidates all five
++	 * words, even if ACK was still asserted at the last data read.
++	 * Never re-enable FG here or publish a partial snapshot.
++	 */
++	ret = b->read(b->ctx, BFG_ON_REG, &status);
++	if (ret || !(status & 1))
++		return ret ? ret : -EIO;
+ 	out->car = v[0] | (v[1] << 16);
+ 	out->instant = v[2];
+ 	out->avg_lo = v[3];
+diff --git a/drivers/spi/spi-mt65xx.c b/drivers/spi/spi-mt65xx.c
+index 188786b43..00b374d0a 100644
+--- a/drivers/spi/spi-mt65xx.c
++++ b/drivers/spi/spi-mt65xx.c
+@@ -114,6 +114,8 @@ struct mtk_spi {
+ #ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+ 	struct spi_message *trace_msg;
+ 	u32 trace_cs, trace_cfg2, trace_pad, trace_rate, trace_speed;
++	u32 trace_pre0, trace_pre1, trace_post0, trace_post1;
++	u32 trace_default, trace_dma, trace_irq[4];
+ 	unsigned int trace_edges, trace_transfers;
+ 	u8 trace_len[4];
+ #endif
+@@ -297,13 +299,19 @@ static int begonia_spi5_finish(struct spi_master *master, struct spi_message *ms
+ 	m->trace_msg = NULL;
+ 	period = (m->trace_cfg2 & 0xffff) + (m->trace_cfg2 >> 16) + 2;
+ 	begonia_bus_record(E71_SPI,
+-		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
+-		master->bus_num, msg->spi->chip_select, m->trace_pad,
++		"attempt=%u bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
++		begonia_bus_current(), master->bus_num, msg->spi->chip_select, m->trace_pad,
+ 		m->spi_clk_hz, m->trace_rate, m->trace_speed, m->trace_cfg2,
+ 		m->trace_transfers ? m->trace_rate / period : 0,
+ 		m->trace_edges, m->trace_cs, m->trace_transfers,
+ 		m->trace_len[0], m->trace_len[1], m->trace_len[2], m->trace_len[3],
+ 		msg->actual_length, msg->status);
++	begonia_bus_record(E71_SPI,
++		"attempt=%u action=timing cs_cycles=%u cfg0=%#x->%#x cfg1=%#x->%#x dma_bits=%#x status0=%#x/%#x/%#x/%#x rc=%d\n",
++		begonia_bus_current(), m->trace_default, m->trace_pre0, m->trace_post0,
++		m->trace_pre1, m->trace_post1, m->trace_dma,
++		READ_ONCE(m->trace_irq[0]), READ_ONCE(m->trace_irq[1]),
++		READ_ONCE(m->trace_irq[2]), READ_ONCE(m->trace_irq[3]), msg->status);
+ 	dev_info_ratelimited(&msg->spi->dev,
+ 		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
+ 		master->bus_num, msg->spi->chip_select, m->trace_pad,
+@@ -405,12 +413,20 @@ static int mtk_spi_prepare_message(struct spi_master *master,
+ 		mdata->trace_rate = clk_get_rate(mdata->spi_clk);
+ 		if (mdata->trace_pad || !mdata->trace_rate ||
+ 		    mdata->trace_rate != mdata->spi_clk_hz) {
++			begonia_bus_record(E71_SPI,
++				"attempt=%u action=prepare rc=%d pad=%#x clk_ccf=%u cached=%u\n",
++				begonia_bus_current(), -EIO, mdata->trace_pad,
++				mdata->trace_rate, mdata->spi_clk_hz);
+ 			dev_err(&spi->dev, "E71 pad=%#x clk_ccf=%u cached=%u rejected\n",
+ 				mdata->trace_pad, mdata->trace_rate, mdata->spi_clk_hz);
+ 			return -EIO;
+ 		}
+ 		mdata->trace_cs = mdata->trace_edges = mdata->trace_transfers = 0;
+ 		mdata->trace_cfg2 = mdata->trace_speed = 0;
++		mdata->trace_default = mdata->trace_dma = 0;
++		memset(mdata->trace_irq, 0xff, sizeof(mdata->trace_irq));
++		mdata->trace_pre0 = mdata->trace_post0 = readl(mdata->base + SPI_CFG0_REG);
++		mdata->trace_pre1 = mdata->trace_post1 = readl(mdata->base + SPI_CFG1_REG);
+ 		memset(mdata->trace_len, 0, sizeof(mdata->trace_len));
+ 		mdata->trace_msg = msg;
+ 	}
+@@ -447,6 +463,38 @@ static void mtk_spi_set_cs(struct spi_device *spi, bool enable)
+ 	}
+ }
+ 
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++/* Suzaku 0d2ec0ae973e spi-mt65xx.c:407-457. Only for the audited
++ * SPI5.0 ID transaction path. Preserve explicit timing and packet fields.
++ */
++static u32 begonia_cs_cycles(u32 half_period, bool explicit_delay)
++{
++	if (explicit_delay || !half_period || half_period > 128)
++		return 0;
++	return 2 * half_period;
++}
++
++static void begonia_cs_timing(struct mtk_spi *m, u32 half_period)
++{
++	struct spi_device *s = m->trace_msg->spi;
++	u32 cycles = begonia_cs_cycles(half_period, s->cs_setup.value ||
++				       s->cs_hold.value || s->cs_inactive.value);
++	u32 idle;
++
++	if (cycles) {
++		idle = readl(m->base + SPI_CFG1_REG) & ~SPI_CFG1_CS_IDLE_MASK;
++		writel(((cycles - 1) << SPI_ADJUST_CFG0_CS_HOLD_OFFSET) |
++		       ((cycles - 1) << SPI_ADJUST_CFG0_CS_SETUP_OFFSET),
++		       m->base + SPI_CFG0_REG);
++		writel(idle | ((cycles - 1) << SPI_CFG1_CS_IDLE_OFFSET),
++		       m->base + SPI_CFG1_REG);
++	}
++	m->trace_default = cycles;
++	m->trace_post0 = readl(m->base + SPI_CFG0_REG);
++	m->trace_post1 = readl(m->base + SPI_CFG1_REG);
++}
++#endif
++
+ static void mtk_spi_prepare_transfer(struct spi_master *master,
+ 				     struct spi_transfer *xfer)
+ {
+@@ -471,6 +519,7 @@ static void mtk_spi_prepare_transfer(struct spi_master *master,
+ 		writel(reg_val, mdata->base + SPI_CFG2_REG);
+ #ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+ 		if (mdata->trace_msg) {
++			begonia_cs_timing(mdata, sck_time);
+ 			mdata->trace_cfg2 = readl(mdata->base + SPI_CFG2_REG);
+ 			mdata->trace_speed = xfer->speed_hz;
+ 			if (mdata->trace_transfers < ARRAY_SIZE(mdata->trace_len))
+@@ -662,7 +711,14 @@ static int mtk_spi_transfer_one(struct spi_master *master,
+ 				struct spi_device *spi,
+ 				struct spi_transfer *xfer)
+ {
+-	if (master->can_dma(master, spi, xfer))
++	bool dma = master->can_dma(master, spi, xfer);
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	struct mtk_spi *m = spi_master_get_devdata(master);
++
++	if (dma && m->trace_msg && m->trace_transfers < 32)
++		m->trace_dma |= BIT(m->trace_transfers);
++#endif
++	if (dma)
+ 		return mtk_spi_dma_transfer(master, spi, xfer);
+ 	else
+ 		return mtk_spi_fifo_transfer(master, spi, xfer);
+@@ -699,6 +755,14 @@ static irqreturn_t mtk_spi_interrupt(int irq, void *dev_id)
+ 	struct spi_transfer *trans = mdata->cur_transfer;
+ 
+ 	reg_val = readl(mdata->base + SPI_STATUS0_REG);
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	if (READ_ONCE(mdata->trace_msg)) {
++		unsigned int n = READ_ONCE(mdata->trace_transfers);
++
++		if (n && n <= ARRAY_SIZE(mdata->trace_irq))
++			WRITE_ONCE(mdata->trace_irq[n - 1], reg_val);
++	}
++#endif
+ 	if (reg_val & MTK_SPI_PAUSE_INT_STATUS)
+ 		mdata->state = MTK_SPI_PAUSED;
+ 	else
+diff --git a/include/linux/begonia_bus_record.h b/include/linux/begonia_bus_record.h
+index c597852c0..262259fdd 100644
+--- a/include/linux/begonia_bus_record.h
++++ b/include/linux/begonia_bus_record.h
+@@ -3,7 +3,10 @@
+ #define BEGONIA_BUS_RECORD_H
+ #include <linux/compiler_attributes.h>
+ #ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+-enum e71_lane { E71_PAD, E71_SPI, E71_PMU, E71_LANES };
++enum e71_lane { E71_SETUP, E71_TRIM, E71_SPI, E71_PMU, E71_OUTCOME, E71_LANES };
++/* Single ID_ONLY SPI5.0 client, synchronous reset and trim transactions. */
++void begonia_bus_attempt(unsigned int attempt);
++unsigned int begonia_bus_current(void);
+ void begonia_bus_record(enum e71_lane lane, const char *fmt, ...) __printf(2, 3);
+ #endif
+ #endif
+diff --git a/include/linux/begonia_spi5_pad.h b/include/linux/begonia_spi5_pad.h
+index 5f4282fd4..cc13d365b 100644
+--- a/include/linux/begonia_spi5_pad.h
++++ b/include/linux/begonia_spi5_pad.h
+@@ -20,5 +20,5 @@ static inline int begonia_spi5_ready(const struct begonia_pad *p)
+ 	return 0;
+ }
+ 
+-int begonia_spi5_pads(int irq_gpio, int reset_gpio);
++int begonia_spi5_pads(int irq_gpio, int reset_gpio, unsigned int attempt);
+ #endif

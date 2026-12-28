@@ -257,6 +257,7 @@ body::before{
 .diag-pill.estimated,.diag-pill.nominal,.diag-pill.truncated{color:#fcd34d; border-color:rgba(251,191,36,.4); background:rgba(180,83,9,.13)}
 .diag-pill.missing,.diag-pill.unknown,.diag-pill.not_enabled,.diag-pill.unavailable{color:#94a3b8; border-color:rgba(148,163,184,.28); background:rgba(30,41,59,.4)}
 .diag-source{font:500 9.5px/1.55 var(--mono); color:#74859e; overflow-wrap:anywhere; margin-bottom:10px}
+.bus-raw{font:500 12px/1.6 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 16px}
 .diag-reason{margin:0 0 10px; padding:8px 10px; border-left:2px solid #fb923c; border-radius:0 7px 7px 0; background:rgba(124,45,18,.16); font:500 10.5px/1.55 var(--mono); color:#fdba74; overflow-wrap:anywhere}
 .diag-note{margin:8px 0 0; font:500 9.5px/1.55 var(--mono); color:#7b8ca5; overflow-wrap:anywhere}
 .diag-metrics{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px}
@@ -816,8 +817,20 @@ body::before{
     }
     return html;
   }
-  function diagTouch(sec){
-    var html = '<div class="diag-subhead">Controller probe ladder T00–T17</div>';
+  function diagTouch(sec, model){
+    var trace = sec.bus_trace || {}, source = model.source || {}, meta = (sec.ev || {}).meta || {};
+    var simulated = trace.simulated || source.simulated || model.state === "SIMULATED";
+    var current = !failures && !simulated && !source.replay && source.live === true && model.state === "LIVE" &&
+      model.fresh === true && sec.sample_freshness === "FRESH" && meta.current === true && meta.source_kind === "collector_periodic_last_success";
+    var label = simulated ? "SIMULATED · NOT LIVE" : source.replay ? "REPLAY · NOT LIVE" : current ? "FRESH snapshot" : "Retained · freshness not confirmed";
+    if(failures || sec.sample_freshness === "STALE" || model.stale) label += " · STALE";
+    var html = '<div class="diag-subhead">TOUCH_DETAIL · Bus trace · ' + esc(trace.state || "NOT_OBSERVED") + '</div>';
+    if(trace.lines && trace.lines.length){
+      html += '<p class="bus-raw">' + esc(label) + ' · ' + esc(trace.sample_count) + ' samples · Snapshot only, not a bus verdict</p>';
+      if(trace.warnings.length) html += '<p class="diag-reason">' + esc(trace.warnings.join(" · ")) + '</p>';
+      html += '<pre class="bus-raw" id="touch-bus-raw">' + esc(trace.lines.join("\n")) + '</pre>';
+    } else html += '<div class="diag-empty">No bus_trace or bus_sample rows in this snapshot.</div>';
+    html += '<div class="diag-subhead">Controller probe ladder T00–T17</div>';
     if(Array.isArray(sec.stages) && sec.stages.length){
       html += '<table class="diag-table"><thead><tr><th>Stage</th><th>Name</th><th>Status</th><th>Errno</th><th>Reason / evidence</th></tr></thead><tbody>';
       sec.stages.forEach(function(s){
@@ -992,13 +1005,13 @@ body::before{
     var sec = m.diagnostics.sections[id]; if(!sec){ box.innerHTML = '<div class="diag-empty">Section not reported by this dashboard version.</div>'; return; }
     var validity = String(sec.validity || (sec.ev && sec.ev.validity) || "NOT_OBSERVED");
     var html = '<div class="diag-head"><h3>' + esc(sec.title || id) + '</h3>' + diagPill(validity) + (sec.truncated ? diagPill("TRUNCATED") : "") + '<span class="diag-pill">read-only</span></div>' +
-      sampleChip(sec) +
+      (failures ? diagPill("STALE") : sampleChip(sec)) +
       '<div class="diag-source">evidence: ' + esc(sec.evidence_line || (sec.ev && sec.evidence_line) || "no diagnostic record") + '</div>';
     if(sec.reason) html += '<p class="diag-reason">' + esc(sec.reason) + '</p>';
     if(present(sec.classification)) html += '<div class="diag-head">' + diagPill(String(sec.classification)) + '<span class="diag-source" style="margin:0">' + esc(Array.isArray(sec.classification_why) ? sec.classification_why.join(" · ") : (sec.classification_why || "")) + '</span></div>';
     html += diagMetrics(sec.metrics);
     if(id === "regulator") html += diagRegulator(sec);
-    if(id === "touch") html += diagTouch(sec);
+    if(id === "touch") html += diagTouch(sec, m);
     if(id === "android") html += diagAndroid(sec);
     html += diagNotes(sec);
     box.innerHTML = html;
@@ -1115,6 +1128,7 @@ body::before{
 
   function feedLost(err){
     failures += 1;
+    if(lastModel && failures === 1) renderDiagPanel(lastModel, activeDiagTab);
     var badgeEl = $("state-badge"); badgeEl.dataset.state = "DISCONNECTED"; $("state-text").textContent = "FEED LOST";
     var notice = $("notice"); notice.dataset.state = "DISCONNECTED"; $("notice-tag").textContent = "OFFLINE";
     $("notice-text").textContent = "Dashboard feed unavailable (" + (err && err.message ? err.message : "fetch failed") + "). The last rendered snapshot is STALE and is NOT LIVE; last update " + (lastModel ? fmtTime(lastModel.last_update_utc) : "unknown") + ".";

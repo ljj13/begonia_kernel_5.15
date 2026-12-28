@@ -168,6 +168,17 @@ def section_metric(model, section, key):
 
 
 class PeriodicApiModelTests(unittest.TestCase):
+    def test_bus_samples_keep_periodic_provenance_and_all_rows(self):
+        rows = ["bus_trace lane=2 retained=170 lost=3"] + [
+            f"bus_sample lane=2 seq={i} ns=123 stage=spi rc=-5 tx=" + "ab" * 150
+            for i in range(1, 171)]
+        doc = latest_doc(2, fresh={"TOUCH_DETAIL": "stale"}, raw_override={"TOUCH_DETAIL": "\n".join(rows)})
+        touch = diag.build(diag.new_state(), {}, doc)["sections"]["touch"]
+        self.assertEqual(touch["sample_freshness"], "STALE")
+        self.assertTrue(touch["bus_trace"]["simulated"])
+        self.assertEqual(touch["bus_trace"]["lines"], rows)
+        self.assertIn("lane 2: lost=3", touch["bus_trace"]["warnings"])
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

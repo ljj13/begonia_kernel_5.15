@@ -20,5 +20,5 @@ static inline int begonia_spi5_ready(const struct begonia_pad *p)
 	return 0;
 }
 
-int begonia_spi5_pads(int irq_gpio, int reset_gpio);
+int begonia_spi5_pads(int irq_gpio, int reset_gpio, unsigned int attempt);
 #endif

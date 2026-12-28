@@ -221,7 +221,7 @@ def _merge_meta(typ, fields, ev, extra=None):
     meta = _meta_from_ev(typ, fields, ev)
     for k in ("source", "requested", "present", "errno", "validity", "capture_complete", "complete", "truncated",
               "truncated_reason", "total_len", "total_crc32", "chunks", "chunks_sent", "started_ms", "ended_ms",
-              "fallback_used", "xfer", "encoding", "error", "reason", "truncated_at_bytes", "http_status"):
+              "fallback_used", "xfer", "encoding", "error", "reason", "truncated_at_bytes", "http_status", "simulated"):
         if k in fields:
             meta[k] = fields[k]
     if extra:
@@ -795,11 +795,56 @@ def parse_mt6360(state):
 
 # ----------------------------------------------------------------------------- touch
 _STAGES = [f"T{i:02d}" for i in range(18)]
+_BUS_STAGES = ("setup", "trim", "spi", "pmu", "outcome")
+
+
+def _touch_bus(text, ev):
+    """Keep kernel lines verbatim and free-form payloads out of legacy classifiers."""
+    lines, legacy, warnings = [], [], []
+    counts = [0] * len(_BUS_STAGES)
+    retained = {}
+    for line in text.splitlines(keepends=True):
+        raw = line.rstrip("\r\n")
+        if not re.match(r"^\s*bus_(?:trace|sample)\b", raw):
+            legacy.append(line)
+            continue
+        lines.append(raw)
+        header = re.fullmatch(r"\s*bus_trace lane=([0-4]) retained=([0-9]{1,10}) lost=([0-9]{1,10})", raw)
+        if header:
+            lane, size, lost = map(int, header.groups())
+            if lane in retained:
+                warnings.append(f"lane {lane}: duplicate header")
+            retained[lane] = size
+            if lost:
+                warnings.append(f"lane {lane}: lost={lost}")
+            continue
+        sample = re.match(r"\s*bus_sample lane=([0-4]) seq=([0-9]{1,10}) ns=[0-9]+ stage=(\S+) \S+=\S+", raw)
+        if not sample:
+            warnings.append(f"row {len(lines)}: malformed record")
+            continue
+        lane = int(sample[1])
+        counts[lane] += 1
+        if lane not in retained or int(sample[2]) != counts[lane] or sample[3] != _BUS_STAGES[lane]:
+            warnings.append(f"row {len(lines)}: unexpected lane, sequence or stage")
+    meta = ev.get("meta") or {}
+    if lines:
+        if ev.get("validity") != "VALID" or ev.get("truncated") or any(
+                str(meta.get(k)).lower() in ("0", "false") for k in ("complete", "capture_complete")):
+            warnings.append("capture incomplete")
+        for lane, stage in enumerate(_BUS_STAGES):
+            if lane not in retained:
+                warnings.append(f"{stage}: missing header")
+            elif counts[lane] != retained[lane] or not counts[lane]:
+                warnings.append(f"{stage}: {counts[lane]} samples, retained={retained[lane]}")
+    trace = {"lines": lines, "warnings": warnings, "sample_count": sum(counts),
+             "state": "NOT_OBSERVED" if not lines else "INCOMPLETE" if warnings else "OBSERVED",
+             "simulated": str(meta.get("simulated")).lower() in ("1", "true")}
+    return trace, "".join(legacy)
 
 
 def parse_touch(state):
     ev = _evidence(state, "touch")
-    text = _snapshot_text(state, "touch")
+    bus_trace, text = _touch_bus(_snapshot_text(state, "touch"), ev)
     src = _src("touch", state)
     def one(pattern, flags=0):
         mm = re.search(pattern, text, flags)
@@ -1063,7 +1108,7 @@ def parse_touch(state):
     classifier = {"id": "touch_state", "label": "Touch phase / evidence classification", "value": classification, "state": classification, "display": classification, "source": src, "why": why}
     return _pack("touch", "Touch · T00–T17 bring-up ladder & real coordinates", ev, m, stages=stage_list, stages_observed=sum(1 for x in stage_list if x["observed"]),
                  classification=classification, classification_why=why, irq_info=irq_info, touch_info=touch_info, coords=coord,
-                 irq_counts=event_info.get("irq", {}),
+                 irq_counts=event_info.get("irq", {}), bus_trace=bus_trace,
                  chip_state=chip_state, classifier=classifier, probe_state=probe_state)
 
 
@@ -1509,6 +1554,7 @@ def _adopt_periodic(state, sampling, periodic):
         meta = {
             "event": "periodic_detail.sources.%s.last_success" % command,
             "source_kind": "collector_periodic_last_success",
+            "simulated": ls.get("simulated") is True,
             "source": ls.get("source"), "validity": flag, "complete": ls.get("complete"),
             "truncated": False, "raw_length": ls.get("raw_length"), "raw_sha256": ls.get("raw_sha256"),
             "present": ls.get("present"), "errno": ls.get("errno"),
@@ -1586,6 +1632,7 @@ def _adopt_latest(state, latest):
         if row.get("state") not in ("complete", "truncated"):
             continue
         meta = {"event": "latest_telemetry.interfaces." + str(command), "source_kind": "collector_latest_snapshot",
+                "simulated": row.get("simulated") is True,
                 "source": record.get("source"), "validity": flag, "complete": record.get("complete"),
                 "truncated": record.get("truncated"), "raw_length": record.get("raw_length"),
                 "raw_sha256": record.get("raw_sha256"), "present": record.get("present"),
