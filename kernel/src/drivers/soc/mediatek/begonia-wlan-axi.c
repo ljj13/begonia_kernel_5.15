@@ -8,6 +8,24 @@
 #include <linux/platform_device.h>
 #include "begonia-wlan-axi.h"
 
+/* Presence alone would also accept an explicit <0> as lab consent. */
+static bool bwa_flag(const struct device_node *np, const char *name)
+{
+	int len;
+
+	return of_find_property(np, name, &len) && !len;
+}
+
+static bool bwa_private_pool(const struct device_node *mem)
+{
+	return of_device_is_available(mem) &&
+	       of_device_is_compatible(mem, "shared-dma-pool") &&
+	       bwa_flag(mem, "no-map") && bwa_flag(mem, "xiaomi,private-axi-lab") &&
+	       !of_find_property(mem, "reusable", NULL) &&
+	       !of_find_property(mem, "linux,dma-default", NULL) &&
+	       !of_find_property(mem, "linux,cma-default", NULL);
+}
+
 static void bwa_release(void *arg)
 {
 	of_reserved_mem_device_release(arg);
@@ -36,7 +54,7 @@ static int bwa_probe(struct platform_device *pdev)
 	/* Require a private, quiesced identity-mapped lab pool, never the
 	 * live CONSYS window or a concurrent owner of the stock Wi-Fi pool.
 	 */
-	if (!of_property_read_bool(np, "xiaomi,exclusive-quiesced-axi-pool") ||
+	if (!bwa_flag(np, "xiaomi,exclusive-quiesced-axi-pool") ||
 	    of_find_property(np, "reg", NULL) || of_find_property(np, "iommus", NULL) ||
 	    of_property_count_u32_elems(np, "memory-region") != 1 ||
 	    of_property_count_u32_elems(np, "xiaomi,rx-max-pkt-size") != 1 ||
@@ -44,16 +62,13 @@ static int bwa_probe(struct platform_device *pdev)
 	    !size || size > BWA_DATA / BWA_NR)
 		return -EINVAL;
 	mem = of_parse_phandle(np, "memory-region", 0);
-	if (!mem)
+	if (!mem || !bwa_private_pool(mem)) {
+		of_node_put(mem);
 		return -EINVAL;
+	}
 	rmem = of_reserved_mem_lookup(mem);
-	ret = !of_device_is_compatible(mem, "shared-dma-pool") ||
-	      !of_property_read_bool(mem, "no-map") ||
-	      !of_property_read_bool(mem, "xiaomi,private-axi-lab") ||
-	      of_property_read_bool(mem, "reusable") ||
-	      of_property_read_bool(mem, "linux,dma-default");
 	of_node_put(mem);
-	if (ret || !rmem || rmem->size != BWA_META + BWA_DATA ||
+	if (!rmem || rmem->size != BWA_META + BWA_DATA ||
 	    rmem->base < 0x40000000ULL || rmem->base > 0xc0000000ULL - rmem->size ||
 	    !IS_ALIGNED(rmem->base, SZ_16M))
 		return -EINVAL;

@@ -175,6 +175,7 @@ static int bk_probe(struct platform_device *pdev)
 		l->platforms = &b->platform[i];
 		l->codecs = &b->codec[i];
 		l->cpus->dai_name = names[i];
+		l->cpus->of_node = np;
 		l->platforms->of_node = np;
 		l->dynamic = i != 2;
 		l->no_pcm = i == 2;

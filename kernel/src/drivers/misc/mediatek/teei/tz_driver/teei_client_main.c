@@ -769,7 +769,7 @@ static long teei_config_ioctl(struct file *file,
 		/* UNLOCK must remain independent while framework init waits. */
 		if (!mutex_trylock(&teei_init_lock))
 			return -EBUSY;
-		if (!teei_flags) {
+		{
 			long res;
 			int i;
 
@@ -798,6 +798,9 @@ static long teei_config_ioctl(struct file *file,
 			/* Never replay a partially completed framework boot. */
 			if (teei_init_rc != -ENODATA) {
 				retVal = teei_init_rc;
+				/* A prior successful boot may have faulted on copyout. */
+				if (retVal == TEEI_BOOT_OK && teei_flags)
+					goto copy_result;
 				goto err;
 			}
 			WRITE_ONCE(teei_init_rc, -EINPROGRESS);
@@ -823,10 +826,10 @@ static long teei_config_ioctl(struct file *file,
 					tz_load_drv_by_str(param.uuids[i]);
 			}
 
-			param.flag = teei_flags;
-
 			TEEI_BOOT_FOOTPRINT("TEEI end of load driver TAs");
 
+copy_result:
+			param.flag = teei_flags;
 			res = copy_to_user((void *)arg, &param,
 					sizeof(struct init_param));
 			if (res)

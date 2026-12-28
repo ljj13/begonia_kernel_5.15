@@ -63,10 +63,21 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int 
 		ret = bb_wait(ops, ctx, BB_TEMT);
 		if (ret)
 			break;
+		/* Polling can sleep. Do not send or consume a byte if the
+		 * isolated loop setting changed while waiting for readiness.
+		 */
+		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
+			ret = -EIO;
+			break;
+		}
 		ops->tx(ctx, pattern[i]);
 		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR);
 		if (ret)
 			break;
+		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
+			ret = -EIO;
+			break;
+		}
 		byte = ops->rx(ctx);
 		if (received)
 			received[i] = byte;
@@ -78,6 +89,8 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int 
 	}
 	if (!ret)
 		ret = bb_wait(ops, ctx, BB_TEMT);
+	if (!ret && ops->get(ctx, BB_TRI) != (old | BB_LOOP))
+		ret = -EIO;
 	ops->level(ctx, old);
 	if (ops->get(ctx, BB_TRI) != old)
 		return -EUCLEAN;

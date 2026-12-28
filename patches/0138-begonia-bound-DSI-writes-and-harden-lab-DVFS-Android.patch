@@ -1,0 +1,848 @@
+From d6efe60aaad91c58ff88159bbc3882fe5eb65528 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Tue, 29 Dec 2026 07:00:32 +0800
+Subject: [PATCH] begonia: bound DSI writes and harden lab DVFS, Android, audio
+ and wireless paths
+
+---
+ BUILD.bazel                                   |  70 +++++++++++
+ drivers/cpufreq/begonia-dvfs.c                |  36 ++++--
+ drivers/cpufreq/begonia-dvfs.h                |   5 +-
+ drivers/gpu/drm/mediatek/mtk_dsi.c            | 111 +++++++++++++++++-
+ drivers/gpu/drm/panel/panel-csot-nt36672a.c   |  14 +++
+ drivers/gpu/drm/panfrost/panfrost_devfreq.c   |  19 ++-
+ drivers/iio/common/begonia-fifo.c             |   9 +-
+ .../teei/tz_driver/teei_client_main.c         |   9 +-
+ drivers/soc/mediatek/begonia-btif.c           |  15 ++-
+ drivers/soc/mediatek/begonia-btif.h           |  13 ++
+ drivers/soc/mediatek/begonia-wlan-axi.c       |  31 +++--
+ drivers/soc/mediatek/begonia_android_obs.c    |  22 ++--
+ .../soc/mediatek/begonia_android_obs_core.h   |   9 ++
+ sound/soc/mediatek/mt6785/begonia-card.c      |   1 +
+ sound/soc/mediatek/mt6785/mt6785-afe-clk.c    |  26 ++--
+ 15 files changed, 334 insertions(+), 56 deletions(-)
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 0e6232efc..be7281dcc 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6628,3 +6628,73 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++# Compile/link coverage only; not a deployment or boot profile.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p355_lab_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p355_lab",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p355_lab_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p342_pq.config",
++        "arch/arm64/configs/begonia_gki_p341_pan.config",
++        "arch/arm64/configs/begonia_gki_p343_cpu.config",
++        "arch/arm64/configs/begonia_gki_p344_io.config",
++        "arch/arm64/configs/begonia_gki_p345_card.config",
++        "arch/arm64/configs/begonia_gki_p345_scp.config",
++        "arch/arm64/configs/begonia_gki_p345_stp.config",
++        "arch/arm64/configs/begonia_gki_p345_wlan.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p355_lab_dist",
++    data = [
++        ":kernel_aarch64_begonia_p355_lab",
++    ],
++    flat = True,
++)
+diff --git a/drivers/cpufreq/begonia-dvfs.c b/drivers/cpufreq/begonia-dvfs.c
+index 5f7962b5f..d378bf897 100644
+--- a/drivers/cpufreq/begonia-dvfs.c
++++ b/drivers/cpufreq/begonia-dvfs.c
+@@ -92,14 +92,25 @@ static int b43_required(struct b43_cluster *c, unsigned long hz)
+ 	return uv;
+ }
+ 
+-static int b43_parent(struct b43_cluster *c, struct clk *parent)
++static int b43_parent(struct b43_cluster *c, struct clk *parent, unsigned long expected)
+ {
+-	int rc = clk_set_parent(c->mux, parent);
++	int rc;
++
++	if (clk_get_rate(parent) != expected)
++		return -EIO;
++	rc = clk_set_parent(c->mux, parent);
+ 
+ 	if (rc)
+ 		return rc;
+ 	return clk_is_match(clk_get_parent(c->mux), parent) &&
+-	       clk_get_rate(c->mux) == clk_get_rate(parent) ? 0 : -EIO;
++	       clk_get_rate(c->mux) == expected && clk_get_rate(parent) == expected ? 0 : -EIO;
++}
++
++static bool b43_exact(struct clk *clk, unsigned long hz)
++{
++	long rounded = clk_round_rate(clk, hz);
++
++	return rounded > 0 && (unsigned long)rounded == hz;
+ }
+ 
+ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+@@ -116,7 +127,7 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+ 	if (c->fault || clk_get_rate(d->cci) != d->cci_hz || !old ||
+ 	    !clk_is_match(clk_get_parent(c->mux), c->pll) || clk_get_rate(c->pll) != old ||
+ 	    !b43_valid(v, s) || !b43_required(c, old) || v < b43_required(c, old) ||
+-	    v < c->floor_uv || clk_round_rate(c->pll, hz) != hz ||
++	    v < c->floor_uv || !b43_exact(c->pll, hz) ||
+ 	    regulator_is_enabled(c->rail[0]) <= 0 || regulator_is_enabled(c->rail[1]) <= 0 ||
+ 	    clk_get_rate(c->bridge) != c->bridge_hz)
+ 		goto out;
+@@ -124,14 +135,14 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+ 	rc = b43_commit_rails(c, peak, max(850000, peak + 100000));
+ 	if (rc)
+ 		goto restore_rails;
+-	rc = b43_parent(c, c->bridge);
++	rc = b43_parent(c, c->bridge, c->bridge_hz);
+ 	if (rc)
+ 		goto restore_clock;
+ 	rc = clk_set_rate(c->pll, hz);
+ 	if (!rc && clk_get_rate(c->pll) != hz)
+ 		rc = -EIO;
+ 	if (!rc)
+-		rc = b43_parent(c, c->pll);
++		rc = b43_parent(c, c->pll, hz);
+ 	if (rc)
+ 		goto restore_clock;
+ 	rc = b43_commit_rails(c, uv, max(850000, uv + 100000));
+@@ -141,8 +152,8 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+ 	if (b43_commit_rails(c, peak, max(850000, peak + 100000)))
+ 		goto fault;
+ restore_clock:
+-	if (b43_parent(c, c->bridge) || clk_set_rate(c->pll, old) ||
+-	    clk_get_rate(c->pll) != old || b43_parent(c, c->pll))
++	if (b43_parent(c, c->bridge, c->bridge_hz) || clk_set_rate(c->pll, old) ||
++	    b43_parent(c, c->pll, old))
+ 		goto fault;
+ restore_rails:
+ 	if (!b43_commit_rails(c, v, s))
+@@ -220,7 +231,7 @@ static int b43_init_cluster(struct device *dev, struct b43_cluster *c, int cl, i
+ 	for (i = 0; i < 16; i++) {
+ 		v = max_t(int, op[i].uv, c->floor_uv);
+ 		s = max(850000, v + 100000);
+-		if (!b43_valid(v, s) || clk_round_rate(c->pll, op[i].khz * 1000UL) != op[i].khz * 1000UL ||
++		if (!b43_valid(v, s) || !b43_exact(c->pll, op[i].khz * 1000UL) ||
+ 		    regulator_is_supported_voltage(c->rail[0], v, v) <= 0 ||
+ 		    regulator_is_supported_voltage(c->rail[1], s, s) <= 0)
+ 			continue;
+@@ -261,11 +272,12 @@ static int b43_probe(struct platform_device *pdev)
+ 	struct device *dev = &pdev->dev;
+ 	struct b43 *d;
+ 	const u8 *tag;
+-	int level, len, rc, i;
++	int level, len = 0, rc, i;
+ 	u32 floor, rate, state, change;
+ 	struct device_node *np;
+ 
+-	if (b43_driver.driver_data || num_possible_cpus() != 8 ||
++	if (!of_machine_is_compatible("mediatek,MT6785") ||
++	    b43_driver.driver_data || num_possible_cpus() != 8 ||
+ 	    !of_property_read_bool(dev->of_node, "xiaomi,exclusive-dvfs-handoff") ||
+ 	    of_property_read_u32(dev->of_node, "xiaomi,cci-fixed-hz", &rate) || !rate ||
+ 	    of_property_read_u32(dev->of_node, "xiaomi,cci-min-microvolt", &floor) ||
+@@ -274,7 +286,7 @@ static int b43_probe(struct platform_device *pdev)
+ 	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-dvfsp");
+ 	if (!np)
+ 		return -ENODEV;
+-	rc = of_property_read_u32(np, "state", &state);
++	rc = of_device_is_available(np) ? of_property_read_u32(np, "state", &state) : -ENODEV;
+ 	if (!rc)
+ 		rc = of_property_read_u32(np, "change_flag", &change);
+ 	of_node_put(np);
+diff --git a/drivers/cpufreq/begonia-dvfs.h b/drivers/cpufreq/begonia-dvfs.h
+index 6ae766ef0..8573677c1 100644
+--- a/drivers/cpufreq/begonia-dvfs.h
++++ b/drivers/cpufreq/begonia-dvfs.h
+@@ -30,6 +30,8 @@ static inline int b43_track(struct b43_io *io, int goal, int target_sram)
+ 	v = io->read(io->ctx, false);
+ 	s = io->read(io->ctx, true);
+ 	for (i = 0; i < 12; i++) {
++		int prev_v = v, prev_s = s;
++
+ 		if (!b43_valid(v, s))
+ 			return -EIO;
+ 		if (v == goal && s == target_sram)
+@@ -53,7 +55,8 @@ static inline int b43_track(struct b43_io *io, int goal, int target_sram)
+ 		s = io->read(io->ctx, true);
+ 		if (rc)
+ 			return rc;
+-		if ((ram ? s : v) != next)
++		/* An unrequested change on the other rail invalidates this step. */
++		if (v != (ram ? prev_v : next) || s != (ram ? next : prev_s))
+ 			return -EIO;
+ 	}
+ 	return -ETIMEDOUT;
+diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
+index 96a68b401..39ac1b668 100644
+--- a/drivers/gpu/drm/mediatek/mtk_dsi.c
++++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
+@@ -1049,6 +1049,104 @@ static ssize_t mtk_dsi_host_send_cmd(struct mtk_dsi *dsi,
+ 		return 0;
+ }
+ 
++/* Only the first two CMDQ words are needed by the qualified CSOT tables.
++ * Encode data as unsigned bytes, including the high byte of a short packet.
++ * Do not infer the packet format from the payload length or reuse the last
++ * command's padding. The handler does not implement ACK/error collection.
++ */
++static int mt6785_pack_tx(const struct mipi_dsi_msg *msg, u32 *packet)
++{
++	const u8 *tx = msg->tx_buf;
++	u32 header = (u32)msg->type << 8, data = 0;
++	unsigned int n, i;
++	bool is_long = false;
++
++	if (msg->channel || msg->rx_len || msg->rx_buf || (msg->tx_len && !tx))
++		return -EINVAL;
++	if (msg->flags & ~MIPI_DSI_MSG_USE_LPM)
++		return -EOPNOTSUPP;
++	switch (msg->type) {
++	case MIPI_DSI_GENERIC_SHORT_WRITE_0_PARAM:
++		n = 0;
++		break;
++	case MIPI_DSI_DCS_SHORT_WRITE:
++	case MIPI_DSI_GENERIC_SHORT_WRITE_1_PARAM:
++		n = 1;
++		break;
++	case MIPI_DSI_DCS_SHORT_WRITE_PARAM:
++	case MIPI_DSI_GENERIC_SHORT_WRITE_2_PARAM:
++		n = 2;
++		break;
++	case MIPI_DSI_SET_MAXIMUM_RETURN_PACKET_SIZE:
++		if (msg->tx_len != 2 || !tx[0] || tx[0] > 10 || tx[1])
++			return -EMSGSIZE;
++		n = 2;
++		break;
++	case MIPI_DSI_DCS_LONG_WRITE:
++	case MIPI_DSI_GENERIC_LONG_WRITE:
++		if (!msg->tx_len || msg->tx_len > 4)
++			return -EMSGSIZE;
++		n = msg->tx_len;
++		is_long = true;
++		break;
++	default:
++		return -EOPNOTSUPP;
++	}
++	if (msg->tx_len != n)
++		return -EMSGSIZE;
++	for (i = 0; i < n; i++)
++		data |= (u32)tx[i] << (8 * i);
++	packet[0] = header | (is_long ? LONG_PACKET | (n << 16) : data << 16);
++	packet[1] = is_long ? data : 0;
++	return is_long ? 2 : 1;
++}
++
++/* Serialize stale status removal and the only START against the hard IRQ.
++ * A delayed completion after a timeout cannot satisfy the next transfer.
++ */
++static int mt6785_host_write(struct mtk_dsi *dsi, const u32 *packet, int words)
++{
++	u32 off = dsi->driver_data->reg_cmdq_off, status;
++	u32 flags = CMD_DONE_INT_FLAG | LPRX_RD_RDY_INT_FLAG;
++	int ret = -EIO;
++
++	disable_irq(dsi->engine_irq);
++	if (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT)
++		goto out;
++	ret = mtk_dsi_wait_for_idle(dsi);
++	if (ret)
++		goto fault;
++	mtk_dsi_irq_data_clear(dsi, flags);
++	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
++	if (readl(dsi->regs + DSI_INTSTA) & flags) {
++		ret = -EIO;
++		goto fault;
++	}
++	writel(packet[0], dsi->regs + off);
++	if (words == 2)
++		writel(packet[1], dsi->regs + off + 4);
++	mtk_dsi_mask(dsi, DSI_CMDQ_SIZE, CMDQ_SIZE, words);
++	mtk_dsi_start(dsi);
++	ret = readl_poll_timeout(dsi->regs + DSI_INTSTA, status,
++				 (status & CMD_DONE_INT_FLAG) && !(status & DSI_BUSY),
++				 4, 2000000);
++	if (ret)
++		goto fault;
++	if (status & LPRX_RD_RDY_INT_FLAG) {
++		ret = -EPROTO;
++		goto fault;
++	}
++	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
++	goto out;
++fault:
++	writel(0, dsi->regs + DSI_INTEN);
++	readl(dsi->regs + DSI_INTEN);
++	mtk_dsi_irq_data_set(dsi, MT6785_DSI_IRQ_FAULT);
++out:
++	enable_irq(dsi->engine_irq);
++	return ret;
++}
++
+ /* MT6785 RX has four words including the header and long-packet CRC.
+  * Do not infer the location of the payload from the byte count. */
+ static int mt6785_rx_check(const struct mipi_dsi_msg *msg)
+@@ -1164,8 +1262,8 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
+ 	u8 read_data[16];
+ 	void *src_addr;
+ 	u8 irq_flag = CMD_DONE_INT_FLAG;
+-	u32 dsi_mode;
+-	int ret, i;
++	u32 dsi_mode, packet[2];
++	int ret, i, words = 0;
+ 
+ 	if (mtk_dsi_strict(dsi) && (!dsi->regs || !dsi->refcount))
+ 		return -EHOSTDOWN;
+@@ -1176,6 +1274,10 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
+ 		ret = mt6785_rx_check(msg);
+ 		if (ret)
+ 			return ret;
++	} else if (dsi->strict_irq) {
++		words = mt6785_pack_tx(msg, packet);
++		if (words < 0)
++			return words;
+ 	}
+ 	dsi_mode = readl(dsi->regs + DSI_MODE_CTRL);
+ 	if (dsi_mode & MODE) {
+@@ -1195,6 +1297,11 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
+ 		ret = recv_cnt < 0 ? recv_cnt : 0;
+ 		goto restore_dsi_mode;
+ 	}
++	if (dsi->strict_irq) {
++		ret = mt6785_host_write(dsi, packet, words);
++		recv_cnt = msg->tx_len;
++		goto restore_dsi_mode;
++	}
+ 	ret = mtk_dsi_host_send_cmd(dsi, msg, irq_flag);
+ 	if (ret)
+ 		goto restore_dsi_mode;
+diff --git a/drivers/gpu/drm/panel/panel-csot-nt36672a.c b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+index ef7fe27a5..812597ae0 100644
+--- a/drivers/gpu/drm/panel/panel-csot-nt36672a.c
++++ b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+@@ -248,6 +248,11 @@ static int csot_disable(struct drm_panel *panel)
+ 
+ static int csot_unprepare(struct drm_panel *panel)
+ {
++	/* A failed enable can skip disable. Do not retain prepared state
++	 * or publish a stale lockdown measurement across that unwind.
++	 */
++	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT))
++		return csot_disable(panel);
+ 	return 0;
+ }
+ 
+@@ -311,6 +316,8 @@ static int csot_get_bias(struct csot_nt36672a *ctx)
+ 
+ 	/* Never replace a malformed explicit binding with an unrelated device. */
+ 	if (of_find_property(ctx->dev->of_node, "backlight", NULL)) {
++		if (of_property_count_u32_elems(ctx->dev->of_node, "backlight") != 1)
++			return -EINVAL;
+ 		provider = of_parse_phandle(ctx->dev->of_node, "backlight", 0);
+ 		if (!provider || !of_device_is_available(provider) ||
+ 		    !csot_bias_node(provider)) {
+@@ -361,6 +368,13 @@ static int csot_panel_probe(struct mipi_dsi_device *dsi)
+ 		return -ENOMEM;
+ 	ctx->dev = dev;
+ 	ctx->dsi = dsi;
++	if (IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)) {
++		int len;
++
++		if (of_find_property(dev->of_node, "xiaomi,allow-csot-lockdown-read",
++				     &len) && len)
++			return -EINVAL;
++	}
+ 
+ 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT))
+ 		ctx->reset = devm_gpiod_get(dev, "reset", GPIOD_ASIS);
+diff --git a/drivers/gpu/drm/panfrost/panfrost_devfreq.c b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+index 3735e55a3..15b4b0d5b 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.c
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+@@ -7,6 +7,7 @@
+ #include <linux/devfreq_cooling.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_opp.h>
++#include <linux/slab.h>
+ 
+ #include "panfrost_device.h"
+ #include "panfrost_devfreq.h"
+@@ -85,7 +86,7 @@ static int panfrost_devfreq_get_dev_status(struct device *dev,
+ 	return 0;
+ }
+ 
+-static struct devfreq_dev_profile panfrost_devfreq_profile = {
++static const struct devfreq_dev_profile panfrost_devfreq_profile = {
+ 	.timer = DEVFREQ_TIMER_DELAYED,
+ 	.polling_ms = 50, /* ~3 frames */
+ 	.target = panfrost_devfreq_target,
+@@ -99,6 +100,7 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 	unsigned long cur_freq;
+ 	struct device *dev = &pfdev->pdev->dev;
+ 	struct devfreq *devfreq;
++	struct devfreq_dev_profile *profile;
+ 	struct thermal_cooling_device *cooling;
+ 	struct panfrost_devfreq *pfdevfreq = &pfdev->pfdevfreq;
+ 
+@@ -109,6 +111,9 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 		pfdevfreq->mali = devm_regulator_get_optional(dev, "mali");
+ 		if (IS_ERR(pfdevfreq->mali))
+ 			return PTR_ERR(pfdevfreq->mali);
++		/* Separate consumer handles can resolve to the same PMIC output. */
++		if (regulator_is_equal(pfdevfreq->mali, pfdevfreq->sram))
++			return dev_err_probe(dev, -EINVAL, "aliased GPU and SRAM rails\n");
+ 		goto add_table;
+ 	}
+ 	if (pfdev->comp->num_supplies > 1) {
+@@ -152,11 +157,19 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 
+ 	cur_freq = pfdev->comp->set_opp ? 0 : clk_get_rate(pfdev->clock);
+ 
++	/* devfreq writes a parent-devm freq_table and max_state into its
++	 * profile. Never carry them into another probe after driver teardown.
++	 */
++	profile = devm_kmemdup(dev, &panfrost_devfreq_profile,
++			       sizeof(*profile), GFP_KERNEL);
++	if (!profile)
++		return -ENOMEM;
++
+ 	opp = devfreq_recommended_opp(dev, &cur_freq, 0);
+ 	if (IS_ERR(opp))
+ 		return PTR_ERR(opp);
+ 
+-	panfrost_devfreq_profile.initial_freq = cur_freq;
++	profile->initial_freq = cur_freq;
+ 
+ 	/*
+ 	 * Set the recommend OPP this will enable and configure the regulator
+@@ -177,7 +190,7 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
+ 	pfdevfreq->gov_data.upthreshold = 45;
+ 	pfdevfreq->gov_data.downdifferential = 5;
+ 
+-	devfreq = devm_devfreq_add_device(dev, &panfrost_devfreq_profile,
++	devfreq = devm_devfreq_add_device(dev, profile,
+ 					  DEVFREQ_GOV_SIMPLE_ONDEMAND,
+ 					  &pfdevfreq->gov_data);
+ 	if (IS_ERR(devfreq)) {
+diff --git a/drivers/iio/common/begonia-fifo.c b/drivers/iio/common/begonia-fifo.c
+index f28da8f99..132789389 100644
+--- a/drivers/iio/common/begonia-fifo.c
++++ b/drivers/iio/common/begonia-fifo.c
+@@ -60,8 +60,7 @@ static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
+ 		ret = bf_sample(f, ch->address >> 2, ch->address & 3, ktime_get_boottime_ns(), &result);
+ 		if (ret == -ENOENT)
+ 			continue;
+-		if (ret)
+-			return ret;
++		/* A torn timestamp or payload is not a stable sensor error. */
+ 		rmb();
+ 		memcpy_fromio(check, s->base + BF_HEADER + pos, sizeof(check));
+ 		rmb();
+@@ -69,9 +68,15 @@ static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
+ 		if (memcmp(f, check, sizeof(f)) || end.rp != c.rp ||
+ 		    end.wp != c.wp || end.size != c.size)
+ 			return -EAGAIN;
++		if (ret)
++			return ret;
+ 		*val = result;
+ 		return IIO_VAL_INT;
+ 	}
++	rmb();
++	end = bf_head(s);
++	if (end.rp != c.rp || end.wp != c.wp || end.size != c.size)
++		return -EAGAIN;
+ 	return -ENODATA;
+ }
+ 
+diff --git a/drivers/misc/mediatek/teei/tz_driver/teei_client_main.c b/drivers/misc/mediatek/teei/tz_driver/teei_client_main.c
+index 366d1c35d..651b7f3d0 100644
+--- a/drivers/misc/mediatek/teei/tz_driver/teei_client_main.c
++++ b/drivers/misc/mediatek/teei/tz_driver/teei_client_main.c
+@@ -769,7 +769,7 @@ static long teei_config_ioctl(struct file *file,
+ 		/* UNLOCK must remain independent while framework init waits. */
+ 		if (!mutex_trylock(&teei_init_lock))
+ 			return -EBUSY;
+-		if (!teei_flags) {
++		{
+ 			long res;
+ 			int i;
+ 
+@@ -798,6 +798,9 @@ static long teei_config_ioctl(struct file *file,
+ 			/* Never replay a partially completed framework boot. */
+ 			if (teei_init_rc != -ENODATA) {
+ 				retVal = teei_init_rc;
++				/* A prior successful boot may have faulted on copyout. */
++				if (retVal == TEEI_BOOT_OK && teei_flags)
++					goto copy_result;
+ 				goto err;
+ 			}
+ 			WRITE_ONCE(teei_init_rc, -EINPROGRESS);
+@@ -823,10 +826,10 @@ static long teei_config_ioctl(struct file *file,
+ 					tz_load_drv_by_str(param.uuids[i]);
+ 			}
+ 
+-			param.flag = teei_flags;
+-
+ 			TEEI_BOOT_FOOTPRINT("TEEI end of load driver TAs");
+ 
++copy_result:
++			param.flag = teei_flags;
+ 			res = copy_to_user((void *)arg, &param,
+ 					sizeof(struct init_param));
+ 			if (res)
+diff --git a/drivers/soc/mediatek/begonia-btif.c b/drivers/soc/mediatek/begonia-btif.c
+index dda54e8fe..7b2caa220 100644
+--- a/drivers/soc/mediatek/begonia-btif.c
++++ b/drivers/soc/mediatek/begonia-btif.c
+@@ -101,6 +101,16 @@ static int bb_stp_echo(struct bb_port *p)
+ }
+ #endif
+ 
++/* Only empty DT flags mean the endpoint was handed over for testing. */
++static bool bb_handoff(const struct device_node *np, bool echo)
++{
++	int len;
++
++	if (!of_find_property(np, "xiaomi,isolated-btif-handoff", &len) || len)
++		return false;
++	return !echo || (of_find_property(np, "xiaomi,stp-isolated-echo", &len) && !len);
++}
++
+ static int bb_probe(struct platform_device *pdev)
+ {
+ 	static const unsigned long addresses[] = { 0x1100c000, 0x11000b80, 0x11000c00 };
+@@ -110,11 +120,8 @@ static int bb_probe(struct platform_device *pdev)
+ 	struct clk *clk;
+ 	int i, ret;
+ 
+-	if (IS_ENABLED(CONFIG_BEGONIA_STP_ECHO) &&
+-	    !of_property_read_bool(dev->of_node, "xiaomi,stp-isolated-echo"))
+-		return -EPERM;
+ 	if (!of_machine_is_compatible("mediatek,MT6785") ||
+-	    !of_property_read_bool(dev->of_node, "xiaomi,isolated-btif-handoff") ||
++	    !bb_handoff(dev->of_node, IS_ENABLED(CONFIG_BEGONIA_STP_ECHO)) ||
+ 	    of_device_is_compatible(dev->of_node, "mediatek,btif"))
+ 		return -EPERM;
+ 	for (i = 0; i < ARRAY_SIZE(addresses); i++) {
+diff --git a/drivers/soc/mediatek/begonia-btif.h b/drivers/soc/mediatek/begonia-btif.h
+index 154172703..5ad1eaf3e 100644
+--- a/drivers/soc/mediatek/begonia-btif.h
++++ b/drivers/soc/mediatek/begonia-btif.h
+@@ -63,10 +63,21 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int
+ 		ret = bb_wait(ops, ctx, BB_TEMT);
+ 		if (ret)
+ 			break;
++		/* Polling can sleep. Do not send or consume a byte if the
++		 * isolated loop setting changed while waiting for readiness.
++		 */
++		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
++			ret = -EIO;
++			break;
++		}
+ 		ops->tx(ctx, pattern[i]);
+ 		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR);
+ 		if (ret)
+ 			break;
++		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
++			ret = -EIO;
++			break;
++		}
+ 		byte = ops->rx(ctx);
+ 		if (received)
+ 			received[i] = byte;
+@@ -78,6 +89,8 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int
+ 	}
+ 	if (!ret)
+ 		ret = bb_wait(ops, ctx, BB_TEMT);
++	if (!ret && ops->get(ctx, BB_TRI) != (old | BB_LOOP))
++		ret = -EIO;
+ 	ops->level(ctx, old);
+ 	if (ops->get(ctx, BB_TRI) != old)
+ 		return -EUCLEAN;
+diff --git a/drivers/soc/mediatek/begonia-wlan-axi.c b/drivers/soc/mediatek/begonia-wlan-axi.c
+index 7c6255033..5b4a759f3 100644
+--- a/drivers/soc/mediatek/begonia-wlan-axi.c
++++ b/drivers/soc/mediatek/begonia-wlan-axi.c
+@@ -8,6 +8,24 @@
+ #include <linux/platform_device.h>
+ #include "begonia-wlan-axi.h"
+ 
++/* Presence alone would also accept an explicit <0> as lab consent. */
++static bool bwa_flag(const struct device_node *np, const char *name)
++{
++	int len;
++
++	return of_find_property(np, name, &len) && !len;
++}
++
++static bool bwa_private_pool(const struct device_node *mem)
++{
++	return of_device_is_available(mem) &&
++	       of_device_is_compatible(mem, "shared-dma-pool") &&
++	       bwa_flag(mem, "no-map") && bwa_flag(mem, "xiaomi,private-axi-lab") &&
++	       !of_find_property(mem, "reusable", NULL) &&
++	       !of_find_property(mem, "linux,dma-default", NULL) &&
++	       !of_find_property(mem, "linux,cma-default", NULL);
++}
++
+ static void bwa_release(void *arg)
+ {
+ 	of_reserved_mem_device_release(arg);
+@@ -36,7 +54,7 @@ static int bwa_probe(struct platform_device *pdev)
+ 	/* Require a private, quiesced identity-mapped lab pool, never the
+ 	 * live CONSYS window or a concurrent owner of the stock Wi-Fi pool.
+ 	 */
+-	if (!of_property_read_bool(np, "xiaomi,exclusive-quiesced-axi-pool") ||
++	if (!bwa_flag(np, "xiaomi,exclusive-quiesced-axi-pool") ||
+ 	    of_find_property(np, "reg", NULL) || of_find_property(np, "iommus", NULL) ||
+ 	    of_property_count_u32_elems(np, "memory-region") != 1 ||
+ 	    of_property_count_u32_elems(np, "xiaomi,rx-max-pkt-size") != 1 ||
+@@ -44,16 +62,13 @@ static int bwa_probe(struct platform_device *pdev)
+ 	    !size || size > BWA_DATA / BWA_NR)
+ 		return -EINVAL;
+ 	mem = of_parse_phandle(np, "memory-region", 0);
+-	if (!mem)
++	if (!mem || !bwa_private_pool(mem)) {
++		of_node_put(mem);
+ 		return -EINVAL;
++	}
+ 	rmem = of_reserved_mem_lookup(mem);
+-	ret = !of_device_is_compatible(mem, "shared-dma-pool") ||
+-	      !of_property_read_bool(mem, "no-map") ||
+-	      !of_property_read_bool(mem, "xiaomi,private-axi-lab") ||
+-	      of_property_read_bool(mem, "reusable") ||
+-	      of_property_read_bool(mem, "linux,dma-default");
+ 	of_node_put(mem);
+-	if (ret || !rmem || rmem->size != BWA_META + BWA_DATA ||
++	if (!rmem || rmem->size != BWA_META + BWA_DATA ||
+ 	    rmem->base < 0x40000000ULL || rmem->base > 0xc0000000ULL - rmem->size ||
+ 	    !IS_ALIGNED(rmem->base, SZ_16M))
+ 		return -EINVAL;
+diff --git a/drivers/soc/mediatek/begonia_android_obs.c b/drivers/soc/mediatek/begonia_android_obs.c
+index 0183cd69f..2c56fb351 100644
+--- a/drivers/soc/mediatek/begonia_android_obs.c
++++ b/drivers/soc/mediatek/begonia_android_obs.c
+@@ -534,9 +534,7 @@ static void aobs_emit_upto(u64 next)
+ 			break;
+ 		}
+ 		seq = aobs_emit_next++;
+-		if (seq >= aobs_ringbuf.next_seq - aobs_ring_stored(&aobs_ringbuf) &&
+-		    aobs_ring_get(&aobs_ringbuf, seq - aobs_ring_first(&aobs_ringbuf), &ev))
+-			valid = 1;
++		valid = aobs_ring_get_seq(&aobs_ringbuf, seq, &ev);
+ 		if (valid)
+ 			aobs_emit_emitted++;
+ 		else
+@@ -567,10 +565,11 @@ static void aobs_kmsg_dumper(struct kmsg_dumper *dumper,
+ 	struct aobs_event ev;
+ 	unsigned long irq;
+ 	u64 stored, first, i;
+-	char head[96];
+ 	u64 seq0, seq1, ns0, ns1;
+ 
+-	spin_lock_irqsave(&aobs_lock, irq);
++	/* Panic may have stopped the lock owner. */
++	if (!spin_trylock_irqsave(&aobs_lock, irq))
++		return;
+ 	stored = aobs_ring_stored(&aobs_ringbuf);
+ 	first = aobs_ring_first(&aobs_ringbuf);
+ 	seq0 = first;
+@@ -579,15 +578,14 @@ static void aobs_kmsg_dumper(struct kmsg_dumper *dumper,
+ 	ns1 = stored ? aobs_ringbuf.ev[(seq1 - 1) % AOBS_RING].boot_ns : 0;
+ 	spin_unlock_irqrestore(&aobs_lock, irq);
+ 
+-	scnprintf(head, sizeof(head),
+-		 "BEGONIA_ANDROID_OBS_DUMP_BEGIN reason=%d boot=%016llx stored=%llu first_seq=%llu last_seq=%llu first_ns=%llu last_ns=%llu\n",
+-		 (int)reason, aobs_boot_id, stored, seq0, seq1, ns0, ns1);
+-	pr_info("%s", head);
++	pr_info("BEGONIA_ANDROID_OBS_DUMP_BEGIN reason=%d boot=%016llx stored=%llu first_seq=%llu last_seq=%llu first_ns=%llu last_ns=%llu\n",
++		(int)reason, aobs_boot_id, stored, seq0, seq1, ns0, ns1);
+ 	/* Copy one event at a time (128 B stack) and re-validate the crc so a
+ 	 * slot overwritten concurrently is dropped rather than printed torn. */
+ 	for (i = 0; i < stored; i++) {
+-		spin_lock_irqsave(&aobs_lock, irq);
+-		if (!aobs_ring_get(&aobs_ringbuf, i, &ev)) {
++		if (!spin_trylock_irqsave(&aobs_lock, irq))
++			return; /* no DUMP_END for an aborted dump */
++		if (!aobs_ring_get_seq(&aobs_ringbuf, first + i, &ev)) {
+ 			spin_unlock_irqrestore(&aobs_lock, irq);
+ 			continue;
+ 		}
+@@ -753,7 +751,7 @@ static int aobs_show(struct seq_file *m, void *v)
+ 	/* Ring snapshot oldest-first, one record at a time (128 B stack). */
+ 	for (i = 0; i < stored; i++) {
+ 		spin_lock_irqsave(&aobs_lock, irq);
+-		if (!aobs_ring_get(&aobs_ringbuf, i, &ev)) {
++		if (!aobs_ring_get_seq(&aobs_ringbuf, first + i, &ev)) {
+ 			spin_unlock_irqrestore(&aobs_lock, irq);
+ 			continue;
+ 		}
+diff --git a/drivers/soc/mediatek/begonia_android_obs_core.h b/drivers/soc/mediatek/begonia_android_obs_core.h
+index 9cdebf7b8..b75e5b3b2 100644
+--- a/drivers/soc/mediatek/begonia_android_obs_core.h
++++ b/drivers/soc/mediatek/begonia_android_obs_core.h
+@@ -385,6 +385,15 @@ static inline int aobs_ring_get(const struct aobs_ring *r, uint64_t idx,
+ 	return 1;
+ }
+ 
++/* A reader may drop its lock between records. Never slide its window. */
++static inline int aobs_ring_get_seq(const struct aobs_ring *r, uint64_t seq,
++				    struct aobs_event *out)
++{
++	uint64_t first = aobs_ring_first(r);
++
++	return seq >= first && aobs_ring_get(r, seq - first, out);
++}
++
+ /* ------------------------------------------------------------------ */
+ /* Lifecycle identity table                                            */
+ /* ------------------------------------------------------------------ */
+diff --git a/sound/soc/mediatek/mt6785/begonia-card.c b/sound/soc/mediatek/mt6785/begonia-card.c
+index 2329eba7a..c48a23908 100644
+--- a/sound/soc/mediatek/mt6785/begonia-card.c
++++ b/sound/soc/mediatek/mt6785/begonia-card.c
+@@ -175,6 +175,7 @@ static int bk_probe(struct platform_device *pdev)
+ 		l->platforms = &b->platform[i];
+ 		l->codecs = &b->codec[i];
+ 		l->cpus->dai_name = names[i];
++		l->cpus->of_node = np;
+ 		l->platforms->of_node = np;
+ 		l->dynamic = i != 2;
+ 		l->no_pcm = i == 2;
+diff --git a/sound/soc/mediatek/mt6785/mt6785-afe-clk.c b/sound/soc/mediatek/mt6785/mt6785-afe-clk.c
+index 4a14dcc35..de92ff8f3 100644
+--- a/sound/soc/mediatek/mt6785/mt6785-afe-clk.c
++++ b/sound/soc/mediatek/mt6785/mt6785-afe-clk.c
+@@ -200,21 +200,21 @@ int mt6785_afe_enable_clock(struct mtk_base_afe *afe)
+ 	if (ret) {
+ 		dev_err(afe->dev, "%s clk_prepare_enable %s fail %d\n",
+ 			__func__, aud_clks[CLK_INFRA_SYS_AUDIO], ret);
+-		goto EXIT;
++		return ret;
+ 	}
+ 
+ 	ret = clk_prepare_enable(afe_priv->clk[CLK_INFRA_AUDIO_26M]);
+ 	if (ret) {
+ 		dev_err(afe->dev, "%s clk_prepare_enable %s fail %d\n",
+ 			__func__, aud_clks[CLK_INFRA_AUDIO_26M], ret);
+-		goto EXIT;
++		goto disable_infra;
+ 	}
+ 
+ 	ret = clk_prepare_enable(afe_priv->clk[CLK_MUX_AUDIO]);
+ 	if (ret) {
+ 		dev_err(afe->dev, "%s clk_prepare_enable %s fail %d\n",
+ 			__func__, aud_clks[CLK_MUX_AUDIO], ret);
+-		goto EXIT;
++		goto disable_26m;
+ 	}
+ 	ret = clk_set_parent(afe_priv->clk[CLK_MUX_AUDIO],
+ 			     afe_priv->clk[CLK_CLK26M]);
+@@ -222,14 +222,14 @@ int mt6785_afe_enable_clock(struct mtk_base_afe *afe)
+ 		dev_err(afe->dev, "%s clk_set_parent %s-%s fail %d\n",
+ 			__func__, aud_clks[CLK_MUX_AUDIO],
+ 			aud_clks[CLK_CLK26M], ret);
+-		goto EXIT;
++		goto disable_audio;
+ 	}
+ 
+ 	ret = clk_prepare_enable(afe_priv->clk[CLK_MUX_AUDIOINTBUS]);
+ 	if (ret) {
+ 		dev_err(afe->dev, "%s clk_prepare_enable %s fail %d\n",
+ 			__func__, aud_clks[CLK_MUX_AUDIOINTBUS], ret);
+-		goto EXIT;
++		goto disable_audio;
+ 	}
+ 
+ 	ret = mt6785_set_audio_int_bus_parent(afe, CLK_CLK26M);
+@@ -237,7 +237,7 @@ int mt6785_afe_enable_clock(struct mtk_base_afe *afe)
+ 		dev_err(afe->dev, "%s clk_set_parent %s-%s fail %d\n",
+ 			__func__, aud_clks[CLK_MUX_AUDIOINTBUS],
+ 			aud_clks[CLK_CLK26M], ret);
+-		goto EXIT;
++		goto disable_bus;
+ 	}
+ 
+ 	ret = clk_set_parent(afe_priv->clk[CLK_TOP_MUX_AUDIO_H],
+@@ -246,17 +246,25 @@ int mt6785_afe_enable_clock(struct mtk_base_afe *afe)
+ 		dev_err(afe->dev, "%s clk_set_parent %s-%s fail %d\n",
+ 			__func__, aud_clks[CLK_TOP_MUX_AUDIO_H],
+ 			aud_clks[CLK_TOP_APLL2_CK], ret);
+-		goto EXIT;
++		goto disable_bus;
+ 	}
+ 
+ 	ret = clk_prepare_enable(afe_priv->clk[CLK_AFE]);
+ 	if (ret) {
+ 		dev_err(afe->dev, "%s clk_prepare_enable %s fail %d\n",
+ 			__func__, aud_clks[CLK_AFE], ret);
+-		goto EXIT;
++		goto disable_bus;
+ 	}
++	return 0;
+ 
+-EXIT:
++disable_bus:
++	clk_disable_unprepare(afe_priv->clk[CLK_MUX_AUDIOINTBUS]);
++disable_audio:
++	clk_disable_unprepare(afe_priv->clk[CLK_MUX_AUDIO]);
++disable_26m:
++	clk_disable_unprepare(afe_priv->clk[CLK_INFRA_AUDIO_26M]);
++disable_infra:
++	clk_disable_unprepare(afe_priv->clk[CLK_INFRA_SYS_AUDIO]);
+ 	return ret;
+ }
+ 

@@ -7,6 +7,7 @@
 #include <linux/devfreq_cooling.h>
 #include <linux/platform_device.h>
 #include <linux/pm_opp.h>
+#include <linux/slab.h>
 
 #include "panfrost_device.h"
 #include "panfrost_devfreq.h"
@@ -85,7 +86,7 @@ static int panfrost_devfreq_get_dev_status(struct device *dev,
 	return 0;
 }
 
-static struct devfreq_dev_profile panfrost_devfreq_profile = {
+static const struct devfreq_dev_profile panfrost_devfreq_profile = {
 	.timer = DEVFREQ_TIMER_DELAYED,
 	.polling_ms = 50, /* ~3 frames */
 	.target = panfrost_devfreq_target,
@@ -99,6 +100,7 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
 	unsigned long cur_freq;
 	struct device *dev = &pfdev->pdev->dev;
 	struct devfreq *devfreq;
+	struct devfreq_dev_profile *profile;
 	struct thermal_cooling_device *cooling;
 	struct panfrost_devfreq *pfdevfreq = &pfdev->pfdevfreq;
 
@@ -109,6 +111,9 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
 		pfdevfreq->mali = devm_regulator_get_optional(dev, "mali");
 		if (IS_ERR(pfdevfreq->mali))
 			return PTR_ERR(pfdevfreq->mali);
+		/* Separate consumer handles can resolve to the same PMIC output. */
+		if (regulator_is_equal(pfdevfreq->mali, pfdevfreq->sram))
+			return dev_err_probe(dev, -EINVAL, "aliased GPU and SRAM rails\n");
 		goto add_table;
 	}
 	if (pfdev->comp->num_supplies > 1) {
@@ -152,11 +157,19 @@ add_table:
 
 	cur_freq = pfdev->comp->set_opp ? 0 : clk_get_rate(pfdev->clock);
 
+	/* devfreq writes a parent-devm freq_table and max_state into its
+	 * profile. Never carry them into another probe after driver teardown.
+	 */
+	profile = devm_kmemdup(dev, &panfrost_devfreq_profile,
+			       sizeof(*profile), GFP_KERNEL);
+	if (!profile)
+		return -ENOMEM;
+
 	opp = devfreq_recommended_opp(dev, &cur_freq, 0);
 	if (IS_ERR(opp))
 		return PTR_ERR(opp);
 
-	panfrost_devfreq_profile.initial_freq = cur_freq;
+	profile->initial_freq = cur_freq;
 
 	/*
 	 * Set the recommend OPP this will enable and configure the regulator
@@ -177,7 +190,7 @@ add_table:
 	pfdevfreq->gov_data.upthreshold = 45;
 	pfdevfreq->gov_data.downdifferential = 5;
 
-	devfreq = devm_devfreq_add_device(dev, &panfrost_devfreq_profile,
+	devfreq = devm_devfreq_add_device(dev, profile,
 					  DEVFREQ_GOV_SIMPLE_ONDEMAND,
 					  &pfdevfreq->gov_data);
 	if (IS_ERR(devfreq)) {

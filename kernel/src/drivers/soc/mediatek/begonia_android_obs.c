@@ -534,9 +534,7 @@ static void aobs_emit_upto(u64 next)
 			break;
 		}
 		seq = aobs_emit_next++;
-		if (seq >= aobs_ringbuf.next_seq - aobs_ring_stored(&aobs_ringbuf) &&
-		    aobs_ring_get(&aobs_ringbuf, seq - aobs_ring_first(&aobs_ringbuf), &ev))
-			valid = 1;
+		valid = aobs_ring_get_seq(&aobs_ringbuf, seq, &ev);
 		if (valid)
 			aobs_emit_emitted++;
 		else
@@ -567,10 +565,11 @@ static void aobs_kmsg_dumper(struct kmsg_dumper *dumper,
 	struct aobs_event ev;
 	unsigned long irq;
 	u64 stored, first, i;
-	char head[96];
 	u64 seq0, seq1, ns0, ns1;
 
-	spin_lock_irqsave(&aobs_lock, irq);
+	/* Panic may have stopped the lock owner. */
+	if (!spin_trylock_irqsave(&aobs_lock, irq))
+		return;
 	stored = aobs_ring_stored(&aobs_ringbuf);
 	first = aobs_ring_first(&aobs_ringbuf);
 	seq0 = first;
@@ -579,15 +578,14 @@ static void aobs_kmsg_dumper(struct kmsg_dumper *dumper,
 	ns1 = stored ? aobs_ringbuf.ev[(seq1 - 1) % AOBS_RING].boot_ns : 0;
 	spin_unlock_irqrestore(&aobs_lock, irq);
 
-	scnprintf(head, sizeof(head),
-		 "BEGONIA_ANDROID_OBS_DUMP_BEGIN reason=%d boot=%016llx stored=%llu first_seq=%llu last_seq=%llu first_ns=%llu last_ns=%llu\n",
-		 (int)reason, aobs_boot_id, stored, seq0, seq1, ns0, ns1);
-	pr_info("%s", head);
+	pr_info("BEGONIA_ANDROID_OBS_DUMP_BEGIN reason=%d boot=%016llx stored=%llu first_seq=%llu last_seq=%llu first_ns=%llu last_ns=%llu\n",
+		(int)reason, aobs_boot_id, stored, seq0, seq1, ns0, ns1);
 	/* Copy one event at a time (128 B stack) and re-validate the crc so a
 	 * slot overwritten concurrently is dropped rather than printed torn. */
 	for (i = 0; i < stored; i++) {
-		spin_lock_irqsave(&aobs_lock, irq);
-		if (!aobs_ring_get(&aobs_ringbuf, i, &ev)) {
+		if (!spin_trylock_irqsave(&aobs_lock, irq))
+			return; /* no DUMP_END for an aborted dump */
+		if (!aobs_ring_get_seq(&aobs_ringbuf, first + i, &ev)) {
 			spin_unlock_irqrestore(&aobs_lock, irq);
 			continue;
 		}
@@ -753,7 +751,7 @@ static int aobs_show(struct seq_file *m, void *v)
 	/* Ring snapshot oldest-first, one record at a time (128 B stack). */
 	for (i = 0; i < stored; i++) {
 		spin_lock_irqsave(&aobs_lock, irq);
-		if (!aobs_ring_get(&aobs_ringbuf, i, &ev)) {
+		if (!aobs_ring_get_seq(&aobs_ringbuf, first + i, &ev)) {
 			spin_unlock_irqrestore(&aobs_lock, irq);
 			continue;
 		}

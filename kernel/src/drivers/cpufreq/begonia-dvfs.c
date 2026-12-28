@@ -92,14 +92,25 @@ static int b43_required(struct b43_cluster *c, unsigned long hz)
 	return uv;
 }
 
-static int b43_parent(struct b43_cluster *c, struct clk *parent)
+static int b43_parent(struct b43_cluster *c, struct clk *parent, unsigned long expected)
 {
-	int rc = clk_set_parent(c->mux, parent);
+	int rc;
+
+	if (clk_get_rate(parent) != expected)
+		return -EIO;
+	rc = clk_set_parent(c->mux, parent);
 
 	if (rc)
 		return rc;
 	return clk_is_match(clk_get_parent(c->mux), parent) &&
-	       clk_get_rate(c->mux) == clk_get_rate(parent) ? 0 : -EIO;
+	       clk_get_rate(c->mux) == expected && clk_get_rate(parent) == expected ? 0 : -EIO;
+}
+
+static bool b43_exact(struct clk *clk, unsigned long hz)
+{
+	long rounded = clk_round_rate(clk, hz);
+
+	return rounded > 0 && (unsigned long)rounded == hz;
 }
 
 static int b43_target(struct cpufreq_policy *policy, unsigned int index)
@@ -116,7 +127,7 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
 	if (c->fault || clk_get_rate(d->cci) != d->cci_hz || !old ||
 	    !clk_is_match(clk_get_parent(c->mux), c->pll) || clk_get_rate(c->pll) != old ||
 	    !b43_valid(v, s) || !b43_required(c, old) || v < b43_required(c, old) ||
-	    v < c->floor_uv || clk_round_rate(c->pll, hz) != hz ||
+	    v < c->floor_uv || !b43_exact(c->pll, hz) ||
 	    regulator_is_enabled(c->rail[0]) <= 0 || regulator_is_enabled(c->rail[1]) <= 0 ||
 	    clk_get_rate(c->bridge) != c->bridge_hz)
 		goto out;
@@ -124,14 +135,14 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
 	rc = b43_commit_rails(c, peak, max(850000, peak + 100000));
 	if (rc)
 		goto restore_rails;
-	rc = b43_parent(c, c->bridge);
+	rc = b43_parent(c, c->bridge, c->bridge_hz);
 	if (rc)
 		goto restore_clock;
 	rc = clk_set_rate(c->pll, hz);
 	if (!rc && clk_get_rate(c->pll) != hz)
 		rc = -EIO;
 	if (!rc)
-		rc = b43_parent(c, c->pll);
+		rc = b43_parent(c, c->pll, hz);
 	if (rc)
 		goto restore_clock;
 	rc = b43_commit_rails(c, uv, max(850000, uv + 100000));
@@ -141,8 +152,8 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
 	if (b43_commit_rails(c, peak, max(850000, peak + 100000)))
 		goto fault;
 restore_clock:
-	if (b43_parent(c, c->bridge) || clk_set_rate(c->pll, old) ||
-	    clk_get_rate(c->pll) != old || b43_parent(c, c->pll))
+	if (b43_parent(c, c->bridge, c->bridge_hz) || clk_set_rate(c->pll, old) ||
+	    b43_parent(c, c->pll, old))
 		goto fault;
 restore_rails:
 	if (!b43_commit_rails(c, v, s))
@@ -220,7 +231,7 @@ static int b43_init_cluster(struct device *dev, struct b43_cluster *c, int cl, i
 	for (i = 0; i < 16; i++) {
 		v = max_t(int, op[i].uv, c->floor_uv);
 		s = max(850000, v + 100000);
-		if (!b43_valid(v, s) || clk_round_rate(c->pll, op[i].khz * 1000UL) != op[i].khz * 1000UL ||
+		if (!b43_valid(v, s) || !b43_exact(c->pll, op[i].khz * 1000UL) ||
 		    regulator_is_supported_voltage(c->rail[0], v, v) <= 0 ||
 		    regulator_is_supported_voltage(c->rail[1], s, s) <= 0)
 			continue;
@@ -261,11 +272,12 @@ static int b43_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct b43 *d;
 	const u8 *tag;
-	int level, len, rc, i;
+	int level, len = 0, rc, i;
 	u32 floor, rate, state, change;
 	struct device_node *np;
 
-	if (b43_driver.driver_data || num_possible_cpus() != 8 ||
+	if (!of_machine_is_compatible("mediatek,MT6785") ||
+	    b43_driver.driver_data || num_possible_cpus() != 8 ||
 	    !of_property_read_bool(dev->of_node, "xiaomi,exclusive-dvfs-handoff") ||
 	    of_property_read_u32(dev->of_node, "xiaomi,cci-fixed-hz", &rate) || !rate ||
 	    of_property_read_u32(dev->of_node, "xiaomi,cci-min-microvolt", &floor) ||
@@ -274,7 +286,7 @@ static int b43_probe(struct platform_device *pdev)
 	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-dvfsp");
 	if (!np)
 		return -ENODEV;
-	rc = of_property_read_u32(np, "state", &state);
+	rc = of_device_is_available(np) ? of_property_read_u32(np, "state", &state) : -ENODEV;
 	if (!rc)
 		rc = of_property_read_u32(np, "change_flag", &change);
 	of_node_put(np);

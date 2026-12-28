@@ -30,6 +30,8 @@ static inline int b43_track(struct b43_io *io, int goal, int target_sram)
 	v = io->read(io->ctx, false);
 	s = io->read(io->ctx, true);
 	for (i = 0; i < 12; i++) {
+		int prev_v = v, prev_s = s;
+
 		if (!b43_valid(v, s))
 			return -EIO;
 		if (v == goal && s == target_sram)
@@ -53,7 +55,8 @@ static inline int b43_track(struct b43_io *io, int goal, int target_sram)
 		s = io->read(io->ctx, true);
 		if (rc)
 			return rc;
-		if ((ram ? s : v) != next)
+		/* An unrequested change on the other rail invalidates this step. */
+		if (v != (ram ? prev_v : next) || s != (ram ? next : prev_s))
 			return -EIO;
 	}
 	return -ETIMEDOUT;

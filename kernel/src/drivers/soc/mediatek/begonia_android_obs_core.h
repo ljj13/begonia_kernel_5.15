@@ -385,6 +385,15 @@ static inline int aobs_ring_get(const struct aobs_ring *r, uint64_t idx,
 	return 1;
 }
 
+/* A reader may drop its lock between records. Never slide its window. */
+static inline int aobs_ring_get_seq(const struct aobs_ring *r, uint64_t seq,
+				    struct aobs_event *out)
+{
+	uint64_t first = aobs_ring_first(r);
+
+	return seq >= first && aobs_ring_get(r, seq - first, out);
+}
+
 /* ------------------------------------------------------------------ */
 /* Lifecycle identity table                                            */
 /* ------------------------------------------------------------------ */

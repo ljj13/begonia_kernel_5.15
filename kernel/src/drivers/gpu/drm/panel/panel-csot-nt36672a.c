@@ -248,6 +248,11 @@ static int csot_disable(struct drm_panel *panel)
 
 static int csot_unprepare(struct drm_panel *panel)
 {
+	/* A failed enable can skip disable. Do not retain prepared state
+	 * or publish a stale lockdown measurement across that unwind.
+	 */
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT))
+		return csot_disable(panel);
 	return 0;
 }
 
@@ -311,6 +316,8 @@ static int csot_get_bias(struct csot_nt36672a *ctx)
 
 	/* Never replace a malformed explicit binding with an unrelated device. */
 	if (of_find_property(ctx->dev->of_node, "backlight", NULL)) {
+		if (of_property_count_u32_elems(ctx->dev->of_node, "backlight") != 1)
+			return -EINVAL;
 		provider = of_parse_phandle(ctx->dev->of_node, "backlight", 0);
 		if (!provider || !of_device_is_available(provider) ||
 		    !csot_bias_node(provider)) {
@@ -361,6 +368,13 @@ static int csot_panel_probe(struct mipi_dsi_device *dsi)
 		return -ENOMEM;
 	ctx->dev = dev;
 	ctx->dsi = dsi;
+	if (IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)) {
+		int len;
+
+		if (of_find_property(dev->of_node, "xiaomi,allow-csot-lockdown-read",
+				     &len) && len)
+			return -EINVAL;
+	}
 
 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT))
 		ctx->reset = devm_gpiod_get(dev, "reset", GPIOD_ASIS);

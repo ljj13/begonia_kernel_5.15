@@ -1049,6 +1049,104 @@ static ssize_t mtk_dsi_host_send_cmd(struct mtk_dsi *dsi,
 		return 0;
 }
 
+/* Only the first two CMDQ words are needed by the qualified CSOT tables.
+ * Encode data as unsigned bytes, including the high byte of a short packet.
+ * Do not infer the packet format from the payload length or reuse the last
+ * command's padding. The handler does not implement ACK/error collection.
+ */
+static int mt6785_pack_tx(const struct mipi_dsi_msg *msg, u32 *packet)
+{
+	const u8 *tx = msg->tx_buf;
+	u32 header = (u32)msg->type << 8, data = 0;
+	unsigned int n, i;
+	bool is_long = false;
+
+	if (msg->channel || msg->rx_len || msg->rx_buf || (msg->tx_len && !tx))
+		return -EINVAL;
+	if (msg->flags & ~MIPI_DSI_MSG_USE_LPM)
+		return -EOPNOTSUPP;
+	switch (msg->type) {
+	case MIPI_DSI_GENERIC_SHORT_WRITE_0_PARAM:
+		n = 0;
+		break;
+	case MIPI_DSI_DCS_SHORT_WRITE:
+	case MIPI_DSI_GENERIC_SHORT_WRITE_1_PARAM:
+		n = 1;
+		break;
+	case MIPI_DSI_DCS_SHORT_WRITE_PARAM:
+	case MIPI_DSI_GENERIC_SHORT_WRITE_2_PARAM:
+		n = 2;
+		break;
+	case MIPI_DSI_SET_MAXIMUM_RETURN_PACKET_SIZE:
+		if (msg->tx_len != 2 || !tx[0] || tx[0] > 10 || tx[1])
+			return -EMSGSIZE;
+		n = 2;
+		break;
+	case MIPI_DSI_DCS_LONG_WRITE:
+	case MIPI_DSI_GENERIC_LONG_WRITE:
+		if (!msg->tx_len || msg->tx_len > 4)
+			return -EMSGSIZE;
+		n = msg->tx_len;
+		is_long = true;
+		break;
+	default:
+		return -EOPNOTSUPP;
+	}
+	if (msg->tx_len != n)
+		return -EMSGSIZE;
+	for (i = 0; i < n; i++)
+		data |= (u32)tx[i] << (8 * i);
+	packet[0] = header | (is_long ? LONG_PACKET | (n << 16) : data << 16);
+	packet[1] = is_long ? data : 0;
+	return is_long ? 2 : 1;
+}
+
+/* Serialize stale status removal and the only START against the hard IRQ.
+ * A delayed completion after a timeout cannot satisfy the next transfer.
+ */
+static int mt6785_host_write(struct mtk_dsi *dsi, const u32 *packet, int words)
+{
+	u32 off = dsi->driver_data->reg_cmdq_off, status;
+	u32 flags = CMD_DONE_INT_FLAG | LPRX_RD_RDY_INT_FLAG;
+	int ret = -EIO;
+
+	disable_irq(dsi->engine_irq);
+	if (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT)
+		goto out;
+	ret = mtk_dsi_wait_for_idle(dsi);
+	if (ret)
+		goto fault;
+	mtk_dsi_irq_data_clear(dsi, flags);
+	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
+	if (readl(dsi->regs + DSI_INTSTA) & flags) {
+		ret = -EIO;
+		goto fault;
+	}
+	writel(packet[0], dsi->regs + off);
+	if (words == 2)
+		writel(packet[1], dsi->regs + off + 4);
+	mtk_dsi_mask(dsi, DSI_CMDQ_SIZE, CMDQ_SIZE, words);
+	mtk_dsi_start(dsi);
+	ret = readl_poll_timeout(dsi->regs + DSI_INTSTA, status,
+				 (status & CMD_DONE_INT_FLAG) && !(status & DSI_BUSY),
+				 4, 2000000);
+	if (ret)
+		goto fault;
+	if (status & LPRX_RD_RDY_INT_FLAG) {
+		ret = -EPROTO;
+		goto fault;
+	}
+	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
+	goto out;
+fault:
+	writel(0, dsi->regs + DSI_INTEN);
+	readl(dsi->regs + DSI_INTEN);
+	mtk_dsi_irq_data_set(dsi, MT6785_DSI_IRQ_FAULT);
+out:
+	enable_irq(dsi->engine_irq);
+	return ret;
+}
+
 /* MT6785 RX has four words including the header and long-packet CRC.
  * Do not infer the location of the payload from the byte count. */
 static int mt6785_rx_check(const struct mipi_dsi_msg *msg)
@@ -1164,8 +1262,8 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
 	u8 read_data[16];
 	void *src_addr;
 	u8 irq_flag = CMD_DONE_INT_FLAG;
-	u32 dsi_mode;
-	int ret, i;
+	u32 dsi_mode, packet[2];
+	int ret, i, words = 0;
 
 	if (mtk_dsi_strict(dsi) && (!dsi->regs || !dsi->refcount))
 		return -EHOSTDOWN;
@@ -1176,6 +1274,10 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
 		ret = mt6785_rx_check(msg);
 		if (ret)
 			return ret;
+	} else if (dsi->strict_irq) {
+		words = mt6785_pack_tx(msg, packet);
+		if (words < 0)
+			return words;
 	}
 	dsi_mode = readl(dsi->regs + DSI_MODE_CTRL);
 	if (dsi_mode & MODE) {
@@ -1193,6 +1295,11 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
 	if (dsi->strict_irq && MTK_DSI_HOST_IS_READ(msg->type)) {
 		recv_cnt = mt6785_host_read(dsi, msg);
 		ret = recv_cnt < 0 ? recv_cnt : 0;
+		goto restore_dsi_mode;
+	}
+	if (dsi->strict_irq) {
+		ret = mt6785_host_write(dsi, packet, words);
+		recv_cnt = msg->tx_len;
 		goto restore_dsi_mode;
 	}
 	ret = mtk_dsi_host_send_cmd(dsi, msg, irq_flag);

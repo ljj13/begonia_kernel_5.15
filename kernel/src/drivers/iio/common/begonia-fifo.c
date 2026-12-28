@@ -60,8 +60,7 @@ static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
 		ret = bf_sample(f, ch->address >> 2, ch->address & 3, ktime_get_boottime_ns(), &result);
 		if (ret == -ENOENT)
 			continue;
-		if (ret)
-			return ret;
+		/* A torn timestamp or payload is not a stable sensor error. */
 		rmb();
 		memcpy_fromio(check, s->base + BF_HEADER + pos, sizeof(check));
 		rmb();
@@ -69,9 +68,15 @@ static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
 		if (memcmp(f, check, sizeof(f)) || end.rp != c.rp ||
 		    end.wp != c.wp || end.size != c.size)
 			return -EAGAIN;
+		if (ret)
+			return ret;
 		*val = result;
 		return IIO_VAL_INT;
 	}
+	rmb();
+	end = bf_head(s);
+	if (end.rp != c.rp || end.wp != c.wp || end.size != c.size)
+		return -EAGAIN;
 	return -ENODATA;
 }
 

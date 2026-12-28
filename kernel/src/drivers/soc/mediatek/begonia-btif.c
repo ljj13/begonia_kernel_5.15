@@ -101,6 +101,16 @@ static int bb_stp_echo(struct bb_port *p)
 }
 #endif
 
+/* Only empty DT flags mean the endpoint was handed over for testing. */
+static bool bb_handoff(const struct device_node *np, bool echo)
+{
+	int len;
+
+	if (!of_find_property(np, "xiaomi,isolated-btif-handoff", &len) || len)
+		return false;
+	return !echo || (of_find_property(np, "xiaomi,stp-isolated-echo", &len) && !len);
+}
+
 static int bb_probe(struct platform_device *pdev)
 {
 	static const unsigned long addresses[] = { 0x1100c000, 0x11000b80, 0x11000c00 };
@@ -110,11 +120,8 @@ static int bb_probe(struct platform_device *pdev)
 	struct clk *clk;
 	int i, ret;
 
-	if (IS_ENABLED(CONFIG_BEGONIA_STP_ECHO) &&
-	    !of_property_read_bool(dev->of_node, "xiaomi,stp-isolated-echo"))
-		return -EPERM;
 	if (!of_machine_is_compatible("mediatek,MT6785") ||
-	    !of_property_read_bool(dev->of_node, "xiaomi,isolated-btif-handoff") ||
+	    !bb_handoff(dev->of_node, IS_ENABLED(CONFIG_BEGONIA_STP_ECHO)) ||
 	    of_device_is_compatible(dev->of_node, "mediatek,btif"))
 		return -EPERM;
 	for (i = 0; i < ARRAY_SIZE(addresses); i++) {
