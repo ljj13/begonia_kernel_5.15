@@ -1049,6 +1049,113 @@ static ssize_t mtk_dsi_host_send_cmd(struct mtk_dsi *dsi,
 		return 0;
 }
 
+/* MT6785 RX has four words including the header and long-packet CRC.
+ * Do not infer the location of the payload from the byte count. */
+static int mt6785_rx_check(const struct mipi_dsi_msg *msg)
+{
+	size_t params;
+
+	switch (msg->type) {
+	case MIPI_DSI_GENERIC_READ_REQUEST_0_PARAM:
+		params = 0;
+		break;
+	case MIPI_DSI_GENERIC_READ_REQUEST_1_PARAM:
+	case MIPI_DSI_DCS_READ:
+		params = 1;
+		break;
+	case MIPI_DSI_GENERIC_READ_REQUEST_2_PARAM:
+		params = 2;
+		break;
+	default:
+		return -EOPNOTSUPP;
+	}
+	if (msg->channel || msg->tx_len != params || (params && !msg->tx_buf) ||
+	    !msg->rx_buf || !msg->rx_len)
+		return -EINVAL;
+	return msg->rx_len > 10 ? -EMSGSIZE : 0;
+}
+
+static int mt6785_rx_copy(const struct mipi_dsi_msg *msg, const u8 *rx)
+{
+	bool dcs = msg->type == MIPI_DSI_DCS_READ;
+	unsigned int len, offset = 1;
+
+	if (rx[0] == MIPI_DSI_RX_ACKNOWLEDGE_AND_ERROR_REPORT)
+		return -EREMOTEIO;
+	if (rx[0] == (dcs ? MIPI_DSI_RX_DCS_SHORT_READ_RESPONSE_1BYTE :
+		      MIPI_DSI_RX_GENERIC_SHORT_READ_RESPONSE_1BYTE)) {
+		len = 1;
+	} else if (rx[0] == (dcs ? MIPI_DSI_RX_DCS_SHORT_READ_RESPONSE_2BYTE :
+			     MIPI_DSI_RX_GENERIC_SHORT_READ_RESPONSE_2BYTE)) {
+		len = 2;
+	} else if (rx[0] == (dcs ? MIPI_DSI_RX_DCS_LONG_READ_RESPONSE :
+			     MIPI_DSI_RX_GENERIC_LONG_READ_RESPONSE)) {
+		len = rx[1] | ((unsigned int)rx[2] << 8);
+		offset = 4;
+	} else {
+		return -EPROTO;
+	}
+	if (!len || len > 10 || len > msg->rx_len)
+		return -EMSGSIZE;
+	memcpy(msg->rx_buf, rx + offset, len);
+	return len;
+}
+
+/* transfer_lock held, engine in command mode. As in the CSOT path, keep
+ * the exclusive handler from issuing RACK before all four words are saved.
+ * This path must not clear a quarantined engine or retry a timed-out BTA. */
+static int mt6785_host_read(struct mtk_dsi *dsi, const struct mipi_dsi_msg *msg)
+{
+	const u32 flags = LPRX_RD_RDY_INT_FLAG | CMD_DONE_INT_FLAG;
+	const u8 *tx = msg->tx_buf;
+	u32 status, rx[4], header = BTA | ((u32)msg->type << 8);
+	int ret, i;
+
+	if (msg->tx_len)
+		header |= (u32)tx[0] << 16;
+	if (msg->tx_len == 2)
+		header |= (u32)tx[1] << 24;
+	disable_irq(dsi->engine_irq);
+	ret = -EIO;
+	if (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT)
+		goto out;
+	ret = mtk_dsi_wait_for_idle(dsi);
+	if (ret)
+		goto fault;
+	mtk_dsi_irq_data_clear(dsi, flags);
+	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
+	if (readl(dsi->regs + DSI_INTSTA) & flags) {
+		ret = -EIO;
+		goto fault;
+	}
+	writel(header, dsi->regs + dsi->driver_data->reg_cmdq_off);
+	mtk_dsi_mask(dsi, DSI_CMDQ_SIZE, CMDQ_SIZE, 1);
+	mtk_dsi_start(dsi);
+	ret = readl_poll_timeout(dsi->regs + DSI_INTSTA, status,
+				 status & LPRX_RD_RDY_INT_FLAG, 4, 2000000);
+	if (ret)
+		goto fault;
+	mtk_dsi_mask(dsi, DSI_INTSTA, LPRX_RD_RDY_INT_FLAG, 0);
+	for (i = 0; i < ARRAY_SIZE(rx); i++)
+		rx[i] = readl(dsi->regs + DSI_RX_DATA0 + 4 * i);
+	mtk_dsi_mask(dsi, DSI_RACK, RACK, RACK);
+	ret = readl_poll_timeout(dsi->regs + DSI_INTSTA, status,
+				 (status & CMD_DONE_INT_FLAG) && !(status & DSI_BUSY),
+				 4, 2000000);
+	if (ret)
+		goto fault;
+	mtk_dsi_mask(dsi, DSI_INTSTA, flags, 0);
+	ret = mt6785_rx_copy(msg, (const u8 *)rx);
+	goto out;
+fault:
+	writel(0, dsi->regs + DSI_INTEN);
+	readl(dsi->regs + DSI_INTEN);
+	mtk_dsi_irq_data_set(dsi, MT6785_DSI_IRQ_FAULT);
+out:
+	enable_irq(dsi->engine_irq);
+	return ret;
+}
+
 static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
 				     const struct mipi_dsi_msg *msg)
 {
@@ -1065,6 +1172,11 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
 
 	if (dsi->strict_irq && (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT))
 		return -EIO;
+	if (dsi->strict_irq && MTK_DSI_HOST_IS_READ(msg->type)) {
+		ret = mt6785_rx_check(msg);
+		if (ret)
+			return ret;
+	}
 	dsi_mode = readl(dsi->regs + DSI_MODE_CTRL);
 	if (dsi_mode & MODE) {
 		mtk_dsi_stop(dsi);
@@ -1078,6 +1190,11 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
 
 	mtk_dsi_lane_ready(dsi);
 
+	if (dsi->strict_irq && MTK_DSI_HOST_IS_READ(msg->type)) {
+		recv_cnt = mt6785_host_read(dsi, msg);
+		ret = recv_cnt < 0 ? recv_cnt : 0;
+		goto restore_dsi_mode;
+	}
 	ret = mtk_dsi_host_send_cmd(dsi, msg, irq_flag);
 	if (ret)
 		goto restore_dsi_mode;
@@ -1117,7 +1234,7 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
 
 restore_dsi_mode:
 	if (dsi->strict_irq && (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT))
-		return -EIO;
+		return ret < 0 ? ret : -EIO;
 	if (dsi_mode & MODE) {
 		mtk_dsi_set_mode(dsi);
 		mtk_dsi_start(dsi);
@@ -1149,7 +1266,7 @@ static const struct mipi_dsi_host_ops mtk_dsi_ops = {
 #if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
 /* CSOT lcm_get_lockdowninfo_for_tp + MT6785 ddp_dsi_read_lcm_cmdq.
  * Only in the panel prepare window (command mode, no active video).
- * The generic host path can wake on CMD_DONE alone and silently truncate.
+ * Keep the vendor two-command queue separate from ordinary host reads.
  * Snapshot RX before RACK as in the vendor CMDQ, never use a stale reply.
  */
 static int csot_decode_rx(const u8 *rx, u8 *out)
