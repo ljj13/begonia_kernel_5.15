@@ -7,7 +7,7 @@
 #ifndef NVT_SPLIT_H
 #define NVT_SPLIT_H
 struct nvt_split {
-#ifdef CONFIG_BEGONIA_E6_TRACE
+#if defined(CONFIG_BEGONIA_E6_TRACE) || defined(CONFIG_BEGONIA_NVT_PAD_AUDIT)
 	bool id_complete;
 #endif
 	struct spi_device *spi;
@@ -26,7 +26,7 @@ static int nvt_split_sync(struct nvt_split *s, const u8 *tx, u8 *rx,
 	unsigned int i = 0, bytes, prefix = id_page ? 3 : 0;
 	int ret;
 
-#ifdef CONFIG_BEGONIA_E6_TRACE
+#if defined(CONFIG_BEGONIA_E6_TRACE) || defined(CONFIG_BEGONIA_NVT_PAD_AUDIT)
 	s->id_complete = false;
 #endif
 	*actual = 0;
@@ -70,7 +70,7 @@ static int nvt_split_sync(struct nvt_split *s, const u8 *tx, u8 *rx,
 		return ret ? ret : msg.status;
 	if (*actual != len + prefix)
 		return -EMSGSIZE;
-#ifdef CONFIG_BEGONIA_E6_TRACE
+#if defined(CONFIG_BEGONIA_E6_TRACE) || defined(CONFIG_BEGONIA_NVT_PAD_AUDIT)
 	s->id_complete = id_page;
 #endif
 	if (rx) {

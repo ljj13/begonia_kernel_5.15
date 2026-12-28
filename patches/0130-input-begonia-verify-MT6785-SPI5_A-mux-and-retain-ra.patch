@@ -1,0 +1,278 @@
+From d17b741a3cff1e5267b00a84f2f80fe286956409 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 13:37:12 +0800
+Subject: [PATCH] input: begonia: verify MT6785 SPI5_A mux and retain raw trim
+ evidence for E7
+
+---
+ BUILD.bazel                                   | 57 +++++++++++++++++++
+ arch/arm64/configs/begonia_gki_p347_e7.config |  3 +
+ drivers/input/touchscreen/novatek/Kconfig     |  9 +++
+ drivers/input/touchscreen/novatek/nvt_split.h |  6 +-
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 24 ++++++++
+ drivers/pinctrl/mediatek/pinctrl-mt6785.c     | 46 +++++++++++++++
+ include/linux/begonia_spi5_pad.h              | 24 ++++++++
+ 7 files changed, 166 insertions(+), 3 deletions(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p347_e7.config
+ create mode 100644 include/linux/begonia_spi5_pad.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index ac117bcdd..130567655 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6281,3 +6281,60 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p347_e7_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p347_e7",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p347_e7_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p347_e7.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p347_e7_dist",
++    data = [
++        ":kernel_aarch64_begonia_p347_e7",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p347_e7.config b/arch/arm64/configs/begonia_gki_p347_e7.config
+new file mode 100644
+index 000000000..45d308802
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p347_e7.config
+@@ -0,0 +1,3 @@
++CONFIG_BEGONIA_NVT_SPLIT=y
++CONFIG_BEGONIA_MT6360_OF_ONLY=y
++CONFIG_BEGONIA_NVT_PAD_AUDIT=y
+diff --git a/drivers/input/touchscreen/novatek/Kconfig b/drivers/input/touchscreen/novatek/Kconfig
+index 0b5d5f6c1..723678b35 100644
+--- a/drivers/input/touchscreen/novatek/Kconfig
++++ b/drivers/input/touchscreen/novatek/Kconfig
+@@ -41,3 +41,12 @@ config BEGONIA_E6_TRACE
+ 	bool "Begonia E6 ID-only trim evidence"
+ 	depends on BEGONIA_TOUCH_ID_ONLY && BEGONIA_NVT_SPLIT && BEGONIA_TOUCH_DIAG=y
+ 	default n
++
++config BEGONIA_NVT_PAD_AUDIT
++	bool "Verify actual MT6785 SPI5 A pinmux before Novatek transfers"
++	depends on BEGONIA_NVT_SPLIT && PINCTRL_MT6785=y
++	default n
++	help
++	  Check the registered provider of the two already claimed lines.
++	  Do not request the SPI lines as GPIO or change their mux. Reject
++	  mismatched mode, disabled MISO input or invalid reset readback.
+diff --git a/drivers/input/touchscreen/novatek/nvt_split.h b/drivers/input/touchscreen/novatek/nvt_split.h
+index 567bc8ec9..a3ec113e4 100644
+--- a/drivers/input/touchscreen/novatek/nvt_split.h
++++ b/drivers/input/touchscreen/novatek/nvt_split.h
+@@ -7,7 +7,7 @@
+ #ifndef NVT_SPLIT_H
+ #define NVT_SPLIT_H
+ struct nvt_split {
+-#ifdef CONFIG_BEGONIA_E6_TRACE
++#if defined(CONFIG_BEGONIA_E6_TRACE) || defined(CONFIG_BEGONIA_NVT_PAD_AUDIT)
+ 	bool id_complete;
+ #endif
+ 	struct spi_device *spi;
+@@ -26,7 +26,7 @@ static int nvt_split_sync(struct nvt_split *s, const u8 *tx, u8 *rx,
+ 	unsigned int i = 0, bytes, prefix = id_page ? 3 : 0;
+ 	int ret;
+ 
+-#ifdef CONFIG_BEGONIA_E6_TRACE
++#if defined(CONFIG_BEGONIA_E6_TRACE) || defined(CONFIG_BEGONIA_NVT_PAD_AUDIT)
+ 	s->id_complete = false;
+ #endif
+ 	*actual = 0;
+@@ -70,7 +70,7 @@ static int nvt_split_sync(struct nvt_split *s, const u8 *tx, u8 *rx,
+ 		return ret ? ret : msg.status;
+ 	if (*actual != len + prefix)
+ 		return -EMSGSIZE;
+-#ifdef CONFIG_BEGONIA_E6_TRACE
++#if defined(CONFIG_BEGONIA_E6_TRACE) || defined(CONFIG_BEGONIA_NVT_PAD_AUDIT)
+ 	s->id_complete = id_page;
+ #endif
+ 	if (rx) {
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 9da6ed204..b15d0b31b 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -47,6 +47,9 @@
+ #ifdef CONFIG_BEGONIA_NVT_SPLIT
+ #include "nvt_ts_protocol.h"
+ #include "nvt_split.h"
++#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
++#include <linux/begonia_spi5_pad.h>
++#endif
+ #endif
+ 
+ #define NVT_DRV_NAME		"nvt_ts_spi"
+@@ -818,11 +821,25 @@ static int nvt_id_read_cb(void *ctx, unsigned char id[6])
+ 	unsigned int actual;
+ 	int ret;
+ 
++#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
++	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio);
++	if (ret) {
++		dev_err(&ts->spi->dev, "SPI5_A pre-trim pads rejected: %d\n", ret);
++		return ret;
++	}
++#endif
+ 	/* Only the separately allocated split buffers reach the controller. */
+ 	ret = nvt_split_sync(&ts->split, tx, rx, sizeof(tx), &actual, true);
+ #ifdef CONFIG_BEGONIA_E6_TRACE
+ 	begonia_e6_trim(ret, actual, actual == 11 ? *ts->split.status : -1,
+ 			 ts->split.id_complete ? ts->split.payload : NULL);
++#endif
++#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
++	if (ts->split.id_complete)
++		dev_info(&ts->spi->dev, "SPI5_A trim rc=%d len=%u status=%02x id=%6phN\n",
++			 ret, actual, *ts->split.status, ts->split.payload);
++	else
++		dev_info(&ts->spi->dev, "SPI5_A trim rc=%d len=%u incomplete\n", ret, actual);
+ #endif
+ 	begonia_touch_diag_note_xfer(true, ret, 11, actual);
+ 	if (!ret)
+@@ -2353,6 +2370,13 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
+ 	if (spi->max_speed_hz && spi->max_speed_hz < ts->spi_max_freq)
+ 		ts->spi_max_freq = spi->max_speed_hz;
+ 	spi->max_speed_hz = ts->spi_max_freq;
++#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
++	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio);
++	if (ret) {
++		dev_err(dev, "SPI5_A pre-setup pads rejected: %d\n", ret);
++		goto fail;
++	}
++#endif
+ 	ret = spi_setup(spi);
+ 	if (ret) {
+ 		begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,
+diff --git a/drivers/pinctrl/mediatek/pinctrl-mt6785.c b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
+index 4a2eb7a27..404cc609e 100644
+--- a/drivers/pinctrl/mediatek/pinctrl-mt6785.c
++++ b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
+@@ -846,3 +846,49 @@ arch_initcall(mt6785_pinctrl_init);
+ 
+ MODULE_LICENSE("GPL v2");
+ MODULE_DESCRIPTION("MediaTek MT6785 Pinctrl Driver");
++
++#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
++#include <linux/gpio.h>
++#include <linux/gpio/driver.h>
++#include <linux/begonia_spi5_pad.h>
++
++int begonia_spi5_pads(int irq_gpio, int reset_gpio)
++{
++	static const unsigned int pins[] = { 1, 2, 35, 36, 37, 38 };
++	struct begonia_pad sample[ARRAY_SIZE(pins)];
++	struct gpio_chip *chip;
++	struct mtk_pinctrl *hw;
++	unsigned int i;
++	int rc;
++
++	if (!gpio_is_valid(irq_gpio) || !gpio_is_valid(reset_gpio))
++		return -EINVAL;
++	chip = gpiod_to_chip(gpio_to_desc(irq_gpio));
++	if (!chip || chip != gpiod_to_chip(gpio_to_desc(reset_gpio)) ||
++	    !chip->parent || chip->parent->driver != &mt6785_pinctrl_driver.driver ||
++	    chip->base + 1 != irq_gpio || chip->base + 2 != reset_gpio)
++		return -ENODEV;
++	hw = gpiochip_get_data(chip);
++	if (!hw || hw->soc != &mt6785_data || hw->soc->npins <= 38)
++		return -ENODEV;
++	for (i = 0; i < ARRAY_SIZE(pins); i++) {
++		const struct mtk_pin_desc *desc = &hw->soc->pins[pins[i]];
++		struct begonia_pad *p = &sample[i];
++
++		if (desc->number != pins[i])
++			return -EINVAL;
++		rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_MODE, &p->mode);
++		if (!rc)
++			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_DIR, &p->dir);
++		if (!rc)
++			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_DO, &p->dout);
++		if (!rc)
++			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_IES, &p->ies);
++		if (rc)
++			return rc;
++		dev_info(hw->dev, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
++			 pins[i], p->mode, p->dir, p->dout, p->ies);
++	}
++	return begonia_spi5_ready(sample);
++}
++#endif
+diff --git a/include/linux/begonia_spi5_pad.h b/include/linux/begonia_spi5_pad.h
+new file mode 100644
+index 000000000..5f4282fd4
+--- /dev/null
++++ b/include/linux/begonia_spi5_pad.h
+@@ -0,0 +1,24 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _BEGONIA_SPI5_PAD_H
++#define _BEGONIA_SPI5_PAD_H
++
++/* Indexed by IRQ, reset, MOSI, CS, MISO, SCK. DIR/DO are GPIO fields,
++ * not proof of wire levels on peripheral functions. */
++struct begonia_pad {
++	int mode, dir, dout, ies;
++};
++
++static inline int begonia_spi5_ready(const struct begonia_pad *p)
++{
++	int i;
++
++	for (i = 0; i < 6; i++)
++		if (p[i].mode != (i < 2 ? 0 : 5))
++			return -EINVAL;
++	if (p[0].dir != 0 || p[1].dir != 1 || p[1].dout != 1 || p[4].ies != 1)
++		return -EIO;
++	return 0;
++}
++
++int begonia_spi5_pads(int irq_gpio, int reset_gpio);
++#endif

@@ -47,6 +47,9 @@
 #ifdef CONFIG_BEGONIA_NVT_SPLIT
 #include "nvt_ts_protocol.h"
 #include "nvt_split.h"
+#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
+#include <linux/begonia_spi5_pad.h>
+#endif
 #endif
 
 #define NVT_DRV_NAME		"nvt_ts_spi"
@@ -818,11 +821,25 @@ static int nvt_id_read_cb(void *ctx, unsigned char id[6])
 	unsigned int actual;
 	int ret;
 
+#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
+	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio);
+	if (ret) {
+		dev_err(&ts->spi->dev, "SPI5_A pre-trim pads rejected: %d\n", ret);
+		return ret;
+	}
+#endif
 	/* Only the separately allocated split buffers reach the controller. */
 	ret = nvt_split_sync(&ts->split, tx, rx, sizeof(tx), &actual, true);
 #ifdef CONFIG_BEGONIA_E6_TRACE
 	begonia_e6_trim(ret, actual, actual == 11 ? *ts->split.status : -1,
 			 ts->split.id_complete ? ts->split.payload : NULL);
+#endif
+#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
+	if (ts->split.id_complete)
+		dev_info(&ts->spi->dev, "SPI5_A trim rc=%d len=%u status=%02x id=%6phN\n",
+			 ret, actual, *ts->split.status, ts->split.payload);
+	else
+		dev_info(&ts->spi->dev, "SPI5_A trim rc=%d len=%u incomplete\n", ret, actual);
 #endif
 	begonia_touch_diag_note_xfer(true, ret, 11, actual);
 	if (!ret)
@@ -2353,6 +2370,13 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	if (spi->max_speed_hz && spi->max_speed_hz < ts->spi_max_freq)
 		ts->spi_max_freq = spi->max_speed_hz;
 	spi->max_speed_hz = ts->spi_max_freq;
+#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
+	ret = begonia_spi5_pads(ts->irq_gpio, ts->reset_gpio);
+	if (ret) {
+		dev_err(dev, "SPI5_A pre-setup pads rejected: %d\n", ret);
+		goto fail;
+	}
+#endif
 	ret = spi_setup(spi);
 	if (ret) {
 		begonia_touch_diag_set_ladder(NVT_LAD_T08_SPI_TRANSFER,

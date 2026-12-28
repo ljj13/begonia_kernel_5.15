@@ -846,3 +846,49 @@ arch_initcall(mt6785_pinctrl_init);
 
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("MediaTek MT6785 Pinctrl Driver");
+
+#ifdef CONFIG_BEGONIA_NVT_PAD_AUDIT
+#include <linux/gpio.h>
+#include <linux/gpio/driver.h>
+#include <linux/begonia_spi5_pad.h>
+
+int begonia_spi5_pads(int irq_gpio, int reset_gpio)
+{
+	static const unsigned int pins[] = { 1, 2, 35, 36, 37, 38 };
+	struct begonia_pad sample[ARRAY_SIZE(pins)];
+	struct gpio_chip *chip;
+	struct mtk_pinctrl *hw;
+	unsigned int i;
+	int rc;
+
+	if (!gpio_is_valid(irq_gpio) || !gpio_is_valid(reset_gpio))
+		return -EINVAL;
+	chip = gpiod_to_chip(gpio_to_desc(irq_gpio));
+	if (!chip || chip != gpiod_to_chip(gpio_to_desc(reset_gpio)) ||
+	    !chip->parent || chip->parent->driver != &mt6785_pinctrl_driver.driver ||
+	    chip->base + 1 != irq_gpio || chip->base + 2 != reset_gpio)
+		return -ENODEV;
+	hw = gpiochip_get_data(chip);
+	if (!hw || hw->soc != &mt6785_data || hw->soc->npins <= 38)
+		return -ENODEV;
+	for (i = 0; i < ARRAY_SIZE(pins); i++) {
+		const struct mtk_pin_desc *desc = &hw->soc->pins[pins[i]];
+		struct begonia_pad *p = &sample[i];
+
+		if (desc->number != pins[i])
+			return -EINVAL;
+		rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_MODE, &p->mode);
+		if (!rc)
+			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_DIR, &p->dir);
+		if (!rc)
+			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_DO, &p->dout);
+		if (!rc)
+			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_IES, &p->ies);
+		if (rc)
+			return rc;
+		dev_info(hw->dev, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
+			 pins[i], p->mode, p->dir, p->dout, p->ies);
+	}
+	return begonia_spi5_ready(sample);
+}
+#endif

@@ -41,3 +41,12 @@ config BEGONIA_E6_TRACE
 	bool "Begonia E6 ID-only trim evidence"
 	depends on BEGONIA_TOUCH_ID_ONLY && BEGONIA_NVT_SPLIT && BEGONIA_TOUCH_DIAG=y
 	default n
+
+config BEGONIA_NVT_PAD_AUDIT
+	bool "Verify actual MT6785 SPI5 A pinmux before Novatek transfers"
+	depends on BEGONIA_NVT_SPLIT && PINCTRL_MT6785=y
+	default n
+	help
+	  Check the registered provider of the two already claimed lines.
+	  Do not request the SPI lines as GPIO or change their mux. Reject
+	  mismatched mode, disabled MISO input or invalid reset readback.
