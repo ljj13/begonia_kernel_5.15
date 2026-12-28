@@ -1,13 +1,13 @@
 {
   "schema": "begonia-p3c22-authorization-evidence/v1",
-  "target_serial": "pnq47xf6899t4huc",
+  "target_serial": "REDACTED-BEGONIA",
   "product": "begonia",
   "authorization_digest": "3381e00e8d6d08a0ba46bf59c870a3b4266d60c98bbe1e9c997e83f09da06e34",
   "issued_utc": "2026-12-24T07:22:30+00:00",
   "user_fastboot_assist_required": true,
   "experiment_entry": {
     "experiment_id": "E2",
-    "target_serial": "pnq47xf6899t4huc",
+    "target_serial": "REDACTED-BEGONIA",
     "product": "begonia",
     "image_filename": "begonia-p3c18-v24-combined-boot.img",
     "image_sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
@@ -22,7 +22,7 @@
   "experiments_all": [
     {
       "experiment_id": "E2",
-      "target_serial": "pnq47xf6899t4huc",
+      "target_serial": "REDACTED-BEGONIA",
       "product": "begonia",
       "image_filename": "begonia-p3c18-v24-combined-boot.img",
       "image_sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
@@ -54,7 +54,7 @@
         "image_filename": "begonia-p3c18-v24-combined-boot.img",
         "image_sha256": "4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6",
         "image_path": "D:\\Project\\REDMI\\__wsl\\p34\\p3c22\\auth\\images\\begonia-p3c18-v24-combined-boot.img",
-        "serial": "pnq47xf6899t4huc",
+        "serial": "REDACTED-BEGONIA",
         "product": "begonia",
         "user_assist_ok": true
       },
@@ -79,7 +79,7 @@
       "image_path": "D:\\Project\\REDMI\\__boot_stock.img",
       "image_filename": "__boot_stock.img",
       "image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
-      "serial": "pnq47xf6899t4huc",
+      "serial": "REDACTED-BEGONIA",
       "product": "begonia",
       "note": "independent recovery permission; not charged to experiment quota"
     },

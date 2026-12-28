@@ -1,7 +1,7 @@
 # PROGRESS — begonia GKI 5.15 (P0–P1)
 
 最后更新：2026-12-21 09:40 +08:00（WSL 本地时间）
-维护规则：本文件实时反映"真实状态"，不写推测；所有结论都能顺着路径/命令复查。
+> 历史进度存档，以下“最新”仅指各次记录当时。当前状态见 [项目首页](../README.md) 和 [实验报告](TASK_REPORT.md) §88–91。
 **P3-C.17（2026-12-21）**：授权门禁 30/30 PASS；真机 A–D 各写入 1 次（E 未执行），A/B/C/D 均已恢复 stock（D 13:26:32 恢复、13:27:47 验证，post pstore 空；16:45/17:08 复查正常；恢复门禁清单绑定事故已本地修复，未改配额）；v23 4 目标 clean build + 6 镜像打包/校验全 PASS，v23 0 次写入；详见 `docs/TASK_REPORT.md` §39。
 **最新状态（2026-12-17）**：**P3-A = PASS**；**P3-B = IN_PROGRESS**（v8 起 `cpuidle.off=1` 无 RCU stall；v9 PMIC/regulator 43 rails 成功；v10 真机定位 UART -517=APDMA supplier 未启用、UFS vcc -517=regulator 克隆 phandle 缺失，init 10.66 s 超时自动重启；v11 修复并提交（patch 0018/0019）但真机 120 s 无 USB/ADB、恢复后 pstore 为空，修复未真机验证；v12 诊断分级/early pstore marker/去重汇总已离线构建校验（镜像 `cd49b893…`）待真机授权）；**P3-C.1 = PASS（离线 + v10 真机）**；**P3-C.2 = PASS（v10 真机/根因/v11）**；**P3-C.3 = IN_PROGRESS（v11 真机已执行恢复；v12 离线完成待授权刷机；UFS 深层链路仍阻塞）**；**P3-D.0 = IN_PROGRESS（USB 适配准备独立完成：Kconfig/DT 规范化/patch 0021/host 30 tests/独立目标构建与 USB 镜像 `c15d2d6c…`；缺 MT6785 MTU3 v2/USB PHY/XHCI/extcon 驱动移植，真机 USB 未验证）**；supplier 审计首版 806 refs / 723 with_issues（启发式）；详见 §23。
 
@@ -513,8 +513,8 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 
 **授权**：一次仅 boot 分区的实验性写入 + 启动；不动 bootloader/vbmeta/分区表/userdata，不 unlock/lock，不整机回刷。
 
-**设备**（同机第二台 `3FYBB24914202624` BKY-W20N 全程以 `-s` 排除）：
-- serial `pnq47xf6899t4huc`，`product=begonia`，REDMI Note 8 Pro；`unlocked: yes` / `secure: no`（bnootloader 侧权威）；`partition-size:boot=0x4000000`；`slot-count=0`；电量 4207mV。
+**设备**（同机第二台 `EXAMPLE-USB-0001` BKY-W20N 全程以 `-s` 排除）：
+- serial `REDACTED-BEGONIA`，`product=begonia`，REDMI Note 8 Pro；`unlocked: yes` / `secure: no`（bnootloader 侧权威）；`partition-size:boot=0x4000000`；`slot-count=0`；电量 4207mV。
 
 **执行**：
 1. 12:35:27 `fastboot flash boot begonia-p3a-v3-boot.img`（17,373,184 B / `4370a4b3…`）→ `Sending (16966 KB) OKAY` / `Writing OKAY`，exit 0；`reboot` OKAY。
@@ -545,7 +545,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 
 - **授权边界**：用户 m11962 授权一次 v4 `fastboot flash boot` + 正常启动观察 60–120 s + 按此前成功流程恢复 Suzaku + 读取 pstore；禁止改 bootloader/preloader/TF-A/DTBO/AVB/分区表/其它分区/userdata，不重复审计恢复能力，不改动 v4 镜像（sha256 复核一致），不上传原始日志到 GitHub。→ 仅写 `boot` 两次（v4、stock），其余分区未动。
 - **写入前**：实验前 pstore 仅 `console-ramoops-2` 147 B（sha256 `991869f0…`，v3 两行日志）；Suzaku 4.14.356、`sys.boot_completed=1`、uptime 103668.30 s、`verifiedbootstate=green`、`dtb_idx=0 dtbo_idx=0`、`bootreason=SSPM_reboot`；v4 镜像 17,655,808 B sha256 `94fc957b…` 与交付一致；stock `4fe9e846…`。
-- **执行**：17:42:47 `adb reboot bootloader`（+8 s fastboot 就绪）→ 17:43:11 v4 flash OK（Sending 17242 KB 0.479 s / Writing 0.042 s，exit 0）→ reboot OK → 17:43:18–17:46:22 120 s 观察：adb/fastboot/PnP 全空（仅无关设备 `3FYBB24914202624`）；用户目视屏幕有背光但黑屏。→ 强制断电 + 音量下/电源进 FASTBOOT → 17:55:44–17:55:47 stock flash OK（65536 KB，1.749 s / 0.164 s）→ 17:56:12 adb 枚举（+24 s）→ 17:56:56 `sys.boot_completed=1`（+63 s），Suzaku 4.14.356 恢复、`verifiedbootstate=green`。→ 17:57:19–20 读 pstore：`console-ramoops-2` **233,163 B**，sha256 `e74c891ae2d87f29e29b7c3eb276f9b2b1fb6871bf92915304ff00f75929dfbf`（本地 `logs/p3a3/`）。
+- **执行**：17:42:47 `adb reboot bootloader`（+8 s fastboot 就绪）→ 17:43:11 v4 flash OK（Sending 17242 KB 0.479 s / Writing 0.042 s，exit 0）→ reboot OK → 17:43:18–17:46:22 120 s 观察：adb/fastboot/PnP 全空（仅无关设备 `EXAMPLE-USB-0001`）；用户目视屏幕有背光但黑屏。→ 强制断电 + 音量下/电源进 FASTBOOT → 17:55:44–17:55:47 stock flash OK（65536 KB，1.749 s / 0.164 s）→ 17:56:12 adb 枚举（+24 s）→ 17:56:56 `sys.boot_completed=1`（+63 s），Suzaku 4.14.356 恢复、`verifiedbootstate=green`。→ 17:57:19–20 读 pstore：`console-ramoops-2` **233,163 B**，sha256 `e74c891ae2d87f29e29b7c3eb276f9b2b1fb6871bf92915304ff00f75929dfbf`（本地 `logs/p3a3/`）。
 - **v4 日志结论（2202 行，首行 t=0.000000，末行 t=0.472604）**：
   - DT：diag 13 行确认 fdt_totalsize=**252,429**、machine=`MT6785V/CC`、root compatible=`mediatek,MT6785`、`/pinctrl=1`（vendor 风格）、`/pinctrl@10005000=0`、`topckgen@10000000=1`、`syscon@10000000=0`、`__symbols__=1`、`mblock13=1`、`mblock12=1` → **LK 的 vendor DT 仍被使用，我们的 14,510 B DTB 仍未生效**。
   - cmdline：`printk: debug: ignoring loglevel setting.`（ignore_loglevel 生效）；`calling` 929 / `returned` 928 行（initcall_debug 生效）；ramoops console 正常（`printk: console [ramoops-1] enabled` @0.133699）。
@@ -742,7 +742,7 @@ REPORT_LOG=logs/p3_gate_20261212_230308.log
 ## 22. P3-C.2 — v10 真机 UFS bring-up、根因修复与 v11 离线交付（2026-12-17）
 
 ### 22.1 授权与边界
-- 用户 m14756 授权一次 v10 真机启动实验 + 实验后 Suzaku 恢复，并允许实验后继续源码修复/构建/push/CI；目标设备 begonia（`pnq47xf6899t4huc`，标识仅本地），实验镜像 v10 17,666,048 B sha `bf04d963…`，恢复 `__boot_stock.img` 67,108,864 B sha `4fe9e846…`。禁止格式化/擦除/改 userdata-metadata-super-vbmeta/LK-preloader-DTBO-bootloader/回锁/改 AVB/整机刷写/连续多版本自动刷；所有操作指定序列号。本轮仅 boot 分区 2 次写入（v10 一次、stock 恢复一次），用户手动进 FASTBOOT；v11 未写设备。
+- 用户 m14756 授权一次 v10 真机启动实验 + 实验后 Suzaku 恢复，并允许实验后继续源码修复/构建/push/CI；目标设备 begonia（`REDACTED-BEGONIA`，标识仅本地），实验镜像 v10 17,666,048 B sha `bf04d963…`，恢复 `__boot_stock.img` 67,108,864 B sha `4fe9e846…`。禁止格式化/擦除/改 userdata-metadata-super-vbmeta/LK-preloader-DTBO-bootloader/回锁/改 AVB/整机刷写/连续多版本自动刷；所有操作指定序列号。本轮仅 boot 分区 2 次写入（v10 一次、stock 恢复一次），用户手动进 FASTBOOT；v11 未写设备。
 
 ### 22.2 v10 真机实验与恢复
 - pre 17:23:00：begonia、boot_completed=1、vbs green、bootreason PMIC_cold_reboot、uptime 14188.83、4.14.356 Suzaku；pstore `console-ramoops-2` 262,132 B sha `3dcf73fc…`（pre 副本 `logs/p3c2/console-ramoops-pre-v10.bin`、`p16/pre`）。

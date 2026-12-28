@@ -7,7 +7,7 @@
     "schema": "begonia-experiment-authorization/v1",
     "issued_at": "2026-12-25T09:37:44+00:00",
     "authorization_source": "user P3-C.26 official confirmation 2026-12-25 17:31 +08:00: one E4 flash of begonia-p3c24-v242-combined-boot.img, one stock boot recovery write, 420s observation, user can manually enter FASTBOOT",
-    "target_serial": "pnq47xf6899t4huc",
+    "target_serial": "REDACTED-BEGONIA",
     "product": "begonia",
     "allowed_partition": "boot",
     "max_experiments": 1,
@@ -36,7 +36,7 @@
     "experiments": [
       {
         "experiment_id": "E4",
-        "target_serial": "pnq47xf6899t4huc",
+        "target_serial": "REDACTED-BEGONIA",
         "product": "begonia",
         "image_filename": "begonia-p3c24-v242-combined-boot.img",
         "image_sha256": "e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
@@ -54,7 +54,7 @@
     "schema": "begonia-experiment-ledger/v1",
     "created_utc": "2026-12-25T09:37:44+00:00",
     "authorization_digest": "d7cc3093a128d445f0bb03066a38d55283cd7ff4c6f10e5ee4e04dbc4715bb53",
-    "target_serial": "pnq47xf6899t4huc",
+    "target_serial": "REDACTED-BEGONIA",
     "product": "begonia",
     "experiments": {
       "E4": {
@@ -73,7 +73,7 @@
             "image_filename": "begonia-p3c24-v242-combined-boot.img",
             "image_sha256": "e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a",
             "image_path": "D:\\Project\\REDMI\\__wsl\\p36\\auth\\images\\begonia-p3c24-v242-combined-boot.img",
-            "serial": "pnq47xf6899t4huc",
+            "serial": "REDACTED-BEGONIA",
             "product": "begonia",
             "user_assist_ok": true
           },
@@ -99,7 +99,7 @@
         "image_path": "D:\\Project\\REDMI\\__boot_stock.img",
         "image_filename": "__boot_stock.img",
         "image_sha256": "4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84",
-        "serial": "pnq47xf6899t4huc",
+        "serial": "REDACTED-BEGONIA",
         "product": "begonia",
         "note": "independent recovery permission; not charged to experiment quota"
       },
@@ -116,7 +116,7 @@
     "updated_utc": "2026-12-25T10:02:09+00:00"
   },
   "safety": {
-    "device_serial": "pnq47xf6899t4huc",
+    "device_serial": "REDACTED-BEGONIA",
     "product": "begonia",
     "experiment_boot_writes": 1,
     "recovery_boot_writes": 1,
@@ -2505,7 +2505,7 @@
       "kernel": "Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026",
       "verifiedbootstate": "green",
       "restored_stock": true,
-      "state_excerpt": "begonia | pnq47xf6899t4huc | 1 | PMIC_cold_reboot | green | 68.35 287.04 | Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026 | Fri Dec 25 18:03:26 CST 2026 | adb.exe : /system/bin/sh: temperature:: inaccessible or not found | At D:\\Project\\REDMI\\__wsl\\p36\\stage\\recovery_watcher_e4.ps1:85 char:12 | + $state = ((& $adb -s $S shell $stateCmd 2>&1) | Out-String) | +            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ |     + CategoryInfo          : NotSpecified: (/system/bin/sh:...le or not found:String) [], RemoteException |     + FullyQualifiedErrorId : NativeCommandError | /system/bin/sh: voltage:: inaccessible or not found | /system/bin/sh: status:: inaccessible or not found | /system/bin/sh: present:: inaccessible or not found | total 0 | dr-xr-x---  2 system log  0 2026-12-25 18:02 . | drwxr-xr-x 10 root   root 0 2026-12-25 18:02 .."
+      "state_excerpt": "begonia | REDACTED-BEGONIA | 1 | PMIC_cold_reboot | green | 68.35 287.04 | Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026 | Fri Dec 25 18:03:26 CST 2026 | adb.exe : /system/bin/sh: temperature:: inaccessible or not found | At D:\\Project\\REDMI\\__wsl\\p36\\stage\\recovery_watcher_e4.ps1:85 char:12 | + $state = ((& $adb -s $S shell $stateCmd 2>&1) | Out-String) | +            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ |     + CategoryInfo          : NotSpecified: (/system/bin/sh:...le or not found:String) [], RemoteException |     + FullyQualifiedErrorId : NativeCommandError | /system/bin/sh: voltage:: inaccessible or not found | /system/bin/sh: status:: inaccessible or not found | /system/bin/sh: present:: inaccessible or not found | total 0 | dr-xr-x---  2 system log  0 2026-12-25 18:02 . | drwxr-xr-x 10 root   root 0 2026-12-25 18:02 .."
     },
     "independent_adb_2026_12_25_18_04_29": {
       "boot_completed": "1",

@@ -1,6 +1,8 @@
 # Begonia (MT6785 / Redmi Note 8 Pro) — GKI 5.15 移植报告（历史记录 + 当前状态）
 
-> **当前状态（2026-12-25 01:20 +08:00）**：本轮 **P3-C.24（E3 单次真机实验：v24.1-combined；第二处 bwd_proc_open 生命周期缺陷定位；v24.2 离线修复）**。完整证据与 17 问答复见 §46。
+> **阅读导航**：最近的真机实验见 §54、§86；当前离线候选见 §88–91。各节的状态和授权仅描述当次实验。
+
+> **历史快照（2026-12-25 01:20 +08:00）**：本轮 **P3-C.24（E3 单次真机实验：v24.1-combined；第二处 bwd_proc_open 生命周期缺陷定位；v24.2 离线修复）**。完整证据与 17 问答复见 §46。
 > - **E3 授权**：用户 2026-12-24 23:14 正式授权单次实验与恢复；目标仅唯一 begonia 设备；实验写入 1 次、恢复写入 1 次，E3 ledger consumed=1/remaining=0，恢复成功，之后零设备写入。
 > - **E3 实际结果**：实验 boot `44e06279…` 写入成功；5.15.216 正常起内核并完成 USB/CDC-ACM 枚举（COM8），Collector 1.3.0 取得 21 个有效会话/1203 帧/403,052 B；但 18.046s `bwd_proc_open+0x0/0x2c` IABT、18.504s Fatal exception panic，循环重启；单会话最长 9.842s，无 300s 连续、无真实 PING/PONG/RTT，16 命令仅 12 条 response（DRIVER_STATUS 被断连取消，ERROR/REBOOT_REASON/SUMMARY 未发送）；触摸控制器 trim 全 FF 未识别。
 > - **根因**：E2 的 `btd_proc_open` 修复有效（E3 未再撞它）；E3 故障 VA `0xffffffe20814d964` = v24.1 `bwd_proc_open` 链接地址 `0xffffffc00a0cd964` + KASLR slide `0x21fe080000`；源码 `begonia_wakeup_diag.c:169` 仍为 `static int __init` 被放 `.init.text`，initmem 释放后 PID 1 open proc 触发 panic。
@@ -187,8 +189,8 @@
 
 | 项 | 实测值 |
 |---|---|
-| 目标设备 | `pnq47xf6899t4huc`，`product=begonia`，REDMI Note 8 Pro |
-| 同机干扰设备 | `3FYBB24914202624`（`BKY-W20N`，非本项目）——全程用 `-s` 指定排除 |
+| 目标设备 | `REDACTED-BEGONIA`，`product=begonia`，REDMI Note 8 Pro |
+| 同机干扰设备 | `EXAMPLE-USB-0001`（`BKY-W20N`，非本项目）——全程用 `-s` 指定排除 |
 | bootloader 侧状态 | `unlocked: yes`、`secure: no`（ROM 内 `ro.boot.flash.locked=1`/`green` 系定制 ROM 上报，非权威） |
 | boot 分区 | `partition-size:boot=0x4000000`（67,108,864 B）、`raw data`、`slot-count=0` |
 | 电量 / bootloader | `4207mV` / `begonia-fa23f1804-20210701104236-202205` |
@@ -251,7 +253,7 @@
 
 ### 10.1 只读取证：pstore 里的 5.15 日志（决定性证据）
 
-设备仍为 `pnq47xf6899t4huc`（begonia，已恢复 4.14.356-Suzaku）；`su` 可用（KernelSU uid=0）。通过 adb 只读采集（原始输出 `logs/p3a2/device/dev_*.txt`）：
+设备仍为 `REDACTED-BEGONIA`（begonia，已恢复 4.14.356-Suzaku）；`su` 可用（KernelSU uid=0）。通过 adb 只读采集（原始输出 `logs/p3a2/device/dev_*.txt`）：
 
 `/sys/fs/pstore/console-ramoops-2`（147 B，mtime 2026-12-14 12:54，属主 root，权限 0444）：
 
@@ -321,10 +323,10 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 
 - **唯一授权边界**（本轮已遵守）：无任何设备写入。以下为待授权方案，不构成已执行行为。
 - **步骤（建议）**：
-  1. 前置：确认设备 `pnq47xf6899t4huc` 在 FASTBOOT；记录 v4 镜像 sha256（`94fc957b…`）与 stock 恢复件 sha256（`4fe9e846…`）。
+  1. 前置：确认设备 `REDACTED-BEGONIA` 在 FASTBOOT；记录 v4 镜像 sha256（`94fc957b…`）与 stock 恢复件 sha256（`4fe9e846…`）。
   2. `fastboot flash boot boot_EXPERIMENTAL_OFFLINE_ONLY.img` → `fastboot reboot`；观察 60–120 s（屏幕、USB 枚举：adb/fastboot/MTK 端口）。
   3. 若黑屏/无枚举：人工进入 FASTBOOT（音量下+电源或重试）→ 立即 `fastboot flash boot __boot_stock.img` → reboot → 等 Suzaku 正常启动。
-  4. 读取日志：`adb -s pnq47xf6899t4huc shell su -c 'ls -l /sys/fs/pstore; cat /sys/fs/pstore/console-ramoops-*'`；可另取 `dmesg`（若 5.15 竟然启动）。
+  4. 读取日志：`adb -s REDACTED-BEGONIA shell su -c 'ls -l /sys/fs/pstore; cat /sys/fs/pstore/console-ramoops-*'`；可另取 `dmesg`（若 5.15 竟然启动）。
   5. 保存原始输出（先 `ls -l` 记录大小/mtime，再 cat；避免覆盖）。
 - **主要假设**：v3 的日志止于 0.138849 s 是 `quiet` 抑制所致而非挂死；v4 的 `ignore_loglevel loglevel=8` + `console_verbose()` + `initcall_debug` 将产出完整早期轨迹，从而定位真正的停止阶段（最可能：早期驱动/initcall 阶段，vendor DT 绑定不匹配导致驱动失败，随后无显示/无 USB 继续到某处挂住或静默）。
 - **次要验证点**：diag 打印的 DT 身份（totalsize、model、节点存在性）直接证实“kernel 看到的是 LK 的 DT 还是我们的 DTB”（预期：LK 的，totalsize≈252,389 量级、model MT6785V/CC、/pinctrl 存在而 /pinctrl@10005000 不存在）；ramoops 日志长度应远大于 147 B。
@@ -383,7 +385,7 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 
 | 项 | 实测值 |
 |---|---|
-| 设备 | `pnq47xf6899t4huc`（begonia）；Suzaku `4.14.356-openela-rc1-Suzakukernel-V2`，build `BP2A.250605.031.A3`；`sys.boot_completed=1`，uptime 103668.30 s；`ro.boot.verifiedbootstate=green`，`dtb_idx=0`、`dtbo_idx=0`，`bootreason=SSPM_reboot` |
+| 设备 | `REDACTED-BEGONIA`（begonia）；Suzaku `4.14.356-openela-rc1-Suzakukernel-V2`，build `BP2A.250605.031.A3`；`sys.boot_completed=1`，uptime 103668.30 s；`ro.boot.verifiedbootstate=green`，`dtb_idx=0`、`dtbo_idx=0`，`bootreason=SSPM_reboot` |
 | 实验前 pstore | 仅 `/sys/fs/pstore/console-ramoops-2`：147 B，mtime 2026-12-14 12:54，sha256 `991869f0…1c1263`；内容为 v3 两行日志（§10.1） |
 | v4 实验镜像 | sha256 `94fc957b08b393c2b47558289a29ae793b8760a3be9c911979c2673a16e80138`，17,655,808 B（与交付 `begonia-p3a-v4-boot.img` 一致，刷写前复核） |
 | stock 恢复件 | `D:\Project\REDMI\__boot_stock.img`，67,108,864 B，sha256 `4fe9e846…9a0d84`（刷写前复核） |
@@ -395,10 +397,10 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 |---|---|
 | 17:42:47 | `adb reboot bootloader` → 17:42:57 fastboot 就绪（+8 s） |
 | 17:43:11 | v4 sha256 复核一致 → `fastboot flash boot`：`Sending 'boot' (17242 KB) OKAY [0.479s]` / `Writing 'boot' OKAY [0.042s]`，exit 0 → `reboot` OKAY |
-| 17:43:18–17:46:22 | 120 s 观察（3 s 粒度）：本机 adb 空、fastboot 空、PnP（VID_18D1/2717/0E8D/22D9/05C6）空；仅无关设备 `3FYBB24914202624` 可见。用户目视：**屏幕有背光但黑屏**（未出现完整 logo） |
+| 17:43:18–17:46:22 | 120 s 观察（3 s 粒度）：本机 adb 空、fastboot 空、PnP（VID_18D1/2717/0E8D/22D9/05C6）空；仅无关设备 `EXAMPLE-USB-0001` 可见。用户目视：**屏幕有背光但黑屏**（未出现完整 logo） |
 | 17:46–17:53 | 设备无 USB 响应；用户强制断电后按 音量下+电源 进入 FASTBOOT（17:55:44 主机确认） |
 | 17:55:44–17:55:47 | stock sha256 复核一致 → `fastboot flash boot`：`Sending 'boot' (65536 KB) OKAY [1.749s]` / `Writing 'boot' OKAY [0.164s]`，exit 0 → `reboot` OKAY |
-| 17:56:12 | +24 s adb 枚举到 `pnq47xf6899t4huc`，内核 `4.14.356…Suzaku` |
+| 17:56:12 | +24 s adb 枚举到 `REDACTED-BEGONIA`，内核 `4.14.356…Suzaku` |
 | 17:56:56 | +63 s `sys.boot_completed=1`，`ro.boot.verifiedbootstate=green`，`bootreason=SSPM_reboot` → **设备恢复** |
 | 17:57:19–17:57:20 | 读取 `/sys/fs/pstore/`：仅 `console-ramoops-2`，**233,163 B**，mtime 17:56，sha256 `e74c891ae2d87f29e29b7c3eb276f9b2b1fb6871bf92915304ff00f75929dfbf`（已原样保存） |
 
@@ -613,7 +615,7 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 
 - **前置（16:00:29–16:00:33）**：镜像 sha `139d0fd3…` 与预期一致；stock sha `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`（67,108,864 B）；pre_state：begonia、`boot_completed=1`、vbs green、bootreason reboot、uptime 77383.27；pstore 仍是 2026-12-15 18:30 的 `console-ramoops-2`（235,356 B，`2045b954…`，v5 日志，已另存 `logs/p3b1/` 与 `p12/pre/`）；未清空。
 - **刷写（16:00:42–16:00:43）**：`adb reboot bootloader` 后 8.8 s 进 fastboot；`unlocked: yes`、`partition-size:boot: 0x4000000`、电池 4199 mV、`slot-count: 0`、`current-slot` 不存在；`fastboot flash boot`：Sending 17244 KB OKAY [0.475s] + Writing OKAY [0.040s]（总 0.552 s）；`fastboot reboot` OKAY，t0=16:00:43.791。
-- **120 s 观察（16:00:43–16:02:51）**：所有采样点 `adb_own=[]`、`fastboot=[]`、PnP 无匹配设备（仅另一台 begonia `3FYBB24914202624` 与 `emulator-5554` 在列表）；**无任何 USB 枚举**；总观测 127.7 s。
+- **120 s 观察（16:00:43–16:02:51）**：所有采样点 `adb_own=[]`、`fastboot=[]`、PnP 无匹配设备（仅另一台 begonia `EXAMPLE-USB-0001` 与 `emulator-5554` 在列表）；**无任何 USB 枚举**；总观测 127.7 s。
 - **恢复（16:30:47–16:32:01）**：用户手动进入 FASTBOOT 后 `fastboot flash boot __boot_stock.img`（4fe9e846…，Sending 65536 KB OKAY [1.762s] + Writing OKAY [0.163s]，总 1.964 s）→ reboot OKAY；adb online 25.1 s；`sys.boot_completed=1` 43.7 s；恢复后 4.14.356-openela-rc1-Suzaku、uptime 60.66、green。
 - **post pstore（16:32:01）**：仅有 `console-ramoops`（262,132 B，16:31，sha `195cdea30dfff9dd505ea3a9e256e117b7392ca94a72c5dfa2ba51a9edbea1c5`）与 `pmsg-ramoops-0`（65,524 B，16:31，sha `626191ad058ee878cdab4da2f981f9583876d4cdd0a906f32a9b8d934ef2259d`），均为 4.14 恢复后新产生的记录；**不存在 5.15 的 `console-ramoops-2`**；这两份日志中 `BEGONIA-DT-COMPAT`、`BEGONIA-DIAG-v4` 均为 **0 行**。
 - 结论：v6 内核没有来得及向 pstore 输出任何内容——在 pstore/ramoops 注册（v5 中约 0.134 s）之前就已经停止；与 v7 对照（有 `BEGONIA-DT-COMPAT`/diag/init 全程日志）排除“DT 内容错误导致 pstore 失效”的可能，定位到早期初始化路径。证据保存：`logs/p3b2/console-ramoops-v6.bin`（262,132 B）、`logs/p3b2/pmsg-ramoops-v6.bin`（65,524 B）；本地 `p12/pre/`、`p12/post/`、`p12/v6_exp.log`。
@@ -903,13 +905,13 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 
 ### 16.1 范围与边界
 
-- 用户 m14756 授权一次 v10 真机启动实验与实验后的 Suzaku 恢复，并授权实验后继续源码修复、编译、离线验证、GitHub push 与 CI；目标设备 Redmi Note 8 Pro / begonia（序列号 `pnq47xf6899t4huc`；设备标识与原始日志仅保留本地）。实验镜像 `begonia-p3c-v10-boot.img`（17,666,048 B，sha256 `bf04d9631ab6c29c6de9f71d64bdd3a1df58d6e20412f8fcc81036e1ebf83c8e`），恢复镜像 `__boot_stock.img`（67,108,864 B，sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`）。禁止：格式化/擦除/重建分区、修改 userdata/metadata/super/vbmeta、修改 LK/preloader/DTBO/Bootloader、解锁/回锁、修改 AVB、整机刷写、自动连续刷多个实验版本；所有设备操作必须指定序列号。
+- 用户 m14756 授权一次 v10 真机启动实验与实验后的 Suzaku 恢复，并授权实验后继续源码修复、编译、离线验证、GitHub push 与 CI；目标设备 Redmi Note 8 Pro / begonia（序列号 `REDACTED-BEGONIA`；设备标识与原始日志仅保留本地）。实验镜像 `begonia-p3c-v10-boot.img`（17,666,048 B，sha256 `bf04d9631ab6c29c6de9f71d64bdd3a1df58d6e20412f8fcc81036e1ebf83c8e`），恢复镜像 `__boot_stock.img`（67,108,864 B，sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`）。禁止：格式化/擦除/重建分区、修改 userdata/metadata/super/vbmeta、修改 LK/preloader/DTBO/Bootloader、解锁/回锁、修改 AVB、整机刷写、自动连续刷多个实验版本；所有设备操作必须指定序列号。
 - 本轮实际写入：boot 分区 1 次 v10 + 1 次 stock 恢复（用户手动进 FASTBOOT）；其余分区/引导链/AVB/userdata 未主动改动。v11 仅完成离线开发、构建与校验，未再次写入设备。
 
 ### 16.2 v10 真机实验与恢复（已执行）
 
 - 实验前 17:23:00：device begonia，`sys.boot_completed=1`，vbs green，bootreason `PMIC_cold_reboot`，uptime 14188.83/110977.73，内核 `4.14.356-openela-rc1-Suzakukernel-V2 #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026`；pstore 清单仅 `console-ramoops-2` 262,132 B sha256 `3dcf73fc19a535d694bdf08e920ab7821c7ead2046c23b8620067b17865a8d1f`（保存 `logs/p3c2/console-ramoops-pre-v10.bin` 与 `p16/pre/pre_meta.txt`）。
-- 刷写 17:23:18 重启 bootloader，fastboot 8.8 s 就绪（unlocked yes、secure no、battery-voltage 4199 mV、battery-soc-ok yes、partition-size:boot 0x4000000）；`fastboot flash boot` Sending boot 17,252 KB 0.467 s + Writing 0.039 s OK（17:23:28.372）；reboot 17:23:28.434。观察窗口 120 s（17:23:28–17:25:30，elapsed 122.4 s）：目标设备 `adb`、`fastboot`、Windows PnP USB 枚举均未出现；屏幕停在小米 logo（用户目视“卡米”），无背光/界面变化；期间 adb 仅见其他设备 `3FYBB24914202624` 与 `emulator-5554`（非目标，已排除）。
+- 刷写 17:23:18 重启 bootloader，fastboot 8.8 s 就绪（unlocked yes、secure no、battery-voltage 4199 mV、battery-soc-ok yes、partition-size:boot 0x4000000）；`fastboot flash boot` Sending boot 17,252 KB 0.467 s + Writing 0.039 s OK（17:23:28.372）；reboot 17:23:28.434。观察窗口 120 s（17:23:28–17:25:30，elapsed 122.4 s）：目标设备 `adb`、`fastboot`、Windows PnP USB 枚举均未出现；屏幕停在小米 logo（用户目视“卡米”），无背光/界面变化；期间 adb 仅见其他设备 `EXAMPLE-USB-0001` 与 `emulator-5554`（非目标，已排除）。
 - 用户 17:58 手动进入 FASTBOOT；恢复 17:58:25–17:59:45：stock 镜像哈希校验通过；`fastboot flash boot` 65536 KB Sending 1.735 s + Writing 0.145 s OK；reboot 17:58:28.188；adb 25.4 s 上线；`sys.boot_completed=1` 50.2 s；restored_info `4.14.356-openela-rc1-Suzakukernel-V2 #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026 | uptime 67.65 | vbs green | PMIC_cold_reboot | device=begonia`。
 - 恢复后立即采集 pstore：仅 `console-ramoops-2` 262,132 B mtime 17:58 sha256 `a4dbd061ec51603800656ac78540d98b7128d15de8410619ed099c19c092dfbe`；无 `dmesg-ramoops-*`、无 `pmsg-ramoops-*`；保存 `p16/post/console-ramoops-2`、`logs/p3c2/console-ramoops-v10.bin`。确认属于本次 v10 实验：内容含 `BEGONIA-UFS`/`BEGONIA-DIAG` 行（39 行含 `BEGONIA` 标记），结束于 10.792323 `reboot: Restarting system with command 'bootloader'`，SHA/大小/时间戳与恢复前库存文件（`3dcf73fc…`）不同。
 
@@ -983,7 +985,7 @@ v4 产物哈希（`artifacts/bootimg_p3a_v4/v4_hashes.txt`）：boot `94fc957b�
 ## 17. P3-C.3 — v11 真机实验、v12 诊断治理、全平台 supplier 审计与 P3-D.0 USB 适配准备（2026-12-17）
 
 ### 17.1 授权范围与边界
-- 用户授权（2026-12-17 18:20，P3-C.3.1）：仅允许对目标设备 `pnq47xf6899t4huc` 做一次 v11 真机 boot 实验（镜像 `begonia-p3c-v11-boot.img`，sha256 `3e3a2302…`，17,674,240 B）；预采 pstore → 刷入 boot → 120 s 观察（ADB/fastboot/USB PnP/自动重启/屏幕）→ 手动 FASTBOOT → 回刷 `__boot_stock.img` → 等 Suzaku → `su` 读取 `/sys/fs/pstore`；禁止格式化、erase、修改 userdata/metadata/super/vbmeta/LK/preloader/DTBO/bootloader、修改 AVB、整机刷写、自动多版本连环刷写。v12 与 P3-D.0 USB 镜像的真机写入**未授权**，本轮未执行。
+- 用户授权（2026-12-17 18:20，P3-C.3.1）：仅允许对目标设备 `REDACTED-BEGONIA` 做一次 v11 真机 boot 实验（镜像 `begonia-p3c-v11-boot.img`，sha256 `3e3a2302…`，17,674,240 B）；预采 pstore → 刷入 boot → 120 s 观察（ADB/fastboot/USB PnP/自动重启/屏幕）→ 手动 FASTBOOT → 回刷 `__boot_stock.img` → 等 Suzaku → `su` 读取 `/sys/fs/pstore`；禁止格式化、erase、修改 userdata/metadata/super/vbmeta/LK/preloader/DTBO/bootloader、修改 AVB、整机刷写、自动多版本连环刷写。v12 与 P3-D.0 USB 镜像的真机写入**未授权**，本轮未执行。
 - P3-C.3.7 要求：完成 v12 离线构建（独立 Thin-LTO clean build）、host tests、镜像 15 项校验、SHA256/provenance、v11→v12 delta，生成 `begonia-p3c-v12-boot.img`；真机写入等待新授权。P3-D.0：USB/ADB 提前开发（依赖矩阵、必需 Kconfig、legacy DT 规范化、可独立构建补丁、编译验证、验收判据），USB 修改独立提交，不混入 UFS 根因对照镜像。
 - 最终 16 问见 §17.8。
 
@@ -1501,7 +1503,7 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
 ## 30. P3-C.8 + P3-D.5 + P3-E.3 + P3-F.2（2026-12-18 夜–2026-12-19 凌晨）— v16/p3e2 真机实验、WDT 复位根因、v17 内核喂狗修复
 
 ### 30.1 本轮授权与实验纪律（P3-C.8）
-- 授权：最多三次真机实验，每个指定镜像最多一次；目标设备 begonia `pnq47xf6899t4huc`；每次结束必须恢复现役原厂 boot（Suzaku 4.14.356）；不得同时操作设备；写入前确认上一轮已恢复（最后一次 v12.1/v16 之前均确认 adb 在线、boot_completed=1、green）；任何变体或重新构建不得冒充授权镜像；发现来源不一致/已知重大缺陷应停止该实验并记录，不得冒险。
+- 授权：最多三次真机实验，每个指定镜像最多一次；目标设备 begonia `REDACTED-BEGONIA`；每次结束必须恢复现役原厂 boot（Suzaku 4.14.356）；不得同时操作设备；写入前确认上一轮已恢复（最后一次 v12.1/v16 之前均确认 adb 在线、boot_completed=1、green）；任何变体或重新构建不得冒充授权镜像；发现来源不一致/已知重大缺陷应停止该实验并记录，不得冒险。
 - 实验 A（v16 主线）：已执行一次。镜像 `begonia-p3c-v16-boot.img` 17,680,384 B sha256 `0da00e880caf685dd8042facb0a0ea913e51a7077f6f53e85678d48607bb64a2`。
 - 实验 B（`begonia-p3d4-usb-diagnostic-boot.img`，16,214,016 B sha256 `9dd5696a…`）：**跳过，未刷**。核查其内嵌内核为 `8f0e7733a5bfb7e1edf6cd1299654abcb71b8cef`（tree `c6f87270…`），早于 patch 0031（IPPC 单所有者）、0032（TOPRGU WDT compat）、0033（MT67XX hwrng），属于源码来源与预期不一致且含已知重大缺陷（无 WDT 修复），按规则停止该实验。其离线结构/QEMU 结果（51/51 + 4/4）仍为 VERIFIED 离线证据，真机枚举 UNVERIFIED。
 - 实验 C（`begonia-p3e2-display-boot.img`）：已执行一次。镜像 17,903,616 B sha256 `201acf0ef24f1db8d8d04d818450d5947028d58f86b559170a689ac9ed8a23f0`，manifest kernel_commit `266a4cd25981c92c2aa068cde6db86f060ff9632`（tree `f41a3e5b…`，含 WDT compat 修复——已核实祖先），配置含 `CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y`、`CONFIG_DRM_MEDIATEK=y`、`CONFIG_PHY_MTK_MIPI_DSI_MT6785=y`、`CONFIG_DRM_PANEL_CSOT_NT36672A=y`、`CONFIG_BACKLIGHT_LM36273=y`、`CONFIG_VT=y`、`CONFIG_FRAMEBUFFER_CONSOLE=y`。安全审计：display/DTS 提交未改 `begonia_dt_compat.c`；live DT 显示节点仍为 vendor 风格（`mmsys_config@14000000` "mediatek,mmsys_config\0syscon"、`disp_mutex1@14030000`、`dsi1@1401f000`、`mipi_tx0@11e50000`，无 mainline compat/panel/lm36273 节点），原生 DRM/panel/PHY/backlight 驱动均不会 bind；fbtest 写入被 width/height/pitch 裁剪到 ≤10.2 MB，仅覆盖 LK framebuffer 保留区 0x7d9b0000..（36,077,568 B）内，不触及 no-map `mblock-15-framebuffer` 未证实区域之外。
@@ -1575,7 +1577,7 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
 
 ### 31.2 实验 D（v17）真机结果（P3-C.9.2）
 - 镜像核对（独立二进制）：v17 镜像内嵌内核 = common `666c5c889`（tree `ee653c57…`，patch 0001–0037）；`Image` `3aa7b294a5109d904209a49ae881e798d904ef4789ef17057211ced10fa7f54f`（40,643,072 B）含 `BEGONIA-WDT: kernel keepalive every %d ms until /dev/watchdog is opened by userspace` 字符串 1 次、`begonia_wdt_keepalive_fn` 在 System.map；**v16 镜像 `64307ef8…` 不含 0037（字符串 0 次、符号不在），即 v16 表现不能用于评价 0037**。
-- 时间线（`D:\Project\REDMI\__wsl\p26\v17_exp.log`、`watch_v17.log`）：01:19:39 恢复 stock、pstore 空、boot_completed=1、green、stock 4.14 确认；01:20:14.993 fastboot ready（解锁、boot 64 MiB、battery 4207 mV、slot-count 0、serial `pnq47xf6899t4huc`）；01:20:16.578 `fastboot flash boot` OK，01:20:16.662 reboot，tboot=01:20:16.655；240 s 观察窗（至 01:24:17）内 **adb 无出现、fastboot 轮询无出现、PnP 无 begonia**（另一台 `3FYBB24914202624` 为无关设备）；01:21:28.291 由 3 s watcher 捕获用户手动进入的 fastboot（01:21:24–28），01:21:31.116 回刷 stock、01:21:31.220 reboot；01:21:56.784 adb online（25.6 s），01:22:39.627 boot_completed=1（42.8 s），stock 4.14、green、bootreason PMIC_cold_reboot。
+- 时间线（`D:\Project\REDMI\__wsl\p26\v17_exp.log`、`watch_v17.log`）：01:19:39 恢复 stock、pstore 空、boot_completed=1、green、stock 4.14 确认；01:20:14.993 fastboot ready（解锁、boot 64 MiB、battery 4207 mV、slot-count 0、serial `REDACTED-BEGONIA`）；01:20:16.578 `fastboot flash boot` OK，01:20:16.662 reboot，tboot=01:20:16.655；240 s 观察窗（至 01:24:17）内 **adb 无出现、fastboot 轮询无出现、PnP 无 begonia**（另一台 `EXAMPLE-USB-0001` 为无关设备）；01:21:28.291 由 3 s watcher 捕获用户手动进入的 fastboot（01:21:24–28），01:21:31.116 回刷 stock、01:21:31.220 reboot；01:21:56.784 adb online（25.6 s），01:22:39.627 boot_completed=1（42.8 s），stock 4.14、green、bootreason PMIC_cold_reboot。
 - 恢复后 `/sys/fs/pstore` 为空（01:21:56 与 boot_completed 后两次 `total 0`；last_kmsg 0 B；mqsas 仅旧 2026-12-16 数据）→ **v17 内核日志 NOT_CAPTURED / UNVERIFIED**，无法证明 keepalive 是否使内核运行超过 31 s。观察窗内 t+68.8 s 前无自发 adb/fastboot（与"存活超过 31 s"一致，但不构成验证；手动进 fastboot 的 PMIC cold reset 可能清 DRAM 或 console 区未保留，未证实）。结论：刷写/恢复 PASS；v17 内核执行与 keepalive 效果 UNVERIFIED；后续实验必须带**日志可见**的心跳（0038 的 DIAG ping 行）才能判定。
 - 设备当前状态：stock 4.14 已恢复，adb online、boot_completed=1、green；本轮未再写入设备。
 
@@ -1722,7 +1724,7 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
 | C | begonia-p3c-v18-boot.img | 17,692,672 | `bca85d1d8910e2b65ff1f9d5d5afc7f273374906187216b582c7d24f3d7005de` | 一致；已刷一次（脚本内 `expected_match=True`） |
 | D | begonia-p3f3-vendor-boot.img | 17,758,208 | `8995748a670cf4a481e315999b6367cb293121355fcb4a0e299deddb1d5c7b07` | 一致；**未刷**（见 §32.6） |
 
-- 目标设备身份：`pnq47xf6899t4huc`（Redmi Note 8 Pro / begonia）。主机上另一台 adb 设备 `3FYBB24914202624` 及 adb TLS 设备全程与实验无关、未触碰（只对目标序列号执行 flash/adb）。
+- 目标设备身份：`REDACTED-BEGONIA`（Redmi Note 8 Pro / begonia）。主机上另一台 adb 设备 `EXAMPLE-USB-0001` 及 adb TLS 设备全程与实验无关、未触碰（只对目标序列号执行 flash/adb）。
 - 恢复镜像：`__boot_stock.img`，67,108,864 B，SHA256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`（与历史一致）。每次实验后 `fastboot flash boot` 回刷成功、`adb` 25 s 上线、`boot_completed=1`、`green`。
 
 ### 32.3 实验 A — Dashboard：按规则跳过（预检发现原生 DRM 意外接管风险）
@@ -1745,7 +1747,7 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
   - 13:49:55.672 STEP0 stock 预取证：`boot_completed=1`、`green`、4.14 stock；预 pstore 仅 stock 自己 `console-ramoops` 262,132 B（sha `8b0195e8…`）与 `pmsg-ramoops-0` 65,524 B（sha `fc607a97…`）。
   - 13:49:56.559 启动 Windows collector（python 3.14；`tools/usb_diag_collector/usb_diag_collector.py collect --out …\captures\run1 --duration 235 --reconnect --stop-on-end`，PID 28092）。
   - 13:49:59.661 STEP2 `adb reboot bootloader`；13:50:08.612 fastboot ready；**13:50:09.388 `fastboot flash boot` rc=0**（Sending boot 15,862 KB OKAY / Writing boot OKAY；unlocked、battery 4.2 V、serial 一致）。
-  - 观察窗 t+0 → t+238 s（13:50:09–13:54:09）。里程碑 t+5/12/23/30/46/60/90/121/151/181/211 s 均为 `adb=[3FYBB24914202624 device (+ adb TLS)] fastboot=[]`；**目标 begonia 从未出现在 adb / fastboot / Windows PnP**；无 `VID_18D1&PID_D6D6` 设备、无 COM 口、无事件。
+  - 观察窗 t+0 → t+238 s（13:50:09–13:54:09）。里程碑 t+5/12/23/30/46/60/90/121/151/181/211 s 均为 `adb=[EXAMPLE-USB-0001 device (+ adb TLS)] fastboot=[]`；**目标 begonia 从未出现在 adb / fastboot / Windows PnP**；无 `VID_18D1&PID_D6D6` 设备、无 COM 口、无事件。
   - Collector：`captures\run1\collector.log` 4,034 B，全程 `DISCOVERY candidates=none`，13:53:52.112 **`COLLECTOR_EXIT reason=duration_reached code=0`**；退出码 0；`collector_manifest.json` 仅有 host 侧记录（无设备会话）。观察窗结束于 13:54:09.726（`LOOP_END collector_exited at t+238s`）。
   - 13:54:10 STEP5 recovery wait；设备在约 180 s `usbdiag.timeout` 后自行 poweroff（无 adb/fastboot）；**13:55:19.023 检测到用户进入的 fastboot 并 `flash boot` stock rc=0**（65,536 KB OKAY）；**13:55:43.768 adb online（25 s）**；**13:56:26.904 `boot_completed=1`**、green、stock 4.14；日志 `EXP_B_SCRIPT_END`。
   - 恢复后 pstore（13:56:26）：仅 `console-ramoops` 262,132 B sha `8b0195e8…` 与 `pmsg-ramoops-0` 65,524 B sha `fc607a97…`，内容为 stock 4.14 自己的上一次运行日志（uptime 39011–44903 s、vold/keystore2 等 4.14 用户态）；**无任何 5.15 / BEGONIA-DIAG 内容**；`/proc/last_kmsg` 同样为 stock 4.14 日志；无 `/dev/mem`、`/dev/kmem`、`/proc/kcore`（stock ramoops 不暴露 5.15 的 console 区），无法从用户态读取保留内存。
@@ -1757,7 +1759,7 @@ common HEAD `17d08057f4bbb8c30d456e48fe9e872833a34ffe`，tree `4d938e223981a267e
 - 执行脚本 `p28\expc\run_exp_c.ps1`，日志 `p28\expc\exp_c.log`（已同步交付）： 
   - 14:03:54 STEP0：`image_sha=bca85d1d… size=17692672 expected_match=True`；预 pstore 同 B（仅 stock 自己）。
   - 14:04:03 fastboot ready；**14:04:04.149 `fastboot flash boot` rc=0**（17,278 KB OKAY）。
-  - 观察窗 14:04:04 → 14:08:08（240 s）。里程碑 t+12/20/30/47/61/91/122/180/242 s：仅无关的 `3FYBB24914202624` 与 adb TLS；**无 begonia adb、无 begonia fastboot、无 PnP begonia**。
+  - 观察窗 14:04:04 → 14:08:08（240 s）。里程碑 t+12/20/30/47/61/91/122/180/242 s：仅无关的 `EXAMPLE-USB-0001` 与 adb TLS；**无 begonia adb、无 begonia fastboot、无 PnP begonia**。
   - 14:08:08 STEP4 recovery wait（允许人工进入 fastboot，窗口 600 s）；设备未自行进入 fastboot。用户于 **14:14:38 手动进入 fastboot**（脚本检测到）；**14:14:40.589 回刷 stock rc=0**；**14:15:05.413 adb online（25 s）**；**14:15:49.738 `boot_completed=1`**、stock 4.14、green、`EXP_C_SCRIPT_END`。
   - 恢复后 pstore（14:15:49）：仅 `console-ramoops` 131,644 B sha `aeb8c007d84ac397628f80217233d307700de942a0a923d31849991174001822` 与 `pmsg-ramoops-0` 65,524 B sha `4d78e46ebd9250f794f73227d7277574c9a637ae0f537c3cd94aa28b08f7b2b8`；内容均为 stock 4.14 本次启动之前的自有日志；**没有 console-ramoops-2 / dmesg-ramoops-1 等 5.15 残留，也没有任何 `BEGONIA-WDT-DIAG` / `Linux version 5.15` 行**。`/proc/last_kmsg` 亦同；无 /dev/mem。
 - 对比：v16 轮（31.7 s 截断）恢复后 stock 暴露了 5.15 的 `console-ramoops-2`（88,306 B）与 `dmesg-ramoops-1`（3,049 B）；v17 轮（自定义 keepalive）与 v18 轮恢复后均未见 5.15 日志。这说明 v18 的 console 区在本轮没有被 stock 当作有效 pstore 暴露，可能原因（均**未证实**）：
@@ -2485,7 +2487,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 ### 36.1 本轮范围与结论摘要
 
 - 任务来源 m28201：P3-C.14 真机稳定性与重启根因验证、P3-G.5 电量计真机验证、P3-D.11 USB 真机验证、P3-E.9 Dashboard 真机验收、P3-R.4 后续驱动开发。
-- 授权范围：六个实验 A–F 各一次 boot 写入 + 对应 stock 恢复写入，设备仅 `pnq47xf6899t4huc`（product=begonia），仅写 boot 分区，恢复镜像 `D:\Project\REDMI\__boot_stock.img`（67,108,864 B，sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`）；禁止改其它分区/AVB/userdata/解锁回锁等。
+- 授权范围：六个实验 A–F 各一次 boot 写入 + 对应 stock 恢复写入，设备仅 `REDACTED-BEGONIA`（product=begonia），仅写 boot 分区，恢复镜像 `D:\Project\REDMI\__boot_stock.img`（67,108,864 B，sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`）；禁止改其它分区/AVB/userdata/解锁回锁等。
 - 实际执行：**仅实验 A（v20.1-control）完成一次 boot 写入**；主机观察窗 261.4 s 内未出现 adb/fastboot，用户明确不在手机旁（m28556），无法手动进入 FASTBOOT，设备恢复与 B–F 实验挂起等待用户。v21 四个内核目标与六候选镜像为全新离线构建、校验与打包，**未刷写任何 v21 镜像**。
 - 结论：**本轮没有取得任何 5.15 内核运行日志/真机驱动读数/Dashboard 实屏/USB 实流证据**；实验 A 只能确认镜像写入成功与 261.4 s 主机侧无 adb/fastboot。32 s 重启根因仍 UNKNOWN；是否越过 32 s/240 s 均无法确认。
 
@@ -2863,7 +2865,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 ### 38.1 本轮目标、授权边界与结论摘要
 
-- 任务来源：m30143（P3-C.16 / P3-R.5 / P3-G.7）。要求最多 2 次真机实验（实验 1 `v21ra-control`，sha256 `8e072dae0856c61db33fc64dfa722435845ddfb6a23bc663c3496826d8d8b98c`；实验 2 `v201-vs1-fix-control`，sha256 `1a888f4c90963a581e5d42638f665005b8ad4cf6b7af7ea924f9ec7908a5fee1`），各一次实验 boot 写入 + 对应 stock 恢复；**明确不授权方案 B / `v21rs-control`、不授权任何 v22 新镜像真机写入**；只写 boot 到目标设备 `pnq47xf6899t4huc`（product `begonia`），恢复文件 `D:\Project\REDMI\__boot_stock.img`（sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`，67,108,864 B）；不改其它分区、不碰 AVB、不清 userdata、不解回锁；不改 WSL 资源与 Windows 虚拟内存；B 线冻结；允许正常 commit/push、GitHub CI 与 full-build；维护单一主报告 `docs/TASK_REPORT.md`；同步 Windows 交付目录并全量 SHA256 复验；最终回答 18 问。
+- 任务来源：m30143（P3-C.16 / P3-R.5 / P3-G.7）。要求最多 2 次真机实验（实验 1 `v21ra-control`，sha256 `8e072dae0856c61db33fc64dfa722435845ddfb6a23bc663c3496826d8d8b98c`；实验 2 `v201-vs1-fix-control`，sha256 `1a888f4c90963a581e5d42638f665005b8ad4cf6b7af7ea924f9ec7908a5fee1`），各一次实验 boot 写入 + 对应 stock 恢复；**明确不授权方案 B / `v21rs-control`、不授权任何 v22 新镜像真机写入**；只写 boot 到目标设备 `REDACTED-BEGONIA`（product `begonia`），恢复文件 `D:\Project\REDMI\__boot_stock.img`（sha256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`，67,108,864 B）；不改其它分区、不碰 AVB、不清 userdata、不解回锁；不改 WSL 资源与 Windows 虚拟内存；B 线冻结；允许正常 commit/push、GitHub CI 与 full-build；维护单一主报告 `docs/TASK_REPORT.md`；同步 Windows 交付目录并全量 SHA256 复验；最终回答 18 问。
 - **越权写入披露（R3）**：在两次授权实验 R1、R2 之后，执行程序又对 `v21rs-control`（方案 B，10 轨 `regulator-always-on`）进行了一次 boot 写入并重启（R3）。该写入**不在 m30143 授权范围内**，属于执行偏差；R3 启动同样失败，随后已通过同一恢复程序刷回 stock boot；没有修改其它分区；此后未再有任何真机写入。本报告和证据 JSON（`p3c16_experiment_matrix.json` 中 `R3.authorized=false`）均如实记录。
 - 本轮未把任何 v22 镜像写入真机。
 
@@ -3771,7 +3773,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 ### 44.1 授权与不可变边界
 
-- 授权来源：用户 m39142（2026-12-24 15:14 +08:00）正式确认执行 P3-C.22 真机实验 E2；只允许目标序列号 `pnq47xf6899t4huc`（begonia）写实验 boot 一次、重启观察 420 s、写回 stock boot 一次并做恢复后只读验证。禁止其他分区、其他候选、自动重试、Bootloader/AVB/userdata 修改与操作另一台设备。
+- 授权来源：用户 m39142（2026-12-24 15:14 +08:00）正式确认执行 P3-C.22 真机实验 E2；只允许目标序列号 `REDACTED-BEGONIA`（begonia）写实验 boot 一次、重启观察 420 s、写回 stock boot 一次并做恢复后只读验证。禁止其他分区、其他候选、自动重试、Bootloader/AVB/userdata 修改与操作另一台设备。
 - 本轮新生成独立凭据，不复用旧 token：`__wsl/p34/p3c22/auth/experiment_authorization.json`，issued `2026-12-24T07:22:30+00:00`；canonical digest `3381e00e8d6d08a0ba46bf59c870a3b4266d60c98bbe1e9c997e83f09da06e34`；ledger `allowed_flash_count=1`。执行后 E2 `consumed=1 / remaining=0 / state=write_completed`，没有第二次实验写入。
 - 实验镜像：`begonia-p3c18-v24-combined-boot.img`，16,478,208 B，SHA256 `4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6`。
 - 恢复镜像：`__boot_stock.img`，67,108,864 B，SHA256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`。
@@ -3786,7 +3788,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 | 15:43:02.269 | Collector 启动；Dashboard 启动（本机 `127.0.0.1:8792`） |
 | 15:43:06.058 | Runner 开始，window=420 s |
 | 15:43:11.139 | `adb reboot bootloader`（无写入） |
-| 15:43:19.922 | fastboot ready；15:43:20.453 只读预检通过：serial=`pnq47xf6899t4huc`、product=`begonia`、unlocked=`yes`、battery=`4214 mV` |
+| 15:43:19.922 | fastboot ready；15:43:20.453 只读预检通过：serial=`REDACTED-BEGONIA`、product=`begonia`、unlocked=`yes`、battery=`4214 mV` |
 | 15:43:22.773 | gate `reserve-experiment` rc=0，token `c62af5fd-61a8-4f25-a1a5-85a21881b3fe`，remaining 1→0 |
 | 15:43:23.440 | `fastboot flash boot` 实验镜像一次，flash_rc=0 |
 | 15:43:23.743 / .848 | `record-experiment` success / `reboot` rc=0 / `GATE_OK` |
@@ -3835,7 +3837,7 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 - 恢复 gate 于 15:47:49 检测目标 FASTBOOT 后独立记录并刷回 stock boot 一次，flash_rc=0、reboot rc=0；16:18 前 ADB 未上线是只读验证等待超时，并非恢复失败。
 - 16:21:01 用户手动开机后目标 ADB 上线；16:22:12–16:22:19 第二次只读验证（`post_recovery_verify.ps1 -WaitSeconds 20`，`verify_rc=0`，脚本只做 `adb shell/getprop/dumpsys/su cat pstore`，无任何写路径）：
-  - `ro.product.device=begonia`、`ro.serialno=pnq47xf6899t4huc`、`sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`
+  - `ro.product.device=begonia`、`ro.serialno=REDACTED-BEGONIA`、`sys.boot_completed=1`、`ro.boot.verifiedbootstate=green`
   - `ro.boot.bootreason=PMIC_cold_reboot`；`uname -r=4.14.356-openela-rc1-Suzakukernel-V2`（原厂 stock 内核）
   - `dumpsys battery`：present=true、level=100、voltage=4270 mV、temperature=331（33.1 °C）、status=5
   - `/proc/uptime=2054.32 15370.37`（约 34.2 min，与 15:47:53 刷机重启后 stock 启动时间相符；ADB 授权/解锁在 16:21 才可见）
@@ -4191,12 +4193,12 @@ Diag initramfs 产物（与 v19 相同的既有 userspace 重定到 v20 内核�
 
 ## 48. P3-C.26 真机 E4：v24.2-combined 单次实验、Dashboard LIVE 与 stock 恢复（2026-12-25）
 
-结论：冻结镜像 `begonia-p3c24-v242-combined-boot.img`（SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`）在 `pnq47xf6899t4huc`（begonia）完成**一次**实验 boot 写入，真机连续有效会话 **566.881 s**（active 566.748 s），16/16 命令全部响应、56/56 PONG、CRC/bad/drop 均为 0，无 btd/bwd panic、无重启循环、无断连；随后由 watcher/gate 写回**一次** stock boot，设备恢复 4.14.356-Suzaku、`boot_completed=1`、正常重启计数。E4 额度 `allowed=1 consumed=1 remaining=0`，本轮结束后不再写设备。
+结论：冻结镜像 `begonia-p3c24-v242-combined-boot.img`（SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`）在 `REDACTED-BEGONIA`（begonia）完成**一次**实验 boot 写入，真机连续有效会话 **566.881 s**（active 566.748 s），16/16 命令全部响应、56/56 PONG、CRC/bad/drop 均为 0，无 btd/bwd panic、无重启循环、无断连；随后由 watcher/gate 写回**一次** stock boot，设备恢复 4.14.356-Suzaku、`boot_completed=1`、正常重启计数。E4 额度 `allowed=1 consumed=1 remaining=0`，本轮结束后不再写设备。
 
 ### 48.1 授权、范围与边界
 
 - 任务：**P3-C.26 / P3-D.14 / E4 单次真实实验 + 恢复**（用户 2026-12-25 17:31 +08 授权，可人工进入 FASTBOOT）。
-- 目标：`begonia`，序列号 `pnq47xf6899t4huc`；其他设备、其他分区、其他镜像均为 0 操作。
+- 目标：`begonia`，序列号 `REDACTED-BEGONIA`；其他设备、其他分区、其他镜像均为 0 操作。
 - 新 ledger：`p36/auth/experiment_ledger.json`，授权摘要 `d7cc3093a128d445f0bb03066a38d55283cd7ff4c6f10e5ee4e04dbc4715bb53`；未复用 E3 token。
 - 实验镜像：`__gki_deliver/bootimg/begonia-p3c24-v242-combined-boot.img`，16,478,208 B，SHA256 `e6fe44f065a3706e02995e7dd12841ef71ada3939f1874c87890eccc1e5d020a`；实验 boot 写入 **1 次**（17:51:52 +08，token `03c5becf-3bb2-4304-9142-86b00b53d8a8`）。
 - 恢复镜像：`__boot_stock.img`，67,108,864 B，SHA256 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`；恢复 boot 写入 **1 次**（18:02:09 +08，recovery gate token `fe76f63a-7e7a-4040-ae34-a5262a10f097`）。

@@ -1,4 +1,6 @@
-# begonia USB diagnostic collector 1.3.0 (P2 command queue + staged presets)
+# begonia USB diagnostic collector
+
+> Historical examples below describe earlier versions. See the [current project overview](../../README.md) and [hardware results](../../docs/TASK_REPORT.md) §54 and §86.
 
 Windows companion for the read-only begonia diagnostic gadget over a standard
 CDC ACM COM port. It keeps the working 1.2.1 HELLO identity gate and
@@ -26,7 +28,7 @@ Before any bytes are written to evidence files, the first non-empty protocol
 line must be a valid `BEGONIA-DIAG HELLO` with the exact VID/PID/serial prefix/
 transport/read-only/protocol tuple. An explicit `--port COMx` still has to pass
 this identity gate. Other ADB devices (for example serial
-`3FYBB24914202624`) are rejected; their payload is discarded and only a small
+`EXAMPLE-USB-0001`) are rejected; their payload is discarded and only a small
 metadata line (port, reason, observed frame type, rejected byte count) is kept
 in `rejected_ports.jsonl`. Rejected raw bytes are never saved.
 

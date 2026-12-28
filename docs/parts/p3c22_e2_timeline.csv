@@ -1,20 +1,20 @@
 time_local,event
 15:43:06.896,"pre: device=begonia verifiedbootstate=green boot_completed=1 uptime=[110.79 392.14] kernel=Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026"
-15:43:09.885,"pre_capture: props=[begonia | pnq47xf6899t4huc | 1 | PMIC_cold_reboot | green | 111.03 394.16 | Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026 | Thu Dec 24 15:43:07 CST 2026 | power_supply/battery/status=Charging | power_supply/battery/present=1 | power_supply/battery/online= | power_supply/battery/voltage_now=4310000 | power_supply/battery/current_now=-281300 | power_supply/battery/current_avg=272200 | power_supply/battery/temp=364 | pow"
-15:43:11.134,pre_pnp: USB\VID_18D1&PID_4EE7\PNQ47XF6899T4HUC|Android ADB Interface
+15:43:09.885,"pre_capture: props=[begonia | REDACTED-BEGONIA | 1 | PMIC_cold_reboot | green | 111.03 394.16 | Linux version 4.14.356-openela-rc1-Suzakukernel-V2 (wuxinG90@Wuxin-Builds) (Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) Clang version 21.0.0) #1 SMP PREEMPT Fri Aug 7 20:34:17 CST 2026 | Thu Dec 24 15:43:07 CST 2026 | power_supply/battery/status=Charging | power_supply/battery/present=1 | power_supply/battery/online= | power_supply/battery/voltage_now=4310000 | power_supply/battery/current_now=-281300 | power_supply/battery/current_avg=272200 | power_supply/battery/temp=364 | pow"
+15:43:11.134,pre_pnp: USB\VID_18D1&PID_4EE7\REDACTED-BEGONIA|Android ADB Interface
 15:43:11.139,=== adb reboot bootloader (no write) ===
 15:43:19.922,fastboot_ready=True after_s=7.1
 15:43:19.926,=== fastboot precheck (read-only getvar; no write) ===
-15:43:20.416,fb_serialno_raw=[serialno: pnq47xf6899t4huc
+15:43:20.416,fb_serialno_raw=[serialno: REDACTED-BEGONIA
 15:43:20.420,fb_product_raw=[product: begonia
 15:43:20.423,fb_unlocked_raw=[unlocked: yes
 15:43:20.427,fb_battery_voltage_raw=[battery-voltage: 4214mV
-15:43:20.453,FASTBOOT_PRECHECK serial=pnq47xf6899t4huc product=begonia unlocked=yes battery_mV=4214 ok=True
+15:43:20.453,FASTBOOT_PRECHECK serial=REDACTED-BEGONIA product=begonia unlocked=yes battery_mV=4214 ok=True
 15:43:23.958,GATE: 2026-12-24 15:43:21.436 === GATE START mode=experiment experiment=E2 user_assist_ok=True reboot=True note=[run_experiment_p3c19 P3C22_E2] ===
-15:43:23.960,GATE: 2026-12-24 15:43:22.078 fastboot_probe serial=[pnq47xf6899t4huc] product=[begonia] unlocked=[unlocked: yes
+15:43:23.960,GATE: 2026-12-24 15:43:22.078 fastboot_probe serial=[REDACTED-BEGONIA] product=[begonia] unlocked=[unlocked: yes
 15:43:23.963,GATE: Finished. Total time: 0.000s] battery_voltage=[battery-voltage: 4214mV
 15:43:23.966,GATE: Finished. Total time: 0.001s]
-15:43:23.970,"GATE: 2026-12-24 15:43:22.773 reserve_rc=0 reserve_json={""ok"": true, ""action"": ""reserve-experiment"", ""experiment_id"": ""E2"", ""token"": ""c62af5fd-61a8-4f25-a1a5-85a21881b3fe"", ""partition"": ""boot"", ""image_path"": ""D:\\Project\\REDMI\\__wsl\\p34\\p3c22\\auth\\images\\begonia-p3c18-v24-combined-boot.img"", ""image_filename"": ""begonia-p3c18-v24-combined-boot.img"", ""image_sha256"": ""4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6"", ""serial"": ""pnq47xf6899t4huc"", ""product"": ""begonia"", ""remaining_before"": 1, ""remaining_after"": 0}"
+15:43:23.970,"GATE: 2026-12-24 15:43:22.773 reserve_rc=0 reserve_json={""ok"": true, ""action"": ""reserve-experiment"", ""experiment_id"": ""E2"", ""token"": ""c62af5fd-61a8-4f25-a1a5-85a21881b3fe"", ""partition"": ""boot"", ""image_path"": ""D:\\Project\\REDMI\\__wsl\\p34\\p3c22\\auth\\images\\begonia-p3c18-v24-combined-boot.img"", ""image_filename"": ""begonia-p3c18-v24-combined-boot.img"", ""image_sha256"": ""4bed79961ad8d161f1052cbe804e380776f39e2bb8c4bbc3d29ea3591aa27ab6"", ""serial"": ""REDACTED-BEGONIA"", ""product"": ""begonia"", ""remaining_before"": 1, ""remaining_after"": 0}"
 15:43:23.974,GATE: 2026-12-24 15:43:23.440 FLASH_INVOCATION mode=experiment id=E2 partition=boot image=D:\Project\REDMI\__wsl\p34\p3c22\auth\images\begonia-p3c18-v24-combined-boot.img flash_rc=0 output=[Sending 'boot' (16092 KB)                          OKAY [  0.447s]
 15:43:23.979,GATE: Writing 'boot'                                     OKAY [  0.053s]
 15:43:23.983,GATE: Finished. Total time: 0.540s]
@@ -23,7 +23,7 @@ time_local,event
 15:43:23.994,GATE: Finished. Total time: 0.001s]
 15:43:23.997,GATE: 2026-12-24 15:43:23.851 GATE_OK mode=experiment id=E2 token=c62af5fd-61a8-4f25-a1a5-85a21881b3fe
 15:43:24.008,TBOOT=2026-12-24 15:43:24.003
-15:43:26.300,PNP_DEL t+1.0s USB\VID_18D1&PID_4EE7\PNQ47XF6899T4HUC|Android ADB Interface
+15:43:26.300,PNP_DEL t+1.0s USB\VID_18D1&PID_4EE7\REDACTED-BEGONIA|Android ADB Interface
 15:43:27.460,MILESTONE t+3s elapsed=3.3s adb_own=[] fb_own=[]
 15:43:29.732,MILESTONE t+5s elapsed=5.6s adb_own=[] fb_own=[]
 15:43:34.228,MILESTONE t+10s elapsed=10.1s adb_own=[] fb_own=[]

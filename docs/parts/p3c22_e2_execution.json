@@ -1,7 +1,7 @@
 {
   "schema": "begonia-p3c22-e2-execution/v1",
   "experiment": "E2",
-  "target_serial": "pnq47xf6899t4huc",
+  "target_serial": "REDACTED-BEGONIA",
   "product": "begonia",
   "authorization_digest": "3381e00e8d6d08a0ba46bf59c870a3b4266d60c98bbe1e9c997e83f09da06e34",
   "experiment_image": {
@@ -16,7 +16,7 @@
     "bytes": 67108864
   },
   "preflight": {
-    "fastboot_readonly_precheck": "serial pnq47xf6899t4huc product begonia unlocked yes battery 4214mV",
+    "fastboot_readonly_precheck": "serial REDACTED-BEGONIA product begonia unlocked yes battery 4214mV",
     "adb_before": "begonia 4.14.356-openela-rc1-Suzakukernel-V2, boot_completed=1, vbs green, battery 100%, USB online",
     "pstore_before": {
       "console-ramoops": {
@@ -99,7 +99,7 @@
       "time_local": "15:43:26.300",
       "event": "PNP_DEL",
       "t_plus_s": 1.0,
-      "device_id": "USB\\VID_18D1&PID_4EE7\\PNQ47XF6899T4HUC|Android",
+      "device_id": "USB\\VID_18D1&PID_4EE7\\REDACTED-BEGONIA|Android",
       "description": ""
     },
     "abnormal": true,
@@ -134,7 +134,7 @@
       "root_ready": true,
       "result": "STOCK_RECOVERED_VERIFIED",
       "product": "begonia",
-      "serial": "pnq47xf6899t4huc",
+      "serial": "REDACTED-BEGONIA",
       "kernel": "4.14.356-openela-rc1-Suzakukernel-V2",
       "bootreason": "PMIC_cold_reboot",
       "verifiedbootstate": "green",

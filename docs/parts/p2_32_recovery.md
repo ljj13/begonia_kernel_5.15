@@ -122,7 +122,7 @@
 
 ## 5. 连接可靠性 / 用户数据保护（只写方案）
 
-- **连接**：原装线直连主板后置 USB2 口、禁用 USB 选择性暂停、`adb devices` 连续 3 次稳定且固定 `-s pnq47xf6899t4huc`；fastboot 模式以 `fastboot devices` 出现为准；不用 hub；当前实测 `adb devices` 为空（设备未接，Windows adb daemon 已起，纯主机侧）。
+- **连接**：原装线直连主板后置 USB2 口、禁用 USB 选择性暂停、`adb devices` 连续 3 次稳定且固定 `-s REDACTED-BEGONIA`；fastboot 模式以 `fastboot devices` 出现为准；不用 hub；当前实测 `adb devices` 为空（设备未接，Windows adb daemon 已起，纯主机侧）。
 - **会被触及的分区**：仅 `fastboot boot` 时 **0 个**（纯 RAM）；若必须写，仅 `boot`（sdc34，67,108,864 B）。绝不触及 `userdata(sdc46)`、`metadata(sdc9)`、`persist(sdc10)`、`nvdata(sdc8)`、`system(sdc40)`、`vendor(sdc39)`、`dtbo(sdc36)`、`vbmeta(sdc6)`、`lk(sdc32)`（映射见 `BOOT_CHAIN_ANALYSIS.md:317`）。
 - **备份清单**（已有）：boot/dtbo/lk/lk2/running_fdt.dtb/stock config/`proc_partitions.txt`；`vbmeta_head.bin` 仅 64 KiB 头部（`0674267c9ee799a27ead01e35546889ae41726c847e81d84afc5e8573dec9643`）→ **需补 vbmeta 全量 8 MiB dump（授权后只读）**；by-name 52 条完整列表同样待补。
 - **用户数据保护**：最小 ramdisk 不挂 `/data`；不做 metadata 格式化；实验前后各查一次 `/data` 可用性；禁 `fastboot -w`/wipe；stock boot 镜像在 D 盘与交付目录各留一份并校验 sha256。

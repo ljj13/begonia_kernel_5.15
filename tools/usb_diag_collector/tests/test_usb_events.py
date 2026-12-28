@@ -19,9 +19,9 @@ import usb_diag_collector as collector  # noqa: E402
 
 TARGET = r"USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001"
 TARGET_IFACE = r"USB\VID_18D1&PID_D6D6&MI_02\7&11111111&0&0002"
-ADB_OTHER = r"USB\VID_12D1&PID_107E\3FYBB24914202624"
+ADB_OTHER = r"USB\VID_12D1&PID_107E\EXAMPLE-USB-0001"
 ADB_OTHER_IFACE = r"USB\VID_12D1&SUBCLASS_48&PROT_01\7&22222222&0&0003"
-EDL_OTHER = r"USB\VID_05C6&PID_9008\3FYBB24914202624"
+EDL_OTHER = r"USB\VID_05C6&PID_9008\EXAMPLE-USB-0001"
 UNKNOWN_USB = r"USB\VID_0000&PID_0002\5&33333333&0&2"
 OTHER_STORAGE = r"USB\VID_0781&PID_5581\4C530001"
 
@@ -74,7 +74,7 @@ class UsbIdentityTests(unittest.TestCase):
             ADB_OTHER, ADB_OTHER_IFACE, EDL_OTHER, UNKNOWN_USB, OTHER_STORAGE,
             r"USB\VID_18D1&PID_4EE7\BEGONIA-P3D6-0001",  # target vendor, wrong product
             r"USB\VID_1234&PID_D6D6\BEGONIA-P3D6-0001",  # target product, wrong vendor
-            r"USB\VID_18D1&PID_D6D6\3FYBB24914202624",  # stolen IDs, excluded other serial
+            r"USB\VID_18D1&PID_D6D6\EXAMPLE-USB-0001",  # stolen IDs, excluded other serial
             r"USB\VID_05C6&PID_D6D6\BEGONIA-P3D6-0001",  # EDL vendor, borrowed serial
         ]
         for instance in unrelated:
@@ -123,7 +123,7 @@ class ErrorCodeAndComTests(unittest.TestCase):
             pnp(r"USB\VID_0000&PID_0002\5&33333333&0&2", "USB Composite Device", status="OK", code=0),
             pnp(r"USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001", "USB Device", status="Error", code=28),
             pnp(r"USB\VID_18D1&PID_D6D6\BEGONIA-P3D6-0001", "CDC ACM", status="Degraded", code=10),
-            pnp(r"USB\VID_05C6&PID_9008\3FYBB24914202624", "Qualcomm HS-USB QDLoader", status="OK", code=31),
+            pnp(r"USB\VID_05C6&PID_9008\EXAMPLE-USB-0001", "Qualcomm HS-USB QDLoader", status="OK", code=31),
         ]
         for raw in failed:
             with self.subTest(instance=raw["InstanceId"], code=raw["ConfigManagerErrorCode"]):
@@ -396,7 +396,7 @@ class ProtocolGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             writer = collector.SessionWriter(Path(tmp), 1, "COM7", 115200)
             try:
-                foreign = {"kind": "hello", "device": {"vid": "12D1", "pid": "107E", "serial": "3FYBB24914202624"}, "transport": "cdc-acm"}
+                foreign = {"kind": "hello", "device": {"vid": "12D1", "pid": "107E", "serial": "EXAMPLE-USB-0001"}, "transport": "cdc-acm"}
                 with self.assertRaises(collector.IdentityError):
                     writer.feed((json.dumps(foreign) + "\n").encode("utf-8"))
                 self.assertFalse(writer.accepted)
@@ -528,7 +528,7 @@ class ProtocolGateTests(unittest.TestCase):
                 "--commands", "STATUS,HELLO,REPORT", "--handshake-timeout", "0.2", "--max-sessions", "20",
             ])
             candidate = {"port": "COM7", "baud": args.baud, "source": "pnp", "identity": "pnp-hint", "target": True}
-            foreign_line = json.dumps({"kind": "hello", "device": {"vid": "12D1", "pid": "107E", "serial": "3FYBB24914202624"}, "transport": "cdc-acm"}).encode() + b"\n"
+            foreign_line = json.dumps({"kind": "hello", "device": {"vid": "12D1", "pid": "107E", "serial": "EXAMPLE-USB-0001"}, "transport": "cdc-acm"}).encode() + b"\n"
             fake = mock.MagicMock()
             fake.read.return_value = foreign_line
             class FakeSerial:

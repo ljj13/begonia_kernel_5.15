@@ -1,5 +1,7 @@
 # Redmi Note 8 Pro（begonia / MT6785）启动链与镜像格式分析
 
+> **历史分析**：下文保留当时的源码与实验条件，不代表今天的支持状态。请对照[当前硬件矩阵](../README.md#硬件支持)和[实验报告](TASK_REPORT.md)。
+
 > **P0.5 交付物 · 静态分析报告（不含任何可刷机交付包）**
 > 目标设备：Xiaomi Redmi Note 8 Pro，代号 `begonia`，SoC MediaTek MT6785（Helio G90T），bootloader = MediaTek LK。
 > 现役系统：Android 16（`Redmi/begonia/begonia:16/BP2A.250605.031.A3/OS3.0.305.0.WPLCNXM:user/release-keys`），内核 `4.14.356-openela-rc1-Suzakukernel-V2`（非 GKI，boot header v2，Image.gz-dtb）。
@@ -37,9 +39,9 @@ sha256 = 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84
 **真机核对（只读，证明本地文件就是当前设备上的 boot 分区本体）**：
 
 ```
-$ adb -s pnq47xf6899t4huc shell sha256sum /dev/block/sdc34
+$ adb -s REDACTED-BEGONIA shell sha256sum /dev/block/sdc34
 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84  /dev/block/sdc34
-$ adb -s pnq47xf6899t4huc shell ls -l /dev/block/by-name/boot
+$ adb -s REDACTED-BEGONIA shell ls -l /dev/block/by-name/boot
 lrwxrwxrwx 1 root root 16 ... boot -> /dev/block/sdc34     # 65536 KB = 67,108,864 B
 ```
 
@@ -402,7 +404,7 @@ dtbo: Successfully verified sha256 hash of /tmp/dtbo.img for image of 88556 byte
 ### 5.5 只读 adb 取证汇总（本机已连接，全部为读操作）
 
 ```
-adb devices          -> pnq47xf6899t4huc  product:begonia  model:REDMI_Note_8_Pro   (另一台 3FYBB24914202624 = BKY-W20N，与本项目无关)
+adb devices          -> REDACTED-BEGONIA  product:begonia  model:REDMI_Note_8_Pro   (另一台 EXAMPLE-USB-0001 = BKY-W20N，与本项目无关)
 getprop ro.product.device=begonia  ro.board.platform=mt6785  ro.boot.hardware=mt6785
 getprop ro.boot.verifiedbootstate=green        (被覆盖；cmdline 实为 orange)
 getprop ro.boot.vbmeta.device_state=locked     (被覆盖；cmdline 实为 unlocked)
@@ -519,7 +521,7 @@ GKI 版本把 "vendor fstab + 模块" 挪到 `vendor_boot` 的 ramdisk，`boot`/
 
 ## 附录 A：复现方式与产物清单
 
-**环境**：WSL2 Ubuntu-24.04（python3.12、git、curl、cpio、xxd 可用；**WSL 内无 adb**，adb 用 Windows 侧 `G:\Environments\Android\SDK\platform-tools\adb.exe`，设备序列号 **`pnq47xf6899t4huc`**——写成 `pqn…` 会报 `device not found`）。
+**环境**：WSL2 Ubuntu-24.04（python3.12、git、curl、cpio、xxd 可用；**WSL 内无 adb**，adb 用 Windows 侧 `G:\Environments\Android\SDK\platform-tools\adb.exe`，设备序列号 **`REDACTED-BEGONIA`**——写成 `pqn…` 会报 `device not found`）。
 
 **脚本**（均在 `D:\Project\REDMI\__wsl\bootchain\`）：
 
@@ -548,8 +550,8 @@ python3 avbtool.py verify_image --image /tmp/boot.img      # -> "sha256 digest .
 python3 avbtool.py verify_image --image /tmp/dtbo.img      # -> "Successfully verified sha256 hash ... 88556 bytes"
 python3 mkdtboimg.py dump /mnt/d/Project/REDMI/__dtbo_stock.img
 # 只读实机取证
-adb -s pnq47xf6899t4huc shell sha256sum /dev/block/sdc34 /dev/block/sdc36 /dev/block/sdc6
-adb -s pnq47xf6899t4huc shell dd if=/dev/block/sdc32 of=/sdcard/lk.bin
+adb -s REDACTED-BEGONIA shell sha256sum /dev/block/sdc34 /dev/block/sdc36 /dev/block/sdc6
+adb -s REDACTED-BEGONIA shell dd if=/dev/block/sdc32 of=/sdcard/lk.bin
 ```
 
 ## 附录 B：证据缺口 / 待真机验证

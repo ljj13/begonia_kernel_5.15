@@ -26,7 +26,7 @@
 
 ### 1.1 现役设备（begonia / MT6785 / 4.14.356 SuzaKu）实测基线
 
-采集方式：`adb shell` 只读命令，serial `pnq47xf6899t4huc`，设备 2026-11-11 22:03 启动后采集。原始输出在 `logs/bootchain/stage/dev/`。
+采集方式：`adb shell` 只读命令，serial `REDACTED-BEGONIA`，设备 2026-11-11 22:03 启动后采集。原始输出在 `logs/bootchain/stage/dev/`。
 
 | 观测点 | 实测值 | 证明了什么 |
 |---|---|---|

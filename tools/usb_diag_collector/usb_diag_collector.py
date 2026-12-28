@@ -65,7 +65,17 @@ TARGET_SERIAL_PREFIX = "BEGONIA-P3D6-"
 TARGET_TRANSPORT = "cdc-acm"
 PROTO_VERSION = "2"
 SUPPORTED_PROTO_VERSIONS = ("2", "3")
-UNRELATED_USB_SERIALS = ("3FYBB24914202624",)
+# Keep the existing exclusion without publishing a hardware identifier.
+_EXCLUDED_DIGEST = "670b06c1f84f2f8ef869e15529f34bb53b6e3969874f811303c32a2e8e69fa00"
+
+
+def _excluded_usb_id(text: str) -> bool:
+    if "EXAMPLE-USB-0001" in text:
+        return True
+    return any(hashlib.sha256(m[1].encode()).hexdigest() == _EXCLUDED_DIGEST
+               for m in re.finditer(r"(?=([A-Z0-9]{16}))", text))
+
+
 DEFAULT_USB_POLL_INTERVAL = 1.0
 MAX_USB_EVENT_RECORDS = 10000
 MAX_PNP_SNAPSHOT_RECORDS = 600
@@ -668,7 +678,7 @@ def discover_windows_ports(include_all: bool = False) -> list[dict]:
         pnp = str(row.get("PNPDeviceID") or "")
         target = ("VID_18D1&PID_D6D6" in pnp.upper()) or ("BEGONIA-P3D6" in pnp.upper())
         # Never infer target identity from an arbitrary serial port or another ADB serial.
-        if "3FYBB24914202624" in pnp.upper():
+        if _excluded_usb_id(pnp.upper()):
             target = False
         if include_all or target:
             out.append({"port": m.group(1).upper(), "name": name, "pnp_device_id": pnp,
@@ -746,7 +756,7 @@ def parse_usb_ids(instance_id: str) -> dict:
 def is_target_instance(instance_id: str) -> bool:
     """USB parent identity hint only.  Never sufficient to authorize writes."""
     text = str(instance_id or "").upper()
-    if any(serial in text for serial in UNRELATED_USB_SERIALS):
+    if _excluded_usb_id(text):
         return False
     ids = parse_usb_ids(text)
     # Both numeric IDs are required for this passive hint.  A serial-shaped
@@ -785,7 +795,7 @@ def normalize_pnp_device(raw: dict) -> dict:
         "problem_code": problem, "config_manager_error_code": config,
         "error_code": error_code,
         "target_serial_prefix_match": TARGET_SERIAL_PREFIX.upper() in instance_id.upper(),
-        "unrelated_serial_match": any(serial in instance_id.upper() for serial in UNRELATED_USB_SERIALS),
+        "unrelated_serial_match": _excluded_usb_id(instance_id.upper()),
     }
     result.update(info)
     result["is_target"] = is_target_instance(instance_id)
@@ -1565,7 +1575,7 @@ class UsbEventMonitor:
                 "target": {
                     "identity_filter": {"vendor_id": TARGET_VID, "product_id": TARGET_PID,
                                         "serial_prefix": TARGET_SERIAL_PREFIX, "transport": TARGET_TRANSPORT},
-                    "unrelated_serial_prefixes_excluded": list(UNRELATED_USB_SERIALS),
+                    "unrelated_serial_prefixes_excluded": ["redacted"],
                     "instances_observed": sorted(str(item) for item in self._target_instances if item),
                     "healthy_usb_seen": self._target_healthy_seen,
                     "enum_failed_observed": self._target_enum_failed,
@@ -4379,7 +4389,7 @@ REPORT_END proto=2 reason=periodic bytes=1024 lines=2 inline=1
 PONG uptime_ms=1400 host_cmds=3
 END proto=2 reason=timeout action=poweroff uptime_ms=180000 boot_stage=configured errors=0 warnings=1 log_seq=500 log_dropped=0
 """
-SELFTEST_FOREIGN = b"HELLO proto=2 version=other vid=0x2717 pid=0x9039 serial=3FYBB24914202624 transport=adb readonly=0\nSTATUS proto=2 seq=1 uptime_ms=1 kernel=should-not-be-retained\n"
+SELFTEST_FOREIGN = b"HELLO proto=2 version=other vid=0x2717 pid=0x9039 serial=EXAMPLE-USB-0001 transport=adb readonly=0\nSTATUS proto=2 seq=1 uptime_ms=1 kernel=should-not-be-retained\n"
 
 
 def self_test() -> int:
@@ -4395,7 +4405,7 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory(prefix="usbdiag-collector-selftest-") as td:
         td_path = Path(td)
         good = td_path / "good.txt"
-        foreign = td_path / "foreign_adb_3FYBB24914202624.txt"
+        foreign = td_path / "foreign_adb_EXAMPLE-USB-0001.txt"
         foreign_hello = td_path / "foreign_same_hello.txt"
         malformed = td_path / "malformed.txt"
         good.write_bytes(SELFTEST_FIXTURE)
