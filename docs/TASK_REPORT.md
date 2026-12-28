@@ -5256,3 +5256,25 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 - 无 ADB 取证：后续获准实验须保留同一启动的 ramoops console，关联 BEGONIA_ANDROID_OBS、BEGONIA_ANDROID_LINEAGE 与 E9 exec/shutdown 标签。按 PID 1 的 /init、/system/bin/init 和 SELinux、挂载返回值判断进度；挂载点与 dm-/sd 名称仅为线索，另需 UFS、device mapper 表和动态分区证据。APEX 挂载与 apexd 启动分开；servicemanager、hwservicemanager、vold、Health、Keymaster、SurfaceFlinger 仅记录命中的执行路径，非服务就绪。Zygote/system_server 依赖父子链和改名。SystemUI、sys.boot_completed 需同期可信用户态记录；没有证据标未知。重启通知器只标记动作、PID1 与白名单原因，不解析敏感参数，不推断关机根因。断电、限流、路径差异和日志覆盖均可能丢记录。
 - 12750 路径变异及原因脱敏、19 个观测解析测试通过。CI 52267532375 成功。Windows p3c52_e9_offline_ce520235 16/16。四套交付另用 Python 复算清单与载荷 54/54。无真机启动结论，无新增写入、无重启，E6 额度已耗尽，B 线冻结。
 - E9 同一工程提交云端 Thin-LTO full-build 52267534351 成功。
+
+## §92 P3-C.53：E7.1 实测、恢复与离线修订
+
+### 实验与恢复
+- 仅本次指定的 E7.1 boot（SHA256 2ffd5d933cd00c4f832e26e9a192306115b8b6a6eb9cd1749f5f6840145e4b1f）。Stock 下真实 Windows PnP 7 个串口、6 项非 ASCII、诊断误匹配 0，隐藏执行 UTF-8 通过；预览为模拟。独立恢复 watcher 就绪。清单字段、模块导入与 UTC 精度问题均在派发前处理，失败记录未计为写入；复核现场和账本后 2026-12-28 16:13:23.996 UTC 派发实验写入一次。仅 ID_ONLY，未启用主动 FGADC、GPU 或原生 DRM，未加载触摸固件。
+- 用户手动进入恢复 Fastboot，独立恢复一次。回读 boot SHA256 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 与原件相同；4.14.356-openela-rc1-Suzakukernel-V2、boot_completed=1、NVT 输入注册，用户确认屏幕和触控正常。恢复后电池 100%、36.1°C、Good、4.056 V。两项授权用尽，其他候选未刷。实验控制、账本、设备标识不随代码发布。
+
+### 600 秒验收：持续连接通过，无损链路未通过
+- COM8 单次 LIVE，HELLO_OK，活跃 667.668 s，重连 0；首轮 23/23，PING/PONG 28/28。7 组 PNG 和状态 JSON 的会话秒数为 2.167、32.226、63.309、122.398、304.420、606.091、660.590；最后一组为停止前。Collector 保留窗口 151 条中响应 144、超时 6、停止取消 1，已淘汰 8 条周期记录；终态 host_stop_inflight_unresolved_before_drain，末尾残帧 0，不等于在途请求全部完成。
+- tools/p353_crc/audit.py 复算 8,321,524 B：27,807 行，27,790 完整有效，11 条 base64 错、3 条长度错、2 条结构错，另 1 行未解析。Collector CRC/bad=16/16 是归类计数，并非 16 次纯 CRC 不符。序号缺口 91，最长无异常段仅 99.946 s，末段 28.195 s。有效连接不能替代连续无损采集。
+- 8 次 REGULATOR_DETAIL 合计 63 块及 8 份重组原文长度与 CRC 均通过，仅首轮收到 END（1.744 s）。其余 7 次解码行尾拼入同会话校验有效 HELLO，6 次超时、最后一次取消；另 2 次见于 KLOG。缺 END 不提升为有效采样。不能断定是 tty、主机还是控制器丢失，也没有由此证明重启。新 init 对已知短写先隔行再发，失败保持拒绝；v3 调压器每 8 条解码记录让出 2 ms，最多主动延时 512 ms，保留全部记录与 END 校验。此为缓解，未在真机复验。
+
+### 驱动证据与边界
+- TOUCH_DETAIL：active 已选、suspend 可用，reset/IRQ 已申请。一次 split，页 ff03ec，命令 4e，rc=0、actual=11，status=ff、六字节均 ff，T12=-19，park_rc=0，未注册输入。vddi/avdd 句柄缺失不证明物理断电。ramoops 109422 B，SHA256 1f604027fdda36bd1e648e37da36028151337872ffbd5d8d0089e7627d9cd2bc，含 3132 个零字节且文本严重损坏。USB 原文未保留对应 printk；GPIO1/2/35–38、共享 GPIO44、电平、时钟、MISO、CS 波形、复位时序与 IRQ 数值不能补猜。SPI 调用完成并不证明从设备响应。
+- MT6360：i2c5@11016000，phandle 0x109，适配器身份已证，地址 0x34，DEV_INFO 0x0300 读取 -6，尝试一次，未建 client，未扫描或写寄存器。控制器 ACKERR/HS_NACK 分支可返回 -ENXIO，未取得当次 IRQ 位，不能定位 NACK 字节或认定芯片不存在。新 E71 复用原采样，在 TOUCH_DETAIL 分开留存 PAD/SPI/PMU 各前 8 行及丢弃计数，记录的是软件快照而非示波器波形，不增加硬件访问。
+- 电池末次详情名义 4093 mV、-113500 µA，CAR 0xfffad34a，未锚定。VBIF 原字 0、RDY=0、-11；另一 VBIF 快照温度缓存已 637064 ms，固定 2800 mV、名义 34.2°C 与 OCV 756‰ 均不能当实测温度或校准 SOC。WDT 硬件运行，31 s、预超时 15 s、末次详情 81 pings，剩余时间未知。T600 页面 RTC 字段 1798474440 是先前响应，非 T600 同步读数；UFS 绑定 ufshcd-mtk，非 I/O 压测。
+- E7.2 每轮复位前、写 SRAM 前和 boot-ready 前重核全部 8 字节 lockdown，身份失效 -ESTALE，非原子锁定。E8.1 为 VBIF/NTC/VBIF 增加 105 ms 总时限，超期不发布，非校准值。E9 12 个固定执行标签每次启动各保留首次限流豁免，重复事件共享限流；不保证 pstore 完整，不证明 Android 启动，不改变签名和验证策略。
+
+### 工程复验
+- 工程 e3e49ac362f1258ab666faadbe2f23583f818894，补丁 136，common 4eaa26fea11102209d0fed3dc922557a52f3f0b7，tree 0f6cdb74c3dc9b20c0f7057a812ec7756678ed45。CI 52350940604；托管 Thin-LTO E71 52350939469、E72 52350946699、E81 52350953730、E9 52350960166 均成功。
+- 三项源码契约/模型共 10 测试通过。ASan/UBSan 主机抽取 C 函数、替代写入端：60000 次并发记录、饱和、6144/6145 边界、短写及分隔符失败通过。ARM64 静态 init SHA256 326dabc381f627b64e457d080d959db3e5a678ac9afaec2a3248de5fb67d6e1d；QEMU 用户态模拟 4+8 通过，不能代替实机链路。
+- 本地完整 Thin-LTO Image SHA256：E71 p349_e7155 `8b34a9e7053b4ff706371a3e43e8e9c488a1503fcf78f05049fa5d3e47bbcf01`；E72 p350_e7254 `02f160bbffa005ea920e3fa8ef472d7ec47e2869c2a840337ad4b5fb4d285bf8`；E81 p351_fg54 `50f2a8a096aef81ed8ca2fef045541fe348f01afae7a61140abc7460ac1fadb3`；E9 p352_e955 `5f55609efa75254ec5544c4ae5ce1e2508198b6b37df8a6e4f4b287776a48265`。批构建中断后 E9、E71 单独完成。Windows 交付 p3c53_e71_offline_e3e49ac3，清单与独立复核回执在交付根目录；private 为仅限本地的实测证据，offline 为后续内核，不是原实验 boot，不用于刷写。
