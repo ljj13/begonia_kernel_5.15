@@ -18,6 +18,10 @@ typedef uint32_t u32;
 #define WARN_ON(x) ((x)?(assert(0),1):0)
 #define dev_err(dev,...) ((void)(dev))
 #define writel(v,p) ((void)0)
+#define readl(p) active(&d)
+#define synchronize_irq(i) do {assert((i)==42);active(&d);} while(0)
+#define mtk_dsi_mask(p,r,m,v) active(p)
+#define atomic_set(p,v) (*(p)=(v))
 enum { MIPI_DSI_FMT_RGB565,MIPI_DSI_FMT_RGB666_PACKED,MIPI_DSI_FMT_RGB666,MIPI_DSI_FMT_RGB888, VM_DONE_INT_FLAG };
 struct device {int dummy;};
 struct data {bool has_shadow_ctl;} drv;
@@ -28,6 +32,7 @@ struct mtk_dsi {
     int refcount,transfer_lock,phy,engine_clk,digital_clk,hs_clk,format,lanes;
     bool phy_fault,lanes_ready,ddp_power,bridge_power;
     u32 data_rate;
+    int strict_irq,engine_irq,irq_data;
 } d;
 static int fault,phy,clk[3],strict,releases;
 static bool mtk_dsi_strict(struct mtk_dsi *p) { assert(p==&d); return strict; }
@@ -55,7 +60,7 @@ static void active(struct mtk_dsi *p) {assert(p==&d && (!strict || p->transfer_l
 post=r'''
 static void init(void) {
     d=(struct mtk_dsi){.vm={150000000},.lanes=4,.engine_clk=1,.digital_clk=2,.driver_data=&drv,.format=MIPI_DSI_FMT_RGB888};
-    strict=1; fault=phy=releases=0; assert(!clk[1] && !clk[2]);
+    d.strict_irq=strict=1;d.engine_irq=42;fault=phy=releases=0; assert(!clk[1] && !clk[2]);
 }
 int main(void) {
     for(unsigned word=0;word<65536;word++) {
@@ -82,7 +87,7 @@ int main(void) {
     init();d.lanes=0;assert(mtk_dsi_claim(&d,&d.ddp_power)==-ERANGE);
     d.lanes=4;d.vm.pixelclock=0;assert(mtk_dsi_claim(&d,&d.ddp_power)==-ERANGE);
     d.vm.pixelclock=U32_MAX/6+1;assert(mtk_dsi_claim(&d,&d.ddp_power)==-ERANGE && !phy);
-    init();strict=0;assert(!mtk_dsi_claim(&d,&d.ddp_power));assert(!mtk_dsi_claim(&d,&d.ddp_power));
+    init();d.strict_irq=strict=0;assert(!mtk_dsi_claim(&d,&d.ddp_power));assert(!mtk_dsi_claim(&d,&d.ddp_power));
     assert(d.refcount==2);mtk_dsi_drop(&d,&d.ddp_power);mtk_dsi_drop(&d,&d.ddp_power);assert(!phy);
     puts("PASS: 65536 DDP/bridge sequences, 4 acquisition failures, 2 PHY quarantine cases, 3 mode guards, legacy nesting");
 }

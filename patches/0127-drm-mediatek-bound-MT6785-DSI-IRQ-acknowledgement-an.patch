@@ -1,0 +1,164 @@
+From 6ba9e34a9691cc2b117c98ab8092b235e50e72b8 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 10:17:50 +0800
+Subject: [PATCH] drm: mediatek: bound MT6785 DSI IRQ acknowledgement and
+ require complete flags
+
+---
+ drivers/gpu/drm/mediatek/mtk_dsi.c | 61 +++++++++++++++++++++++++++---
+ 1 file changed, 56 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
+index 877396069..ab12807b7 100644
+--- a/drivers/gpu/drm/mediatek/mtk_dsi.c
++++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
+@@ -211,7 +211,9 @@ struct mtk_dsi {
+ #endif
+ 	struct mutex transfer_lock;
+ 	bool ddp_power, bridge_power, phy_fault;
+-	u32 irq_data;
++	atomic_t irq_data;
++	bool strict_irq;
++	int engine_irq;
+ 	wait_queue_head_t irq_wait_queue;
+ 	const struct mtk_dsi_driver_data *driver_data;
+ };
+@@ -540,12 +542,24 @@ static void mtk_dsi_set_interrupt_enable(struct mtk_dsi *dsi)
+ 
+ static void mtk_dsi_irq_data_set(struct mtk_dsi *dsi, u32 irq_bit)
+ {
+-	dsi->irq_data |= irq_bit;
++	atomic_or(irq_bit, &dsi->irq_data);
+ }
+ 
+ static void mtk_dsi_irq_data_clear(struct mtk_dsi *dsi, u32 irq_bit)
+ {
+-	dsi->irq_data &= ~irq_bit;
++	atomic_andnot(irq_bit, &dsi->irq_data);
++}
++
++/* Keep the error outside the three hardware completion bits. */
++#define MT6785_DSI_IRQ_FAULT BIT(30)
++
++static bool mtk_dsi_irq_ready(struct mtk_dsi *dsi, u32 bits)
++{
++	u32 seen = atomic_read(&dsi->irq_data);
++
++	if (!dsi->strict_irq)
++		return seen & bits;
++	return (seen & MT6785_DSI_IRQ_FAULT) || (seen & bits) == bits;
+ }
+ 
+ static s32 mtk_dsi_wait_for_irq_done(struct mtk_dsi *dsi, u32 irq_flag,
+@@ -555,8 +569,10 @@ static s32 mtk_dsi_wait_for_irq_done(struct mtk_dsi *dsi, u32 irq_flag,
+ 	unsigned long jiffies = msecs_to_jiffies(timeout);
+ 
+ 	ret = wait_event_interruptible_timeout(dsi->irq_wait_queue,
+-					       dsi->irq_data & irq_flag,
++					       mtk_dsi_irq_ready(dsi, irq_flag),
+ 					       jiffies);
++	if (dsi->strict_irq && (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT))
++		return -EIO;
+ 	if (ret == 0) {
+ 		DRM_WARN("Wait DSI IRQ(0x%08x) Timeout\n", irq_flag);
+ 
+@@ -571,6 +587,8 @@ static irqreturn_t mtk_dsi_irq(int irq, void *dev_id)
+ {
+ 	struct mtk_dsi *dsi = dev_id;
+ 	u32 status, tmp;
++	/* Software safety budget, not a measured panel deadline. */
++	unsigned int budget = 100;
+ 	u32 flag = LPRX_RD_RDY_INT_FLAG | CMD_DONE_INT_FLAG | VM_DONE_INT_FLAG;
+ 
+ 	status = readl(dsi->regs + DSI_INTSTA) & flag;
+@@ -579,6 +597,16 @@ static irqreturn_t mtk_dsi_irq(int irq, void *dev_id)
+ 		do {
+ 			mtk_dsi_mask(dsi, DSI_RACK, RACK, RACK);
+ 			tmp = readl(dsi->regs + DSI_INTSTA);
++			if (dsi->strict_irq && (tmp & DSI_BUSY)) {
++				if (!--budget) {
++					writel(0, dsi->regs + DSI_INTEN);
++					readl(dsi->regs + DSI_INTEN);
++					mtk_dsi_irq_data_set(dsi, MT6785_DSI_IRQ_FAULT);
++					wake_up_interruptible(&dsi->irq_wait_queue);
++					return IRQ_HANDLED;
++				}
++				udelay(1);
++			}
+ 		} while (tmp & DSI_BUSY);
+ 
+ 		mtk_dsi_mask(dsi, DSI_INTSTA, status, 0);
+@@ -688,6 +716,12 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
+ 	mtk_dsi_ps_control_vact(dsi);
+ 	mtk_dsi_set_vm_cmd(dsi);
+ 	mtk_dsi_config_vdo_timing(dsi);
++	if (dsi->strict_irq) {
++		/* Only a full power-up following engine reset clears quarantine. */
++		mtk_dsi_mask(dsi, DSI_INTSTA, LPRX_RD_RDY_INT_FLAG |
++			     CMD_DONE_INT_FLAG | VM_DONE_INT_FLAG, 0);
++		atomic_set(&dsi->irq_data, 0);
++	}
+ 	mtk_dsi_set_interrupt_enable(dsi);
+ 
+ 	return 0;
+@@ -718,6 +752,11 @@ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
+ 	mtk_dsi_stop(dsi);
+ 
+ 	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
++	if (dsi->strict_irq) {
++		writel(0, dsi->regs + DSI_INTEN);
++		readl(dsi->regs + DSI_INTEN);
++		synchronize_irq(dsi->engine_irq);
++	}
+ 	mtk_dsi_reset_engine(dsi);
+ 	mtk_dsi_lane0_ulp_mode_enter(dsi);
+ 	mtk_dsi_clk_ulp_mode_enter(dsi);
+@@ -1024,6 +1063,8 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
+ 	if (mtk_dsi_strict(dsi) && (!dsi->regs || !dsi->refcount))
+ 		return -EHOSTDOWN;
+ 
++	if (dsi->strict_irq && (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT))
++		return -EIO;
+ 	dsi_mode = readl(dsi->regs + DSI_MODE_CTRL);
+ 	if (dsi_mode & MODE) {
+ 		mtk_dsi_stop(dsi);
+@@ -1075,6 +1116,8 @@ static ssize_t mtk_dsi_do_transfer(struct mipi_dsi_host *host,
+ 		 recv_cnt, *((u8 *)(msg->tx_buf)));
+ 
+ restore_dsi_mode:
++	if (dsi->strict_irq && (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT))
++		return -EIO;
+ 	if (dsi_mode & MODE) {
+ 		mtk_dsi_set_mode(dsi);
+ 		mtk_dsi_start(dsi);
+@@ -1189,6 +1232,11 @@ int mt6785_csot_read_lockdown(struct mipi_dsi_device *panel, u8 *out)
+ 		goto done;
+ 	/* Exclusive IRQ: prevent mtk_dsi_irq from acknowledging RX first. */
+ 	disable_irq(dsi->panel_irq);
++	if (atomic_read(&dsi->irq_data) & MT6785_DSI_IRQ_FAULT) {
++		enable_irq(dsi->panel_irq);
++		ret = -EIO;
++		goto done;
++	}
+ 	ret = csot_cmdq_xfer(dsi, 0x21, NULL);
+ 	if (!ret)
+ 		ret = csot_cmdq_xfer(dsi, 0, data);
+@@ -1352,6 +1400,10 @@ static int mtk_dsi_probe(struct platform_device *pdev)
+ 		goto err_unregister_host;
+ 	}
+ 
++	init_waitqueue_head(&dsi->irq_wait_queue);
++	atomic_set(&dsi->irq_data, 0);
++	dsi->engine_irq = irq_num;
++	dsi->strict_irq = mtk_dsi_strict(dsi);
+ 	ret = devm_request_irq(&pdev->dev, irq_num, mtk_dsi_irq,
+ 			       IRQF_TRIGGER_NONE, dev_name(&pdev->dev), dsi);
+ 	if (ret) {
+@@ -1362,7 +1414,6 @@ static int mtk_dsi_probe(struct platform_device *pdev)
+ #if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+ 	dsi->panel_irq = irq_num;
+ #endif
+-	init_waitqueue_head(&dsi->irq_wait_queue);
+ 
+ 	platform_set_drvdata(pdev, dsi);
+ 
