@@ -4,6 +4,7 @@
  * Author: Leilk Liu <leilk.liu@mediatek.com>
  */
 
+#include <linux/begonia_bus_record.h>
 #include <linux/clk.h>
 #include <linux/device.h>
 #include <linux/err.h>
@@ -295,6 +296,14 @@ static int begonia_spi5_finish(struct spi_master *master, struct spi_message *ms
 		return 0;
 	m->trace_msg = NULL;
 	period = (m->trace_cfg2 & 0xffff) + (m->trace_cfg2 >> 16) + 2;
+	begonia_bus_record(E71_SPI,
+		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
+		master->bus_num, msg->spi->chip_select, m->trace_pad,
+		m->spi_clk_hz, m->trace_rate, m->trace_speed, m->trace_cfg2,
+		m->trace_transfers ? m->trace_rate / period : 0,
+		m->trace_edges, m->trace_cs, m->trace_transfers,
+		m->trace_len[0], m->trace_len[1], m->trace_len[2], m->trace_len[3],
+		msg->actual_length, msg->status);
 	dev_info_ratelimited(&msg->spi->dev,
 		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
 		master->bus_num, msg->spi->chip_select, m->trace_pad,

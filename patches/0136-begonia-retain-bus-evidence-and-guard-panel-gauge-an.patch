@@ -1,0 +1,427 @@
+From 4eaa26fea11102209d0fed3dc922557a52f3f0b7 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Tue, 29 Dec 2026 01:43:22 +0800
+Subject: [PATCH] begonia: retain bus evidence and guard panel, gauge and exec
+ observations
+
+---
+ drivers/i2c/busses/i2c-mt65xx.c               |  8 +++
+ .../input/touchscreen/begonia_touch_diag.c    | 61 +++++++++++++++++++
+ .../input/touchscreen/novatek/nvt_ts_spi.c    | 36 ++++++-----
+ drivers/pinctrl/mediatek/pinctrl-mt6785.c     | 10 +++
+ drivers/power/supply/begonia_fg_active.c      | 24 +++++++-
+ drivers/soc/mediatek/begonia_android_obs.c    | 15 +++--
+ drivers/soc/mediatek/begonia_e9.h             | 46 ++++++++------
+ drivers/spi/spi-mt65xx.c                      |  9 +++
+ include/linux/begonia_bus_record.h            |  9 +++
+ 9 files changed, 180 insertions(+), 38 deletions(-)
+ create mode 100644 include/linux/begonia_bus_record.h
+
+diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
+index 3021eed2b..e7cc0c8d8 100644
+--- a/drivers/i2c/busses/i2c-mt65xx.c
++++ b/drivers/i2c/busses/i2c-mt65xx.c
+@@ -4,6 +4,7 @@
+  * Author: Xudong Chen <xudong.chen@mediatek.com>
+  */
+ 
++#include <linux/begonia_bus_record.h>
+ #include <linux/clk.h>
+ #include <linux/completion.h>
+ #include <linux/delay.h>
+@@ -1076,6 +1077,13 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
+ 	    (!ret || (i2c->irq_stat & (I2C_HS_NACKERR | I2C_ACKERR)))) {
+ 		u16 stat = READ_ONCE(i2c->irq_stat);
+ 
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++		begonia_bus_record(E71_PMU,
++			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
++			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
++			!!(stat & I2C_ACKERR), !!(stat & I2C_HS_NACKERR),
++			!!(stat & I2C_ARB_LOST), !!(stat & I2C_TRANSAC_COMP));
++#endif
+ 		dev_warn_ratelimited(i2c->dev,
+ 			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
+ 			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
+diff --git a/drivers/input/touchscreen/begonia_touch_diag.c b/drivers/input/touchscreen/begonia_touch_diag.c
+index f0d512528..a16e09fdf 100644
+--- a/drivers/input/touchscreen/begonia_touch_diag.c
++++ b/drivers/input/touchscreen/begonia_touch_diag.c
+@@ -7,6 +7,7 @@
+  * firmware status.  It never changes the touch driver's behaviour and
+  * exposes a read-only /proc/begonia_touch_diag view.
+  */
++#include <linux/begonia_bus_record.h>
+ #include <linux/bitops.h>
+ #include <linux/input.h>
+ #include <linux/kernel.h>
+@@ -726,6 +727,63 @@ void begonia_e6_park(int rc)
+ 	WRITE_ONCE(e6_park, rc);
+ }
+ 
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++/* Per-source first observations: no payload, no MMIO, no dynamic allocation.
++ * Rows are immutable once published. A read uses one common high water mark.
++ */
++#define E71_WIDTH 320
++struct e71_log {
++	unsigned int count, lost;
++	char row[8][E71_WIDTH];
++};
++static struct e71_log e71_log[E71_LANES];
++static DEFINE_SPINLOCK(e71_lock);
++
++void begonia_bus_record(enum e71_lane lane, const char *fmt, ...)
++{
++	struct e71_log *log;
++	unsigned long flags;
++	va_list args;
++	int n;
++
++	if ((unsigned int)lane >= E71_LANES)
++		return;
++	log = &e71_log[lane];
++	spin_lock_irqsave(&e71_lock, flags);
++	if (log->count < ARRAY_SIZE(log->row)) {
++		va_start(args, fmt);
++		n = vsnprintf(log->row[log->count], E71_WIDTH, fmt, args);
++		va_end(args);
++		if (n > 0 && n < E71_WIDTH) {
++			log->count++;
++			goto out;
++		}
++	}
++	if (log->lost != UINT_MAX)
++		log->lost++;
++out:
++	spin_unlock_irqrestore(&e71_lock, flags);
++}
++
++static void e71_show(struct seq_file *m)
++{
++	unsigned int count[E71_LANES], lost[E71_LANES], i, j;
++	unsigned long flags;
++
++	spin_lock_irqsave(&e71_lock, flags);
++	for (i = 0; i < E71_LANES; i++) {
++		count[i] = e71_log[i].count;
++		lost[i] = e71_log[i].lost;
++	}
++	spin_unlock_irqrestore(&e71_lock, flags);
++	for (i = 0; i < E71_LANES; i++) {
++		seq_printf(m, "bus_trace lane=%u retained=%u lost=%u\n", i, count[i], lost[i]);
++		for (j = 0; j < count[i]; j++)
++			seq_puts(m, e71_log[i].row[j]);
++	}
++}
++#endif
++
+ static void e6_show(struct seq_file *m)
+ {
+ 	typeof(e6_rows) rows;
+@@ -759,6 +817,9 @@ static int btd_show(struct seq_file *m, void *v)
+ 	begonia_touch_diag_get(pinfo);
+ #ifdef CONFIG_BEGONIA_E6_TRACE
+ 	e6_show(m);
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	e71_show(m);
++#endif
+ #endif
+ #define info (*pinfo)
+ 	seq_printf(m, "driver: %s\n", info.driver[0] ? info.driver : "none");
+diff --git a/drivers/input/touchscreen/novatek/nvt_ts_spi.c b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+index 3467c99e9..06521b29b 100644
+--- a/drivers/input/touchscreen/novatek/nvt_ts_spi.c
++++ b/drivers/input/touchscreen/novatek/nvt_ts_spi.c
+@@ -669,6 +669,18 @@ static int nvt_write_firmware_locked(struct nvt_ts_data *ts,
+ 	return 0;
+ }
+ 
++static inline bool nvt_panel_current(struct nvt_ts_data *ts)
++{
++#ifdef CONFIG_BEGONIA_E72_PANEL
++	u8 now[BEGONIA_LOCKDOWN_SIZE];
++
++	return !begonia_panel_get_lockdown(now, sizeof(now)) &&
++		!memcmp(now, ts->measured_panel, sizeof(now));
++#else
++	return true;
++#endif
++}
++
+ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
+ 					const struct nvt_fw_pkg *pkg)
+ {
+@@ -688,6 +700,11 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
+ 	}
+ #endif
+ 	for (retry = 0; retry < 3; retry++) {
++		/* Firmware lookup, retry backoff, reset and transfer can each
++		 * span panel unprepare. Stale evidence is not a bus retry.
++		 */
++		if (!nvt_panel_current(ts))
++			return -ESTALE;
+ 		dev_info(ts->dev,
+ 			 NVT_LOG_PREFIX "firmware download attempt %d: %s (%zu bytes, %u partitions)\n",
+ 			 retry + 1, ts->fw_name, pkg->fw->size,
+@@ -695,6 +712,8 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
+ 		ret = nvt_bootloader_reset_locked(ts);
+ 		if (ret)
+ 			goto fail;
++		if (!nvt_panel_current(ts))
++			return -ESTALE;
+ 		ret = nvt_write_firmware_locked(ts, pkg);
+ 		if (ret)
+ 			goto fail;
+@@ -707,6 +726,8 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
+ 		ret = nvt_fw_crc_enable_locked(ts);
+ 		if (ret)
+ 			goto fail;
++		if (!nvt_panel_current(ts))
++			return -ESTALE;
+ 		ret = nvt_boot_ready_locked(ts);
+ 		if (ret)
+ 			goto fail;
+@@ -1017,25 +1038,12 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
+ 		 NVT_LOG_PREFIX "firmware parsed: %u partitions, write size 0x%zx\n",
+ 		 pkg.nr_parts, pkg.need_write_size);
+ 
+-#ifdef CONFIG_BEGONIA_E72_PANEL
+-	/* A blocking firmware lookup can span panel unprepare/re-probe. */
+-	{
+-		u8 now[BEGONIA_LOCKDOWN_SIZE];
+-
+-		ret = begonia_panel_get_lockdown(now, sizeof(now));
+-		if (ret || memcmp(now, ts->measured_panel, sizeof(now))) {
+-			nvt_fw_pkg_release(&pkg);
+-			begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+-				NVT_LAD_FAIL, -ESTALE, "panel no longer confirmed before SRAM");
+-			return -ESTALE;
+-		}
+-	}
+-#endif
+ 	ret = nvt_download_firmware_locked(ts, &pkg);
+ 	nvt_fw_pkg_release(&pkg);
+ 	if (ret) {
+ 		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
+ 					      NVT_LAD_FAIL, ret,
++					      ret == -ESTALE ? "panel no longer confirmed during SRAM load" :
+ 					      "firmware SRAM download/verify failed");
+ 		dev_err(ts->dev,
+ 			NVT_LOG_PREFIX "firmware SRAM download failed: %d\n", ret);
+diff --git a/drivers/pinctrl/mediatek/pinctrl-mt6785.c b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
+index 9e3334f46..9fe04352e 100644
+--- a/drivers/pinctrl/mediatek/pinctrl-mt6785.c
++++ b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
+@@ -27,6 +27,7 @@
+  * offset table below is copied verbatim from the 4.14 driver.
+  */
+ 
++#include <linux/begonia_bus_record.h>
+ #include <linux/module.h>
+ #include "pinctrl-mtk-mt6785.h"
+ #include "pinctrl-paris.h"
+@@ -886,6 +887,10 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
+ 			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_IES, &p->ies);
+ 		if (rc)
+ 			return rc;
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++		begonia_bus_record(E71_PAD, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
++				   pins[i], p->mode, p->dir, p->dout, p->ies);
++#endif
+ 		dev_info(hw->dev, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
+ 			 pins[i], p->mode, p->dir, p->dout, p->ies);
+ 	}
+@@ -900,6 +905,11 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
+ 			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DIR, &dir);
+ 		if (!rc)
+ 			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DO, &out);
++		if (rc)
++			begonia_bus_record(E71_PAD, "pad44 unavailable rc=%d\n", rc);
++		else
++			begonia_bus_record(E71_PAD, "pad44 mode=%d dir=%d do=%d read-only\n",
++					   mode, dir, out);
+ 		if (!rc)
+ 			dev_info(hw->dev, "E71 TDDI/LCM pad44 mode=%d dir=%d do=%d read-only\n",
+ 				 mode, dir, out);
+diff --git a/drivers/power/supply/begonia_fg_active.c b/drivers/power/supply/begonia_fg_active.c
+index 7f104c78c..0752b9cb5 100644
+--- a/drivers/power/supply/begonia_fg_active.c
++++ b/drivers/power/supply/begonia_fg_active.c
+@@ -65,6 +65,28 @@ static int fg_scale(struct bfg *g, struct bfg_raw *raw, bool average, int *ua)
+ 	return 0;
+ }
+ 
++/* Three VBIF/NTC/VBIF conversions, each with 2 + 32 ms of polling and
++ * 1 ms for settling and overhead. Per-poll timeouts alone do not bound
++ * scheduling stalls between conversions, even if both rails agree.
++ */
++#define BFG_TEMP_MAX_NS (105ULL * NSEC_PER_MSEC)
++
++static int fg_read_temp(struct bfg *g, int *out)
++{
++	u64 start, end;
++	int ret, temp;
++
++	start = ktime_get_boottime_ns();
++	ret = bfg_temperature(&g->adc, g->drift_mv, &temp);
++	if (ret)
++		return ret;
++	end = ktime_get_boottime_ns();
++	if (end < start || end - start > BFG_TEMP_MAX_NS)
++		return -ESTALE;
++	*out = temp;
++	return 0;
++}
++
+ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
+ {
+ 	struct bfg_raw raw;
+@@ -78,7 +100,7 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
+ 	if (g->sleeping)
+ 		return -EHOSTDOWN;
+ 	if (prop == POWER_SUPPLY_PROP_TEMP)
+-		return bfg_temperature(&g->adc, g->drift_mv, out);
++		return fg_read_temp(g, out);
+ 	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
+ 		ret = bfg_convert(&g->adc, 0, &mv);
+ 		if (ret)
+diff --git a/drivers/soc/mediatek/begonia_android_obs.c b/drivers/soc/mediatek/begonia_android_obs.c
+index a966a654f..0183cd69f 100644
+--- a/drivers/soc/mediatek/begonia_android_obs.c
++++ b/drivers/soc/mediatek/begonia_android_obs.c
+@@ -236,9 +236,16 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
+ }
+ 
+ #ifdef CONFIG_BEGONIA_E9_OBS
++#include <linux/bitmap.h>
++#include <linux/ratelimit.h>
+ #include <linux/reboot.h>
+ #include "begonia_e9.h"
+ 
++/* Reserve one notice per label per boot even during an init restart storm. */
++static DECLARE_BITMAP(e9_seen, ARRAY_SIZE(e9_names));
++static DEFINE_RATELIMIT_STATE(e9_repeats, DEFAULT_RATELIMIT_INTERVAL,
++			      DEFAULT_RATELIMIT_BURST);
++
+ static int e9_reboot(struct notifier_block *nb, unsigned long action, void *data)
+ {
+ 	const char *kind = action == SYS_POWER_OFF ? "poweroff" :
+@@ -283,11 +290,11 @@ static void aobs_trace_exec(void *ignore, struct task_struct *p,
+ 		return;
+ #ifdef CONFIG_BEGONIA_E9_OBS
+ 	{
+-		const char *label = e9_label(bprm->filename);
++		int id = e9_index(bprm->filename);
+ 
+-		if (label)
+-			pr_notice_ratelimited("E9 exec=%s pid=%d ppid=%d ns=%llu\n",
+-				label, task_tgid_nr(p), ppid, ktime_get_boottime_ns());
++		if (id >= 0 && (!test_and_set_bit(id, e9_seen) || __ratelimit(&e9_repeats)))
++			pr_notice("E9 exec=%s pid=%d ppid=%d ns=%llu\n",
++				e9_names[id].label, task_tgid_nr(p), ppid, ktime_get_boottime_ns());
+ 	}
+ #endif
+ 	stage = aobs_classify_exec(pathbuf, p->comm);
+diff --git a/drivers/soc/mediatek/begonia_e9.h b/drivers/soc/mediatek/begonia_e9.h
+index 2bff1882b..58744ef1e 100644
+--- a/drivers/soc/mediatek/begonia_e9.h
++++ b/drivers/soc/mediatek/begonia_e9.h
+@@ -2,28 +2,36 @@
+ #ifndef BEGONIA_E9_H
+ #define BEGONIA_E9_H
+ /* Fixed labels only. Neither launch nor a reboot request implies completion. */
+-static inline const char *e9_label(const char *path)
++static const struct { const char *path, *label; } e9_names[] = {
++	{ "/init", "root_init" },
++	{ "/system/bin/init", "system_init" },
++	{ "/system/bin/servicemanager", "servicemanager" },
++	{ "/system/bin/hwservicemanager", "hwservicemanager" },
++	{ "/system/bin/vold", "vold" },
++	{ "/system/bin/apexd", "apexd" },
++	{ "/system/bin/surfaceflinger", "surfaceflinger" },
++	{ "/vendor/bin/hw/android.hardware.health@2.0-service", "health20" },
++	{ "/vendor/bin/hw/android.hardware.health@2.1-service", "health21" },
++	{ "/vendor/bin/hw/android.hardware.health-service.example", "health_aidl" },
++	{ "/vendor/bin/hw/android.hardware.keymaster@4.0-service", "keymaster40" },
++	{ "/vendor/bin/hw/android.hardware.keymaster@4.1-service", "keymaster41" },
++};
++
++static inline int e9_index(const char *path)
+ {
+-	static const struct { const char *path, *label; } names[] = {
+-		{ "/init", "root_init" },
+-		{ "/system/bin/init", "system_init" },
+-		{ "/system/bin/servicemanager", "servicemanager" },
+-		{ "/system/bin/hwservicemanager", "hwservicemanager" },
+-		{ "/system/bin/vold", "vold" },
+-		{ "/system/bin/apexd", "apexd" },
+-		{ "/system/bin/surfaceflinger", "surfaceflinger" },
+-		{ "/vendor/bin/hw/android.hardware.health@2.0-service", "health20" },
+-		{ "/vendor/bin/hw/android.hardware.health@2.1-service", "health21" },
+-		{ "/vendor/bin/hw/android.hardware.health-service.example", "health_aidl" },
+-		{ "/vendor/bin/hw/android.hardware.keymaster@4.0-service", "keymaster40" },
+-		{ "/vendor/bin/hw/android.hardware.keymaster@4.1-service", "keymaster41" },
+-	};
+ 	unsigned int i;
+ 
+-	for (i = 0; path && i < ARRAY_SIZE(names); i++)
+-		if (!strcmp(path, names[i].path))
+-			return names[i].label;
+-	return NULL;
++	for (i = 0; path && i < ARRAY_SIZE(e9_names); i++)
++		if (!strcmp(path, e9_names[i].path))
++			return i;
++	return -1;
++}
++
++static inline const char *e9_label(const char *path)
++{
++	int id = e9_index(path);
++
++	return id >= 0 ? e9_names[id].label : NULL;
+ }
+ 
+ static inline const char *e9_reason(const char *s)
+diff --git a/drivers/spi/spi-mt65xx.c b/drivers/spi/spi-mt65xx.c
+index 4e684e7b5..188786b43 100644
+--- a/drivers/spi/spi-mt65xx.c
++++ b/drivers/spi/spi-mt65xx.c
+@@ -4,6 +4,7 @@
+  * Author: Leilk Liu <leilk.liu@mediatek.com>
+  */
+ 
++#include <linux/begonia_bus_record.h>
+ #include <linux/clk.h>
+ #include <linux/device.h>
+ #include <linux/err.h>
+@@ -295,6 +296,14 @@ static int begonia_spi5_finish(struct spi_master *master, struct spi_message *ms
+ 		return 0;
+ 	m->trace_msg = NULL;
+ 	period = (m->trace_cfg2 & 0xffff) + (m->trace_cfg2 >> 16) + 2;
++	begonia_bus_record(E71_SPI,
++		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
++		master->bus_num, msg->spi->chip_select, m->trace_pad,
++		m->spi_clk_hz, m->trace_rate, m->trace_speed, m->trace_cfg2,
++		m->trace_transfers ? m->trace_rate / period : 0,
++		m->trace_edges, m->trace_cs, m->trace_transfers,
++		m->trace_len[0], m->trace_len[1], m->trace_len[2], m->trace_len[3],
++		msg->actual_length, msg->status);
+ 	dev_info_ratelimited(&msg->spi->dev,
+ 		"E71 bus=%d cs=%u pad=%#x clk_cached=%u clk_ccf=%u req=%u cfg2=%#x derived_hz=%u callbacks=%u release_bits_lsb=%#x xfers=%u first4=%u/%u/%u/%u actual=%u rc=%d\n",
+ 		master->bus_num, msg->spi->chip_select, m->trace_pad,
+diff --git a/include/linux/begonia_bus_record.h b/include/linux/begonia_bus_record.h
+new file mode 100644
+index 000000000..c597852c0
+--- /dev/null
++++ b/include/linux/begonia_bus_record.h
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef BEGONIA_BUS_RECORD_H
++#define BEGONIA_BUS_RECORD_H
++#include <linux/compiler_attributes.h>
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++enum e71_lane { E71_PAD, E71_SPI, E71_PMU, E71_LANES };
++void begonia_bus_record(enum e71_lane lane, const char *fmt, ...) __printf(2, 3);
++#endif
++#endif

@@ -669,6 +669,18 @@ static int nvt_write_firmware_locked(struct nvt_ts_data *ts,
 	return 0;
 }
 
+static inline bool nvt_panel_current(struct nvt_ts_data *ts)
+{
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	u8 now[BEGONIA_LOCKDOWN_SIZE];
+
+	return !begonia_panel_get_lockdown(now, sizeof(now)) &&
+		!memcmp(now, ts->measured_panel, sizeof(now));
+#else
+	return true;
+#endif
+}
+
 static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
 					const struct nvt_fw_pkg *pkg)
 {
@@ -688,6 +700,11 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
 	}
 #endif
 	for (retry = 0; retry < 3; retry++) {
+		/* Firmware lookup, retry backoff, reset and transfer can each
+		 * span panel unprepare. Stale evidence is not a bus retry.
+		 */
+		if (!nvt_panel_current(ts))
+			return -ESTALE;
 		dev_info(ts->dev,
 			 NVT_LOG_PREFIX "firmware download attempt %d: %s (%zu bytes, %u partitions)\n",
 			 retry + 1, ts->fw_name, pkg->fw->size,
@@ -695,6 +712,8 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
 		ret = nvt_bootloader_reset_locked(ts);
 		if (ret)
 			goto fail;
+		if (!nvt_panel_current(ts))
+			return -ESTALE;
 		ret = nvt_write_firmware_locked(ts, pkg);
 		if (ret)
 			goto fail;
@@ -707,6 +726,8 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
 		ret = nvt_fw_crc_enable_locked(ts);
 		if (ret)
 			goto fail;
+		if (!nvt_panel_current(ts))
+			return -ESTALE;
 		ret = nvt_boot_ready_locked(ts);
 		if (ret)
 			goto fail;
@@ -1017,25 +1038,12 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
 		 NVT_LOG_PREFIX "firmware parsed: %u partitions, write size 0x%zx\n",
 		 pkg.nr_parts, pkg.need_write_size);
 
-#ifdef CONFIG_BEGONIA_E72_PANEL
-	/* A blocking firmware lookup can span panel unprepare/re-probe. */
-	{
-		u8 now[BEGONIA_LOCKDOWN_SIZE];
-
-		ret = begonia_panel_get_lockdown(now, sizeof(now));
-		if (ret || memcmp(now, ts->measured_panel, sizeof(now))) {
-			nvt_fw_pkg_release(&pkg);
-			begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
-				NVT_LAD_FAIL, -ESTALE, "panel no longer confirmed before SRAM");
-			return -ESTALE;
-		}
-	}
-#endif
 	ret = nvt_download_firmware_locked(ts, &pkg);
 	nvt_fw_pkg_release(&pkg);
 	if (ret) {
 		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
 					      NVT_LAD_FAIL, ret,
+					      ret == -ESTALE ? "panel no longer confirmed during SRAM load" :
 					      "firmware SRAM download/verify failed");
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "firmware SRAM download failed: %d\n", ret);

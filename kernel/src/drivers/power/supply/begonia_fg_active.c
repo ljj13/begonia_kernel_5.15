@@ -65,6 +65,28 @@ static int fg_scale(struct bfg *g, struct bfg_raw *raw, bool average, int *ua)
 	return 0;
 }
 
+/* Three VBIF/NTC/VBIF conversions, each with 2 + 32 ms of polling and
+ * 1 ms for settling and overhead. Per-poll timeouts alone do not bound
+ * scheduling stalls between conversions, even if both rails agree.
+ */
+#define BFG_TEMP_MAX_NS (105ULL * NSEC_PER_MSEC)
+
+static int fg_read_temp(struct bfg *g, int *out)
+{
+	u64 start, end;
+	int ret, temp;
+
+	start = ktime_get_boottime_ns();
+	ret = bfg_temperature(&g->adc, g->drift_mv, &temp);
+	if (ret)
+		return ret;
+	end = ktime_get_boottime_ns();
+	if (end < start || end - start > BFG_TEMP_MAX_NS)
+		return -ESTALE;
+	*out = temp;
+	return 0;
+}
+
 static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
 {
 	struct bfg_raw raw;
@@ -78,7 +100,7 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 	if (g->sleeping)
 		return -EHOSTDOWN;
 	if (prop == POWER_SUPPLY_PROP_TEMP)
-		return bfg_temperature(&g->adc, g->drift_mv, out);
+		return fg_read_temp(g, out);
 	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW) {
 		ret = bfg_convert(&g->adc, 0, &mv);
 		if (ret)

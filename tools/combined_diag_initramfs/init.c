@@ -452,6 +452,7 @@ static size_t b3_b64_encode(const unsigned char *in, size_t n, char *out)
  */
 static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
 {
+    static int torn;
     size_t off = 0;
     ssize_t total = 0;
 
@@ -473,7 +474,7 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
         size_t l = nl ? (size_t)(nl - (buf + off)) + 1u : len - off;
         const char *sp = memchr(buf + off, ' ', l);
         size_t tl = sp ? (size_t)(sp - (buf + off)) : l;
-        char typ[32], b64[8192], frame[9000];
+        char typ[32], b64[8192 + 1], frame[9000];
         size_t b64n, i;
         uint32_t crc;
         unsigned long long seq;
@@ -508,13 +509,22 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
                       (unsigned long)l, crc, b64);
         if (fn <= 0 || (size_t)fn >= sizeof(frame))
             return total ? total : -E2BIG;
+        /* Never append a new HELLO or END to a known incomplete B3 line.
+         * A delimiter is not an acknowledgement: retain the sequence gap. */
+        if (torn) {
+            if (acm_write_raw("\n", 1, 100) != 1)
+                return total ? total : -EIO;
+            torn = 0;
+        }
         wr = acm_write_raw(frame, (size_t)fn, budget_ms);
         if (wr < 0)
             return total ? total : wr;
         /* A torn B3 envelope cannot be resumed at the next inner line.  Report
          * failure instead of counting envelope bytes as acknowledged input. */
-        if (wr != (ssize_t)fn)
+        if (wr != (ssize_t)fn) {
+            torn = wr > 0;
             return total ? total : -EIO;
+        }
         total += (ssize_t)l;
         off += l;
     }
@@ -2914,6 +2924,11 @@ static void detail_emit_record(struct detail_tx *tx, size_t len)
     }
     tx->seq++;
     tx->records++;
+    /* Bound regulator KV bursts without removing decoded records. Limit
+     * deliberate delay to 512 ms per command, even on oversized input. */
+    if (tx->proto == 3 && tx->records <= 2048 && !(tx->records % 8) &&
+        !strcmp(tx->cmd, "REGULATOR_DETAIL"))
+        usleep(2000);
 }
 
 static void detail_emit_kv(struct detail_tx *tx, size_t line, size_t offset,

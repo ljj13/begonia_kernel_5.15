@@ -27,6 +27,7 @@
  * offset table below is copied verbatim from the 4.14 driver.
  */
 
+#include <linux/begonia_bus_record.h>
 #include <linux/module.h>
 #include "pinctrl-mtk-mt6785.h"
 #include "pinctrl-paris.h"
@@ -886,6 +887,10 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
 			rc = mtk_hw_get_value(hw, desc, PINCTRL_PIN_REG_IES, &p->ies);
 		if (rc)
 			return rc;
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+		begonia_bus_record(E71_PAD, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
+				   pins[i], p->mode, p->dir, p->dout, p->ies);
+#endif
 		dev_info(hw->dev, "SPI5_A pad=%u mode=%d dir=%d do=%d ies=%d\n",
 			 pins[i], p->mode, p->dir, p->dout, p->ies);
 	}
@@ -900,6 +905,11 @@ int begonia_spi5_pads(int irq_gpio, int reset_gpio)
 			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DIR, &dir);
 		if (!rc)
 			rc = mtk_hw_get_value(hw, tddi, PINCTRL_PIN_REG_DO, &out);
+		if (rc)
+			begonia_bus_record(E71_PAD, "pad44 unavailable rc=%d\n", rc);
+		else
+			begonia_bus_record(E71_PAD, "pad44 mode=%d dir=%d do=%d read-only\n",
+					   mode, dir, out);
 		if (!rc)
 			dev_info(hw->dev, "E71 TDDI/LCM pad44 mode=%d dir=%d do=%d read-only\n",
 				 mode, dir, out);

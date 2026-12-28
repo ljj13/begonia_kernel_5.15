@@ -7,6 +7,7 @@
  * firmware status.  It never changes the touch driver's behaviour and
  * exposes a read-only /proc/begonia_touch_diag view.
  */
+#include <linux/begonia_bus_record.h>
 #include <linux/bitops.h>
 #include <linux/input.h>
 #include <linux/kernel.h>
@@ -726,6 +727,63 @@ void begonia_e6_park(int rc)
 	WRITE_ONCE(e6_park, rc);
 }
 
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+/* Per-source first observations: no payload, no MMIO, no dynamic allocation.
+ * Rows are immutable once published. A read uses one common high water mark.
+ */
+#define E71_WIDTH 320
+struct e71_log {
+	unsigned int count, lost;
+	char row[8][E71_WIDTH];
+};
+static struct e71_log e71_log[E71_LANES];
+static DEFINE_SPINLOCK(e71_lock);
+
+void begonia_bus_record(enum e71_lane lane, const char *fmt, ...)
+{
+	struct e71_log *log;
+	unsigned long flags;
+	va_list args;
+	int n;
+
+	if ((unsigned int)lane >= E71_LANES)
+		return;
+	log = &e71_log[lane];
+	spin_lock_irqsave(&e71_lock, flags);
+	if (log->count < ARRAY_SIZE(log->row)) {
+		va_start(args, fmt);
+		n = vsnprintf(log->row[log->count], E71_WIDTH, fmt, args);
+		va_end(args);
+		if (n > 0 && n < E71_WIDTH) {
+			log->count++;
+			goto out;
+		}
+	}
+	if (log->lost != UINT_MAX)
+		log->lost++;
+out:
+	spin_unlock_irqrestore(&e71_lock, flags);
+}
+
+static void e71_show(struct seq_file *m)
+{
+	unsigned int count[E71_LANES], lost[E71_LANES], i, j;
+	unsigned long flags;
+
+	spin_lock_irqsave(&e71_lock, flags);
+	for (i = 0; i < E71_LANES; i++) {
+		count[i] = e71_log[i].count;
+		lost[i] = e71_log[i].lost;
+	}
+	spin_unlock_irqrestore(&e71_lock, flags);
+	for (i = 0; i < E71_LANES; i++) {
+		seq_printf(m, "bus_trace lane=%u retained=%u lost=%u\n", i, count[i], lost[i]);
+		for (j = 0; j < count[i]; j++)
+			seq_puts(m, e71_log[i].row[j]);
+	}
+}
+#endif
+
 static void e6_show(struct seq_file *m)
 {
 	typeof(e6_rows) rows;
@@ -759,6 +817,9 @@ static int btd_show(struct seq_file *m, void *v)
 	begonia_touch_diag_get(pinfo);
 #ifdef CONFIG_BEGONIA_E6_TRACE
 	e6_show(m);
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	e71_show(m);
+#endif
 #endif
 #define info (*pinfo)
 	seq_printf(m, "driver: %s\n", info.driver[0] ? info.driver : "none");

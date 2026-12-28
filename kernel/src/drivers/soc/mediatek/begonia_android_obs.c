@@ -236,8 +236,15 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
 }
 
 #ifdef CONFIG_BEGONIA_E9_OBS
+#include <linux/bitmap.h>
+#include <linux/ratelimit.h>
 #include <linux/reboot.h>
 #include "begonia_e9.h"
+
+/* Reserve one notice per label per boot even during an init restart storm. */
+static DECLARE_BITMAP(e9_seen, ARRAY_SIZE(e9_names));
+static DEFINE_RATELIMIT_STATE(e9_repeats, DEFAULT_RATELIMIT_INTERVAL,
+			      DEFAULT_RATELIMIT_BURST);
 
 static int e9_reboot(struct notifier_block *nb, unsigned long action, void *data)
 {
@@ -283,11 +290,11 @@ static void aobs_trace_exec(void *ignore, struct task_struct *p,
 		return;
 #ifdef CONFIG_BEGONIA_E9_OBS
 	{
-		const char *label = e9_label(bprm->filename);
+		int id = e9_index(bprm->filename);
 
-		if (label)
-			pr_notice_ratelimited("E9 exec=%s pid=%d ppid=%d ns=%llu\n",
-				label, task_tgid_nr(p), ppid, ktime_get_boottime_ns());
+		if (id >= 0 && (!test_and_set_bit(id, e9_seen) || __ratelimit(&e9_repeats)))
+			pr_notice("E9 exec=%s pid=%d ppid=%d ns=%llu\n",
+				e9_names[id].label, task_tgid_nr(p), ppid, ktime_get_boottime_ns());
 	}
 #endif
 	stage = aobs_classify_exec(pathbuf, p->comm);

@@ -4,6 +4,7 @@
  * Author: Xudong Chen <xudong.chen@mediatek.com>
  */
 
+#include <linux/begonia_bus_record.h>
 #include <linux/clk.h>
 #include <linux/completion.h>
 #include <linux/delay.h>
@@ -1076,6 +1077,13 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 	    (!ret || (i2c->irq_stat & (I2C_HS_NACKERR | I2C_ACKERR)))) {
 		u16 stat = READ_ONCE(i2c->irq_stat);
 
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+		begonia_bus_record(E71_PMU,
+			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
+			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
+			!!(stat & I2C_ACKERR), !!(stat & I2C_HS_NACKERR),
+			!!(stat & I2C_ARB_LOST), !!(stat & I2C_TRANSAC_COMP));
+#endif
 		dev_warn_ratelimited(i2c->dev,
 			"Begonia PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
 			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
