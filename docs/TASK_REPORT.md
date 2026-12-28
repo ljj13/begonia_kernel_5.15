@@ -5246,3 +5246,11 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 - 补丁134，common b6c93ae7cfb50af06b328455b920599d2e7a88cb，tree 4d6e9ce38135dcb2fa80aac4d03f6f4ce4b06944。p351_fg01 本地 Thin-LTO 成功。新增严格空布尔独占声明和全树可用的 stock gauge/auxadc/GM30/timer 冲突拒绝。禁用节点 overlay 在历史 FDT 副本合并后状态 disabled，不随镜像启用。不能据此证明固件侧已释放所有权。
 - 原厂 DT R_FG_VALUE=5、CAR_TUNE_VALUE=100 不直接作为实验标定。容量曲线须配显式 xiaomi,car-pah-per-tick；按 pAh 累计并同步调整连续性边界，不把名义 85 nAh 当实测。尚无经验证 Rfg、曲线、NTC 温度或真实 SOC。保留被动电池和 MT6360 OF 观察，主动 FG 单独命名，不控制充电。SMB1351 未在此目标启用，仅复测独立读取协议。
 - UBSan 170002 比例输入、260002 正负边界与拒绝、200000 分数步；FG 18 故障、4096 VBIF、锁存释放及 ADC 隔离；双充电芯片 2×65536 状态对和12个超时通过。均非现场采样。
+- 更新：97122c36，CI 52259817536 与 full-build 52259818540 成功。Windows p3c51_fg_offline_97122c36 11/11。
+
+## §91 P3-C.52 E9 Android 启动观测（未签名、仅离线）
+- ce52023541622424f9d0e1f3aa4fbf1a3ded2173，补丁135，common 005b5f1e33c93968228fafdbd20f3d4d422536ea，tree 1c1ad8031855bb604de439eeb4733e33afcfd80d。首次配置被 dash2 显式禁用 TEEI/ION 拒绝；改为独立配置，保留 simpledrm、PSCI guard、RTC marker、触摸隔离，关闭原生 DRM 和主动 FG。p352_e902 本地 Thin-LTO 成功，实链 aobs_trace_exec/exit、aobs_mount_ret、e9_reboot。启用 Binder/FunctionFS/ION/TEEI Keymaster 结果计数，不能据此认定 HAL、解密或认证成功。SELinux、dm-verity、文件加密和 pstore console 配置保留。
+- 原 boot v2 取自本机 64 MiB 恢复原件。Android ramdisk 1819262 B 逐字节一致，SHA256 4ccef73958fe3fd21b029efaa95a215e30be4b62ee7416d80dcecb02a47bf2be；不替换 init、不注入服务。只追加 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2。离线中间件 18104320 B SHA256 e848e179c4046d31390fa5e83e1dbb186daf18471a5fe7dd9a698614c1e160df，结构 15/15。原件有 AVBf，新工件没有有效签名，未通过 AVB 信任链验证；须按正式授权签名流程另行验证，不能用于刷写。未修改 vbmeta 或验证策略。
+- 无 ADB 取证：后续获准实验须保留同一启动的 ramoops console，关联 BEGONIA_ANDROID_OBS、BEGONIA_ANDROID_LINEAGE 与 E9 exec/shutdown 标签。按 PID 1 的 /init、/system/bin/init 和 SELinux、挂载返回值判断进度；挂载点与 dm-/sd 名称仅为线索，另需 UFS、device mapper 表和动态分区证据。APEX 挂载与 apexd 启动分开；servicemanager、hwservicemanager、vold、Health、Keymaster、SurfaceFlinger 仅记录命中的执行路径，非服务就绪。Zygote/system_server 依赖父子链和改名。SystemUI、sys.boot_completed 需同期可信用户态记录；没有证据标未知。重启通知器只标记动作、PID1 与白名单原因，不解析敏感参数，不推断关机根因。断电、限流、路径差异和日志覆盖均可能丢记录。
+- 12750 路径变异及原因脱敏、19 个观测解析测试通过。CI 52267532375 成功。Windows p3c52_e9_offline_ce520235 16/16。四套交付另用 Python 复算清单与载荷 54/54。无真机启动结论，无新增写入、无重启，E6 额度已耗尽，B 线冻结。
+- E9 同一工程提交云端 Thin-LTO full-build 52267534351 成功。
