@@ -1,0 +1,224 @@
+From b6c93ae7cfb50af06b328455b920599d2e7a88cb Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 16:46:35 +0800
+Subject: [PATCH] power: begonia: check FG consumers and accumulate calibrated
+ CAR in pAh
+
+---
+ BUILD.bazel                                   | 57 +++++++++++++++++++
+ arch/arm64/configs/begonia_gki_p351_fg.config |  5 ++
+ drivers/power/supply/Kconfig                  |  5 ++
+ drivers/power/supply/begonia_fg_active.c      | 41 +++++++++++++
+ drivers/power/supply/begonia_fg_track.h       | 22 +++++++
+ 5 files changed, 130 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p351_fg.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 307382b49..2be1c1b8c 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6515,3 +6515,60 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p351_fg_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p351_fg",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p351_fg_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_combined_safe.config",
++        "arch/arm64/configs/begonia_gki_p351_fg.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p351_fg_dist",
++    data = [
++        ":kernel_aarch64_begonia_p351_fg",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p351_fg.config b/arch/arm64/configs/begonia_gki_p351_fg.config
+new file mode 100644
+index 000000000..7dac4b74d
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p351_fg.config
+@@ -0,0 +1,5 @@
++CONFIG_BEGONIA_FG_ACTIVE=y
++CONFIG_BEGONIA_MT6360_OF_ONLY=y
++CONFIG_BEGONIA_E8_LAB=y
++
++CONFIG_BEGONIA_E81_CALIBRATED=y
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 9271c2f77..8c981575f 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -973,3 +973,8 @@ config BEGONIA_E8_LAB
+ 	  A single explicit lab child of the Begonia PMIC is required.
+ 	  Never synthesize an active owner from vendor nodes. Log the I2C
+ 	  IRQ snapshot on PMU transfer failures without retries or new IO.
++
++config BEGONIA_E81_CALIBRATED
++	bool "Begonia: require calibrated CAR scale and separate ADC ownership"
++	depends on BEGONIA_E8_LAB
++	default n
+diff --git a/drivers/power/supply/begonia_fg_active.c b/drivers/power/supply/begonia_fg_active.c
+index 9e7badf02..7f104c78c 100644
+--- a/drivers/power/supply/begonia_fg_active.c
++++ b/drivers/power/supply/begonia_fg_active.c
+@@ -110,8 +110,13 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
+ 	case POWER_SUPPLY_PROP_CAPACITY:
+ 		if (!g->anchored)
+ 			return track_err ?: -ENODATA;
++#ifdef CONFIG_BEGONIA_E81_CALIBRATED
++		charge = clamp_t(s64, g->base_uah + div_s64(g->track.delta_pah, 1000000),
++				 0, g->full);
++#else
+ 		charge = clamp_t(s64, g->base_uah + div_s64(g->track.delta_nah, 1000),
+ 				 0, g->full);
++#endif
+ 		*out = prop == POWER_SUPPLY_PROP_CAPACITY ?
+ 			div_s64(charge * 100, g->full) : charge;
+ 		return 0;
+@@ -160,6 +165,17 @@ static int fg_profile(struct bfg *g, struct device_node *np)
+ 	const unsigned char *prop;
+ 	int len = 0, ret;
+ 
++#ifdef CONFIG_BEGONIA_E81_CALIBRATED
++	if (of_find_property(np, key, NULL)) {
++		const char *scale = "xiaomi,car-pah-per-tick";
++
++		if (of_property_count_u32_elems(np, scale) != 1 ||
++		    of_property_read_u32(np, scale, &g->track.pah_per_tick))
++			return -EINVAL;
++	} else if (of_find_property(np, "xiaomi,car-pah-per-tick", NULL)) {
++		return -EINVAL;
++	}
++#endif
+ 	if (!of_find_property(np, key, NULL))
+ 		return (lk || fixed || of_find_property(np, bounds, NULL) ||
+ 			of_find_property(np, limit, NULL)) ? -EINVAL : 0;
+@@ -252,6 +268,31 @@ static int fg_probe(struct platform_device *pdev)
+ 	    of_property_count_strings(np, "compatible") != 1 ||
+ 	    !of_device_is_compatible(np, "xiaomi,begonia-mt6359-fg-lab"))
+ 		return -EINVAL;
++#endif
++#ifdef CONFIG_BEGONIA_E81_CALIBRATED
++	{
++		static const struct of_device_id competing[] = {
++			{ .compatible = "mediatek,mt6359_gauge" },
++			{ .compatible = "mediatek,mt6359-auxadc" },
++			{ .compatible = "mediatek,bat_gm30" },
++			{ .compatible = "mediatek,gauge_timer_service" },
++			{}
++		};
++		struct device_node *other;
++
++		int len;
++
++		/* A DT assertion alone cannot transfer a live vendor owner. */
++		if (!of_find_property(np, "xiaomi,exclusive-fg-and-auxadc", &len) || len)
++			return -EINVAL;
++		for_each_matching_node(other, competing) {
++			if (of_device_is_available(other)) {
++				dev_err(dev, "conflicting FG/ADC consumer %pOF\n", other);
++				of_node_put(other);
++				return -EBUSY;
++			}
++		}
++	}
+ #endif
+ 	chip = dev_get_drvdata(dev->parent);
+ 	if (!chip || !chip->regmap)
+diff --git a/drivers/power/supply/begonia_fg_track.h b/drivers/power/supply/begonia_fg_track.h
+index c8d61a865..a58787172 100644
+--- a/drivers/power/supply/begonia_fg_track.h
++++ b/drivers/power/supply/begonia_fg_track.h
+@@ -8,11 +8,21 @@
+ struct bfg_track {
+ 	u64 start_ms, end_ms;
+ 	u32 car, max_ua, burst, gap_ms;
++#ifdef CONFIG_BEGONIA_E81_CALIBRATED
++	u32 pah_per_tick;
++	s64 delta_pah;
++#else
+ 	s64 delta_nah;
++#endif
+ };
+ 
+ static int bfg_track_limits(const struct bfg_track *t)
+ {
++#ifdef CONFIG_BEGONIA_E81_CALIBRATED
++	/* Even 20 A for one hour at 40 nAh is below half wrap. */
++	if (t->pah_per_tick < 40000 || t->pah_per_tick > 170000)
++		return -ERANGE;
++#endif
+ 	/* At most 20 A x 1 h = 235294118 ticks, well below half wrap. */
+ 	if (!t->max_ua || t->max_ua > 20000000 ||
+ 	    !t->gap_ms || t->gap_ms > 3600000 || t->burst > 65535)
+@@ -38,6 +48,17 @@ static int bfg_track_sample(struct bfg_track *t, u32 car, u64 start,
+ 	 * uA * ms = 3600 nAh; allow one quantization tick per interval.
+ 	 */
+ 	dt = end - t->start_ms + 1;
++#ifdef CONFIG_BEGONIA_E81_CALIBRATED
++	/* Max numerator 7.21e16, divisor fits u32. Retain fractional nAh. */
++	limit *= 1000;
++	if (magnitude > div_u64(dt * t->max_ua * 1000, 3600 * t->pah_per_tick) +
++	    1 + t->burst || t->delta_pah < -limit || t->delta_pah > limit)
++		return -ERANGE;
++	next = t->delta_pah + ticks * t->pah_per_tick;
++	if (next < -limit || next > limit)
++		return -ERANGE;
++	t->delta_pah = next;
++#else
+ 	if (magnitude > div_u64(dt * t->max_ua, 3600 * 85) + 1 + t->burst)
+ 		return -ERANGE;
+ 	if (t->delta_nah < -limit || t->delta_nah > limit)
+@@ -46,6 +67,7 @@ static int bfg_track_sample(struct bfg_track *t, u32 car, u64 start,
+ 	if (next < -limit || next > limit)
+ 		return -ERANGE;
+ 	t->delta_nah = next;
++#endif
+ 	t->car = car;
+ 	t->start_ms = start;
+ 	t->end_ms = end;

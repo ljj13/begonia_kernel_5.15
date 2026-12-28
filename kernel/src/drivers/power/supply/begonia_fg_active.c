@@ -110,8 +110,13 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 	case POWER_SUPPLY_PROP_CAPACITY:
 		if (!g->anchored)
 			return track_err ?: -ENODATA;
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+		charge = clamp_t(s64, g->base_uah + div_s64(g->track.delta_pah, 1000000),
+				 0, g->full);
+#else
 		charge = clamp_t(s64, g->base_uah + div_s64(g->track.delta_nah, 1000),
 				 0, g->full);
+#endif
 		*out = prop == POWER_SUPPLY_PROP_CAPACITY ?
 			div_s64(charge * 100, g->full) : charge;
 		return 0;
@@ -160,6 +165,17 @@ static int fg_profile(struct bfg *g, struct device_node *np)
 	const unsigned char *prop;
 	int len = 0, ret;
 
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+	if (of_find_property(np, key, NULL)) {
+		const char *scale = "xiaomi,car-pah-per-tick";
+
+		if (of_property_count_u32_elems(np, scale) != 1 ||
+		    of_property_read_u32(np, scale, &g->track.pah_per_tick))
+			return -EINVAL;
+	} else if (of_find_property(np, "xiaomi,car-pah-per-tick", NULL)) {
+		return -EINVAL;
+	}
+#endif
 	if (!of_find_property(np, key, NULL))
 		return (lk || fixed || of_find_property(np, bounds, NULL) ||
 			of_find_property(np, limit, NULL)) ? -EINVAL : 0;
@@ -252,6 +268,31 @@ static int fg_probe(struct platform_device *pdev)
 	    of_property_count_strings(np, "compatible") != 1 ||
 	    !of_device_is_compatible(np, "xiaomi,begonia-mt6359-fg-lab"))
 		return -EINVAL;
+#endif
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+	{
+		static const struct of_device_id competing[] = {
+			{ .compatible = "mediatek,mt6359_gauge" },
+			{ .compatible = "mediatek,mt6359-auxadc" },
+			{ .compatible = "mediatek,bat_gm30" },
+			{ .compatible = "mediatek,gauge_timer_service" },
+			{}
+		};
+		struct device_node *other;
+
+		int len;
+
+		/* A DT assertion alone cannot transfer a live vendor owner. */
+		if (!of_find_property(np, "xiaomi,exclusive-fg-and-auxadc", &len) || len)
+			return -EINVAL;
+		for_each_matching_node(other, competing) {
+			if (of_device_is_available(other)) {
+				dev_err(dev, "conflicting FG/ADC consumer %pOF\n", other);
+				of_node_put(other);
+				return -EBUSY;
+			}
+		}
+	}
 #endif
 	chip = dev_get_drvdata(dev->parent);
 	if (!chip || !chip->regmap)

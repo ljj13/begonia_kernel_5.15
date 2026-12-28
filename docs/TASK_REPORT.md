@@ -5240,3 +5240,9 @@ E5审计完整文本在 `_scratch/p329_e5_preflight.md`，受控测试与结果�
 ## §89 P3-C.50 E7.2 实测面板交接（仅编译）
 - 补丁133，common f96d7c29a68a9a6a8752af4af0d511a8f3374433，tree b3de64bcaa7d1d9795ea36eb2cc39d0e223618a1。现场 /chosen/atag,videolfb 56 字节，偏移 20 为 csot_fhd_nt36672a_dsi_vdo_lcm_drv；独立 lcmname 却为 nt35695_fhd_dsi_cmd_truly_rt5081_drv。原始标签只用于否决不一致，绝不生成 lockdown。真实标签 UBSan 65537 长度和 14280 变异通过。
 - 新目标将原生 DSI 的 CSOT 实测八字节、严格双配置映射、SPI 分段及 pad 校验联合；CSOT 53/42 对 fw01，Tianma 46/36 对 fw02（十六进制），本目标不允许将 CSOT 读取方法用于 Tianma。请求固件后、首次 SRAM 写前再次比较面板缓存，失效即拒绝；这不是整个传输期间的面板锁。p350_e7201 Thin-LTO 实链 begonia_panel_get_lockdown、nvt_split_sync、nvt_download_firmware_locked、nvt_fw_work_fn、nvt_ts_irq_thread，ID_ONLY 关闭。stock DT 未授权原生面板读，尚无 5.15 实机有效 trim、SRAM、IRQ 或多指坐标，不能当作可刷版本。
+- 更新：6b599c5b，CI 52254345374 和 full-build 52254346731 均成功，Windows p3c50_e72_offline_6b599c5b 11/11。
+
+## §90 P3-C.51 E8.1 主动 FG 独立校准目标
+- 补丁134，common b6c93ae7cfb50af06b328455b920599d2e7a88cb，tree 4d6e9ce38135dcb2fa80aac4d03f6f4ce4b06944。p351_fg01 本地 Thin-LTO 成功。新增严格空布尔独占声明和全树可用的 stock gauge/auxadc/GM30/timer 冲突拒绝。禁用节点 overlay 在历史 FDT 副本合并后状态 disabled，不随镜像启用。不能据此证明固件侧已释放所有权。
+- 原厂 DT R_FG_VALUE=5、CAR_TUNE_VALUE=100 不直接作为实验标定。容量曲线须配显式 xiaomi,car-pah-per-tick；按 pAh 累计并同步调整连续性边界，不把名义 85 nAh 当实测。尚无经验证 Rfg、曲线、NTC 温度或真实 SOC。保留被动电池和 MT6360 OF 观察，主动 FG 单独命名，不控制充电。SMB1351 未在此目标启用，仅复测独立读取协议。
+- UBSan 170002 比例输入、260002 正负边界与拒绝、200000 分数步；FG 18 故障、4096 VBIF、锁存释放及 ADC 隔离；双充电芯片 2×65536 状态对和12个超时通过。均非现场采样。

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+/plugin/;
+/* Offline schema fixture, NOT a handoff. No calibration, no active sampling.
+ * The stock gauge, timer, GM30 and AUXADC are not disabled by this overlay.
+ * Never infer exclusivity by deleting consumers. A qualified lab DT must
+ * separately establish ownership and provide measured calibration.
+ */
+&{/pwrap@1000d000/mt6359-pmic} {
+	begonia-fg-lab {
+		compatible = "xiaomi,begonia-mt6359-fg-lab";
+		status = "disabled";
+	};
+};

@@ -973,3 +973,8 @@ config BEGONIA_E8_LAB
 	  A single explicit lab child of the Begonia PMIC is required.
 	  Never synthesize an active owner from vendor nodes. Log the I2C
 	  IRQ snapshot on PMU transfer failures without retries or new IO.
+
+config BEGONIA_E81_CALIBRATED
+	bool "Begonia: require calibrated CAR scale and separate ADC ownership"
+	depends on BEGONIA_E8_LAB
+	default n
