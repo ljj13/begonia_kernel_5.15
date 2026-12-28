@@ -11,6 +11,7 @@
 #include "begonia_fg_txn.h"
 #include "begonia_fg_adc.h"
 #include "begonia_fg_seed.h"
+#include "begonia_fg_track.h"
 #include <linux/timekeeping.h>
 
 struct bfg {
@@ -19,7 +20,8 @@ struct bfg {
 	struct bfg_adc adc;
 	u32 drift_mv;
 	struct begonia_bat_profile profile;
-	u32 rfg, tune, full, base_car, base_uah, ocv, lk_deadline_ms;
+	struct bfg_track track;
+	u32 rfg, tune, full, base_uah, ocv, lk_deadline_ms;
 	bool anchored, stopped;
 };
 
@@ -67,7 +69,9 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 {
 	struct bfg_raw raw;
 	int mv, ret;
-	s64 delta, charge;
+	s64 charge;
+	u64 start, end;
+	int track_err = 0;
 
 	if (g->stopped)
 		return -ESHUTDOWN;
@@ -80,13 +84,21 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 		*out = mv * 1000;
 		return 0;
 	}
+	start = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
 	ret = bfg_sample(&g->bus, &raw);
+	end = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
 	if (ret) {
 		/* FG_ON loss/reset cannot be distinguished from a bus fault.
 		 * Keep current sampling usable but never reuse a suspect CAR base.
 		 */
 		g->anchored = false;
 		return ret;
+	}
+	/* Any valid latch can expose a reset, even on a current query. */
+	if (g->anchored) {
+		track_err = bfg_track_sample(&g->track, raw.car, start, end, g->full);
+		if (track_err)
+			g->anchored = false;
 	}
 	switch (prop) {
 	case POWER_SUPPLY_PROP_CURRENT_NOW:
@@ -95,14 +107,9 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
 	case POWER_SUPPLY_PROP_CAPACITY:
 		if (!g->anchored)
-			return -ENODATA;
-		/* 85 nAh per tick, signed modulo-32 difference from boot. */
-		delta = div_s64((s64)(s32)(raw.car - g->base_car) * 85, 1000);
-		if (delta > g->full || delta < -(s64)g->full) {
-			g->anchored = false;
-			return -ERANGE;
-		}
-		charge = clamp_t(s64, g->base_uah + delta, 0, g->full);
+			return track_err ?: -ENODATA;
+		charge = clamp_t(s64, g->base_uah + div_s64(g->track.delta_nah, 1000),
+				 0, g->full);
 		*out = prop == POWER_SUPPLY_PROP_CAPACITY ?
 			div_s64(charge * 100, g->full) : charge;
 		return 0;
@@ -146,13 +153,25 @@ static int fg_profile(struct bfg *g, struct device_node *np)
 	bool fixed = !!of_find_property(np, "xiaomi,boot-ocv-microvolt", NULL);
 	const char *limit = "xiaomi,lk-max-anchor-age-ms";
 	struct device_node *chosen;
+	const char *bounds = "xiaomi,car-envelope-ua-ticks-ms";
+	u32 limits[3];
 	const unsigned char *prop;
 	int len = 0, ret;
 
 	if (!of_find_property(np, key, NULL))
-		return (lk || fixed || of_find_property(np, limit, NULL)) ? -EINVAL : 0;
+		return (lk || fixed || of_find_property(np, bounds, NULL) ||
+			of_find_property(np, limit, NULL)) ? -EINVAL : 0;
 	if (lk == fixed || lk != !!of_find_property(np, limit, NULL))
 		return -EINVAL;
+	if (of_property_count_u32_elems(np, bounds) != 3 ||
+	    of_property_read_u32_array(np, bounds, limits, 3))
+		return -EINVAL;
+	g->track.max_ua = limits[0];
+	g->track.burst = limits[1];
+	g->track.gap_ms = limits[2];
+	ret = bfg_track_limits(&g->track);
+	if (ret)
+		return ret;
 	n = of_property_count_u32_elems(np, key);
 	if (n < 4 || n % 2 || n > BEGONIA_BAT_MAX_PROFILE_ROWS * 2)
 		return -EINVAL;
@@ -222,7 +241,9 @@ static int fg_probe(struct platform_device *pdev)
 	g = devm_kzalloc(dev, sizeof(*g), GFP_KERNEL);
 	if (!g)
 		return -ENOMEM;
-	if (of_property_read_u32(np, "mediatek,r-fg-value", &g->rfg) ||
+	if (of_property_count_u32_elems(np, "mediatek,r-fg-value") != 1 ||
+	    of_property_count_u32_elems(np, "mediatek,car-tune-value") != 1 ||
+	    of_property_read_u32(np, "mediatek,r-fg-value", &g->rfg) ||
 	    of_property_read_u32(np, "mediatek,car-tune-value", &g->tune) ||
 	    !g->rfg || g->rfg > 100 || !g->tune || g->tune > 2000)
 		return -EINVAL;
@@ -252,12 +273,16 @@ static int fg_probe(struct platform_device *pdev)
 		return ret;
 	if (g->bus.restore_off)
 		msleep(100);
+	g->track.start_ms = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
 	ret = bfg_sample(&g->bus, &raw);
+	g->track.end_ms = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
 	if (ret)
 		return ret;
 	if (fg_seed_expired(g))
 		return -ESTALE;
-	g->base_car = raw.car;
+	if (g->full && g->track.end_ms - g->track.start_ms > g->track.gap_ms)
+		return -ESTALE;
+	g->track.car = raw.car;
 	g->anchored = !!g->full;
 	cfg.drv_data = g;
 	cfg.of_node = np;

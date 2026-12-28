@@ -20,9 +20,10 @@ struct begonia_bat_profile {int rows; u32 q[128],v[128];};
 #define div_s64(a,b) ((s64)(a)/(s32)(b))
 #define clamp_t(t,x,a,b) ((t)(x)<(t)(a)?(t)(a):((t)(x)>(t)(b)?(t)(b):(t)(x)))
 #include "begonia_fg_seed.h"
+#include "begonia_fg_track.h"
 #define NSEC_PER_MSEC 1000000
 struct device_node {int lk,fixed,limit,table;};
-struct bfg {struct begonia_bat_profile profile;u32 full,ocv,base_uah,lk_deadline_ms,drift_mv,base_car;int bus,adc;bool stopped,anchored;};
+struct bfg {struct begonia_bat_profile profile;u32 full,ocv,base_uah,lk_deadline_ms,drift_mv;struct bfg_track track;int bus,adc;bool stopped,anchored;};
 struct bfg_raw {u32 car;};
 enum power_supply_property {POWER_SUPPLY_PROP_CURRENT_NOW,POWER_SUPPLY_PROP_CURRENT_AVG,POWER_SUPPLY_PROP_TEMP,POWER_SUPPLY_PROP_VOLTAGE_NOW,POWER_SUPPLY_PROP_CHARGE_COUNTER,POWER_SUPPLY_PROP_CAPACITY};
 static u64 now;
@@ -40,7 +41,9 @@ static void of_node_put(struct device_node *n){assert(n==&chosen);refs--;}
 static const unsigned char *of_get_property(struct device_node *n,const char *s,int *len){assert(n==&chosen && !strcmp(s,"atag,fg_swocv_v"));*len=5;return sample;}
 static int of_property_read_bool(struct device_node *n,const char *s){assert(!strcmp(s,"xiaomi,use-lk-swocv"));return n->lk;}
 static int of_find_property(struct device_node *n,const char *s,void *p){assert(!p);return strstr(s,"boot-ocv")?n->fixed:strstr(s,"discharge-table")?n->table:n->limit;}
-static int of_property_count_u32_elems(struct device_node *n,const char *s){return strstr(s,"table")?4:of_find_property(n,s,NULL);}
+static int cells=3;
+static int of_property_count_u32_elems(struct device_node *n,const char *s){return strstr(s,"envelope")?cells:strstr(s,"table")?4:of_find_property(n,s,NULL);}
+static int of_property_read_u32_array(struct device_node *n,const char *s,u32 *v,int len){assert(n && strstr(s,"envelope") && len==3);v[0]=2000000;v[1]=10;v[2]=30000;return 0;}
 static int of_property_read_u32(struct device_node *n,const char *s,u32 *v){assert(n);*v=strstr(s,"boot-ocv")?4223000:deadline;return 0;}
 static int of_property_read_u32_index(struct device_node *n,const char *s,int i,u32 *v){const u32 table[]={4500,0,3500,40000};assert(n && s);*v=table[i];return 0;}
 '''
@@ -74,9 +77,12 @@ int main(void){
     struct device_node n={1,0,1,1};struct bfg g={0};int val=-1;
     deadline=60001;assert(fg_profile(&g,&n)==-EINVAL);deadline=25000;assert(!fg_profile(&g,&n));
     now=25000000000ULL;assert(!fg_seed_expired(&g));now++;assert(fg_seed_expired(&g));
-    g.anchored=true;g.base_car=UINT32_MAX-499;raw_car=500;
+    cells=2;assert(fg_profile(&g,&n)==-EINVAL);cells=3;
+    g.anchored=true;g.track.car=UINT32_MAX-499;raw_car=500;
     assert(!fg_get_locked(&g,POWER_SUPPLY_PROP_CHARGE_COUNTER,&val) && val==2892085);
-    error=-EIO;assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CURRENT_NOW,&val)==-EIO && !g.anchored);
+    raw_car=UINT32_MAX-499;assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CHARGE_COUNTER,&val)==-ERANGE && !g.anchored && val==2892085);
+    g.anchored=true;now+=31000000000ULL;assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CAPACITY,&val)==-ESTALE && !g.anchored);
+    g.anchored=true;error=-EIO;assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CURRENT_NOW,&val)==-EIO && !g.anchored);
     error=0;assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CAPACITY,&val)==-ENODATA && val==2892085);
     puts("PASS 200000 decimal inputs, byte corruptions, 1000001 OCV points, 16 DT combinations, deadline, CAR wrap, loss of anchor; FDT 42230 -> 4223000 uV (not measured SOC)");
 }
