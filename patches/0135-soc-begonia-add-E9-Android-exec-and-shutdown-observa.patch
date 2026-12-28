@@ -1,0 +1,242 @@
+From 005b5f1e33c93968228fafdbd20f3d4d422536ea Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Mon, 28 Dec 2026 17:35:17 +0800
+Subject: [PATCH] soc: begonia: add E9 Android exec and shutdown observation
+ target
+
+---
+ BUILD.bazel                                   | 56 +++++++++++++++++++
+ arch/arm64/configs/begonia_gki_p352_e9.config | 30 ++++++++++
+ drivers/soc/mediatek/Kconfig                  |  5 ++
+ drivers/soc/mediatek/begonia_android_obs.c    | 34 +++++++++++
+ drivers/soc/mediatek/begonia_e9.h             | 41 ++++++++++++++
+ 5 files changed, 166 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p352_e9.config
+ create mode 100644 drivers/soc/mediatek/begonia_e9.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 2be1c1b8c..0e6232efc 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6572,3 +6572,59 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p352_e9_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p352_e9",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p352_e9_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_combined_safe.config",
++        "arch/arm64/configs/begonia_gki_p352_e9.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p352_e9_dist",
++    data = [
++        ":kernel_aarch64_begonia_p352_e9",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p352_e9.config b/arch/arm64/configs/begonia_gki_p352_e9.config
+new file mode 100644
+index 000000000..f5665342d
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p352_e9.config
+@@ -0,0 +1,30 @@
++# E9 simpledrm stability baseline with Android interfaces
++CONFIG_BEGONIA_DISPLAY_COMPAT=y
++CONFIG_DRM_SIMPLEDRM=y
++CONFIG_FB=y
++CONFIG_DRM_FBDEV_EMULATION=y
++CONFIG_VT=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_FONT_SUPPORT=y
++CONFIG_FONT_8x16=y
++CONFIG_DRM_SIMPLEDRM_BEGONIA_FBTEST=y
++CONFIG_BEGONIA_BOOT_STATE=y
++CONFIG_BEGONIA_DASH2=y
++CONFIG_BEGONIA_REBOOT_DIAG=y
++CONFIG_BEGONIA_HEARTBEAT=y
++# CONFIG_BEGONIA_BOOT_UI is not set
++# CONFIG_DRM_MEDIATEK is not set
++# CONFIG_PHY_MTK_MIPI_DSI_MT6785 is not set
++# CONFIG_DRM_PANEL_CSOT_NT36672A is not set
++# CONFIG_BACKLIGHT_LM36273 is not set
++# CONFIG_BEGONIA_DISPLAY_DT_NATIVE is not set
++CONFIG_BEGONIA_MT6360_OF_ONLY=y
++CONFIG_MTK_BEGONIA_PSCI_GUARD=y
++CONFIG_BEGONIA_RTC_MARKER_OBSERVER=y
++CONFIG_DMABUF_HEAPS_SYSTEM=y
++CONFIG_BEGONIA_ION_COMPAT=y
++CONFIG_BEGONIA_ION_MTK_CLEAN=y
++CONFIG_BEGONIA_TEEI=y
++CONFIG_BEGONIA_TEEI_KEYMASTER=y
++CONFIG_BEGONIA_ANDROID_IO=y
++CONFIG_BEGONIA_E9_OBS=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 0d6ef98dc..ae5314935 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -288,3 +288,8 @@ config BEGONIA_WLAN_AXI
+ 	help
+ 	  Set up command buffers, TX and RX descriptors in a dedicated lab
+ 	  coherent pool. No MMIO or firmware handoff. No WLAN interface.
++
++config BEGONIA_E9_OBS
++	bool "Begonia E9 bounded Android launch and shutdown markers"
++	depends on BEGONIA_ANDROID_OBS && BEGONIA_TOUCH_HW_ISOLATION
++	default n
+diff --git a/drivers/soc/mediatek/begonia_android_obs.c b/drivers/soc/mediatek/begonia_android_obs.c
+index 1f7326bcd..a966a654f 100644
+--- a/drivers/soc/mediatek/begonia_android_obs.c
++++ b/drivers/soc/mediatek/begonia_android_obs.c
+@@ -235,6 +235,25 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
+ 		schedule_work(&aobs_lineage_work);
+ }
+ 
++#ifdef CONFIG_BEGONIA_E9_OBS
++#include <linux/reboot.h>
++#include "begonia_e9.h"
++
++static int e9_reboot(struct notifier_block *nb, unsigned long action, void *data)
++{
++	const char *kind = action == SYS_POWER_OFF ? "poweroff" :
++		action == SYS_HALT ? "halt" : action == SYS_RESTART ? "restart" : "other";
++
++	pr_notice("E9 shutdown=%s pid1=%u reason=%s ns=%llu\n", kind,
++		  task_tgid_nr(current) == 1,
++		  action == SYS_RESTART ? e9_reason(data) : "unavailable",
++		  ktime_get_boottime_ns());
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block e9_nb = { .notifier_call = e9_reboot };
++#endif
++
+ static void aobs_trace_exec(void *ignore, struct task_struct *p,
+ 			    pid_t old_pid, struct linux_binprm *bprm)
+ {
+@@ -262,6 +281,15 @@ static void aobs_trace_exec(void *ignore, struct task_struct *p,
+ 	 * prefix only.  argv/env are never touched. */
+ 	if (aobs_copy_trunc(pathbuf, sizeof(pathbuf), bprm->filename) == 0)
+ 		return;
++#ifdef CONFIG_BEGONIA_E9_OBS
++	{
++		const char *label = e9_label(bprm->filename);
++
++		if (label)
++			pr_notice_ratelimited("E9 exec=%s pid=%d ppid=%d ns=%llu\n",
++				label, task_tgid_nr(p), ppid, ktime_get_boottime_ns());
++	}
++#endif
+ 	stage = aobs_classify_exec(pathbuf, p->comm);
+ 	if (stage < 0)
+ 		return;
+@@ -737,6 +765,9 @@ static int __init begonia_android_obs_init(void)
+ 	aobs_stage_init(&aobs_stages);
+ 	aobs_boot_id = get_random_u64();
+ 
++#ifdef CONFIG_BEGONIA_E9_OBS
++	pr_notice("E9 reboot_notifier_rc=%d\n", register_reboot_notifier(&e9_nb));
++#endif
+ 	aobs_exec_rc = register_trace_sched_process_exec(aobs_trace_exec, NULL);
+ 	aobs_record_producer("sched_process_exec", aobs_exec_rc);
+ 	aobs_exit_rc = register_trace_sched_process_exit(aobs_trace_exit, NULL);
+@@ -781,6 +812,9 @@ static void __exit begonia_android_obs_exit(void)
+ 		unregister_trace_sched_process_fork(aobs_trace_fork, NULL);
+ 	if (!aobs_rename_rc)
+ 		unregister_trace_task_rename(aobs_trace_rename, NULL);
++#ifdef CONFIG_BEGONIA_E9_OBS
++	unregister_reboot_notifier(&e9_nb);
++#endif
+ 	if (!aobs_exec_rc)
+ 		unregister_trace_sched_process_exec(aobs_trace_exec, NULL);
+ 	if (!aobs_exit_rc)
+diff --git a/drivers/soc/mediatek/begonia_e9.h b/drivers/soc/mediatek/begonia_e9.h
+new file mode 100644
+index 000000000..2bff1882b
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia_e9.h
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef BEGONIA_E9_H
++#define BEGONIA_E9_H
++/* Fixed labels only. Neither launch nor a reboot request implies completion. */
++static inline const char *e9_label(const char *path)
++{
++	static const struct { const char *path, *label; } names[] = {
++		{ "/init", "root_init" },
++		{ "/system/bin/init", "system_init" },
++		{ "/system/bin/servicemanager", "servicemanager" },
++		{ "/system/bin/hwservicemanager", "hwservicemanager" },
++		{ "/system/bin/vold", "vold" },
++		{ "/system/bin/apexd", "apexd" },
++		{ "/system/bin/surfaceflinger", "surfaceflinger" },
++		{ "/vendor/bin/hw/android.hardware.health@2.0-service", "health20" },
++		{ "/vendor/bin/hw/android.hardware.health@2.1-service", "health21" },
++		{ "/vendor/bin/hw/android.hardware.health-service.example", "health_aidl" },
++		{ "/vendor/bin/hw/android.hardware.keymaster@4.0-service", "keymaster40" },
++		{ "/vendor/bin/hw/android.hardware.keymaster@4.1-service", "keymaster41" },
++	};
++	unsigned int i;
++
++	for (i = 0; path && i < ARRAY_SIZE(names); i++)
++		if (!strcmp(path, names[i].path))
++			return names[i].label;
++	return NULL;
++}
++
++static inline const char *e9_reason(const char *s)
++{
++	if (!s || !*s)
++		return "unspecified";
++	if (!strcmp(s, "recovery"))
++		return "recovery";
++	if (!strcmp(s, "bootloader"))
++		return "bootloader";
++	if (!strcmp(s, "userspace"))
++		return "userspace";
++	return "other";
++}
++#endif

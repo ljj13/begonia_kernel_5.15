@@ -288,3 +288,8 @@ config BEGONIA_WLAN_AXI
 	help
 	  Set up command buffers, TX and RX descriptors in a dedicated lab
 	  coherent pool. No MMIO or firmware handoff. No WLAN interface.
+
+config BEGONIA_E9_OBS
+	bool "Begonia E9 bounded Android launch and shutdown markers"
+	depends on BEGONIA_ANDROID_OBS && BEGONIA_TOUCH_HW_ISOLATION
+	default n

@@ -235,6 +235,25 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
 		schedule_work(&aobs_lineage_work);
 }
 
+#ifdef CONFIG_BEGONIA_E9_OBS
+#include <linux/reboot.h>
+#include "begonia_e9.h"
+
+static int e9_reboot(struct notifier_block *nb, unsigned long action, void *data)
+{
+	const char *kind = action == SYS_POWER_OFF ? "poweroff" :
+		action == SYS_HALT ? "halt" : action == SYS_RESTART ? "restart" : "other";
+
+	pr_notice("E9 shutdown=%s pid1=%u reason=%s ns=%llu\n", kind,
+		  task_tgid_nr(current) == 1,
+		  action == SYS_RESTART ? e9_reason(data) : "unavailable",
+		  ktime_get_boottime_ns());
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block e9_nb = { .notifier_call = e9_reboot };
+#endif
+
 static void aobs_trace_exec(void *ignore, struct task_struct *p,
 			    pid_t old_pid, struct linux_binprm *bprm)
 {
@@ -262,6 +281,15 @@ static void aobs_trace_exec(void *ignore, struct task_struct *p,
 	 * prefix only.  argv/env are never touched. */
 	if (aobs_copy_trunc(pathbuf, sizeof(pathbuf), bprm->filename) == 0)
 		return;
+#ifdef CONFIG_BEGONIA_E9_OBS
+	{
+		const char *label = e9_label(bprm->filename);
+
+		if (label)
+			pr_notice_ratelimited("E9 exec=%s pid=%d ppid=%d ns=%llu\n",
+				label, task_tgid_nr(p), ppid, ktime_get_boottime_ns());
+	}
+#endif
 	stage = aobs_classify_exec(pathbuf, p->comm);
 	if (stage < 0)
 		return;
@@ -737,6 +765,9 @@ static int __init begonia_android_obs_init(void)
 	aobs_stage_init(&aobs_stages);
 	aobs_boot_id = get_random_u64();
 
+#ifdef CONFIG_BEGONIA_E9_OBS
+	pr_notice("E9 reboot_notifier_rc=%d\n", register_reboot_notifier(&e9_nb));
+#endif
 	aobs_exec_rc = register_trace_sched_process_exec(aobs_trace_exec, NULL);
 	aobs_record_producer("sched_process_exec", aobs_exec_rc);
 	aobs_exit_rc = register_trace_sched_process_exit(aobs_trace_exit, NULL);
@@ -781,6 +812,9 @@ static void __exit begonia_android_obs_exit(void)
 		unregister_trace_sched_process_fork(aobs_trace_fork, NULL);
 	if (!aobs_rename_rc)
 		unregister_trace_task_rename(aobs_trace_rename, NULL);
+#ifdef CONFIG_BEGONIA_E9_OBS
+	unregister_reboot_notifier(&e9_nb);
+#endif
 	if (!aobs_exec_rc)
 		unregister_trace_sched_process_exec(aobs_trace_exec, NULL);
 	if (!aobs_exit_rc)
