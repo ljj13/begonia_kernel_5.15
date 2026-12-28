@@ -237,6 +237,22 @@ static int fg_probe(struct platform_device *pdev)
 	if (!dev->parent || !of_device_is_compatible(dev->parent->of_node, "mediatek,mt6359") ||
 	    !of_property_read_bool(np, "xiaomi,exclusive-fg-and-auxadc"))
 		return -ENODEV;
+#ifdef CONFIG_BEGONIA_E8_LAB
+	{
+		struct device_node *lab;
+
+		lab = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/begonia-fg-lab");
+		ret = lab && lab == np ? 0 : -ENODEV;
+		of_node_put(lab);
+		if (ret)
+			return ret;
+	}
+	if (!np || np->parent != dev->parent->of_node ||
+	    !of_node_name_eq(np, "begonia-fg-lab") || !of_device_is_available(np) ||
+	    of_property_count_strings(np, "compatible") != 1 ||
+	    !of_device_is_compatible(np, "xiaomi,begonia-mt6359-fg-lab"))
+		return -EINVAL;
+#endif
 	chip = dev_get_drvdata(dev->parent);
 	if (!chip || !chip->regmap)
 		return -EPROBE_DEFER;

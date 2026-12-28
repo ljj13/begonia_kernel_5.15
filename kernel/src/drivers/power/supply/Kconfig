@@ -963,3 +963,13 @@ config BEGONIA_CHARGER_STABLE_READ
 	  per property, no charger configuration. Lab profile only.
 
 endif # POWER_SUPPLY
+
+config BEGONIA_E8_LAB
+	bool "Begonia E8 isolated gauge child and PMU failure evidence"
+	depends on BEGONIA_FG_ACTIVE && BEGONIA_MT6360_OF_ONLY
+	depends on BEGONIA_TOUCH_HW_ISOLATION && MFD_MT6397=y
+	default n
+	help
+	  A single explicit lab child of the Begonia PMIC is required.
+	  Never synthesize an active owner from vendor nodes. Log the I2C
+	  IRQ snapshot on PMU transfer failures without retries or new IO.

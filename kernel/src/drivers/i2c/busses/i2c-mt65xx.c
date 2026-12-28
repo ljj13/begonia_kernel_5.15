@@ -1067,6 +1067,22 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 		i2c_put_dma_safe_msg_buf(dma_rd_buf, (msgs + 1), true);
 	}
 
+#ifdef CONFIG_BEGONIA_E8_LAB
+	/* Snapshot before init_hw clears the status. No new register traffic.
+	 * The IRQ bits do not identify the particular byte that was NACKed. */
+	if (msgs->addr == 0x34 && i2c->dev->of_node &&
+	    of_node_name_eq(i2c->dev->of_node, "i2c5") &&
+	    i2c->dev->of_node->phandle == 0x109 &&
+	    (!ret || (i2c->irq_stat & (I2C_HS_NACKERR | I2C_ACKERR)))) {
+		u16 stat = READ_ONCE(i2c->irq_stat);
+
+		dev_warn_ratelimited(i2c->dev,
+			"E8 PMU addr=34 op=%d requested_hz=%u div=%u timeout=%d irq=%#x ackerr=%d hs_nack=%d arb_lost=%d done=%d\n",
+			i2c->op, i2c->speed_hz, i2c->clk_src_div, !ret, stat,
+			!!(stat & I2C_ACKERR), !!(stat & I2C_HS_NACKERR),
+			!!(stat & I2C_ARB_LOST), !!(stat & I2C_TRANSAC_COMP));
+	}
+#endif
 	if (ret == 0) {
 		dev_dbg(i2c->dev, "addr: %x, transfer timeout\n", msgs->addr);
 		mtk_i2c_init_hw(i2c);

@@ -285,6 +285,52 @@ static void begonia_rtc_attach(struct mt6397_chip *pmic,
 }
 #endif
 
+#ifdef CONFIG_BEGONIA_E8_LAB
+#include <linux/of_platform.h>
+
+static void begonia_fg_unregister(void *data)
+{
+	struct platform_device *pdev = data;
+
+	of_platform_device_destroy(&pdev->dev, NULL);
+}
+
+static void begonia_fg_attach(struct mt6397_chip *pmic)
+{
+	struct device_node *np = pmic->dev->of_node, *child;
+	struct platform_device *pdev;
+	int count = 0;
+
+	if (pmic->chip_id != MT6359_CHIP_ID || !np ||
+	    !of_machine_is_compatible("mediatek,MT6785"))
+		return;
+	child = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic");
+	if (child != np) {
+		of_node_put(child);
+		return;
+	}
+	of_node_put(child);
+	for_each_available_child_of_node(np, child)
+		if (of_device_is_compatible(child, "xiaomi,begonia-mt6359-fg-lab"))
+			count++;
+	if (count != 1) {
+		dev_info(pmic->dev, "E8 gauge inactive: lab children=%d\n", count);
+		return;
+	}
+	child = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/begonia-fg-lab");
+	if (!child || child->parent != np || !of_device_is_available(child) ||
+	    of_property_count_strings(child, "compatible") != 1 ||
+	    !of_device_is_compatible(child, "xiaomi,begonia-mt6359-fg-lab") ||
+	    !of_property_read_bool(child, "xiaomi,exclusive-fg-and-auxadc"))
+		goto out;
+	pdev = of_platform_device_create(child, NULL, pmic->dev);
+	if (!pdev || devm_add_action_or_reset(pmic->dev, begonia_fg_unregister, pdev))
+		dev_warn(pmic->dev, "E8 gauge child unavailable\n");
+out:
+	of_node_put(child);
+}
+#endif
+
 static int mt6397_probe(struct platform_device *pdev)
 {
 	int ret;
@@ -341,6 +387,10 @@ static int mt6397_probe(struct platform_device *pdev)
 		begonia_rtc_attach(pmic, pmic_core);
 #endif
 
+#ifdef CONFIG_BEGONIA_E8_LAB
+	if (!ret && pmic_core == &mt6359_core)
+		begonia_fg_attach(pmic);
+#endif
 	return ret;
 }
 
