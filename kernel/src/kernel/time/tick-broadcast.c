@@ -32,6 +32,37 @@ static int tick_broadcast_forced;
 
 static __cacheline_aligned_in_smp DEFINE_RAW_SPINLOCK(tick_broadcast_lock);
 
+#ifdef CONFIG_MTK_BEGONIA_PSCI_GUARD
+/* Protected by tick_broadcast_lock. next_event alone is not a receipt:
+ * clockevents_program_event sets it before asking the device to arm.
+ */
+static struct clock_event_device *begonia_armed_bc;
+static ktime_t begonia_deadline;
+
+static void begonia_disarm(void)
+{
+	begonia_armed_bc = NULL;
+}
+
+static void begonia_record_arm(struct clock_event_device *bc, int rc)
+{
+	begonia_disarm();
+	if (!rc && clockevent_state_oneshot(bc) && bc->next_event != KTIME_MAX) {
+		begonia_deadline = bc->next_event;
+		begonia_armed_bc = bc;
+	}
+}
+
+static bool begonia_arm_matches(struct clock_event_device *bc)
+{
+	return bc && bc == begonia_armed_bc && bc->next_event == begonia_deadline;
+}
+#else
+static inline void begonia_disarm(void) { }
+static inline void begonia_record_arm(struct clock_event_device *bc, int rc) { }
+#endif
+
+
 #ifdef CONFIG_TICK_ONESHOT
 static DEFINE_PER_CPU(struct clock_event_device *, tick_oneshot_wakeup_device);
 
@@ -176,6 +207,7 @@ void tick_install_broadcast_device(struct clock_event_device *dev, int cpu)
 	clockevents_exchange_device(cur, dev);
 	if (cur)
 		cur->event_handler = clockevents_handle_noop;
+	begonia_disarm();
 	tick_broadcast_device.evtdev = dev;
 	if (!cpumask_empty(tick_broadcast_mask))
 		tick_broadcast_start_periodic(dev);
@@ -552,6 +584,7 @@ void tick_suspend_broadcast(void)
 	unsigned long flags;
 
 	raw_spin_lock_irqsave(&tick_broadcast_lock, flags);
+	begonia_disarm();
 
 	bc = tick_broadcast_device.evtdev;
 	if (bc)
@@ -582,6 +615,7 @@ void tick_resume_broadcast(void)
 	unsigned long flags;
 
 	raw_spin_lock_irqsave(&tick_broadcast_lock, flags);
+	begonia_disarm();
 
 	bc = tick_broadcast_device.evtdev;
 
@@ -650,7 +684,7 @@ static void tick_broadcast_set_event(struct clock_event_device *bc, int cpu,
 	if (!clockevent_state_oneshot(bc))
 		clockevents_switch_state(bc, CLOCK_EVT_STATE_ONESHOT);
 
-	clockevents_program_event(bc, expires, 1);
+	begonia_record_arm(bc, clockevents_program_event(bc, expires, 1));
 	tick_broadcast_set_affinity(bc, cpumask_of(cpu));
 }
 
@@ -691,6 +725,7 @@ static void tick_handle_oneshot_broadcast(struct clock_event_device *dev)
 	bool bc_local;
 
 	raw_spin_lock(&tick_broadcast_lock);
+	begonia_disarm();
 	dev->next_event = KTIME_MAX;
 	next_event = KTIME_MAX;
 	cpumask_clear(tmpmask);
@@ -795,7 +830,7 @@ bool tick_broadcast_hw_ready(bool check_armed)
 	cpu = smp_processor_id();
 	td = this_cpu_ptr(&tick_cpu_device);
 	local = td->evtdev;
-	if (!local || local == bc || !(local->features & CLOCK_EVT_FEAT_C3STOP) ||
+	if (!begonia_arm_matches(bc) || !local || local == bc || !(local->features & CLOCK_EVT_FEAT_C3STOP) ||
 	    td->mode != TICKDEV_MODE_ONESHOT || !clockevent_state_shutdown(local) ||
 	    tick_broadcast_device.mode != TICKDEV_MODE_ONESHOT ||
 	    bc->event_handler != tick_handle_oneshot_broadcast ||
@@ -1107,6 +1142,7 @@ static void tick_broadcast_setup_oneshot(struct clock_event_device *bc,
 
 
 	bc->event_handler = tick_handle_oneshot_broadcast;
+	begonia_disarm();
 	bc->next_event = KTIME_MAX;
 
 	/*
@@ -1219,7 +1255,7 @@ void hotplug_cpu__broadcast_tick_pull(int deadcpu)
 		}
 
 		/* This moves the broadcast assignment to this CPU: */
-		clockevents_program_event(bc, bc->next_event, 1);
+		begonia_record_arm(bc, clockevents_program_event(bc, bc->next_event, 1));
 	}
 	raw_spin_unlock_irqrestore(&tick_broadcast_lock, flags);
 }
