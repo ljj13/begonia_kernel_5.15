@@ -5416,3 +5416,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 协议 3 前 512 KiB 使用 1024 B/15 ms，之后恢复 2048 B/15 ms；继续按成功写出字节计费。Windows COMMTIMEOUTS 改为 MAXDWORD/MAXDWORD/50 首字节模式，读前 ClearCommError 保存累计错误掩码、首次错误位置、溢出与 overrun 报告次数、队列峰值和查询失败次数至会话摘要；不清队列，查询失败仍读。原采集没有这些计数，不能反推为零。Win32 ABI 模拟，不代表实际 usbser 行为。
 - 生产与模拟静态 AArch64 均编译；原夹具 4.5s 对双层编码 256 KiB 不足（理论至少 6.82s），首次 rich 与 oversize 失败。仅扩展 v3 夹具等待及测试机超时，未放宽内容断言。QEMU 4+8+12 全过，Windows 136 项跳过 1 无失败。动态 QEMU→PTY→Collector 实测模拟 active 956.721 s，独立检查 55275 行长度/CRC 有效、序号 1..55275，无缺口，74/74 PONG，周期 294/294，命令超时 0，clean_complete_boundary。不是新真机结果。
 - R4 离线 ID_ONLY，ramdisk 736a10716e4076b8e60e8eef6d0c2aac94c53246e3c9195ffded4dd2b2636932，boot 16576512 B SHA256 71b741daa534b9fc962d33610079f385479a56ed409287ac9564a2155a00832c。首次打包后验证路径误指旧目录，纠正后对同一 R4 镜像独立解包 58/58。Windows p3c73_r4_offline_fd9bdd9f。无设备访问，未授予刷写权限。
+
+## 113. P3-C.74 — Novatek 跨固件周期身份连续性
+
+- 工程 3808da2638d6911a9dd9526cb05bce548af7a9ff，补丁 155，common 7555e23d9fc58c0fa343cecbfade5039e430f37a，tree 7ff0fab5782ef783a8d72b8a8504ff335b50fc87。独立 E7.2 p350_e727401 ARM64 Thin-LTO，CI 52575487741 与 hosted 52575488844 成功。Windows p3c74_nvt_offline_3808da26。未刷写，不替换 R4。
+- 旧路径每轮重新识别同族芯片就覆盖上次身份，且在 PID 读取和恢复事件页前已更新版本。现首次通过家族门禁后按实例保留完整六字节，后续复位后不一致则 ESTALE，保留原始失败码，不请求固件。不把 R2 单机 ID 硬编码到其他板。已有面板、文件摘要、容器、SRAM 后 ID 和分辨率检查仍在。PID 即使选页失败也尝试恢复，所有读取、恢复及最终面板复核通过后才提交信息。sysfs 加锁，未加载时版本与 PID 返回 unknown。PID 只作观测，无未经证明的允许名单。
+- GCC ASan/UBSan 提取真实连续性和信息读取函数，单字节变化 1530 种、配置/故障/面板等 96 种路径通过。仅模拟事件页与 SPI，不证明实际下载、运行身份、IRQ 或输入。若芯片保留字节跨复位不稳定将拒绝加载，需独立证据；ID_ONLY 不变，仍无真机授权。
