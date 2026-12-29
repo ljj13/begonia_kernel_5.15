@@ -861,13 +861,56 @@ static int mtk_dsi_bridge_attach(struct drm_bridge *bridge,
 				 &dsi->bridge, flags);
 }
 
+/* The MT6785 lab link accepts only the CSOT panel's fixed video mode.
+ * Reject userspace and adjusted timings before byte counts are computed:
+ * short porches would wrap the unsigned subtraction of ten packet bytes.
+ */
+static enum drm_mode_status mt6785_csot_mode(const struct drm_display_mode *m)
+{
+	if (m->clock != 172623)
+		return MODE_CLOCK_RANGE;
+	if (m->hdisplay != 1080 || m->hsync_start != 1096 ||
+	    m->hsync_end != 1152 || m->htotal != 1216 || m->hskew)
+		return MODE_BAD_HVALUE;
+	if (m->vdisplay != 2340 || m->vsync_start != 2342 ||
+	    m->vsync_end != 2352 || m->vtotal != 2366 || m->vscan > 1)
+		return MODE_BAD_VVALUE;
+	return m->flags ? MODE_BAD : MODE_OK;
+}
+
+static enum drm_mode_status mtk_dsi_bridge_mode_valid(struct drm_bridge *bridge,
+						      const struct drm_display_info *info,
+						      const struct drm_display_mode *mode)
+{
+	return mtk_dsi_strict(bridge_to_dsi(bridge)) ? mt6785_csot_mode(mode) : MODE_OK;
+}
+
+static bool mtk_dsi_bridge_mode_fixup(struct drm_bridge *bridge,
+				      const struct drm_display_mode *mode,
+				      struct drm_display_mode *adjusted)
+{
+	if (!mtk_dsi_strict(bridge_to_dsi(bridge)))
+		return true;
+	return mt6785_csot_mode(mode) == MODE_OK &&
+	       mt6785_csot_mode(adjusted) == MODE_OK;
+}
+
 static void mtk_dsi_bridge_mode_set(struct drm_bridge *bridge,
 				    const struct drm_display_mode *mode,
 				    const struct drm_display_mode *adjusted)
 {
 	struct mtk_dsi *dsi = bridge_to_dsi(bridge);
 
-	drm_display_mode_to_videomode(adjusted, &dsi->vm);
+	if (!mtk_dsi_strict(dsi)) {
+		drm_display_mode_to_videomode(adjusted, &dsi->vm);
+		return;
+	}
+	mutex_lock(&dsi->transfer_lock);
+	if (mt6785_csot_mode(adjusted) != MODE_OK)
+		memset(&dsi->vm, 0, sizeof(dsi->vm));
+	else
+		drm_display_mode_to_videomode(adjusted, &dsi->vm);
+	mutex_unlock(&dsi->transfer_lock);
 }
 
 static void mtk_dsi_bridge_atomic_disable(struct drm_bridge *bridge,
@@ -919,6 +962,8 @@ static const struct drm_bridge_funcs mtk_dsi_bridge_funcs = {
 	.atomic_pre_enable = mtk_dsi_bridge_atomic_pre_enable,
 	.atomic_post_disable = mtk_dsi_bridge_atomic_post_disable,
 	.atomic_reset = drm_atomic_helper_bridge_reset,
+	.mode_valid = mtk_dsi_bridge_mode_valid,
+	.mode_fixup = mtk_dsi_bridge_mode_fixup,
 	.mode_set = mtk_dsi_bridge_mode_set,
 };
 
