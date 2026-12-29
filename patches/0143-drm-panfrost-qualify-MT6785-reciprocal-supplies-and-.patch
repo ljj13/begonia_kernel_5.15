@@ -1,0 +1,165 @@
+From d638287aa5b673af9e420777aa0018fbdc7fec10 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Tue, 29 Dec 2026 12:37:42 +0800
+Subject: [PATCH] drm/panfrost: qualify MT6785 reciprocal supplies and bound
+ tracking steps
+
+---
+ drivers/gpu/drm/panfrost/panfrost_devfreq.h |  1 +
+ drivers/gpu/drm/panfrost/panfrost_mt6785.c  | 86 ++++++++++++++++++---
+ 2 files changed, 78 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/gpu/drm/panfrost/panfrost_devfreq.h b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+index fac78179c..a988f9e6c 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.h
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+@@ -26,6 +26,7 @@ struct panfrost_devfreq {
+ #endif
+ 	struct regulator *mali, *sram;
+ 	int mali_request, sram_request;
++	int rail_spread_uv;
+ 	struct devfreq *devfreq;
+ 	struct thermal_cooling_device *cooling;
+ 	struct devfreq_simple_ondemand_data gov_data;
+diff --git a/drivers/gpu/drm/panfrost/panfrost_mt6785.c b/drivers/gpu/drm/panfrost/panfrost_mt6785.c
+index 622c9f1ca..3d8ef73a1 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_mt6785.c
++++ b/drivers/gpu/drm/panfrost/panfrost_mt6785.c
+@@ -10,6 +10,7 @@
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/pm_opp.h>
++#include <linux/of.h>
+ #include <linux/regulator/consumer.h>
+ 
+ #include "panfrost_device.h"
+@@ -66,31 +67,92 @@ static int mt6785_write_uv(struct regulator *reg, int *request, int *old, int uv
+ 	return 0;
+ }
+ 
+-/*
+- * Keep SRAM - GPU within 0..350 mV even between writes. At the extremes
+- * a single step would give 975 - 612.5 = 362.5 mV. The first pass can
+- * cover up to 250 mV of GPU movement, the second covers the remainder.
+- * On error stop at the last safe step. Re-read both selectors on retry.
++/* Only independent supplies or a reciprocal, two-regulator OF pair.
++ * No board-specific voltage floor is inferred from the spread property.
+  */
++static int mt6785_read_spread(struct device_node *node, struct device_node *peer)
++{
++	const char *link = "regulator-coupled-with";
++	const char *limit = "regulator-coupled-max-spread";
++	struct device_node *other;
++	u32 uv;
++
++	if (!of_find_property(node, link, NULL) && !of_find_property(node, limit, NULL))
++		return 0;
++	if (of_property_count_u32_elems(node, link) != 1 ||
++	    of_property_count_u32_elems(node, limit) != 1 ||
++	    of_property_read_u32(node, limit, &uv) || !uv || uv > INT_MAX)
++		return -EINVAL;
++	other = of_parse_phandle(node, link, 0);
++	of_node_put(other);
++	return other == peer ? (int)uv : -EINVAL;
++}
++
++static int mt6785_spread(struct device_node *np)
++{
++	struct device_node *gpu, *sram;
++	int a, b, ret = -EINVAL;
++
++	if (of_property_count_u32_elems(np, "mali-supply") != 1 ||
++	    of_property_count_u32_elems(np, "sram-supply") != 1)
++		return -EINVAL;
++	gpu = of_parse_phandle(np, "mali-supply", 0);
++	sram = of_parse_phandle(np, "sram-supply", 0);
++	if (!gpu || !sram || gpu == sram)
++		goto out;
++	a = mt6785_read_spread(gpu, sram);
++	b = mt6785_read_spread(sram, gpu);
++	if (a < 0 || a != b)
++		goto out;
++	ret = a ? min(a, MT6785_MAX_DELTA_UV) : MT6785_MAX_DELTA_UV;
++	ret -= ret % MT6785_STEP_UV;
++	/* At exactly 100 mV a rising SRAM-first step cannot advance. */
++	if (ret <= MT6785_SRAM_OFFSET_UV)
++		ret = -ERANGE;
++out:
++	of_node_put(sram);
++	of_node_put(gpu);
++	return ret;
++}
++
++/* A coupled provider can also move the other selector. Stop on drift. */
++static int mt6785_peer(struct regulator *reg, int expected)
++{
++	int uv = regulator_get_voltage(reg);
++
++	if (uv < 0)
++		return uv;
++	return uv == expected ? 0 : -EIO;
++}
++
++/* Allow at most one pass per selector plus a final reconciliation. */
+ static int mt6785_track(struct panfrost_devfreq *df, int gpu, int sram, int goal)
+ {
+ 	int i, step, ret;
+ 
+-	for (i = 0; i < 2; i++) {
++	for (i = 0; i < 50; i++) {
+ 		if (gpu < goal) {
+-			step = min(mt6785_sram_uv(goal), gpu + MT6785_MAX_DELTA_UV);
++			step = min(mt6785_sram_uv(goal), gpu + df->rail_spread_uv);
+ 			ret = mt6785_write_uv(df->sram, &df->sram_request, &sram, step);
++			if (!ret)
++				ret = mt6785_peer(df->mali, gpu);
+ 			if (ret)
+ 				return ret;
+ 			step = min(goal, sram - MT6785_SRAM_OFFSET_UV);
+ 			ret = mt6785_write_uv(df->mali, &df->mali_request, &gpu, step);
++			if (!ret)
++				ret = mt6785_peer(df->sram, sram);
+ 		} else {
+-			step = max(goal, sram - MT6785_MAX_DELTA_UV);
++			step = max(goal, sram - df->rail_spread_uv);
+ 			ret = mt6785_write_uv(df->mali, &df->mali_request, &gpu, step);
++			if (!ret)
++				ret = mt6785_peer(df->sram, sram);
+ 			if (ret)
+ 				return ret;
+ 			ret = mt6785_write_uv(df->sram, &df->sram_request, &sram,
+ 					      mt6785_sram_uv(gpu));
++			if (!ret)
++				ret = mt6785_peer(df->mali, gpu);
+ 		}
+ 		if (ret)
+ 			return ret;
+@@ -123,6 +185,10 @@ static int mt6785_validate_table(struct panfrost_device *pfdev)
+ 	long rounded;
+ 
+ 	df->nr_rates = 0;
++	ret = mt6785_spread(pfdev->dev->of_node);
++	if (ret < 0)
++		return ret;
++	df->rail_spread_uv = ret;
+ 	count = dev_pm_opp_get_opp_count(pfdev->dev);
+ 	if (count < 0)
+ 		return count;
+@@ -144,6 +210,8 @@ static int mt6785_validate_table(struct panfrost_device *pfdev)
+ 		    freq - rounded >= 400)
+ 			return -ERANGE;
+ 		sram = mt6785_sram_uv(uv);
++		if (sram - (int)uv > df->rail_spread_uv)
++			return -ERANGE;
+ 		ret = regulator_is_supported_voltage(df->mali, uv, uv);
+ 		if (ret <= 0)
+ 			return ret ? ret : -ERANGE;
+@@ -219,7 +287,7 @@ int panfrost_mt6785_set_opp(struct panfrost_device *pfdev, struct dev_pm_opp *op
+ 
+ 	if (gpu < 575000 || gpu > 875000 || gpu % MT6785_STEP_UV ||
+ 	    sram < MT6785_SRAM_MIN_UV || sram > 975000 || sram % MT6785_STEP_UV ||
+-	    sram - gpu > MT6785_MAX_DELTA_UV)
++	    sram - gpu > df->rail_spread_uv)
+ 		return -ERANGE;
+ 
+ 	/*

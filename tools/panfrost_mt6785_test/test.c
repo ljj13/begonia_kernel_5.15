@@ -5,6 +5,30 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <limits.h>
+#include <string.h>
+typedef unsigned int u32;
+struct device_node { struct device_node *peer; int cells, limit, count; } root, gpu, ram;
+struct device { struct device_node *of_node; } dev = {&root};
+static int holds;
+static int of_property_count_u32_elems(struct device_node *n,const char *k)
+{
+	if(n==&root) return 1;
+	return !strcmp(k,"regulator-coupled-with") ? n->cells : n->count;
+}
+#define of_find_property(n,k,p) of_property_count_u32_elems(n,k)
+static int of_property_read_u32(struct device_node *n,const char *k,u32 *v)
+{
+	(void)k; *v=n->limit; return 0;
+}
+static struct device_node *of_parse_phandle(struct device_node *n,const char *k,int i)
+{
+	assert(!i);
+	struct device_node *other=n==&root ? (!strcmp(k,"mali-supply")?&gpu:&ram) : n->peer;
+	if(other) holds++;
+	return other;
+}
+static void of_node_put(struct device_node *n){if(n) assert(--holds>=0);}
 #define PANFROST_MT6785_HOST_TEST
 #define min(x,y) ((x)<(y)?(x):(y))
 #define max(x,y) ((x)>(y)?(x):(y))
@@ -13,11 +37,11 @@ struct clk { unsigned long hz; } c;
 struct dev_pm_opp { unsigned long hz, uv; } o;
 struct panfrost_devfreq {
 	struct regulator *mali, *sram;
-	int mali_request, sram_request;
+	int mali_request, sram_request, rail_spread_uv;
 	unsigned int nr_rates;
 	struct { unsigned long hz, rounded, uv; } rates[64];
 };
-struct panfrost_device { struct clk *clock; struct panfrost_devfreq pfdevfreq; void *dev; } pf;
+struct panfrost_device { struct clk *clock; struct panfrost_devfreq pfdevfreq; struct device *dev; } pf;
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof((a)[0]))
 #define IS_ERR(v) (!(v))
 #define PTR_ERR(v) (-ENOENT)
@@ -25,12 +49,12 @@ static struct dev_pm_opp table[3];
 static int count, refs, unsupported, changed;
 static int dev_pm_opp_get_opp_count(void *dev)
 {
-	assert(dev==table);
+	assert(dev==pf.dev);
 	return count + (changed && changed++>1);
 }
 static struct dev_pm_opp *dev_pm_opp_find_freq_ceil(void *dev,unsigned long *hz)
 {
-	assert(dev==table);
+	assert(dev==pf.dev);
 	for (int i=0;i<count && i<3;i++) if (table[i].hz>=*hz) {
 		*hz=table[i].hz; refs++; return &table[i];
 	}
@@ -45,7 +69,7 @@ static int regulator_is_supported_voltage(struct regulator *r,int v,int h)
 static int seq, fault, late, deviation, syncs, reads, badread;
 static void check(void)
 {
-	assert(s.uv >= g.uv && s.uv-g.uv <= 350000);
+	assert(s.uv >= g.uv && s.uv-g.uv <= pf.pfdevfreq.rail_spread_uv);
 	assert(s.uv >= 850000 && s.uv <= 975000);
 	assert(g.uv >= 612500 && g.uv <= 875000);
 }
@@ -85,7 +109,7 @@ static void init(int from,int to)
 	s=(struct regulator){mt6785_sram_uv(from),mt6785_sram_uv(from),1};
 	c.hz=from>to?806000000:270000000;
 	o=(struct dev_pm_opp){from>to?270000000:806000000,to};
-	pf=(struct panfrost_device){.clock=&c,.dev=table,
+	pf=(struct panfrost_device){.clock=&c,.dev=&dev,
 		.pfdevfreq={.mali=&g,.sram=&s,.mali_request=g.vote,.sram_request=s.vote}};
 	table[0]=(struct dev_pm_opp){270000000,min(from,to)};
 	table[1]=(struct dev_pm_opp){806000000,max(from,to)};
@@ -152,4 +176,22 @@ int main(void)
 	finish();
 	puts("PASS: 10 table faults, runtime voltage/rate/rounding drift, selector and consumer vote convergence");
 	printf("PASS: %d rail pairs, %d failed writes/readbacks + retry, %d syncs\n",pairs,errors,syncs);
+	init(612500,875000);
+	gpu=(struct device_node){&ram,1,100000,1};
+	ram=(struct device_node){&gpu,1,100000,1};
+	assert(mt6785_validate_table(&pf)==-ERANGE&&!seq&&!holds);
+	ram.limit=125000;assert(mt6785_spread(&root)==-EINVAL&&!holds);
+	gpu.limit=125000;ram.peer=&ram;assert(mt6785_spread(&root)==-EINVAL&&!holds);
+	ram.peer=&gpu;gpu.cells=2;assert(mt6785_spread(&root)==-EINVAL&&!holds);
+	gpu.cells=1;assert(mt6785_validate_table(&pf)==-ERANGE&&!seq&&!holds);
+	pairs=0;
+	for(int d=106250;d<=350000;d+=6250){
+		gpu.limit=ram.limit=d+1;
+		for(a=612500;a<=875000;a+=6250)for(b=612500;b<=875000;b+=6250){
+			if(850000-min(a,b)>d)continue;
+			init(a,b);assert(pf.pfdevfreq.rail_spread_uv==d&&!holds);
+			finish();pairs++;
+		}
+	}
+	printf("PASS: %d coupled transitions, malformed pairs and infeasible tables rejected\n",pairs);
 }

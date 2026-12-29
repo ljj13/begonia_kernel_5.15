@@ -26,6 +26,7 @@ struct panfrost_devfreq {
 #endif
 	struct regulator *mali, *sram;
 	int mali_request, sram_request;
+	int rail_spread_uv;
 	struct devfreq *devfreq;
 	struct thermal_cooling_device *cooling;
 	struct devfreq_simple_ondemand_data gov_data;
