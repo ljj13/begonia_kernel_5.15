@@ -5339,3 +5339,8 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 2ff51ba50f745f27977ee46b2521b7aa7e467200，补丁 144，common 4f659485f73e08c3af2173767567f9c66c9d26e4，tree bf9106d0966940e3fcfbd911e025f1a1b96d823c。p357_chain6101 本地 ARM64 Thin-LTO 成功，Image SHA256 d22410dd6bed5e55403ceaaf70978579517b36efd1d0071ae48aded113a3cd39；链接 mtk_crtc_cmdq_accepted、ddp_config、update_config、ddp_cmdq_cb 和 cmdq_mbox_flush。CI 52452799620 和托管全构建 52452799978 成功。Windows p3c61_pending_offline_2ff51ba5。
 - CRTC 与同步/异步图层仅在邮箱接受后消费 pending；CPU 直接配置仍在原位置消费。失败不主动切换到 CPU，不保留跨回调指针，不清除新 dirty 位。只保证同一状态对象可供下次更新使用，不保证换帧后自动重播或异步执行错误恢复，也不能代替显示完成栅栏。
 - tools/p359_cmdq/test.py 提取实际组包、提交、消费与销毁逻辑，ASan/UBSan 8 类同步失败 × 256 图层组合通过；分组验证同状态 CMDQ 重试或 CPU 直接配置。65537 事件、DMA 顺序与重复销毁复验通过。无硬件操作，未改变 R2 或 B 线。
+
+## 101. P3-C.62 — E9 的 PID 1 挂载结果观测
+
+- 工程 e03bce749d47fe80217ec99d2995ac233450f034，补丁 145，common 25700c48297d9c3c95c5734803877787b438711b，tree ecc1795f43ad7e965074136446abcc226aed7aa4。p352_e96201 ARM64 Thin-LTO 成功，Image SHA256 4dd00a8de3d231191232998fa7595981528dd2561824da0627598154fd5c38c8；nm 确认 aobs_mount_entry/ret、e9_mounts 和 e9_targets。CI 52459731822 与托管全构建 52459732946 成功，Windows p3c62_mount_offline_e03bce74。
+- 新增 E9 独立聚合：按 path_mount 返回值记录 init 对 11 个精确目标的首次成功、首次失败及 errno、末次结果、时间和饱和计数。每目标最多两条新 printk；只读 META 另报探针 nmissed。排除子路径、其他 TGID 及 bind/move/remount/传播操作；新增记录不导出来源或选项。ASan/UBSan 11×128 组 flags、65536 组历史、饱和与范围测试通过。仅经典挂载路径，不涵盖新 mount API 或 vold；返回 0 不证明用户空间服务就绪。无真机启动或分区写入。

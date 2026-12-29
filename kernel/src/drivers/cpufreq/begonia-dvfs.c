@@ -201,6 +201,34 @@ static void b43_unlock(void *clk)
 	clk_rate_exclusive_put(clk);
 }
 
+/* Four independent consumer votes. Handle addresses do not identify
+ * providers, and a cross-cluster alias defeats the transition ordering.
+ * Qualify the whole set before acquiring any clock votes.
+ */
+static int b43_get_rails(struct device *dev, struct b43 *d)
+{
+	static const char * const names[] = {
+		"vproc2", "vsram-proc2", "vproc1", "vsram-proc1",
+	};
+	struct regulator *reg;
+	unsigned int i, j;
+	int ret;
+
+	for (i = 0; i < ARRAY_SIZE(names); i++) {
+		reg = devm_regulator_get_optional(dev, names[i]);
+		if (IS_ERR(reg))
+			return PTR_ERR(reg);
+		for (j = 0; j < i; j++)
+			if (regulator_is_equal(reg, d->cl[j / 2].rail[j % 2]))
+				return -EINVAL;
+		ret = regulator_is_enabled(reg);
+		if (ret <= 0)
+			return ret ? ret : -ENODEV;
+		d->cl[i / 2].rail[i % 2] = reg;
+	}
+	return 0;
+}
+
 static int b43_init_cluster(struct device *dev, struct b43_cluster *c, int cl, int level)
 {
 	const struct begonia_opp *op = begonia_opps[level][cl];
@@ -219,21 +247,18 @@ static int b43_init_cluster(struct device *dev, struct b43_cluster *c, int cl, i
 	if (!clk_is_match(clk_get_parent(c->mux), c->pll) ||
 	    clk_is_match(c->bridge, c->pll) || clk_is_match(c->bridge, c->mux))
 		return -EINVAL;
-	c->rail[0] = devm_regulator_get_optional(dev, cl ? "vproc1" : "vproc2");
-	c->rail[1] = devm_regulator_get_optional(dev, cl ? "vsram-proc1" : "vsram-proc2");
-	for (i = 0; i < 2; i++) {
-		if (IS_ERR(c->rail[i]))
-			return PTR_ERR(c->rail[i]);
-		if (regulator_is_enabled(c->rail[i]) <= 0)
-			return -ENODEV;
-	}
 	c->io = (struct b43_io){ c, b43_read, b43_write };
 	for (i = 0; i < 16; i++) {
 		v = max_t(int, op[i].uv, c->floor_uv);
 		s = max(850000, v + 100000);
-		if (!b43_valid(v, s) || !b43_exact(c->pll, op[i].khz * 1000UL) ||
-		    regulator_is_supported_voltage(c->rail[0], v, v) <= 0 ||
-		    regulator_is_supported_voltage(c->rail[1], s, s) <= 0)
+		if (!b43_valid(v, s) || !b43_exact(c->pll, op[i].khz * 1000UL))
+			continue;
+		rc = regulator_is_supported_voltage(c->rail[0], v, v);
+		if (rc > 0)
+			rc = regulator_is_supported_voltage(c->rail[1], s, s);
+		if (rc < 0)
+			return rc;
+		if (!rc)
 			continue;
 		c->table[n].frequency = op[i].khz;
 		c->table[n++].driver_data = v;
@@ -242,6 +267,8 @@ static int b43_init_cluster(struct device *dev, struct b43_cluster *c, int cl, i
 	old = clk_get_rate(c->mux);
 	v = b43_read(c, false);
 	s = b43_read(c, true);
+	if (v < 0 || s < 0)
+		return v < 0 ? v : s;
 	if (n < 2 || !old || !b43_valid(v, s) || !b43_required(c, old) ||
 	    v < b43_required(c, old) || old != clk_get_rate(c->pll))
 		return -ERANGE;
@@ -300,6 +327,9 @@ static int b43_probe(struct platform_device *pdev)
 	if (!d)
 		return -ENOMEM;
 	mutex_init(&d->lock);
+	rc = b43_get_rails(dev, d);
+	if (rc)
+		return rc;
 	d->cci = devm_clk_get(dev, "cci");
 	if (IS_ERR(d->cci))
 		return PTR_ERR(d->cci);
