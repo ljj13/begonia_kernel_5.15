@@ -5434,3 +5434,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 fdd38b2e0e72bdc0291256479f39212019df38e4，补丁 157，common 23c4da4ccca8bc97aeba6cf368686b04ccbb0b43，tree 1bc7674957876150c910ee59f8dffe8800c65532。p357_chain7601 本地 ARM64 Thin-LTO 成功，nm 见 mode_valid、mode_fixup、mode_set。CI 52594887412、托管完整构建 52594889499 成功。Windows p3c76_dsi_offline_fdd38b2e。
 - 原路径只检查四通道及像素频率范围，未约束调整后的消隐参数。RGB888 sync pulse 使用 hsync_len×3−10 和 hback_porch×3−10，过短会无符号下溢。严格 MT6785 桥仅接受当前 CSOT 面板驱动的 172623 kHz、1080×2340、总计 1216×2366 时序。mode_valid 筛选，mode_fixup 同时检查原模式与调整模式，mode_set 持传输锁，异常调整值清空 vm 使后续 claim 拒绝。非严格型号保持直通。不支持新面板或额外刷新率。
 - ASan/UBSan 从面板代码提取原始模式，720896 组时序与 32 个标志位检查通过。DDP/bridge 65536 序列、IRQ、RACK、RX、TX 和面板释放回归通过。未上机，不能证明真实 PLL、DSI 波形、亮屏、背光或 KMS 扫描输出。
+
+## 116. P3-C.77 — CPUFreq 切换与回滚的时钟及供电复核
+
+- 工程 22c79c949b910df416cc450bc9a1b687727033f1，补丁 158，common 804471a04c0ba99979be87786e86dab469b8f833，tree 05ef22b4acfeecee0fd124388216704dc787e5b4。p357_chain7701 本地 ARM64 Thin-LTO，nm 确认 b43_target、b43_checkpoint、b43_path_ok、b43_commit_rails。CI 52603224838，托管完整构建 52603226579 成功。Windows p3c77_cpu_offline_22c79c94。
+- 原入口校验不能覆盖可休眠调压和 PLL 切换间的状态变化。现在峰值调压后、桥接期间、回切后和目标调压完成时检查 CCI、桥接速率、mux 实际父时钟、双轨使能与电压。回滚也检查峰值余量和原时钟路径。检测不确定则对当前簇禁止后续切换，不强制返回旧 PLL。故障时可能留在桥接或峰值电压，不能认定已恢复；读回不证明真实硬件瞬态安全。
+- 对工作树及导出源分别测试，1165 组正常/恢复期间检查点失败，18 正常、248 单故障恢复、1030 双故障隔离，4 入口拒绝均通过。322 为整个夹具的同步调用数。无设备操作，B 与冻结产物不变。
