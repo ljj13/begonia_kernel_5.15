@@ -1,0 +1,186 @@
+From 5379dd92854dfaefe179118572bd6731116aeb87 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Wed, 30 Dec 2026 05:18:30 +0800
+Subject: [PATCH] android: observe failed E9 exec phases without recording
+ arguments
+
+---
+ drivers/soc/mediatek/begonia_android_obs.c | 48 ++++++++++++++++++++++
+ drivers/soc/mediatek/begonia_e9.h          | 23 +++++++++++
+ fs/exec.c                                  |  9 +++-
+ include/linux/begonia_e9_failure.h         | 11 +++++
+ 4 files changed, 90 insertions(+), 1 deletion(-)
+ create mode 100644 include/linux/begonia_e9_failure.h
+
+diff --git a/drivers/soc/mediatek/begonia_android_obs.c b/drivers/soc/mediatek/begonia_android_obs.c
+index 589eb6ec5..02f95b6ae 100644
+--- a/drivers/soc/mediatek/begonia_android_obs.c
++++ b/drivers/soc/mediatek/begonia_android_obs.c
+@@ -239,6 +239,7 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
+ #include <linux/bitmap.h>
+ #include <linux/ratelimit.h>
+ #include <linux/reboot.h>
++#include <linux/begonia_e9_failure.h>
+ #include "begonia_e9.h"
+ #include <uapi/linux/mount.h>
+ #include "begonia_e9_mount.h"
+@@ -263,6 +264,52 @@ static void e9_note_mount(int tgid, const char *point, unsigned long flags, int
+ }
+ 
+ /* Reserve one notice per label per boot even during an init restart storm. */
++static const char * const e9_steps[E9_PHASES] = { "creds", "open", "security", "image" };
++static struct e9_failure e9_errors[ARRAY_SIZE(e9_names)][E9_PHASES];
++
++void e9_exec_failure(const char *path, enum e9_phase phase, int rc, bool fatal)
++{
++	unsigned long flags;
++	bool emit;
++	u64 ns;
++	int id;
++
++	if ((unsigned int)phase >= E9_PHASES || rc >= 0 ||
++	    (task_tgid_nr(current) != 1 && task_ppid_nr(current) != 1))
++		return;
++	id = e9_index(path);
++	if (id < 0)
++		return;
++	spin_lock_irqsave(&aobs_lock, flags);
++	ns = ktime_get_boottime_ns();
++	emit = e9_fail_update(&e9_errors[id][phase], rc, fatal, ns);
++	spin_unlock_irqrestore(&aobs_lock, flags);
++	if (emit)
++		pr_notice("E9 exec_fail=%s phase=%s rc=%d past_commit=%d ns=%llu\n",
++			  e9_names[id].label, e9_steps[phase], rc, fatal, ns);
++}
++
++static void e9_show_errors(struct seq_file *m)
++{
++	unsigned long flags;
++	unsigned int i, j;
++
++	for (i = 0; i < ARRAY_SIZE(e9_names); i++) {
++		for (j = 0; j < E9_PHASES; j++) {
++			struct e9_failure row;
++
++			spin_lock_irqsave(&aobs_lock, flags);
++			row = e9_errors[i][j];
++			spin_unlock_irqrestore(&aobs_lock, flags);
++			if (row.count)
++				seq_printf(m, "META\te9_fail_%s_%s\tn=%llu,first_ns=%llu,first_rc=%d,last_ns=%llu,last_rc=%d,past_commit=%llu\n",
++					   e9_names[i].label, e9_steps[j], row.count,
++					   row.first_ns, row.first_rc, row.last_ns,
++					   row.last_rc, row.past_commit);
++		}
++	}
++}
++
+ static DECLARE_BITMAP(e9_seen, ARRAY_SIZE(e9_names));
+ static DEFINE_RATELIMIT_STATE(e9_repeats, DEFAULT_RATELIMIT_INTERVAL,
+ 			      DEFAULT_RATELIMIT_BURST);
+@@ -730,6 +777,7 @@ static int aobs_show(struct seq_file *m, void *v)
+ 	seq_printf(m, "META\tprobe_exit\t%s(%d)\n", aobs_exit_rc ? "FAILED" : "REGISTERED", aobs_exit_rc);
+ 	seq_printf(m, "META\tprobe_mount\t%s(%d)\n", aobs_mount_rc ? "FAILED" : "REGISTERED", aobs_mount_rc);
+ #ifdef CONFIG_BEGONIA_E9_OBS
++	e9_show_errors(m);
+ 	seq_printf(m, "META\te9_mount_nmissed\t%d\n", READ_ONCE(aobs_mount_krp.nmissed));
+ 	for (i = 0; i < ARRAY_SIZE(e9_targets); i++) {
+ 		struct e9_mount_row snap;
+diff --git a/drivers/soc/mediatek/begonia_e9.h b/drivers/soc/mediatek/begonia_e9.h
+index 58744ef1e..8e37f9d30 100644
+--- a/drivers/soc/mediatek/begonia_e9.h
++++ b/drivers/soc/mediatek/begonia_e9.h
+@@ -34,6 +34,29 @@ static inline const char *e9_label(const char *path)
+ 	return id >= 0 ? e9_names[id].label : NULL;
+ }
+ 
++struct e9_failure {
++	u64 count, first_ns, last_ns, past_commit;
++	int first_rc, last_rc;
++};
++
++static inline bool e9_fail_update(struct e9_failure *row, int rc, bool fatal, u64 ns)
++{
++	bool first = !row->count;
++
++	if (rc >= 0)
++		return false;
++	if (first) {
++		row->first_rc = rc;
++		row->first_ns = ns;
++	}
++	if (row->count != ~(u64)0)
++		row->count++;
++	if (fatal && row->past_commit != ~(u64)0)
++		row->past_commit++;
++	row->last_ns = ns;
++	row->last_rc = rc;
++	return first;
++}
+ static inline const char *e9_reason(const char *s)
+ {
+ 	if (!s || !*s)
+diff --git a/fs/exec.c b/fs/exec.c
+index 253d89a0f..5770a14c4 100644
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -46,6 +46,7 @@
+ #include <linux/key.h>
+ #include <linux/personality.h>
+ #include <linux/binfmts.h>
++#include <linux/begonia_e9_failure.h>
+ #include <linux/utsname.h>
+ #include <linux/pid_namespace.h>
+ #include <linux/module.h>
+@@ -1823,10 +1824,13 @@ static int bprm_execve(struct linux_binprm *bprm,
+ {
+ 	struct file *file;
+ 	int retval;
++	enum e9_phase phase = E9_OPEN;
+ 
+ 	retval = prepare_bprm_creds(bprm);
+-	if (retval)
++	if (retval) {
++		e9_exec_failure(filename->name, E9_CREDS, retval, false);
+ 		return retval;
++	}
+ 
+ 	check_unsafe_exec(bprm);
+ 	current->in_execve = 1;
+@@ -1852,10 +1856,12 @@ static int bprm_execve(struct linux_binprm *bprm,
+ 		bprm->interp_flags |= BINPRM_FLAGS_PATH_INACCESSIBLE;
+ 
+ 	/* Set the unchanging part of bprm->cred */
++	phase = E9_SECURITY;
+ 	retval = security_bprm_creds_for_exec(bprm);
+ 	if (retval)
+ 		goto out;
+ 
++	phase = E9_IMAGE;
+ 	retval = exec_binprm(bprm);
+ 	if (retval < 0)
+ 		goto out;
+@@ -1879,6 +1885,7 @@ static int bprm_execve(struct linux_binprm *bprm,
+ 		force_fatal_sig(SIGSEGV);
+ 
+ out_unmark:
++	e9_exec_failure(filename->name, phase, retval, bprm->point_of_no_return);
+ 	current->fs->in_exec = 0;
+ 	current->in_execve = 0;
+ 
+diff --git a/include/linux/begonia_e9_failure.h b/include/linux/begonia_e9_failure.h
+new file mode 100644
+index 000000000..854c3b934
+--- /dev/null
++++ b/include/linux/begonia_e9_failure.h
+@@ -0,0 +1,11 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _LINUX_BEGONIA_E9_FAILURE_H
++#define _LINUX_BEGONIA_E9_FAILURE_H
++enum e9_phase { E9_CREDS, E9_OPEN, E9_SECURITY, E9_IMAGE, E9_PHASES };
++#ifdef CONFIG_BEGONIA_E9_OBS
++void e9_exec_failure(const char *path, enum e9_phase phase, int rc, bool fatal);
++#else
++static inline void e9_exec_failure(const char *path, enum e9_phase phase,
++				  int rc, bool fatal) { }
++#endif
++#endif

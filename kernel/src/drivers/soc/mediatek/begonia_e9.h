@@ -34,6 +34,29 @@ static inline const char *e9_label(const char *path)
 	return id >= 0 ? e9_names[id].label : NULL;
 }
 
+struct e9_failure {
+	u64 count, first_ns, last_ns, past_commit;
+	int first_rc, last_rc;
+};
+
+static inline bool e9_fail_update(struct e9_failure *row, int rc, bool fatal, u64 ns)
+{
+	bool first = !row->count;
+
+	if (rc >= 0)
+		return false;
+	if (first) {
+		row->first_rc = rc;
+		row->first_ns = ns;
+	}
+	if (row->count != ~(u64)0)
+		row->count++;
+	if (fatal && row->past_commit != ~(u64)0)
+		row->past_commit++;
+	row->last_ns = ns;
+	row->last_rc = rc;
+	return first;
+}
 static inline const char *e9_reason(const char *s)
 {
 	if (!s || !*s)

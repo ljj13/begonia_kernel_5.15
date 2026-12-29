@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <assert.h>
+#include <stdbool.h>
+typedef unsigned long long u64;
 #include <stdio.h>
 #include <string.h>
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof(*(a)))
@@ -8,6 +10,24 @@ int main(void)
 {
 	char path[] = "/vendor/bin/hw/android.hardware.health@2.1-service";
 	unsigned int i, j;
+	struct e9_failure rows[12][4] = {0};
+	for (i = 0; i < ARRAY_SIZE(e9_names); i++) {
+		for (j = 0; j < 4; j++) {
+			struct e9_failure *r = &rows[e9_index(e9_names[i].path)][j];
+			int k;
+
+			assert(!e9_fail_update(r, 0, true, 1) && !r->count);
+			for (k = 1; k <= 4095; k++)
+				assert(e9_fail_update(r, -k, k & 1, k) == (k == 1));
+			assert(r->count == 4095 && r->past_commit == 2048);
+			assert(r->first_rc == -1 && r->last_rc == -4095);
+			assert(r->first_ns == 1 && r->last_ns == 4095);
+			r->count = r->past_commit = ~(u64)0;
+			assert(!e9_fail_update(r, -2, true, 4096));
+			assert(r->count == ~(u64)0 && r->past_commit == ~(u64)0);
+		}
+	}
+	puts("PASS 48 exec failure slots x 4095 negative results, zero and saturation");
 	assert(!strcmp(e9_label(path), "health21"));
 	for (i=0;i<sizeof(path)-1;i++)
 		for (j=1;j<=255;j++) {

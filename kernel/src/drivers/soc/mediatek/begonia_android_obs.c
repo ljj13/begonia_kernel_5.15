@@ -239,6 +239,7 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
 #include <linux/bitmap.h>
 #include <linux/ratelimit.h>
 #include <linux/reboot.h>
+#include <linux/begonia_e9_failure.h>
 #include "begonia_e9.h"
 #include <uapi/linux/mount.h>
 #include "begonia_e9_mount.h"
@@ -263,6 +264,52 @@ static void e9_note_mount(int tgid, const char *point, unsigned long flags, int 
 }
 
 /* Reserve one notice per label per boot even during an init restart storm. */
+static const char * const e9_steps[E9_PHASES] = { "creds", "open", "security", "image" };
+static struct e9_failure e9_errors[ARRAY_SIZE(e9_names)][E9_PHASES];
+
+void e9_exec_failure(const char *path, enum e9_phase phase, int rc, bool fatal)
+{
+	unsigned long flags;
+	bool emit;
+	u64 ns;
+	int id;
+
+	if ((unsigned int)phase >= E9_PHASES || rc >= 0 ||
+	    (task_tgid_nr(current) != 1 && task_ppid_nr(current) != 1))
+		return;
+	id = e9_index(path);
+	if (id < 0)
+		return;
+	spin_lock_irqsave(&aobs_lock, flags);
+	ns = ktime_get_boottime_ns();
+	emit = e9_fail_update(&e9_errors[id][phase], rc, fatal, ns);
+	spin_unlock_irqrestore(&aobs_lock, flags);
+	if (emit)
+		pr_notice("E9 exec_fail=%s phase=%s rc=%d past_commit=%d ns=%llu\n",
+			  e9_names[id].label, e9_steps[phase], rc, fatal, ns);
+}
+
+static void e9_show_errors(struct seq_file *m)
+{
+	unsigned long flags;
+	unsigned int i, j;
+
+	for (i = 0; i < ARRAY_SIZE(e9_names); i++) {
+		for (j = 0; j < E9_PHASES; j++) {
+			struct e9_failure row;
+
+			spin_lock_irqsave(&aobs_lock, flags);
+			row = e9_errors[i][j];
+			spin_unlock_irqrestore(&aobs_lock, flags);
+			if (row.count)
+				seq_printf(m, "META\te9_fail_%s_%s\tn=%llu,first_ns=%llu,first_rc=%d,last_ns=%llu,last_rc=%d,past_commit=%llu\n",
+					   e9_names[i].label, e9_steps[j], row.count,
+					   row.first_ns, row.first_rc, row.last_ns,
+					   row.last_rc, row.past_commit);
+		}
+	}
+}
+
 static DECLARE_BITMAP(e9_seen, ARRAY_SIZE(e9_names));
 static DEFINE_RATELIMIT_STATE(e9_repeats, DEFAULT_RATELIMIT_INTERVAL,
 			      DEFAULT_RATELIMIT_BURST);
@@ -730,6 +777,7 @@ static int aobs_show(struct seq_file *m, void *v)
 	seq_printf(m, "META\tprobe_exit\t%s(%d)\n", aobs_exit_rc ? "FAILED" : "REGISTERED", aobs_exit_rc);
 	seq_printf(m, "META\tprobe_mount\t%s(%d)\n", aobs_mount_rc ? "FAILED" : "REGISTERED", aobs_mount_rc);
 #ifdef CONFIG_BEGONIA_E9_OBS
+	e9_show_errors(m);
 	seq_printf(m, "META\te9_mount_nmissed\t%d\n", READ_ONCE(aobs_mount_krp.nmissed));
 	for (i = 0; i < ARRAY_SIZE(e9_targets); i++) {
 		struct e9_mount_row snap;
