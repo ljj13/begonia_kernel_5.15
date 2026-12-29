@@ -5333,3 +5333,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 93cccda8a9ef3ca49c18b11c145f2f2b5e314286，补丁 143，common d638287aa5b673af9e420777aa0018fbdc7fec10，tree 8df0f37d25482a8bbf3da0f5e9dc5ccd92944a71。p357_chain6001 本地 ARM64 Thin-LTO 成功，Image SHA256 417cdacf75f4c4526c828226dad7dde16d6f1dc90d0a45bab6274a9044292deb，链接 read_spread、track、write_uv、set_opp。CI 52450150976、托管全构建 52450151509 成功。Windows p3c60_rails_offline_93cccda8。
 - 要求明确的 mali/sram 两路供电，支持独立轨或相互指向、单一且相同 spread 的两轨。取板限与 350mV 较小者，向下对齐 6250µV。全表和实际交接都须可行。每步核验对端选择器，最多 50 轮；不更改原 OPP、不代替 genpd 使能电源。参考板只给 mali-supply，且 100mV 限制等于目标偏移，先升 SRAM 后升 GPU 的算法无法保证前进。因此该板描述仍拒绝，未伪造 SRAM、提高电压或放宽耦合。
 - 真实函数 ASan/UBSan 回归及导出复验通过：1849 独立轨组合、20451 次读写故障及重试、57405 组耦合转换，拒绝非法配对与不可行表。替身检查逐次电压和引用，未模拟完整 regulator core 及硬件瞬态；无实机 DVFS 结论。
+
+## 100. P3-C.61 — 保留同步提交失败时的显示配置
+
+- 工程 2ff51ba50f745f27977ee46b2521b7aa7e467200，补丁 144，common 4f659485f73e08c3af2173767567f9c66c9d26e4，tree bf9106d0966940e3fcfbd911e025f1a1b96d823c。p357_chain6101 本地 ARM64 Thin-LTO 成功，Image SHA256 d22410dd6bed5e55403ceaaf70978579517b36efd1d0071ae48aded113a3cd39；链接 mtk_crtc_cmdq_accepted、ddp_config、update_config、ddp_cmdq_cb 和 cmdq_mbox_flush。CI 52452799620 和托管全构建 52452799978 成功。Windows p3c61_pending_offline_2ff51ba5。
+- CRTC 与同步/异步图层仅在邮箱接受后消费 pending；CPU 直接配置仍在原位置消费。失败不主动切换到 CPU，不保留跨回调指针，不清除新 dirty 位。只保证同一状态对象可供下次更新使用，不保证换帧后自动重播或异步执行错误恢复，也不能代替显示完成栅栏。
+- tools/p359_cmdq/test.py 提取实际组包、提交、消费与销毁逻辑，ASan/UBSan 8 类同步失败 × 256 图层组合通过；分组验证同状态 CMDQ 重试或 CPU 直接配置。65537 事件、DMA 顺序与重复销毁复验通过。无硬件操作，未改变 R2 或 B 线。
