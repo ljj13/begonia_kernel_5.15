@@ -810,6 +810,8 @@ static int mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
 	i2c->probe_ref_hz = parent_clk;
 #endif
 	target_speed = i2c->speed_hz;
+	if (!target_speed || !i2c->clk_src_div || parent_clk / i2c->clk_src_div < 2)
+		return -EINVAL;
 	parent_clk /= i2c->clk_src_div;
 
 	if (i2c->dev_comp->timing_adjust)
@@ -819,6 +821,8 @@ static int mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
 
 	for (clk_div = 1; clk_div <= max_clk_div; clk_div++) {
 		clk_src = parent_clk / clk_div;
+		if (clk_src < 2)
+			return -EINVAL;
 
 		if (target_speed > I2C_MAX_FAST_MODE_PLUS_FREQ) {
 			/* Set master code speed register */
@@ -865,10 +869,59 @@ static int mtk_i2c_set_speed(struct mtk_i2c *i2c, unsigned int parent_clk)
 		break;
 	}
 
+	/* Exhaustion is not a valid timing. R2 recorded idiv=257 with
+	 * MAX_CLOCK_DIV=256, leaving a partial master-code configuration.
+	 */
+	if (clk_div > max_clk_div)
+		return -ERANGE;
 	i2c->ac_timing.inter_clk_div = clk_div - 1;
 
 	return 0;
 }
+
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+static bool begonia_pmu_bus(struct mtk_i2c *i2c)
+{
+	struct device_node *np = i2c->dev->of_node, *child;
+	u32 addr;
+
+	if (i2c->dev_comp != &mt6785_compat || !np ||
+	    !of_node_name_eq(np, "i2c5") || i2c->have_pmic ||
+	    i2c->speed_hz != 3400000 || i2c->clk_src_div != 5 ||
+	    of_property_read_u32(np, "scl-gpio-id", &addr) || addr != 28 ||
+	    of_property_read_u32(np, "sda-gpio-id", &addr) || addr != 29)
+		return false;
+	for_each_available_child_of_node(np, child) {
+		if (of_device_is_compatible(child, "mediatek,subpmic") &&
+		    !of_property_read_u32(child, "reg", &addr) && addr == 0x34) {
+			of_node_put(child);
+			return true;
+		}
+	}
+	return false;
+}
+
+/* Plan once at probe, never retry a transaction or change speed on NACK. */
+static int begonia_pmu_plan(struct mtk_i2c *i2c, unsigned int parent_clk)
+{
+	int ret = mtk_i2c_set_speed(i2c, parent_clk);
+
+	if (ret != -ERANGE || parent_clk != 124800000 || !begonia_pmu_bus(i2c))
+		return ret;
+	memset(&i2c->ac_timing, 0, sizeof(i2c->ac_timing));
+	i2c->timing_reg = 0;
+	i2c->ltiming_reg = 0;
+	i2c->high_speed_reg = 0;
+	i2c->speed_hz = I2C_MAX_FAST_MODE_FREQ;
+	ret = mtk_i2c_set_speed(i2c, parent_clk);
+	begonia_bus_record(E71_PMU,
+		"stage=plan dt_hz=3400000 hs_exhausted=1 plan_hz=%u rc=%d idiv=%u h=%#x l=%#x hs=%#x ext=%#x sda=%#x\n",
+		i2c->speed_hz, ret, ret ? 0 : i2c->ac_timing.inter_clk_div + 1,
+		i2c->ac_timing.htiming, i2c->ac_timing.ltiming, i2c->ac_timing.hs,
+		i2c->ac_timing.ext, i2c->ac_timing.sda_timing);
+	return ret;
+}
+#endif
 
 /* One record per controller attempt (including combined WRRD). Never
  * interpret a pre-START failure using the previous transfer's IRQ or op.
@@ -1384,7 +1437,11 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 
 	strlcpy(i2c->adap.name, I2C_DRV_NAME, sizeof(i2c->adap.name));
 
+#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+	ret = begonia_pmu_plan(i2c, clk_get_rate(clk));
+#else
 	ret = mtk_i2c_set_speed(i2c, clk_get_rate(clk));
+#endif
 	if (ret) {
 		dev_err(&pdev->dev, "Failed to set the speed.\n");
 		return -EINVAL;
