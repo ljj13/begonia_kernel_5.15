@@ -1,0 +1,84 @@
+From 489d21caf9126f0881ae8748a77200b03ee9a61f Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Wed, 30 Dec 2026 07:37:53 +0800
+Subject: [PATCH] soc: mediatek: match static WLAN reservation and reject
+ shared consumers
+
+---
+ drivers/soc/mediatek/begonia-wlan-axi.c | 55 ++++++++++++++++++++++++-
+ 1 file changed, 54 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/soc/mediatek/begonia-wlan-axi.c b/drivers/soc/mediatek/begonia-wlan-axi.c
+index 4d3d783dd..268606cee 100644
+--- a/drivers/soc/mediatek/begonia-wlan-axi.c
++++ b/drivers/soc/mediatek/begonia-wlan-axi.c
+@@ -31,6 +31,56 @@ static void bwa_release(void *arg)
+ 	of_reserved_mem_device_release(arg);
+ }
+ 
++/* 5.15 lookup matches basename, but device_init selects by phandle.
++ * Require the same static reservation and refuse other DT consumers
++ * before attaching the allocator. This is a boot-time snapshot only.
++ */
++static int bwa_confirm_pool(struct device_node *owner, struct device_node *mem,
++			    const struct reserved_mem *rmem)
++{
++	struct device_node *np, *parent;
++	const __be32 *reg;
++	int len, na, ns;
++	int i;
++
++	if (!rmem || !mem->phandle || rmem->phandle != mem->phandle)
++		return -EINVAL;
++	parent = of_get_parent(mem);
++	if (!parent)
++		return -EINVAL;
++	if (!of_node_name_eq(parent, "reserved-memory") || !parent->parent || parent->parent->parent) {
++		of_node_put(parent);
++		return -EINVAL;
++	}
++	of_node_put(parent);
++	na = of_n_addr_cells(mem);
++	ns = of_n_size_cells(mem);
++	reg = of_get_property(mem, "reg", &len);
++	if (!reg || na < 1 || na > 2 || ns < 1 || ns > 2 ||
++	    len != (na + ns) * sizeof(*reg) ||
++	    of_read_number(reg, na) != rmem->base ||
++	    of_read_number(reg + na, ns) != rmem->size)
++		return -EINVAL;
++	for_each_of_allnodes(np) {
++		if (np == owner)
++			continue;
++		reg = of_get_property(np, "memory-region", &len);
++		if (!reg)
++			continue;
++		if (len < 0 || len % sizeof(*reg)) {
++			of_node_put(np);
++			return -EINVAL;
++		}
++		for (i = 0; i < len / sizeof(*reg); i++) {
++			if (of_read_number(reg + i, 1) == mem->phandle) {
++				of_node_put(np);
++				return -EBUSY;
++			}
++		}
++	}
++	return 0;
++}
++
+ static int bwa_alloc(struct device *dev, struct bwa_block *b, size_t len)
+ {
+ 	dma_addr_t addr;
+@@ -107,8 +157,11 @@ static int bwa_probe(struct platform_device *pdev)
+ 		return -EINVAL;
+ 	}
+ 	rmem = of_reserved_mem_lookup(mem);
++	ret = bwa_confirm_pool(np, mem, rmem);
+ 	of_node_put(mem);
+-	if (!rmem || rmem->size != BWA_META + BWA_DATA ||
++	if (ret)
++		return ret;
++	if (rmem->size != BWA_META + BWA_DATA ||
+ 	    rmem->base < 0x40000000ULL || rmem->base > 0xc0000000ULL - rmem->size ||
+ 	    !IS_ALIGNED(rmem->base, SZ_16M))
+ 		return -EINVAL;
