@@ -54,4 +54,40 @@ static int bwa_init(struct bwa_pool *p, u64 base, u32 size)
 	p->stride = stride;
 	return 0;
 }
+
+/* Only valid for an idle pool. Never follow a pointer read from a ring.
+ * Check all TX and RX words, including ownership and reserved fields.
+ */
+static int bwa_verify(const struct bwa_pool *p, u64 base, u32 size)
+{
+	const __le32 *desc = p->meta.cpu;
+	unsigned int i;
+
+	if (!desc || !p->data.cpu || p->data.cpu == p->meta.cpu ||
+	    !size || size > BWA_DATA / BWA_NR ||
+	    p->stride != ((size + 7) & ~7U) ||
+	    base < 0x40000000ULL || base > 0xc0000000ULL - BWA_META - BWA_DATA ||
+	    (base & 0xffffff) || p->meta.dma != base || p->data.dma != base + BWA_META)
+		return -EINVAL;
+	for (i = 0; i < BWA_RX0 / sizeof(*desc); i++, desc++)
+		if (READ_ONCE(*desc))
+			return -EIO;
+	for (i = 0; i < BWA_NR + BWA_EVENTS; i++, desc += 4) {
+		u64 addr;
+		u32 len;
+
+		if (i < BWA_NR) {
+			addr = base + BWA_META + i * p->stride;
+			len = size;
+		} else {
+			addr = base + BWA_EVT + (i - BWA_NR) * BWA_EVT_LEN;
+			len = BWA_EVT_LEN;
+		}
+		if (le32_to_cpu(READ_ONCE(desc[0])) != addr ||
+		    le32_to_cpu(READ_ONCE(desc[1])) != len << 16 ||
+		    READ_ONCE(desc[2]) || READ_ONCE(desc[3]))
+			return -EIO;
+	}
+	return 0;
+}
 #endif
