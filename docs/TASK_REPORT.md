@@ -5374,3 +5374,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 5fb92a3d4363fbc3f6c6d0ca08e432ee81f62600，补丁 150，common 348296a9a160865544aee97eb56edbce10f3385e，tree 5552d7bb7f807370cff169fcfb032deaeb695274。p357_chain6701 ARM64 Thin-LTO 成功，Image SHA256 4970869a52517822ba742d2f8cb3c13424434ad7a8c5f7f69ffcf52867b9c6ba；nm 确认 bb_probe、bb_stp_echo、bb_check_echo 与 loop_result_show。CI 52491278437 与托管完整构建 52491280276 成功。Windows p3c67_btif_offline_5fb92a3d。
 - 先前收发前只复核 LOOP，其他忙条件仅启动时检查。现在每字节等待前、收发就绪后及最终排空后重新读取中断使能、双 DMA、睡眠、握手与回环设置。检测到忙立即停止，不重试、不清队列，沿用原触发寄存器恢复与核对。loop_result 单列 pm_put，运行时电源释放负返回也标记隔离。读寄存器不是原子锁，仍要求硬件独占与物理隔离。
 - 主机 ASan/UBSan 对 16 字节双帧 STP 的 33 个轮询窗口各注入五种变化，165 组均在下一次收发前停止或在末次排空时报错，核对收发数量、内容和寄存器恢复。原 9 组回环丢失、BTIF 与 AXI 回归通过。未验证真实 PM 域或控制器回包，不代表蓝牙可配对。没有设备访问，B 与 R2 不变。
+
+## 107. P3-C.68 — MT6785 AFE 引脚资源生命周期与声卡交接
+
+- 工程 e3ba71244e320b0e4ec8945c063b6d5c866bbd6d，补丁 151，common 28679e0c95aed112971e9731fbc4a638431bcb04，tree 466795f29c7c657432c7f4e06fee41b61e39de31。最终 p357_chain6802 ARM64 Thin-LTO 成功，Image SHA256 3b9a28a6cc901a93185e3299230bfa9f2d0a36b06f4a1f002583700775aa2050；nm 确认 aud_owner、mt6785_afe_gpio_init/request、mt6785_gpio_release、bk_probe、bk_init。CI 52501192225 与托管全构建 52501193200 成功。Windows p3c68_afe_offline_e3ba7124。
+- 修复必需状态缺失仅打印、初始选脚返回丢失、全局缓存跨解绑残留。单硬件组由同一把互斥锁保护，拒绝第二实例和非持有者请求；ON/OFF 必须成对，只有可选组同时缺失才允许略过，延迟探测错误上抛。初始化失败或解绑时尝试恢复数据脚再关闭时钟脚，清理缓存早于 devm 释放 pinctrl，不保证硬件恢复成功。AFE 与声卡的独占标记要求存在且长度为零；MTKAIF 初始化防止 AFE 私有数据空指针。
+- 提取生产代码 ASan/UBSan 测试 52 组查找故障、4 组初始化失败、竞争持有、活动状态释放、缺少可选组重绑通过；原 AFE 8 处时钟失败和 IIO 回归通过。尚未验证真实 pinmux、Codec 校准和音频流，未改变功放控制。无手机操作，B 与 R2 保持冻结。
