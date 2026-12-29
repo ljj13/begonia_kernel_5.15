@@ -5428,3 +5428,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 7ffd0529f248e397825069f02245fb75daf1b523，补丁 156，common 54e296f8056ead2b616ef048c5df7e701fcf05ca，tree adbde918040f7a3f3379954db4ce6da5e962ff1e。p357_chain7501 ARM64 Thin-LTO 成功，nm 确认 panfrost_mt6785_set_opp、mt6785_track、mt6785_write_uv 和 panfrost_devfreq_target。CI 52584423363，托管全构建 52584426744 成功。Windows p3c75_gpu_offline_7ffd0529。
 - 原实现仅在入口和显式变频后比较时钟。两次 regulator 投票间可能休眠；现每一步和第二轨投票前检查 CCF 报告值，完成调压再读两轨及频率，检测变化则停止，不继续降压或请求升频。不会在状态未知时盲目反向操作。读回不等于物理频率测量，不能排除缓存、采样间竞争或外部调频，仍需独占控制权。
 - 同步前后两次 ASan/UBSan 实跑：1849 轨压组合、7408 处频率漂移停止与恢复、24149 处读写故障后重试、57405 组耦合转换通过。仅模拟提供者和真实算法，未上机，不改变冻结候选。
+
+## 115. P3-C.76 — 原生 DRM 桥接固定模式检查
+
+- 工程 fdd38b2e0e72bdc0291256479f39212019df38e4，补丁 157，common 23c4da4ccca8bc97aeba6cf368686b04ccbb0b43，tree 1bc7674957876150c910ee59f8dffe8800c65532。p357_chain7601 本地 ARM64 Thin-LTO 成功，nm 见 mode_valid、mode_fixup、mode_set。CI 52594887412、托管完整构建 52594889499 成功。Windows p3c76_dsi_offline_fdd38b2e。
+- 原路径只检查四通道及像素频率范围，未约束调整后的消隐参数。RGB888 sync pulse 使用 hsync_len×3−10 和 hback_porch×3−10，过短会无符号下溢。严格 MT6785 桥仅接受当前 CSOT 面板驱动的 172623 kHz、1080×2340、总计 1216×2366 时序。mode_valid 筛选，mode_fixup 同时检查原模式与调整模式，mode_set 持传输锁，异常调整值清空 vm 使后续 claim 拒绝。非严格型号保持直通。不支持新面板或额外刷新率。
+- ASan/UBSan 从面板代码提取原始模式，720896 组时序与 32 个标志位检查通过。DDP/bridge 65536 序列、IRQ、RACK、RX、TX 和面板释放回归通过。未上机，不能证明真实 PLL、DSI 波形、亮屏、背光或 KMS 扫描输出。
