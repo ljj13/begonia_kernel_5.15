@@ -1,0 +1,59 @@
+From 59c3748c58e11f000b423fca5de5e7ba50d757f5 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Wed, 30 Dec 2026 06:29:48 +0800
+Subject: [PATCH] dma-buf: serialize Begonia ION sync with system heap SG
+ withdrawal
+
+---
+ drivers/dma-buf/heaps/system_heap.c | 24 ++++++++++++++++++++++--
+ 1 file changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/dma-buf/heaps/system_heap.c b/drivers/dma-buf/heaps/system_heap.c
+index 933aa27c9..eb8851e94 100644
+--- a/drivers/dma-buf/heaps/system_heap.c
++++ b/drivers/dma-buf/heaps/system_heap.c
+@@ -141,6 +141,26 @@ static void system_heap_detach(struct dma_buf *dmabuf,
+ 	kfree(a);
+ }
+ 
++/* CPU begin/end traverse attachments under buffer->lock. Publish only
++ * completed mappings; drain any ongoing sync before tearing down the SG
++ * mapping. Keep DMA callbacks outside the mutex. As before, the importer
++ * must serialize mapping operations on the same attachment.
++ */
++static void system_heap_publish_mapping(struct dma_buf_attachment *attachment,
++					bool mapped)
++{
++	struct dma_heap_attachment *a = attachment->priv;
++#ifdef CONFIG_BEGONIA_ION_MTK_CLEAN
++	struct system_heap_buffer *buffer = attachment->dmabuf->priv;
++
++	mutex_lock(&buffer->lock);
++	a->mapped = mapped;
++	mutex_unlock(&buffer->lock);
++#else
++	a->mapped = mapped;
++#endif
++}
++
+ static struct sg_table *system_heap_map_dma_buf(struct dma_buf_attachment *attachment,
+ 						enum dma_data_direction direction)
+ {
+@@ -156,7 +176,7 @@ static struct sg_table *system_heap_map_dma_buf(struct dma_buf_attachment *attac
+ 	if (ret)
+ 		return ERR_PTR(ret);
+ 
+-	a->mapped = true;
++	system_heap_publish_mapping(attachment, true);
+ 	return table;
+ }
+ 
+@@ -169,7 +189,7 @@ static void system_heap_unmap_dma_buf(struct dma_buf_attachment *attachment,
+ 
+ 	if (a->uncached)
+ 		attr |= DMA_ATTR_SKIP_CPU_SYNC;
+-	a->mapped = false;
++	system_heap_publish_mapping(attachment, false);
+ 	dma_unmap_sgtable(attachment->dev, table, direction, attr);
+ }
+ 
