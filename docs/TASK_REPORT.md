@@ -5344,3 +5344,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 
 - 工程 e03bce749d47fe80217ec99d2995ac233450f034，补丁 145，common 25700c48297d9c3c95c5734803877787b438711b，tree ecc1795f43ad7e965074136446abcc226aed7aa4。p352_e96201 ARM64 Thin-LTO 成功，Image SHA256 4dd00a8de3d231191232998fa7595981528dd2561824da0627598154fd5c38c8；nm 确认 aobs_mount_entry/ret、e9_mounts 和 e9_targets。CI 52459731822 与托管全构建 52459732946 成功，Windows p3c62_mount_offline_e03bce74。
 - 新增 E9 独立聚合：按 path_mount 返回值记录 init 对 11 个精确目标的首次成功、首次失败及 errno、末次结果、时间和饱和计数。每目标最多两条新 printk；只读 META 另报探针 nmissed。排除子路径、其他 TGID 及 bind/move/remount/传播操作；新增记录不导出来源或选项。ASan/UBSan 11×128 组 flags、65536 组历史、饱和与范围测试通过。仅经典挂载路径，不涵盖新 mount API 或 vold；返回 0 不证明用户空间服务就绪。无真机启动或分区写入。
+
+## 102. P3-C.63 — CPUFreq 双簇四路 regulator consumer
+
+- 工程 e5db2b4c79658e1469020627bc6b790452a4fc22，补丁 146，common 9652740c39bff9f5d7de8c84eee66b693eeac7c9，tree c697af610724686877bb1ba39dac83829f4d1023。p343_cpu6301 ARM64 Thin-LTO 成功，Image SHA256 db59c8fb29107d8b7b0a5160a715511ab58ce4f36a24674ae6ac76a48dbf51ff；链接 b43_get_rails、init_cluster、probe、target 及 regulator_is_equal。CI 52462676266 和托管全构建 52462677610 成功，Windows p3c63_rails_offline_e5db2b4c。
+- 在 CCI 和桥时钟投票前检查 vproc2/vsram-proc2、vproc1/vsram-proc1 四路消费者，按实际 provider 比较簇内与跨簇别名。区分禁用与读失败，保留电压能力查询和初始读回负返回，不把故障当成某个 OPP 不支持。没有改变时钟或调压时序，仍要求独占交接及固定 CCI。
+- ASan/UBSan 提取新函数：24 个不同映射、232 个别名映射及 12 个失败注入通过；旧回归补齐源码目录参数后运行，18 正常、248 恢复、1030 双故障隔离、156 投票同步、4 漂移/禁用及 PLL/桥/兄弟漂移通过。替身不证明 regulator 物理接线、固件所有权或实机调频。B 线、R2 和手机均未改动。
