@@ -26,3 +26,4 @@ obj-$(CONFIG_BEGONIA_GPS_PIO) += begonia-gps-pio.o
 obj-$(CONFIG_BEGONIA_AP_CCIF) += begonia-ccif.o
 obj-$(CONFIG_BEGONIA_WLAN_AXI) += begonia-wlan-axi.o
 obj-$(CONFIG_BEGONIA_MFG_CORES) += begonia-mfg-cores.o
+obj-$(CONFIG_BEGONIA_MFG_CHAIN) += begonia-mfg-chain.o
