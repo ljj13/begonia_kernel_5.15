@@ -2054,6 +2054,7 @@ static void mt6785_disable_pm(void *data)
 
 static int mt6785_afe_pcm_dev_probe(struct platform_device *pdev)
 {
+	int flag_len;
 	struct mtk_base_afe *afe;
 	struct mt6785_afe_private *afe_priv;
 	struct device *dev = &pdev->dev;
@@ -2070,7 +2071,7 @@ static int mt6785_afe_pcm_dev_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, afe);
 
 	if (!dev->parent || !dev->parent->of_node ||
-	    !of_property_read_bool(dev->of_node, "xiaomi,exclusive-audio-handoff"))
+	    !of_find_property(dev->of_node, "xiaomi,exclusive-audio-handoff", &flag_len) || flag_len)
 		return -ENODEV;
 
 	afe->platform_priv = devm_kzalloc(dev, sizeof(*afe_priv),

@@ -40,7 +40,7 @@ static int bk_init(struct snd_soc_pcm_runtime *rtd)
 	struct snd_soc_component *codec = asoc_rtd_to_codec(rtd, 0)->component;
 	struct mt6359_priv *c = snd_soc_component_get_drvdata(codec);
 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(asoc_rtd_to_cpu(rtd, 0)->component);
-	struct mt6785_afe_private *a = afe->platform_priv;
+	struct mt6785_afe_private *a = afe ? afe->platform_priv : NULL;
 	struct bk_window w = {};
 	unsigned int pad, cfg, pair, last, mon;
 	int ret, err, p, pins = 0, old;
@@ -146,13 +146,14 @@ static void bk_put(void *node)
 
 static int bk_probe(struct platform_device *pdev)
 {
+	int flag_len;
 	static const char * const names[] = { "DL1", "UL1", "ADDA" };
 	struct device *dev = &pdev->dev;
 	struct device_node *np;
 	struct bk_card *b;
 	int i, ret;
 
-	if (!of_property_read_bool(dev->of_node, "xiaomi,exclusive-mtkaif-calibration"))
+	if (!of_find_property(dev->of_node, "xiaomi,exclusive-mtkaif-calibration", &flag_len) || flag_len)
 		return -EPERM;
 	b = devm_kzalloc(dev, sizeof(*b), GFP_KERNEL);
 	if (!b)
@@ -164,7 +165,7 @@ static int bk_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 	if (!of_device_is_compatible(np, "xiaomi,begonia-mt6785-afe-lab") ||
-	    !of_device_is_available(np) || !of_property_read_bool(np, "xiaomi,exclusive-audio-handoff"))
+	    !of_device_is_available(np) || !of_find_property(np, "xiaomi,exclusive-audio-handoff", &flag_len) || flag_len)
 		return -EINVAL;
 	for (i = 0; i < 3; i++) {
 		struct snd_soc_dai_link *l = &b->links[i];

@@ -12,6 +12,8 @@
 #include "mt6785-afe-gpio.h"
 
 static struct pinctrl *aud_pinctrl;
+static struct device *aud_owner;
+static unsigned long aud_active;
 
 enum mt6785_afe_gpio {
 	MT6785_AFE_GPIO_DAT_MISO_OFF,
@@ -104,8 +106,12 @@ static int mt6785_afe_gpio_select(struct device *dev,
 		return -EIO;
 	}
 
+	if (type & 1)
+		aud_active |= BIT(type - 1);
 	ret = pinctrl_select_state(aud_pinctrl,
 				   aud_gpios[type].gpioctrl);
+	if (!ret && !(type & 1))
+		aud_active &= ~BIT(type);
 	if (ret)
 		dev_err(dev, "%s(), error, can not set gpio type %d, ret %d\n",
 			__func__, type, ret);
@@ -113,50 +119,92 @@ static int mt6785_afe_gpio_select(struct device *dev,
 	return ret;
 }
 
+/* Single hardware bank. Drop cached states before devm releases pinctrl. */
+static void mt6785_gpio_clear(void)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(aud_gpios); i++) {
+		aud_gpios[i].gpio_prepare = false;
+		aud_gpios[i].gpioctrl = NULL;
+	}
+	aud_active = 0;
+	aud_owner = NULL;
+	aud_pinctrl = NULL;
+}
+
+static void mt6785_gpio_idle(struct device *dev)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(aud_gpios); i += 2)
+		if (i != MT6785_AFE_GPIO_CLK_MOSI_OFF && aud_gpios[i].gpio_prepare &&
+		    (i < MT6785_AFE_GPIO_DAT_MISO_CH34_OFF || (aud_active & BIT(i))))
+			mt6785_afe_gpio_select(dev, i);
+	mt6785_afe_gpio_select(dev, MT6785_AFE_GPIO_CLK_MOSI_OFF);
+}
+
+static void mt6785_gpio_release(void *arg)
+{
+	mutex_lock(&gpio_request_mutex);
+	if (arg == aud_owner) {
+		mt6785_gpio_idle(arg);
+		mt6785_gpio_clear();
+	}
+	mutex_unlock(&gpio_request_mutex);
+}
+
 int mt6785_afe_gpio_init(struct device *dev)
 {
 	int i, ret;
-	int missing = 0;
-	int first_err = 0;
 
+	mutex_lock(&gpio_request_mutex);
+	if (aud_owner) {
+		ret = -EBUSY;
+		goto out;
+	}
 	aud_pinctrl = devm_pinctrl_get(dev);
 	if (IS_ERR(aud_pinctrl)) {
 		ret = PTR_ERR(aud_pinctrl);
-		dev_err(dev, "%s(), ret %d, cannot get aud_pinctrl!\n",
-			__func__, ret);
-		return ret;
+		goto clear;
 	}
-
 	for (i = 0; i < ARRAY_SIZE(aud_gpios); i++) {
-		aud_gpios[i].gpioctrl = pinctrl_lookup_state(aud_pinctrl,
-							     aud_gpios[i].name);
-		if (IS_ERR(aud_gpios[i].gpioctrl)) {
-			ret = PTR_ERR(aud_gpios[i].gpioctrl);
-			if (aud_gpios[i].optional) {
-				dev_dbg(dev, "%s(), optional state %s absent: %d\n",
-					__func__, aud_gpios[i].name, ret);
-			} else {
-				if (!missing)
-					first_err = ret;
-				missing++;
-			}
-		} else {
-			aud_gpios[i].gpio_prepare = true;
+		struct pinctrl_state *st = pinctrl_lookup_state(aud_pinctrl, aud_gpios[i].name);
+
+		if (IS_ERR(st)) {
+			ret = PTR_ERR(st);
+			if (aud_gpios[i].optional && (ret == -ENODEV || ret == -ENOENT))
+				continue;
+			dev_err(dev, "pin lookup %s failed: %d\n", aud_gpios[i].name, ret);
+			goto clear;
+		}
+		aud_gpios[i].gpioctrl = st;
+		aud_gpios[i].gpio_prepare = true;
+	}
+	/* Every enum pair is OFF followed by ON. Never arm a one-way mux. */
+	for (i = 0; i < ARRAY_SIZE(aud_gpios); i += 2) {
+		if (aud_gpios[i].gpio_prepare != aud_gpios[i + 1].gpio_prepare) {
+			ret = -EINVAL;
+			goto clear;
 		}
 	}
-
-	/* One line, not a hidden dev_dbg: a missing mandatory state is a DT mistake. */
-	if (missing)
-		dev_err(dev, "%s(), %d mandatory pinctrl states missing, first error %d\n",
-			__func__, missing, first_err);
-
-	mt6785_afe_gpio_select(dev, MT6785_AFE_GPIO_CLK_MOSI_ON);
-
-	/* gpio status init */
-	mt6785_afe_gpio_request(dev, false, MT6785_DAI_ADDA, 0);
-	mt6785_afe_gpio_request(dev, false, MT6785_DAI_ADDA, 1);
-
-	return 0;
+	ret = mt6785_afe_gpio_select(dev, MT6785_AFE_GPIO_CLK_MOSI_ON);
+	if (!ret)
+		ret = mt6785_afe_gpio_select(dev, MT6785_AFE_GPIO_DAT_MOSI_OFF);
+	if (!ret)
+		ret = mt6785_afe_gpio_select(dev, MT6785_AFE_GPIO_DAT_MISO_OFF);
+	if (!ret)
+		ret = devm_add_action(dev, mt6785_gpio_release, dev);
+	if (!ret) {
+		aud_owner = dev;
+		goto out;
+	}
+	mt6785_gpio_idle(dev);
+clear:
+	mt6785_gpio_clear();
+out:
+	mutex_unlock(&gpio_request_mutex);
+	return ret;
 }
 EXPORT_SYMBOL(mt6785_afe_gpio_init);
 
@@ -210,6 +258,10 @@ int mt6785_afe_gpio_request(struct device *dev, bool enable,
 	int ret;
 
 	mutex_lock(&gpio_request_mutex);
+	if (!dev || dev != aud_owner) {
+		mutex_unlock(&gpio_request_mutex);
+		return -ENODEV;
+	}
 	switch (dai) {
 	case MT6785_DAI_ADDA:
 		if (uplink)
