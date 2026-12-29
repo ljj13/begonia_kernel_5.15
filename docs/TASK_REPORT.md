@@ -5362,3 +5362,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 1c0738224101c4f54bcf2cd499e851f18592d112，补丁 148，common 5b0909709812ffb11620db8a43657f4b1b1fef6c，tree 440dd378ebeb95b4e9e7f4721bd500984fa12648。p357_chain6501 ARM64 Thin-LTO 成功，Image SHA256 d872b67667e1a595360e04aeebec25de1c1a43b65ed59ebc15b06ea5a170cb77；nm 确认 bf_latest、bf_read、bf_vector、bf_vector_info。CI 52478619354 与托管完整构建 52478621093 成功；Windows p3c65_iio_offline_1c073822。
 - 原先逐轴读取可能跨帧。加速度、磁场和角速度各增加共享只读 snapshot_raw 属性，一次返回有符号 X Y Z 与镜像生产方 CLOCK_BOOTTIME 纳秒时间。保留原逐轴读和比例。复核两次 44 字节内容及游标后再判断一秒有效期；空或非法队列也复核游标。不能检测整圈后完全相同的 ABA，不能保证不同传感器同步。
 - 首测上个移动游标用例留下第二个全零帧，正确触发加速度时间戳无效；仅重置测试游标。复测三个向量类型、所有轴、符号极值、Z 撕裂、读取期间过期、环回及原 AFE/IIO 回归均通过。仍需独立镜像生产方，未启动 SCP，不代表实机采样或 sysfs 绑定成功。B 与 R2 冻结，无设备操作。
+
+## 105. P3-C.66 — Gen4m AXI 静止队列读回与恢复检查
+
+- 工程 9ebd82027b69b6c07a623760e2bc959a21e1fbd6，补丁 149，common e75cba28029ac24709e62547b89e4b4415db9de3，tree fd074be81a9b0065df18c88ed362486e5b2e6087。p357_chain6601 ARM64 Thin-LTO 成功，Image SHA256 f1174b078c2c364ac9955a17f62524e3aaf7dce5029591ade510be12a67bdfa3；nm 确认 bwa_check、bwa_resume、ring_integrity_show。CI 52484320117 与托管全构建 52484321629 成功。Windows p3c66_axi_offline_9ebd8202。
+- 在独立静止池分配完成后检查四个 TX 和两个 RX 环，按基址、长度和步长重算期望地址，核对全部 1296 个描述符，不跟随描述符地址、不读取载荷。探测不符即退出。恢复与只读 ring_integrity 查询发现异常则锁存 fault 至解绑；不会重写队列或阻止整机唤醒。staged 仅表示采样时未见异常，不检测两次检查之间的瞬态变化，不是运行中 DMA 的检查器。
+- ASan/UBSan 实际校验函数逐位注入 165888 次，全部检出且恢复原位后仍报错。4096 种包长、272 个 RX 项、非法长度、地址和别名、BTIF 回环与交接回归通过。未启用射频、固件或 DMA，无实机 Wi-Fi 连接或休眠保持结论。无设备操作，B 与 R2 保持冻结。
