@@ -5356,3 +5356,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 1e91fe5ef713b065f043bdeb9cf8b4ed85bc6773，补丁 147，common 9a4109169d36c7492a5366e867b32e611eef123a，tree 48405f58c77e11777be4ebaaa3b01825a782ea21。p357_chain6401 ARM64 Thin-LTO 成功，Image SHA256 14c42f74ed91a2ea58632c255cb1ba7cef468afadd7cd916a83cba357f792127；nm 确认 begonia_armed_bc、begonia_deadline、begonia_idle_enter、tick_broadcast_hw_ready、tick_broadcast_set_event。CI 52471947835 与托管全构建 52471948229 均成功，Windows p3c64_tick_offline_1e91fe5e。
 - 本树 kernel/time/clockevents.c:313 在调用设备回调前就写入 next_event；shutdown 还可直接返回零。仅看未来期限不证明编程成功。新增 guard 在广播锁内记录 oneshot 编程返回与实际期限；重编失败、设备更换、挂起/恢复、中断消费和重新设置时失效。CPU 热拔插迁移同步记录，严格准入要求设备与期限同时匹配，保留原掩码、特性和时间检查。只作为必要条件，不修复失败的硬件、不保证之后中断送达；WFI 仍默认，未启用新电源态。
 - ASan/UBSan 提取实际编程、记录和准入函数，65536 组状态以及同期限失败重编、无限和过期测试通过；原 1024 组 PSCI 隔离回归通过。没有实机待机、唤醒或功耗结论。无手机操作，B 线与 R2 不变。
+
+## 104. P3-C.65 — IIO 同帧三轴与生产时间
+
+- 工程 1c0738224101c4f54bcf2cd499e851f18592d112，补丁 148，common 5b0909709812ffb11620db8a43657f4b1b1fef6c，tree 440dd378ebeb95b4e9e7f4721bd500984fa12648。p357_chain6501 ARM64 Thin-LTO 成功，Image SHA256 d872b67667e1a595360e04aeebec25de1c1a43b65ed59ebc15b06ea5a170cb77；nm 确认 bf_latest、bf_read、bf_vector、bf_vector_info。CI 52478619354 与托管完整构建 52478621093 成功；Windows p3c65_iio_offline_1c073822。
+- 原先逐轴读取可能跨帧。加速度、磁场和角速度各增加共享只读 snapshot_raw 属性，一次返回有符号 X Y Z 与镜像生产方 CLOCK_BOOTTIME 纳秒时间。保留原逐轴读和比例。复核两次 44 字节内容及游标后再判断一秒有效期；空或非法队列也复核游标。不能检测整圈后完全相同的 ABA，不能保证不同传感器同步。
+- 首测上个移动游标用例留下第二个全零帧，正确触发加速度时间戳无效；仅重置测试游标。复测三个向量类型、所有轴、符号极值、Z 撕裂、读取期间过期、环回及原 AFE/IIO 回归均通过。仍需独立镜像生产方，未启动 SCP，不代表实机采样或 sysfs 绑定成功。B 与 R2 冻结，无设备操作。
