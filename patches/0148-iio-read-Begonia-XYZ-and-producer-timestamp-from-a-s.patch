@@ -1,0 +1,137 @@
+From 5b0909709812ffb11620db8a43657f4b1b1fef6c Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Tue, 29 Dec 2026 16:07:13 +0800
+Subject: [PATCH] iio: read Begonia XYZ and producer timestamp from a single
+ FIFO frame
+
+---
+ drivers/iio/common/begonia-fifo.c | 84 +++++++++++++++++++++++--------
+ 1 file changed, 64 insertions(+), 20 deletions(-)
+
+diff --git a/drivers/iio/common/begonia-fifo.c b/drivers/iio/common/begonia-fifo.c
+index 132789389..889a9e6f9 100644
+--- a/drivers/iio/common/begonia-fifo.c
++++ b/drivers/iio/common/begonia-fifo.c
+@@ -28,39 +28,31 @@ static struct bf_cursor bf_head(struct bf_dev *s)
+ 	return c;
+ }
+ 
+-static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
+-		   int *val, int *val2, long mask)
++static int bf_latest(struct bf_dev *s, unsigned int address, int *val,
++		     unsigned long long *stamp)
+ {
+-	struct bf_dev *s = iio_priv(indio);
+ 	struct bf_cursor c, end;
+ 	u8 f[BF_FRAME], check[BF_FRAME];
+ 	int n, ret, result;
++	unsigned int handle = address >> 2;
+ 	u32 pos;
+ 
+-	if (mask == IIO_CHAN_INFO_SCALE) {
+-		*val = 0;
+-		switch (ch->type) {
+-		case IIO_ACCEL: *val2 = 1000000; break;
+-		case IIO_MAGN: *val2 = 100000; break;
+-		case IIO_ANGL_VEL: *val2 = 1000; break;
+-		default: *val = 1; return IIO_VAL_INT;
+-		}
+-		return IIO_VAL_INT_PLUS_NANO;
+-	}
+-	if (mask != IIO_CHAN_INFO_RAW)
+-		return -EINVAL;
+ 	c = bf_head(s);
+ 	n = bf_count(c, s->room);
+-	if (n <= 0)
++	if (n <= 0) {
++		rmb();
++		end = bf_head(s);
++		if (end.rp != c.rp || end.wp != c.wp || end.size != c.size)
++			return -EAGAIN;
+ 		return n ?: -ENODATA;
++	}
+ 	pos = c.wp;
+ 	while (n--) {
+ 		pos = bf_prev(pos, c.size);
+ 		memcpy_fromio(f, s->base + BF_HEADER + pos, sizeof(f));
+-		ret = bf_sample(f, ch->address >> 2, ch->address & 3, ktime_get_boottime_ns(), &result);
+-		if (ret == -ENOENT)
++		if (f[0] != handle || f[1])
+ 			continue;
+-		/* A torn timestamp or payload is not a stable sensor error. */
++		/* Validate freshness only after confirming the snapshot. */
+ 		rmb();
+ 		memcpy_fromio(check, s->base + BF_HEADER + pos, sizeof(check));
+ 		rmb();
+@@ -68,10 +60,18 @@ static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
+ 		if (memcmp(f, check, sizeof(f)) || end.rp != c.rp ||
+ 		    end.wp != c.wp || end.size != c.size)
+ 			return -EAGAIN;
++		ret = bf_sample(f, handle, address & 3, ktime_get_boottime_ns(), &result);
+ 		if (ret)
+ 			return ret;
++		if (stamp) {
++			if (handle >= 4 || (address & 3))
++				return -EINVAL;
++			val[1] = (int)get_unaligned_le32(f + 16);
++			val[2] = (int)get_unaligned_le32(f + 20);
++			*stamp = get_unaligned_le64(f + 4);
++		}
+ 		*val = result;
+-		return IIO_VAL_INT;
++		return 0;
+ 	}
+ 	rmb();
+ 	end = bf_head(s);
+@@ -80,7 +80,51 @@ static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
+ 	return -ENODATA;
+ }
+ 
++static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
++		   int *val, int *val2, long mask)
++{
++	struct bf_dev *s = iio_priv(indio);
++	int ret;
++
++	if (mask == IIO_CHAN_INFO_SCALE) {
++		*val = 0;
++		switch (ch->type) {
++		case IIO_ACCEL: *val2 = 1000000; break;
++		case IIO_MAGN: *val2 = 100000; break;
++		case IIO_ANGL_VEL: *val2 = 1000; break;
++		default: *val = 1; return IIO_VAL_INT;
++		}
++		return IIO_VAL_INT_PLUS_NANO;
++	}
++	if (mask != IIO_CHAN_INFO_RAW)
++		return -EINVAL;
++	ret = bf_latest(s, ch->address, val, NULL);
++	return ret ?: IIO_VAL_INT;
++}
++
++/* A single read returns X Y Z and producer CLOCK_BOOTTIME ns. Separate
++ * reads of the normal raw attributes can observe different FIFO entries.
++ */
++static ssize_t bf_vector(struct iio_dev *indio, uintptr_t unused,
++			 const struct iio_chan_spec *ch, char *buf)
++{
++	unsigned long long stamp;
++	int xyz[3], ret;
++
++	(void)unused;
++	ret = bf_latest(iio_priv(indio), ch->address & ~3U, xyz, &stamp);
++	if (ret)
++		return ret;
++	return sysfs_emit(buf, "%d %d %d %llu\n", xyz[0], xyz[1], xyz[2], stamp);
++}
++
++static const struct iio_chan_spec_ext_info bf_vector_info[] = {
++	{ .name = "snapshot_raw", .shared = IIO_SHARED_BY_TYPE, .read = bf_vector },
++	{}
++};
++
+ #define BF_CH(t, h, a, m) { .type = t, .address = (h << 2) | a, .modified = !!(m), \
++	.ext_info = (m) ? bf_vector_info : NULL, \
+ 	.channel2 = m, .scan_index = -1, .info_mask_separate = BIT(IIO_CHAN_INFO_RAW), \
+ 	.info_mask_shared_by_type = BIT(IIO_CHAN_INFO_SCALE) }
+ #define BF_VEC(t, h) BF_CH(t, h, 0, IIO_MOD_X), BF_CH(t, h, 1, IIO_MOD_Y), \

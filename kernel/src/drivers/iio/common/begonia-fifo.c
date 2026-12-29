@@ -28,14 +28,63 @@ static struct bf_cursor bf_head(struct bf_dev *s)
 	return c;
 }
 
+static int bf_latest(struct bf_dev *s, unsigned int address, int *val,
+		     unsigned long long *stamp)
+{
+	struct bf_cursor c, end;
+	u8 f[BF_FRAME], check[BF_FRAME];
+	int n, ret, result;
+	unsigned int handle = address >> 2;
+	u32 pos;
+
+	c = bf_head(s);
+	n = bf_count(c, s->room);
+	if (n <= 0) {
+		rmb();
+		end = bf_head(s);
+		if (end.rp != c.rp || end.wp != c.wp || end.size != c.size)
+			return -EAGAIN;
+		return n ?: -ENODATA;
+	}
+	pos = c.wp;
+	while (n--) {
+		pos = bf_prev(pos, c.size);
+		memcpy_fromio(f, s->base + BF_HEADER + pos, sizeof(f));
+		if (f[0] != handle || f[1])
+			continue;
+		/* Validate freshness only after confirming the snapshot. */
+		rmb();
+		memcpy_fromio(check, s->base + BF_HEADER + pos, sizeof(check));
+		rmb();
+		end = bf_head(s);
+		if (memcmp(f, check, sizeof(f)) || end.rp != c.rp ||
+		    end.wp != c.wp || end.size != c.size)
+			return -EAGAIN;
+		ret = bf_sample(f, handle, address & 3, ktime_get_boottime_ns(), &result);
+		if (ret)
+			return ret;
+		if (stamp) {
+			if (handle >= 4 || (address & 3))
+				return -EINVAL;
+			val[1] = (int)get_unaligned_le32(f + 16);
+			val[2] = (int)get_unaligned_le32(f + 20);
+			*stamp = get_unaligned_le64(f + 4);
+		}
+		*val = result;
+		return 0;
+	}
+	rmb();
+	end = bf_head(s);
+	if (end.rp != c.rp || end.wp != c.wp || end.size != c.size)
+		return -EAGAIN;
+	return -ENODATA;
+}
+
 static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
 		   int *val, int *val2, long mask)
 {
 	struct bf_dev *s = iio_priv(indio);
-	struct bf_cursor c, end;
-	u8 f[BF_FRAME], check[BF_FRAME];
-	int n, ret, result;
-	u32 pos;
+	int ret;
 
 	if (mask == IIO_CHAN_INFO_SCALE) {
 		*val = 0;
@@ -49,38 +98,33 @@ static int bf_read(struct iio_dev *indio, const struct iio_chan_spec *ch,
 	}
 	if (mask != IIO_CHAN_INFO_RAW)
 		return -EINVAL;
-	c = bf_head(s);
-	n = bf_count(c, s->room);
-	if (n <= 0)
-		return n ?: -ENODATA;
-	pos = c.wp;
-	while (n--) {
-		pos = bf_prev(pos, c.size);
-		memcpy_fromio(f, s->base + BF_HEADER + pos, sizeof(f));
-		ret = bf_sample(f, ch->address >> 2, ch->address & 3, ktime_get_boottime_ns(), &result);
-		if (ret == -ENOENT)
-			continue;
-		/* A torn timestamp or payload is not a stable sensor error. */
-		rmb();
-		memcpy_fromio(check, s->base + BF_HEADER + pos, sizeof(check));
-		rmb();
-		end = bf_head(s);
-		if (memcmp(f, check, sizeof(f)) || end.rp != c.rp ||
-		    end.wp != c.wp || end.size != c.size)
-			return -EAGAIN;
-		if (ret)
-			return ret;
-		*val = result;
-		return IIO_VAL_INT;
-	}
-	rmb();
-	end = bf_head(s);
-	if (end.rp != c.rp || end.wp != c.wp || end.size != c.size)
-		return -EAGAIN;
-	return -ENODATA;
+	ret = bf_latest(s, ch->address, val, NULL);
+	return ret ?: IIO_VAL_INT;
 }
 
+/* A single read returns X Y Z and producer CLOCK_BOOTTIME ns. Separate
+ * reads of the normal raw attributes can observe different FIFO entries.
+ */
+static ssize_t bf_vector(struct iio_dev *indio, uintptr_t unused,
+			 const struct iio_chan_spec *ch, char *buf)
+{
+	unsigned long long stamp;
+	int xyz[3], ret;
+
+	(void)unused;
+	ret = bf_latest(iio_priv(indio), ch->address & ~3U, xyz, &stamp);
+	if (ret)
+		return ret;
+	return sysfs_emit(buf, "%d %d %d %llu\n", xyz[0], xyz[1], xyz[2], stamp);
+}
+
+static const struct iio_chan_spec_ext_info bf_vector_info[] = {
+	{ .name = "snapshot_raw", .shared = IIO_SHARED_BY_TYPE, .read = bf_vector },
+	{}
+};
+
 #define BF_CH(t, h, a, m) { .type = t, .address = (h << 2) | a, .modified = !!(m), \
+	.ext_info = (m) ? bf_vector_info : NULL, \
 	.channel2 = m, .scan_index = -1, .info_mask_separate = BIT(IIO_CHAN_INFO_RAW), \
 	.info_mask_shared_by_type = BIT(IIO_CHAN_INFO_SCALE) }
 #define BF_VEC(t, h) BF_CH(t, h, 0, IIO_MOD_X), BF_CH(t, h, 1, IIO_MOD_Y), \

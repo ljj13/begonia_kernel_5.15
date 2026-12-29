@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory(dir=here) as tmp:
     gen = Path(tmp) / 'callbacks.h'
     gen.write_text(clk[clk.index('int mt6785_set_audio_int_bus_parent('):clk.index('\n}', clk.index('int mt6785_set_audio_int_bus_parent(')) + 2] + '\n' +
                    clk[clk.index('int mt6785_afe_enable_clock('):clk.index('int mt6785_apll1_enable(')] +
-                   io[io.index('struct bf_dev {'):io.index('#define BF_CH')])
+                   io[io.index('struct bf_dev {'):io.index('static const struct iio_chan_spec_ext_info')])
     exe = Path(tmp) / 'check'
     subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-I', tmp,
                     '-I', fifo, here / 'check.c', '-o', exe], check=True)

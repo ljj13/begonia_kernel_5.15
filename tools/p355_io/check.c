@@ -37,7 +37,9 @@ static int clk_set_parent(int id, int parent)
 }
 #define __iomem
 #define iio_priv(i) ((i)->priv)
-#define ktime_get_boottime_ns() 1000ULL
+static uint64_t now = 1000;
+#define ktime_get_boottime_ns() now
+#define sysfs_emit sprintf
 #define rmb() ((void)0)
 struct iio_dev { void *priv; };
 struct iio_chan_spec { int type, address; };
@@ -50,6 +52,8 @@ static void memcpy_fromio(void *dst, const void *src, size_t n)
 	memcpy(dst, src, n);
 	if (change == 1) ram[BF_HEADER + 12] ^= 1;
 	if (change == 2) ram[4] = 2 * BF_FRAME;
+	if (change == 3) ram[BF_HEADER + 20] ^= 1;
+	if (change == 4) now++;
 	change = 0;
 }
 #include "callbacks.h"
@@ -93,4 +97,29 @@ int main(void)
 	frame[12] = 0;
 	assert(raw() == IIO_VAL_INT && out == 1);
 	puts("IIO: stable and torn samples, moving miss, valid read PASS");
+	ram[4] = BF_FRAME; /* reset the moving-miss fixture */
+	char buf[128];
+	int32_t v[] = { INT32_MIN, -1, INT32_MAX };
+	memcpy(frame + 12, v, sizeof(v));
+	for (int h = 0; h <= 3; h++) {
+		if (h == 2) continue;
+		frame[0] = h;
+		for (int axis = 0; axis < 3; axis++) {
+			ch.address = h * 4 + axis;
+			assert(raw() == IIO_VAL_INT && out == v[axis]);
+			assert(bf_vector(&dev, 0, &ch, buf) > 0);
+			assert(!strcmp(buf, "-2147483648 -1 2147483647 100\n"));
+		}
+	}
+	buf[0] = '!'; change = 3;
+	assert(bf_vector(&dev, 0, &ch, buf) == -EAGAIN && buf[0] == '!');
+	frame[20] ^= 1;
+	now = 1000000100ULL; change = 4;
+	assert(bf_vector(&dev, 0, &ch, buf) == -ENODATA && buf[0] == '!');
+	now--;
+	memcpy(frame + 2 * BF_FRAME, frame, BF_FRAME);
+	ram[0] = 2 * BF_FRAME; ram[4] = 0;
+	assert(bf_vector(&dev, 0, &ch, buf) > 0);
+	assert(!strcmp(buf, "-2147483648 -1 2147483647 100\n"));
+	puts("IIO: coherent XYZ, signed limits, torn Z, expiry during read and wrap PASS");
 }
