@@ -85,7 +85,8 @@ struct mtk_smi {
 	const struct mtk_smi_common_plat *plat;
 };
 
-struct mtk_smi_larb { /* larb: local arbiter */
+struct mtk_smi_larb {
+	struct mutex			bind_lock; /* larb: local arbiter */
 	struct mtk_smi			smi;
 	void __iomem			*base;
 	struct device			*smi_common_dev;
@@ -157,9 +158,11 @@ mtk_smi_larb_bind(struct device *dev, struct device *master, void *data)
 
 	for (i = 0; i < MTK_LARB_NR_MAX; i++) {
 		if (dev == larb_mmu[i].dev) {
+			mutex_lock(&larb->bind_lock);
 			larb->larbid = i;
 			larb->mmu = &larb_mmu[i].mmu;
 			larb->bank = larb_mmu[i].bank;
+			mutex_unlock(&larb->bind_lock);
 			return 0;
 		}
 	}
@@ -231,7 +234,15 @@ static void mtk_smi_larb_config_port_gen1(struct device *dev)
 static void
 mtk_smi_larb_unbind(struct device *dev, struct device *master, void *data)
 {
-	/* Do nothing as the iommu is always enabled. */
+	struct mtk_smi_larb *larb = dev_get_drvdata(dev);
+
+	/* Drain any MT6785 restore reading the master's port arrays. */
+	if (of_device_is_compatible(dev->of_node, "mediatek,mt6785-smi-larb")) {
+		mutex_lock(&larb->bind_lock);
+		larb->mmu = NULL;
+		larb->bank = NULL;
+		mutex_unlock(&larb->bind_lock);
+	}
 }
 
 static const struct component_ops mtk_smi_larb_component_ops = {
@@ -327,6 +338,42 @@ static const struct of_device_id mtk_smi_larb_of_ids[] = {
 	{}
 };
 
+/* MT6785 uses one 32-bit IOVA region. Avoid widening a u32 mask to
+ * unsigned long and do not silently OR bank zero into a stale route. */
+static int mt6785_restore_ports(struct mtk_smi_larb *larb)
+{
+	u32 mask, val;
+	unsigned int i;
+	void __iomem *port;
+
+	if (!larb->mmu || !larb->bank)
+		return -ENODEV;
+	mask = READ_ONCE(*larb->mmu);
+	for (i = 0; i < 32; i++) {
+		if (!(mask & BIT(i)))
+			continue;
+		if (READ_ONCE(larb->bank[i]))
+			return -ERANGE;
+		if (readl(larb->base + SMI_LARB_NONSEC_CON(i)) & BANK_SEL(3))
+			return -EBUSY;
+	}
+	for (i = 0; i < 32; i++) {
+		if (!(mask & BIT(i)))
+			continue;
+		if (READ_ONCE(*larb->mmu) != mask || READ_ONCE(larb->bank[i]))
+			return -EAGAIN;
+		port = larb->base + SMI_LARB_NONSEC_CON(i);
+		val = readl(port);
+		if (val & BANK_SEL(3))
+			return -EBUSY;
+		if (!(val & F_MMU_EN))
+			writel(val | F_MMU_EN, port);
+		if ((readl(port) & (F_MMU_EN | BANK_SEL(3))) != F_MMU_EN)
+			return -EIO;
+	}
+	return READ_ONCE(*larb->mmu) == mask ? 0 : -EAGAIN;
+}
+
 static int mtk_smi_larb_probe(struct platform_device *pdev)
 {
 	struct mtk_smi_larb *larb;
@@ -335,13 +382,18 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 	struct device_node *smi_node;
 	struct platform_device *smi_pdev;
 	struct device_link *link;
+	int ret;
 
 	larb = devm_kzalloc(dev, sizeof(*larb), GFP_KERNEL);
 	if (!larb)
 		return -ENOMEM;
 
+	mutex_init(&larb->bind_lock);
 	larb->larb_gen = of_device_get_match_data(dev);
 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+	if (larb->larb_gen == &mtk_smi_larb_mt6785 &&
+	    (!res || resource_size(res) < SMI_LARB_NONSEC_CON(31) + sizeof(u32)))
+		return -EINVAL;
 	larb->base = devm_ioremap_resource(dev, res);
 	if (IS_ERR(larb->base))
 		return PTR_ERR(larb->base);
@@ -371,11 +423,14 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 	smi_pdev = of_find_device_by_node(smi_node);
 	of_node_put(smi_node);
 	if (smi_pdev) {
-		if (!platform_get_drvdata(smi_pdev))
+		if (!platform_get_drvdata(smi_pdev)) {
+			put_device(&smi_pdev->dev);
 			return -EPROBE_DEFER;
+		}
 		larb->smi_common_dev = &smi_pdev->dev;
 		link = device_link_add(dev, larb->smi_common_dev,
 				       DL_FLAG_PM_RUNTIME | DL_FLAG_STATELESS);
+		put_device(&smi_pdev->dev);
 		if (!link) {
 			dev_err(dev, "Unable to link smi-common dev\n");
 			return -ENODEV;
@@ -385,18 +440,24 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 		return -EINVAL;
 	}
 
-	pm_runtime_enable(dev);
 	platform_set_drvdata(pdev, larb);
-	return component_add(dev, &mtk_smi_larb_component_ops);
+	pm_runtime_enable(dev);
+	ret = component_add(dev, &mtk_smi_larb_component_ops);
+	if (ret) {
+		pm_runtime_disable(dev);
+		device_link_del(link);
+		platform_set_drvdata(pdev, NULL);
+	}
+	return ret;
 }
 
 static int mtk_smi_larb_remove(struct platform_device *pdev)
 {
 	struct mtk_smi_larb *larb = platform_get_drvdata(pdev);
 
-	device_link_remove(&pdev->dev, larb->smi_common_dev);
-	pm_runtime_disable(&pdev->dev);
 	component_del(&pdev->dev, &mtk_smi_larb_component_ops);
+	pm_runtime_disable(&pdev->dev);
+	device_link_remove(&pdev->dev, larb->smi_common_dev);
 	return 0;
 }
 
@@ -413,6 +474,14 @@ static int __maybe_unused mtk_smi_larb_resume(struct device *dev)
 	}
 
 	/* Configure the basic setting for this larb */
+	if (larb_gen == &mtk_smi_larb_mt6785) {
+		mutex_lock(&larb->bind_lock);
+		ret = mt6785_restore_ports(larb);
+		mutex_unlock(&larb->bind_lock);
+		if (ret)
+			mtk_smi_clk_disable(&larb->smi);
+		return ret;
+	}
 	larb_gen->config_port(dev);
 
 	return 0;

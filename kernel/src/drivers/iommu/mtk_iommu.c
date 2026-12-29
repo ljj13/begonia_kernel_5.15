@@ -593,6 +593,8 @@ static struct iommu_device *mtk_iommu_probe_device(struct device *dev)
 	 * The device that connects with each a larb is a independent HW.
 	 * All the ports in each a device should be in the same larbs.
 	 */
+	if (!fwspec->num_ids || !data)
+		return ERR_PTR(-EINVAL);
 	larbid = MTK_M4U_TO_LARB(fwspec->ids[0]);
 	if (larbid >= MTK_LARB_NR_MAX)
 		return ERR_PTR(-EINVAL);
@@ -611,8 +613,11 @@ static struct iommu_device *mtk_iommu_probe_device(struct device *dev)
 
 	link = device_link_add(dev, larbdev,
 			       DL_FLAG_PM_RUNTIME | DL_FLAG_STATELESS);
-	if (!link)
+	if (!link) {
 		dev_err(dev, "Unable to link %s\n", dev_name(larbdev));
+		if (data->plat_data->m4u_plat == M4U_MT6785)
+			return ERR_PTR(-ENOMEM);
+	}
 	return &data->iommu;
 }
 
@@ -814,6 +819,88 @@ static const struct component_master_ops mtk_iommu_com_ops = {
 	.unbind		= mtk_iommu_unbind,
 };
 
+static void mt6785_put_supplier(void *arg)
+{
+	put_device(arg);
+}
+
+/* Keep each platform reference to the end of the master's lifetime.  Do
+ * not derive COMMON from the last list entry: it may be disabled. */
+static int mt6785_collect_larbs(struct device *dev, struct mtk_iommu_data *data,
+			       struct component_match **match, int count)
+{
+	struct platform_device *pdev;
+	struct device_node *node, *common;
+	int i, ret;
+	u32 id;
+
+	if (!count)
+		return -EINVAL;
+	for (i = 0; i < count; i++) {
+		node = of_parse_phandle(dev->of_node, "mediatek,larbs", i);
+		if (!node)
+			return -EINVAL;
+		if (!of_device_is_available(node)) {
+			of_node_put(node);
+			continue;
+		}
+		ret = -EINVAL;
+		id = i;
+		if (!of_device_is_compatible(node, "mediatek,mt6785-smi-larb"))
+			goto drop;
+		if (of_find_property(node, "mediatek,larb-id", NULL) &&
+		    (of_property_count_u32_elems(node, "mediatek,larb-id") != 1 ||
+		     of_property_read_u32(node, "mediatek,larb-id", &id)))
+			goto drop;
+		if (id >= ARRAY_SIZE(data->larb_imu) || data->larb_imu[id].dev ||
+		    of_property_count_u32_elems(node, "mediatek,smi") != 1)
+			goto drop;
+		common = of_parse_phandle(node, "mediatek,smi", 0);
+		if (!common)
+			goto drop;
+		if (!of_device_is_available(common) ||
+		    !of_device_is_compatible(common, "mediatek,mt6785-smi-common") ||
+		    (data->smicomm_dev && data->smicomm_dev->of_node != common)) {
+			of_node_put(common);
+			goto drop;
+		}
+		if (!data->smicomm_dev) {
+			pdev = of_find_device_by_node(common);
+			if (!pdev) {
+				of_node_put(common);
+				ret = -EPROBE_DEFER;
+				goto drop;
+			}
+			ret = devm_add_action_or_reset(dev, mt6785_put_supplier, &pdev->dev);
+			if (ret) {
+				of_node_put(common);
+				goto drop;
+			}
+			data->smicomm_dev = &pdev->dev;
+		}
+		of_node_put(common);
+		pdev = of_find_device_by_node(node);
+		if (!pdev) {
+			ret = -EPROBE_DEFER;
+			goto drop;
+		}
+		ret = devm_add_action_or_reset(dev, mt6785_put_supplier, &pdev->dev);
+		if (ret)
+			goto drop;
+		data->larb_imu[id].dev = &pdev->dev;
+		/* Platform references above pin of_node; no extra OF ref on
+		 * component match allocation failure. */
+		component_match_add(dev, match, compare_of, node);
+		of_node_put(node);
+		if (IS_ERR(*match))
+			return PTR_ERR(*match);
+	}
+	return data->smicomm_dev ? 0 : -ENODEV;
+drop:
+	of_node_put(node);
+	return ret;
+}
+
 static int mtk_iommu_probe(struct platform_device *pdev)
 {
 	struct mtk_iommu_data   *data;
@@ -886,6 +973,13 @@ static int mtk_iommu_probe(struct platform_device *pdev)
 	if (larb_nr < 0)
 		return larb_nr;
 
+	if (data->plat_data->m4u_plat == M4U_MT6785) {
+		ret = mt6785_collect_larbs(dev, data, &match, larb_nr);
+		if (ret)
+			return ret;
+		goto suppliers_ready;
+	}
+
 	for (i = 0; i < larb_nr; i++) {
 		u32 id;
 
@@ -921,6 +1015,7 @@ static int mtk_iommu_probe(struct platform_device *pdev)
 	plarbdev = of_find_device_by_node(smicomm_node);
 	of_node_put(smicomm_node);
 	data->smicomm_dev = &plarbdev->dev;
+suppliers_ready:
 
 	pm_runtime_enable(dev);
 
