@@ -5350,3 +5350,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 e5db2b4c79658e1469020627bc6b790452a4fc22，补丁 146，common 9652740c39bff9f5d7de8c84eee66b693eeac7c9，tree c697af610724686877bb1ba39dac83829f4d1023。p343_cpu6301 ARM64 Thin-LTO 成功，Image SHA256 db59c8fb29107d8b7b0a5160a715511ab58ce4f36a24674ae6ac76a48dbf51ff；链接 b43_get_rails、init_cluster、probe、target 及 regulator_is_equal。CI 52462676266 和托管全构建 52462677610 成功，Windows p3c63_rails_offline_e5db2b4c。
 - 在 CCI 和桥时钟投票前检查 vproc2/vsram-proc2、vproc1/vsram-proc1 四路消费者，按实际 provider 比较簇内与跨簇别名。区分禁用与读失败，保留电压能力查询和初始读回负返回，不把故障当成某个 OPP 不支持。没有改变时钟或调压时序，仍要求独占交接及固定 CCI。
 - ASan/UBSan 提取新函数：24 个不同映射、232 个别名映射及 12 个失败注入通过；旧回归补齐源码目录参数后运行，18 正常、248 恢复、1030 双故障隔离、156 投票同步、4 漂移/禁用及 PLL/桥/兄弟漂移通过。替身不证明 regulator 物理接线、固件所有权或实机调频。B 线、R2 和手机均未改动。
+
+## 103. P3-C.64 — CPUIdle 硬件广播定时器编程结果
+
+- 工程 1e91fe5ef713b065f043bdeb9cf8b4ed85bc6773，补丁 147，common 9a4109169d36c7492a5366e867b32e611eef123a，tree 48405f58c77e11777be4ebaaa3b01825a782ea21。p357_chain6401 ARM64 Thin-LTO 成功，Image SHA256 14c42f74ed91a2ea58632c255cb1ba7cef468afadd7cd916a83cba357f792127；nm 确认 begonia_armed_bc、begonia_deadline、begonia_idle_enter、tick_broadcast_hw_ready、tick_broadcast_set_event。CI 52471947835 与托管全构建 52471948229 均成功，Windows p3c64_tick_offline_1e91fe5e。
+- 本树 kernel/time/clockevents.c:313 在调用设备回调前就写入 next_event；shutdown 还可直接返回零。仅看未来期限不证明编程成功。新增 guard 在广播锁内记录 oneshot 编程返回与实际期限；重编失败、设备更换、挂起/恢复、中断消费和重新设置时失效。CPU 热拔插迁移同步记录，严格准入要求设备与期限同时匹配，保留原掩码、特性和时间检查。只作为必要条件，不修复失败的硬件、不保证之后中断送达；WFI 仍默认，未启用新电源态。
+- ASan/UBSan 提取实际编程、记录和准入函数，65536 组状态以及同期限失败重编、无限和过期测试通过；原 1024 组 PSCI 隔离回归通过。没有实机待机、唤醒或功耗结论。无手机操作，B 线与 R2 不变。
