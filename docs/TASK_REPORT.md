@@ -5396,3 +5396,16 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - COM8 单会话 active 963.866 s，PING/PONG 67/67，原始 19409803 B SHA256 7670d6977c06773657e40e50bbe9fa666554aa91bd9c4deafcf291fb64430e46，与 RX chunks 一致。独立 audit.py：66800 行，66790 有效，6 Base64 错、2 长度错、2 无法解析；Collector crc_errors=8 并非 8 个纯 CRC 不匹配。缺 81 帧而非 81 处断点。相邻有效行间无额外跳号，末段 17.721–962.914 s 连续有效 **945.193 s**，全程无损不通过。8 个错误紧随首轮 REGULATOR_DETAIL_DECODED，未见嵌入有效 HELLO。不能由此认定丢失发生于设备或 Windows。
 - transfers.py 复核原始 META/CHUNK/END、块与整包 CRC、结束完整性：TOUCH_DETAIL 48、MT6360 43、WDT 48、REGULATOR 20、BATTERY 42、VBIF 42、ANDROID_OBS 30，共 273/273。初始 23 项加后续周期；保留窗口 151/151 响应，另淘汰历史 138 项，周期成功 273、超时 0。终止 duration_reached，clean_complete_boundary，无在途及尾帧。八张 PNG 对应 JSON 均 LIVE，实际会话锚 1.334/33.238/62.518/124.289/305.040/612.107/920.566/963.718 s；非精确踩点，不将 T900 迟到算作准时。
 - Windows 完成 summary 后原目录替换 WinError 5，进程异常退出，live_status 停在 963.718 s，非最终状态。原 partial 保持不动。修复为有限重试，仍遇 5/32/33 则在独立同卷临时目录复制、逐文件长度与 SHA256 验证后重命名，拒绝覆盖。真实 Windows 只读句柄在副本重现并走兜底，10/10 与原始相同，未查明原锁持有者。首轮测试缺 PYTHONPATH，修正后 135 项、跳过 1、无失败。
+
+## 110. P3-C.71 — MT6785 PCM DMA 触发与周期回调
+
+- 工程 7b9b5fbe7fb34083cb2f80efcb7d42df3d4c3e36，补丁 153，common 9ead1f9020b0d850456fbeabc63ffff891ee679a，tree 8cdc0edc23d1d21fd1eefa76b7f7a1fa7ad92bc8。恢复之前暂停的独立 p357_chain7002，ARM64 Thin-LTO 链接及四个回调符号通过，CI 52546309712 与 hosted 52546312203 成功。Windows p3c71_dma_offline_7b9b5fbe。
+- 公共 FE 在固定中断关闭时不清理 substream，且 DMA 启动后可能忽略计数和中断设置失败。仅 MT6785 实例复制 FE ops，校验周期和速率、先停止及清除再写计数、启用成功后发布独立周期目标；停止先撤目标，再独立尝试关 DMA、屏蔽和确认中断。关闭同步 IRQ。双重失败报告 EIO，不证明硬件已停。未证明极短周期的首次 IRQ 一定不丢或真实并发已无竞态。
+- 首次主机夹具的指针宏和有符号比较已修正，ASan/UBSan 14 启动、3 双重、3 停止错误以及边界、过期 IRQ、IRQ31、关闭排序通过。挂起与引脚回归通过。未在手机运行。
+
+## 111. P3-C.72 — R2 实测 idiv=257 的软件缺陷与独立 R3 候选
+
+- 工程 2d0b5dec9ac87de24e7abc0a3a412b0a09b75e6e，补丁 154，common 1f452ceac3c4b5eb9b06b1c57d33d5c8987b9032，tree 905c1021fca9e191d1ff1e1663f1cba5f55d1a84。p349_e717201 ARM64 Thin-LTO、CI 52551894399、hosted 52551896739 成功。Windows p3c72_r3_offline_2d0b5dec。
+- R2 控制器记录 parent=124800000、div=5、请求 3400000、idiv=257。旧搜索有效范围 1..256，全部失败仍将退出后的 clk_div-1 保存并返回成功。这个 idiv 是软件计算值，不能解释成实测 SCL。真实函数重放复现耗尽，证明时序规划错误，但未证明它是 ACKERR 唯一原因。
+- 搜索耗尽现返回 ERANGE，零速率或无效时钟拒绝；通用保护可能使其他原来静默带错启动的控制器拒绝 probe。仅 BUS_TRACE、MT6785 i2c5、指定输入时钟和分频、DT 28/29、可用 subpmic@34 等匹配时在首次 START 前清零 HS 残留，重新按 400 kHz 规划。不是传输重试，不改变充电策略或主动控制 GPIO。UBSan 提取真实计算路径，3301 个请求频率、模拟拓扑否决和零参数通过；新配置与干净直接计算一致，idiv=1，HTIMING=0x19 LTIMING=0x25 HS=0 EXT=0x1301 SDA=0x1009。未验证物理波形、ACK 或 DEV_INFO。
+- E7.1-R3 OFFLINE ONLY，ID_ONLY 不变，生产 ramdisk 沿用 C54 967e15b00c5fa5620a036535dada8d2a18546193590c3abf6823a893a0efe20d，不包含新的发送端改动。boot 16576512 B，SHA256 570f79c57a734116e38ea7256bc43ce1b052443784d68456f48522ce94cd7dfc。独立解包 58/58，内核解压与原 Image 一致。无设备访问、无写入授权，未替换 R2。
