@@ -240,6 +240,27 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
 #include <linux/ratelimit.h>
 #include <linux/reboot.h>
 #include "begonia_e9.h"
+#include <uapi/linux/mount.h>
+#include "begonia_e9_mount.h"
+
+static struct e9_mount_row e9_mounts[ARRAY_SIZE(e9_targets)];
+
+static void e9_note_mount(int tgid, const char *point, unsigned long flags, int rc)
+{
+	int id = e9_target(tgid, point, flags);
+	unsigned long irq;
+	bool emit;
+	u64 now;
+
+	if (id < 0)
+		return;
+	spin_lock_irqsave(&aobs_lock, irq);
+	now = ktime_get_boottime_ns();
+	emit = e9_update(&e9_mounts[id], rc, now);
+	spin_unlock_irqrestore(&aobs_lock, irq);
+	if (emit)
+		pr_notice("E9 init_mount=%s rc=%d ns=%llu\n", e9_targets[id], rc, now);
+}
 
 /* Reserve one notice per label per boot even during an init restart storm. */
 static DECLARE_BITMAP(e9_seen, ARRAY_SIZE(e9_names));
@@ -423,6 +444,9 @@ static int aobs_mount_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
 
 	if (a->point[0] == '\0')
 		return 0;
+#ifdef CONFIG_BEGONIA_E9_OBS
+	e9_note_mount(a->tgid, a->point, a->flags, (int)ret);
+#endif
 	stage = aobs_classify_mount(a->point, a->type, a->src);
 	if (stage < 0) {
 		u32 tracked;
@@ -705,6 +729,21 @@ static int aobs_show(struct seq_file *m, void *v)
 	seq_printf(m, "META\tprobe_exec\t%s(%d)\n", aobs_exec_rc ? "FAILED" : "REGISTERED", aobs_exec_rc);
 	seq_printf(m, "META\tprobe_exit\t%s(%d)\n", aobs_exit_rc ? "FAILED" : "REGISTERED", aobs_exit_rc);
 	seq_printf(m, "META\tprobe_mount\t%s(%d)\n", aobs_mount_rc ? "FAILED" : "REGISTERED", aobs_mount_rc);
+#ifdef CONFIG_BEGONIA_E9_OBS
+	seq_printf(m, "META\te9_mount_nmissed\t%d\n", READ_ONCE(aobs_mount_krp.nmissed));
+	for (i = 0; i < ARRAY_SIZE(e9_targets); i++) {
+		struct e9_mount_row snap;
+
+		spin_lock_irqsave(&aobs_lock, irq);
+		snap = e9_mounts[i];
+		spin_unlock_irqrestore(&aobs_lock, irq);
+		if (snap.successes || snap.failures)
+			seq_printf(m, "META\te9_mount%s\tok=%llu,err=%llu,first_ok_ns=%llu,first_err_ns=%llu,first_errno=%d,last_ns=%llu,last_rc=%d\n",
+				   e9_targets[i], snap.successes, snap.failures,
+				   snap.first_ok_ns, snap.first_err_ns, snap.first_errno,
+				   snap.last_ns, snap.last_rc);
+	}
+#endif
 	seq_printf(m, "META\tprobe_selinux\t%s(%d)\n", aobs_selinux_rc ? "FAILED" : "REGISTERED", aobs_selinux_rc);
 	seq_printf(m, "META\tkmsg_dumper\t%s(%d)\n", aobs_kmsg_rc ? "FAILED" : "REGISTERED", aobs_kmsg_rc);
 	seq_printf(m, "META\tpersist_next_seq\t%llu\n", emit_next);
