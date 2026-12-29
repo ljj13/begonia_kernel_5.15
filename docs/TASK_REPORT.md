@@ -5368,3 +5368,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 9ebd82027b69b6c07a623760e2bc959a21e1fbd6，补丁 149，common e75cba28029ac24709e62547b89e4b4415db9de3，tree fd074be81a9b0065df18c88ed362486e5b2e6087。p357_chain6601 ARM64 Thin-LTO 成功，Image SHA256 f1174b078c2c364ac9955a17f62524e3aaf7dce5029591ade510be12a67bdfa3；nm 确认 bwa_check、bwa_resume、ring_integrity_show。CI 52484320117 与托管全构建 52484321629 成功。Windows p3c66_axi_offline_9ebd8202。
 - 在独立静止池分配完成后检查四个 TX 和两个 RX 环，按基址、长度和步长重算期望地址，核对全部 1296 个描述符，不跟随描述符地址、不读取载荷。探测不符即退出。恢复与只读 ring_integrity 查询发现异常则锁存 fault 至解绑；不会重写队列或阻止整机唤醒。staged 仅表示采样时未见异常，不检测两次检查之间的瞬态变化，不是运行中 DMA 的检查器。
 - ASan/UBSan 实际校验函数逐位注入 165888 次，全部检出且恢复原位后仍报错。4096 种包长、272 个 RX 项、非法长度、地址和别名、BTIF 回环与交接回归通过。未启用射频、固件或 DMA，无实机 Wi-Fi 连接或休眠保持结论。无设备操作，B 与 R2 保持冻结。
+
+## 106. P3-C.67 — BTIF/STP 轮询期间的隔离检查
+
+- 工程 5fb92a3d4363fbc3f6c6d0ca08e432ee81f62600，补丁 150，common 348296a9a160865544aee97eb56edbce10f3385e，tree 5552d7bb7f807370cff169fcfb032deaeb695274。p357_chain6701 ARM64 Thin-LTO 成功，Image SHA256 4970869a52517822ba742d2f8cb3c13424434ad7a8c5f7f69ffcf52867b9c6ba；nm 确认 bb_probe、bb_stp_echo、bb_check_echo 与 loop_result_show。CI 52491278437 与托管完整构建 52491280276 成功。Windows p3c67_btif_offline_5fb92a3d。
+- 先前收发前只复核 LOOP，其他忙条件仅启动时检查。现在每字节等待前、收发就绪后及最终排空后重新读取中断使能、双 DMA、睡眠、握手与回环设置。检测到忙立即停止，不重试、不清队列，沿用原触发寄存器恢复与核对。loop_result 单列 pm_put，运行时电源释放负返回也标记隔离。读寄存器不是原子锁，仍要求硬件独占与物理隔离。
+- 主机 ASan/UBSan 对 16 字节双帧 STP 的 33 个轮询窗口各注入五种变化，165 组均在下一次收发前停止或在末次排空时报错，核对收发数量、内容和寄存器恢复。原 9 组回环丢失、BTIF 与 AXI 回归通过。未验证真实 PM 域或控制器回包，不代表蓝牙可配对。没有设备访问，B 与 R2 不变。
