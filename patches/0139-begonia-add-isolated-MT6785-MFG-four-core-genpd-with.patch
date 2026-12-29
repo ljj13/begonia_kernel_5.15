@@ -1,0 +1,354 @@
+From 4c9b8e606ac9db57fa7713529e323d9b344490ab Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Tue, 29 Dec 2026 08:30:45 +0800
+Subject: [PATCH] begonia: add isolated MT6785 MFG four-core genpd with dual
+ ACK checks
+
+---
+ BUILD.bazel                                   |  71 ++++++++++
+ .../configs/begonia_gki_p356_core.config      |   1 +
+ drivers/soc/mediatek/Kconfig                  |   7 +
+ drivers/soc/mediatek/Makefile                 |   1 +
+ drivers/soc/mediatek/begonia-mfg-cores.c      | 130 ++++++++++++++++++
+ drivers/soc/mediatek/begonia-mfg-cores.h      |  81 +++++++++++
+ 6 files changed, 291 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p356_core.config
+ create mode 100644 drivers/soc/mediatek/begonia-mfg-cores.c
+ create mode 100644 drivers/soc/mediatek/begonia-mfg-cores.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index be7281dcc..b5ad8a125 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6698,3 +6698,74 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++# Compile/link coverage only; not a deployment or boot profile.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p356_core_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p356_core",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p356_core_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p332_native_drm.config",
++        "arch/arm64/configs/begonia_gki_p334_frontends.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p335_joint.config",
++        "arch/arm64/configs/begonia_gki_p336_observe.config",
++        "arch/arm64/configs/begonia_gki_p337_mfg.config",
++        "arch/arm64/configs/begonia_gki_p342_pq.config",
++        "arch/arm64/configs/begonia_gki_p341_pan.config",
++        "arch/arm64/configs/begonia_gki_p343_cpu.config",
++        "arch/arm64/configs/begonia_gki_p344_io.config",
++        "arch/arm64/configs/begonia_gki_p345_card.config",
++        "arch/arm64/configs/begonia_gki_p345_scp.config",
++        "arch/arm64/configs/begonia_gki_p345_stp.config",
++        "arch/arm64/configs/begonia_gki_p345_wlan.config",
++        "arch/arm64/configs/begonia_gki_p356_core.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p356_core_dist",
++    data = [
++        ":kernel_aarch64_begonia_p356_core",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p356_core.config b/arch/arm64/configs/begonia_gki_p356_core.config
+new file mode 100644
+index 000000000..705ae6f2b
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p356_core.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_MFG_CORES=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index ae5314935..1038201a3 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -5,6 +5,13 @@
+ menu "MediaTek SoC drivers"
+ 	depends on ARCH_MEDIATEK || COMPILE_TEST
+ 
++config BEGONIA_MFG_CORES
++	bool "Begonia isolated MFG core domains"
++	depends on PM_GENERIC_DOMAINS_OF && MFD_SYSCON && ARCH_MEDIATEK
++	help
++	  Lab only, static DT. Requires exclusive ownership of all four core
++	  domains and externally maintained parents, rails and clocks.
++
+ config MTK_CMDQ
+ 	tristate "MediaTek CMDQ Support"
+ 	depends on ARCH_MEDIATEK || COMPILE_TEST
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index 80f20b312..a2fc30f3d 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -25,3 +25,4 @@ obj-$(CONFIG_BEGONIA_GPS_LNA) += begonia-gps-lna.o
+ obj-$(CONFIG_BEGONIA_GPS_PIO) += begonia-gps-pio.o
+ obj-$(CONFIG_BEGONIA_AP_CCIF) += begonia-ccif.o
+ obj-$(CONFIG_BEGONIA_WLAN_AXI) += begonia-wlan-axi.o
++obj-$(CONFIG_BEGONIA_MFG_CORES) += begonia-mfg-cores.o
+diff --git a/drivers/soc/mediatek/begonia-mfg-cores.c b/drivers/soc/mediatek/begonia-mfg-cores.c
+new file mode 100644
+index 000000000..a157b3fba
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-mfg-cores.c
+@@ -0,0 +1,130 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Isolated MT6785 SPM core provider. External owner must hold both parents,
++ * MFG clock and rails for the system lifetime; no stock compatible or node.
++ */
++#include <linux/iopoll.h>
++#include <linux/mfd/syscon.h>
++#include <linux/module.h>
++#include <linux/of_address.h>
++#include <linux/platform_device.h>
++#include <linux/pm_domain.h>
++#include <linux/regmap.h>
++#include "begonia-mfg-cores.h"
++
++struct b56_provider {
++	struct mutex lock;
++	struct regmap *map;
++	struct generic_pm_domain *list[4];
++	struct genpd_onecell_data data;
++	bool fault;
++};
++
++struct b56_domain {
++	struct generic_pm_domain pd;
++	struct b56_provider *provider;
++	unsigned int id;
++};
++
++static int b56_change(struct generic_pm_domain *pd, bool on)
++{
++	struct b56_domain *d = container_of(pd, struct b56_domain, pd);
++	struct b56_provider *p = d->provider;
++	int ret = -EIO;
++
++	mutex_lock(&p->lock);
++	if (!p->fault) {
++		ret = b56_step(p->map, &b56_specs[d->id], on);
++		/* An ambiguous write is not safe to reverse or retry blindly. */
++		if (ret) {
++			p->fault = true;
++			pr_err("begonia-mfg: %s on=%d rc=%d; provider quarantined\n",
++			       pd->name, on, ret);
++		}
++	}
++	mutex_unlock(&p->lock);
++	return ret;
++}
++
++static int b56_on(struct generic_pm_domain *pd)
++{
++	return b56_change(pd, true);
++}
++
++static int b56_off(struct generic_pm_domain *pd)
++{
++	return b56_change(pd, false);
++}
++
++static int b56_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node, *parent;
++	struct b56_provider *p;
++	struct b56_domain *d;
++	struct resource res;
++	int len, ret, i;
++	u32 cells;
++
++	if (!np || !of_machine_is_compatible("mediatek,MT6785") ||
++	    !of_find_property(np, "xiaomi,exclusive-cores-parents-held", &len) || len ||
++	    of_find_property(np, "power-domains", NULL) ||
++	    of_property_count_u32_elems(np, "#power-domain-cells") != 1 ||
++	    of_property_read_u32(np, "#power-domain-cells", &cells) || cells != 1)
++		return -EINVAL;
++	parent = np->parent;
++	if (!parent || !of_device_is_available(parent) ||
++	    !of_device_is_compatible(parent, "mediatek,mt6785-scpsys") ||
++	    !of_device_is_compatible(parent, "syscon") ||
++	    of_get_available_child_count(parent) != 1 ||
++	    of_address_to_resource(parent, 0, &res) || res.start != 0x10006000 ||
++	    resource_size(&res) != 0x1000)
++		return -ENODEV;
++	p = devm_kzalloc(dev, sizeof(*p), GFP_KERNEL);
++	d = devm_kcalloc(dev, ARRAY_SIZE(b56_specs), sizeof(*d), GFP_KERNEL);
++	if (!p || !d)
++		return -ENOMEM;
++	mutex_init(&p->lock);
++	p->map = syscon_node_to_regmap(parent);
++	if (IS_ERR(p->map))
++		return PTR_ERR(p->map);
++	p->data.domains = p->list;
++	p->data.num_domains = ARRAY_SIZE(b56_specs);
++	for (i = 0; i < p->data.num_domains; i++) {
++		ret = b56_check(p->map, &b56_specs[i], false);
++		if (ret)
++			goto unwind;
++		d[i].provider = p;
++		d[i].id = i;
++		d[i].pd.name = devm_kasprintf(dev, GFP_KERNEL, "begonia-mfg-core%d", i);
++		if (!d[i].pd.name) {
++			ret = -ENOMEM;
++			goto unwind;
++		}
++		d[i].pd.power_on = b56_on;
++		d[i].pd.power_off = b56_off;
++		ret = pm_genpd_init(&d[i].pd, NULL, true);
++		if (ret)
++			goto unwind;
++		p->list[i] = &d[i].pd;
++	}
++	ret = of_genpd_add_provider_onecell(np, &p->data);
++	if (!ret)
++		return 0;
++unwind:
++	while (i)
++		pm_genpd_remove(p->list[--i]);
++	return ret;
++}
++
++static const struct of_device_id b56_ids[] = {
++	{ .compatible = "xiaomi,begonia-mfg-cores-lab" }, {}
++};
++static struct platform_driver b56_driver = {
++	.probe = b56_probe,
++	.driver = {
++		.name = "begonia-mfg-cores",
++		.of_match_table = b56_ids,
++		.suppress_bind_attrs = true,
++	},
++};
++builtin_platform_driver(b56_driver);
+diff --git a/drivers/soc/mediatek/begonia-mfg-cores.h b/drivers/soc/mediatek/begonia-mfg-cores.h
+new file mode 100644
+index 000000000..b0ed6495a
+--- /dev/null
++++ b/drivers/soc/mediatek/begonia-mfg-cores.h
+@@ -0,0 +1,81 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* Core-only subset of mkukuruza/mt6785-linux 046ff5931370e1888fd36d3ae5af6d86246834af
++ * drivers/pmdomain/mediatek/mt6785-pm-domains.h; sequence from 5.15
++ * drivers/soc/mediatek/mtk-pm-domains.c. Local indices, not SoC IDs.
++ */
++#ifndef BEGONIA_MFG_CORES_H
++#define BEGONIA_MFG_CORES_H
++struct b56_spec { unsigned int reg, mask; };
++static const struct b56_spec b56_specs[] = {
++	{ 0x330, BIT(20) }, { 0x334, BIT(22) },
++	{ 0x338, BIT(23) }, { 0x350, BIT(13) },
++};
++#define B56_PARENTS (BIT(4) | BIT(7))
++#define B56_SRAM BIT(8)
++#define B56_ACK BIT(12)
++#define B56_ON (BIT(0) | BIT(2) | BIT(3))
++#define B56_OFF (BIT(1) | BIT(4) | B56_SRAM | B56_ACK)
++
++static int b56_status(struct regmap *map, const struct b56_spec *s, bool on)
++{
++	unsigned int a, b;
++	int ret;
++
++	ret = regmap_read(map, 0x160, &a);
++	if (ret)
++		return ret;
++	ret = regmap_read(map, 0x164, &b);
++	if (ret)
++		return ret;
++	if ((a & b & B56_PARENTS) != B56_PARENTS)
++		return -ENOLINK;
++	if ((a ^ b) & s->mask || !!(a & s->mask) != on)
++		return -EAGAIN;
++	return 0;
++}
++
++static int b56_check(struct regmap *map, const struct b56_spec *s, bool on)
++{
++	unsigned int v;
++	int ret = b56_status(map, s, on);
++
++	if (ret)
++		return ret;
++	ret = regmap_read(map, s->reg, &v);
++	if (ret)
++		return ret;
++	return (v & (B56_ON | B56_OFF)) == (on ? B56_ON : B56_OFF) ? 0 : -EIO;
++}
++
++static int b56_step(struct regmap *map, const struct b56_spec *s, bool on)
++{
++	static const unsigned int up[] = { BIT(2), BIT(3), BIT(4), BIT(1), BIT(0), B56_SRAM };
++	static const unsigned int down[] = { B56_SRAM, BIT(1), BIT(4), BIT(0), BIT(3), BIT(2) };
++	unsigned int i, mask, v, target = on ? B56_ON : B56_OFF;
++	int ret, ack;
++
++	ret = b56_check(map, s, !on);
++	if (ret)
++		return ret;
++	for (i = 0; i < ARRAY_SIZE(up); i++) {
++		mask = on ? up[i] : down[i];
++		ret = regmap_update_bits(map, s->reg, mask, target & mask);
++		if (ret)
++			return ret;
++		if (mask == B56_SRAM) {
++			ret = regmap_read_poll_timeout(map, s->reg, v,
++						       (v & B56_ACK) == (target & B56_ACK),
++						       10, 1000000);
++			if (ret)
++				return ret;
++		}
++		if ((on && i == 1) || (!on && i == 5)) {
++			ret = read_poll_timeout(b56_status, ack, ack != -EAGAIN,
++						10, 1000000, false, map, s, on);
++			if (ret || ack)
++				return ret ? ret : ack;
++		}
++	}
++	return b56_check(map, s, on);
++}
++#endif
