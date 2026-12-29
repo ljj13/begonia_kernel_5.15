@@ -5327,3 +5327,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 c1bde1515853b33122e822de436e521d951da579，补丁 142，common 3ac87fc0e65d3fcce254af619456d39a0aca4181，tree 1cb4d3e18ab297c72aee07a80e00d7ec1ef25308。p357_chain5901 本地 ARM64 Thin-LTO 成功，Image SHA256 bf2dd4257242f91aa786fe4e9f019904b69e9e0c0492929dde1e00eff8b7534f；nm 确认 cmdq_mbox_flush、ddp_cmdq_cb、mtk_drm_crtc_destroy 和 update_config。CI 52444174478、托管全构建 52444174240 成功；Windows p3c59_cmdq_offline_c1bde151 独立收据。
 - 通用 MediaTek CRTC：在事件缩窄前检查原始 DT 值，flush 失败不复写旧包；按映射长度同步 CPU 和设备，核查清事件、等待、追加后长度及 finalize。仅邮箱接受后通知 txdone；负返回清理倒计时，原子倒计时与异步错误限速报告。无通道与 DMA 映射失败时销毁不解引用空客户端；正常释放先持有设备引用、撤销通道再解除映射。未新增设备树绑定或改变硬件授权。
 - tools/p359_cmdq/test.py 从实际驱动提取提交与销毁函数，ASan/UBSan 下 0..65536 事件、8 个失败分支、DMA 顺序、无通道及重复销毁通过，导出后复验。替身并非真实邮箱或中断。atomic_flush 仍是 void，组件组包可消费 pending 标志，失败未实现事务重放，队列接受不等于硬件完成，未验证点亮。仅离线；B 线与 R2 保持冻结，无设备操作。
+
+## 99. P3-C.60 — MT6785 Panfrost 双轨耦合与中间电压
+
+- 工程 93cccda8a9ef3ca49c18b11c145f2f2b5e314286，补丁 143，common d638287aa5b673af9e420777aa0018fbdc7fec10，tree 8df0f37d25482a8bbf3da0f5e9dc5ccd92944a71。p357_chain6001 本地 ARM64 Thin-LTO 成功，Image SHA256 417cdacf75f4c4526c828226dad7dde16d6f1dc90d0a45bab6274a9044292deb，链接 read_spread、track、write_uv、set_opp。CI 52450150976、托管全构建 52450151509 成功。Windows p3c60_rails_offline_93cccda8。
+- 要求明确的 mali/sram 两路供电，支持独立轨或相互指向、单一且相同 spread 的两轨。取板限与 350mV 较小者，向下对齐 6250µV。全表和实际交接都须可行。每步核验对端选择器，最多 50 轮；不更改原 OPP、不代替 genpd 使能电源。参考板只给 mali-supply，且 100mV 限制等于目标偏移，先升 SRAM 后升 GPU 的算法无法保证前进。因此该板描述仍拒绝，未伪造 SRAM、提高电压或放宽耦合。
+- 真实函数 ASan/UBSan 回归及导出复验通过：1849 独立轨组合、20451 次读写故障及重试、57405 组耦合转换，拒绝非法配对与不可行表。替身检查逐次电压和引用，未模拟完整 regulator core 及硬件瞬态；无实机 DVFS 结论。

@@ -455,7 +455,8 @@ static void mtk_crtc_ddp_config(struct drm_crtc *crtc,
 				    state->pending_vrefresh, 0,
 				    cmdq_handle);
 
-		state->pending_config = false;
+		if (!cmdq_handle)
+			state->pending_config = false;
 	}
 
 	if (mtk_crtc->pending_planes) {
@@ -475,9 +476,11 @@ static void mtk_crtc_ddp_config(struct drm_crtc *crtc,
 				mtk_ddp_comp_layer_config(comp, local_layer,
 							  plane_state,
 							  cmdq_handle);
-			plane_state->pending.config = false;
+			if (!cmdq_handle)
+				plane_state->pending.config = false;
 		}
-		mtk_crtc->pending_planes = false;
+		if (!cmdq_handle)
+			mtk_crtc->pending_planes = false;
 	}
 
 	if (mtk_crtc->pending_async_planes) {
@@ -497,13 +500,39 @@ static void mtk_crtc_ddp_config(struct drm_crtc *crtc,
 				mtk_ddp_comp_layer_config(comp, local_layer,
 							  plane_state,
 							  cmdq_handle);
-			plane_state->pending.async_config = false;
+			if (!cmdq_handle)
+				plane_state->pending.async_config = false;
 		}
-		mtk_crtc->pending_async_planes = false;
+		if (!cmdq_handle)
+			mtk_crtc->pending_async_planes = false;
 	}
 }
 
 #if IS_REACHABLE(CONFIG_MTK_CMDQ)
+/* Packet construction is not submission. Keep the live state's pending
+ * flags on synchronous failure. Never retain plane pointers for a callback.
+ * The caller serializes updates with hw_lock; do not clear new dirty bits.
+ */
+static void mtk_crtc_cmdq_accepted(struct mtk_drm_crtc *mtk_crtc)
+{
+	struct mtk_crtc_state *state = to_mtk_crtc_state(mtk_crtc->base.state);
+	unsigned int i;
+
+	state->pending_config = false;
+	if (!mtk_crtc->pending_planes && !mtk_crtc->pending_async_planes)
+		return;
+	for (i = 0; i < mtk_crtc->layer_nr; i++) {
+		struct mtk_plane_state *ps = to_mtk_plane_state(mtk_crtc->planes[i].state);
+
+		if (mtk_crtc->pending_planes)
+			ps->pending.config = false;
+		if (mtk_crtc->pending_async_planes)
+			ps->pending.async_config = false;
+	}
+	mtk_crtc->pending_planes = false;
+	mtk_crtc->pending_async_planes = false;
+}
+
 static int mtk_crtc_cmdq_submit(struct mtk_drm_crtc *mtk_crtc)
 {
 	struct mbox_chan *chan = mtk_crtc->cmdq_client.chan;
@@ -542,6 +571,7 @@ static int mtk_crtc_cmdq_submit(struct mtk_drm_crtc *mtk_crtc)
 		atomic_set(&mtk_crtc->cmdq_vblank_cnt, 0);
 		return ret;
 	}
+	mtk_crtc_cmdq_accepted(mtk_crtc);
 	mbox_client_txdone(chan, 0);
 	return 0;
 }
