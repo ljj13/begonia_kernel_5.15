@@ -228,6 +228,41 @@ ERROR_CODE_INFO = {
 }
 
 
+def publish_session(source: Path, target: Path, files: dict) -> None:
+    """Publish closed session files. Never remove a locked evidence directory."""
+    if os.path.lexists(target):
+        raise FileExistsError(target)
+    for delay in (0, .05, .15, .4, .8):
+        if delay:
+            time.sleep(delay)
+        try:
+            os.rename(source, target)
+            return
+        except PermissionError as exc:
+            if getattr(exc, 'winerror', None) not in (5, 32, 33):
+                raise
+    # A Windows reader may hold a child without FILE_SHARE_DELETE. Copy to
+    # an unadvertised sibling and verify bytes before the atomic rename.
+    summary = source / 'session_summary.json'
+    manifest = dict(files)
+    manifest[summary.name] = {'bytes': summary.stat().st_size, 'sha256': sha256_file(summary)}
+    if {p.name for p in source.iterdir()} != set(manifest):
+        raise ValueError('session inventory differs from manifest')
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix='.publish-') as temp:
+        stage = Path(temp) / 'closed'
+        stage.mkdir()
+        for name, spec in manifest.items():
+            src, dst = source / name, stage / name
+            if src.is_symlink() or not src.is_file():
+                raise ValueError('unexpected session entry')
+            shutil.copyfile(src, dst)
+            if dst.stat().st_size != spec['bytes'] or sha256_file(dst) != spec['sha256']:
+                raise ValueError('session copy verification failed: ' + name)
+        if os.path.lexists(target):
+            raise FileExistsError(target)
+        os.rename(stage, target)
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -3233,7 +3268,7 @@ class SessionWriter:
             "state": "disconnected",
         }
         (self.tmp_dir / "session_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        os.replace(self.tmp_dir, self.final_dir)
+        publish_session(self.tmp_dir, self.final_dir, files)
         self.final_summary = summary
         return summary
 
