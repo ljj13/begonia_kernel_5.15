@@ -1,0 +1,107 @@
+From 804471a04c0ba99979be87786e86dab469b8f833 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Wed, 30 Dec 2026 04:05:56 +0800
+Subject: [PATCH] cpufreq: begonia: validate supply and clock checkpoints
+ during PLL handoff
+
+---
+ drivers/cpufreq/begonia-dvfs.c | 53 ++++++++++++++++++++++++++++++----
+ 1 file changed, 48 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/cpufreq/begonia-dvfs.c b/drivers/cpufreq/begonia-dvfs.c
+index 7b29a6b77..445ffbb4f 100644
+--- a/drivers/cpufreq/begonia-dvfs.c
++++ b/drivers/cpufreq/begonia-dvfs.c
+@@ -113,12 +113,34 @@ static bool b43_exact(struct clk *clk, unsigned long hz)
+ 	return rounded > 0 && (unsigned long)rounded == hz;
+ }
+ 
++/* A clock provider may sleep, and a coupled rail can change between
++ * votes. Recheck the state at every irreversible handoff, including
++ * rollback. On drift do not attempt to lower voltage or retune a live PLL.
++ */
++static bool b43_path_ok(struct b43 *d, struct b43_cluster *c,
++			struct clk *parent, unsigned long hz)
++{
++	return clk_get_rate(d->cci) == d->cci_hz &&
++	       clk_get_rate(c->bridge) == c->bridge_hz &&
++	       clk_is_match(clk_get_parent(c->mux), parent) &&
++	       clk_get_rate(c->mux) == hz && clk_get_rate(parent) == hz;
++}
++
++static bool b43_checkpoint(struct b43 *d, struct b43_cluster *c,
++			   struct clk *parent, unsigned long hz, int v, int s)
++{
++	return regulator_is_enabled(c->rail[0]) > 0 &&
++	       regulator_is_enabled(c->rail[1]) > 0 &&
++	       b43_read(c, false) == v && b43_read(c, true) == s &&
++	       b43_path_ok(d, c, parent, hz);
++}
++
+ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+ {
+ 	struct b43 *d = cpufreq_get_driver_data();
+ 	struct b43_cluster *c = policy->driver_data;
+ 	unsigned long hz = c->table[index].frequency * 1000UL, old;
+-	int uv = c->table[index].driver_data, v, s, peak, rc = -EIO;
++	int uv = c->table[index].driver_data, v, s, peak, head, rc = -EIO;
+ 
+ 	mutex_lock(&d->lock);
+ 	old = clk_get_rate(c->mux);
+@@ -132,31 +154,52 @@ static int b43_target(struct cpufreq_policy *policy, unsigned int index)
+ 	    clk_get_rate(c->bridge) != c->bridge_hz)
+ 		goto out;
+ 	peak = max(max(v, uv), c->bridge_uv);
+-	rc = b43_commit_rails(c, peak, max(850000, peak + 100000));
++	head = max(850000, peak + 100000);
++	rc = b43_commit_rails(c, peak, head);
+ 	if (rc)
+ 		goto restore_rails;
++	if (!b43_checkpoint(d, c, c->pll, old, peak, head))
++		goto fault;
+ 	rc = b43_parent(c, c->bridge, c->bridge_hz);
+ 	if (rc)
+ 		goto restore_clock;
++	if (!b43_checkpoint(d, c, c->bridge, c->bridge_hz, peak, head))
++		goto fault;
+ 	rc = clk_set_rate(c->pll, hz);
++	if (!b43_checkpoint(d, c, c->bridge, c->bridge_hz, peak, head))
++		goto fault;
+ 	if (!rc && clk_get_rate(c->pll) != hz)
+ 		rc = -EIO;
+ 	if (!rc)
+ 		rc = b43_parent(c, c->pll, hz);
+ 	if (rc)
+ 		goto restore_clock;
++	if (!b43_checkpoint(d, c, c->pll, hz, peak, head))
++		goto fault;
+ 	rc = b43_commit_rails(c, uv, max(850000, uv + 100000));
+-	if (!rc)
++	if (!rc) {
++		if (!b43_checkpoint(d, c, c->pll, hz, uv, max(850000, uv + 100000)))
++			goto fault;
+ 		goto out;
++	}
++	if (!b43_path_ok(d, c, c->pll, hz))
++		goto fault;
+ 	/* Never return to the previous PLL without re-establishing headroom. */
+ 	if (b43_commit_rails(c, peak, max(850000, peak + 100000)))
+ 		goto fault;
+ restore_clock:
+-	if (b43_parent(c, c->bridge, c->bridge_hz) || clk_set_rate(c->pll, old) ||
++	if (clk_get_rate(d->cci) != d->cci_hz ||
++	    regulator_is_enabled(c->rail[0]) <= 0 || regulator_is_enabled(c->rail[1]) <= 0 ||
++	    b43_read(c, false) != peak || b43_read(c, true) != head ||
++	    b43_parent(c, c->bridge, c->bridge_hz) ||
++	    !b43_checkpoint(d, c, c->bridge, c->bridge_hz, peak, head) ||
++	    clk_set_rate(c->pll, old) ||
++	    !b43_checkpoint(d, c, c->bridge, c->bridge_hz, peak, head) ||
+ 	    b43_parent(c, c->pll, old))
+ 		goto fault;
+ restore_rails:
+-	if (!b43_commit_rails(c, v, s))
++	if (b43_path_ok(d, c, c->pll, old) && !b43_commit_rails(c, v, s) &&
++	    b43_checkpoint(d, c, c->pll, old, v, s))
+ 		goto out;
+ fault:
+ 	c->fault = true;

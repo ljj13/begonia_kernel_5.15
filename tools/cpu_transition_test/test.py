@@ -26,7 +26,15 @@ static void mutex_lock(struct mutex *m) { assert(!m->held); m->held=1; }
 static void mutex_unlock(struct mutex *m) { assert(m->held); m->held=0; }
 static int seq, fail, second, late, syncs;
 static bool inject(void) { ++seq; return seq==fail || seq==second; }
-static unsigned long clk_get_rate(struct clk *c) { return c->parent?c->parent->hz:c->hz; }
+static int monitor, samples, drift, stop;
+static bool stale(int kind) {
+    if(kind==monitor && ++samples==drift){stop=seq;return true;}
+    return false;
+}
+static unsigned long clk_get_rate(struct clk *c) {
+    if(c==&cci && stale(1))return c->hz+1;
+    return c->parent?c->parent->hz:c->hz;
+}
 static long clk_round_rate(struct clk *c,unsigned long hz) { assert(c==&pll); return hz; }
 static bool clk_is_match(struct clk *a,struct clk *b) { return a==b; }
 static struct clk *clk_get_parent(struct clk *c) { return c->parent; }
@@ -45,7 +53,10 @@ static int clk_set_rate(struct clk *c,unsigned long hz) {
     if (!err || late) c->hz=hz;
     check(); return err?-EIO:0;
 }
-static int regulator_is_enabled(struct regulator *r) { return r->enabled; }
+static int regulator_is_enabled(struct regulator *r) {
+    if(stale(r==&rail[0]?2:3))return -EIO;
+    return r->enabled;
+}
 static int regulator_get_voltage(struct regulator *r) { return r->voltage; }
 static int apply(struct regulator *r,int v) {
     bool err=inject();
@@ -100,6 +111,21 @@ int main(void) {
             }
         }
     }
+    int guards=0;
+    for(monitor=1;monitor<=3;monitor++) for(int a=0;a<3;a++) for(int b=0;b<3;b++) {
+        init(a,0); samples=drift=0;assert(!b43_target(&p,b));int steps=seq;
+        for(int f=0;f<=steps;f++) {
+            init(a,0);samples=drift=0;fail=f;assert(b43_target(&p,b)==(f?-EIO:0));
+            int total=samples;
+            for(drift=2;drift<=total;drift++) {
+                init(a,0);samples=0;fail=f;stop=-1;
+                assert(b43_target(&p,b)==-EIO && c->fault && !d.lock.held && seq==stop);
+                assert(b43_target(&p,b)==-EIO && seq==stop);guards++;
+            }
+        }
+    }
+    monitor=0;
+    printf("PASS: %d mid-transition and recovery checkpoint failures\n",guards);
     init(2,1); bridge.hz--; assert(b43_target(&p,0)==-EIO && !seq);
     init(2,1); cci.hz--; assert(b43_target(&p,0)==-EIO && !seq);
     for(int i=0;i<2;i++) { init(2,1); rail[i].enabled=0; assert(b43_target(&p,0)==-EIO && !seq); }
