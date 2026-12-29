@@ -1831,9 +1831,99 @@ static const struct regmap_config mt6785_afe_regmap_config = {
 	.cache_type = REGCACHE_FLAT,
 };
 
+/* Constant IRQ assignments outlive open/close. Publish a separate period
+ * target only for a configured stream; never use the FE startup pointer.
+ */
+static int mt6785_quiesce(struct mtk_base_afe *afe, int id,
+			  const struct mtk_base_irq_data *q)
+{
+	struct mt6785_afe_private *priv = afe->platform_priv;
+	const struct mtk_base_memif_data *m = afe->memif[id].data;
+	int ret, mask, ack;
+
+	WRITE_ONCE(priv->running[id], NULL);
+	ret = regmap_write_bits(afe->regmap, m->enable_reg, BIT(m->enable_shift), 0);
+	mask = regmap_write_bits(afe->regmap, q->irq_en_reg, BIT(q->irq_en_shift), 0);
+	ack = regmap_write(afe->regmap, q->irq_clr_reg, BIT(q->irq_clr_shift));
+	return ret ?: mask ?: ack;
+}
+
+static int mt6785_fe_trigger(struct snd_pcm_substream *sub, int cmd,
+			     struct snd_soc_dai *dai)
+{
+	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+	struct mt6785_afe_private *priv = afe->platform_priv;
+	int id = asoc_rtd_to_cpu(asoc_substream_to_rtd(sub), 0)->id;
+	struct snd_pcm_runtime *rt = sub->runtime;
+	const struct mtk_base_irq_data *q;
+	const struct mtk_base_memif_data *m;
+	int idx, fs, ret;
+
+	if ((unsigned int)id >= MT6785_MEMIF_NUM)
+		return -EINVAL;
+	idx = afe->memif[id].irq_usage;
+	if (idx < 0 || idx >= afe->irqs_size)
+		return -EINVAL;
+	q = afe->irqs[idx].irq_data;
+	m = afe->memif[id].data;
+	if (cmd == SNDRV_PCM_TRIGGER_STOP || cmd == SNDRV_PCM_TRIGGER_SUSPEND)
+		return mt6785_quiesce(afe, id, q);
+	if (cmd != SNDRV_PCM_TRIGGER_START && cmd != SNDRV_PCM_TRIGGER_RESUME)
+		return -EINVAL;
+	if (READ_ONCE(priv->running[id]))
+		return -EBUSY;
+	if (q->irq_cnt_maskbit <= 0 || !rt->period_size ||
+	    rt->period_size > (u32)q->irq_cnt_maskbit)
+		return -EINVAL;
+	fs = afe->irq_fs(sub, rt->rate);
+	if (fs < 0 || (q->irq_fs_reg >= 0 && fs > q->irq_fs_maskbit))
+		return -EINVAL;
+
+	ret = mt6785_quiesce(afe, id, q);
+	if (ret)
+		return ret;
+	ret = regmap_write_bits(afe->regmap, q->irq_cnt_reg,
+				(u32)q->irq_cnt_maskbit << q->irq_cnt_shift,
+				(u32)rt->period_size << q->irq_cnt_shift);
+	/* IRQ31 has no rate field. */
+	if (!ret && q->irq_fs_reg >= 0)
+		ret = regmap_write_bits(afe->regmap, q->irq_fs_reg,
+					(u32)q->irq_fs_maskbit << q->irq_fs_shift,
+					(u32)fs << q->irq_fs_shift);
+	if (ret)
+		return ret;
+	ret = regmap_write_bits(afe->regmap, m->enable_reg, BIT(m->enable_shift),
+				BIT(m->enable_shift));
+	if (!ret) {
+		ret = regmap_write_bits(afe->regmap, q->irq_en_reg, BIT(q->irq_en_shift),
+					BIT(q->irq_en_shift));
+	}
+	if (!ret)
+		smp_store_release(&priv->running[id], sub);
+	else if (mt6785_quiesce(afe, id, q)) {
+		dev_err_ratelimited(afe->dev, "MEMIF %d start %d: stop failed\n", id, ret);
+		return -EIO;
+	}
+	return ret;
+}
+
+static void mt6785_fe_shutdown(struct snd_pcm_substream *sub, struct snd_soc_dai *dai)
+{
+	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+	struct mt6785_afe_private *priv = afe->platform_priv;
+	int id = asoc_rtd_to_cpu(asoc_substream_to_rtd(sub), 0)->id;
+
+	if (mt6785_fe_trigger(sub, SNDRV_PCM_TRIGGER_STOP, dai))
+		dev_err_ratelimited(afe->dev, "MEMIF %d close: stop failed\n", id);
+	synchronize_irq(priv->period_irq);
+	mtk_afe_fe_ops.shutdown(sub, dai);
+	afe->memif[id].substream = NULL;
+}
+
 static irqreturn_t mt6785_afe_irq_handler(int irq_id, void *dev)
 {
 	struct mtk_base_afe *afe = dev;
+	struct mt6785_afe_private *priv = afe->platform_priv;
 	struct mtk_base_afe_irq *irq;
 	unsigned int status = 0, mcu_en = 0, status_mcu;
 	int enerr, sterr, i;
@@ -1851,7 +1941,9 @@ static irqreturn_t mt6785_afe_irq_handler(int irq_id, void *dev)
 	for (i = 0; i < MT6785_MEMIF_NUM; i++) {
 		struct mtk_base_afe_memif *memif = &afe->memif[i];
 
-		if (!memif->substream)
+		struct snd_pcm_substream *sub = smp_load_acquire(&priv->running[i]);
+
+		if (!sub)
 			continue;
 
 		if (memif->irq_usage < 0 || memif->irq_usage >= afe->irqs_size)
@@ -1860,7 +1952,7 @@ static irqreturn_t mt6785_afe_irq_handler(int irq_id, void *dev)
 		irq = &afe->irqs[memif->irq_usage];
 
 		if (mt6785_period(status_mcu, irq->irq_data->irq_en_shift))
-			snd_pcm_period_elapsed(memif->substream);
+			snd_pcm_period_elapsed(sub);
 	}
 
 	return IRQ_HANDLED;
@@ -2036,6 +2128,8 @@ disable:
 static int mt6785_dai_memif_register(struct mtk_base_afe *afe)
 {
 	struct mtk_base_afe_dai *dai;
+	struct snd_soc_dai_ops *ops;
+	int i;
 
 	dai = devm_kzalloc(afe->dev, sizeof(*dai), GFP_KERNEL);
 	if (!dai)
@@ -2043,7 +2137,15 @@ static int mt6785_dai_memif_register(struct mtk_base_afe *afe)
 
 	list_add(&dai->list, &afe->sub_dais);
 
-	dai->dai_drivers = mt6785_memif_dai_driver;
+	ops = devm_kmemdup(afe->dev, &mtk_afe_fe_ops, sizeof(*ops), GFP_KERNEL);
+	dai->dai_drivers = devm_kmemdup(afe->dev, mt6785_memif_dai_driver,
+					sizeof(mt6785_memif_dai_driver), GFP_KERNEL);
+	if (!ops || !dai->dai_drivers)
+		return -ENOMEM;
+	ops->trigger = mt6785_fe_trigger;
+	ops->shutdown = mt6785_fe_shutdown;
+	for (i = 0; i < ARRAY_SIZE(mt6785_memif_dai_driver); i++)
+		dai->dai_drivers[i].ops = ops;
 	dai->num_dai_drivers = ARRAY_SIZE(mt6785_memif_dai_driver);
 
 	dai->dapm_widgets = mt6785_memif_widgets;
@@ -2215,6 +2317,7 @@ static int mt6785_afe_pcm_dev_probe(struct platform_device *pdev)
 	if (irq_id < 0)
 		return irq_id;
 
+	afe_priv->period_irq = irq_id;
 	ret = devm_request_irq(dev, irq_id, mt6785_afe_irq_handler,
 			       IRQF_TRIGGER_NONE, "asys-isr", (void *)afe);
 	if (ret)

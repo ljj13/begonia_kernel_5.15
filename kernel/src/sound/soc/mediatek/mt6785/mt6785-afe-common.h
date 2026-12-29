@@ -121,6 +121,8 @@ enum {
 struct clk;
 
 struct mt6785_afe_private {
+	int period_irq;
+	struct snd_pcm_substream *running[MT6785_MEMIF_NUM];
 	struct clk **clk;
 	struct regmap *topckgen;
 	struct regmap *apmixedsys;
