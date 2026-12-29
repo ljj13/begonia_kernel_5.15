@@ -412,9 +412,13 @@ def group_by_cmd(groups, cmd):
 
 
 def run_session(qemu, init, base, proto, fixtures, commands, mode="rich"):
+    # B3 now budgets 1024 B/15 ms over the first 512 KiB. Double-base64
+    # encoding 256 KiB alone takes >=6.82 s, before headers and metadata.
+    deadline = 12 if proto == 3 else 5
     root = legacy.make_root(
         base, legacy.BASE_CMD +
-        "usbdiag.timeout=5 usbdiag.host_timeout=10 usbdiag.proto=%d" % proto,
+        "usbdiag.timeout=%d usbdiag.host_timeout=%d usbdiag.proto=%d" %
+        (deadline, deadline * 2, proto),
         rich=True)
     for rel, data in fixtures.items():
         legacy.write(root / rel, data, binary=True)
@@ -431,8 +435,8 @@ def run_session(qemu, init, base, proto, fixtures, commands, mode="rich"):
         pred = lambda: (last + "_END ") in legacy.acm_text(root)
     else:
         pred = lambda: ("|" + last + "_END|") in legacy.acm_text(root)
-    sim.wait_for(pred, 4.5, "%s proto%d END" % (last, proto))
-    sim.ok(timeout=12)
+    sim.wait_for(pred, deadline - .5, "%s proto%d END" % (last, proto))
+    sim.ok(timeout=deadline + 7)
     raw = legacy.acm_text(root)
     if proto == 2:
         lines = raw.splitlines()

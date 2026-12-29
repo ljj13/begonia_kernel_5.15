@@ -349,6 +349,8 @@ static void raw_mirror_write(const char *buf, size_t len)
  * (including LOG replay and DECODED) without banking idle time. */
 #define B3_BURST_BYTES 2048u
 #define B3_BURST_MS 15u
+#define B3_STARTUP_BYTES (512u * 1024u)
+#define B3_STARTUP_BURST 1024u
 static uint64_t g_b3_window_ms;
 static size_t g_b3_used;
 static bool g_b3_resync;
@@ -382,11 +384,15 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
         if (stamp >= deadline)
             return off ? (ssize_t)off : -ETIMEDOUT;
         if (g_wire_proto == 3) {
+            /* R2 lost data within the first 382 KiB. Pace the first
+             * 512 KiB of actual writes, including the initial backlog. */
+            size_t limit = g_tx_bytes < B3_STARTUP_BYTES ?
+                           B3_STARTUP_BURST : B3_BURST_BYTES;
             if (stamp - g_b3_window_ms >= B3_BURST_MS) {
                 g_b3_window_ms = stamp;
                 g_b3_used = 0;
             }
-            if (g_b3_used == B3_BURST_BYTES) {
+            if (g_b3_used >= limit) {
                 uint64_t wake = g_b3_window_ms + B3_BURST_MS;
                 if (wake > deadline)
                     wake = deadline;
@@ -394,8 +400,8 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
                     return off ? (ssize_t)off : -errno;
                 continue;
             }
-            if (want > B3_BURST_BYTES - g_b3_used)
-                want = B3_BURST_BYTES - g_b3_used;
+            if (want > limit - g_b3_used)
+                want = limit - g_b3_used;
         }
         n = write(fd, buf + off, want);
 

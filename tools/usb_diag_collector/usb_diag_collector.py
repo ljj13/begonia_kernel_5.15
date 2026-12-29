@@ -531,6 +531,10 @@ if IS_WINDOWS:
         ]
 
 
+    class COMSTAT(ctypes.Structure):
+        _fields_ = [(field, wintypes.DWORD) for field in ('flags', 'cbInQue', 'cbOutQue')]
+
+
 class Win32Serial:
     """Minimal overlapped-free Win32 serial port using only kernel32."""
     def __init__(self, port: str, baud: int = 115200):
@@ -547,6 +551,7 @@ class Win32Serial:
             "GetCommState": [wintypes.HANDLE, ctypes.POINTER(DCB)],
             "SetCommState": [wintypes.HANDLE, ctypes.POINTER(DCB)],
             "SetCommTimeouts": [wintypes.HANDLE, ctypes.POINTER(COMMTIMEOUTS)],
+            "ClearCommError": [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(COMSTAT)],
             "ReadFile": [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
                          ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID],
             "WriteFile": [wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
@@ -578,12 +583,17 @@ class Win32Serial:
                 raise self._err("SetCommState")
             t = COMMTIMEOUTS()
             t.ReadIntervalTimeout = 0xFFFFFFFF
-            t.ReadTotalTimeoutMultiplier = 0
+            # MAXDWORD/MAXDWORD/finite: return buffered data immediately,
+            # otherwise wait for one byte, not the entire 4096-byte request.
+            t.ReadTotalTimeoutMultiplier = 0xFFFFFFFF
             t.ReadTotalTimeoutConstant = 50
             t.WriteTotalTimeoutMultiplier = 0
             t.WriteTotalTimeoutConstant = 1500
             if not self.k32.SetCommTimeouts(self.h, ctypes.byref(t)):
                 raise self._err("SetCommTimeouts")
+            self.rx_stats = dict(samples=0, query_failures=0, max_pending=0,
+                                 error_mask=0, rx_overflow_reports=0, overrun_reports=0,
+                                 full_reads=0, read_calls=0, first_error_before_read=None)
             # Deliberately NO PurgeComm here.  An unconditional
             # PURGE_RXCLEAR after open discards bytes that Windows usbser has
             # already buffered, including the gadget's boot-time HELLO.  The
@@ -609,11 +619,27 @@ class Win32Serial:
             raise SerialAccessError("port is closed", disconnected=True)
         buf = ctypes.create_string_buffer(size)
         got = wintypes.DWORD(0)
+        # Record sticky driver indications before clearing. No queue purge,
+        # no data rejection, and no assumption that usbser reports all loss.
+        flags, stat = wintypes.DWORD(), COMSTAT()
+        stats = self.rx_stats
+        stats['read_calls'] += 1
+        if self.k32.ClearCommError(self.h, ctypes.byref(flags), ctypes.byref(stat)):
+            stats['samples'] += 1
+            stats['max_pending'] = max(stats['max_pending'], stat.cbInQue)
+            stats['error_mask'] |= flags.value
+            stats['rx_overflow_reports'] += bool(flags.value & 1)
+            stats['overrun_reports'] += bool(flags.value & 2)
+            if flags.value and stats['first_error_before_read'] is None:
+                stats['first_error_before_read'] = stats['read_calls']
+        else:
+            stats['query_failures'] += 1
         if not self.k32.ReadFile(self.h, buf, size, ctypes.byref(got), None):
             err = ctypes.get_last_error()
             if err in (121, 258, 995):  # timeout / wait timeout / aborted by timeout
                 return b""
             raise self._err("ReadFile", err)
+        stats['full_reads'] += got.value == size
         return buf.raw[:got.value]
 
     def write(self, data: bytes) -> None:
@@ -3264,6 +3290,7 @@ class SessionWriter:
             "terminal_boundary": copy.deepcopy(self._terminal_boundary_doc),
             "boot_evidence": self.boot_evidence_status(),
             "event_counts": dict(sorted(self.counts.items())), "files": files,
+            "win32_rx": copy.deepcopy(getattr(self, 'win32_rx', None)),
             "end_frame": self.end_event,
             "state": "disconnected",
         }
@@ -4065,6 +4092,7 @@ def collect_live(args: argparse.Namespace) -> int:
                     ctx.log("OPEN_FAILED %s" % exc)
                     continue
                 writer = ctx.new_session(port, args.baud)
+                writer.win32_rx = getattr(ser, 'rx_stats', None)
                 ctx.log("PORT_OPEN port=%s baud=%d pnp=%s awaiting HELLO identity" % (port, args.baud, cand.get("pnp_device_id")))
                 opened = time.monotonic()
                 policy = HandshakePolicy(
