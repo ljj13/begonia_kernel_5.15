@@ -52,7 +52,7 @@ permissions:
 
 env:
   BASE_COMMIT: afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
-  EXPECTED_TREE: 466795f29c7c657432c7f4e06fee41b61e39de31
+  EXPECTED_TREE: e5bdbb7953ce4e0fa019b554f715ca2ca039853d
 
 jobs:
   # ---------------------------------------------------------------- 资源探测
@@ -233,7 +233,7 @@ jobs:
           git config user.email "begonia-ci@users.noreply.github.com"
           patches=("$GITHUB_WORKSPACE"/patches/*.patch)
           echo "patch count: ${#patches[@]}"
-          test "${#patches[@]}" -eq 151
+          test "${#patches[@]}" -eq 152
           if ! git am --whitespace=nowarn "${patches[@]}"; then
             echo "::error::git am failed; showing current patch"
             git am --show-current-patch=diff || true
@@ -241,7 +241,7 @@ jobs:
           fi
           head=$(git rev-parse HEAD)
           tree=$(git rev-parse 'HEAD^{tree}')
-          parent=$(git rev-parse HEAD~151)
+          parent=$(git rev-parse HEAD~152)
           echo "common HEAD=$head"
           echo "common tree=$tree"
           echo "base parent=$parent"

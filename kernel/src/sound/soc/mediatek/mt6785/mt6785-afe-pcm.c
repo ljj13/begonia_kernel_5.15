@@ -1866,37 +1866,63 @@ static irqreturn_t mt6785_afe_irq_handler(int irq_id, void *dev)
 	return IRQ_HANDLED;
 }
 
-static int mt6785_afe_runtime_suspend(struct device *dev)
+static int mt6785_afe_stop(struct device *dev, bool teardown)
 {
 	struct mtk_base_afe *afe = dev_get_drvdata(dev);
 	struct mt6785_afe_private *afe_priv = afe->platform_priv;
-	unsigned int value;
-	int ret;
+	struct regmap *map = afe->regmap;
+	unsigned int value, old = 0, sine = 0, loop = 0;
+	bool touched = false, generator = false;
+	int ret, err = 0;
 
-	if (!afe->regmap || afe_priv->pm_runtime_bypass_reg_ctl)
+	if (IS_ERR_OR_NULL(map) || afe_priv->pm_runtime_bypass_reg_ctl)
 		goto skip_regmap;
 
-	/* disable AFE */
-	regmap_update_bits(afe->regmap, AFE_DAC_CON0, AFE_ON_MASK_SFT, 0x0);
-
-	ret = regmap_read_poll_timeout(afe->regmap,
-				       AFE_DAC_MON,
-				       value,
-				       (value & AFE_ON_RETM_MASK_SFT) == 0,
-				       20,
-				       1 * 1000 * 1000);
-	if (ret)
-		dev_warn(afe->dev, "%s(), ret %d\n", __func__, ret);
-
-	/* make sure all irq status are cleared */
-	regmap_write(afe->regmap, AFE_IRQ_MCU_CLR, 0xffffffff);
-	regmap_write(afe->regmap, AFE_IRQ_MCU_CLR, 0xffffffff);
-
-	/* reset sgen */
-	regmap_write(afe->regmap, AFE_SINEGEN_CON0, 0x0);
-	regmap_update_bits(afe->regmap, AFE_SINEGEN_CON2,
-			   INNER_LOOP_BACK_MODE_MASK_SFT,
-			   0x3f << INNER_LOOP_BACK_MODE_SFT);
+	/* Save only the reversible settings. IRQ acknowledgements are W1C. */
+	ret = regmap_read(map, AFE_DAC_CON0, &old);
+	if (!ret)
+		ret = regmap_read(map, AFE_SINEGEN_CON0, &sine);
+	if (!ret)
+		ret = regmap_read(map, AFE_SINEGEN_CON2, &loop);
+	if (!ret) {
+		touched = true;
+		ret = regmap_write_bits(map, AFE_DAC_CON0, AFE_ON_MASK_SFT, 0);
+	}
+	if (!ret)
+		ret = regmap_read_poll_timeout(map, AFE_DAC_MON, value,
+					       !(value & AFE_ON_RETM_MASK_SFT), 20, 1000000);
+	if (!ret)
+		ret = regmap_write(map, AFE_IRQ_MCU_CLR, 0xffffffff);
+	if (!ret)
+		ret = regmap_write(map, AFE_IRQ_MCU_CLR, 0xffffffff);
+	if (!ret) {
+		generator = true;
+		ret = regmap_write(map, AFE_SINEGEN_CON0, 0);
+	}
+	if (!ret)
+		ret = regmap_write_bits(map, AFE_SINEGEN_CON2, INNER_LOOP_BACK_MODE_MASK_SFT,
+					0x3f << INNER_LOOP_BACK_MODE_SFT);
+	if (ret && !teardown) {
+		/* Failed writes may have reached hardware. Force restoration even
+		 * if the cache already contains the requested setting.
+		 */
+		if (generator) {
+			err = regmap_write_bits(map, AFE_SINEGEN_CON2,
+						INNER_LOOP_BACK_MODE_MASK_SFT, loop);
+			err = regmap_write(map, AFE_SINEGEN_CON0, sine) ?: err;
+		}
+		if (touched && !err)
+			err = regmap_write_bits(map, AFE_DAC_CON0, AFE_ON_MASK_SFT, old);
+		if (err) {
+			dev_err(dev, "AFE suspend error %d; restore failed %d\n", ret, err);
+			return -EIO;
+		}
+		return ret;
+	}
+	if (ret) {
+		dev_err(dev, "AFE teardown error %d; forcing clock release\n", ret);
+		regmap_write_bits(map, AFE_DAC_CON0, AFE_ON_MASK_SFT, 0);
+	}
 
 	/*
 	 * Gate the clocks first, then go cache-only. The regmap is the
@@ -1913,6 +1939,11 @@ static int mt6785_afe_runtime_suspend(struct device *dev)
 skip_regmap:
 	mt6785_afe_disable_clock(afe);
 	return 0;
+}
+
+static int mt6785_afe_runtime_suspend(struct device *dev)
+{
+	return mt6785_afe_stop(dev, false);
 }
 
 static int mt6785_afe_runtime_resume(struct device *dev)
@@ -2049,7 +2080,7 @@ static void mt6785_disable_pm(void *data)
 
 	pm_runtime_disable(dev);
 	if (!pm_runtime_status_suspended(dev))
-		mt6785_afe_runtime_suspend(dev);
+		mt6785_afe_stop(dev, true);
 }
 
 static int mt6785_afe_pcm_dev_probe(struct platform_device *pdev)
