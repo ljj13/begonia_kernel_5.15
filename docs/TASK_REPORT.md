@@ -5452,3 +5452,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 a176942696a6b83600662d78504660b26fd160db，补丁 160，common 59c3748c58e11f000b423fca5de5e7ba50d757f5，tree 13bf76d1f2dca1bfda11978a04494c305db80db6。本地 ARM64 Thin-LTO p344_io7901，nm 确认 begonia_ion_clean 和系统堆 map/unmap、begin/end 四个回调。CI 52628655890、托管完整构建 52628657693 成功。Windows p3c79_io_offline_a1769426。
 - 原先 CPU 访问开始和结束均在 buffer->lock 下遍历映射，但映射发布和撤销不持同一把锁。启用 BEGONIA_ION_MTK_CLEAN 时，系统堆现在映射成功后持锁发布，解除映射前持锁撤销，等待已经进入的同步操作结束。DMA map/unmap 回调仍在锁外。作用于此配置下系统堆的所有客户端，不改变 ioctl 布局，仍要求导入方串行操作同一 attachment。
 - 编译生产回调并用双线程夹具强制 256 次 CPU 方向、256 次设备方向交错，验证解除映射必须等待、映射失败和撤销后不再同步。另通过 131072 组 native/compat 回归。未验证真实 DMA 一致性。Suzaku INVALID_BY_RANGE 未直接映射为 begin_cpu_access：后者涉及隐式等待及配对结束，单个旧请求不证明完整生命周期。未访问设备，B 线冻结。
+
+## 119. P3-C.80 — Gen4m AXI 静态保留池与实际绑定一致性
+
+- 工程 9ef7b0fb4900ec8c4965119d90f690d11dcbb99f，补丁 161，common 489d21caf9126f0881ae8748a77200b03ee9a61f，tree 2620c2e3657f11843b7ad0e5f61db0aa50f87e0f。本地 ARM64 Thin-LTO p357_chain8002，nm 确认 bwa_confirm_pool、bwa_probe、bwa_check、bwa_resume、ring_integrity_show。CI 52638431699、托管完整构建 52638429923 成功。Windows p3c80_axi_offline_9ef7b0fb。
+- 本树 drivers/of/of_reserved_mem.c:306–310、350–378、443–458 分别按 phandle 绑定、按末级节点名查询。新检查在绑定分配器前核对非零 phandle、根下 reserved-memory 的直接子节点、1/2 单元地址及长度、唯一静态 reg 元组与实际基址和大小。扫描其他节点 memory-region 的每个完整单元，包含禁用节点；重复消费者返回 -EBUSY，非整单元列表拒绝。只证明探测时的声明，不排除固件、未声明访问或后续动态变化。
+- 工作树与导出源各 732 项 ASan/UBSan 身份、别名、引用释放检查通过。既有无线/BTIF 回归包括 165888 描述符位翻转、4096 种长度 × 272 个 RX 项和 165 个 STP 轮询状态变化。仅隔离实验池，未添加实机节点、未启动 DMA 或无线固件，未操作手机或 B 线。
