@@ -126,11 +126,16 @@ static int mt6785_peer(struct regulator *reg, int expected)
 }
 
 /* Allow at most one pass per selector plus a final reconciliation. */
-static int mt6785_track(struct panfrost_devfreq *df, int gpu, int sram, int goal)
+static int mt6785_track(struct panfrost_device *pfdev, unsigned long expected,
+			int gpu, int sram, int goal)
 {
+	struct panfrost_devfreq *df = &pfdev->pfdevfreq;
 	int i, step, ret;
 
 	for (i = 0; i < 50; i++) {
+		/* Coupled votes can sleep. Do not continue with stale PLL state. */
+		if (clk_get_rate(pfdev->clock) != expected)
+			return -ESTALE;
 		if (gpu < goal) {
 			step = min(mt6785_sram_uv(goal), gpu + df->rail_spread_uv);
 			ret = mt6785_write_uv(df->sram, &df->sram_request, &sram, step);
@@ -138,6 +143,8 @@ static int mt6785_track(struct panfrost_devfreq *df, int gpu, int sram, int goal
 				ret = mt6785_peer(df->mali, gpu);
 			if (ret)
 				return ret;
+			if (clk_get_rate(pfdev->clock) != expected)
+				return -ESTALE;
 			step = min(goal, sram - MT6785_SRAM_OFFSET_UV);
 			ret = mt6785_write_uv(df->mali, &df->mali_request, &gpu, step);
 			if (!ret)
@@ -149,6 +156,8 @@ static int mt6785_track(struct panfrost_devfreq *df, int gpu, int sram, int goal
 				ret = mt6785_peer(df->sram, sram);
 			if (ret)
 				return ret;
+			if (clk_get_rate(pfdev->clock) != expected)
+				return -ESTALE;
 			ret = mt6785_write_uv(df->sram, &df->sram_request, &sram,
 					      mt6785_sram_uv(gpu));
 			if (!ret)
@@ -303,10 +312,18 @@ int panfrost_mt6785_set_opp(struct panfrost_device *pfdev, struct dev_pm_opp *op
 			return ret;
 	}
 
-	ret = mt6785_track(df, gpu, sram, goal);
+	ret = mt6785_track(pfdev, min(rate, (unsigned long)rounded), gpu, sram, goal);
 	if (ret)
 		return ret;
 
+	/* Revalidate the full pair even if both cached requests matched. */
+	ret = mt6785_peer(df->mali, goal);
+	if (!ret)
+		ret = mt6785_peer(df->sram, mt6785_sram_uv(goal));
+	if (ret)
+		return ret;
+	if (clk_get_rate(pfdev->clock) != min(rate, (unsigned long)rounded))
+		return -ESTALE;
 	if (rate < (unsigned long)rounded)
 		return mt6785_set_clock(pfdev->clock, hz, rounded);
 	return 0;

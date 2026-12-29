@@ -91,7 +91,15 @@ static int regulator_sync_voltage(struct regulator *r)
 static int regulator_get_voltage(struct regulator *r) { return ++reads==badread ? -EIO : r->uv; }
 static int regulator_is_enabled(struct regulator *r) { return r->enabled; }
 static void usleep_range(unsigned a,unsigned b) { assert(a>=52 && b==a+30); }
-static unsigned long clk_get_rate(struct clk *p) { return p->hz; }
+static int samples, drift_at, stopped_at;
+static unsigned long clk_get_rate(struct clk *p)
+{
+	if (++samples == drift_at) {
+		stopped_at = seq;
+		return p->hz + 1;
+	}
+	return p->hz;
+}
 static long clk_round_rate(struct clk *p,unsigned long hz) { (void)p; return hz-deviation; }
 static int clk_set_rate(struct clk *p,unsigned long hz)
 {
@@ -114,7 +122,7 @@ static void init(int from,int to)
 	table[0]=(struct dev_pm_opp){270000000,min(from,to)};
 	table[1]=(struct dev_pm_opp){806000000,max(from,to)};
 	count=2; unsupported=changed=0;
-	seq=fault=badread=reads=deviation=0;
+	samples=drift_at=seq=fault=badread=reads=deviation=0;
 	assert(!mt6785_validate_table(&pf) && !refs);
 }
 static void finish(void)
@@ -140,6 +148,17 @@ int main(void)
 			check(); badread=0; finish(); errors++;
 		}
 	}
+	int drifts=0;
+	for(a=612500;a<=875000;a+=6250) for(b=612500;b<=875000;b+=6250) {
+		init(a,b); finish(); n=samples;
+		for(i=2;i<=n;i++) {
+			init(a,b); drift_at=i; stopped_at=-1;
+			int ret=panfrost_mt6785_set_opp(&pf,&o,false);
+			assert((ret==-ESTALE || ret==-EIO) && stopped_at==seq);
+			check(); drift_at=0; finish(); drifts++;
+		}
+	}
+	printf("PASS: %d PLL drift stops and retry\n",drifts);
 	init(612500,875000); deviation=400;
 	assert(panfrost_mt6785_set_opp(&pf,&o,false)==-ERANGE && !seq);
 	deviation=399; assert(panfrost_mt6785_set_opp(&pf,&o,false)==-ESTALE && !seq);
