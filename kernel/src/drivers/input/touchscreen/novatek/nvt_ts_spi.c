@@ -190,6 +190,8 @@ struct nvt_ts_data {
 	char fw_name[NVT_FW_NAME_LEN];
 
 	u8 chip_id[6];
+	u8 probe_trim[6];
+	bool trim_pinned;
 	bool chip_id_valid;
 	unsigned int id_attempts;
 	u16 project_id;
@@ -745,31 +747,26 @@ fail:
 	return ret ?: -EIO;
 }
 
-static int nvt_read_pid_locked(struct nvt_ts_data *ts)
+static int nvt_read_pid_locked(struct nvt_ts_data *ts, u16 *pid)
 {
-	u8 buf[3];
-	int ret;
+	u8 buf[3] = { NVT_EVENT_PROJECTID };
+	int ret, restore;
 
 	ret = nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR | NVT_EVENT_PROJECTID);
-	if (ret)
-		return ret;
-	memset(buf, 0, sizeof(buf));
-	buf[0] = NVT_EVENT_PROJECTID;
-	ret = nvt_read_locked(ts, buf, sizeof(buf));
-	if (!ret) {
-		ts->project_id = ((u16)buf[2] << 8) | buf[1];
-		dev_info(ts->dev, NVT_LOG_PREFIX "project id: 0x%04x\n",
-			 ts->project_id);
-	}
-	/* Vendor restores the event page even if the PID read failed. */
-	if (nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR) && !ret)
-		ret = -EIO;
-	return ret;
+	if (!ret)
+		ret = nvt_read_locked(ts, buf, sizeof(buf));
+	/* A failed page selection may also have reached the controller. */
+	restore = nvt_set_page_locked(ts, NVT_EVENT_BUF_ADDR);
+	if (ret || restore)
+		return ret ?: restore;
+	*pid = ((u16)buf[2] << 8) | buf[1];
+	return 0;
 }
 
 static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
 {
 	u8 buf[64];
+	u16 pid;
 	u8 fw_ver = 0, fw_type = 0, x_num = 0, y_num = 0;
 	u32 x_max = NVT_DEFAULT_MAX_X, y_max = NVT_DEFAULT_MAX_Y;
 	int retry = 0;
@@ -822,6 +819,12 @@ static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
 	if (x_max != ts->abs_x_max || y_max != ts->abs_y_max ||
 	    !x_num || !y_num || fw_ver != 0x1a + ts->cfg_index)
 		return -EIO;
+	ret = nvt_read_pid_locked(ts, &pid);
+	if (ret)
+		return ret;
+	if (!nvt_panel_current(ts))
+		return -ESTALE;
+	ts->project_id = pid;
 	ts->fw_ver = fw_ver;
 	ts->fw_type = fw_type;
 	ts->x_num = x_num;
@@ -830,7 +833,7 @@ static int nvt_get_fw_info_locked(struct nvt_ts_data *ts)
 		 NVT_LOG_PREFIX "firmware active: name=%s ver=0x%02x type=0x%02x sensors=%ux%u resolution=%ux%u\n",
 		 ts->fw_name, ts->fw_ver, ts->fw_type, ts->x_num, ts->y_num,
 		 ts->abs_x_max, ts->abs_y_max);
-	return nvt_read_pid_locked(ts);
+	return 0;
 }
 
 static int nvt_id_reset_cb(void *ctx)
@@ -947,6 +950,19 @@ static void nvt_id_observe_cb(void *ctx, const struct nvt_id_outcome *out)
 					      "chip ID rejected: io_error");
 }
 
+/* Bind subsequent firmware cycles to this probe, not to a board-wide
+ * constant. A family mask match alone cannot establish continuity.
+ */
+static int nvt_trim_continuity(struct nvt_ts_data *ts, const u8 *id)
+{
+	if (!ts->trim_pinned) {
+		memcpy(ts->probe_trim, id, sizeof(ts->probe_trim));
+		ts->trim_pinned = true;
+		return 0;
+	}
+	return memcmp(ts->probe_trim, id, sizeof(ts->probe_trim)) ? -ESTALE : 0;
+}
+
 static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
 {
 	const struct nvt_id_provider provider = {
@@ -963,8 +979,16 @@ static int nvt_identify_chip_locked(struct nvt_ts_data *ts)
 	ts->id_attempts = 0;
 	ret = nvt_run_id_check(&provider, NVT_PROTO_ID_ATTEMPTS, &outcome);
 	ts->id_attempts = outcome.attempts;
-	ts->chip_id_valid = outcome.valid;
-	memcpy(ts->chip_id, outcome.id, sizeof(ts->chip_id));
+	if (!ret && !outcome.valid)
+		ret = -ENODEV;
+	if (!ret && nvt_trim_continuity(ts, outcome.id)) {
+		dev_err(ts->dev, NVT_LOG_PREFIX "trim changed since probe; refusing firmware\n");
+		return -ESTALE;
+	}
+	if (!ret) {
+		memcpy(ts->chip_id, outcome.id, sizeof(ts->chip_id));
+		ts->chip_id_valid = true;
+	}
 	if (!ret)
 		dev_info(ts->dev,
 			 NVT_LOG_PREFIX "identified NT36672A-family (trim entry %d, hw_crc=1)\n",
@@ -1000,7 +1024,7 @@ static int nvt_update_firmware_locked(struct nvt_ts_data *ts,
 	ret = nvt_firmware_gate(ts->chip_id_valid);
 	if (ret) {
 		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
-					      NVT_LAD_SKIP, -ENODEV,
+					      NVT_LAD_SKIP, ret,
 					      "chip ID not confirmed; request_firmware not called");
 		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
 					      NVT_LAD_SKIP, -ENODEV,
@@ -1167,10 +1191,11 @@ static void nvt_fw_work_fn(struct work_struct *work)
 	begonia_touch_diag_stage_result(NVT_T12_CHIP_ID_GATED, ret,
 				       ret ? "download refused: ID not confirmed" :
 				       "fresh ID confirmed before download");
-	ret = nvt_firmware_gate(ts->chip_id_valid);
+	if (!ret)
+		ret = nvt_firmware_gate(ts->chip_id_valid);
 	if (ret) {
 		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
-					      NVT_LAD_SKIP, -ENODEV,
+					      NVT_LAD_SKIP, ret,
 					      "chip ID not confirmed; request_firmware not called");
 		begonia_touch_diag_set_ladder(NVT_LAD_T13_FW_READY,
 					      NVT_LAD_SKIP, -ENODEV,
@@ -1884,12 +1909,15 @@ static ssize_t chip_id_show(struct device *dev, struct device_attribute *attr,
 			    char *buf)
 {
 	struct nvt_ts_data *ts = dev_get_drvdata(dev);
+	ssize_t len;
 
-	if (!READ_ONCE(ts->chip_id_valid))
-		return sysfs_emit(buf, "unknown\n");
-	return sysfs_emit(buf, "%02X%02X%02X%02X%02X%02X\n",
-			  ts->chip_id[0], ts->chip_id[1], ts->chip_id[2],
-			  ts->chip_id[3], ts->chip_id[4], ts->chip_id[5]);
+	mutex_lock(&ts->lock);
+	len = ts->chip_id_valid ? sysfs_emit(buf, "%02X%02X%02X%02X%02X%02X\n",
+			ts->chip_id[0], ts->chip_id[1], ts->chip_id[2],
+			ts->chip_id[3], ts->chip_id[4], ts->chip_id[5]) :
+				  sysfs_emit(buf, "unknown\n");
+	mutex_unlock(&ts->lock);
+	return len;
 }
 static DEVICE_ATTR_RO(chip_id);
 
@@ -1897,8 +1925,13 @@ static ssize_t fw_version_show(struct device *dev,
 			       struct device_attribute *attr, char *buf)
 {
 	struct nvt_ts_data *ts = dev_get_drvdata(dev);
+	ssize_t len;
 
-	return sysfs_emit(buf, "0x%02x\n", ts->fw_ver);
+	mutex_lock(&ts->lock);
+	len = ts->fw_loaded ? sysfs_emit(buf, "0x%02x\n", ts->fw_ver) :
+			      sysfs_emit(buf, "unknown\n");
+	mutex_unlock(&ts->lock);
+	return len;
 }
 static DEVICE_ATTR_RO(fw_version);
 
@@ -1924,8 +1957,13 @@ static ssize_t project_id_show(struct device *dev,
 			       struct device_attribute *attr, char *buf)
 {
 	struct nvt_ts_data *ts = dev_get_drvdata(dev);
+	ssize_t len;
 
-	return sysfs_emit(buf, "0x%04x\n", ts->project_id);
+	mutex_lock(&ts->lock);
+	len = ts->fw_loaded ? sysfs_emit(buf, "0x%04x\n", ts->project_id) :
+			      sysfs_emit(buf, "unknown\n");
+	mutex_unlock(&ts->lock);
+	return len;
 }
 static DEVICE_ATTR_RO(project_id);
 
