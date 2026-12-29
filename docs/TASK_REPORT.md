@@ -5446,3 +5446,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 e2908075964fc16d6d4614c0f61a1e839decdca6，补丁 159，common 5379dd92854dfaefe179118572bd6731116aeb87，tree 091cbc0c24242f829f91367a47dbb2d390118c9e。本地 ARM64 Thin-LTO p352_e97802，nm 确认 e9_exec_failure、e9_errors、e9_steps 和 aobs_show。CI 52616293020、托管完整构建 52616294875 成功。Windows p3c78_e9_offline_e2908075。
 - sched_process_exec 只说明映像替换成功。现于 bprm_execve 失败路径区分准备凭据、打开文件、安全凭据处理、执行映像四阶段，原返回码和致命信号处理不变。仅 E9 开启，仅全局 PID 1 或失败时父进程为 1 的进程，按 12 个完整路径精确匹配，每个标签每阶段只打印首次错误，另保留首末 errno、启动相对时间、饱和计数及越过不可返回点次数。不记录 argv、环境或原始路径。
 - UBSan 主机验证 48 槽各 4095 负值、零返回、计数饱和，12750 路径变异与重启原因脱敏、4 项既有测试通过。内核增量 diff --check 通过；新收录的完整 fs/exec.c 保留上游第 177 行原始缩进。未验证真实 Android 16 启动；父进程为 1 可包含被收养进程，路径不证明文件身份，未覆盖更早的参数复制失败和启动后服务注册。未操作设备，B 线冻结。
+
+## 118. P3-C.79 — Android ION 系统堆 DMA 映射与缓存同步
+
+- 工程 a176942696a6b83600662d78504660b26fd160db，补丁 160，common 59c3748c58e11f000b423fca5de5e7ba50d757f5，tree 13bf76d1f2dca1bfda11978a04494c305db80db6。本地 ARM64 Thin-LTO p344_io7901，nm 确认 begonia_ion_clean 和系统堆 map/unmap、begin/end 四个回调。CI 52628655890、托管完整构建 52628657693 成功。Windows p3c79_io_offline_a1769426。
+- 原先 CPU 访问开始和结束均在 buffer->lock 下遍历映射，但映射发布和撤销不持同一把锁。启用 BEGONIA_ION_MTK_CLEAN 时，系统堆现在映射成功后持锁发布，解除映射前持锁撤销，等待已经进入的同步操作结束。DMA map/unmap 回调仍在锁外。作用于此配置下系统堆的所有客户端，不改变 ioctl 布局，仍要求导入方串行操作同一 attachment。
+- 编译生产回调并用双线程夹具强制 256 次 CPU 方向、256 次设备方向交错，验证解除映射必须等待、映射失败和撤销后不再同步。另通过 131072 组 native/compat 回归。未验证真实 DMA 一致性。Suzaku INVALID_BY_RANGE 未直接映射为 begin_cpu_access：后者涉及隐式等待及配对结束，单个旧请求不证明完整生命周期。未访问设备，B 线冻结。
