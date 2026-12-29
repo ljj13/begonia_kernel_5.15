@@ -32,6 +32,7 @@ static const int *of_find_property(const struct device_node *p, const char *s, i
 
 static struct {
 	unsigned int tri, tx, rx, poll, fault, pauses;
+	unsigned int drift, mask;
 	unsigned char byte;
 } io;
 static unsigned int get(void *ctx, unsigned int reg)
@@ -39,6 +40,8 @@ static unsigned int get(void *ctx, unsigned int reg)
 	(void)ctx;
 	if (reg == BB_TRI)
 		return io.tri;
+	if (io.pauses && reg == io.drift)
+		return io.mask;
 	if (reg != BB_LSR)
 		return 0;
 	if (io.poll++ == io.fault)
@@ -48,10 +51,28 @@ static unsigned int get(void *ctx, unsigned int reg)
 static void level(void *ctx, unsigned int v) { (void)ctx; io.tri = v; }
 static void tx(void *ctx, unsigned char v) { (void)ctx; io.byte = v; io.tx++; }
 static unsigned char rx(void *ctx) { (void)ctx; io.rx++; return io.byte; }
-static void pause_io(void) { io.pauses++; io.tri &= ~BB_LOOP; }
+static void pause_io(void) { io.pauses++; if (!io.drift) io.tri &= ~BB_LOOP; }
 int main(void)
 {
 	const struct bb_ops ops = { get, level, tx, rx, pause_io };
+	const unsigned int regs[] = { BB_IER, BB_DMA, BB_DMA, BB_SLEEP, BB_HANDSHAKE };
+	const unsigned char stp[] = { 0x80,0,2,0,1,1,0,0, 0x80,0,2,0,0x10,0,0,0 };
+	for (unsigned int j = 0; j < 5; j++) {
+		for (unsigned int i = 1; i <= 33; i++) {
+			unsigned char received[16];
+			unsigned int matched;
+			memset(&io, 0, sizeof(io));
+			io.tri = 0x18;
+			io.fault = i;
+			io.drift = regs[j];
+			io.mask = j == 2 ? 2 : 1;
+			assert(bb_exchange(&ops, NULL, &matched, stp, sizeof(stp), received) == -EBUSY);
+			assert(io.pauses == 1 && io.tri == 0x18);
+			assert(io.tx == i / 2 && io.rx == (i - 1) / 2 && matched == io.rx);
+			assert(!memcmp(received, stp, matched));
+		}
+	}
+	puts("PASS 165 STP poll-window changes: IRQ, DMA x2, sleep, handshake");
 	for (unsigned int i = 1; i <= 9; i++) {
 		unsigned int matched;
 		memset(&io, 0, sizeof(io));

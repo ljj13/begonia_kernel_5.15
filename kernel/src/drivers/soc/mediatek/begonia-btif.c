@@ -11,7 +11,7 @@
 
 struct bb_port {
 	void __iomem *base;
-	int result;
+	int result, pm_put;
 	unsigned int matched;
 };
 
@@ -56,8 +56,9 @@ static ssize_t loop_result_show(struct device *dev, struct device_attribute *att
 {
 	struct bb_port *p = dev_get_drvdata(dev);
 
-	return sysfs_emit(buf, "internal_pio result=%d matched=%u quarantine=%d\n",
-			  p->result, p->matched, !!p->result);
+	return sysfs_emit(buf, "internal_pio result=%d matched=%u pm_put=%d quarantine=%d\n",
+			  p->result, p->matched, p->pm_put,
+			  !!p->result || p->pm_put < 0);
 }
 static DEVICE_ATTR_RO(loop_result);
 
@@ -158,7 +159,9 @@ static int bb_probe(struct platform_device *pdev)
 			dev_err(dev, "BTIF isolated test failed %d; keep isolated until reset\n",
 				p->result);
 	}
-	pm_runtime_put_sync(dev);
+	p->pm_put = pm_runtime_put_sync(dev);
+	if (p->pm_put < 0)
+		dev_err(dev, "BTIF runtime release failed: %d\n", p->pm_put);
 disable:
 	pm_runtime_disable(dev);
 	return ret;

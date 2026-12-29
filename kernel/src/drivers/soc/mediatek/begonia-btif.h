@@ -34,6 +34,21 @@ static inline int bb_wait(const struct bb_ops *ops, void *ctx, unsigned int want
 	return -ETIMEDOUT;
 }
 
+/* Busy gates may change independently of the loop bit across a sleep. */
+static inline int bb_busy(const struct bb_ops *ops, void *ctx)
+{
+	return ops->get(ctx, BB_IER) ||
+	       (ops->get(ctx, BB_DMA) & 3) || (ops->get(ctx, BB_SLEEP) & 1) ||
+	       (ops->get(ctx, BB_HANDSHAKE) & 1);
+}
+
+static inline int bb_guard(const struct bb_ops *ops, void *ctx, unsigned int old)
+{
+	if (bb_busy(ops, ctx))
+		return -EBUSY;
+	return ops->get(ctx, BB_TRI) == (old | BB_LOOP) ? 0 : -EIO;
+}
+
 /* Only on a hardware-isolated, powered, idle block. Never reset or flush
  * firmware-owned queues. A timeout may leave one pending byte: quarantine
  * the endpoint until external reset, do not retry the stream.
@@ -48,36 +63,31 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int 
 
 	*count = 0;
 	old = ops->get(ctx, BB_TRI);
-	if (old & ~0x7fU || ops->get(ctx, BB_IER) ||
-	    (ops->get(ctx, BB_DMA) & 3) || (ops->get(ctx, BB_SLEEP) & 1) ||
-	    (ops->get(ctx, BB_HANDSHAKE) & 1) ||
+	if (old & ~0x7fU || bb_busy(ops, ctx) ||
 	    (ops->get(ctx, BB_LSR) & (BB_TEMT | BB_DR)) != BB_TEMT)
 		return -EBUSY;
 	ops->level(ctx, old | BB_LOOP);
 	ret = -EIO;
 	for (i = 0; i < size; i++) {
-		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
-			ret = -EIO;
+		ret = bb_guard(ops, ctx, old);
+		if (ret)
 			break;
-		}
 		ret = bb_wait(ops, ctx, BB_TEMT);
 		if (ret)
 			break;
 		/* Polling can sleep. Do not send or consume a byte if the
 		 * isolated loop setting changed while waiting for readiness.
 		 */
-		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
-			ret = -EIO;
+		ret = bb_guard(ops, ctx, old);
+		if (ret)
 			break;
-		}
 		ops->tx(ctx, pattern[i]);
 		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR);
 		if (ret)
 			break;
-		if (ops->get(ctx, BB_TRI) != (old | BB_LOOP)) {
-			ret = -EIO;
+		ret = bb_guard(ops, ctx, old);
+		if (ret)
 			break;
-		}
 		byte = ops->rx(ctx);
 		if (received)
 			received[i] = byte;
@@ -89,8 +99,8 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int 
 	}
 	if (!ret)
 		ret = bb_wait(ops, ctx, BB_TEMT);
-	if (!ret && ops->get(ctx, BB_TRI) != (old | BB_LOOP))
-		ret = -EIO;
+	if (!ret)
+		ret = bb_guard(ops, ctx, old);
 	ops->level(ctx, old);
 	if (ops->get(ctx, BB_TRI) != old)
 		return -EUCLEAN;
