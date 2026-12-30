@@ -261,11 +261,9 @@ static int mtk_tdm_en_event(struct snd_soc_dapm_widget *w,
 
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
-		mt6785_afe_gpio_request(afe->dev, true, tdm_priv->id, 0);
-		break;
+		return mt6785_afe_gpio_request(afe->dev, true, tdm_priv->id, 0);
 	case SND_SOC_DAPM_POST_PMD:
-		mt6785_afe_gpio_request(afe->dev, false, tdm_priv->id, 0);
-		break;
+		return mt6785_afe_gpio_request(afe->dev, false, tdm_priv->id, 0);
 	default:
 		break;
 	}
