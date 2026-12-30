@@ -38,6 +38,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -54,7 +55,21 @@ static unsigned long long g_v3_seq;
 static uint32_t g_v3_session;
 #define DIAG_SERIAL "BEGONIA-P3D6-0001"
 #define DIAG_VID "0x18d1"
+#ifndef DIAG_USB_MODE
+#define DIAG_USB_MODE 0
+#endif
+#if DIAG_USB_MODE == 0
 #define DIAG_PID "0xd6d6"
+#define USB_FUNCTIONS "acm.usb0"
+#elif DIAG_USB_MODE == 1
+#define DIAG_PID "0xd6d7"
+#define USB_FUNCTIONS "ffs.adb"
+#elif DIAG_USB_MODE == 2
+#define DIAG_PID "0xd6d8"
+#define USB_FUNCTIONS "ffs.adb+acm.usb0"
+#else
+#error invalid USB mode
+#endif
 /*
  * Combined diagnostic profile.  The wire identity above stays unchanged so
  * existing P3-D.6 collectors keep accepting the session; these two additive
@@ -1541,6 +1556,56 @@ static int link_acm_function(void)
     return 0;
 }
 
+#if DIAG_USB_MODE != 0
+static pid_t adb_pid = -1;
+
+static void reap_diag_children(void)
+{
+    int status;
+    pid_t pid;
+    while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
+        if (pid == adb_pid) {
+            adb_pid = -1;
+            log_line("ADB_EXIT status=%d restart=disabled", status);
+        }
+    }
+}
+
+static bool setup_adb(void)
+{
+    const unsigned long flags = MS_NOSUID | MS_NODEV | MS_NOEXEC;
+    if (getpid() != 1 || mount("tmpfs", "/tmp", "tmpfs", flags, "size=16m,mode=0700") ||
+        mkdir("/tmp/diag", 0700) || mkdir("/dev/usb-ffs", 0700) ||
+        mkdir("/dev/usb-ffs/adb", 0700) ||
+        !g1_mkdir("functions/ffs.adb", "ADB", "GADGET_MKDIR_FAILED") ||
+        mount("adb", "/dev/usb-ffs/adb", "functionfs", flags, NULL))
+        return false;
+    adb_pid = fork();
+    if (adb_pid < 0)
+        return false;
+    if (!adb_pid) {
+        if (close_range(3, ~0u, 0))
+            _exit(126);
+        execl("/bin/adbd", "adbd", (char *)NULL);
+        _exit(127);
+    }
+    for (int i = 0; i < 100; ++i) {
+        reap_diag_children();
+        if (adb_pid < 0)
+            return false;
+        if (!access("/dev/usb-ffs/adb/ep2", F_OK) &&
+            !symlink("/sys/kernel/config/usb_gadget/g1/functions/ffs.adb",
+                     "/sys/kernel/config/usb_gadget/g1/configs/c.1/ffs.adb")) {
+            log_line("ADB_READY functionfs=1 auth=pinned tcp=off");
+            return true;
+        }
+        usleep(50000);
+    }
+    kill(adb_pid, SIGKILL);
+    return false;
+}
+#endif
+
 static bool setup_gadget(void)
 {
     bool ok = true, a, b, c, d;
@@ -1571,17 +1636,17 @@ static bool setup_gadget(void)
 
     a = g1_write("idVendor", "0x18d1", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
     ok = a && ok;
-    a = g1_write("idProduct", "0xd6d6", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
+    a = g1_write("idProduct", DIAG_PID, "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
     ok = a && ok;
     a = g1_write("bcdDevice", "0x0100", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
     ok = a && ok;
     a = g1_write("bcdUSB", "0x0200", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
     ok = a && ok;
-    a = g1_write("bDeviceClass", "0x02", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
+    a = g1_write("bDeviceClass", DIAG_USB_MODE == 2 ? "0xef" : DIAG_USB_MODE ? "0x00" : "0x02", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
     ok = a && ok;
-    a = g1_write("bDeviceSubClass", "0x00", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
+    a = g1_write("bDeviceSubClass", DIAG_USB_MODE == 2 ? "0x02" : "0x00", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
     ok = a && ok;
-    a = g1_write("bDeviceProtocol", "0x00", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
+    a = g1_write("bDeviceProtocol", DIAG_USB_MODE == 2 ? "0x01" : "0x00", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
     ok = a && ok;
     a = g1_write("bMaxPacketSize0", "64", "GADGET_DESC", "GADGET_ATTR_WRITE_FAILED");
     ok = a && ok;
@@ -1595,7 +1660,7 @@ static bool setup_gadget(void)
         b = g1_write("strings/0x409/manufacturer", "Begonia USB Diagnostics",
                      "GADGET_STRINGS", "GADGET_ATTR_WRITE_FAILED");
         ok = b && ok;
-        b = g1_write("strings/0x409/product", "Begonia P3D6 USB Diagnostic ACM",
+        b = g1_write("strings/0x409/product", DIAG_USB_MODE ? "Begonia diagnostic " USB_FUNCTIONS : "Begonia P3D6 USB Diagnostic ACM",
                      "GADGET_STRINGS", "GADGET_ATTR_WRITE_FAILED");
         ok = b && ok;
     }
@@ -1621,11 +1686,18 @@ static bool setup_gadget(void)
     }
     if (b) {
         d = g1_write("configs/c.1/strings/0x409/configuration",
-                     "P3D6 read-only diagnostic serial", "GADGET_CONFIG",
+                     DIAG_USB_MODE ? USB_FUNCTIONS : "P3D6 read-only diagnostic serial", "GADGET_CONFIG",
                      "GADGET_ATTR_WRITE_FAILED");
         ok = d && ok;
     }
 
+#if DIAG_USB_MODE != 0
+    if (!ok || !setup_adb()) {
+        log_line("ADB_SETUP_FAILED errno=%d bind=denied", errno);
+        return false;
+    }
+#endif
+    if (DIAG_USB_MODE != 1) {
     a = g1_mkdir("functions/acm.usb0", "GADGET_FUNCTION", "GADGET_MKDIR_FAILED");
     ok = a && ok;
     if (a && c) {
@@ -1636,9 +1708,12 @@ static bool setup_gadget(void)
     } else {
         ok = false;
     }
+    } else {
+        g_acm_blocked = true;
+    }
     g_gadget_config_ok = ok;
-    log_line("GADGET_CONFIG_READY ok=%d vid=0x18d1 pid=0xd6d6 "
-             "config=c.1 function=acm.usb0", ok ? 1 : 0);
+    log_line("GADGET_CONFIG_READY ok=%d vid=0x18d1 pid=" DIAG_PID " "
+             "config=c.1 function=" USB_FUNCTIONS, ok ? 1 : 0);
     return ok;
 }
 
@@ -1652,6 +1727,7 @@ static bool g_ttygs_node_announced;
 
 static int ensure_ttygs_nodes(void)
 {
+    if (DIAG_USB_MODE == 1) return 0;
     DIR *d;
     struct dirent *de;
     int found = 0;
@@ -1795,7 +1871,7 @@ static int write_udc_bind(const char *udc)
         return r;
     g_bound = true;
     snprintf(g_bound_udc, sizeof(g_bound_udc), "%s", udc);
-    log_line("GADGET_BOUND udc=%s function=acm.usb0", udc);
+    log_line("GADGET_BOUND udc=%s function=" USB_FUNCTIONS, udc);
 #ifdef USBDIAG_SIM
     {
         /* Make the fake /sys/class/udc/<name>/state follow the fake bind. */
@@ -1897,8 +1973,8 @@ static void poll_udc_state(bool allow_configured_dump)
                  g_bound_udc, from, state);
         if (strcmp(state, "configured") == 0) {
             copy_str(g_boot_stage, sizeof(g_boot_stage), "configured");
-            log_line("USB_CONFIGURED udc=%s vid=0x18d1 pid=0xd6d6 "
-                     "config=c.1 function=acm.usb0", g_bound_udc);
+            log_line("USB_CONFIGURED udc=%s vid=0x18d1 pid=" DIAG_PID " "
+                     "config=c.1 function=" USB_FUNCTIONS, g_bound_udc);
             if (allow_configured_dump)
                 emit_full_diagnostics("udc_configured", true);
         } else if (g_boot_stage[0] && strcmp(g_boot_stage, "configured") == 0) {
@@ -4395,6 +4471,9 @@ int main(int argc, char **argv)
         uint64_t now, wake;
         int rc;
 
+#if DIAG_USB_MODE != 0
+        reap_diag_children();
+#endif
         if (g_usr1) {
             g_usr1 = 0;
             log_line("SIGNAL received=SIGUSR1 action=dump_diagnostics");

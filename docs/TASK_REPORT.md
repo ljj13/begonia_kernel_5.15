@@ -5525,3 +5525,10 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - C90 CI 52798818647 成功。仅新增 `//common:kernel_aarch64_begonia_p391_usb_dist`，补丁 169，common 7c39f3f09f97b895749bd374bc36f5505ea35306，tree 0605c02313267b80016d359e356f14ef0106a6d0。独立 Kleaf Thin-LTO 构建 p391_usb01，Image SHA256 e12633bf4d8dca559f339c9b82142d6d02059f9db55bf1cd0ca60a86b6a7298a。仅虚拟机内置 dummy HCD、ACM host；未改变既有手机配置。
 - QEMU 8.2.2 virt/cortex-a57，禁外部 NIC 和物理转发。同一 guest 同时运行静态 C90 adbd 与 Debian ARM64 adb 1.0.41 (29.0.6) 客户端。后者的本地 server 使用 guest loopback 5037，adbd 仅 FunctionFS，无 TCP transport。ConfigFS 组合 ffs.adb 和 acm.usb0，识别 USB 1-1、ttyACM0、ttyGS0。预置信任的测试公钥使 C91VIRTUAL 显示 device；shell uname -a 报 5.15.216-android14-11-maybe-dirty aarch64。并发启动 ACM 读写与 adb push/pull，131072 B 随机内容两路 cmp 一致，98 B uname 结果也往返一致。另一次 guest 以非授权主机密钥连接，明确 unauthorized，未执行命令。随后全新 LAB 新测试密钥重跑正负均通过。
 - 复现：tools/p389_adbd 下以 Bash 运行 qemu-prepare.sh（LAB 全新绝对路径、DEBS 包缓存、BUILD 为 C90 输出、BUSYBOX 静态 ARM64 路径），再以同一 LAB 和 IMAGE 运行 qemu-test.sh positive、negative。QEMU 位于 ~/qemu-local/root。guest 测试根及 initrd 含虚拟客户端临时私钥，严禁交付、上机或移入生产镜像。仅交付虚拟内核、日志和生成脚本。未证明 Windows 驱动、MTU3 物理链路、Collector 长稳或自动 FASTBOOT。
+
+## 131. P3-C.92 — 三种独立诊断 boot，离线审查版
+
+- C91 CI 52808342346 和托管 52808343449 均成功。本轮只改用户空间和验包器；手机候选复用 C72 p349_e717201 Thin-LTO ID_ONLY，Image.gz 8d1f530517f211e863c062bbe4ede60fa5ad45f78f78948e8c6b467d3ca14c43，未混入 QEMU dummy HCD。原 stock SHA256 与恢复基准一致，仅作打包参考。
+- PID1 编译期拆分三种配置；ADB 版本等待 FunctionFS ep2、启动固定公钥认证的静态 adbd 并回收退出进程，不自动重启。复合设备 IAD 类 ef/02/01，ADB 在前，ACM 在后。仅本机 adb 公钥进入本地两份镜像，不上传公钥、镜像或私钥。16 MiB 私有 noexec/nosuid/nodev tmpfs。独立验包器按模式严格检查归档成员、ELF、权限和公钥。
+- ACM-only 18d1:d6d6，16576512 B，SHA256 c99696ace5b56e59840a510ed7ed0dc157ad69de24219d57cf0bd75d03fa1eda，58/58。ADB-only d6d7，17211392 B，7c6b830779eacefcf2af33fd77fc9e779a3abc0c455fbf7adffa03095acd156a，62/62。复合 d6d8，17215488 B，bc9e42312c03bfe7b0a77eef67b81c0fd1a03aaf912e68ea7821345184283eb2，62/62。
+- 三份实际 ramdisk 分别由 C91 虚拟内核引导，15 秒测试超时，均观察到正确 PID、USB_CONFIGURED、按预期仅两种 ACM 枚举 ttyACM0、最终 Power down。与 C91 虚拟密钥握手测试分开；并未在虚拟机中使用真实私钥。未运行真实手机、未验证 Windows 匹配；PID 为实验标识，不能假定驱动自动绑定。手机内核 DEVTMPFS=n，需要后续补齐 input 节点；尚无受控 reboot，仍为 1800 秒 poweroff，非完整触摸、非自动 FASTBOOT、非上机许可。

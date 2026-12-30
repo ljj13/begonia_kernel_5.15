@@ -304,8 +304,13 @@ def main() -> int:
     ap.add_argument("--sim-results", default=None)
     ap.add_argument("--protocol-results", default=None)
     ap.add_argument("--profile", default="usbdiag", choices=sorted(PROFILES))
+    ap.add_argument("--adb-mode", choices=("adb", "composite"))
+    ap.add_argument("--adb-bin-dir")
+    ap.add_argument("--adb-public-key")
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
+    if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
+        ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
     R = Report()
 
@@ -487,7 +492,32 @@ def main() -> int:
     expected_dirs = EXPECTED_DIRS
     if args.profile == "control":
         expected_dirs = EXPECTED_DIRS - {"run/usbdiag"}
-    expected_names = expected_dirs | set(EXPECTED_CHAR) | {"init"}
+    expected_files = {"init"}
+    if args.adb_mode:
+        import base64
+        from os.path import join
+        expected_dirs = expected_dirs | {"bin", "etc"}
+        key = base64.b64decode(read(args.adb_public_key).split()[0], validate=True)
+        expected_files.add('etc/diag-host.adbpub')
+        ke = by_name.get('etc/diag-host.adbpub', {})
+        R.check('adb_host_pinned', len(key) == 524 and ke.get('data') == key and
+                ke.get('mode') == REG | 0o400 and ke.get('nlink') == 1)
+        pid = b'0xd6d7' if args.adb_mode == 'adb' else b'0xd6d8'
+        R.check('adb_profile', pid in init_file and b'ADB_READY' in init_file and
+                (b'ffs.adb+acm.usb0' in init_file) == (args.adb_mode == 'composite'))
+        for app in ('adbd', 'diag-service'):
+            expected_files.add('bin/' + app)
+            entry = by_name.get('bin/' + app, {})
+            binary = read(join(args.adb_bin_dir, app))
+            info = parse_elf64(binary)
+            headers = info['program_headers']
+            R.check('static_' + app, entry.get('data') == binary and entry.get('nlink') == 1 and
+                    entry.get('mode') == REG | 0o755 and info['e_machine'] == 183 and
+                    info['e_type'] == 2 and not any(p['type'] in (2, 3) for p in headers) and
+                    any(p['type'] == 1 and p['flags'] & 1 and p['vaddr'] <= info['e_entry'] <
+                        p['vaddr'] + p['filesz'] for p in headers) and
+                    any(p['type'] == 0x6474E551 and not p['flags'] & 1 for p in headers))
+    expected_names = expected_dirs | set(EXPECTED_CHAR) | expected_files
     R.check("cpio_exact_expected_member_set",
             set(by_name) == expected_names and
             len(by_name) == len(real_entries),
@@ -498,8 +528,8 @@ def main() -> int:
     R.check("cpio_directories_are_0755",
             all(by_name[n]["mode"] == DIR | 0o755 and
                 by_name[n]["nlink"] == 2 and by_name[n]["size"] == 0
-                for n in EXPECTED_DIRS if n in by_name),
-            "directories=%d" % len(EXPECTED_DIRS))
+                 for n in expected_dirs if n in by_name),
+             "directories=%d" % len(expected_dirs))
     init_entry = by_name.get("init")
     R.check("cpio_init_is_regular_0755_exact_binary",
             init_entry is not None and init_entry["mode"] == REG | 0o755 and
@@ -536,8 +566,8 @@ def main() -> int:
     ]
     R.check("ramdisk_contains_no_shared_libraries_or_modules",
             all((stat.S_ISDIR(e["mode"]) or stat.S_ISCHR(e["mode"]) or
-                 e["name"] == "init") for e in real_entries),
-            "only init + directories + character devices")
+                 e["name"] in expected_files) for e in real_entries),
+            "only exact profile files + directories + character devices")
 
     # ---------------- static AArch64 init ELF (archive + expected binary) -------
     elf_info: Dict[str, Any] = {}
