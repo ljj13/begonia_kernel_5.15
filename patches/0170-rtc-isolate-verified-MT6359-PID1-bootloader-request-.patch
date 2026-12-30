@@ -1,0 +1,240 @@
+From dc86d56bd9a886a23252ef8a27dcb9b535d3df5e Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Thu, 31 Dec 2026 04:14:28 +0800
+Subject: [PATCH] rtc: isolate verified MT6359 PID1 bootloader request in lab
+ build
+
+---
+ BUILD.bazel                                   |  59 +++++++++
+ .../configs/begonia_gki_p394_fast.config      |   1 +
+ drivers/rtc/Kconfig                           |   8 ++
+ drivers/rtc/rtc-mt6397.c                      | 115 +++++++++++++++++-
+ 4 files changed, 182 insertions(+), 1 deletion(-)
+ create mode 100644 arch/arm64/configs/begonia_gki_p394_fast.config
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 61f46b961..b0ce7db00 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6886,3 +6886,62 @@ copy_to_dist_dir(
+     ],
+     flat = True,
+ )
++
++# Dedicated MT6359 bootloader request lab; not enabled on other targets.
++kernel_build_config(
++    name = "kernel_aarch64_begonia_p394_fast_build_config",
++    srcs = [
++        # do not sort
++        ":set_kernel_dir_build_config",
++        "build.config.begonia",
++        "//build/kernel/kleaf:gki_build_config_fragment",
++    ],
++)
++
++kernel_build(
++    name = "kernel_aarch64_begonia_p394_fast",
++    srcs = [":common_kernel_sources"],
++    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
++    implicit_outs = [
++        # Kernel build time module signing utility and keys.
++        "scripts/sign-file",
++        "certs/signing_key.pem",
++        "certs/signing_key.x509",
++    ],
++    build_config = ":kernel_aarch64_begonia_p394_fast_build_config",
++    defconfig_fragments = [
++        # do not sort
++        "arch/arm64/configs/begonia_gki_defconfig",
++        "arch/arm64/configs/begonia_gki_diag.config",
++        "arch/arm64/configs/begonia_gki_dash2.config",
++        "arch/arm64/configs/begonia_gki_v21_drivers.config",
++        "arch/arm64/configs/begonia_gki_v22_reg_audit.config",
++        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
++        "arch/arm64/configs/begonia_gki_v201_power.config",
++        "arch/arm64/configs/begonia_gki_v201_usb.config",
++        "arch/arm64/configs/begonia_gki_v27_i2c.config",
++        "arch/arm64/configs/begonia_gki_v27_mt6360.config",
++        "arch/arm64/configs/begonia_gki_v28_android_diag.config",
++        "arch/arm64/configs/begonia_gki_v30_combined.config",
++        "arch/arm64/configs/begonia_gki_v301_combined.config",
++        "arch/arm64/configs/begonia_gki_v302_combined.config",
++        "arch/arm64/configs/begonia_gki_v303_combined.config",
++        "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
++        "arch/arm64/configs/begonia_gki_p349_e71.config",
++        "arch/arm64/configs/begonia_gki_p394_fast.config",
++    ],
++    collect_unstripped_modules = True,
++    strip_modules = True,
++    keep_module_symvers = True,
++    module_outs = get_gki_modules_list("arm64") + _BEGONIA_MODULE_OUTS,
++    make_goals = _BEGONIA_MAKE_GOALS,
++    visibility = ["//visibility:public"],
++)
++
++copy_to_dist_dir(
++    name = "kernel_aarch64_begonia_p394_fast_dist",
++    data = [
++        ":kernel_aarch64_begonia_p394_fast",
++    ],
++    flat = True,
++)
+diff --git a/arch/arm64/configs/begonia_gki_p394_fast.config b/arch/arm64/configs/begonia_gki_p394_fast.config
+new file mode 100644
+index 000000000..20e21b042
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p394_fast.config
+@@ -0,0 +1 @@
++CONFIG_BEGONIA_FASTBOOT_LAB=y
+diff --git a/drivers/rtc/Kconfig b/drivers/rtc/Kconfig
+index ee59c82f9..561c6f65f 100644
+--- a/drivers/rtc/Kconfig
++++ b/drivers/rtc/Kconfig
+@@ -1812,6 +1812,14 @@ config RTC_DRV_MT2712
+ 	  This drive can also be built as a module. If so, the module
+ 	  will be called rtc-mt2712.
+ 
++config BEGONIA_FASTBOOT_LAB
++	bool "Begonia explicit PID1 bootloader marker (experimental)"
++	depends on RTC_DRV_MT6397=y && MFD_MT6397=y && BEGONIA_TOUCH_ID_ONLY
++	default n
++	help
++	  Handle only an explicit normal bootloader request from global PID 1.
++	  This does not implement panic recovery or guarantee bootloader entry.
++
+ config RTC_DRV_MT6397
+ 	tristate "MediaTek PMIC based RTC"
+ 	depends on MFD_MT6397 || COMPILE_TEST
+diff --git a/drivers/rtc/rtc-mt6397.c b/drivers/rtc/rtc-mt6397.c
+index 1d297af80..6f637f15b 100644
+--- a/drivers/rtc/rtc-mt6397.c
++++ b/drivers/rtc/rtc-mt6397.c
+@@ -37,6 +37,114 @@ static int mtk_rtc_write_trigger(struct mt6397_rtc *rtc)
+ 	return ret;
+ }
+ 
++#ifdef CONFIG_BEGONIA_FASTBOOT_LAB
++#include <linux/mfd/mt6359/registers.h>
++#include <linux/reboot.h>
++#include <linux/sched/signal.h>
++
++/* Suzaku 0d2ec0ae, drivers/mfd/mt6358-misc.c:150-181,406-429,686-693.
++ * Vendor RTC base is DSN_ID; this driver uses BBPU (DSN_ID + 8).
++ * This is the kernel request, not proof that LK consumed the request.
++ */
++struct begonia_fast_request {
++	struct notifier_block nb;
++	struct mt6397_rtc *rtc;
++	bool attempted;
++};
++
++static int begonia_mark_fast(struct mt6397_rtc *rtc)
++{
++	unsigned int before, after, busy;
++	int ret;
++
++	lockdep_assert_held(&rtc->lock);
++	ret = regmap_read_poll_timeout(rtc->regmap, MT6359_RTC_BBPU, busy,
++				       !(busy & RTC_BBPU_CBUSY),
++				       MTK_RTC_POLL_DELAY_US, MTK_RTC_POLL_TIMEOUT);
++	if (ret)
++		return ret;
++	ret = regmap_read(rtc->regmap, MT6359_RTC_PDN1, &before);
++	if (ret)
++		return ret;
++	/* Reject stale fastboot, recovery/factory or KPOC requests. */
++	if (before & (BIT(13) | GENMASK(5, 4) | BIT(14)))
++		return -EBUSY;
++	ret = regmap_update_bits(rtc->regmap, MT6359_RTC_PDN1, BIT(13), BIT(13));
++	if (ret)
++		return ret;
++	ret = mtk_rtc_write_trigger(rtc);
++	if (ret)
++		return ret;
++	ret = regmap_read(rtc->regmap, MT6359_RTC_PDN1, &after);
++	if (ret)
++		return ret;
++	return after == (before | BIT(13)) ? 0 : -EIO;
++}
++
++static int begonia_reboot_request(struct notifier_block *nb,
++				 unsigned long action, void *cmd)
++{
++	struct begonia_fast_request *req = container_of(nb,
++					struct begonia_fast_request, nb);
++	int ret;
++
++	if (action != SYS_RESTART || !cmd || strcmp(cmd, "bootloader") ||
++	    !is_global_init(current) || oops_in_progress || system_state != SYSTEM_RUNNING)
++		return NOTIFY_DONE;
++	mutex_lock(&req->rtc->lock);
++	if (req->attempted) {
++		mutex_unlock(&req->rtc->lock);
++		return NOTIFY_DONE;
++	}
++	req->attempted = true;
++	ret = begonia_mark_fast(req->rtc);
++	mutex_unlock(&req->rtc->lock);
++	/* A blocking reboot notifier cannot veto a system restart. */
++	pr_emerg("begonia: RTC fast request rc=%d LK outcome unknown\n", ret);
++	return NOTIFY_DONE;
++}
++
++static bool begonia_rtc_match(struct device_node *np, const char *compat)
++{
++	u32 base;
++
++	return np && of_device_is_available(np) && of_device_is_compatible(np, compat) &&
++		of_property_count_u32_elems(np, "base") == 1 &&
++		!of_property_read_u32(np, "base", &base) && base == 0x580;
++}
++
++static void begonia_fast_register(struct platform_device *pdev,
++				  struct mt6397_rtc *rtc, struct mt6397_chip *chip)
++{
++	struct device_node *pmic = pdev->dev.parent->of_node, *misc, *node;
++	struct begonia_fast_request *req;
++	bool match;
++	int ret;
++
++	if (!pmic || !of_machine_is_compatible("mediatek,MT6785") ||
++	    !of_device_is_compatible(pmic, "mediatek,mt6359-pmic") ||
++	    chip->chip_id != MT6359_CHIP_ID || rtc->addr_base != MT6359_RTC_BBPU ||
++	    rtc->addr_base + rtc->data->wrtgr != MT6359_RTC_WRTGR)
++		return;
++	node = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/mt6359_rtc");
++	misc = of_get_child_by_name(pmic, "mt6359_misc");
++	match = node == pdev->dev.of_node && node && node->parent == pmic &&
++		begonia_rtc_match(node, "mediatek,mt6359-rtc") &&
++		begonia_rtc_match(misc, "mediatek,mt6359-misc");
++	of_node_put(node);
++	of_node_put(misc);
++	if (!match)
++		return;
++	req = devm_kzalloc(&pdev->dev, sizeof(*req), GFP_KERNEL);
++	if (!req)
++		return;
++	req->rtc = rtc;
++	req->nb.notifier_call = begonia_reboot_request;
++	ret = devm_register_reboot_notifier(&pdev->dev, &req->nb);
++	dev_info(&pdev->dev, "begonia fastboot lab: notifier rc=%d\n", ret);
++}
++#endif
++
+ static irqreturn_t mtk_rtc_irq_handler_thread(int irq, void *data)
+ {
+ 	struct mt6397_rtc *rtc = data;
+@@ -303,7 +411,12 @@ static int mtk_rtc_probe(struct platform_device *pdev)
+ 
+ 	rtc->rtc_dev->ops = &mtk_rtc_ops;
+ 
+-	return devm_rtc_register_device(rtc->rtc_dev);
++	ret = devm_rtc_register_device(rtc->rtc_dev);
++#ifdef CONFIG_BEGONIA_FASTBOOT_LAB
++	if (!ret)
++		begonia_fast_register(pdev, rtc, mt6397_chip);
++#endif
++	return ret;
+ }
+ 
+ #ifdef CONFIG_PM_SLEEP

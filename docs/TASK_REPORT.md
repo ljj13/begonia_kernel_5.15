@@ -5539,3 +5539,10 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - C91 虚拟系统重新编译静态服务；用空 tmpfs 遮盖 /dev/input，QEMU 专用 uinput 产生合成 MT X/Y。真实 adb shell getevent -c 6 从动态建立的 event1 返回两组 X/Y/SYN，坐标 (326,1206)、(327,1207)，不是手机触控。复合 128 KiB 传输复验通过，未授权客户端仍被拒绝。测试发生器不进入手机镜像。
 - Collector 显式 --usb-profile composite 要求 18d1:d6d8 MI_01、唯一匹配、B3、完整预期诊断序列号；不将 ADB MI_00 或仅同名串口当目标，默认保留 d6d6。Windows 离线 139 项、跳过 1、零失败；PnP 为模拟输入，未验证物理 WinUSB/usbser 驱动。
 - 新离线 ADB-only 17248256 B SHA256 795c365d9ccd27a66a66c321246c79a02521c309fff4ddf20d3d58e8a47464da；复合 17250304 B SHA256 a665940e6866ede9533228a549e327eb54925a15d6a020968671fa4edf5c165b。各自独立解包 62/62，ACM-only 归档与 C92 字节一致。无新真机权限，不申请上机。
+
+## 133. P3-C.94 — MT6359 正常重启 FASTBOOT 请求，独立内核，不代表 LK 验收
+
+- C93 CI 52821608141 成功。Suzaku-bka 最新 API 与本地 HEAD 同为 0d2ec0ae973ec500b559e282fcafb544d295ba5d，本轮对 14 个文件逐项核对 Git blob。校正早期仅依据异芯片推测的结论：arch/arm64/configs/begonia_user_defconfig:1340,2705–2708,2760–2762,3755 选 MT6359、WDT V2、MFD_MT6358、MT6358_MISC 和 RTC_DRV_MT6358。drivers/misc/mediatek/rtc/Makefile:16–17 此时只编 debug；真正的 rtc_mark_fast 在 drivers/mfd/mt6358-misc.c:686–693（blob 4f948d12cdca2f627395b36122b8a4b587649c5c），明确匹配 mediatek,mt6359-misc。150–181、406–429 指向 PDN1 bit13，掩码更新后触发 WRTGR 并等 BBPU.CBUSY 清除。真实存档 FDT 两个节点 base 均为 0x580；0x580+0x34=0x5b4，+0x42=0x5c2，+8=0x588，对应 5.15 寄存器定义。
+- stock ARM64 process.c:151–168 → do_kernel_restart → drivers/watchdog/mediatek/wdk/wd_api.c:657–734 的 restart handler（!CONFIG_MEDIATEK_WATCHDOG）→ arch_reset("bootloader") → rtc_mark_fast → wd_sw_reset(0) → wdt_arch_reset。V2:586–677 还处理 NONRST2 bypass、IRQ/dual、EXTEN 和计数器。5.15 mtk_wdt_restart 不等价，本轮未盲抄 TOPRGU 位或修改保护；PSCI、LK 消费/清位仍待验证。未取得 LK 对 fastboot boot 的实测支持证据。
+- 第 170 补丁 common dc86d56bd9a886a23252ef8a27dcb9b535d3df5e tree 3c7a8d959e8c6b16d61c29c9107a13cb44a89b2b。p394_fast01 专用 Thin-LTO 成功；默认关闭，限 ID_ONLY，匹配实际节点、基址、芯片和 WRTGR。RTC 驱动持有自身互斥锁，在阻塞通知阶段、仅正常全局 PID1 请求 bootloader 时尝试一次，预检 busy 和冲突，写后核对完整字；不匹配、panic、其他重启不参与。UBSan 实际函数内存测试覆盖保位、冲突、6 类故障和禁止重试；nm 证实请求、RTC probe、WDT restart 已链接。
+- 重要限制：阻塞通知回调不能撤销重启，写入中断后状态可能不确定；没有宣称一定进 FASTBOOT。此阶段不启用自动超时重启、不处理 panic/早挂，不向历史 PID1 注入新行为。仅离线构建，无设备操作。
