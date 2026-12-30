@@ -5507,3 +5507,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - C87 主机修复 e3caf00c，CI 52772995220 成功，Windows p3c87_r4_audit_e3caf00c 校验 3/3。C88 工程 9f055637c05285a4177050187000ca9e42e5b2fe，补丁 168，common b50d546fe3d97b9f05c5a8154fe0a2c8666f9078，tree 51bd03a7a8388a9c4c585a4e0956ae3b670ff0b5。本地 p350_e728801 ARM64 Thin-LTO，CI 52778571623、托管 full-build 52778572441 成功，Windows p3c88_e72_offline_9f055637。
 - 原 CSOT 就绪回调只处理待绑定设备。已绑定 SPI 比面板先恢复时，固件工作现在在复位前重新读取八字节身份，仅 -EPROBE_DEFER 允许同一工作最多重排 50 次、间隔 100 ms（非硬时限）。身份不符、读错、队列拒绝或等待耗尽均保持 IRQ 屏蔽；成功加载后解除屏蔽前再检查身份。没有重试硬件失败。快照复核并非跨驱动全程锁定。
 - 工作树和导出快照提取真实工作函数，各通过 102 个就绪/晚失效组合、2040 个单字节变化和超时、队列拒绝、I/O 错误、休眠、移除用例；另通过 128 个 PM 组合及 3 项身份检查。nm 确认面板读、prepare、固件工作、休眠及恢复。配置启用 E72_PANEL、NVT_SPLIT、PAD_AUDIT、CSOT_LOCKDOWN、严格面板及 LM36273，ID_ONLY 关闭，EXTRA_FIRMWARE 为空。此为内核链接交付，未证明生产 ramdisk 提供正确固件、DT 授权面板读或真机输入，非完整可上机镜像。两次授权已耗尽，无新设备操作。
+
+## 128. P3-C.89 — 独立 ADB 第一阶段：ARM64 静态链接（非上机版本）
+
+- 基于 https://github.com/aosp-mirror/platform_system_core/tree/android-5.1.1_r38 的 C 版 adbd；固定 codeload tar.gz SHA256 9befa07b4b19a96fc8b1ad852e9adff038f67a401d13f100361aec822717845e。tools/p389_adbd/build.py 接受归档及独立输出目录。保留 AOSP 包处理、事件、USB 传输、FunctionFS、mincrypt 标准主机签名验证；去除 Android 属性服务、JDWP 和网络 transport 启动。只读单个预置二进制公钥，不接受在线注册。此旧版基线仍需安全审查和完整协议测试。
+- 实际交叉链接 AArch64 静态 ELF SHA256 86e0cf5ceb8b78de2f497f27662722603075750c9f433d8be4b960e22cb40cd9。Debian busybox-static_1.35.0-4+deb12u1+b1_arm64.deb SHA256 732c9135564fc71337e0e05fb4da4d11e6c28c1834bce3e405e575afef2a52f5，提取静态 AArch64 工具。QEMU user 无公钥启动返回 78（Python 子进程实测，舍弃外层 shell 展开的 0）。
+- 当前仅最小 uname 服务，未交付生产密钥、完整 shell、同步、进程权限隔离、复合 gadget、initramfs 或 boot。未通过真实客户端握手，不视为上机候选。仅离线，B 线不变。
