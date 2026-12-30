@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/klog.h>
+#include <sys/ioctl.h>
+#include <sys/sysmacros.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
@@ -127,24 +129,59 @@ static int sync_service(void){
     }
     return 0;
 }
-static int events(void){
-    struct pollfd f[33]={{.fd=0,.events=POLLIN}};
-    int index[33],n=1;
-    for(int i=0;i<32;i++){
-        char path[64];snprintf(path,sizeof(path),"/dev/input/event%d",i);
-        int fd=open(path,O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
+// The phone kernel has no devtmpfs. Only use kernel-exported evdev numbers.
+static int ev_open(int dir,int index){
+    char path[80],name[24],text[40];
+    snprintf(name,sizeof(name),"event%d",index);
+    snprintf(path,sizeof(path),"/sys/class/input/%s/dev",name);
+    int sys=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if(sys<0)return -1;
+    ssize_t len=read(sys,text,sizeof(text)-1);
+    close(sys);
+    if(len<=0)return -1;
+    text[len]=0;
+    unsigned minor_id;int end=0;
+    if(sscanf(text,"13:%6u%n",&minor_id,&end)!=1 || end+1!=len || text[end]!='\n' ||
+       minor_id>=1048576 || (minor_id<256 && (minor_id<64 || minor_id>95)))return -1;
+    dev_t dev=makedev(13,minor_id);
+    if(mknodat(dir,name,S_IFCHR|0600,dev) && errno!=EEXIST)return -1;
+    struct stat st;
+    if(fstatat(dir,name,&st,AT_SYMLINK_NOFOLLOW)||!S_ISCHR(st.st_mode)||st.st_rdev!=dev)return -1;
+    int fd=openat(dir,name,O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
+    if(fd<0)return -1;
+    int version;
+    if(fstat(fd,&st)||!S_ISCHR(st.st_mode)||st.st_rdev!=dev||ioctl(fd,EVIOCGVERSION,&version)<0){
+        close(fd);return -1;
+    }
+    return fd;
+}
+static int events(unsigned limit){
+    struct pollfd f[129]={{.fd=0,.events=POLLIN}};
+    int index[129],n=1,rc=-1;
+    if(mkdir("/dev/input",0700)&&errno!=EEXIST)return -1;
+    int dir=open("/dev/input",O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_RDONLY);
+    if(dir<0)return -1;
+    for(int i=0;i<128;i++){
+        int fd=ev_open(dir,i);
         if(fd>=0){index[n]=i;f[n++]=(struct pollfd){fd,POLLIN,0};}
     }
+    close(dir);
     if(n==1)return -1;
-    while(poll(f,n,30000)>0){
-        if(f[0].revents)return 0;
+    for(;;){
+        int ready=poll(f,n,30000);
+        if(ready<0 && errno==EINTR)continue;
+        if(ready<0)break;
+        if(!ready||f[0].revents){rc=limit?-1:0;break;}
         for(int i=1;i<n;i++)if(f[i].revents){
             struct input_event ev;
-            if(read(f[i].fd,&ev,sizeof(ev))!=sizeof(ev))return -1;
-            if(dprintf(1,"[%ld.%06ld] /dev/input/event%d: %04x %04x %08x\n",ev.time.tv_sec,ev.time.tv_usec,index[i],ev.type,ev.code,(unsigned)ev.value)<0)return -1;
+            if(read(f[i].fd,&ev,sizeof(ev))!=sizeof(ev))goto done;
+            if(dprintf(1,"[%ld.%06ld] /dev/input/event%d: %04x %04x %08x\n",ev.time.tv_sec,ev.time.tv_usec,index[i],ev.type,ev.code,(unsigned)ev.value)<0)goto done;
+            if(limit && !--limit){rc=0;goto done;}
         }
     }
-    return 0;
+done:
+    for(int i=1;i<n;i++)close(f[i].fd);
+    return rc;
 }
 static int command(const char *cmd){
     if(!strcmp(cmd,"uname")||!strcmp(cmd,"uname -a")){
@@ -156,7 +193,12 @@ static int command(const char *cmd){
         static char log[1024*1024];int n=klogctl(3,log,sizeof(log));
         return n<0?-1:transfer(log,n,1);
     }
-    if(!strcmp(cmd,"getevent"))return events();
+    if(!strcmp(cmd,"getevent"))return events(0);
+    if(!strncmp(cmd,"getevent -c ",12)){
+        unsigned count=0;int end=0;
+        if(sscanf(cmd+12,"%5u%n",&count,&end)==1 && !cmd[12+end] && count && count<=65535)
+            return events(count);
+    }
     if(!strncmp(cmd,"cat ",4)){
         int fd=source(cmd+4);if(fd<0)return -1;
         int rc=download(fd,0);close(fd);return rc;

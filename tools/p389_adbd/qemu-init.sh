@@ -67,4 +67,18 @@ echo C91_COMPOSITE_PASS
 adb -s C91VIRTUAL push /tmp/uname /tmp/diag/probe
 adb -s C91VIRTUAL pull /tmp/diag/probe /tmp/result
 cmp /tmp/uname /tmp/result
+mkdir -p /dev/input
+mount -t tmpfs tmpfs /dev/input
+/qemu-input &
+producer=$!
+sleep 1
+test -z "$(ls /dev/input)"
+timeout 15 adb -s C91VIRTUAL shell getevent -c 6 >/tmp/events
+cat /tmp/events
+grep -q '0003 0035 ' /tmp/events
+grep -q '0003 0036 ' /tmp/events
+test "$(wc -l </tmp/events)" -eq 6
+ls -l /dev/input
+kill "$producer"
+echo C93_SYNTHETIC_EVDEV_PASS
 echo C91_USB_PASS

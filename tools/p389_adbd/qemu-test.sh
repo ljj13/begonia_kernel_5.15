@@ -23,5 +23,5 @@ timeout -k 5 80 "$Q/usr/bin/qemu-system-aarch64" -machine virt -cpu cortex-a57 -
 if [ "$1" = negative ]; then
  grep -q '^error: device unauthorized' "$log" && grep -q '^C91_FOREIGN_DENIED' "$log" || exit 1
 else
- grep -q '^C91_COMPOSITE_PASS' "$log" && grep -q '^C91_USB_PASS' "$log" || exit 1
+ grep -q '^C91_COMPOSITE_PASS' "$log" && grep -q '^C91_USB_PASS' "$log" && grep -q '^C93_SYNTHETIC_EVDEV_PASS' "$log" || exit 1
 fi

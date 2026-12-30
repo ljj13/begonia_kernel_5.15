@@ -62,6 +62,7 @@ PNP_SNAPSHOT_SCHEMA = "begonia-usbdiag-pnp-snapshot/1"
 USB_EVENT_SUMMARY_SCHEMA = "begonia-usbdiag-usb-event-summary/1"
 TARGET_VID = "0x18d1"
 TARGET_PID = "0xd6d6"
+COMPOSITE_PID = "0xd6d8"
 TARGET_SERIAL_PREFIX = "BEGONIA-P3D6-"
 TARGET_TRANSPORT = "cdc-acm"
 PROTO_VERSION = "2"
@@ -374,6 +375,11 @@ def validate_hello(parsed: dict) -> tuple[bool, str]:
         return False, "first_frame_not_HELLO:" + str(parsed.get("type"))
     f = parsed.get("fields", {})
     v3 = parsed.get("v3")
+    if TARGET_PID == COMPOSITE_PID:
+        if v3 is None:
+            return False, "composite_requires_v3"
+        if f.get("serial") != "BEGONIA-P3D6-0001":
+            return False, "composite_serial_mismatch"
     if v3 is not None:
         if not v3.get("crc_ok") or v3.get("error"):
             return False, "hello_v3_invalid:" + str(v3.get("error"))
@@ -768,7 +774,10 @@ def discover_windows_ports(include_all: bool = False) -> list[dict]:
         if not m:
             continue
         pnp = str(row.get("PNPDeviceID") or "")
-        target = ("VID_18D1&PID_D6D6" in pnp.upper()) or ("BEGONIA-P3D6" in pnp.upper())
+        target = is_target_instance(pnp)
+        if TARGET_PID == COMPOSITE_PID:
+            target = target and bool(re.fullmatch(
+                r"USB\\VID_18D1&PID_D6D8&MI_01\\[^\\]+", pnp, re.I))
         # Never infer target identity from an arbitrary serial port or another ADB serial.
         if _excluded_usb_id(pnp.upper()):
             target = False
@@ -4061,12 +4070,17 @@ def collect_live(args: argparse.Namespace) -> int:
             if args.max_sessions and len(ctx.sessions) >= args.max_sessions:
                 exit_reason, exit_code = "max_sessions_reached", 0
                 break
-            if explicit:
+            if explicit and TARGET_PID != COMPOSITE_PID:
                 candidates = [{"port": explicit, "name": "explicit --port", "pnp_device_id": "EXPLICIT_UNVERIFIED",
                                "target_match": True}]
             else:
                 try:
                     candidates = discover_windows_ports()
+                    if TARGET_PID == COMPOSITE_PID:
+                        if explicit:
+                            candidates = [c for c in candidates if c['port'].upper() == explicit.upper()]
+                        if len(candidates) > 1:
+                            raise ValueError('ambiguous composite interfaces; specify one --port')
                 except Exception as exc:
                     ctx.log("DISCOVERY_ERROR %s" % exc)
                     candidates = []
@@ -4074,7 +4088,7 @@ def collect_live(args: argparse.Namespace) -> int:
             has_prior_session = bool(ctx.sessions)
             if not candidates:
                 if run_deadline is None and not has_prior_session:
-                    ctx.log("NO_DEVICE no COM port with begonia diagnostic VID/PID 18d1:d6d6; plug the target in or pass --duration/--port")
+                    ctx.log("NO_DEVICE no matching COM port for 18d1:%s" % TARGET_PID[2:])
                     exit_reason, exit_code = "no_target_port", 2
                     break
                 # Wait for late enumeration or re-enumeration after a disconnect.
@@ -4687,12 +4701,17 @@ def build_parser() -> argparse.ArgumentParser:
     l = sub.add_parser("list", help="list Windows COM ports mapped to the begonia diagnostic VID/PID")
     l.add_argument("--all", action="store_true", help="show every COM PnP port, marking target matches")
     l.add_argument("--json", action="store_true")
+    for action in (c, w, r, l):
+        action.add_argument('--usb-profile', choices=('acm', 'composite'), default='acm',
+                            help='ACM d6d6 (default) or C92 composite d6d8 MI_01 with mandatory B3')
     sub.add_parser("self-test", help="hermetic replay/parser/evidence self-test (no hardware required)")
     return ap
 
 
 def main() -> int:
+    global TARGET_PID
     args = build_parser().parse_args()
+    TARGET_PID = COMPOSITE_PID if getattr(args, 'usb_profile', 'acm') == 'composite' else '0xd6d6'
     try:
         if args.cmd == "collect":
             return collect_live(args)

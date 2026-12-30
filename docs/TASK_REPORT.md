@@ -5532,3 +5532,10 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - PID1 编译期拆分三种配置；ADB 版本等待 FunctionFS ep2、启动固定公钥认证的静态 adbd 并回收退出进程，不自动重启。复合设备 IAD 类 ef/02/01，ADB 在前，ACM 在后。仅本机 adb 公钥进入本地两份镜像，不上传公钥、镜像或私钥。16 MiB 私有 noexec/nosuid/nodev tmpfs。独立验包器按模式严格检查归档成员、ELF、权限和公钥。
 - ACM-only 18d1:d6d6，16576512 B，SHA256 c99696ace5b56e59840a510ed7ed0dc157ad69de24219d57cf0bd75d03fa1eda，58/58。ADB-only d6d7，17211392 B，7c6b830779eacefcf2af33fd77fc9e779a3abc0c455fbf7adffa03095acd156a，62/62。复合 d6d8，17215488 B，bc9e42312c03bfe7b0a77eef67b81c0fd1a03aaf912e68ea7821345184283eb2，62/62。
 - 三份实际 ramdisk 分别由 C91 虚拟内核引导，15 秒测试超时，均观察到正确 PID、USB_CONFIGURED、按预期仅两种 ACM 枚举 ttyACM0、最终 Power down。与 C91 虚拟密钥握手测试分开；并未在虚拟机中使用真实私钥。未运行真实手机、未验证 Windows 匹配；PID 为实验标识，不能假定驱动自动绑定。手机内核 DEVTMPFS=n，需要后续补齐 input 节点；尚无受控 reboot，仍为 1800 秒 poweroff，非完整触摸、非自动 FASTBOOT、非上机许可。
+
+## 132. P3-C.93 — 无 devtmpfs 的 evdev 和复合串口识别
+
+- C92 CI 52815680409 成功。C93 仅更新用户空间，继续复用 C72 ID_ONLY 内核。getevent 逐项读取 sysfs event0–127 的 dev，按实际主次号生成 0600 字符节点，拒绝符号链接、错误类型及设备号，打开后复查并要求 EVIOCGVERSION。支持 getevent -c N，会话结束关闭全部事件描述符。无预建节点时不依赖 DEVTMPFS。
+- C91 虚拟系统重新编译静态服务；用空 tmpfs 遮盖 /dev/input，QEMU 专用 uinput 产生合成 MT X/Y。真实 adb shell getevent -c 6 从动态建立的 event1 返回两组 X/Y/SYN，坐标 (326,1206)、(327,1207)，不是手机触控。复合 128 KiB 传输复验通过，未授权客户端仍被拒绝。测试发生器不进入手机镜像。
+- Collector 显式 --usb-profile composite 要求 18d1:d6d8 MI_01、唯一匹配、B3、完整预期诊断序列号；不将 ADB MI_00 或仅同名串口当目标，默认保留 d6d6。Windows 离线 139 项、跳过 1、零失败；PnP 为模拟输入，未验证物理 WinUSB/usbser 驱动。
+- 新离线 ADB-only 17248256 B SHA256 795c365d9ccd27a66a66c321246c79a02521c309fff4ddf20d3d58e8a47464da；复合 17250304 B SHA256 a665940e6866ede9533228a549e327eb54925a15d6a020968671fa4edf5c165b。各自独立解包 62/62，ACM-only 归档与 C92 字节一致。无新真机权限，不申请上机。
