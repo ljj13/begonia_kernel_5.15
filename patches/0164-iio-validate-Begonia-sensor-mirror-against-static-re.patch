@@ -1,0 +1,83 @@
+From 8c56127e149fb202e3de25bccca2e31c59deeb4c Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Wed, 30 Dec 2026 11:12:13 +0800
+Subject: [PATCH] iio: validate Begonia sensor mirror against static
+ reservation before mapping
+
+---
+ drivers/iio/common/begonia-fifo.c | 49 ++++++++++++++++++++++++++-----
+ 1 file changed, 42 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/iio/common/begonia-fifo.c b/drivers/iio/common/begonia-fifo.c
+index 889a9e6f9..4a9e7d818 100644
+--- a/drivers/iio/common/begonia-fifo.c
++++ b/drivers/iio/common/begonia-fifo.c
+@@ -135,6 +135,42 @@ static const struct iio_chan_spec bf_channels[] = {
+ };
+ static const struct iio_info bf_info = { .read_raw = bf_read };
+ 
++static bool bf_empty(const struct device_node *np, const char *key)
++{
++	int len;
++
++	return of_find_property(np, key, &len) && !len;
++}
++
++/* of_reserved_mem_lookup() in 5.15 uses the final node name. Never map
++ * a namesake or a dynamic firmware pool based on that lookup alone.
++ */
++static bool bf_static_mirror(struct device_node *np, const struct reserved_mem *r)
++{
++	const struct device_node *parent = np->parent;
++	const __be32 *reg;
++	int na, ns, len;
++
++	if (!r || !np->phandle || np->phandle != r->phandle || r->ops ||
++	    !parent || !parent->parent || parent->parent->parent ||
++	    !of_node_name_eq(parent, "reserved-memory") || !bf_empty(parent, "ranges") ||
++	    !of_device_is_available(np) || !bf_empty(np, "no-map") ||
++	    of_find_property(np, "reusable", NULL) ||
++	    of_property_count_strings(np, "compatible") != 1 ||
++	    !of_device_is_compatible(np, "xiaomi,scp-sensor-fifo-mirror"))
++		return false;
++	na = of_n_addr_cells(np);
++	ns = of_n_size_cells(np);
++	reg = of_get_property(np, "reg", &len);
++	if (!reg || na < 1 || na > 2 || ns < 1 || ns > 2 ||
++	    len != (na + ns) * sizeof(*reg) ||
++	    of_read_number(reg, na) != r->base || of_read_number(reg + na, ns) != r->size)
++		return false;
++	return r->base && IS_ALIGNED(r->base, 4) &&
++	       r->size >= BF_HEADER + 2 * BF_FRAME && r->size <= SZ_256K &&
++	       r->base <= PHYS_ADDR_MAX - (r->size - 1);
++}
++
+ static int bf_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -143,19 +179,18 @@ static int bf_probe(struct platform_device *pdev)
+ 	struct iio_dev *indio;
+ 	struct bf_dev *s;
+ 
+-	if (!of_property_read_bool(dev->of_node, "xiaomi,boottime-ns-mirror"))
++	if (!bf_empty(dev->of_node, "xiaomi,boottime-ns-mirror") ||
++	    of_property_count_u32_elems(dev->of_node, "memory-region") != 1)
+ 		return -EINVAL;
+ 	np = of_parse_phandle(dev->of_node, "memory-region", 0);
+ 	if (!np)
+ 		return -EINVAL;
+ 	r = of_reserved_mem_lookup(np);
+-	if (!of_device_is_compatible(np, "xiaomi,scp-sensor-fifo-mirror") ||
+-	    !of_property_read_bool(np, "no-map") || of_property_read_bool(np, "reusable"))
+-		r = NULL;
+-	of_node_put(np);
+-	if (!r || !r->base || !IS_ALIGNED(r->base, 4) || r->size < BF_HEADER + 2 * BF_FRAME ||
+-	    r->size > SZ_256K)
++	if (!bf_static_mirror(np, r)) {
++		of_node_put(np);
+ 		return -EINVAL;
++	}
++	of_node_put(np);
+ 	indio = devm_iio_device_alloc(dev, sizeof(*s));
+ 	if (!indio)
+ 		return -ENOMEM;
