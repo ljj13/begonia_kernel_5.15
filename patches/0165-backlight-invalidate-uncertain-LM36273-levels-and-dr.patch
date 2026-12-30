@@ -1,0 +1,159 @@
+From 2c1d090b4bcbcddc178c36646ffd1757391d28c9 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Wed, 30 Dec 2026 12:23:43 +0800
+Subject: [PATCH] backlight: invalidate uncertain LM36273 levels and drain
+ class before bias teardown
+
+---
+ drivers/video/backlight/lm36273_bl.c | 70 +++++++++++++++++-----------
+ 1 file changed, 43 insertions(+), 27 deletions(-)
+
+diff --git a/drivers/video/backlight/lm36273_bl.c b/drivers/video/backlight/lm36273_bl.c
+index 0be327123..f06e6ed13 100644
+--- a/drivers/video/backlight/lm36273_bl.c
++++ b/drivers/video/backlight/lm36273_bl.c
+@@ -39,7 +39,7 @@ struct lm36273_bl {
+ 	struct device *dev;
+ 	struct backlight_device *bl;
+ 	struct mutex lock; /* protects register access and level */
+-	int level;
++	int level; /* -1: inherited or partially written state */
+ };
+ 
+ static int lm36273_write(struct lm36273_bl *lm, u8 reg, u8 val)
+@@ -211,15 +211,17 @@ static int lm36273_update_status(struct backlight_device *bl)
+ 		if (level == 0 && lm->level != 0) {
+ 			/* disable BL and current sink */
+ 			ret = lm36273_write(lm, LM36273_REG_BL_ENABLE, 0x00);
+-		} else if (level > 0 && lm->level == 0) {
++		} else if (level > 0 && lm->level <= 0) {
+ 			/* enable BL and current sink, then dimming */
+ 			ret = lm36273_write(lm, LM36273_REG_BL_ENABLE, 0x17);
+ 			if (!ret)
+ 				ret = lm36273_write(lm, LM36273_REG_BC2, 0xcd);
+ 		}
+ 	}
+-	if (!ret)
+-		lm->level = level;
++	/* Even a failed transfer may have reached the hardware. Force the
++	 * next request through both brightness bytes and the enable path.
++	 */
++	lm->level = ret ? -1 : level;
+ 	mutex_unlock(&lm->lock);
+ 	if (ret)
+ 		dev_err(lm->dev, "brightness update failed: %d\n", ret);
+@@ -232,7 +234,7 @@ static const struct backlight_ops lm36273_bl_ops = {
+ 
+ static int lm36273_bias_enable(struct lm36273_bl *lm, bool enable, int delay_ms)
+ {
+-	int ret;
++	int first = 0, ret;
+ 
+ 	if (delay_ms > 100)
+ 		delay_ms = 100;
+@@ -242,9 +244,12 @@ static int lm36273_bias_enable(struct lm36273_bl *lm, bool enable, int delay_ms)
+ 		ret = lm36273_write(lm, LM36273_REG_BIAS_CONF1, 0x9c);
+ 		mdelay(delay_ms);
+ 		/* enable LCD bias VNEG */
+-		if (!ret)
++		if (!ret) {
+ 			ret = lm36273_write(lm, LM36273_REG_BIAS_CONF1, 0x9e);
+-	} else {
++			first = ret;
++		}
++	}
++	if (!enable || first) {
+ 		/* disable VNEG, then VPOS, then bias supply */
+ 		ret = lm36273_write(lm, LM36273_REG_BIAS_CONF1, 0x9c);
+ 		mdelay(delay_ms);
+@@ -254,7 +259,23 @@ static int lm36273_bias_enable(struct lm36273_bl *lm, bool enable, int delay_ms)
+ 			ret = lm36273_write(lm, LM36273_REG_BIAS_CONF1, 0x18);
+ 	}
+ 	mutex_unlock(&lm->lock);
+-	return ret;
++	if (first && ret)
++		dev_err(lm->dev, "bias rollback failed: %d\n", ret);
++	return first ?: ret;
++}
++
++/* Registered before the class device: devres drains its callbacks first. */
++static void lm36273_power_down(void *data)
++{
++	struct lm36273_bl *lm = data;
++	int ret;
++
++	ret = lm36273_write(lm, LM36273_REG_BL_ENABLE, 0);
++	if (ret)
++		dev_err(lm->dev, "backlight disable failed: %d\n", ret);
++	ret = lm36273_bias_enable(lm, false, 10);
++	if (ret)
++		dev_err(lm->dev, "bias disable failed: %d\n", ret);
+ }
+ 
+ static int lm36273_bl_probe(struct i2c_client *client,
+@@ -284,12 +305,20 @@ static int lm36273_bl_probe(struct i2c_client *client,
+ 	size_t i;
+ 	int ret;
+ 
++	if (of_find_property(dev->of_node, "default-brightness-level", NULL)) {
++		if (of_property_count_u32_elems(dev->of_node, "default-brightness-level") != 1 ||
++		    of_property_read_u32(dev->of_node, "default-brightness-level", &default_level) ||
++		    default_level > LM36273_MAX_BRIGHTNESS)
++			return -EINVAL;
++		props.brightness = default_level;
++	}
++
+ 	lm = devm_kzalloc(dev, sizeof(*lm), GFP_KERNEL);
+ 	if (!lm)
+ 		return -ENOMEM;
+ 	lm->client = client;
+ 	lm->dev = dev;
+-	lm->level = 0;
++	lm->level = -1;
+ 	mutex_init(&lm->lock);
+ 	i2c_set_clientdata(client, lm);
+ 
+@@ -308,12 +337,9 @@ static int lm36273_bl_probe(struct i2c_client *client,
+ 		return ret;
+ 	}
+ 
+-	of_property_read_u32(dev->of_node, "default-brightness-level",
+-			     &default_level);
+-	if (default_level > LM36273_MAX_BRIGHTNESS)
+-		default_level = LM36273_MAX_BRIGHTNESS;
+-	props.brightness = default_level;
+-
++	ret = devm_add_action_or_reset(dev, lm36273_power_down, lm);
++	if (ret)
++		return ret;
+ 	lm->bl = devm_backlight_device_register(dev, "lm36273", dev, lm,
+ 						&lm36273_bl_ops, &props);
+ 	if (IS_ERR(lm->bl)) {
+@@ -321,17 +347,8 @@ static int lm36273_bl_probe(struct i2c_client *client,
+ 		dev_err(dev, "failed to register backlight: %d\n", ret);
+ 		return ret;
+ 	}
+-	if (default_level)
+-		backlight_update_status(lm->bl);
+-	return 0;
+-}
+-
+-static int lm36273_bl_remove(struct i2c_client *client)
+-{
+-	struct lm36273_bl *lm = i2c_get_clientdata(client);
+-
+-	lm36273_bias_enable(lm, false, 10);
+-	return 0;
++	/* Preserve bootloader handoff until the first explicit zero request. */
++	return default_level ? backlight_update_status(lm->bl) : 0;
+ }
+ 
+ static const struct i2c_device_id lm36273_bl_id[] = {
+@@ -354,7 +371,6 @@ static struct i2c_driver lm36273_bl_driver = {
+ 		.of_match_table = lm36273_bl_of_match,
+ 	},
+ 	.probe = lm36273_bl_probe,
+-	.remove = lm36273_bl_remove,
+ 	.id_table = lm36273_bl_id,
+ };
+ module_i2c_driver(lm36273_bl_driver);
