@@ -1,0 +1,66 @@
+{
+  "android-libboringssl": [
+    "pool/main/a/android-platform-external-boringssl/android-libboringssl_13.0.0+r24-2_arm64.deb",
+    "b7604d234939abbd7bf4eecd3f857dfbe018bf62c60c50690fb09abb762503fc"
+  ],
+  "adb": [
+    "pool/main/a/android-platform-tools/adb_29.0.6-28_arm64.deb",
+    "878e7c045cc921acefb7634fda4d6042eec5c7a69b7fb62cb89d23979030daf1"
+  ],
+  "android-libbase": [
+    "pool/main/a/android-platform-tools/android-libbase_29.0.6-28_arm64.deb",
+    "cae49d095f25ab9fbadf2c062123885e87ac5bf861e2ab415510e5b60575decd"
+  ],
+  "android-libcutils": [
+    "pool/main/a/android-platform-tools/android-libcutils_29.0.6-28_arm64.deb",
+    "ac1565d9f4b4c1c8a3e50d577e785086856c8928089e0bb857adb9a5c52e4839"
+  ],
+  "android-liblog": [
+    "pool/main/a/android-platform-tools/android-liblog_29.0.6-28_arm64.deb",
+    "d21c4868a3118dd24feb5b7f82b7e1eaaf3c85544a1f26cd94fb0f9d9def9108"
+  ],
+  "libgcc-s1": [
+    "pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_arm64.deb",
+    "576926b283613db80168ddf76380a3bd877602778cf0d226caa7bfbfa71eacf3"
+  ],
+  "libstdc++6": [
+    "pool/main/g/gcc-12/libstdc++6_12.2.0-14+deb12u1_arm64.deb",
+    "26e138c677a985775331373828a6c286c551ff397cb735d00e2383cb273d1cb2"
+  ],
+  "libc6": [
+    "pool/main/g/glibc/libc6_2.36-9+deb12u14_arm64.deb",
+    "01f4330719fd4f65580e16ea5a0527f372fca750e8f588d26deaf09f2d3b1cf4"
+  ],
+  "libbsd0": [
+    "pool/main/libb/libbsd/libbsd0_0.11.7-2_arm64.deb",
+    "ef00f132ddd268ee67d756998723ee18543db27ab34930c0a9f1cff75cf55382"
+  ],
+  "libmd0": [
+    "pool/main/libm/libmd/libmd0_1.0.4-2_arm64.deb",
+    "99a8c7dd591fae9fb37d8bf8dfdffa850e207fa405b3198c5b24711a5f972381"
+  ],
+  "libusb-1.0-0": [
+    "pool/main/libu/libusb-1.0/libusb-1.0-0_1.0.26-1_arm64.deb",
+    "e0648086b231c9204514d31480d517cb1b51e301ac39e69335a67d01ec785608"
+  ],
+  "libzstd1": [
+    "pool/main/libz/libzstd/libzstd1_1.5.4+dfsg2-5_arm64.deb",
+    "95e173c9538f96ede4fc275ec7863f395a97dd0ea62454be9bc914efa1b9be93"
+  ],
+  "liblz4-1": [
+    "pool/main/l/lz4/liblz4-1_1.9.4-1_arm64.deb",
+    "f061216ce11aabba8f032dfd6c75c181e782fef7493033b9621a8c3b2953b87e"
+  ],
+  "libudev1": [
+    "pool/main/s/systemd/libudev1_252.39-1~deb12u2_arm64.deb",
+    "b76444b0259abfa416f8c1d9a652d208a24770667a1181aa52317b74d12a7a72"
+  ],
+  "liblzma5": [
+    "pool/main/x/xz-utils/liblzma5_5.4.1-1+deb12u1_arm64.deb",
+    "647ce9d81e41c30071ce6ac0d3324579216a33aaa1d28971d6952315f6a95a75"
+  ],
+  "zlib1g": [
+    "pool/main/z/zlib/zlib1g_1.2.13.dfsg-1_arm64.deb",
+    "52b8b8a145bbe1956bba82034f77022cbef0c3d0885c9e32d9817a7932fe1913"
+  ]
+}

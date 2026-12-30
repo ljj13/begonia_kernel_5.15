@@ -1,0 +1,70 @@
+#!/bin/sh
+# QEMU ONLY. This ramdisk hosts both ends of the dummy USB link.
+export PATH=/bin:/usr/bin HOME=/root
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs -o size=32m tmpfs /tmp
+mkdir -m 700 /tmp/diag
+mount -t configfs configfs /config
+ip link set lo up
+trap 'echo C91_EXIT; poweroff -f' EXIT
+set -ex
+[ -d /sys/class/udc/dummy_udc.0 ]
+mkdir /config/usb_gadget/test
+cd /config/usb_gadget/test
+echo 0x18d1 > idVendor
+echo 0x4ee7 > idProduct
+mkdir strings/0x409 configs/c.1
+echo C91VIRTUAL >strings/0x409/serialnumber
+echo QEMU >strings/0x409/manufacturer
+echo Begonia >strings/0x409/product
+mkdir functions/ffs.adb
+mkdir -p /dev/usb-ffs/adb
+mount -t functionfs adb /dev/usb-ffs/adb
+/bin/adbd &
+for i in $(seq 1 50);do [ ! -e /dev/usb-ffs/adb/ep2 ] || break;sleep 0.1;done
+ls /dev/usb-ffs/adb
+ln -s functions/ffs.adb configs/c.1/
+mkdir functions/acm.usb0
+ln -s functions/acm.usb0 configs/c.1/
+echo dummy_udc.0 >UDC
+sleep 2
+ls /dev/tty*ACM* /dev/ttyGS*
+export LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu/android:/lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu
+if [ -e /negative ]; then
+    mkdir /tmp/foreign
+    export HOME=/tmp/foreign
+    mv /root/.android /tmp/authorized
+    adb devices -l
+    sleep 3
+    if timeout 8 adb -s C91VIRTUAL shell uname -a >/tmp/rejected; then exit 1; fi
+    [ ! -s /tmp/rejected ]
+    echo C91_FOREIGN_DENIED
+    exit 0
+fi
+adb devices -l
+sleep 3
+adb devices -l
+timeout 15 adb -s C91VIRTUAL shell uname -a > /tmp/uname
+cat /tmp/uname
+grep -q aarch64 /tmp/uname
+stty raw -echo </dev/ttyACM0
+stty raw -echo </dev/ttyGS0
+dd if=/dev/urandom of=/tmp/source bs=1024 count=128
+timeout 25 head -c 131072 </dev/ttyACM0 >/tmp/acm &
+reader=$!
+cat /tmp/source >/dev/ttyGS0 &
+writer=$!
+adb -s C91VIRTUAL push /tmp/source /tmp/diag/random
+adb -s C91VIRTUAL pull /tmp/diag/random /tmp/returned
+wait "$writer"
+wait "$reader"
+cmp /tmp/source /tmp/acm
+cmp /tmp/source /tmp/returned
+echo C91_COMPOSITE_PASS
+adb -s C91VIRTUAL push /tmp/uname /tmp/diag/probe
+adb -s C91VIRTUAL pull /tmp/diag/probe /tmp/result
+cmp /tmp/uname /tmp/result
+echo C91_USB_PASS

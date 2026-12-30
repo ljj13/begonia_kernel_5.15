@@ -6840,3 +6840,49 @@ copy_to_dist_dir(
     ],
     flat = True,
 )
+
+# C91: dummy UDC + host controller for QEMU only; not a phone kernel.
+kernel_build_config(
+    name = "kernel_aarch64_begonia_p391_usb_build_config",
+    srcs = [
+        # do not sort
+        ":set_kernel_dir_build_config",
+        "build.config.begonia",
+        "//build/kernel/kleaf:gki_build_config_fragment",
+    ],
+)
+
+kernel_build(
+    name = "kernel_aarch64_begonia_p391_usb",
+    srcs = [":common_kernel_sources"],
+    outs = DEFAULT_GKI_OUTS + _BEGONIA_DTBS,
+    implicit_outs = [
+        # Kernel build time module signing utility and keys.
+        "scripts/sign-file",
+        "certs/signing_key.pem",
+        "certs/signing_key.x509",
+    ],
+    build_config = ":kernel_aarch64_begonia_p391_usb_build_config",
+    defconfig_fragments = [
+        "arch/arm64/configs/begonia_gki_defconfig",
+        "arch/arm64/configs/begonia_gki_diag.config",
+        "arch/arm64/configs/begonia_gki_v23_touch_wakeup.config",
+        "arch/arm64/configs/begonia_gki_v30_qemu.config",
+        "arch/arm64/configs/begonia_gki_v301_qemu.config",
+        "arch/arm64/configs/begonia_gki_p391_usb.config",
+    ],
+    collect_unstripped_modules = True,
+    strip_modules = True,
+    keep_module_symvers = True,
+    module_outs = [m for m in get_gki_modules_list("arm64") if m != "drivers/usb/class/cdc-acm.ko"] + _BEGONIA_MODULE_OUTS,
+    make_goals = _BEGONIA_MAKE_GOALS,
+    visibility = ["//visibility:public"],
+)
+
+copy_to_dist_dir(
+    name = "kernel_aarch64_begonia_p391_usb_dist",
+    data = [
+        ":kernel_aarch64_begonia_p391_usb",
+    ],
+    flat = True,
+)

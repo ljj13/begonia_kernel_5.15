@@ -5519,3 +5519,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - C89 CI 52794961186 成功。C90 从授权服务入口 fork/exec 独立静态 diag-service，关闭继承的其他描述符，no_new_privs，300 秒上限。不是任意命令解释器。交互与单命令支持 uname、只读 dmesg、getevent（保留真实 event 编号）、cat 既有诊断节点白名单，和 ACM 共用内核数据源。没有网络服务、remount、动态密钥注册或重启入口。
 - sync v1 支持 STAT、SEND、RECV、QUIT；仅在预建私有 /tmp/diag/ 下接受单层文件名，每文件 8 MiB，O_TMPFILE 完成后无覆盖发布，权限 0600，拒绝穿越、符号链接和半包。要求可信父目录、限容 tmpfs。QEMU user 对同源码替换临时目录的 ARM64 服务测试：交互、uname、proc、5 项拒绝、65537 字节逐字节往返、STAT、7 项异常拒绝且无残留通过。未实际读取手机输入或内核日志，未验证虚拟 UDC、客户端认证或复合 USB。上游旧 FunctionFS v1 描述符仍有 deprecated 警告。
 - 静态 ARM64 adbd SHA256 7a5fdcb30bf44e1f700d1470eb7bbacd41365685689bfa50b1a979f655aad46d；diag-service SHA256 5b3fa8289122d49765a9909c5a7c23b69f5cd110b774a4c490450a4ff13dd478。此阶段不是完整镜像，不上机；无内核变更。
+
+## 130. P3-C.91 — QEMU ARM64 系统内真实 adb / FunctionFS / ACM 复合链路
+
+- C90 CI 52798818647 成功。仅新增 `//common:kernel_aarch64_begonia_p391_usb_dist`，补丁 169，common 7c39f3f09f97b895749bd374bc36f5505ea35306，tree 0605c02313267b80016d359e356f14ef0106a6d0。独立 Kleaf Thin-LTO 构建 p391_usb01，Image SHA256 e12633bf4d8dca559f339c9b82142d6d02059f9db55bf1cd0ca60a86b6a7298a。仅虚拟机内置 dummy HCD、ACM host；未改变既有手机配置。
+- QEMU 8.2.2 virt/cortex-a57，禁外部 NIC 和物理转发。同一 guest 同时运行静态 C90 adbd 与 Debian ARM64 adb 1.0.41 (29.0.6) 客户端。后者的本地 server 使用 guest loopback 5037，adbd 仅 FunctionFS，无 TCP transport。ConfigFS 组合 ffs.adb 和 acm.usb0，识别 USB 1-1、ttyACM0、ttyGS0。预置信任的测试公钥使 C91VIRTUAL 显示 device；shell uname -a 报 5.15.216-android14-11-maybe-dirty aarch64。并发启动 ACM 读写与 adb push/pull，131072 B 随机内容两路 cmp 一致，98 B uname 结果也往返一致。另一次 guest 以非授权主机密钥连接，明确 unauthorized，未执行命令。随后全新 LAB 新测试密钥重跑正负均通过。
+- 复现：tools/p389_adbd 下以 Bash 运行 qemu-prepare.sh（LAB 全新绝对路径、DEBS 包缓存、BUILD 为 C90 输出、BUSYBOX 静态 ARM64 路径），再以同一 LAB 和 IMAGE 运行 qemu-test.sh positive、negative。QEMU 位于 ~/qemu-local/root。guest 测试根及 initrd 含虚拟客户端临时私钥，严禁交付、上机或移入生产镜像。仅交付虚拟内核、日志和生成脚本。未证明 Windows 驱动、MTU3 物理链路、Collector 长稳或自动 FASTBOOT。
