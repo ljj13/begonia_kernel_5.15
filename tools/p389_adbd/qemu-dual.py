@@ -80,5 +80,32 @@ def verify(wire, pull):
     return len(frames), chunks, records, len(joined), hashlib.sha256(joined).hexdigest()
 
 
+def challenge(log):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'usb_diag_collector'))
+    import usb_diag_collector as collector
+    log = log.replace(b'\r\n', b'\n')
+    start, end = b'\nC98_BEGIN\n', b'\nC98_END\n'
+    require(log.count(start) == log.count(end) == 1, 'challenge markers')
+    data = decode(log.split(start)[1].split(end)[0].replace(b'\n', b''))
+    a, b, separator, c, d, tail = data.split(b'\n')
+    require(not separator and not tail, 'reopen boundary')
+    for seq, line in enumerate((a,b,c,d), 1):
+        event = collector.parse_protocol_line(line.decode('ascii'))
+        header = event['v3']
+        if seq == 1:
+            sid = header['session_id']
+        require(header['crc_ok'] and header['seq'] == str(seq) and
+                sid == header['session_id'], 'B3 integrity')
+        if seq % 2:
+            require(collector.validate_hello(event)[0] and
+                    event['fields']['session'] == str((seq+1)//2) and
+                    event['fields']['reason'] == 'cmd_hello', 'challenge identity')
+        else:
+            require(event['type'] == 'VERSION', 'command after challenge')
+    print('C98_CHALLENGE_PASS opens=2 frames=4')
+
+
 if __name__ == '__main__':
-    print('C97_DUAL_PASS', *verify(*captures(Path(sys.argv[1]).read_bytes())))
+    log = Path(sys.argv[1]).read_bytes()
+    challenge(log)
+    print('C97_DUAL_PASS', *verify(*captures(log)))

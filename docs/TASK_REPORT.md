@@ -5563,3 +5563,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 
 - C91 ARM64 QEMU 内核，C96 普通静态 adbd 和 diag-service，独立临时主机密钥，dummy_udc.0、无物理 USB 和网卡。在虚拟机同时启动真实 Debian adb 1.0.41 pull /proc/begonia_touch_diag 与生产 init.c 的 send_detail_command，经 ttyGS0 → ttyACM0 发送同一 proc 接口。仅调用实际发送函数，不是完整 PID1 握手流程；内核未绑定触摸硬件，不声称有真实手势。
 - 初版 sed 等待额外行而超时，最终以 ARM64 原始 read 保存字节，必须收到带换行的 END。qemu-dual.py 逐帧核对会话、序号、长度、Base64、CRC、类型、xfer、META/CHUNK/END 完整性和重组字节。最终正例 315 帧、4 chunks、309 decoded、6364 B 全字节相同，单次 SHA256 8767d01febab060217f2c538d63bf86b748b4bab397c48cba3a66285825ef839；不同启动不固定摘要。原有 128 KiB 并发与合成 evdev 测试、外来密钥拒绝均通过。非 Windows usbser、R4 或 900 秒无损验收。未改变手机镜像或访问设备。
+
+## 137. P3-C.98 — CDC ACM 冷启动先收挑战（A 线离线）
+
+- R4 没有留存可逐字节复原的原始流。旧路径 ttyGS 打开即送 HELLO、整环回放与 STATUS，不等 Windows 读端。新增 ramdisks.py --challenge-first，仅独立 B3 ACM/复合配置启用；默认和 v2 仍主动发。每次设备端重新打开后等待完整 HELLO 行，控制字符、过长、未知行不刷新 host 活动；本地环仍记录，回放改由 LOGS 请求。需要启用 Collector HELLO challenge。挑战仅同步边界，不是主机认证。写失败关闭后不再处理同批残余命令。
+- QEMU ARM64 dummy_udc.0 使用生产 try_open_acm、acm_poll_input、写帧代码，先注入 STATUS、含 NUL、超长及分片命令，确认无提前发送；再合并 HELLO 尾段和 VERSION。注入 EIO 关闭设备端重开，实收 HELLO/VERSION、分隔 LF、HELLO/VERSION，生产 Collector 解析、CRC、身份、会话及序号 1..4 通过。初次测试 stdout 混入控制台，改专用 fd3 后严格通过。原双通道 315 帧/6364 B 比对与外来 ADB 主机拒绝通过。未模拟主机单独关闭时 ttyGS 不关闭的情况，不能证明 Windows 无损或 R4 根因。
+- 复用 C72 ID_ONLY 内核、普通非重启 adbd，重编静态 PID1；独立解包 ACM 58/58，16576512 B SHA256 7a871ab2457cd6d83496875242c0df67e3506c99811f7f5e219a7e66ef7aceb0；复合 63/63，17252352 B SHA256 51d8b88677d331802703f2261ea341abfd31fc07fc599454bd4cdada698b8793。未更改内核、未执行真机操作。

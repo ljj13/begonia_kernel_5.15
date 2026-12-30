@@ -190,6 +190,8 @@ static uint64_t g_log_dropped;
 /* Host session state (CDC ACM).  Read-only protocol v2. */
 static unsigned g_host_timeout_s = DEFAULT_HOST_TIMEOUT_S;
 static bool g_host_seen;
+/* Optional B3 cold-open discipline. This is framing, NOT authentication. */
+static bool g_wait_hello;
 static bool g_host_timed_out;
 static bool g_acm_blocked;
 static uint64_t g_last_host_rx_ms;
@@ -723,7 +725,7 @@ static void log_line(const char *fmt, ...)
         uint64_t up = elapsed_ms();
 
         ring_append(seq, up, body);
-        if (g_acm_fd >= 0) {
+        if (g_acm_fd >= 0 && !g_wait_hello) {
             char frame[LOG_TEXT_MAX + 160u];
             int fn = snprintf(frame, sizeof(frame),
                               "LOG seq=%llu uptime_ms=%llu ring=0 text=%s\n",
@@ -747,6 +749,7 @@ static void acm_note_failure(int err)
     if (fd < 0)
         return;
     g_acm_fd = -1;
+    g_wait_hello = false;
     close(fd);
     g_acm_reopens++;
     g_cmd_len = 0;
@@ -1881,6 +1884,14 @@ static bool try_open_acm(void)
      * Separate the next HELLO without resetting the boot sequence. */
     if (g_wire_proto == 3 && g_acm_sessions > 1)
         g_b3_resync = true;
+#ifdef BEGONIA_ACM_CHALLENGE_FIRST
+    if (g_wire_proto == 3) {
+        /* ttyGS open does not imply usbser has a reader. Keep the ring
+         * local; LOGS remains available explicitly after the challenge. */
+        g_wait_hello = true;
+        return true;
+    }
+#endif
     acm_send_hello("acm_open");
     acm_replay_ring("acm_open");
     send_status_frame("acm_open");
@@ -2452,7 +2463,7 @@ static void acm_proto_send(const char *buf, size_t len, unsigned budget_ms)
 {
     ssize_t wr;
 
-    if (g_acm_fd < 0)
+    if (g_acm_fd < 0 || g_wait_hello)
         return;
     wr = acm_write_all(buf, len, budget_ms);
     if (wr < 0)
@@ -3559,6 +3570,37 @@ static void feed_host_bytes(const char *buf, size_t len)
 {
     size_t i;
 
+    /* Reject whole lines, including control characters and overflows.
+     * No pre-HELLO byte may extend the host activity timer. */
+    for (i = 0; g_wait_hello && i < len; i++) {
+        unsigned char c = buf[i];
+
+        if (c == '\r' || c == '\n') {
+            bool hello = !g_cmd_overflow && g_cmd_len == 5 &&
+                         !memcmp(g_cmd_buf, "HELLO", 5);
+            if (!hello && (g_cmd_len || g_cmd_overflow))
+                g_bad_cmds++;
+            g_cmd_len = 0;
+            g_cmd_overflow = false;
+            if (!hello)
+                continue;
+            g_wait_hello = false;
+            g_host_cmds++;
+            g_host_seen = true;
+            g_last_host_rx_ms = mono_ms();
+            acm_send_hello("cmd_hello");
+            if (g_acm_fd < 0)
+                return;
+        } else if (c < 32 || c >= 127 || g_cmd_len >= 5) {
+            g_cmd_overflow = true;
+        } else {
+            g_cmd_buf[g_cmd_len++] = c;
+        }
+    }
+    if (g_wait_hello)
+        return;
+    buf += i;
+    len -= i;
     if (g_host_timed_out) {
         g_host_timed_out = false;
         log_line("HOST_ACTIVITY_RESUMED inactivity_timeout_cleared=1");
@@ -3576,6 +3618,8 @@ static void feed_host_bytes(const char *buf, size_t len)
                 g_cmd_buf[g_cmd_len] = '\0';
                 g_host_cmds++;
                 handle_host_line(g_cmd_buf);
+                if (g_acm_fd < 0)
+                    return;
             }
             g_cmd_len = 0;
             g_cmd_overflow = false;

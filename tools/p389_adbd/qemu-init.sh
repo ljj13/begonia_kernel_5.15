@@ -68,6 +68,12 @@ if [ -x /qemu-detail ]; then
     test -r /proc/begonia_touch_diag
     exec 7<>/dev/ttyACM0
     exec 8<>/dev/ttyGS0
+    timeout 10 /qemu-detail challenge 3>/tmp/challenge
+    set +x
+    echo C98_BEGIN
+    base64 /tmp/challenge
+    echo C98_END
+    set -x
     timeout 20 /qemu-detail rx <&7 >/tmp/b3 &
     rx=$!
     /qemu-detail &
