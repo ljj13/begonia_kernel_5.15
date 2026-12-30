@@ -5513,3 +5513,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 基于 https://github.com/aosp-mirror/platform_system_core/tree/android-5.1.1_r38 的 C 版 adbd；固定 codeload tar.gz SHA256 9befa07b4b19a96fc8b1ad852e9adff038f67a401d13f100361aec822717845e。tools/p389_adbd/build.py 接受归档及独立输出目录。保留 AOSP 包处理、事件、USB 传输、FunctionFS、mincrypt 标准主机签名验证；去除 Android 属性服务、JDWP 和网络 transport 启动。只读单个预置二进制公钥，不接受在线注册。此旧版基线仍需安全审查和完整协议测试。
 - 实际交叉链接 AArch64 静态 ELF SHA256 86e0cf5ceb8b78de2f497f27662722603075750c9f433d8be4b960e22cb40cd9。Debian busybox-static_1.35.0-4+deb12u1+b1_arm64.deb SHA256 732c9135564fc71337e0e05fb4da4d11e6c28c1834bce3e405e575afef2a52f5，提取静态 AArch64 工具。QEMU user 无公钥启动返回 78（Python 子进程实测，舍弃外层 shell 展开的 0）。
 - 当前仅最小 uname 服务，未交付生产密钥、完整 shell、同步、进程权限隔离、复合 gadget、initramfs 或 boot。未通过真实客户端握手，不视为上机候选。仅离线，B 线不变。
+
+## 129. P3-C.90 — ADB 诊断命令与 sync v1（离线中间件）
+
+- C89 CI 52794961186 成功。C90 从授权服务入口 fork/exec 独立静态 diag-service，关闭继承的其他描述符，no_new_privs，300 秒上限。不是任意命令解释器。交互与单命令支持 uname、只读 dmesg、getevent（保留真实 event 编号）、cat 既有诊断节点白名单，和 ACM 共用内核数据源。没有网络服务、remount、动态密钥注册或重启入口。
+- sync v1 支持 STAT、SEND、RECV、QUIT；仅在预建私有 /tmp/diag/ 下接受单层文件名，每文件 8 MiB，O_TMPFILE 完成后无覆盖发布，权限 0600，拒绝穿越、符号链接和半包。要求可信父目录、限容 tmpfs。QEMU user 对同源码替换临时目录的 ARM64 服务测试：交互、uname、proc、5 项拒绝、65537 字节逐字节往返、STAT、7 项异常拒绝且无残留通过。未实际读取手机输入或内核日志，未验证虚拟 UDC、客户端认证或复合 USB。上游旧 FunctionFS v1 描述符仍有 deprecated 警告。
+- 静态 ARM64 adbd SHA256 7a5fdcb30bf44e1f700d1470eb7bbacd41365685689bfa50b1a979f655aad46d；diag-service SHA256 5b3fa8289122d49765a9909c5a7c23b69f5cd110b774a4c490450a4ff13dd478。此阶段不是完整镜像，不上机；无内核变更。

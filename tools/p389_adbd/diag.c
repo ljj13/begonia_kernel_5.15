@@ -35,12 +35,13 @@ void adb_auth_confirm_key(unsigned char *key, size_t len, atransport *t) {
 }
 int service_to_fd(const char *name) {
     int sv[2];
-    if (strcmp(name,"shell:uname -a") && strcmp(name,"shell:uname")) return -1;
+    if (strncmp(name,"shell:",6) && strcmp(name,"sync:")) return -1;
     if (socketpair(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC, 0, sv)) return -1;
     pid_t pid=fork();
     if (!pid) {
         if (dup2(sv[1],0)<0 || dup2(sv[1],1)<0 || dup2(sv[1],2)<0) _exit(126);
-        execl("/bin/busybox","busybox","uname","-a",(char*)0);
+        if (close_range(3,~0u,0)) _exit(126);
+        execl("/bin/diag-service","diag-service",name,(char*)0);
         _exit(127);
     }
     close(sv[1]);

@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: Apache-2.0
+// ADB legacy sync (no feature advertisement); never interpret shell syntax.
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/klog.h>
+#include <sys/prctl.h>
+#include <sys/stat.h>
+#include <sys/utsname.h>
+#include <unistd.h>
+#ifndef DROPBOX
+#define DROPBOX "/tmp/diag/"
+#endif
+#define LIMIT (8u*1024*1024)
+static const char *const paths[]={
+    "/proc/version", "/proc/uptime", "/proc/meminfo", "/proc/bus/input/devices",
+    "/proc/begonia_boot_state", "/proc/begonia_regulator_diag", "/proc/begonia_touch_diag",
+    "/proc/begonia_wakeup_diag", "/proc/begonia_android_diag", "/proc/begonia_android_obs",
+    "/proc/begonia_wdt_diag", "/proc/begonia_mt6360_diag", "/sys/kernel/begonia_power/battery_diag"
+};
+static int transfer(void *data,size_t n,int sending){
+    char *p=data;
+    while(n){
+        ssize_t r=sending?write(1,p,n):read(0,p,n);
+        if(r<0 && errno==EINTR)continue;
+        if(r<=0)return -1;
+        n-=r;p+=r;
+    }
+    return 0;
+}
+static int header(const char *tag,uint32_t size){
+    return transfer((void*)tag,4,1)||transfer(&size,4,1);
+}
+static int failure(void){
+    char msg[]="denied or incomplete";
+    if(!header("FAIL",sizeof(msg)-1))transfer(msg,sizeof(msg)-1,1);
+    return 1;
+}
+static const char *leaf(const char *path){
+    if(strncmp(path,DROPBOX,sizeof(DROPBOX)-1))return NULL;
+    const char *name=path+sizeof(DROPBOX)-1;
+    size_t len=strspn(name,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-");
+    return len && len<=96 && !name[len] && name[0]!='.' ? name:NULL;
+}
+static int box(void){
+    int d=open(DROPBOX ".",O_DIRECTORY|O_CLOEXEC|O_RDONLY);
+    struct stat st;
+    if(d>=0 && !fstat(d,&st) && st.st_uid==geteuid() && !(st.st_mode&077))return d;
+    if(d>=0)close(d);
+    return -1;
+}
+static int source(const char *path){
+    for(size_t i=0;i<sizeof(paths)/sizeof(*paths);++i)
+        if(!strcmp(path,paths[i]))return open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    const char *name=leaf(path);
+    if(!name)return -1;
+    int d=box();if(d<0)return -1;
+    int fd=openat(d,name,O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);close(d);
+    if(fd<0)return -1;
+    struct stat st;
+    if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_nlink!=1||st.st_uid!=geteuid()){
+        close(fd);return -1;
+    }
+    return fd;
+}
+struct msg {char tag[4];uint32_t len;};
+static char buf[65536];
+static int upload(char *path){
+    char *mode=strrchr(path,',');
+    if(!mode||!mode[1]||strspn(mode+1,"0123456789")!=strlen(mode+1))return -1;
+    *mode=0;
+    const char *name=leaf(path);if(!name)return -1;
+    int d=box();if(d<0)return -1;
+    // Unnamed tmpfs inode disappears even on signal, disconnect or watchdog exit.
+    int fd=openat(d,".",O_TMPFILE|O_WRONLY|O_CLOEXEC,0600);
+    if(fd<0){close(d);return -1;}
+    unsigned total=0;int rc=-1;
+    struct msg h;
+    while(!transfer(&h,sizeof(h),0)){
+        if(!memcmp(h.tag,"DONE",4)){
+            rc=linkat(fd,"",d,name,AT_EMPTY_PATH);break;
+        }
+        if(memcmp(h.tag,"DATA",4)||!h.len||h.len>sizeof(buf)||h.len>LIMIT-total||
+           transfer(buf,h.len,0)||write(fd,buf,h.len)!=h.len)break;
+        total+=h.len;
+    }
+    close(fd);close(d);return rc;
+}
+static int download(int fd,int framed){
+    unsigned total=0;
+    for(;;){
+        ssize_t n=read(fd,buf,sizeof(buf));
+        if(n<0||n>LIMIT-total)return -1;
+        if(!n)return framed?header("DONE",0):0;
+        if((framed&&header("DATA",n))||transfer(buf,n,1))return -1;
+        total+=n;
+    }
+}
+static int sync_service(void){
+    struct msg h;
+    while(!transfer(&h,sizeof(h),0)){
+        char path[512];
+        if(!memcmp(h.tag,"QUIT",4)&&!h.len)return 0;
+        if(!h.len||h.len>=sizeof(path)||transfer(path,h.len,0)||memchr(path,0,h.len))return failure();
+        path[h.len]=0;
+        if(!memcmp(h.tag,"SEND",4)){
+            if(upload(path))return failure();
+            if(header("OKAY",0))return 1;
+            continue;
+        }
+        int fd=source(path);
+        if(!memcmp(h.tag,"STAT",4)){
+            struct stat st;uint32_t v[3]={0};
+            if(fd>=0&&!fstat(fd,&st)){v[0]=st.st_mode;v[1]=st.st_size;v[2]=st.st_mtime;}
+            if(fd>=0)close(fd);
+            if(transfer("STAT",4,1)||transfer(v,sizeof(v),1))return 1;
+        }else{
+            if(fd<0||memcmp(h.tag,"RECV",4)||download(fd,1))return failure();
+            close(fd);
+        }
+    }
+    return 0;
+}
+static int events(void){
+    struct pollfd f[33]={{.fd=0,.events=POLLIN}};
+    int index[33],n=1;
+    for(int i=0;i<32;i++){
+        char path[64];snprintf(path,sizeof(path),"/dev/input/event%d",i);
+        int fd=open(path,O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
+        if(fd>=0){index[n]=i;f[n++]=(struct pollfd){fd,POLLIN,0};}
+    }
+    if(n==1)return -1;
+    while(poll(f,n,30000)>0){
+        if(f[0].revents)return 0;
+        for(int i=1;i<n;i++)if(f[i].revents){
+            struct input_event ev;
+            if(read(f[i].fd,&ev,sizeof(ev))!=sizeof(ev))return -1;
+            if(dprintf(1,"[%ld.%06ld] /dev/input/event%d: %04x %04x %08x\n",ev.time.tv_sec,ev.time.tv_usec,index[i],ev.type,ev.code,(unsigned)ev.value)<0)return -1;
+        }
+    }
+    return 0;
+}
+static int command(const char *cmd){
+    if(!strcmp(cmd,"uname")||!strcmp(cmd,"uname -a")){
+        struct utsname u;if(uname(&u))return -1;
+        if(!strcmp(cmd,"uname"))return dprintf(1,"%s\n",u.sysname);
+        return dprintf(1,"%s %s %s %s %s\n",u.sysname,u.nodename,u.release,u.version,u.machine);
+    }
+    if(!strcmp(cmd,"dmesg")){
+        static char log[1024*1024];int n=klogctl(3,log,sizeof(log));
+        return n<0?-1:transfer(log,n,1);
+    }
+    if(!strcmp(cmd,"getevent"))return events();
+    if(!strncmp(cmd,"cat ",4)){
+        int fd=source(cmd+4);if(fd<0)return -1;
+        int rc=download(fd,0);close(fd);return rc;
+    }
+    return -1;
+}
+int main(int argc,char **argv){
+    if(argc!=2||prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0))return 1;
+    umask(077);alarm(300);
+    if(!strcmp(argv[1],"sync:"))return sync_service();
+    if(strncmp(argv[1],"shell:",6))return 1;
+    if(argv[1][6]){
+        if(command(argv[1]+6)>=0)return 0;
+        dprintf(1,"denied or unavailable\n");return 1;
+    }
+    char line[512];
+    while(dprintf(1,"diag> ")>=0){
+        size_t n=0;
+        for(;;){char c;if(transfer(&c,1,0))return 0;
+            if(c=='\n'||c=='\r')break;
+            if(!c||n==sizeof(line)-1)return 1;
+            line[n++]=c;
+        }
+        line[n]=0;if(!strcmp(line,"exit"))break;
+        if(n&&command(line)<0)dprintf(1,"denied or unavailable\n");
+    }
+    return 0;
+}
