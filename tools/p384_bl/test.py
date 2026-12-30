@@ -45,7 +45,7 @@ int main(void){
  printf("PASS %d late-write/short-transfer cache recovery cases, 6 bias and 5 shutdown paths\n",cases);
 }
 '''
-body=s[s.index('#define LM36273_REG_REV'):s.index('static const struct backlight_ops')]+s[s.index('static int lm36273_bias_enable'):s.index('static int lm36273_bl_probe')]
+body=s[s.index('#define LM36273_REG_REV'):s.index('static const struct backlight_ops')]+s[s.index('static int lm36273_bias_enable'):s.index('static int lm36273_check_wiring')]
 with tempfile.TemporaryDirectory() as d:
     exe=Path(d)/'lm'
     subprocess.run(['cc','-Wall','-Werror','-O2','-no-pie','-fsanitize=address,undefined','-x','c','-','-o',exe],input=pre+body+post,text=True,check=True)

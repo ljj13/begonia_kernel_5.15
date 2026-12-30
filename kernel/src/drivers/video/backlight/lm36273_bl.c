@@ -14,6 +14,7 @@
  * its "backlight" phandle (drm_panel_of_backlight()).
  */
 #include <linux/backlight.h>
+#include <linux/begonia_bias.h>
 #include <linux/delay.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
@@ -278,6 +279,22 @@ static void lm36273_power_down(void *data)
 		dev_err(lm->dev, "bias disable failed: %d\n", ret);
 }
 
+static int lm36273_check_wiring(struct i2c_client *client)
+{
+	struct device_node *np;
+	int ret;
+
+	if (client->addr != 0x11 || (client->flags & I2C_CLIENT_TEN))
+		return -EINVAL;
+	np = begonia_bias_find();
+	if (IS_ERR(np))
+		return PTR_ERR(np);
+	ret = np == client->dev.of_node &&
+	      np->parent == client->adapter->dev.of_node ? 0 : -EINVAL;
+	of_node_put(np);
+	return ret;
+}
+
 static int lm36273_bl_probe(struct i2c_client *client,
 			    const struct i2c_device_id *id)
 {
@@ -305,6 +322,11 @@ static int lm36273_bl_probe(struct i2c_client *client,
 	size_t i;
 	int ret;
 
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
+		ret = lm36273_check_wiring(client);
+		if (ret)
+			return ret;
+	}
 	if (of_find_property(dev->of_node, "default-brightness-level", NULL)) {
 		if (of_property_count_u32_elems(dev->of_node, "default-brightness-level") != 1 ||
 		    of_property_read_u32(dev->of_node, "default-brightness-level", &default_level) ||

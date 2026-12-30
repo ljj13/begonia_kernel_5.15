@@ -15,6 +15,7 @@
  * the resulting ~1036 Mbps rate.
  */
 #include <linux/begonia_panel.h>
+#include <linux/begonia_bias.h>
 #include <linux/mutex.h>
 #include <linux/backlight.h>
 #include <linux/delay.h>
@@ -301,50 +302,25 @@ static void csot_put_backlight(void *data)
 	put_device(&bl->dev);
 }
 
-static bool csot_bias_node(struct device_node *np)
-{
-	return of_device_is_compatible(np, "ti,lm36273") ||
-	       of_device_is_compatible(np, "mediatek,i2c_lcd_bias") ||
-	       of_device_is_compatible(np, "mediatek,I2C_LCD_BIAS");
-}
-
 static int csot_get_bias(struct csot_nt36672a *ctx)
 {
-	struct device_node *np, *bus, *provider = NULL;
+	struct device_node *provider, *explicit;
 	struct backlight_device *bl;
 	int ret;
 
-	/* Never replace a malformed explicit binding with an unrelated device. */
+	provider = begonia_bias_find();
+	if (IS_ERR(provider))
+		return PTR_ERR(provider);
 	if (of_find_property(ctx->dev->of_node, "backlight", NULL)) {
-		if (of_property_count_u32_elems(ctx->dev->of_node, "backlight") != 1)
-			return -EINVAL;
-		provider = of_parse_phandle(ctx->dev->of_node, "backlight", 0);
-		if (!provider || !of_device_is_available(provider) ||
-		    !csot_bias_node(provider)) {
+		explicit = of_parse_phandle(ctx->dev->of_node, "backlight", 0);
+		ret = explicit == provider &&
+		      of_property_count_u32_elems(ctx->dev->of_node, "backlight") == 1 ?
+		      0 : -EINVAL;
+		of_node_put(explicit);
+		if (ret) {
 			of_node_put(provider);
-			return -EINVAL;
+			return ret;
 		}
-	} else {
-		/* LK provides no panel phandle. Accept one existing I2C0 supplier. */
-		bus = of_find_node_by_path("/i2c0@11007000");
-		if (!bus || !of_device_is_available(bus)) {
-			of_node_put(bus);
-			return -ENODEV;
-		}
-		for_each_available_child_of_node(bus, np) {
-			if (!csot_bias_node(np))
-				continue;
-			if (provider) {
-				of_node_put(np);
-				of_node_put(provider);
-				of_node_put(bus);
-				return -EINVAL;
-			}
-			provider = of_node_get(np);
-		}
-		of_node_put(bus);
-		if (!provider)
-			return -ENODEV;
 	}
 	bl = of_find_backlight_by_node(provider);
 	of_node_put(provider);

@@ -1,0 +1,191 @@
+From 005d593cadc396e2b9a1e0617c60c4cc4f883133 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Wed, 30 Dec 2026 13:15:43 +0800
+Subject: [PATCH] drm: validate Begonia bias supplier wiring on both sides of
+ panel binding
+
+---
+ drivers/gpu/drm/panel/panel-csot-nt36672a.c | 48 +++++--------------
+ drivers/video/backlight/lm36273_bl.c        | 22 +++++++++
+ include/linux/begonia_bias.h                | 51 +++++++++++++++++++++
+ 3 files changed, 85 insertions(+), 36 deletions(-)
+ create mode 100644 include/linux/begonia_bias.h
+
+diff --git a/drivers/gpu/drm/panel/panel-csot-nt36672a.c b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+index 812597ae0..5e79321cc 100644
+--- a/drivers/gpu/drm/panel/panel-csot-nt36672a.c
++++ b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+@@ -15,6 +15,7 @@
+  * the resulting ~1036 Mbps rate.
+  */
+ #include <linux/begonia_panel.h>
++#include <linux/begonia_bias.h>
+ #include <linux/mutex.h>
+ #include <linux/backlight.h>
+ #include <linux/delay.h>
+@@ -301,50 +302,25 @@ static void csot_put_backlight(void *data)
+ 	put_device(&bl->dev);
+ }
+ 
+-static bool csot_bias_node(struct device_node *np)
+-{
+-	return of_device_is_compatible(np, "ti,lm36273") ||
+-	       of_device_is_compatible(np, "mediatek,i2c_lcd_bias") ||
+-	       of_device_is_compatible(np, "mediatek,I2C_LCD_BIAS");
+-}
+-
+ static int csot_get_bias(struct csot_nt36672a *ctx)
+ {
+-	struct device_node *np, *bus, *provider = NULL;
++	struct device_node *provider, *explicit;
+ 	struct backlight_device *bl;
+ 	int ret;
+ 
+-	/* Never replace a malformed explicit binding with an unrelated device. */
++	provider = begonia_bias_find();
++	if (IS_ERR(provider))
++		return PTR_ERR(provider);
+ 	if (of_find_property(ctx->dev->of_node, "backlight", NULL)) {
+-		if (of_property_count_u32_elems(ctx->dev->of_node, "backlight") != 1)
+-			return -EINVAL;
+-		provider = of_parse_phandle(ctx->dev->of_node, "backlight", 0);
+-		if (!provider || !of_device_is_available(provider) ||
+-		    !csot_bias_node(provider)) {
++		explicit = of_parse_phandle(ctx->dev->of_node, "backlight", 0);
++		ret = explicit == provider &&
++		      of_property_count_u32_elems(ctx->dev->of_node, "backlight") == 1 ?
++		      0 : -EINVAL;
++		of_node_put(explicit);
++		if (ret) {
+ 			of_node_put(provider);
+-			return -EINVAL;
+-		}
+-	} else {
+-		/* LK provides no panel phandle. Accept one existing I2C0 supplier. */
+-		bus = of_find_node_by_path("/i2c0@11007000");
+-		if (!bus || !of_device_is_available(bus)) {
+-			of_node_put(bus);
+-			return -ENODEV;
+-		}
+-		for_each_available_child_of_node(bus, np) {
+-			if (!csot_bias_node(np))
+-				continue;
+-			if (provider) {
+-				of_node_put(np);
+-				of_node_put(provider);
+-				of_node_put(bus);
+-				return -EINVAL;
+-			}
+-			provider = of_node_get(np);
++			return ret;
+ 		}
+-		of_node_put(bus);
+-		if (!provider)
+-			return -ENODEV;
+ 	}
+ 	bl = of_find_backlight_by_node(provider);
+ 	of_node_put(provider);
+diff --git a/drivers/video/backlight/lm36273_bl.c b/drivers/video/backlight/lm36273_bl.c
+index f06e6ed13..8ece322af 100644
+--- a/drivers/video/backlight/lm36273_bl.c
++++ b/drivers/video/backlight/lm36273_bl.c
+@@ -14,6 +14,7 @@
+  * its "backlight" phandle (drm_panel_of_backlight()).
+  */
+ #include <linux/backlight.h>
++#include <linux/begonia_bias.h>
+ #include <linux/delay.h>
+ #include <linux/i2c.h>
+ #include <linux/module.h>
+@@ -278,6 +279,22 @@ static void lm36273_power_down(void *data)
+ 		dev_err(lm->dev, "bias disable failed: %d\n", ret);
+ }
+ 
++static int lm36273_check_wiring(struct i2c_client *client)
++{
++	struct device_node *np;
++	int ret;
++
++	if (client->addr != 0x11 || (client->flags & I2C_CLIENT_TEN))
++		return -EINVAL;
++	np = begonia_bias_find();
++	if (IS_ERR(np))
++		return PTR_ERR(np);
++	ret = np == client->dev.of_node &&
++	      np->parent == client->adapter->dev.of_node ? 0 : -EINVAL;
++	of_node_put(np);
++	return ret;
++}
++
+ static int lm36273_bl_probe(struct i2c_client *client,
+ 			    const struct i2c_device_id *id)
+ {
+@@ -305,6 +322,11 @@ static int lm36273_bl_probe(struct i2c_client *client,
+ 	size_t i;
+ 	int ret;
+ 
++	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
++		ret = lm36273_check_wiring(client);
++		if (ret)
++			return ret;
++	}
+ 	if (of_find_property(dev->of_node, "default-brightness-level", NULL)) {
+ 		if (of_property_count_u32_elems(dev->of_node, "default-brightness-level") != 1 ||
+ 		    of_property_read_u32(dev->of_node, "default-brightness-level", &default_level) ||
+diff --git a/include/linux/begonia_bias.h b/include/linux/begonia_bias.h
+new file mode 100644
+index 000000000..1ab895448
+--- /dev/null
++++ b/include/linux/begonia_bias.h
+@@ -0,0 +1,51 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _LINUX_BEGONIA_BIAS_H
++#define _LINUX_BEGONIA_BIAS_H
++#include <linux/err.h>
++#include <linux/of.h>
++
++static inline bool begonia_bias_compatible(struct device_node *np)
++{
++	return of_device_is_compatible(np, "ti,lm36273") ||
++	       of_device_is_compatible(np, "mediatek,i2c_lcd_bias") ||
++	       of_device_is_compatible(np, "mediatek,I2C_LCD_BIAS");
++}
++
++/* LK board wiring: only I2C0, seven-bit address 0x11. Return one
++ * referenced node. Neither an explicit phandle nor driver probe may
++ * bypass the same uniqueness checks used for legacy panel discovery.
++ */
++static inline struct device_node *begonia_bias_find(void)
++{
++	struct device_node *bus, *np, *found = NULL;
++	u32 addr;
++
++	bus = of_find_node_by_path("/i2c0@11007000");
++	if (!bus || !of_device_is_available(bus)) {
++		of_node_put(bus);
++		return ERR_PTR(-ENODEV);
++	}
++	for_each_available_child_of_node(bus, np) {
++		bool bias = begonia_bias_compatible(np);
++
++		if (of_property_read_u32(np, "reg", &addr)) {
++			if (bias)
++				goto invalid;
++			continue;
++		}
++		if (!bias && addr != 0x11)
++			continue;
++		if (!bias || found || addr != 0x11 ||
++		    of_property_count_u32_elems(np, "reg") != 1)
++			goto invalid;
++		found = of_node_get(np);
++	}
++	of_node_put(bus);
++	return found ?: ERR_PTR(-ENODEV);
++invalid:
++	of_node_put(np);
++	of_node_put(found);
++	of_node_put(bus);
++	return ERR_PTR(-EINVAL);
++}
++#endif
