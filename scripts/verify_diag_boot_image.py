@@ -308,11 +308,14 @@ def main() -> int:
     ap.add_argument("--adb-bin-dir")
     ap.add_argument("--adb-public-key")
     ap.add_argument("--fast-lab", action="store_true")
+    ap.add_argument("--e72-csot", action="store_true")
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
+    if args.e72_csot and (args.fast_lab or args.adb_mode != 'composite'):
+        ap.error('E72 requires composite ADB, not the restart experiment')
     if args.fast_lab:
         if args.adb_mode != 'composite':
             ap.error('fast-lab requires the dedicated composite profile')
@@ -500,6 +503,19 @@ def main() -> int:
     if args.profile == "control":
         expected_dirs = EXPECTED_DIRS - {"run/usbdiag"}
     expected_files = {"init"}
+    if args.e72_csot:
+        expected_dirs = expected_dirs | {'lib', 'lib/firmware'}
+        name = 'lib/firmware/novatek_nt36672a_g7_fw01.bin'
+        expected_files.add(name)
+        fw = by_name.get(name, {})
+        data = fw.get('data', b'')
+        R.check('e72_c88_exact_kernel', sha256(raw_kernel) ==
+                '144fd5cff30a02d18cf2501dceff65df149169d7dbeb8f4bdb5b453933471c87')
+        R.check('e72_csot_raw_identity', fw.get('mode') == REG | 0o444 and
+                fw.get('nlink') == 1 and len(data) == 118784 and sha256(data) ==
+                '0b57dd62863f0f20ea285263a667af3fdd86f48473e23ac638efeba5c8f6ad03')
+        R.check('e72_csot_version', data[106496:106498] == bytes([26,229]) and
+                data[110589:110592] == b'NVT')
     if args.adb_mode:
         import base64
         from os.path import join
