@@ -155,6 +155,9 @@ struct nvt_ts_data {
 	struct mutex lock;
 	struct workqueue_struct *fw_wq;
 	struct delayed_work fw_work;
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	unsigned int panel_waits;
+#endif
 	bool removing;
 	bool suspended;
 	int park_error;
@@ -1159,6 +1162,31 @@ static int nvt_reset_for_id_locked(struct nvt_ts_data *ts)
 	return 0;
 }
 
+#ifdef CONFIG_BEGONIA_E72_PANEL
+/* A bound SPI device may resume before DRM prepares the panel. Only
+ * defer a missing measurement, never an identity mismatch or bus error.
+ * Requeue the same work so suspend/remove can drain it synchronously.
+ */
+static int nvt_wait_panel_locked(struct nvt_ts_data *ts)
+{
+	u8 now[BEGONIA_LOCKDOWN_SIZE];
+	int ret;
+
+	lockdep_assert_held(&ts->lock);
+	ret = begonia_panel_get_lockdown(now, sizeof(now));
+	if (!ret)
+		return memcmp(now, ts->measured_panel, sizeof(now)) ? -ESTALE : 0;
+	if (ret != -EPROBE_DEFER)
+		return ret;
+	if (ts->panel_waits >= 50)
+		return -ETIMEDOUT;
+	if (!queue_delayed_work(ts->fw_wq, &ts->fw_work, msecs_to_jiffies(100)))
+		return -EBUSY;
+	ts->panel_waits++;
+	return -EPROBE_DEFER;
+}
+#endif
+
 static void nvt_fw_work_fn(struct work_struct *work)
 {
 	struct nvt_ts_data *ts = container_of(work, struct nvt_ts_data,
@@ -1171,6 +1199,16 @@ static void nvt_fw_work_fn(struct work_struct *work)
 	ts->fw_loaded = false;
 	ts->chip_id_valid = false;
 	ts->first_input_delivered = false;
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	ret = nvt_wait_panel_locked(ts);
+	if (ret) {
+		begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
+			ret == -EPROBE_DEFER ? NVT_LAD_RUNNING : NVT_LAD_SKIP, ret,
+			ret == -EPROBE_DEFER ? "awaiting live panel; IRQ masked" :
+			"panel gate failed; no reset or firmware request");
+		goto out_unlock;
+	}
+#endif
 	begonia_touch_diag_set_ladder(NVT_LAD_T12_FW_REQUEST,
 				      NVT_LAD_RUNNING, 0,
 				      "firmware cycle started; awaiting chip-ID gate");
@@ -1210,6 +1248,10 @@ static void nvt_fw_work_fn(struct work_struct *work)
 	begonia_touch_diag_stage_begin(NVT_T16_FIRMWARE_SRAM,
 				       "request, parse and volatile SRAM download");
 	ret = nvt_update_firmware_locked(ts, ts->fw_name);
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	if (!ret && !nvt_panel_current(ts))
+		ret = -ESTALE;
+#endif
 	begonia_touch_diag_set_firmware(ts->fw_name, ret);
 	begonia_touch_diag_stage_result(NVT_T16_FIRMWARE_SRAM, ret,
 					ret ? "firmware request/parse/SRAM/info failed" :
@@ -2795,6 +2837,9 @@ static int nvt_ts_suspend(struct device *dev)
 		mutex_unlock(&ts->lock);
 		return ret;
 	}
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	ts->panel_waits = 0;
+#endif
 	ts->suspended = true;
 	if (!ts->irq_masked) {
 		disable_irq_nosync(ts->irq);
