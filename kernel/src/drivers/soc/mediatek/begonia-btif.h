@@ -19,9 +19,13 @@ struct bb_ops {
 	void (*pause)(void);
 };
 
-static inline int bb_wait(const struct bb_ops *ops, void *ctx, unsigned int want)
+static inline int bb_guard(const struct bb_ops *ops, void *ctx, unsigned int old);
+
+static inline int bb_wait(const struct bb_ops *ops, void *ctx, unsigned int want,
+			  unsigned int old)
 {
 	unsigned int i, v;
+	int ret;
 
 	for (i = 0; i < 100; i++) {
 		v = ops->get(ctx, BB_LSR);
@@ -30,6 +34,9 @@ static inline int bb_wait(const struct bb_ops *ops, void *ctx, unsigned int want
 		if ((v & (BB_TEMT | BB_DR)) == want)
 			return 0;
 		ops->pause();
+		ret = bb_guard(ops, ctx, old);
+		if (ret)
+			return ret;
 	}
 	return -ETIMEDOUT;
 }
@@ -58,13 +65,17 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int 
 			      unsigned char *received)
 {
 	unsigned char byte;
-	unsigned int old, i;
+	unsigned int old, live, i;
 	int ret;
 
 	*count = 0;
+	if (!size || !pattern)
+		return -EINVAL;
 	old = ops->get(ctx, BB_TRI);
 	if (old & ~0x7fU || bb_busy(ops, ctx) ||
 	    (ops->get(ctx, BB_LSR) & (BB_TEMT | BB_DR)) != BB_TEMT)
+		return -EBUSY;
+	if (ops->get(ctx, BB_TRI) != old)
 		return -EBUSY;
 	ops->level(ctx, old | BB_LOOP);
 	ret = -EIO;
@@ -72,7 +83,7 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int 
 		ret = bb_guard(ops, ctx, old);
 		if (ret)
 			break;
-		ret = bb_wait(ops, ctx, BB_TEMT);
+		ret = bb_wait(ops, ctx, BB_TEMT, old);
 		if (ret)
 			break;
 		/* Polling can sleep. Do not send or consume a byte if the
@@ -82,7 +93,7 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int 
 		if (ret)
 			break;
 		ops->tx(ctx, pattern[i]);
-		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR);
+		ret = bb_wait(ops, ctx, BB_TEMT | BB_DR, old);
 		if (ret)
 			break;
 		ret = bb_guard(ops, ctx, old);
@@ -98,9 +109,17 @@ static inline int bb_exchange(const struct bb_ops *ops, void *ctx, unsigned int 
 		(*count)++;
 	}
 	if (!ret)
-		ret = bb_wait(ops, ctx, BB_TEMT);
+		ret = bb_wait(ops, ctx, BB_TEMT, old);
 	if (!ret)
 		ret = bb_guard(ops, ctx, old);
+	/* Never replay saved trigger levels over foreign settings or a dead
+	 * register window. A lost loop bit is not a successful exchange.
+	 */
+	live = ops->get(ctx, BB_TRI);
+	if (live == old)
+		return ret ? ret : -EIO;
+	if (live != (old | BB_LOOP))
+		return -EUCLEAN;
 	ops->level(ctx, old);
 	if (ops->get(ctx, BB_TRI) != old)
 		return -EUCLEAN;

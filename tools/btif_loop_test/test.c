@@ -51,7 +51,7 @@ int main(void)
 		p=base; p.fault=i; p.at=j; pauses=0;
 		assert(bb_run(&ops,&p,&n)==errors[i]);
 		assert(pauses==(i==1 ? 100 : 0));
-		assert(p.writes==2 && get(&p,BB_TRI)==(i==4 ? 0x98 : 0x18));
+		assert(p.writes==(i==3 ? 1U : 2U) && get(&p,BB_TRI)==(i==4 ? 0x98 : 0x18));
 		assert(n==(i==0 || i==4 ? 4 : i==3 ? 0 : j-1));
 	}
 	puts("PASS 6 busy gates, four-byte exchange, per-byte timeout/corruption/MMIO loss, loop enable/restore faults");

@@ -32,7 +32,7 @@ static const int *of_find_property(const struct device_node *p, const char *s, i
 
 static struct {
 	unsigned int tri, tx, rx, poll, fault, pauses;
-	unsigned int drift, mask;
+	unsigned int drift, mask, writes;
 	unsigned char byte;
 } io;
 static unsigned int get(void *ctx, unsigned int reg)
@@ -48,10 +48,10 @@ static unsigned int get(void *ctx, unsigned int reg)
 		return 0;
 	return BB_TEMT | (io.tx != io.rx ? BB_DR : 0);
 }
-static void level(void *ctx, unsigned int v) { (void)ctx; io.tri = v; }
+static void level(void *ctx, unsigned int v) { (void)ctx; io.writes++; io.tri = v; }
 static void tx(void *ctx, unsigned char v) { (void)ctx; io.byte = v; io.tx++; }
 static unsigned char rx(void *ctx) { (void)ctx; io.rx++; return io.byte; }
-static void pause_io(void) { io.pauses++; if (!io.drift) io.tri &= ~BB_LOOP; }
+static void pause_io(void) { io.pauses++; if (!io.drift) io.tri &= ~BB_LOOP; else if (io.drift == BB_TRI) io.tri = io.mask; }
 int main(void)
 {
 	const struct bb_ops ops = { get, level, tx, rx, pause_io };
@@ -73,6 +73,21 @@ int main(void)
 		}
 	}
 	puts("PASS 165 STP poll-window changes: IRQ, DMA x2, sleep, handshake");
+	for (unsigned int i = 1; i <= 33; i++) {
+		for (unsigned int bit = 0; bit < 33; bit++) {
+			unsigned int matched;
+			memset(&io, 0, sizeof(io));
+			io.tri = 0x18;
+			io.fault = i;
+			io.drift = BB_TRI;
+			io.mask = bit == 32 ? ~0U : 0x98 ^ (1U << bit);
+			assert(bb_exchange(&ops, NULL, &matched, stp, sizeof(stp), NULL) ==
+			       (bit == 7 ? -EIO : -EUCLEAN));
+			assert(io.writes == 1 && io.tri == io.mask && io.poll == i + 1);
+			assert(io.tx == i / 2 && io.rx == (i - 1) / 2 && matched == io.rx);
+		}
+	}
+	puts("PASS 1089 STP trigger drift and inaccessible register cases, no stale restore");
 	for (unsigned int i = 1; i <= 9; i++) {
 		unsigned int matched;
 		memset(&io, 0, sizeof(io));
