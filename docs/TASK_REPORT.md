@@ -5488,3 +5488,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 d12fabdeac5ed0ce73674a3e903a4f2d9afd0b8b，补丁 166，common 005d593cadc396e2b9a1e0617c60c4cc4f883133，tree 9ac0a480bab345c95c3a187e3f3a4fdba4eb0875。联合内核 p357_chain8501 ARM64 Thin-LTO，nm 确认 csot_panel_probe、lm36273_bl_probe。CI 52685319261、托管 full-build 52685320809 成功。Windows p3c85_bias_offline_d12fabde。
 - 依据存档 live FDT 的 /i2c0@11007000/i2c_lcd_bias@11、reg=<0x11>。原显式 phandle 可跨总线，旧自动搜索只按 compatible 选取，面板核验时供应端可能已经写过偏压。严格模式现在共用同一选择函数：只接受 I2C0 下唯一启用且匹配的单地址节点，拒绝同址异类节点；显式引用必须指向该节点。供应端在首个写操作前额外核对 7 位地址、client 节点及 adapter 节点。非严格配置不增加此限制。节点匹配不代表已通过芯片 ID 鉴别，也不能证明实际电压。
 - 工作树和导出快照各通过 ASan/UBSan 65536 个地址、16384 个双端组合、悬空引用、延迟绑定和引用平衡检查，复测 24573 个亮度异常及 11 条偏压/关断路径。首版夹具变量遮蔽和忽略备用节点成为唯一供应者的预期均已纠正。未访问设备、未改 DT 或 B 线。
+
+## 125. P3-C.86 — CSOT 背光错误返回与注销同步
+
+- 工程 8f084ab1f4a19932dd271669bae07bfde371a197，补丁 167，common a99b4fb75dc5e1523f58d843b8022f8a32c9dc8f，tree 157664c11c877161eceaff850bd8f7fcc43f56fa。联合内核 p357_chain8601 ARM64 Thin-LTO，nm 确认 csot_enable、csot_disable 及两端 probe。CI 52690892474、托管 full-build 52690893011 成功。Windows p3c86_panel_offline_8f084ab1。
+- 5.15 drm_panel.c:154–202 的自动背光路径对失败只打印日志。严格模式改由 CSOT 私有引用执行，沿用类设备引用释放动作，不再自动重复调光。新增背光核心内联接口按 ops_lock → update_lock 顺序与注销及 sysfs 更新互斥；无有效回调返回 -ENODEV。亮屏失败尝试关灯并返回首错；关灯失败仍撤销测量和执行 DCS 休眠，二次失败另记。非严格面板原路径保留。
+- 工作树和快照各通过 256 个背光、注销、回滚和 DCS 组合及 65536 地址、16384 绑定组合；快照另通过 24573 组亮度故障、11 条偏压/退出路径和 8 条面板清理回归。锁检查验证回调期间双锁持有及退出释放；注销为顺序注入，不是实际内核竞态压力测试。仅保证到 DRM panel 返回层，不声称上游 void bridge 将错误传至用户空间；真机电气及画面未验证，未操作手机或 B 线。
