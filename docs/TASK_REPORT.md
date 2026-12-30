@@ -5501,3 +5501,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - stock 67108864 B 读回 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84，4.14.356-openela-rc1-Suzakukernel-V2、boot_completed=1、green/locked（Android 属性）、ADB、NVT 注册，100%、4088 mV、35.0°C、health 2。屏幕及手势待用户确认。console-ramoops-2 99563 B SHA256 c5918db9e57459649cce8a54a708ac2cad9ce0e9e817584daa14681623ebd323，文本严重损坏，不据此判断硬件结果。
 - COM8 62 次握手拒绝，不是 62 次刷写。第一次收到 4096 B，缓存 15 帧后拒绝 LOG_REPLAY_DONE；另有 22 Base64、18 结构、11 UNPARSED、7 长度、3 类型 B。最终 duration_reached、0 个接受会话、0 张 LIVE，未达到 900 s。握手前不持久化载荷，不能计算有效连续序列、首 512 KiB 无损率或归因串口溢出。R4 trim、MT6360 时序与读值、电池及其余周期诊断均未验证，不能沿用 R2 结果。
 - 修正主机握手：只暂存有行尾、通过 CRC 的 B3 LOG_REPLAY_DONE；已缓存 B3 时约束同会话 HELLO，不放宽坏帧或身份校验。按首轮形态合成回归而非原始帧重放，137 项中跳过 1、失败 0。未证明后续 61 次拒绝根因，未重刷。原始日志与授权材料不公开。
+
+## 127. P3-C.88 — E7.2 已绑定触摸恢复时等待面板实测身份
+
+- C87 主机修复 e3caf00c，CI 52772995220 成功，Windows p3c87_r4_audit_e3caf00c 校验 3/3。C88 工程 9f055637c05285a4177050187000ca9e42e5b2fe，补丁 168，common b50d546fe3d97b9f05c5a8154fe0a2c8666f9078，tree 51bd03a7a8388a9c4c585a4e0956ae3b670ff0b5。本地 p350_e728801 ARM64 Thin-LTO，CI 52778571623、托管 full-build 52778572441 成功，Windows p3c88_e72_offline_9f055637。
+- 原 CSOT 就绪回调只处理待绑定设备。已绑定 SPI 比面板先恢复时，固件工作现在在复位前重新读取八字节身份，仅 -EPROBE_DEFER 允许同一工作最多重排 50 次、间隔 100 ms（非硬时限）。身份不符、读错、队列拒绝或等待耗尽均保持 IRQ 屏蔽；成功加载后解除屏蔽前再检查身份。没有重试硬件失败。快照复核并非跨驱动全程锁定。
+- 工作树和导出快照提取真实工作函数，各通过 102 个就绪/晚失效组合、2040 个单字节变化和超时、队列拒绝、I/O 错误、休眠、移除用例；另通过 128 个 PM 组合及 3 项身份检查。nm 确认面板读、prepare、固件工作、休眠及恢复。配置启用 E72_PANEL、NVT_SPLIT、PAD_AUDIT、CSOT_LOCKDOWN、严格面板及 LM36273，ID_ONLY 关闭，EXTRA_FIRMWARE 为空。此为内核链接交付，未证明生产 ramdisk 提供正确固件、DT 授权面板读或真机输入，非完整可上机镜像。两次授权已耗尽，无新设备操作。
