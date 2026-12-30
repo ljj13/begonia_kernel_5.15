@@ -5494,3 +5494,10 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 8f084ab1f4a19932dd271669bae07bfde371a197，补丁 167，common a99b4fb75dc5e1523f58d843b8022f8a32c9dc8f，tree 157664c11c877161eceaff850bd8f7fcc43f56fa。联合内核 p357_chain8601 ARM64 Thin-LTO，nm 确认 csot_enable、csot_disable 及两端 probe。CI 52690892474、托管 full-build 52690893011 成功。Windows p3c86_panel_offline_8f084ab1。
 - 5.15 drm_panel.c:154–202 的自动背光路径对失败只打印日志。严格模式改由 CSOT 私有引用执行，沿用类设备引用释放动作，不再自动重复调光。新增背光核心内联接口按 ops_lock → update_lock 顺序与注销及 sysfs 更新互斥；无有效回调返回 -ENODEV。亮屏失败尝试关灯并返回首错；关灯失败仍撤销测量和执行 DCS 休眠，二次失败另记。非严格面板原路径保留。
 - 工作树和快照各通过 256 个背光、注销、回滚和 DCS 组合及 65536 地址、16384 绑定组合；快照另通过 24573 组亮度故障、11 条偏压/退出路径和 8 条面板清理回归。锁检查验证回调期间双锁持有及退出释放；注销为顺序注入，不是实际内核竞态压力测试。仅保证到 DRM panel 返回层，不声称上游 void bridge 将错误传至用户空间；真机电气及画面未验证，未操作手机或 B 线。
+
+## 126. P3-C.87 — E7.1-R4 现场恢复成功，采集未通过
+
+- R2 重复消息不执行。仅使用 C73 fd9bdd9f3b2d9bf3b16e24b71406c01c70b447c4，交付 24/24，验证报告 58/58，另拆分核对 Image.gz + DTB、生产 ramdisk 与 init；16576512 B SHA256 71b741daa534b9fc962d33610079f385479a56ed409287ac9564a2155a00832c。独立 R4 账本和 watcher，指定目标 ADB 切换，双 Fastboot 预检通过；2026-12-30 14:14:31 UTC 实验重启成功，异常后现场手动进入 FASTBOOT，恢复成功。实验与恢复各派发 1 次，授权关闭。
+- stock 67108864 B 读回 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84，4.14.356-openela-rc1-Suzakukernel-V2、boot_completed=1、green/locked（Android 属性）、ADB、NVT 注册，100%、4088 mV、35.0°C、health 2。屏幕及手势待用户确认。console-ramoops-2 99563 B SHA256 c5918db9e57459649cce8a54a708ac2cad9ce0e9e817584daa14681623ebd323，文本严重损坏，不据此判断硬件结果。
+- COM8 62 次握手拒绝，不是 62 次刷写。第一次收到 4096 B，缓存 15 帧后拒绝 LOG_REPLAY_DONE；另有 22 Base64、18 结构、11 UNPARSED、7 长度、3 类型 B。最终 duration_reached、0 个接受会话、0 张 LIVE，未达到 900 s。握手前不持久化载荷，不能计算有效连续序列、首 512 KiB 无损率或归因串口溢出。R4 trim、MT6360 时序与读值、电池及其余周期诊断均未验证，不能沿用 R2 结果。
+- 修正主机握手：只暂存有行尾、通过 CRC 的 B3 LOG_REPLAY_DONE；已缓存 B3 时约束同会话 HELLO，不放宽坏帧或身份校验。按首轮形态合成回归而非原始帧重放，137 项中跳过 1、失败 0。未证明后续 61 次拒绝根因，未重刷。原始日志与授权材料不公开。

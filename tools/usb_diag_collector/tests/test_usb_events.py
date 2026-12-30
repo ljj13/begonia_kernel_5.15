@@ -477,6 +477,35 @@ class ProtocolGateTests(unittest.TestCase):
             finally:
                 writer.discard()
 
+    def test_r4_late_open_log_replay(self):
+        hello = collector.SELFTEST_FIXTURE.splitlines()[0].decode('ascii').replace('proto=2', 'proto=3')
+        line = 'LOG_REPLAY_DONE reason=acm_open count=15 dropped=0'
+        done = self._b3(line, 'LOG_REPLAY_DONE', 16)
+        reply = self._b3(hello, 'HELLO', 17)
+        logs = b''.join(self._b3('LOG msg=start', 'LOG', n) for n in range(1, 16))
+        for suffix, valid in [(done + reply, True), (done + reply.replace(b'a1b2c3d4', b'a1b2c3d5'), False),
+                              (done.replace(b'a1b2c3d4', b'a1b2c3d5'), False),
+                              (self._b3(line, 'LOG_REPLAY_DONE', 16, crc_override='00000000'), False),
+                              (line.encode() + b'\n', False)]:
+            with self.subTest(valid=valid), tempfile.TemporaryDirectory() as tmp:
+                writer = collector.SessionWriter(Path(tmp), 1, 'COM8', 115200)
+                try:
+                    writer.feed(logs)
+                    self.assertFalse(writer.accepted)
+                    if not valid:
+                        with self.assertRaises(collector.IdentityError):
+                            writer.feed(suffix)
+                        self.assertFalse(writer.accepted)
+                        continue
+                    writer.feed(suffix[:len(done)])
+                    self.assertFalse(writer.accepted)
+                    writer.feed(reply)
+                    self.assertTrue(writer.accepted)
+                    self.assertEqual(writer.preamble_replayed, 16)
+                    self.assertEqual(writer.finalize('test_eof')['v3_frames'], 17)
+                finally:
+                    writer.discard()
+
     def test_v3_bad_crc_is_bad_frame_after_accept_and_rejected_before(self):
         hello_inner = collector.SELFTEST_FIXTURE.splitlines()[0].decode("ascii").replace("proto=2", "proto=3")
         with tempfile.TemporaryDirectory() as tmp:

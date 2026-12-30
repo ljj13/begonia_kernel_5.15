@@ -2550,6 +2550,7 @@ class SessionWriter:
         self.crc_errors = 0
         self.bad_frames = 0
         self._rx_session_id = None
+        self._preamble_sid = None
         self._rx_errors = collections.Counter()
         self._rx_suffixes = collections.Counter()
         # P3-C.31: only an unterminated, plausible B3 prefix at the terminal
@@ -2864,13 +2865,23 @@ class SessionWriter:
             # (never persisted) until a valid HELLO arrives or the handshake
             # times out. Unknown/foreign protocol lines still fail immediately.
             ok, reason = validate_hello(parsed)
+            sid = parsed.get('v3', {}).get('session_id')
+            if self._preamble_sid is not None and sid != self._preamble_sid:
+                raise IdentityError('preamble_session_mismatch', parsed['type'], len(line_bytes))
             if ok:
                 self.hello_fields = dict(parsed["fields"])
                 self._rx_session_id = parsed.get('v3', {}).get('session_id')
                 self._accept()
                 self._emit(parsed, line_bytes, host, terminated)
                 return
-            if parsed.get("type") in PREAMBLE_FRAME_TYPES:
+            # A late ACM open may catch the end of the boot log replay.
+            # This marker is not identity: require a framed, CRC-checked
+            # record and a subsequent HELLO from the same B3 session.
+            replay_done = (parsed['type'] == 'LOG_REPLAY_DONE' and terminated and
+                           sid is not None and parsed['v3'].get('crc_ok') is True)
+            if parsed.get("type") in PREAMBLE_FRAME_TYPES or replay_done:
+                if sid is not None:
+                    self._preamble_sid = sid
                 if (len(self._pending_events) >= MAX_PREAMBLE_FRAMES or
                         len(self._pending_raw) >= MAX_PREAMBLE_BYTES):
                     raise IdentityError("preamble_limit_exceeded", parsed["type"], len(line_bytes))
