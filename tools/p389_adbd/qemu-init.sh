@@ -64,6 +64,27 @@ wait "$reader"
 cmp /tmp/source /tmp/acm
 cmp /tmp/source /tmp/returned
 echo C91_COMPOSITE_PASS
+if [ -x /qemu-detail ]; then
+    test -r /proc/begonia_touch_diag
+    exec 7<>/dev/ttyACM0
+    exec 8<>/dev/ttyGS0
+    timeout 20 /qemu-detail rx <&7 >/tmp/b3 &
+    rx=$!
+    /qemu-detail &
+    tx=$!
+    timeout 15 adb -s C91VIRTUAL pull /proc/begonia_touch_diag /tmp/adbdiag
+    wait "$tx"
+    wait "$rx"
+    exec 7>&- 8>&-
+    test -s /tmp/adbdiag
+    set +x
+    echo C97_WIRE
+    base64 /tmp/b3
+    echo C97_PULL
+    base64 /tmp/adbdiag
+    echo C97_STOP
+    set -x
+fi
 adb -s C91VIRTUAL push /tmp/uname /tmp/diag/probe
 adb -s C91VIRTUAL pull /tmp/diag/probe /tmp/result
 cmp /tmp/uname /tmp/result

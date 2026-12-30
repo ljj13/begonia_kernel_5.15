@@ -24,4 +24,6 @@ if [ "$1" = negative ]; then
  grep -q '^error: device unauthorized' "$log" && grep -q '^C91_FOREIGN_DENIED' "$log" || exit 1
 else
  grep -q '^C91_COMPOSITE_PASS' "$log" && grep -q '^C91_USB_PASS' "$log" && grep -q '^C93_SYNTHETIC_EVDEV_PASS' "$log" || exit 1
+ test -x "$LAB/root/qemu-detail"
+ python3 -B "$base/qemu-dual.py" "$log"
 fi

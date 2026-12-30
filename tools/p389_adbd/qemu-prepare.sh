@@ -2,6 +2,7 @@ set -eu
 umask 077
 : "${LAB:?fresh absolute QEMU lab path}" "${DEBS:?ARM64 package directory}" "${BUILD:?static service directory}" "${BUSYBOX:?ARM64 static BusyBox}"
 mkdir -m 700 "$LAB";mkdir "$LAB/root"
+aarch64-linux-gnu-gcc -static -Os -ffunction-sections -Wl,--gc-sections "$(dirname "$0")/qemu-detail.c" -o "$LAB/root/qemu-detail"
 aarch64-linux-gnu-gcc -Wall -Wextra -Werror -static -Os "$(dirname "$0")/qemu-input.c" -o "$LAB/root/qemu-input"
 python3 - "$(dirname "$0")/qemu-packages.json" "$DEBS" "$LAB/root" <<'PY'
 import sys,json,subprocess,hashlib,pathlib

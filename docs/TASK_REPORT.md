@@ -5558,3 +5558,8 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - WuXing90/begonia_kernel_dev 0d2ec0ae973ec500b559e282fcafb544d295ba5d firmware/novatek_nt36672a_g7_fw0{1,2}.bin.ihex，Git blob 0000e304dc2848a6f5e3f9588f7cc2e0dd55c28e / e04ae7f5ecbf45b98a12ad2f2a6743f2018299df。tools/p389_adbd/nvt_firmware.py 逐行检查长度、校验和、连续地址与 EOF，GNU objcopy 独立解码一致。各 118784 B，SHA256 0b57dd62863f0f20ea285263a667af3fdd86f48473e23ac638efeba5c8f6ad03 / 3d7d13b496e6745ed57f0a92bfddc0cbefa74effeb7c5266312c57624ced4fad，与驱动白名单吻合。按同提交 NT36672A/nt36xxx_fw_update.c:36–37,60–80 从尾查找，NVT 扇区终点 110592，偏移 106496 版本/反码 1a/e5、1b/e4，保留完整文件。
 - tools/p389_adbd/pack-e72.sh 复用 §127 C88 Thin-LTO（非新编内核）与普通认证 ADB+ACM。FW_LOADER=y、ID_ONLY 关闭。仅打包 cfg0 53/42 的 /lib/firmware/novatek_nt36672a_g7_fw01.bin，0444；cfg1 46/36 未打包。保留原生 DRM CSOT、实测八字节、LK 否决、trim、摘要、SRAM 和恢复检查；未为 simpledrm 伪造面板数据。未混入自动 FASTBOOT，超时仍 poweroff。
 - initramfs 1060591 B SHA256 fa74afdd674a399904d585f5bad6df83b92ed5ca118ba63992103fbb7f0db5ff。boot 17453056 B SHA256 08efb15a616461d1b67bd091085c401c82cb68562329133e8fdc7ceb3d2fd386。两次独立封装同哈希，解包 66/66，核对内核、固件内容、路径权限、版本及复合模式。未证明真机绑定原生面板、取得 lockdown、加载 SRAM 或报告触点。仅本地离线交付，不复用授权。
+
+## 136. P3-C.97 — 同一内核触摸诊断的两条独立 USB 读取路径
+
+- C91 ARM64 QEMU 内核，C96 普通静态 adbd 和 diag-service，独立临时主机密钥，dummy_udc.0、无物理 USB 和网卡。在虚拟机同时启动真实 Debian adb 1.0.41 pull /proc/begonia_touch_diag 与生产 init.c 的 send_detail_command，经 ttyGS0 → ttyACM0 发送同一 proc 接口。仅调用实际发送函数，不是完整 PID1 握手流程；内核未绑定触摸硬件，不声称有真实手势。
+- 初版 sed 等待额外行而超时，最终以 ARM64 原始 read 保存字节，必须收到带换行的 END。qemu-dual.py 逐帧核对会话、序号、长度、Base64、CRC、类型、xfer、META/CHUNK/END 完整性和重组字节。最终正例 315 帧、4 chunks、309 decoded、6364 B 全字节相同，单次 SHA256 8767d01febab060217f2c538d63bf86b748b4bab397c48cba3a66285825ef839；不同启动不固定摘要。原有 128 KiB 并发与合成 evdev 测试、外来密钥拒绝均通过。非 Windows usbser、R4 或 900 秒无损验收。未改变手机镜像或访问设备。
