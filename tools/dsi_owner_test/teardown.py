@@ -11,7 +11,9 @@ pre='''
 #define IS_ENABLED(x) 1
 #define ARRAY_SIZE(x) 1
 struct drm_panel { int id; };
-struct csot_nt36672a { bool prepared; } ctx0;
+struct csot_nt36672a { bool prepared; int bias_bl; } ctx0;
+#define dev_err(...) ((void)0)
+static int backlight_set_blank_checked(int unused, bool blank){assert(blank);return 0;}
 static int invalidated, calls, error, csot_suspend_cmds;
 static struct csot_nt36672a *panel_to_csot(struct drm_panel *p){assert(p->id==3);return &ctx0;}
 static void csot_invalidate(struct csot_nt36672a *p){assert(p==&ctx0 && p->prepared);invalidated++;}

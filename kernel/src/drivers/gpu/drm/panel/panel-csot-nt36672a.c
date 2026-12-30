@@ -43,6 +43,7 @@ struct csot_nt36672a {
 	struct mipi_dsi_device *dsi;
 	struct gpio_desc *reset;
 	bool prepared;
+	struct backlight_device *bias_bl;
 };
 
 static inline struct csot_nt36672a *panel_to_csot(struct drm_panel *panel)
@@ -223,18 +224,33 @@ static int csot_prepare(struct drm_panel *panel)
 
 static int csot_enable(struct drm_panel *panel)
 {
-	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && !panel_to_csot(panel)->prepared)
+	struct csot_nt36672a *ctx = panel_to_csot(panel);
+	int ret, off;
+
+	if (!IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT))
+		return 0;
+	if (!ctx->prepared)
 		return -EIO;
-	return 0;
+	ret = backlight_set_blank_checked(ctx->bias_bl, false);
+	if (ret < 0) {
+		/* A failed update may already have enabled the current sink. */
+		off = backlight_set_blank_checked(ctx->bias_bl, true);
+		if (off < 0)
+			dev_err(ctx->dev, "backlight rollback failed: %d\n", off);
+	}
+	return ret;
 }
 
 static int csot_disable(struct drm_panel *panel)
 {
 	struct csot_nt36672a *ctx = panel_to_csot(panel);
-	int ret;
+	int ret, off = 0;
 
-	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && !ctx->prepared)
-		return 0;
+	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
+		if (!ctx->prepared)
+			return 0;
+		off = backlight_set_blank_checked(ctx->bias_bl, true);
+	}
 #if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
 	csot_invalidate(ctx);
 #endif
@@ -242,7 +258,9 @@ static int csot_disable(struct drm_panel *panel)
 	msleep(10);
 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
 		ctx->prepared = false;
-		return ret;
+		if (off && ret)
+			dev_err(ctx->dev, "DCS suspend also failed: %d\n", ret);
+		return off ?: ret;
 	}
 	return 0;
 }
@@ -327,8 +345,12 @@ static int csot_get_bias(struct csot_nt36672a *ctx)
 	if (!bl)
 		return -EPROBE_DEFER;
 	ret = devm_add_action_or_reset(ctx->dev, csot_put_backlight, bl);
-	if (!ret)
-		ctx->panel.backlight = bl;
+	if (!ret) {
+		/* Strict mode owns the transitions: DRM 5.15 logs errors
+		 * from panel.backlight but returns success to its caller.
+		 */
+		ctx->bias_bl = bl;
+	}
 	return ret;
 }
 #endif

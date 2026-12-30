@@ -23,7 +23,7 @@ struct device {struct device_node *of_node;};
 struct adapter {struct device dev;};
 struct i2c_client {struct device dev;struct adapter *adapter;unsigned addr,flags;};
 struct backlight_device {int dummy;};
-struct csot_nt36672a {struct device *dev;struct {struct backlight_device *backlight;} panel;};
+struct csot_nt36672a {struct device *dev;struct backlight_device *bias_bl;};
 static struct device_node bus={.on=1},a={&bus,0,1,1,1,17},b={&bus,0,1,0,1,20},panel;
 static struct backlight_device fixture_bl;
 static struct device_node *ref;
@@ -58,9 +58,9 @@ int main(void){
   int ok=!(i&31) && (!b.on || !(i&96));
   struct device_node *selected=ok?&a:(!absent&&bus.on&&!a.on&&b.on&&b.compat&&b.addr==17?&b:NULL);
   assert((lm36273_check_wiring(&c)==0)==(selected&&selected==c.dev.of_node&&!(i&768)));
-  ctx.panel.backlight=NULL;
+  ctx.bias_bl=NULL;
   int valid=selected&&(!panel.cells||(panel.cells==1&&ref==selected));
-  assert((csot_get_bias(&ctx)==0)==valid);assert(!!ctx.panel.backlight==valid);
+  assert((csot_get_bias(&ctx)==0)==valid);assert(!!ctx.bias_bl==valid);
   assert(!a.refs&&!b.refs&&!bus.refs);
  }
  absent=0;bus.on=a.on=a.cells=1;a.addr=17;b.on=0;panel.cells=1;ref=NULL;

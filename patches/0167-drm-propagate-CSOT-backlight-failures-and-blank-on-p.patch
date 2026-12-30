@@ -1,0 +1,116 @@
+From a99b4fb75dc5e1523f58d843b8022f8a32c9dc8f Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Wed, 30 Dec 2026 13:57:02 +0800
+Subject: [PATCH] drm: propagate CSOT backlight failures and blank on partial
+ enable
+
+---
+ drivers/gpu/drm/panel/panel-csot-nt36672a.c | 38 ++++++++++++++++-----
+ include/linux/backlight.h                   | 17 +++++++++
+ 2 files changed, 47 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-csot-nt36672a.c b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+index 5e79321cc..1349a7f4b 100644
+--- a/drivers/gpu/drm/panel/panel-csot-nt36672a.c
++++ b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+@@ -43,6 +43,7 @@ struct csot_nt36672a {
+ 	struct mipi_dsi_device *dsi;
+ 	struct gpio_desc *reset;
+ 	bool prepared;
++	struct backlight_device *bias_bl;
+ };
+ 
+ static inline struct csot_nt36672a *panel_to_csot(struct drm_panel *panel)
+@@ -223,18 +224,33 @@ static int csot_prepare(struct drm_panel *panel)
+ 
+ static int csot_enable(struct drm_panel *panel)
+ {
+-	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && !panel_to_csot(panel)->prepared)
++	struct csot_nt36672a *ctx = panel_to_csot(panel);
++	int ret, off;
++
++	if (!IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT))
++		return 0;
++	if (!ctx->prepared)
+ 		return -EIO;
+-	return 0;
++	ret = backlight_set_blank_checked(ctx->bias_bl, false);
++	if (ret < 0) {
++		/* A failed update may already have enabled the current sink. */
++		off = backlight_set_blank_checked(ctx->bias_bl, true);
++		if (off < 0)
++			dev_err(ctx->dev, "backlight rollback failed: %d\n", off);
++	}
++	return ret;
+ }
+ 
+ static int csot_disable(struct drm_panel *panel)
+ {
+ 	struct csot_nt36672a *ctx = panel_to_csot(panel);
+-	int ret;
++	int ret, off = 0;
+ 
+-	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT) && !ctx->prepared)
+-		return 0;
++	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
++		if (!ctx->prepared)
++			return 0;
++		off = backlight_set_blank_checked(ctx->bias_bl, true);
++	}
+ #if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+ 	csot_invalidate(ctx);
+ #endif
+@@ -242,7 +258,9 @@ static int csot_disable(struct drm_panel *panel)
+ 	msleep(10);
+ 	if (IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)) {
+ 		ctx->prepared = false;
+-		return ret;
++		if (off && ret)
++			dev_err(ctx->dev, "DCS suspend also failed: %d\n", ret);
++		return off ?: ret;
+ 	}
+ 	return 0;
+ }
+@@ -327,8 +345,12 @@ static int csot_get_bias(struct csot_nt36672a *ctx)
+ 	if (!bl)
+ 		return -EPROBE_DEFER;
+ 	ret = devm_add_action_or_reset(ctx->dev, csot_put_backlight, bl);
+-	if (!ret)
+-		ctx->panel.backlight = bl;
++	if (!ret) {
++		/* Strict mode owns the transitions: DRM 5.15 logs errors
++		 * from panel.backlight but returns success to its caller.
++		 */
++		ctx->bias_bl = bl;
++	}
+ 	return ret;
+ }
+ #endif
+diff --git a/include/linux/backlight.h b/include/linux/backlight.h
+index 614653e07..d3b3613e6 100644
+--- a/include/linux/backlight.h
++++ b/include/linux/backlight.h
+@@ -388,6 +388,23 @@ static inline int backlight_disable(struct backlight_device *bd)
+ 	return backlight_update_status(bd);
+ }
+ 
++/* For consumers requiring a live provider and an acknowledged update.
++ * Serialize against unregister and sysfs just like backlight core stores.
++ * Do not call from an ops callback or while holding a backlight lock.
++ */
++static inline int backlight_set_blank_checked(struct backlight_device *bd, bool blank)
++{
++	int ret = -ENODEV;
++
++	if (!bd)
++		return ret;
++	mutex_lock(&bd->ops_lock);
++	if (bd->ops && bd->ops->update_status)
++		ret = blank ? backlight_disable(bd) : backlight_enable(bd);
++	mutex_unlock(&bd->ops_lock);
++	return ret;
++}
++
+ /**
+  * backlight_is_blank - Return true if display is expected to be blank
+  * @bd: the backlight device
