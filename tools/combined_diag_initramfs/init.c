@@ -39,6 +39,11 @@
 #include <sys/sysmacros.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#ifdef DIAG_FAST_LAB
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <linux/reboot.h>
+#endif
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -1129,7 +1134,7 @@ static void open_logging(void)
 /* Configuration from the kernel command line                          */
 /* ------------------------------------------------------------------ */
 
-enum power_action { ACT_POWEROFF, ACT_REBOOT, ACT_STAY };
+enum power_action { ACT_POWEROFF, ACT_REBOOT, ACT_STAY, ACT_FAST };
 
 static unsigned g_timeout_s = DEFAULT_TIMEOUT_S;
 static unsigned g_interval_s = DEFAULT_INTERVAL_S;
@@ -1142,6 +1147,9 @@ static const char *action_name(enum power_action a)
 {
     switch (a) {
     case ACT_REBOOT: return "reboot";
+#ifdef DIAG_FAST_LAB
+    case ACT_FAST: return "bootloader";
+#endif
     case ACT_STAY: return "stay";
     default: return "poweroff";
     }
@@ -1220,6 +1228,11 @@ static void load_cmdline(void)
                              opt, val ? val : "<missing>",
                              DEFAULT_HOST_TIMEOUT_S);
         } else if (strcmp(opt, "action") == 0) {
+#ifdef DIAG_FAST_LAB
+            if (val && !strcmp(val, "bootloader"))
+                g_action = ACT_FAST;
+            else
+#endif
             if (val && strcmp(val, "poweroff") == 0)
                 g_action = ACT_POWEROFF;
             else if (val && strcmp(val, "reboot") == 0)
@@ -1558,6 +1571,10 @@ static int link_acm_function(void)
 
 #if DIAG_USB_MODE != 0
 static pid_t adb_pid = -1;
+#ifdef DIAG_FAST_LAB
+static int adb_request = -1;
+static bool power_sent;
+#endif
 
 static void reap_diag_children(void)
 {
@@ -1580,12 +1597,29 @@ static bool setup_adb(void)
         !g1_mkdir("functions/ffs.adb", "ADB", "GADGET_MKDIR_FAILED") ||
         mount("adb", "/dev/usb-ffs/adb", "functionfs", flags, NULL))
         return false;
+#ifdef DIAG_FAST_LAB
+    int pair[2];
+    if (g_action != ACT_FAST || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair))
+        return false;
+#endif
     adb_pid = fork();
+#ifdef DIAG_FAST_LAB
+    if (adb_pid != 0) {
+        close(pair[1]);
+        if (adb_pid < 0) close(pair[0]);
+        else adb_request = pair[0];
+    }
+#endif
     if (adb_pid < 0)
         return false;
     if (!adb_pid) {
+#ifdef DIAG_FAST_LAB
+        if (dup2(pair[1], 3) < 0 || fcntl(3, F_SETFD, 0) || close_range(4, ~0u, 0))
+            _exit(126);
+#else
         if (close_range(3, ~0u, 0))
             _exit(126);
+#endif
         execl("/bin/adbd", "adbd", (char *)NULL);
         _exit(127);
     }
@@ -4333,6 +4367,15 @@ static bool do_power_action(enum power_action action)
 
     log_line("POWER_ACTION begin action=%s", action_name(action));
     errno = 0;
+#ifdef DIAG_FAST_LAB
+    if (power_sent || getpid() != 1)
+        return false;
+    power_sent = true;
+    if (action == ACT_FAST)
+        rc = (int)syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
+                          LINUX_REBOOT_CMD_RESTART2, "bootloader");
+    else
+#endif
     rc = reboot(cmd);
     e = errno;
     record_event('E', "POWER_ACTION_FAILED", "POWER", e,
@@ -4473,6 +4516,29 @@ int main(int argc, char **argv)
 
 #if DIAG_USB_MODE != 0
         reap_diag_children();
+#ifdef DIAG_FAST_LAB
+        if (adb_request >= 0 && g_action == ACT_FAST && !power_sent) {
+            char request[2];
+            ssize_t got = recv(adb_request, request, sizeof(request), MSG_DONTWAIT);
+            if (got == 0 || (got < 0 && errno != EAGAIN && errno != EINTR)) {
+                close(adb_request);
+                adb_request = -1;
+            } else if (got == 1 && (request[0] == 'B' || request[0] == 'R')) {
+                enum power_action act = request[0] == 'B' ? ACT_FAST : ACT_REBOOT;
+                close(adb_request);
+                adb_request = -1;
+                log_line("ADB_PID1_REQUEST action=%s", action_name(act));
+                acm_send_end("authenticated_adb", action_name(act));
+                update_emergency_snapshot("authenticated_adb");
+                usleep(250000);
+                unbind_gadget("authenticated_adb");
+                (void)do_power_action(act);
+                g_action = ACT_STAY;
+                deadline_ms = 0;
+                continue;
+            }
+        }
+#endif
 #endif
         if (g_usr1) {
             g_usr1 = 0;

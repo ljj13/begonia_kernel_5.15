@@ -35,6 +35,18 @@ void adb_auth_confirm_key(unsigned char *key, size_t len, atransport *t) {
 }
 int service_to_fd(const char *name) {
     int sv[2];
+#ifdef DIAG_FAST_LAB
+    /* AOSP only dispatches OPEN after authentication. No command interpreter. */
+    if (!strcmp(name,"reboot:") || !strcmp(name,"reboot:bootloader")) {
+        const char request = name[7] ? 'B' : 'R';
+        if (getppid()!=1 || socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,sv)) return -1;
+        close(sv[1]);
+        if (send(3,&request,1,MSG_DONTWAIT|MSG_NOSIGNAL)!=1) {
+            close(sv[0]);return -1;
+        }
+        return sv[0];
+    }
+#endif
     if (strncmp(name,"shell:",6) && strcmp(name,"sync:")) return -1;
     if (socketpair(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC, 0, sv)) return -1;
     pid_t pid=fork();

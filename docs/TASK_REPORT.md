@@ -5546,3 +5546,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - stock ARM64 process.c:151–168 → do_kernel_restart → drivers/watchdog/mediatek/wdk/wd_api.c:657–734 的 restart handler（!CONFIG_MEDIATEK_WATCHDOG）→ arch_reset("bootloader") → rtc_mark_fast → wd_sw_reset(0) → wdt_arch_reset。V2:586–677 还处理 NONRST2 bypass、IRQ/dual、EXTEN 和计数器。5.15 mtk_wdt_restart 不等价，本轮未盲抄 TOPRGU 位或修改保护；PSCI、LK 消费/清位仍待验证。未取得 LK 对 fastboot boot 的实测支持证据。
 - 第 170 补丁 common dc86d56bd9a886a23252ef8a27dcb9b535d3df5e tree 3c7a8d959e8c6b16d61c29c9107a13cb44a89b2b。p394_fast01 专用 Thin-LTO 成功；默认关闭，限 ID_ONLY，匹配实际节点、基址、芯片和 WRTGR。RTC 驱动持有自身互斥锁，在阻塞通知阶段、仅正常全局 PID1 请求 bootloader 时尝试一次，预检 busy 和冲突，写后核对完整字；不匹配、panic、其他重启不参与。UBSan 实际函数内存测试覆盖保位、冲突、6 类故障和禁止重试；nm 证实请求、RTC probe、WDT restart 已链接。
 - 重要限制：阻塞通知回调不能撤销重启，写入中断后状态可能不确定；没有宣称一定进 FASTBOOT。此阶段不启用自动超时重启、不处理 panic/早挂，不向历史 PID1 注入新行为。仅离线构建，无设备操作。
+
+## 134. P3-C.95 — 认证 ADB → PID1 受控退出与独立 boot 候选
+
+- C94 CI 52831661070、托管 full-build 52831661869 均成功。仅 --fast-lab 双端构建启用 reboot: 和 reboot:bootloader，拒绝嵌入 NUL 或不完整的 OPEN 服务名。adbd 在认证后的服务分派中通过继承的私有 SOCK_SEQPACKET 向全局 PID1 提交一个字节，不解析 shell，不从 ACM 接收重启指令。PID1 回收请求描述符、发送结束、解绑后只调用一次普通 reboot 或 RESTART2("bootloader")。默认 ACM-only PID1 与 C92 cmp 字节一致。
+- C91 无外网 dummy USB 虚拟系统中运行真实 C95 PID1、实验 adbd、Debian adb，测试密钥隔离。普通 reboot 日志不带命令；reboot bootloader 明确记录 ADB_PID1_REQUEST、Restarting system with command 'bootloader'；空闲不发指令走启动截止时间；非授权客户端收到 device unauthorized，未触发 PID1 请求，随后独立截止时间生效。45 秒短测试在重载模拟时约 57 秒处理，非硬实时。以上验证的是 Linux 传参，不是 MT6359 写入、LK 消费或真机 FASTBOOT 到达。
+- 本地候选使用 C94 p394_fast01 而非虚拟内核、C95 复合 ramdisk 和 Windows 公钥。boot 17254400 B SHA256 e5703073ae3a27e5439765514cb7aac7a37c50d67f1530a6b2e6ee4ebb9c0f1f，独立解包 63/63。启动上限 1800 秒，已有 ACM 主机活动后无输入 900 秒采用相同 bootloader 请求；仅 ADB 失联不立即重启，仍靠总期限。未覆写 R4/C92/C93。硬件保护不变，不保证 panic、早挂、WDT 复位回 FASTBOOT；普通 reboot 在实验 boot 仍驻留时可能重新启动实验。尚无 RTC 通知注册成功的 PID1 前置回执，重启通知不能阻止复位，不作为无人值守恢复保证。未授权、未上机。

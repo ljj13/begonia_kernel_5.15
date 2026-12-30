@@ -14,15 +14,19 @@ def elf(path):
     if b'INTERP' in ph or b'DYNAMIC' in ph:raise ValueError(path)
     return b
 
-def pack(out,build,public):
+def pack(out,build,public,fast=False):
     key=base64.b64decode(public.read_bytes().split()[0],validate=True)
     if len(key)!=524 or int.from_bytes(key[:4],'little')!=64 or int.from_bytes(key[-4:],'little')!=65537:
         raise ValueError('expected a single ADB RSA2048 public key')
     out.mkdir(exist_ok=False)
     for i,name in enumerate(('acm','adb','composite')):
+        if fast and i != 2:continue
+        if i and (b'reboot:bootloader\0' in elf(build/'adbd')) != fast:
+            raise ValueError('adbd profile mismatch')
         folder=out/name;folder.mkdir()
         init=folder/'init'
-        sp.run(['aarch64-linux-gnu-gcc','-O2','-std=gnu11','-Wall','-Wextra','-Wpedantic','-Wshadow','-Wformat=2','-Werror','-static','-no-pie','-fno-ident','-s',f'-DDIAG_USB_MODE={i}','-o',init,src/'init.c','-Wl,--build-id=none'],check=True)
+        opts=['-DDIAG_FAST_LAB'] if fast else []
+        sp.run(['aarch64-linux-gnu-gcc','-O2','-std=gnu11','-Wall','-Wextra','-Wpedantic','-Wshadow','-Wformat=2','-Werror','-static','-no-pie','-fno-ident','-s',*opts,f'-DDIAG_USB_MODE={i}','-o',init,src/'init.c','-Wl,--build-id=none'],check=True)
         elf(init)
         entries=cpio.build_entries(str(init))
         if i:
@@ -35,4 +39,6 @@ def pack(out,build,public):
         summary={e['path']:digest(e['data']) for e in entries if e['kind']=='file'}
         (folder/'identity.json').write_text(json.dumps(dict(mode=name,files=summary,sha256=digest(archive)),indent=2))
         print(name,len(archive),digest(archive))
-if __name__=='__main__':pack(*map(Path,sys.argv[1:]))
+if __name__=='__main__':
+    if sys.argv[4:] not in ([],['--fast-lab']):raise SystemExit('unknown profile')
+    pack(*map(Path,sys.argv[1:4]),fast=bool(sys.argv[4:]))

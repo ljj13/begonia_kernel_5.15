@@ -307,11 +307,18 @@ def main() -> int:
     ap.add_argument("--adb-mode", choices=("adb", "composite"))
     ap.add_argument("--adb-bin-dir")
     ap.add_argument("--adb-public-key")
+    ap.add_argument("--fast-lab", action="store_true")
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
+    if args.fast_lab:
+        if args.adb_mode != 'composite':
+            ap.error('fast-lab requires the dedicated composite profile')
+        prof = dict(prof, required_cmdline_tokens=tuple(
+            'usbdiag.action=bootloader' if t == 'usbdiag.action=poweroff' else t
+            for t in prof['required_cmdline_tokens']))
     R = Report()
 
     def read(path: str) -> bytes:
@@ -509,6 +516,10 @@ def main() -> int:
             expected_files.add('bin/' + app)
             entry = by_name.get('bin/' + app, {})
             binary = read(join(args.adb_bin_dir, app))
+            if app == 'adbd':
+                R.check('adb_reboot_pair',
+                        (b'reboot:bootloader\0' in binary) == args.fast_lab and
+                        (b'ADB_PID1_REQUEST' in init_file) == args.fast_lab)
             info = parse_elf64(binary)
             headers = info['program_headers']
             R.check('static_' + app, entry.get('data') == binary and entry.get('nlink') == 1 and
@@ -671,8 +682,9 @@ def main() -> int:
             not forbidden, "forbidden=%s" % (forbidden if forbidden else "none"))
     if prof.get("require_usbdiag_action", True):
         action_tokens = [t for t in toks if t.startswith("usbdiag.action=")]
-        R.check("cmdline_usbdiag_action_is_auto_poweroff_only",
-                bool(action_tokens) and all(t == "usbdiag.action=poweroff" for t in action_tokens),
+        action = 'usbdiag.action=bootloader' if args.fast_lab else 'usbdiag.action=poweroff'
+        R.check("cmdline_fast_lab_only" if args.fast_lab else "cmdline_usbdiag_action_is_auto_poweroff_only",
+                action_tokens == [action] and not any(t.startswith(('usbdiag.exit=', 'diag.exit=')) for t in toks),
                 "actions=%s" % (action_tokens if action_tokens else "none"))
 
     # ---------------- optional behavioural evidence from host tests ----------------

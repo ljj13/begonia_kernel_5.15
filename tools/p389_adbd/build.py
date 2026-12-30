@@ -16,7 +16,15 @@ int main(void) {
     fdevent_loop();
     return 1;
 }
-''';p.write_text(s)
+'''
+old='name[p->msg.data_length > 0 ? p->msg.data_length - 1 : 0] = 0;'
+if s.count(old)!=1: raise SystemExit('unexpected A_OPEN source')
+s=s.replace(old,'''if (!p->msg.data_length || name[p->msg.data_length - 1] != 0 ||
+                memchr(name, 0, p->msg.data_length - 1) != NULL) {
+                send_close(0, p->msg.arg0, t);
+                break;
+            }''')
+p.write_text(s)
 (r/'include/cutils/properties.h').write_text('''#include <string.h>
 #define PROPERTY_VALUE_MAX 92
 static inline int property_get(const char *name,char *v,const char *fallback) {
@@ -29,4 +37,6 @@ p=a/'usb_linux_client.c';s=p.read_text().replace('htole16(x)','((uint16_t)(x))')
 p=a/'sockets.c';s=p.read_text();i=s.index('#if !ADB_HOST',s.index('asocket *create_local_service_socket('));j=s.index('    fd = service_to_fd(name);',i);k=s.index('#if !ADB_HOST',j);m=s.index('    return s;',k);p.write_text(s[:i]+s[j:k]+s[m:])
 files=[a/(x+'.c') for x in ['adb','transport','sockets','transport_usb','fdevent','usb_linux_client']]+[r/'libmincrypt'/(x+'.c') for x in ['rsa','sha','sha256']]+[src/'diag.c']
 sp.run(['aarch64-linux-gnu-gcc','-static','-Os','-Wall','-Wextra','-Werror',src/'services.c','-o',out/'diag-service'],check=True)
-sp.run(['aarch64-linux-gnu-gcc','-static','-pthread','-Os','-DADB_HOST=0','-D_GNU_SOURCE','-ffunction-sections','-fdata-sections','-Wl,--gc-sections','-Iinclude','-Iadb',*files,'-o',out/'adbd'],cwd=r,check=True)
+if sys.argv[3:] not in ([], ['--fast-lab']): raise SystemExit('unknown build option')
+extra = ['-DDIAG_FAST_LAB'] if sys.argv[3:] else []
+sp.run(['aarch64-linux-gnu-gcc','-static','-pthread','-Os','-DADB_HOST=0','-D_GNU_SOURCE',*extra,'-ffunction-sections','-fdata-sections','-Wl,--gc-sections','-Iinclude','-Iadb',*files,'-o',out/'adbd'],cwd=r,check=True)
