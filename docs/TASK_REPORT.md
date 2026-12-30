@@ -5458,3 +5458,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 工程 9ef7b0fb4900ec8c4965119d90f690d11dcbb99f，补丁 161，common 489d21caf9126f0881ae8748a77200b03ee9a61f，tree 2620c2e3657f11843b7ad0e5f61db0aa50f87e0f。本地 ARM64 Thin-LTO p357_chain8002，nm 确认 bwa_confirm_pool、bwa_probe、bwa_check、bwa_resume、ring_integrity_show。CI 52638431699、托管完整构建 52638429923 成功。Windows p3c80_axi_offline_9ef7b0fb。
 - 本树 drivers/of/of_reserved_mem.c:306–310、350–378、443–458 分别按 phandle 绑定、按末级节点名查询。新检查在绑定分配器前核对非零 phandle、根下 reserved-memory 的直接子节点、1/2 单元地址及长度、唯一静态 reg 元组与实际基址和大小。扫描其他节点 memory-region 的每个完整单元，包含禁用节点；重复消费者返回 -EBUSY，非整单元列表拒绝。只证明探测时的声明，不排除固件、未声明访问或后续动态变化。
 - 工作树与导出源各 732 项 ASan/UBSan 身份、别名、引用释放检查通过。既有无线/BTIF 回归包括 165888 描述符位翻转、4096 种长度 × 272 个 RX 项和 165 个 STP 轮询状态变化。仅隔离实验池，未添加实机节点、未启动 DMA 或无线固件，未操作手机或 B 线。
+
+## 120. P3-C.81 — BTIF 隔离回环触发寄存器复核
+
+- 工程 051fdac4774c74bf524c388a1069280442b12414，补丁 162，common 727f6bdc72c5c419f5b4624de3a71fd4d0aa58ad，tree 919cf609c3f67ed0226f73124ee1b93b4eaee3f7。p357_chain8101 本地 ARM64 Thin-LTO，nm 确认 bb_probe、bb_stp_echo、loop_result_show。CI 52645766706、托管完整构建 52645767425 成功。Windows p3c81_btif_offline_051fdac4。
+- 旧回环在触发寄存器出现意外值后仍无条件写回旧值。现拒绝空发送，进入回环前复核触发配置，每次等待睡眠结束立即检查忙状态和回环设置。清理时仅在读值仍为原值加回环位时恢复并回读；原值已恢复则不重复写，意外配置或全一读值返回 -EUCLEAN，不重试。不能保证最后一次读取和写入之间无变化，仍要求物理隔离、独占和外部复位。
+- 实际头文件经 ASan/UBSan 夹具验证，33 个等待窗口各注入 32 个单比特变化及全一读值，共 1089 项，确认不继续轮询或覆盖意外值。另通过 165 项忙状态变化、9 项回环丢失、超时、恢复故障和 AXI 描述符回归。导出快照复测输出一致。不表示蓝牙 HCI、固件或无线链路可用。未访问手机或改动 B 线。
