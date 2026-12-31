@@ -239,6 +239,28 @@ class KeepaliveCollectIntegrationTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         return json.loads((Path(args.out) / "manifest.json").read_text(encoding="utf-8"))
 
+    def test_fresh_silence_reopens_with_new_challenge_and_preserves_tail(self):
+        from test_collector_130 import b3, HELLO_V3_INNER
+        clock = VirtualClock()
+        serial = make_fake(clock, step=0.25, quiet=True)
+        tags = []
+        def reply(peer, data):
+            if not data.strip().startswith(b'HELLO '):
+                return
+            tag = data.strip().split()[1].decode('ascii')
+            tags.append(tag)
+            hello = b3(HELLO_V3_INNER.replace('acm_open', 'cmd_hello_' + tag) + '\n', 'HELLO', 1)
+            peer.pending.append((clock.now + 0.02, hello + (b'B3|3' if len(tags) == 1 else b'')))
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(FakeDevice, 'on_write', reply):
+            args = cmd_args(Path(td)/'run', 25, '--fresh-hello', '--reconnect', '--commands', 'none')
+            result = self.run_collect(serial, clock, args)
+            self.assertEqual(len(set(tags)), 2)
+            first, second = result['sessions']
+            self.assertEqual(first['close_reason'], 'rx_silence')
+            self.assertEqual(first['terminal_partial_frames'], 1)
+            self.assertEqual(second['close_reason'], 'duration_reached')
+            self.assertEqual(second['terminal_partial_frames'], 0)
+
     def test_380_seconds_virtual_bidirectional_ping_pong_keepalive(self):
         clock = VirtualClock()
         FakeSerial = make_fake(clock, step=0.25)

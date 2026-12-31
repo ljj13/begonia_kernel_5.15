@@ -2868,6 +2868,13 @@ class SessionWriter:
                 raise IdentityError('fresh_preamble_limit', 'BAD_FRAME', self._cold_bytes)
         return b''
 
+    def fresh_rx_stalled(self, now: float) -> bool:
+        # A fresh-HELLO device emits 1 Hz heartbeats. After ttyGS reopens,
+        # its challenge gate stays silent until we open a new session.
+        # Never splice a new handshake onto an incomplete detail transfer.
+        return bool(self.accepted and self.fresh_reason and self.last_rx_mono is not None
+                    and now - self.last_rx_mono >= 15.0)
+
     def feed(self, data: bytes) -> None:
         if not data:
             return
@@ -3130,6 +3137,7 @@ class SessionWriter:
         st["last_ping_utc"] = self.keepalive_last_ping_utc
         st["last_pong_ok_utc"] = self.keepalive_last_pong_ok_utc
         st["max_rx_gap_ms"] = self.max_rx_gap_ms
+        st["fresh_rx_stall_limit_s"] = 15 if self.fresh_reason else None
         st["reauthenticate_on_reconnect"] = True
         return st
 
@@ -3144,7 +3152,7 @@ class SessionWriter:
             trigger = "host_stop"
         elif reason == "device_END_frame":
             trigger = "device_session_end"
-        elif reason.startswith("serial_error") or reason in ("device_reboot", "device_disconnect",
+        elif reason.startswith("serial_error") or reason in ("rx_silence", "device_reboot", "device_disconnect",
                                                               "usb_disconnect"):
             trigger = "peer_or_transport"
         else:
@@ -4394,6 +4402,11 @@ def collect_live(args: argparse.Namespace) -> int:
                         # Collector 1.3.0 queued command pump: strictly one
                         # in-flight command, response/timeout before the next.
                         pump_now = time.monotonic()
+                        if commands_sent and writer.fresh_rx_stalled(pump_now):
+                            session_reason = "rx_silence"
+                            ctx.log("RX_SILENCE port=%s gap_s=%.3f close_for_fresh_hello=1" %
+                                    (port, pump_now - writer.last_rx_mono))
+                            break
                         if (writer.accepted and commands_sent and command_queue is not None
                                 and (not wait_pong or keepalive.pongs_ok > 0)):
                             # A paced regulator dump can take several seconds. Do
@@ -4484,7 +4497,10 @@ def collect_live(args: argparse.Namespace) -> int:
                     ctx.log("END_RECEIVED continue_after_end=1; waiting for next diagnostic session")
                     break
                 if not args.reconnect:
-                    exit_reason, exit_code = "disconnected_reconnect_disabled", 0
+                    if session_reason == "rx_silence":
+                        exit_reason, exit_code = session_reason, 2
+                    else:
+                        exit_reason, exit_code = "disconnected_reconnect_disabled", 0
                     break
                 ctx.log("DISCONNECTED port=%s; reconnect loop enabled (delay=%.2fs window=%.1fs)" %
                         (port, args.reconnect_delay, args.reconnect_window))

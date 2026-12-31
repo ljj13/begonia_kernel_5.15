@@ -5596,3 +5596,13 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - Windows 自动枚举 18d1:d6d8 MI_00 ADB Interface、MI_01 COM12。认证 ADB devices、uname、dmesg、诊断 cat、pull 和临时目录 push/pull 65537 B 内容一致。66 份 uptime，首末 9.23→996.72 s，为离散观察，未证明重连。getevent -c 1 输出 denied or unavailable，未取得坐标。ADB pull 11694 B SHA256 0c31f76eb2d6f4b417268af99a5878a54ce1f45cb5cb8a9f87e46a228f4203c2；shell 去 CR 后一致，四次 ACM TOUCH_DETAIL 均核对分片和整包 CRC，原文一致。
 - composite + fresh-hello：首轮 23/23；总 49 发、35 回、13 超时、1 取消；PING 18、PONG 5。967.049 s 为会话计时，不是无损时长。787 个 RX 块 1662996 B；5726 个完整 B3 连号且 CRC 正确，另有 4 B 尾串 B3|3（独立严格解析拒绝，不是 CRC 错）。最后 RX 03:27:01.952 UTC，距连接约 74 s，最后 PONG +62.93 s。Win32 最大排队 196828 B，溢出上报 0。八组截图/JSON 中后期 LIVE 不代表设备仍有新帧。pstore 159469 B SHA256 8b53d5476a76a3cc6a608481599ee5d2dd45de096a218f3d3c3e03a2ee7796c4：设备 85.423912 s ACM_SERIAL_CLOSED EIO action=reopen，后期 ADB 仍有响应，1800 s 超时并记录 UDC_UNBIND_FAILED EFAULT。未达 ACM 900 s 验收；后续核对重开挑战和主机静默判定。
 - T12 READY，首次 trim 0A0000726603 entry=4，ID_ONLY 无固件。取证五路保留 1/1/14/3/2，lost 全零。I2C5 3.4 MHz 搜索耗尽，400 kHz 计划成功，idiv=1，参考时钟 124800000 一致；DIV/H/L/EXT 匹配，HS 0→0x8000、SDA 0x1009→0x9，diff=0x28。pre_dma -EIO、start=0，未取得 DEV_INFO，不是新 ACKERR。首份被动电源快照名义 4119 mV、−104300 µA、31.6°C，VBIF 未 ready，2800 mV 仅模型；无已校准 SOC。Android 独立内核修改与 p352_e910201 构建保留未刷写。
+
+## 142. P3-C.103 — E9 Android 启动观测，未签名中间件
+
+- 续接 C102 前的 p352_e910201 本地 Thin-LTO。eb86824d85e56066e8cfc17a09bf8109ca0176dc，补丁 173，common 8c6026eed22da41c2f7e1e9cfa500f7049396259，tree 0fecd3eba458e84344cd3c97a0905745dab0283a。CI 52901962131、托管 Thin-LTO full-build 52901963035 均成功。
+- 对 PID1 与直接子进程按固定标签记录成功 exec 次数、首末时间和失败后再启动；同标签并非同一任务，不证明服务稳定。12 槽、48×4095 负错误码、12750 路径变体及饱和测试通过。保留原厂 ramdisk，独立解包 15/15，18108416 B，SHA256 1b60be595be298a4b1e09532259a5ad1c9229f2c3dff4f622c9dd44aff83207f。无 AVB footer，禁止刷写；没有验证 Android 16 用户空间启动。
+
+## 143. P3-C.104 — C102 接收静默后的主机恢复
+
+- 仅针对 fresh-hello：已验身份后连续 15 s 没有 RX 字节，停止派发并以 rx_silence 结束该会话；开启 reconnect 时走新串口和新随机挑战，关闭时返回 2。不复用半帧、不累计跨会话连续时长。依据是 1 Hz 心跳预期；有垃圾字节持续到达时不等价于有效帧活性判定。
+- 模拟原始 B3|3 尾串和静默，验证两次挑战不同、旧会话保留残帧、新会话无继承。首版夹具遗漏内层换行被严格拒绝，修正夹具后 WSL 140 项、跳过 2、零失败；旧 detail 测试仍有未关闭文件 ResourceWarning。未证明设备端 EIO 根因已修复或真机 900 s 通过。无设备操作。
