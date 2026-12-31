@@ -5569,3 +5569,10 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - R4 没有留存可逐字节复原的原始流。旧路径 ttyGS 打开即送 HELLO、整环回放与 STATUS，不等 Windows 读端。新增 ramdisks.py --challenge-first，仅独立 B3 ACM/复合配置启用；默认和 v2 仍主动发。每次设备端重新打开后等待完整 HELLO 行，控制字符、过长、未知行不刷新 host 活动；本地环仍记录，回放改由 LOGS 请求。需要启用 Collector HELLO challenge。挑战仅同步边界，不是主机认证。写失败关闭后不再处理同批残余命令。
 - QEMU ARM64 dummy_udc.0 使用生产 try_open_acm、acm_poll_input、写帧代码，先注入 STATUS、含 NUL、超长及分片命令，确认无提前发送；再合并 HELLO 尾段和 VERSION。注入 EIO 关闭设备端重开，实收 HELLO/VERSION、分隔 LF、HELLO/VERSION，生产 Collector 解析、CRC、身份、会话及序号 1..4 通过。初次测试 stdout 混入控制台，改专用 fd3 后严格通过。原双通道 315 帧/6364 B 比对与外来 ADB 主机拒绝通过。未模拟主机单独关闭时 ttyGS 不关闭的情况，不能证明 Windows 无损或 R4 根因。
 - 复用 C72 ID_ONLY 内核、普通非重启 adbd，重编静态 PID1；独立解包 ACM 58/58，16576512 B SHA256 7a871ab2457cd6d83496875242c0df67e3506c99811f7f5e219a7e66ef7aceb0；复合 63/63，17252352 B SHA256 51d8b88677d331802703f2261ea341abfd31fc07fc599454bd4cdada698b8793。未更改内核、未执行真机操作。
+
+## 138. P3-C.99 — 同一 ttyGS 上的主机重开与旧帧隔离
+
+- C98 之后新增显式 collect --fresh-hello（复合另加 --usb-profile composite）。每次打开取独立 16 字节随机标记，重试沿用；前导 LF 终结设备端残留半条命令。仅 --challenge-first 生产 B3 支持 HELLO 加 32 位小写十六进制，首开及持续连接均在 reason 回显。标记区分新旧响应，不替代主机认证，也不防主动伪造。传统默认模式不变；新选项无旧版降级。
+- 新模式只接受完整换行、匹配标记和既有目标身份、CRC/类型/字段有效的 B3 HELLO。之前的行隔离，统计行数、字节数和摘要，不在 raw.bin 中冒充有效会话；单行 9000 B、4096 行、4 MiB 上限。隔离不等于零损坏，统计有效流时必须单列隔离前缀。无有效身份不保存原始字节，无法补回历史 R4 数据。
+- ARM64 QEMU 实测虚拟主机 ttyACM0 关闭再打开，ttyGS0 保持原 fd，设备 session 仍为 2。两次设备打开、两次主机打开共 6 帧，含普通和带标记握手。将该次真实虚拟串口字节混入旧 HELLO、VERSION、损坏行和粘连后，生产 SessionWriter 分片接收，文件只含新 HELLO+VERSION。C97 315 帧双路径仍逐字节一致。Windows unittest 首次缺 PYTHONPATH 两项导入失败，补齐后 139 项 OK（跳过 1）。不是 Windows usbser 或手机 900 秒验收。
+- C72 ID_ONLY 未改内核，独立解包 ACM 58/58，16576512 B SHA256 b9191837b981089faa88e47581ec2d347e618920798b8e977e35024e2e5c64cc；复合 63/63，17252352 B SHA256 3560941c1c3b57688afbe81dce5e2abcd78134185254399c756336dfeba1faf8。仅离线，未访问手机。

@@ -3405,10 +3405,35 @@ static void send_detail_command(const char *cmd, const char *requested,
         (void)detail_send_line(line, (size_t)fn);
 }
 
+static bool acm_tagged_hello(const char *line, size_t len, char reason[48])
+{
+#ifdef BEGONIA_ACM_CHALLENGE_FIRST
+    if (g_wire_proto != 3 || len != 38 || memcmp(line, "HELLO ", 6))
+        return false;
+    for (size_t i = 6; i < len; ++i)
+        if (!(line[i] >= '0' && line[i] <= '9') &&
+            !(line[i] >= 'a' && line[i] <= 'f'))
+            return false;
+    memcpy(reason, "cmd_hello_", 10);
+    memcpy(reason + 10, line + 6, 32);
+    reason[42] = '\0';
+    return true;
+#else
+    (void)line; (void)len; (void)reason;
+    return false;
+#endif
+}
+
 static void handle_host_line(char *line)
 {
     size_t n;
     char out[1536];
+    char reason[48];
+
+    if (acm_tagged_hello(line, strlen(line), reason)) {
+        acm_send_hello(reason);
+        return;
+    }
 
     while (*line == ' ' || *line == '\t')
         line++;
@@ -3576,8 +3601,10 @@ static void feed_host_bytes(const char *buf, size_t len)
         unsigned char c = buf[i];
 
         if (c == '\r' || c == '\n') {
-            bool hello = !g_cmd_overflow && g_cmd_len == 5 &&
-                         !memcmp(g_cmd_buf, "HELLO", 5);
+            char reason[48] = "cmd_hello";
+            bool hello = !g_cmd_overflow &&
+                         ((g_cmd_len == 5 && !memcmp(g_cmd_buf, "HELLO", 5)) ||
+                          acm_tagged_hello(g_cmd_buf, g_cmd_len, reason));
             if (!hello && (g_cmd_len || g_cmd_overflow))
                 g_bad_cmds++;
             g_cmd_len = 0;
@@ -3588,10 +3615,10 @@ static void feed_host_bytes(const char *buf, size_t len)
             g_host_cmds++;
             g_host_seen = true;
             g_last_host_rx_ms = mono_ms();
-            acm_send_hello("cmd_hello");
+            acm_send_hello(reason);
             if (g_acm_fd < 0)
                 return;
-        } else if (c < 32 || c >= 127 || g_cmd_len >= 5) {
+        } else if (c < 32 || c >= 127 || g_cmd_len >= 38) {
             g_cmd_overflow = true;
         } else {
             g_cmd_buf[g_cmd_len++] = c;
@@ -3626,6 +3653,10 @@ static void feed_host_bytes(const char *buf, size_t len)
         } else if (g_cmd_len + 1u < sizeof(g_cmd_buf)) {
             if (c >= 32 && c < 127)
                 g_cmd_buf[g_cmd_len++] = c;
+#ifdef BEGONIA_ACM_CHALLENGE_FIRST
+            else if (g_wire_proto == 3)
+                g_cmd_overflow = true;
+#endif
         } else {
             g_cmd_overflow = true;
         }

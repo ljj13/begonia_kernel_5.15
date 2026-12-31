@@ -87,9 +87,10 @@ def challenge(log):
     start, end = b'\nC98_BEGIN\n', b'\nC98_END\n'
     require(log.count(start) == log.count(end) == 1, 'challenge markers')
     data = decode(log.split(start)[1].split(end)[0].replace(b'\n', b''))
-    a, b, separator, c, d, tail = data.split(b'\n')
+    a, b, separator, c, d, e, f, tail = data.split(b'\n')
     require(not separator and not tail, 'reopen boundary')
-    for seq, line in enumerate((a,b,c,d), 1):
+    reasons = ['cmd_hello','cmd_hello_'+'1234567890abcdef'*2,'cmd_hello_'+'0123456789abcdef'*2]
+    for seq, line in enumerate((a,b,c,d,e,f), 1):
         event = collector.parse_protocol_line(line.decode('ascii'))
         header = event['v3']
         if seq == 1:
@@ -98,11 +99,28 @@ def challenge(log):
                 sid == header['session_id'], 'B3 integrity')
         if seq % 2:
             require(collector.validate_hello(event)[0] and
-                    event['fields']['session'] == str((seq+1)//2) and
-                    event['fields']['reason'] == 'cmd_hello', 'challenge identity')
+                    event['fields']['session'] == ('1' if seq == 1 else '2') and
+                    event['fields']['reason'] == reasons[seq//2], 'challenge identity')
         else:
             require(event['type'] == 'VERSION', 'command after challenge')
-    print('C98_CHALLENGE_PASS opens=2 frames=4')
+    import tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        writer = collector.SessionWriter(Path(tmp), 1, 'QEMU', 115200)
+        try:
+            with patch.object(collector.os, 'urandom', return_value=bytes.fromhex('0123456789abcdef'*2)):
+                writer.require_fresh_hello()
+            writer.note_challenge(1)
+            stale = b'fragment\n'+c+b'\n'+d+b'\nB3|3|bad\n'+b'cut'+e+b'\n'
+            writer.feed(stale+e[:-1])
+            require(not writer.accepted and not list(Path(tmp).iterdir()), 'premature publication')
+            writer.feed(e[-1:]+b'\n'+f+b'\n')
+            require(writer.accepted and writer.handshake_status()['quarantined_bytes']==len(stale), 'fresh gate')
+            writer.finalize('test_eof')
+            require((Path(tmp)/'session_001/raw.bin').read_bytes()==e+b'\n'+f+b'\n', 'stale raw')
+        finally:
+            writer.discard()
+    print('C99_CHALLENGE_PASS gadget_opens=2 host_opens=2 frames=6')
 
 
 if __name__ == '__main__':

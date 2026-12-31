@@ -2575,6 +2575,12 @@ class SessionWriter:
         self.end_event: dict | None = None
         self.hello_fields: dict = {}
         self.hello_challenges = 0
+        self.challenge = HELLO_CHALLENGE
+        self.fresh_reason = None
+        self._cold = bytearray()
+        self._cold_bytes = 0
+        self._cold_lines = 0
+        self._cold_hash = hashlib.sha256()
         self.hello_challenge_bytes = 0
         self.first_rx_utc: str | None = None
         self.hello_utc: str | None = None
@@ -2720,11 +2726,19 @@ class SessionWriter:
         self.handshake_events.append(rec)
         return rec
 
+    def require_fresh_hello(self):
+        # A correlation tag, not a credential. Retries on one open share it.
+        if self.first_rx_utc or self.hello_challenges or self.fresh_reason:
+            raise ValueError('fresh HELLO must be configured before I/O')
+        tag = os.urandom(16).hex()
+        self.challenge = ('\nHELLO ' + tag + '\n').encode('ascii')
+        self.fresh_reason = 'cmd_hello_' + tag
+
     def note_challenge(self, attempt: int) -> None:
         self.hello_challenges += 1
-        self.hello_challenge_bytes += len(HELLO_CHALLENGE)
+        self.hello_challenge_bytes += len(self.challenge)
         self.note_handshake("hello_challenge_sent", attempt=attempt,
-                            bytes=len(HELLO_CHALLENGE), command="HELLO")
+                            bytes=len(self.challenge), command="HELLO")
 
     def handshake_status(self) -> dict:
         return {
@@ -2738,7 +2752,11 @@ class SessionWriter:
             "preamble_bytes": self.preamble_bytes,
             "preamble_types": dict(sorted(self.preamble_types.items())),
             "preamble_replayed": self.preamble_replayed,
-            "preamble_dropped": 0,
+            "preamble_dropped": self._cold_lines,
+            "fresh_hello_required": bool(self.fresh_reason),
+            "quarantined_bytes": self._cold_bytes,
+            "quarantined_sha256": self._cold_hash.hexdigest() if self._cold_bytes else None,
+            "pending_boundary_bytes": len(self._cold),
             "events": list(self.handshake_events),
         }
 
@@ -2810,11 +2828,55 @@ class SessionWriter:
             self._files["chunks"].write(json.dumps(rec, separators=(",", ":")) + "\n")
         self._files["chunks"].flush()
 
+    def _fresh_boundary(self, data):
+        # Never splice a suffix into a valid frame. Quarantine ends only at a
+        # whole, terminated, CRC-checked response to this open's challenge.
+        pos = 0
+        while pos < len(data):
+            end = data.find(b'\n', pos)
+            stop = len(data) if end < 0 else end + 1
+            if len(self._cold) + stop - pos > 9000:
+                raise IdentityError('fresh_line_limit', 'BAD_FRAME', len(self._cold)+stop-pos)
+            self._cold.extend(data[pos:stop])
+            pos = stop
+            if end < 0:
+                break
+            line = bytes(self._cold)
+            self._cold.clear()
+            if line.startswith(b'B3|3|') and line.isascii() and b'\r' not in line:
+                parsed = parse_protocol_line(line[:-1].decode('ascii'))
+                h = parsed.get('v3', {})
+                if parsed['type'] == 'HELLO' and h.get('crc_ok'):
+                    ok, why = validate_hello(parsed)
+                    if not ok:
+                        raise IdentityError(why, 'HELLO', len(line))
+                    if self.hello_challenges and parsed['fields'].get('reason') == self.fresh_reason:
+                        payload = base64.b64decode(line[:-1].split(b'|', 8)[8], validate=True)
+                        keys = [x.split(b'=',1)[0] for x in payload.split()[2:]]
+                        if not (re.fullmatch('[0-9a-f]{8}', h['session_id']) and
+                                int(h['session_id'], 16) and re.fullmatch('[1-9][0-9]{0,19}', h['seq']) and
+                                re.fullmatch('[0-9]{1,20}', h['timestamp_ms']) and
+                                payload.startswith(b'BEGONIA-DIAG HELLO ') and payload.endswith(b'\n') and
+                                payload.count(b'\n') == 1 and all(32 <= c < 127 for c in payload[:-1]) and
+                                not parsed.get('malformed_tail') and len(keys) == len(set(keys))):
+                            raise IdentityError('fresh_header_invalid', 'HELLO', len(line))
+                        return line + data[pos:]
+            self._cold_hash.update(line)
+            self._cold_lines += 1
+            self._cold_bytes += len(line)
+            if self._cold_lines > MAX_PREAMBLE_FRAMES or self._cold_bytes > MAX_PREAMBLE_BYTES:
+                raise IdentityError('fresh_preamble_limit', 'BAD_FRAME', self._cold_bytes)
+        return b''
+
     def feed(self, data: bytes) -> None:
         if not data:
             return
         if self.first_rx_utc is None:
             self.first_rx_utc = utc_now()
+        if self.fresh_reason and not self.accepted:
+            data = self._fresh_boundary(data)
+            if not data:
+                return
         now_mono = time.monotonic()
         if self.last_rx_mono is not None:
             gap_ms = round((now_mono - self.last_rx_mono) * 1000.0, 3)
@@ -4117,6 +4179,8 @@ def collect_live(args: argparse.Namespace) -> int:
                     ctx.log("OPEN_FAILED %s" % exc)
                     continue
                 writer = ctx.new_session(port, args.baud)
+                if getattr(args, 'fresh_hello', False):
+                    writer.require_fresh_hello()
                 writer.win32_rx = getattr(ser, 'rx_stats', None)
                 ctx.log("PORT_OPEN port=%s baud=%d pnp=%s awaiting HELLO identity" % (port, args.baud, cand.get("pnp_device_id")))
                 opened = time.monotonic()
@@ -4158,11 +4222,11 @@ def collect_live(args: argparse.Namespace) -> int:
                             if policy.take_challenge(now):
                                 attempt = policy.challenges_sent
                                 try:
-                                    ser.write(HELLO_CHALLENGE)
-                                    writer.record_tx("HELLO")
+                                    ser.write(writer.challenge)
+                                    writer.record_tx(writer.challenge[:-1].decode('ascii'))
                                     writer.note_challenge(attempt)
                                     ctx.log("HELLO_CHALLENGE_SENT port=%s attempt=%d/%d bytes=%d" %
-                                            (port, attempt, policy.max_challenges, len(HELLO_CHALLENGE)))
+                                            (port, attempt, policy.max_challenges, len(writer.challenge)))
                                 except SerialAccessError as exc:
                                     writer.note_handshake("hello_challenge_failed", attempt=attempt,
                                                           error=str(exc))
@@ -4657,7 +4721,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="freshness threshold = source period * multiplier; stale/closed samples are never current (default %.1f)" % DEFAULT_STALE_AFTER_PERIODS)
     c.add_argument("--stage-interval", type=float, default=DEFAULT_STAGE_INTERVAL, metavar="SECONDS",
                    help="optional gap between completed stages of the same session; 0 = next stage immediately after the previous stage's last response/timeout (default %.1f)" % DEFAULT_STAGE_INTERVAL)
-    c.add_argument("--no-hello-challenge", action="store_true", help="do not send read-only HELLO challenges after opening a candidate port")
+    gate = c.add_mutually_exclusive_group()
+    gate.add_argument("--no-hello-challenge", action="store_true", help="do not send read-only HELLO challenges after opening a candidate port")
+    gate.add_argument('--fresh-hello', action='store_true', help='C99 B3 only: require per-open HELLO echo, no legacy fallback')
     c.add_argument("--hello-retries", type=int, default=DEFAULT_HELLO_RETRIES,
                    help="additional read-only HELLO challenges before handshake timeout (default %d)" % DEFAULT_HELLO_RETRIES)
     c.add_argument("--hello-retry-interval", type=float, default=DEFAULT_HELLO_RETRY_INTERVAL,

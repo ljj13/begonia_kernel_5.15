@@ -37,24 +37,40 @@ static int challenge(void)
     int host = open("/dev/ttyACM0", O_RDWR | O_NONBLOCK | O_NOCTTY);
     struct pollfd p = { .fd = host, .events = POLLIN };
     g_bound = true;
-    for (unsigned round = 0; round < 2; ++round) {
+    for (unsigned round = 0; round < 3; ++round) {
         unsigned long long before = g_v3_seq;
         char line[2048];
         size_t used = 0;
-        if (host < 0 || !try_open_acm() || !g_wait_hello)
-            return 10;
-        log_line("QUIET_TEST");
-        send_status_frame("periodic");
-        if (write(host, noise, sizeof(noise)-1) != sizeof(noise)-1)
-            return 11;
-        for (int i = 0; i < 100 && g_cmd_len != 3; ++i) {
-            usleep(5000);
-            acm_poll_input();
+        if (round == 2) {
+            if (close(host)) return 19;
+            usleep(100000);
+            host = open("/dev/ttyACM0", O_RDWR | O_NONBLOCK | O_NOCTTY);
+            p.fd = host;
+            if (host < 0 || g_acm_fd < 0 || g_wait_hello || g_acm_sessions != 2)
+                return 20;
+            struct termios tio;
+            if (tcgetattr(host, &tio)) return 21;
+            cfmakeraw(&tio);
+            if (tcsetattr(host, TCSANOW, &tio)) return 22;
+        } else {
+            if (host < 0 || !try_open_acm() || !g_wait_hello)
+                return 10;
+            log_line("QUIET_TEST");
+            send_status_frame("periodic");
+            if (write(host, noise, sizeof(noise)-1) != sizeof(noise)-1)
+                return 11;
+            for (int i = 0; i < 100 && g_cmd_len != 3; ++i) {
+                usleep(5000);
+                acm_poll_input();
+            }
+            if (g_cmd_len != 3 || g_host_seen || !g_wait_hello ||
+                g_v3_seq != before || poll(&p, 1, 100) != 0)
+                return 12;
         }
-        if (g_cmd_len != 3 || g_host_seen || !g_wait_hello ||
-            g_v3_seq != before || poll(&p, 1, 100) != 0)
-            return 12;
-        if (write(host, "LO\nVERSION\n", 11) != 11)
+        const char *request = round == 0 ? "LO\nVERSION\n" : round == 1 ?
+            "LO 1234567890abcdef1234567890abcdef\nVERSION\n" :
+            "\nHELLO 0123456789abcdef0123456789abcdef\nVERSION\n";
+        if (write(host, request, strlen(request)) != (ssize_t)strlen(request))
             return 13;
         for (int i = 0; i < 100 && g_v3_seq != before+2; ++i) {
             usleep(5000);
@@ -62,7 +78,7 @@ static int challenge(void)
         }
         if (g_wait_hello || !g_host_seen || g_v3_seq != before+2)
             return 14;
-        for (unsigned lines = 0; lines < 2+round;) {
+        for (unsigned lines = 0; lines < 2+(round == 1);) {
             if (poll(&p, 1, 1000) != 1 || used == sizeof(line))
                 return 15;
             ssize_t n = read(host, line+used, sizeof(line)-used);
@@ -71,9 +87,9 @@ static int challenge(void)
                 lines += line[used+i] == '\n';
             used += n;
         }
-        if (round && line[0] != '\n') return 17;
+        if (round == 1 && line[0] != '\n') return 17;
         if (write(3, line, used) != (ssize_t)used) return 18;
-        acm_note_failure(EIO);
+        if (round != 1) acm_note_failure(EIO);
     }
     return close(host) || fflush(stdout);
 }
