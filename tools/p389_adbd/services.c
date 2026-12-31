@@ -155,18 +155,43 @@ static int ev_open(int dir,int index){
     }
     return fd;
 }
-static int events(unsigned limit){
+static int describe_ev(int fd,int id){
+    struct input_id dev;
+    struct input_absinfo x,y,slot;
+    if(ioctl(fd,EVIOCGID,&dev)<0)return -1;
+    unsigned char bits[(ABS_CNT+7)/8]={0};
+    if(ioctl(fd,EVIOCGBIT(EV_ABS,sizeof(bits)),bits)<0)return -1;
+    // EVIOCGABS may return zeros for unsupported axes on ABS devices.
+#define HAS_AXIS(a) (bits[(a)/8] & (1u<<((a)%8)))
+    int mt=HAS_AXIS(ABS_MT_POSITION_X) && HAS_AXIS(ABS_MT_POSITION_Y) &&
+           ioctl(fd,EVIOCGABS(ABS_MT_POSITION_X),&x)==0 &&
+           ioctl(fd,EVIOCGABS(ABS_MT_POSITION_Y),&y)==0;
+    int slots=HAS_AXIS(ABS_MT_SLOT) && ioctl(fd,EVIOCGABS(ABS_MT_SLOT),&slot)==0;
+#undef HAS_AXIS
+    char summary[160]={0};
+    if(mt)snprintf(summary,sizeof(summary)," x=%d:%d y=%d:%d",x.minimum,x.maximum,y.minimum,y.maximum);
+    if(slots)snprintf(summary+strlen(summary),sizeof(summary)-strlen(summary),
+                      " slot=%d:%d",slot.minimum,slot.maximum);
+    return dprintf(1,"/dev/input/event%d bus=%04x vendor=%04x product=%04x mt_xy=%d%s\n",
+                   id,dev.bustype,dev.vendor,dev.product,mt,summary);
+}
+static int events(unsigned limit,int select_id,int inventory){
     struct pollfd f[129]={{.fd=0,.events=POLLIN}};
     int index[129],n=1,rc=-1;
     if(mkdir("/dev/input",0700)&&errno!=EEXIST)return -1;
     int dir=open("/dev/input",O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_RDONLY);
     if(dir<0)return -1;
     for(int i=0;i<128;i++){
+        if(select_id>=0 && select_id!=i)continue;
         int fd=ev_open(dir,i);
         if(fd>=0){index[n]=i;f[n++]=(struct pollfd){fd,POLLIN,0};}
     }
     close(dir);
     if(n==1)return -1;
+    if(inventory){
+        for(int i=1;i<n;i++)if(describe_ev(f[i].fd,index[i])<0)goto done;
+        rc=0;goto done;
+    }
     for(;;){
         int ready=poll(f,n,30000);
         if(ready<0 && errno==EINTR)continue;
@@ -174,8 +199,14 @@ static int events(unsigned limit){
         if(!ready||f[0].revents){rc=limit?-1:0;break;}
         for(int i=1;i<n;i++)if(f[i].revents){
             struct input_event ev;
-            if(read(f[i].fd,&ev,sizeof(ev))!=sizeof(ev))goto done;
+            ssize_t bytes=read(f[i].fd,&ev,sizeof(ev));
+            if(bytes<0 && (errno==EINTR || errno==EAGAIN))continue;
+            if(bytes!=sizeof(ev))goto done;
             if(dprintf(1,"[%ld.%06ld] /dev/input/event%d: %04x %04x %08x\n",ev.time.tv_sec,ev.time.tv_usec,index[i],ev.type,ev.code,(unsigned)ev.value)<0)goto done;
+            if(ev.type==EV_SYN && ev.code==SYN_DROPPED){
+                dprintf(1,"capture incomplete: SYN_DROPPED event%d\n",index[i]);
+                goto done;
+            }
             if(limit && !--limit){rc=0;goto done;}
         }
     }
@@ -193,11 +224,20 @@ static int command(const char *cmd){
         static char log[1024*1024];int n=klogctl(3,log,sizeof(log));
         return n<0?-1:transfer(log,n,1);
     }
-    if(!strcmp(cmd,"getevent"))return events(0);
+    if(!strcmp(cmd,"getevent"))return events(0,-1,0);
+    if(!strcmp(cmd,"getevent -p"))return events(0,-1,1);
     if(!strncmp(cmd,"getevent -c ",12)){
         unsigned count=0;int end=0;
-        if(sscanf(cmd+12,"%5u%n",&count,&end)==1 && !cmd[12+end] && count && count<=65535)
-            return events(count);
+        if(sscanf(cmd+12,"%5u%n",&count,&end)==1 && count && count<=65535){
+            const char *tail=cmd+12+end;
+            if(!*tail)return events(count,-1,0);
+            unsigned id;
+            if(sscanf(tail," /dev/input/event%3u",&id)==1 && id<128){
+                char exact[64];
+                snprintf(exact,sizeof(exact),"getevent -c %u /dev/input/event%u",count,id);
+                if(!strcmp(cmd,exact))return events(count,(int)id,0);
+            }
+        }
     }
     if(!strncmp(cmd,"cat ",4)){
         int fd=source(cmd+4);if(fd<0)return -1;

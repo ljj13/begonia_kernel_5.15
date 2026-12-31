@@ -105,6 +105,16 @@ cat /tmp/events
 grep -q '0003 0035 ' /tmp/events
 grep -q '0003 0036 ' /tmp/events
 test "$(wc -l </tmp/events)" -eq 6
+timeout 10 adb -s C91VIRTUAL shell getevent -p >/tmp/caps
+cat /tmp/caps
+target=$(awk '/bus=0006 .*mt_xy=1 x=0:2400 y=0:2400$/{print $1}' /tmp/caps)
+test -n "$target"
+timeout 10 adb -s C91VIRTUAL shell getevent -c 6 "$target" >/tmp/selected
+test "$(grep -c "$target:" /tmp/selected)" -eq 6
+grep -q '0003 0035 ' /tmp/selected
+grep -q '0003 0036 ' /tmp/selected
+timeout 10 adb -s C91VIRTUAL shell getevent -c 6 "$target/../event0" | grep -q 'denied or unavailable'
+echo C112_SELECTOR_PASS
 ls -l /dev/input
 kill "$producer"
 echo C93_SYNTHETIC_EVDEV_PASS

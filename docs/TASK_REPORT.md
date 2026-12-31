@@ -5649,3 +5649,16 @@ C108 收尾：托管 full-build 52927205893 成功，Windows 16/16 独立复算�
 - 工程 cd108c47ec1cb0330ca998ea208ba58c3af67fe7；patch 178，common 1a7494e54d05642d3e04a080632f3852eddf7322，tree 1a6b10189097a323c075c9fe05820f008663a811。ASan/UBSan 父进程死亡、PID 复用、重复退出、重执行、15 启动槽、60 失败槽通过；旧位图测试改为真实锁内更新及锁外限速，4/4。p352_e911001 完整 Thin-LTO，ELF 有 aobs_trace_exit、aobs_trace_rename 和 e9_exec_failure；CI 52934393399 成功，托管 52934393298 已启动。
 - 结构 15/15，原 ramdisk 保持不变，18108416 B SHA256 fdb76b5d9686321c0d440237eade62ecba395c0c562467c6ee51484b825ce14d。C109 复验仍为 NO_AVB_FOOTER，根信任链未建立，未签名中间件不放行。无设备访问，无实际 Android 启动结论。
 C110 收尾：托管 full-build 52934393298 成功，Windows 17/17 独立复算通过。
+
+## 150. P3-C.111 — MT6359 振动电源消费者
+
+- 旧驱动仅检查 supply 存在和支持 2.8 V，可能绑定错误电源。现要求空 handoff、单个供电引用和单元参数，解析引用后严格匹配实际 /pwrap@1000d000/mt6359-pmic/mt6359regulator/ldo_vibr 及名称 vibr。不硬编码 live phandle 0xcc，不添加 stock 匹配或自动启用节点。
+- regulator_disable 成功仅代表消费计数释放；撤销电压约束前复查使能，包括 enable 返回错误的回滚路径。读取错误或仍使能时保留约束并锁止新脉冲，后续只重查，不重复扣减计数。is_enabled 读取 RG 位，不能证明模拟输出或马达已停；25 ms 仍为软件定时，最终卸载无法保证硬件关断。
+- 77a987fcb2a1c41891701ce8ebb08375eb1bc10f，patch 179，common 29d20dfc9abec7e2040734e41b8645e4e6c99e6f，tree 032a625081f3bb2638d624b1edc6c01c60304411。UBSan 正常、8 I/O 故障、2 失配、已有使用者及不确定使能通过；p345_vib11101 完整本地 Thin-LTO，ELF 确认 bv_probe/play/on/off。CI 52938579872 与托管 52938580619 已启动。仅开发内核，不是可刷镜像。
+C111 收尾：CI 52938579872、托管 52938580619 均成功，Windows 13/13 复算一致。
+
+## 151. P3-C.112 — E7.2 认证 ADB 定向 evdev 采集
+
+- `getevent -p` 按真实 EVIOCGBIT 与 EVIOCGABS 返回 MT 坐标轴和槽位范围；`getevent -c 6 /dev/input/event1` 示例仅采指定节点，必须按枚举选择，拒绝非规范路径。SYN_DROPPED 记录后中止，不能当连续样本。首版发现未声明槽位的虚拟设备仍返回 0:0，最终必须同时满足能力位。
+- QEMU ARM64 无网络 dummy_udc + 真实 adb 客户端，合成 XY 0:2400 无槽位，定向六条、越界路径拒绝、外来密钥拒绝，C99 两次打开、C97 双通道 6364 字节一致。不是手机坐标或面板身份验证。
+- 仅用户空间改变，复用 C106 已完整构建的 E72 专用内核及 CSOT fw01；首轮 C88 错档拒绝，最终以 C106 精确档独立解包 66/66。最终 ramdisk fab84d851aa0fd226172fb1f58ba9b2afb631a819dad5fd093f45778c987f53e，boot 17455104 B SHA256 294e2f26966a1cb6da4e80fa8bd3449fa36cb519754159474d94cb377323e543。未取得真机 lockdown 或 SRAM 运行证据，不含自动 FASTBOOT，未授权上机。
