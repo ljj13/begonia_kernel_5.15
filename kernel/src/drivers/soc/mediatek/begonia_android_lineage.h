@@ -34,12 +34,17 @@ struct al_stat {
 
 struct al_summary {
 	struct al_stat app, zygote, server;
+	struct al_stat server_exit;
+	int last_exit_code;
+	u64 rename_to_exit_ns;
 	u32 dropped;
 };
 
 struct al_table {
 	struct al_root roots[AL_ROOTS];
 	struct al_child children[AL_CHILDREN];
+	struct al_id servers[AL_ROOTS];
+	u64 renamed[AL_ROOTS];
 	struct al_summary summary;
 };
 
@@ -81,6 +86,8 @@ static inline void al_forget(struct al_table *t, int pid)
 	int i;
 
 	for (i = 0; i < AL_ROOTS; i++) {
+		if (t->servers[i].pid == pid)
+			t->servers[i] = (struct al_id){};
 		if (t->roots[i].id.pid != pid)
 			continue;
 		al_clear_children(t, t->roots[i].id);
@@ -163,6 +170,33 @@ static inline bool al_rename(struct al_table *t, struct al_id id, int ppid,
 		r->matched = true;
 		al_hit(&t->summary.server, id.pid, now);
 		al_clear_children(t, r->id);
+		/* The matching leader can outlive its original zygote. */
+		for (i = 0; i < AL_ROOTS; i++) {
+			if (t->servers[i].pid)
+				continue;
+			t->servers[i] = id;
+			t->renamed[i] = now;
+			return true;
+		}
+		t->summary.dropped++;
+		return true;
+	}
+	return false;
+}
+
+/* Caller passes leaders only. This is not a last-thread notification. */
+static inline bool al_server_exit(struct al_table *t, struct al_id id,
+				  int code, u64 now)
+{
+	int i;
+
+	for (i = 0; i < AL_ROOTS; i++) {
+		if (!al_same(id, t->servers[i]))
+			continue;
+		al_hit(&t->summary.server_exit, id.pid, now);
+		t->summary.last_exit_code = code;
+		t->summary.rename_to_exit_ns = now - t->renamed[i];
+		t->servers[i] = (struct al_id){};
 		return true;
 	}
 	return false;

@@ -6,11 +6,36 @@ typedef unsigned long long u64;
 #include <string.h>
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof(*(a)))
 #include "begonia_e9.h"
+typedef unsigned int u32;
+#include "begonia_android_lineage.h"
+static void lifetime(void)
+{
+ struct al_table t = {0};
+ struct al_id z = {101, 8}, child = {102, 15}, reused = {102, 200};
+ assert(al_exec(&t,z,1,"/system/bin/app_process64",10));
+ assert(al_rename(&t,z,1,"zygote64",11));
+ al_fork(&t,z,child);
+ assert(al_rename(&t,child,101,"system_server",22));
+ al_forget(&t,z.pid);
+ assert(!al_server_exit(&t,reused,9,45));
+ assert(al_server_exit(&t,child,11,50));
+ assert(!al_server_exit(&t,child,11,51));
+ assert(t.summary.server_exit.count==1 && t.summary.last_exit_code==11);
+ assert(t.summary.rename_to_exit_ns==28);
+ assert(al_exec(&t,z,1,"/system/bin/app_process32",60));
+ assert(al_rename(&t,z,1,"zygote",62));
+ al_fork(&t,z,reused);
+ assert(al_rename(&t,reused,101,"system_server",220));
+ assert(!al_exec(&t,reused,101,"/system/bin/unrelated",225));
+ assert(!al_server_exit(&t,reused,0,230));
+ puts("PASS server leader exit, parent death, PID reuse, duplicate exit and re-exec");
+}
 int main(void)
 {
 	char path[] = "/vendor/bin/hw/android.hardware.health@2.1-service";
 	unsigned int i, j;
-	struct e9_failure rows[12][4] = {0};
+	struct e9_failure rows[ARRAY_SIZE(e9_names)][4] = {0};
+	lifetime();
 	for (i = 0; i < ARRAY_SIZE(e9_names); i++) {
 		struct e9_launch l = {0};
 		assert(e9_launch_update(&l, 0));
@@ -38,8 +63,8 @@ int main(void)
 			assert(r->count == ~(u64)0 && r->past_commit == ~(u64)0);
 		}
 	}
-	puts("PASS 12 launch slots, equal timestamp order, pending clear, saturation");
-	puts("PASS 48 exec failure slots x 4095 negative results, zero and saturation");
+	puts("PASS 15 launch slots, equal timestamp order, pending clear, saturation");
+	puts("PASS 60 exec failure slots x 4095 negative results, zero and saturation");
 	assert(!strcmp(e9_label(path), "health21"));
 	for (i=0;i<sizeof(path)-1;i++)
 		for (j=1;j<=255;j++) {

@@ -12,19 +12,20 @@ ROWS = re.findall(r'\{ "(/[^"\n]+)", "(\w+)" \}', HEADER)
 
 class E9Test(unittest.TestCase):
     def test_fixed_labels(self):
-        self.assertEqual(len(ROWS), 12)
+        self.assertEqual(len(ROWS), 15)
         self.assertEqual(len(dict(ROWS)), len(ROWS))
         self.assertEqual(len(set(dict(ROWS).values())), len(ROWS))
         self.assertIn('!strcmp(path, e9_names[i].path)', HEADER)
         self.assertIn('return -1;', HEADER)
 
     def test_atomic_first_event_gate(self):
-        self.assertIn('DECLARE_BITMAP(e9_seen, ARRAY_SIZE(e9_names))', DRIVER)
-        body = DRIVER.split('static void aobs_trace_exec(', 1)[1].split('stage = aobs_classify_exec', 1)[0]
-        self.assertRegex(' '.join(body.split()),
-                         r'int id = e9_index\(bprm->filename\); if \(id >= 0 && '
-                         r'\(!test_and_set_bit\(id, e9_seen\) \|\| __ratelimit\(&e9_repeats\)\)\) '
-                         r'pr_notice\("E9 exec=%s pid=%d ppid=%d ns=%llu\\n", e9_names\[id\].label,')
+        body = DRIVER.split('int id = e9_index(bprm->filename);',1)[1].split('stage = aobs_classify_exec',1)[0]
+        self.assertIn('task_tgid_nr(p) == 1 || ppid == 1', body)
+        ordered = ['spin_lock_irqsave(&aobs_lock, irq)', 'first = e9_launch_update(&e9_launches[id], ns)',
+                   'spin_unlock_irqrestore(&aobs_lock, irq)', 'first || __ratelimit(&e9_repeats)',
+                   'pr_notice("E9 exec=']
+        positions = [body.index(v) for v in ordered]
+        self.assertEqual(positions, sorted(positions))
         self.assertIn('DEFINE_RATELIMIT_STATE(e9_repeats, DEFAULT_RATELIMIT_INTERVAL, DEFAULT_RATELIMIT_BURST)',
                       ' '.join(DRIVER.split()))
 

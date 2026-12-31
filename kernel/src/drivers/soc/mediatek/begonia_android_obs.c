@@ -201,6 +201,10 @@ static void aobs_lineage_work_fn(struct work_struct *work)
 	pr_info("BEGONIA_ANDROID_LINEAGE boot=%016llx app_exec=%u zygote_rename=%u server_rename=%u dropped=%u last_ns=%llu,%llu,%llu\n",
 		aobs_boot_id, s.app.count, s.zygote.count, s.server.count,
 		s.dropped, s.app.last_ns, s.zygote.last_ns, s.server.last_ns);
+	if (s.server_exit.count)
+		pr_info("BEGONIA_SERVER_LEADER_EXIT boot=%016llx n=%u last_ns=%llu raw=%d rename_to_exit_ns=%llu\n",
+			aobs_boot_id, s.server_exit.count, s.server_exit.last_ns,
+			s.last_exit_code, s.rename_to_exit_ns);
 }
 static DECLARE_WORK(aobs_lineage_work, aobs_lineage_work_fn);
 
@@ -409,8 +413,12 @@ static void aobs_trace_exit(void *ignore, struct task_struct *p)
 	tgid = task_tgid_nr(p);
 	exit_code = p->exit_code;
 	spin_lock_irqsave(&aobs_lock, irq);
-	if (task_pid_nr(p) == tgid)
+	if (task_pid_nr(p) == tgid) {
+		if (al_server_exit(&aobs_lineage, aobs_id(p), exit_code,
+				   ktime_get_boottime_ns()))
+			schedule_work(&aobs_lineage_work);
 		al_forget(&aobs_lineage, tgid);
+	}
 	stage = aobs_track_lookup(tgid);
 	if (stage == AOBS_ST__COUNT) {
 		spin_unlock_irqrestore(&aobs_lock, irq);
@@ -749,6 +757,10 @@ static void aobs_lineage_show(struct seq_file *m)
 	aobs_lineage_stat(m, "app_process_exec", &s.app);
 	aobs_lineage_stat(m, "zygote_rename", &s.zygote);
 	aobs_lineage_stat(m, "system_server_rename", &s.server);
+	aobs_lineage_stat(m, "system_server_leader_exit", &s.server_exit);
+	if (s.server_exit.count)
+		seq_printf(m, "META\tserver_last_leader_exit\traw=%d,rename_to_exit_ns=%llu\n",
+			   s.last_exit_code, s.rename_to_exit_ns);
 }
 
 static int aobs_show(struct seq_file *m, void *v)
