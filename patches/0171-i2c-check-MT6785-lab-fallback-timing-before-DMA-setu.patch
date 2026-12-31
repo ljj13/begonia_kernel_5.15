@@ -1,0 +1,89 @@
+From 00218f985d2f4d0c6e4def2b105d197752ecb953 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Thu, 31 Dec 2026 08:53:54 +0800
+Subject: [PATCH] i2c: check MT6785 lab fallback timing before DMA setup
+
+---
+ drivers/i2c/busses/i2c-mt65xx.c | 48 +++++++++++++++++++++++++++++++++
+ 1 file changed, 48 insertions(+)
+
+diff --git a/drivers/i2c/busses/i2c-mt65xx.c b/drivers/i2c/busses/i2c-mt65xx.c
+index 7bb200eaa..d806e3747 100644
+--- a/drivers/i2c/busses/i2c-mt65xx.c
++++ b/drivers/i2c/busses/i2c-mt65xx.c
+@@ -249,6 +249,8 @@ struct mtk_i2c {
+ 	u16 irq_stat;			/* interrupt status */
+ #ifdef CONFIG_BEGONIA_E71_BUS_TRACE
+ 	unsigned int probe_ref_hz;
++	bool pmu_replanned;
++	bool pmu_verified;
+ 	int linux_irq;
+ #endif
+ 	unsigned int clk_src_div;
+@@ -914,6 +916,7 @@ static int begonia_pmu_plan(struct mtk_i2c *i2c, unsigned int parent_clk)
+ 	i2c->high_speed_reg = 0;
+ 	i2c->speed_hz = I2C_MAX_FAST_MODE_FREQ;
+ 	ret = mtk_i2c_set_speed(i2c, parent_clk);
++	i2c->pmu_replanned = !ret;
+ 	begonia_bus_record(E71_PMU,
+ 		"stage=plan dt_hz=3400000 hs_exhausted=1 plan_hz=%u rc=%d idiv=%u h=%#x l=%#x hs=%#x ext=%#x sda=%#x\n",
+ 		i2c->speed_hz, ret, ret ? 0 : i2c->ac_timing.inter_clk_div + 1,
+@@ -921,6 +924,43 @@ static int begonia_pmu_plan(struct mtk_i2c *i2c, unsigned int parent_clk)
+ 		i2c->ac_timing.ext, i2c->ac_timing.sda_timing);
+ 	return ret;
+ }
++
++/* Only the exact MT6785 I2C5 fallback selected above. The adapter lock
++ * serializes this check. Neither retime a running bus nor retry a NACK.
++ */
++static int begonia_pmu_preflight(struct mtk_i2c *i2c)
++{
++	unsigned long before, after;
++	u16 div, h, l, hs, ext, sda;
++	unsigned int mismatch;
++	int ret;
++
++	if (!i2c->pmu_replanned)
++		return 0;
++	before = clk_get_rate(i2c->clk_main);
++	div = mtk_i2c_readw(i2c, OFFSET_CLOCK_DIV);
++	h = mtk_i2c_readw(i2c, OFFSET_TIMING);
++	l = mtk_i2c_readw(i2c, OFFSET_LTIMING);
++	hs = mtk_i2c_readw(i2c, OFFSET_HS);
++	ext = mtk_i2c_readw(i2c, OFFSET_EXT_CONF);
++	sda = mtk_i2c_readw(i2c, OFFSET_SDA_TIMING);
++	after = clk_get_rate(i2c->clk_main);
++	mismatch = (div != i2c->ac_timing.inter_clk_div) |
++		   ((h != i2c->ac_timing.htiming) << 1) |
++		   ((l != i2c->ac_timing.ltiming) << 2) |
++		   ((hs != i2c->ac_timing.hs) << 3) |
++		   ((ext != i2c->ac_timing.ext) << 4) |
++		   ((sda != i2c->ac_timing.sda_timing) << 5);
++	ret = before != i2c->probe_ref_hz || before != after ? -ESTALE :
++		(mismatch ? -EIO : 0);
++	if (ret || !i2c->pmu_verified)
++		begonia_bus_record(E71_PMU,
++			"stage=pre_dma rc=%d ref=%lu/%lu plan_ref=%u raw_div=%#x h=%#x l=%#x hs=%#x ext=%#x sda=%#x diff=%#x\n",
++			ret, before, after, i2c->probe_ref_hz, div, h, l, hs,
++			ext, sda, mismatch);
++	i2c->pmu_verified = !ret;
++	return ret;
++}
+ #endif
+ 
+ /* One record per controller attempt (including combined WRRD). Never
+@@ -1221,6 +1261,14 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
+ 		return ret;
+ 	}
+ 
++#ifdef CONFIG_BEGONIA_E71_BUS_TRACE
++	ret = begonia_pmu_preflight(i2c);
++	if (ret) {
++		if (num > 0)
++			mtk_i2c_pmu_trace(i2c, msgs, "pre_dma", ret, false, 0);
++		goto err_exit;
++	}
++#endif
+ 	i2c->auto_restart = i2c->dev_comp->auto_restart;
+ 
+ 	/* checking if we can skip restart and optimize using WRRD mode */
