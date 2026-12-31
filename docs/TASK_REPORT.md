@@ -5627,3 +5627,18 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 仅实验配置在 RTC notifier 注册成功后发布 PID1 专用只读状态。ADB、信号和超时退出前检查 rtc0/device/begonia_fast_ready，拒绝时不先解绑；通知阶段持锁复查，避免把一次快照当作预留。PID1 令牌正反例和 RTC 故障回归通过。注册与读回不保证 LK 消费；重启通知无法否决已开始的 restart，不涵盖早挂、panic 或断电，仍须准备人工恢复。
 - 复合 challenge-first + 认证 ADB + 受控退出，独立验包 63/63；17256448 B SHA256 15e420eea5c127d84a6162bf50547362120c2c40bf4195e654da2e45e13affb2。未完成物理 USB 900 秒或自动 FASTBOOT 实测。本轮无手机操作。
 C107 最终结果：CI 52922182595 与托管 full-build 52922183829 均成功。Windows 16/16 独立复算通过，完整 vmlinux 留在 WSL，交付其校验值。
+
+## 147. P3-C.108 — E8.1 校准电量计连续采样（仅离线）
+
+- 工程 96c5b86dd8a5ff476c34120195e95c524a3595a2，patch 177，common 8a098cb243953c28b8669b9825cc34588d24e62b，tree 3c5f928623f249e2722a67d8f233ea65bbf764ae。p351_fg10801 本地 Thin-LTO；CI 52927205819 成功，托管 52927205893 已启动。
+- 旧版仅在用户读属性时校验 CAR，空闲过久会失去锚点。新增可选 xiaomi,car-poll-ms 单元，仅完整校准及独占节点允许，最短 1000 ms、最长连续性窗口一半。freezable 队列在互斥锁下执行真实锁存，容量变化或失效才在锁外通知；失锚停止采样，不重新造值。devres 在注销电源和回滚之前排空。实际回调 UBSan 测试覆盖周期门、重复值、变化、睡眠、失效、停机及取消。
+- 5.15 power_supply_core 已按 TEMP 建热区，不重复注册。ELF 确认 fg_sample、fg_cancel_sample 和 power_supply_read_temp。未提供实测标定或启用冲突 DT；不接管充电，不宣称物理热区或 SOC 可用。
+- 新编译非 FASTBOOT 认证复合用户空间，challenge-first，独立验包 63/63，17229824 B SHA256 29833f2dc4b5d2712df7e4fa0c509db7d09be4f2489acd4e7cdaa4033076e3e4。无手机操作。
+
+C108 收尾：托管 full-build 52927205893 成功，Windows 16/16 独立复算通过。
+
+## 148. P3-C.109 — E9 原信任链核验：BLOCKED
+
+- 新增 scripts/e9_avb_evidence.py，固定 AOSP external/avb android-16.0.0_r1 的 avbtool.py SHA256 e5a664a38db623da00f080219bc0ee60a640a9dc4a872803616fae4938ac749b。只在隔离临时目录以分区名 boot.img 运行 info_image 和 verify_image。首次以原文件名运行缺少相邻 boot.img，未将路径错误当成校验失败。
+- 历史恢复原件整分区 67108864 B SHA256 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 仍匹配。内嵌 AVBf 1.0、vbmeta 704 B，算法 NONE、认证块 0。original 21460992 B，boot 描述符覆盖 21297152 B；官方 verify_image rc=1 明确报告摘要不符。独立 salt+原始范围 SHA256 974250a34aa59f4855a0837620b39a0a5b3711b9afbd8f7d09fa66db3cf2f8b0，描述符预期 d1922a0462c9465436a681fc9793fc5283f897294b114f70f31f246bb17861ce。此结果不否定原件曾实机启动，也不证明 LK 使用该描述符或根验证关闭。
+- 同次核验 C103 E9 18108416 B SHA256 1b60be595be298a4b1e09532259a5ad1c9229f2c3dff4f622c9dd44aff83207f 无 footer。工具拒绝放行（rc=2），缺少同版受信根 vbmeta、分区链和授权签名路径。保留原件、原加密和原验证机制；无设备访问，未复制旧 footer 至候选。此轮不涉及新内核，不复跑无变化的 full-build。
