@@ -5669,3 +5669,17 @@ C112 CI 52943584176 成功，Windows 5/5 独立复算一致。
 - 主机 `python tools/p389_adbd/mt_frames.py --event 1 --slots 2 < capture.txt` 读取 C112 单节点 getevent 文本，索引与槽数按实际 `getevent -p` 替换。从空闲开始，按 SYN_REPORT 输出 JSONL，跟踪各槽 tracking ID、单轴增量与释放；未见坐标为 null，不将前一触点的坐标移给新 ID。默认初始槽 0，不是打开前设备状态快照；不接受混源、SYN_DROPPED 或尾部半帧。只报告观测到的接触，不证明上游零丢失。
 - 复用 C112 最终 ARM64 服务，隔离 QEMU 虚拟双槽 uinput → evdev → 真实 adb 1.0.41 → 主机解析：14 条、3 帧，两指 (350,800)/(351,801)，仅第二指 X 变为 420，随后两指释放。3 类拒绝通过。C97 双通道 6364 字节及 C99 两次握手回归通过。
 - 本地历史 stock 原始 5616 B（SHA256 5e9938a93b17ce02a19e9b5baf64eb259ababb3dc4eecf8c3879b29ffeead7cc）转为相同文本回放：234 条、54 帧、ID 27–31、最多两指、X 224–727、Y 1235–1766，末帧清空。不是 5.15 真机采集。仅主机工具和虚拟测试端变更，C112 boot 不变，不重新构建内核。
+C113 CI 52945940762 成功，Windows 3/3 复核一致。
+
+## 153. P3-C.114 — MT6360 proc 联合只读采样
+
+- 旧稳定读取仅作用于 power_supply 单属性；proc 在 DEV_INFO 失败后仍继续读其他寄存器，插拔时还可能混用不同状态。仅在 CHARGER_STABLE_READ 实验目标使用 DEV_INFO → FOD → USB → CHG → CHG → USB → FOD → DEV_INFO。首 ID 不符即停，尾 ID、成对状态、传输错误和保守拒绝的 0xff 均可使窗口无效。首 ID 单独保留，status_window_errno 描述窗口，不代表芯片身份已确认。离线时只复查 FOD 与身份，USB 和 CHG 返回 -ENODATA，不伪造未充电。不能检测两次读取之间同值往返，8 次读也不是原子快照。
+- 未增加寄存器写入、充电控制或总线扫描，不改变冻结候选。UBSan 在线、离线、首 ID 失败及 7 个位置超时、变化、全 FF 通过；原双充电器回归通过。p345_chg11401 本地 Kleaf Thin-LTO 通过，ELF 具备主副诊断回调和 paired 格式串。未验证手机 DEV_INFO、ACK 或实际 VBUS。
+- 9270c9bb19b20577be3f6b1dd128bdf678bdfa44，patch 180，common 7f3cbe9e89a5044e415abed54498f5bd56365d96，tree 9142423545bea143aae0f57f6420a0796113fc30。托管 52949431361 已发起。仅离线内核。
+C114 收尾：CI 52949430758 与托管 52949431361 均成功，Windows 13/13 校验一致。
+
+## 154. P3-C.115 — E8.1 同次 VBIF 与 NTC 取证
+
+仅独占实验供电节点成功绑定且启用 BEGONIA_E81_CALIBRATED 时提供 ntc_sample 只读属性。一次读取在电量计互斥锁内执行 VBIF → NTC → VBIF，输出结束时刻、耗时、三次 mV、阻值及 0.1°C 温度。沿用电压范围、漂移与 105 ms 新鲜度检查；睡眠、停机、超时、漂移或 ADC 不确定时不发布部分值。该读取会触发三次 ADC 转换，不是被动缓存；未接管充电，未自动启用 DT，不代表完成真机温度校准。
+
+修复旧主机夹具缺失 bus 导致的编译失败，实测锁存 60 ms、超限与时间回退；UBSan 三次选通故障、漂移、4096 VBIF 码及电流回归通过。会话重启后原任务句柄失效，按本地 p351_fg11501 实物复核 Image、Image.gz、vmlinux、配置四项摘要、三项 ELF 符号与输出格式串，两份内核源码逐字节一致。patch 181，common 1c22c1583ccba03ab5073bab3965b2841dd02378，tree be34522a2658419c2e9d9224188a72d890eb1d31。仅离线开发内核。

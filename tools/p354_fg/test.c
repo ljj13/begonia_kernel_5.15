@@ -3,7 +3,7 @@
 #include "sim.inc"
 #define NSEC_PER_MSEC 1000000
 #define NSEC_PER_USEC 1000
-struct bfg { struct bfg_adc adc; u32 drift_mv, rfg, tune; };
+struct bfg { struct bfg_adc adc; struct bfg_bus bus; u32 drift_mv, rfg, tune; };
 static u64 clock_ns[2];
 static int pos;
 static u64 ktime_get_boottime_ns(void)
@@ -49,6 +49,18 @@ int main(void)
 	run(19, 0, 0, 0);
 	assert(bfg_sample(&b, &raw) == -EIO && !b.dirty && !s.ctl && !s.on);
 	assert(!memcmp(&raw, &before, sizeof(raw)));
+	for (i = 0; i < 3; i++) {
+		struct sim hw = { .on = 1 };
+		struct bfg_raw sample;
+		u64 start = 7, end = 8;
+		g.bus = (struct bfg_bus){ .ctx=&hw, .read=rd, .update=wr, .wait=wait_ack };
+		pos = 0;
+		clock_ns[0] = 100000000;
+		clock_ns[1] = i == 2 ? 99999999 : 160000000 + i;
+		assert(fg_latch_window(&g, &sample, &start, &end) == (i ? -ESTALE : 0));
+		assert(pos == 2 && !hw.ctl && !g.bus.dirty);
+		assert(start == (i ? 7 : 100) && end == (i ? 8 : 160));
+	}
 	for (i = 0; i < 2; i++) {
 		s64 limit = i ? 105000000 : 35500000;
 		freshness(i, -1, -ESTALE);

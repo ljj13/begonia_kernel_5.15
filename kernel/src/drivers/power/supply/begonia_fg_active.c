@@ -562,12 +562,56 @@ static void fg_shutdown(struct platform_device *pdev)
 	fg_cleanup(platform_get_drvdata(pdev));
 }
 
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+/* A single read returns one bracket, never a mix of power_supply queries. */
+static ssize_t ntc_sample_show(struct device *dev,
+			       struct device_attribute *attr, char *buf)
+{
+	struct bfg *g = dev_get_drvdata(dev);
+	struct bfg_ntc_sample s;
+	u64 start, end;
+	int ret;
+
+	mutex_lock(&g->lock);
+	if (g->stopped || g->sleeping) {
+		ret = g->stopped ? -ESHUTDOWN : -EHOSTDOWN;
+		goto unlock;
+	}
+	start = ktime_get_boottime_ns();
+	ret = bfg_ntc_sample(&g->adc, g->drift_mv, &s);
+	end = ktime_get_boottime_ns();
+	if (ret)
+		goto unlock;
+	if (end < start || end - start > BFG_TEMP_MAX_NS) {
+		ret = -ESTALE;
+		goto unlock;
+	}
+	ret = sysfs_emit(buf, "boottime_ns=%llu duration_ns=%llu vbif_before_mv=%d ntc_mv=%d vbif_after_mv=%d resistance_ohm=%d temp_decic=%d\n",
+			 end, end - start, s.first_mv, s.ntc_mv, s.last_mv,
+			 s.ohms, s.tenths);
+unlock:
+	mutex_unlock(&g->lock);
+	return ret;
+}
+static DEVICE_ATTR_RO(ntc_sample);
+static struct attribute *fg_diag_attrs[] = {
+	&dev_attr_ntc_sample.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(fg_diag);
+#endif
+
 static const struct of_device_id fg_ids[] = {
 	{ .compatible = "xiaomi,begonia-mt6359-fg-lab" }, {}
 };
 MODULE_DEVICE_TABLE(of, fg_ids);
 static struct platform_driver fg_driver = {
-	.driver = { .name = "begonia-fg-lab", .of_match_table = fg_ids, .pm = &fg_pm },
+	.driver = {
+		.name = "begonia-fg-lab", .of_match_table = fg_ids, .pm = &fg_pm,
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+		.dev_groups = fg_diag_groups,
+#endif
+	},
 	.probe = fg_probe, .shutdown = fg_shutdown,
 };
 module_platform_driver(fg_driver);

@@ -52,9 +52,14 @@ static int bfg_convert(struct bfg_adc *adc, unsigned int ch, int *mv)
 /* Bracket the thermistor with fresh rail measurements. The optional
  * drift budget is a lab acceptance criterion in mV, not a PMIC limit.
  */
-static int bfg_temperature(struct bfg_adc *adc, unsigned int budget, int *out)
+struct bfg_ntc_sample {
+	int first_mv, ntc_mv, last_mv, ohms, tenths;
+};
+
+static int bfg_ntc_sample(struct bfg_adc *adc, unsigned int budget,
+			  struct bfg_ntc_sample *out)
 {
-	int first, last, ntc, rail, ret;
+	int first, last, ntc, rail, ret, temp;
 	u64 ohms;
 
 	ret = bfg_convert(adc, 11, &first);
@@ -73,6 +78,23 @@ static int bfg_temperature(struct bfg_adc *adc, unsigned int budget, int *out)
 	ohms = div_u64((u64)ntc * BEGONIA_BAT_TEMP_PULLUP_OHM, rail - ntc);
 	if (ohms < 3014 || ohms > 195652)
 		return -ERANGE;
-	return begonia_bat_ntc_res_to_temp_tenths(ohms, out);
+	ret = begonia_bat_ntc_res_to_temp_tenths(ohms, &temp);
+	if (ret)
+		return ret;
+	*out = (struct bfg_ntc_sample) {
+		.first_mv = first, .ntc_mv = ntc, .last_mv = last,
+		.ohms = ohms, .tenths = temp,
+	};
+	return 0;
+}
+
+static int bfg_temperature(struct bfg_adc *adc, unsigned int budget, int *out)
+{
+	struct bfg_ntc_sample sample;
+	int ret = bfg_ntc_sample(adc, budget, &sample);
+
+	if (!ret)
+		*out = sample.tenths;
+	return ret;
 }
 #endif

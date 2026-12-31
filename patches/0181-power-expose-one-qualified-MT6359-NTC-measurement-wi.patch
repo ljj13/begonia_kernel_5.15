@@ -1,0 +1,119 @@
+From 1c22c1583ccba03ab5073bab3965b2841dd02378 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Fri, 1 Jan 2027 01:09:31 +0800
+Subject: [PATCH] power: expose one qualified MT6359 NTC measurement with rail
+ brackets
+
+---
+ drivers/power/supply/begonia_fg_active.c | 46 +++++++++++++++++++++++-
+ drivers/power/supply/begonia_fg_adc.h    | 28 +++++++++++++--
+ 2 files changed, 70 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/power/supply/begonia_fg_active.c b/drivers/power/supply/begonia_fg_active.c
+index 65a5829cf..aa69bea12 100644
+--- a/drivers/power/supply/begonia_fg_active.c
++++ b/drivers/power/supply/begonia_fg_active.c
+@@ -562,12 +562,56 @@ static void fg_shutdown(struct platform_device *pdev)
+ 	fg_cleanup(platform_get_drvdata(pdev));
+ }
+ 
++#ifdef CONFIG_BEGONIA_E81_CALIBRATED
++/* A single read returns one bracket, never a mix of power_supply queries. */
++static ssize_t ntc_sample_show(struct device *dev,
++			       struct device_attribute *attr, char *buf)
++{
++	struct bfg *g = dev_get_drvdata(dev);
++	struct bfg_ntc_sample s;
++	u64 start, end;
++	int ret;
++
++	mutex_lock(&g->lock);
++	if (g->stopped || g->sleeping) {
++		ret = g->stopped ? -ESHUTDOWN : -EHOSTDOWN;
++		goto unlock;
++	}
++	start = ktime_get_boottime_ns();
++	ret = bfg_ntc_sample(&g->adc, g->drift_mv, &s);
++	end = ktime_get_boottime_ns();
++	if (ret)
++		goto unlock;
++	if (end < start || end - start > BFG_TEMP_MAX_NS) {
++		ret = -ESTALE;
++		goto unlock;
++	}
++	ret = sysfs_emit(buf, "boottime_ns=%llu duration_ns=%llu vbif_before_mv=%d ntc_mv=%d vbif_after_mv=%d resistance_ohm=%d temp_decic=%d\n",
++			 end, end - start, s.first_mv, s.ntc_mv, s.last_mv,
++			 s.ohms, s.tenths);
++unlock:
++	mutex_unlock(&g->lock);
++	return ret;
++}
++static DEVICE_ATTR_RO(ntc_sample);
++static struct attribute *fg_diag_attrs[] = {
++	&dev_attr_ntc_sample.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(fg_diag);
++#endif
++
+ static const struct of_device_id fg_ids[] = {
+ 	{ .compatible = "xiaomi,begonia-mt6359-fg-lab" }, {}
+ };
+ MODULE_DEVICE_TABLE(of, fg_ids);
+ static struct platform_driver fg_driver = {
+-	.driver = { .name = "begonia-fg-lab", .of_match_table = fg_ids, .pm = &fg_pm },
++	.driver = {
++		.name = "begonia-fg-lab", .of_match_table = fg_ids, .pm = &fg_pm,
++#ifdef CONFIG_BEGONIA_E81_CALIBRATED
++		.dev_groups = fg_diag_groups,
++#endif
++	},
+ 	.probe = fg_probe, .shutdown = fg_shutdown,
+ };
+ module_platform_driver(fg_driver);
+diff --git a/drivers/power/supply/begonia_fg_adc.h b/drivers/power/supply/begonia_fg_adc.h
+index f64a6b324..05de43f39 100644
+--- a/drivers/power/supply/begonia_fg_adc.h
++++ b/drivers/power/supply/begonia_fg_adc.h
+@@ -52,9 +52,14 @@ static int bfg_convert(struct bfg_adc *adc, unsigned int ch, int *mv)
+ /* Bracket the thermistor with fresh rail measurements. The optional
+  * drift budget is a lab acceptance criterion in mV, not a PMIC limit.
+  */
+-static int bfg_temperature(struct bfg_adc *adc, unsigned int budget, int *out)
++struct bfg_ntc_sample {
++	int first_mv, ntc_mv, last_mv, ohms, tenths;
++};
++
++static int bfg_ntc_sample(struct bfg_adc *adc, unsigned int budget,
++			  struct bfg_ntc_sample *out)
+ {
+-	int first, last, ntc, rail, ret;
++	int first, last, ntc, rail, ret, temp;
+ 	u64 ohms;
+ 
+ 	ret = bfg_convert(adc, 11, &first);
+@@ -73,6 +78,23 @@ static int bfg_temperature(struct bfg_adc *adc, unsigned int budget, int *out)
+ 	ohms = div_u64((u64)ntc * BEGONIA_BAT_TEMP_PULLUP_OHM, rail - ntc);
+ 	if (ohms < 3014 || ohms > 195652)
+ 		return -ERANGE;
+-	return begonia_bat_ntc_res_to_temp_tenths(ohms, out);
++	ret = begonia_bat_ntc_res_to_temp_tenths(ohms, &temp);
++	if (ret)
++		return ret;
++	*out = (struct bfg_ntc_sample) {
++		.first_mv = first, .ntc_mv = ntc, .last_mv = last,
++		.ohms = ohms, .tenths = temp,
++	};
++	return 0;
++}
++
++static int bfg_temperature(struct bfg_adc *adc, unsigned int budget, int *out)
++{
++	struct bfg_ntc_sample sample;
++	int ret = bfg_ntc_sample(adc, budget, &sample);
++
++	if (!ret)
++		*out = sample.tenths;
++	return ret;
+ }
+ #endif

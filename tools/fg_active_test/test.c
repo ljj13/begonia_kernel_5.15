@@ -98,6 +98,21 @@ int main(void)
 	assert(bfg_stop(&b)==-EIO && b.restore_off);
 	s.ignored = 0;
 	assert(!bfg_stop(&b) && !b.restore_off);
+	for (i=0; i<=4; i++) {
+		struct regmap m = { .bad=i, .drift=i==4?10:0 };
+		struct bfg_adc adc = { .map=&m };
+		struct bfg_ntc_sample t = { -1,-1,-1,-1,-1 };
+		int rc=bfg_ntc_sample(&adc,5,&t);
+		if (!i) {
+			assert(!rc && m.count==3 && t.first_mv==2800 && t.last_mv==2800);
+			assert(t.ntc_mv==822 && t.ohms==822*BEGONIA_BAT_TEMP_PULLUP_OHM/1978);
+			assert(t.tenths>=230 && t.tenths<=260);
+		} else {
+			assert(rc==(i==4?-EAGAIN:-EIO));
+			assert(t.first_mv==-1 && t.last_mv==-1 && t.ntc_mv==-1 && t.ohms==-1 && t.tenths==-1);
+		}
+	}
+	puts("PASS NTC single bracket: 3 conversions, 3 strobe failures and drift rejection");
 	for (i=0; i<8; i++) {
 		struct regmap m = { .stale=i==1, .never=i==2, .bad=i-2, .drift=i==6?10:0, .fail_read=i==7 };
 		struct bfg_adc adc = { .map=&m };
