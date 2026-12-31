@@ -5,6 +5,45 @@
 
 typedef int (*bc_read_fn)(void *, unsigned int);
 
+/* Proc reads need a single qualification window across BOTH status bytes.
+ * Keep the first identity available for diagnostics on subsequent errors.
+ */
+static inline int bc_window(void *ctx, bc_read_fn rd, int expected,
+			    int first, u8 *fod, u8 *usb, u8 *chg)
+{
+	static const unsigned int regs[] = {
+		BEGONIA_MT6360_REG_FOD_STAT, BEGONIA_MT6360_REG_USB_STATUS1,
+		BEGONIA_MT6360_REG_CHG_STAT, BEGONIA_MT6360_REG_CHG_STAT,
+		BEGONIA_MT6360_REG_USB_STATUS1, BEGONIA_MT6360_REG_FOD_STAT,
+		BEGONIA_MT6360_REG_DEV_INFO,
+	};
+	int v[7] = { 0 }, i;
+
+	if (first < 0)
+		return first;
+	if (first != expected || begonia_mt6360_check_chip(first))
+		return -ENODEV;
+	for (i = 0; i < 7; i++) {
+		v[i] = rd(ctx, regs[i]);
+		if (v[i] < 0)
+			return v[i];
+		if (v[i] == 0xff)
+			return -ENODATA;
+		if (!i && !begonia_mt6360_vbus_present(v[0]))
+			i = 4; /* disconnected: skip USB and charge state */
+	}
+	if (v[6] != first)
+		return -ENODEV;
+	if (v[0] != v[5] || v[1] != v[4] || v[2] != v[3])
+		return -EAGAIN;
+	*fod = v[0];
+	if (begonia_mt6360_vbus_present(v[0])) {
+		*usb = v[1];
+		*chg = v[2];
+	}
+	return 0;
+}
+
 /* The diagnostic bus permits no writes other than register selection.
  * Bracket a status byte with power detection and chip identity. This
  * rejects observed transitions, not a detach/reattach between reads.

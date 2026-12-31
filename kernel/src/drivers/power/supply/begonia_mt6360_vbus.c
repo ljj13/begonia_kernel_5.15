@@ -176,6 +176,11 @@ static struct i2c_adapter *begonia_mt6360_find_adapter(
 	return NULL;
 }
 
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
+#include "begonia_charge_sample.h"
+static int bc_pmu_read(void *ctx, unsigned int reg);
+#endif
+
 static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
 {
 	struct i2c_client *client;
@@ -233,9 +238,18 @@ static int begonia_mt6360_proc_show(struct seq_file *m, void *v)
 	}
 
 	ret_id = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_DEV_INFO, &dev_info);
+#ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
+	ret_vbus = bc_window(client, bc_pmu_read, g_chip_id_raw, ret_id ?: dev_info,
+			     &fod_stat, &usb_status1, &chg_stat);
+	ret_usb = ret_chg = ret_vbus;
+	if (!ret_vbus && !begonia_mt6360_vbus_present(fod_stat))
+		ret_usb = ret_chg = -ENODATA;
+	seq_printf(m, "status_window=paired status_window_errno=%d\n", ret_vbus);
+#else
 	ret_vbus = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_FOD_STAT, &fod_stat);
 	ret_usb = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_USB_STATUS1, &usb_status1);
 	ret_chg = begonia_mt6360_read_reg(client, BEGONIA_MT6360_REG_CHG_STAT, &chg_stat);
+#endif
 	seq_printf(m, "client_present=1 source=mt6360_pmu@i2c-%d:0x%02x mt6360_addr=0x%02x\n",
 		   client->adapter->nr, client->addr, client->addr);
 	seq_printf(m, "read_only=1 register_writes=0 bus_scans=0 power_supply=%s\n",
@@ -300,7 +314,6 @@ static const struct proc_ops begonia_mt6360_proc_ops = {
 };
 
 #ifdef CONFIG_BEGONIA_CHARGER_STABLE_READ
-#include "begonia_charge_sample.h"
 static int bc_pmu_read(void *ctx, unsigned int reg)
 {
 	u8 raw;
