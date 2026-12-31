@@ -12,6 +12,17 @@ int main(void)
 	unsigned int i, j;
 	struct e9_failure rows[12][4] = {0};
 	for (i = 0; i < ARRAY_SIZE(e9_names); i++) {
+		struct e9_launch l = {0};
+		assert(e9_launch_update(&l, 0));
+		l.pending = true;
+		assert(!e9_launch_update(&l, 0));
+		assert(!l.pending && l.after_failure == 1);
+		assert(!e9_launch_update(&l, 50));
+		assert(l.count == 3 && !l.first_ns && l.last_ns == 50 && l.after_failure == 1);
+		l.count = l.after_failure = ~(u64)0;
+		l.pending = true;
+		assert(!e9_launch_update(&l, 60) && !l.pending);
+		assert(l.count == ~(u64)0 && l.after_failure == ~(u64)0 && l.last_ns == 60);
 		for (j = 0; j < 4; j++) {
 			struct e9_failure *r = &rows[e9_index(e9_names[i].path)][j];
 			int k;
@@ -27,6 +38,7 @@ int main(void)
 			assert(r->count == ~(u64)0 && r->past_commit == ~(u64)0);
 		}
 	}
+	puts("PASS 12 launch slots, equal timestamp order, pending clear, saturation");
 	puts("PASS 48 exec failure slots x 4095 negative results, zero and saturation");
 	assert(!strcmp(e9_label(path), "health21"));
 	for (i=0;i<sizeof(path)-1;i++)

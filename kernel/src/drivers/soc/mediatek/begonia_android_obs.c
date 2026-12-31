@@ -266,6 +266,7 @@ static void e9_note_mount(int tgid, const char *point, unsigned long flags, int 
 /* Reserve one notice per label per boot even during an init restart storm. */
 static const char * const e9_steps[E9_PHASES] = { "creds", "open", "security", "image" };
 static struct e9_failure e9_errors[ARRAY_SIZE(e9_names)][E9_PHASES];
+static struct e9_launch e9_launches[ARRAY_SIZE(e9_names)];
 
 void e9_exec_failure(const char *path, enum e9_phase phase, int rc, bool fatal)
 {
@@ -283,6 +284,7 @@ void e9_exec_failure(const char *path, enum e9_phase phase, int rc, bool fatal)
 	spin_lock_irqsave(&aobs_lock, flags);
 	ns = ktime_get_boottime_ns();
 	emit = e9_fail_update(&e9_errors[id][phase], rc, fatal, ns);
+	e9_launches[id].pending = true;
 	spin_unlock_irqrestore(&aobs_lock, flags);
 	if (emit)
 		pr_notice("E9 exec_fail=%s phase=%s rc=%d past_commit=%d ns=%llu\n",
@@ -295,6 +297,15 @@ static void e9_show_errors(struct seq_file *m)
 	unsigned int i, j;
 
 	for (i = 0; i < ARRAY_SIZE(e9_names); i++) {
+		struct e9_launch launch;
+
+		spin_lock_irqsave(&aobs_lock, flags);
+		launch = e9_launches[i];
+		spin_unlock_irqrestore(&aobs_lock, flags);
+		if (launch.count || launch.pending)
+			seq_printf(m, "META\te9_launch_%s\tn=%llu,first_ns=%llu,last_ns=%llu,after_failure=%llu,pending=%u\n",
+				   e9_names[i].label, launch.count, launch.first_ns,
+				   launch.last_ns, launch.after_failure, launch.pending);
 		for (j = 0; j < E9_PHASES; j++) {
 			struct e9_failure row;
 
@@ -310,7 +321,6 @@ static void e9_show_errors(struct seq_file *m)
 	}
 }
 
-static DECLARE_BITMAP(e9_seen, ARRAY_SIZE(e9_names));
 static DEFINE_RATELIMIT_STATE(e9_repeats, DEFAULT_RATELIMIT_INTERVAL,
 			      DEFAULT_RATELIMIT_BURST);
 
@@ -360,9 +370,18 @@ static void aobs_trace_exec(void *ignore, struct task_struct *p,
 	{
 		int id = e9_index(bprm->filename);
 
-		if (id >= 0 && (!test_and_set_bit(id, e9_seen) || __ratelimit(&e9_repeats)))
-			pr_notice("E9 exec=%s pid=%d ppid=%d ns=%llu\n",
-				e9_names[id].label, task_tgid_nr(p), ppid, ktime_get_boottime_ns());
+		if (id >= 0 && (task_tgid_nr(p) == 1 || ppid == 1)) {
+			u64 ns;
+			bool first;
+
+			spin_lock_irqsave(&aobs_lock, irq);
+			ns = ktime_get_boottime_ns();
+			first = e9_launch_update(&e9_launches[id], ns);
+			spin_unlock_irqrestore(&aobs_lock, irq);
+			if (first || __ratelimit(&e9_repeats))
+				pr_notice("E9 exec=%s pid=%d ppid=%d ns=%llu\n",
+					  e9_names[id].label, task_tgid_nr(p), ppid, ns);
+		}
 	}
 #endif
 	stage = aobs_classify_exec(pathbuf, p->comm);

@@ -34,6 +34,29 @@ static inline const char *e9_label(const char *path)
 	return id >= 0 ? e9_names[id].label : NULL;
 }
 
+/* Same label, not necessarily same task. Order under aobs_lock rather
+ * than comparing timestamps: two callbacks can see the same ns value.
+ */
+struct e9_launch {
+	u64 count, first_ns, last_ns, after_failure;
+	bool pending;
+};
+
+static inline bool e9_launch_update(struct e9_launch *row, u64 ns)
+{
+	bool first = !row->count;
+
+	if (first)
+		row->first_ns = ns;
+	if (row->count != ~(u64)0)
+		row->count++;
+	if (row->pending && row->after_failure != ~(u64)0)
+		row->after_failure++;
+	row->pending = false;
+	row->last_ns = ns;
+	return first;
+}
+
 struct e9_failure {
 	u64 count, first_ns, last_ns, past_commit;
 	int first_rc, last_rc;
