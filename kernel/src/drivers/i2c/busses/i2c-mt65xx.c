@@ -251,6 +251,7 @@ struct mtk_i2c {
 	unsigned int probe_ref_hz;
 	bool pmu_replanned;
 	bool pmu_verified;
+	bool pmu_c102_used;
 	int linux_irq;
 #endif
 	unsigned int clk_src_div;
@@ -928,7 +929,23 @@ static int begonia_pmu_plan(struct mtk_i2c *i2c, unsigned int parent_clk)
 /* Only the exact MT6785 I2C5 fallback selected above. The adapter lock
  * serializes this check. Neither retime a running bus nor retry a NACK.
  */
-static int begonia_pmu_preflight(struct mtk_i2c *i2c)
+/* C102 observed this pair together, not proof of two don't-care bits.
+ * Opt in only at boot. Permit one DEV_INFO address-select + one-byte
+ * read, never a register write or subsequent charger/ADC accesses.
+ */
+static bool c102_id_probe;
+module_param_named(c102_id_probe, c102_id_probe, bool, 0400);
+
+static bool begonia_dev_info_only(const struct i2c_msg *m, int num)
+{
+	return num == 2 && m && m[0].addr == 0x34 && m[1].addr == 0x34 &&
+	       !m[0].flags && m[1].flags == I2C_M_RD &&
+	       m[0].len == 1 && m[1].len == 1 && m[0].buf && m[1].buf &&
+	       m[0].buf[0] == 0;
+}
+
+static int begonia_pmu_preflight(struct mtk_i2c *i2c,
+				 const struct i2c_msg *msgs, int num)
 {
 	unsigned long before, after;
 	u16 div, h, l, hs, ext, sda;
@@ -937,6 +954,8 @@ static int begonia_pmu_preflight(struct mtk_i2c *i2c)
 
 	if (!i2c->pmu_replanned)
 		return 0;
+	if (c102_id_probe && (i2c->pmu_c102_used || !begonia_dev_info_only(msgs, num)))
+		return -EACCES;
 	before = clk_get_rate(i2c->clk_main);
 	div = mtk_i2c_readw(i2c, OFFSET_CLOCK_DIV);
 	h = mtk_i2c_readw(i2c, OFFSET_TIMING);
@@ -953,12 +972,33 @@ static int begonia_pmu_preflight(struct mtk_i2c *i2c)
 		   ((sda != i2c->ac_timing.sda_timing) << 5);
 	ret = before != i2c->probe_ref_hz || before != after ? -ESTALE :
 		(mismatch ? -EIO : 0);
+	if (c102_id_probe && ret == -EIO && mismatch == 0x28 &&
+	    before == 124800000 && i2c->speed_hz == 400000 &&
+	    !div && h == 0x19 && l == 0x25 && ext == 0x1301 &&
+	    !i2c->ac_timing.hs && i2c->ac_timing.sda_timing == 0x1009 &&
+	    hs == 0x8000 && sda == 0x0009) {
+		if (mtk_i2c_readw(i2c, OFFSET_SDA_TIMING) != sda ||
+		    mtk_i2c_readw(i2c, OFFSET_EXT_CONF) != ext ||
+		    mtk_i2c_readw(i2c, OFFSET_HS) != hs ||
+		    mtk_i2c_readw(i2c, OFFSET_LTIMING) != l ||
+		    mtk_i2c_readw(i2c, OFFSET_TIMING) != h ||
+		    mtk_i2c_readw(i2c, OFFSET_CLOCK_DIV) != div ||
+		    clk_get_rate(i2c->clk_main) != before)
+			ret = -ESTALE;
+		else
+			ret = 0;
+	}
+	if (c102_id_probe && !ret) {
+		i2c->pmu_c102_used = true;
+		begonia_bus_record(E71_PMU,
+			"stage=c102_id_only diff=%#x budget=0\n", mismatch);
+	}
 	if (ret || !i2c->pmu_verified)
 		begonia_bus_record(E71_PMU,
 			"stage=pre_dma rc=%d ref=%lu/%lu plan_ref=%u raw_div=%#x h=%#x l=%#x hs=%#x ext=%#x sda=%#x diff=%#x\n",
 			ret, before, after, i2c->probe_ref_hz, div, h, l, hs,
 			ext, sda, mismatch);
-	i2c->pmu_verified = !ret;
+	i2c->pmu_verified = !ret && !mismatch;
 	return ret;
 }
 #endif
@@ -1262,7 +1302,7 @@ static int mtk_i2c_transfer(struct i2c_adapter *adap,
 	}
 
 #ifdef CONFIG_BEGONIA_E71_BUS_TRACE
-	ret = begonia_pmu_preflight(i2c);
+	ret = begonia_pmu_preflight(i2c, msgs, num);
 	if (ret) {
 		if (num > 0)
 			mtk_i2c_pmu_trace(i2c, msgs, "pre_dma", ret, false, 0);
