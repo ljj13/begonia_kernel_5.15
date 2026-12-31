@@ -15,7 +15,7 @@ def elf(path):
     return b
 
 def pack(out,build,public,fast=False,e72=None,quiet=False):
-    if sum((fast,e72 is not None,quiet))>1:raise ValueError('separate experiments only')
+    if e72 is not None and (fast or quiet):raise ValueError('separate touch experiment only')
     key=base64.b64decode(public.read_bytes().split()[0],validate=True)
     if len(key)!=524 or int.from_bytes(key[:4],'little')!=64 or int.from_bytes(key[-4:],'little')!=65537:
         raise ValueError('expected a single ADB RSA2048 public key')
@@ -55,6 +55,8 @@ def pack(out,build,public,fast=False,e72=None,quiet=False):
 if __name__=='__main__':
     if len(sys.argv)==6 and sys.argv[4]=='--e72-csot':
         pack(*map(Path,sys.argv[1:4]),e72=Path(sys.argv[5]))
+    elif sys.argv[4:]==['--fast-lab','--challenge-first']:
+        pack(*map(Path,sys.argv[1:4]),fast=True,quiet=True)
     elif sys.argv[4:]==['--challenge-first']:
         pack(*map(Path,sys.argv[1:4]),quiet=True)
     elif sys.argv[4:] in ([],['--fast-lab']):

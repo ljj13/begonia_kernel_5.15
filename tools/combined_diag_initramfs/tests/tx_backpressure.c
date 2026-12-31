@@ -16,6 +16,8 @@ static uint64_t tick = 1000;
 static char wire[16384];
 static size_t used, max_write = sizeof(wire);
 static int interrupts, stalls, fail_after = -1;
+static int failure = EIO;
+static short events = POLLOUT;
 
 int fake_clock(clockid_t id, struct timespec *ts)
 {
@@ -35,12 +37,14 @@ int fake_poll(struct pollfd *fds, nfds_t count, int ms)
     }
     assert(count == 1 && fds);
     tick++;
-    fds->revents = POLLOUT;
+    fds->revents = events;
     return 1;
 }
 
 ssize_t fake_write(int fd, const void *data, size_t n)
 {
+    if (fd == 1)
+        return (ssize_t)n;
     assert(fd == g_acm_fd);
     if (interrupts) {
         interrupts--;
@@ -54,7 +58,9 @@ ssize_t fake_write(int fd, const void *data, size_t n)
         return -1;
     }
     if (fail_after >= 0 && used >= (size_t)fail_after) {
-        errno = EIO;
+        if (!failure)
+            return 0;
+        errno = failure;
         return -1;
     }
     if (n > max_write)
@@ -86,7 +92,10 @@ int main(void)
     used = 0;
     fail_after = 2;
     assert(acm_write_all(line, len, 100) == -EIO && g_b3_resync);
-    assert(acm_write_all(line, len, 100) == -EIO && g_b3_resync);
+    assert(g_io.sys_errno == EIO && g_io.done == 2 && g_io.shorts == 1);
+    failure = ENOSPC;
+    assert(acm_write_all(line, len, 100) == -ENOSPC && g_b3_resync);
+    assert(!strcmp(g_io.op, "delimiter") && g_io.sys_errno == ENOSPC);
     fail_after = -1;
     acm_send_hello("acm_open");
     assert(strstr(wire, "B3\nB3|3|0000002a|4|") == wire && strstr(wire, "|HELLO|"));
@@ -100,19 +109,50 @@ int main(void)
     stalls = 0;
     max_write = sizeof(wire);
     /* Cross 900 virtual seconds: each new burst starts without banked credit. */
+    g_tx_bytes = 0;
     for (unsigned i = 0; i < 901; i++) {
         tick += 1000;
         uint64_t start = tick;
+        size_t burst = g_tx_bytes < B3_STARTUP_BYTES ? B3_STARTUP_BURST : B3_BURST_BYTES;
         used = 0;
         assert(acm_write_raw(block, 1024, 100) == 1024);
-        assert(acm_write_raw(block, 7168, 100) == 7168);
-        assert(tick - start == 3 * B3_BURST_MS && used == sizeof(block));
+        assert(acm_write_raw(block, 7168, 150) == 7168);
+        assert(tick - start == (sizeof(block) / burst - 1) * B3_BURST_MS && used == sizeof(block));
     }
     g_wire_proto = 2;
     used = 0;
     max_write = 2;
     fail_after = 2;
+    assert(acm_write_all(line, len, 100) == -ENOSPC);
+    assert(g_io.sys_errno == ENOSPC && g_io.done == 2);
+    used = 0;
+    failure = 0;
     assert(acm_write_all(line, len, 100) == -EIO);
-    puts("PASS short write, EINTR/EAGAIN deadlines, torn delimiter, 901 virtual bursts, v2");
+    assert(!strcmp(g_io.cause, "zero_write") && !g_io.sys_errno && g_io.done == 2);
+    used = 0;
+    g_wire_proto = 3;
+    tick += 1000;
+    failure = EAGAIN;
+    fail_after = 4;
+    assert(acm_write_all(line, len, 5) == -ETIMEDOUT && g_b3_resync);
+    assert(!strcmp(g_io.cause, "deadline") && !g_io.sys_errno && g_io.done == 4);
+    assert(!strcmp(wire, "B3|3"));
+    events = POLLHUP;
+    assert(acm_write_all(line, len, 100) == -EPIPE && g_b3_resync);
+    assert(g_io.revents == POLLHUP && !g_io.sys_errno);
+    int pp[2];
+    assert(pipe2(pp, O_NONBLOCK) == 0);
+    g_acm_fd = pp[0];
+    g_wait_hello = true;
+    acm_poll_input();
+    assert(g_acm_fd == pp[0]);
+    close(pp[1]);
+    acm_poll_input();
+    assert(g_acm_fd == -1 && !strcmp(g_io.cause, "eof") && !g_io.sys_errno);
+    g_acm_fd = open("/dev/null", O_WRONLY);
+    assert(g_acm_fd >= 0);
+    acm_poll_input();
+    assert(g_acm_fd == -1 && !strcmp(g_io.op, "read") && g_io.sys_errno == EBADF);
+    puts("PASS short writes, syscall errors, synthetic errors, deadlines, torn delimiter, 901 virtual bursts, v2, EOF/read");
     return 0;
 }

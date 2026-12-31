@@ -377,6 +377,23 @@ static uint64_t g_b3_window_ms;
 static size_t g_b3_used;
 static bool g_b3_resync;
 
+/* Single-threaded PID1: snapshot the failing operation before close/logging.
+ * errno in ACM_SERIAL_CLOSED is the result code; sys_errno is zero for
+ * locally generated results. Progress is in wire bytes for this operation. */
+static struct acm_io_status {
+    const char *op, *cause;
+    size_t done, want;
+    unsigned shorts, revents;
+    int sys_errno;
+} g_io;
+
+static int acm_error(const char *cause, int code, int sys_errno)
+{
+    g_io.cause = cause;
+    g_io.sys_errno = sys_errno;
+    return -code;
+}
+
 /* Protocol-only ACM writer. A short write is progress on this exact frame,
  * never permission to restart it. Use one deadline even on repeated EINTR. */
 static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
@@ -385,8 +402,9 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
     size_t off = 0;
     uint64_t deadline;
 
+    g_io = (struct acm_io_status){ .op = "write", .want = len };
     if (fd < 0)
-        return -ENODEV;
+        return acm_error("no_fd", ENODEV, 0);
     if (len == 0)
         return 0;
 #ifdef USBDIAG_SIM
@@ -394,7 +412,7 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
         const char *offline = getenv("USBDIAG_SIM_ACM_OFFLINE");
 
         if (offline && *offline && access(offline, F_OK) == 0)
-            return -EIO;
+            return acm_error("sim_offline", EIO, 0);
     }
 #endif
     deadline = mono_ms() + budget_ms;
@@ -404,7 +422,7 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
         ssize_t n;
 
         if (stamp >= deadline)
-            return off ? (ssize_t)off : -ETIMEDOUT;
+            return acm_error("deadline", ETIMEDOUT, 0);
         if (g_wire_proto == 3) {
             /* R2 lost data within the first 382 KiB. Pace the first
              * 512 KiB of actual writes, including the initial backlog. */
@@ -419,7 +437,7 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
                 if (wake > deadline)
                     wake = deadline;
                 if (poll(NULL, 0, (int)(wake - stamp)) < 0 && errno != EINTR)
-                    return off ? (ssize_t)off : -errno;
+                    return acm_error("pace_poll", errno, errno);
                 continue;
             }
             if (want > limit - g_b3_used)
@@ -428,7 +446,10 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
         n = write(fd, buf + off, want);
 
         if (n > 0) {
+            if ((size_t)n < want)
+                g_io.shorts++;
             off += (size_t)n;
+            g_io.done = off;
             if (g_wire_proto == 3)
                 g_b3_used += (size_t)n;
             g_tx_bytes += (unsigned long long)n;
@@ -442,7 +463,7 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
             int rem, pr;
 
             if (now >= deadline)
-                return off ? (ssize_t)off : -ETIMEDOUT;
+                return acm_error("deadline", ETIMEDOUT, 0);
             rem = (int)(deadline - now);
             if (rem > 500)
                 rem = 500;
@@ -451,17 +472,20 @@ static ssize_t acm_write_raw(const char *buf, size_t len, unsigned budget_ms)
             pfd.revents = 0;
             pr = poll(&pfd, 1, rem);
             if (pr > 0) {
-                if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))
-                    return off ? (ssize_t)off : -EPIPE;
+                if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                    g_io.revents = (unsigned short)pfd.revents;
+                    return acm_error("poll_event", EPIPE, 0);
+                }
                 continue;
             }
             if (pr == 0)
                 continue;
             if (errno == EINTR)
                 continue;
-            return off ? (ssize_t)off : -errno;
+            return acm_error("poll", errno, errno);
         }
-        return off ? (ssize_t)off : -(n < 0 ? errno : EIO);
+        return n < 0 ? acm_error("syscall", errno, errno) :
+                       acm_error("zero_write", EIO, 0);
     }
     return (ssize_t)off;
 }
@@ -513,10 +537,9 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
     size_t off = 0;
     ssize_t total = 0;
 
-    if (g_wire_proto != 3) {
-        ssize_t wr = acm_write_raw(buf, len, budget_ms);
-        return wr >= 0 && (size_t)wr != len ? -EIO : wr;
-    }
+    if (g_wire_proto != 3)
+        return acm_write_raw(buf, len, budget_ms);
+    g_io = (struct acm_io_status){ .op = "encode", .cause = "no_fd" };
     if (g_acm_fd < 0)
         return -ENODEV;
     if (len == 0)
@@ -540,15 +563,16 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
         int fn;
         ssize_t wr;
 
+        g_io = (struct acm_io_status){ .op = "encode", .cause = "invalid_frame" };
         if (!sp && l && buf[off + l - 1] == '\n')
             tl = l - 1u;
         if (tl == 0 || tl >= sizeof(typ))
-            return total ? total : -EINVAL;
+            return -EINVAL;
         for (i = 0; i < tl; i++) {
             char c = buf[off + i];
             if (!(isupper((unsigned char)c) || isdigit((unsigned char)c) ||
                   c == '_' || c == '-'))
-                return total ? total : -EINVAL;
+                return -EINVAL;
             typ[i] = c;
         }
         typ[tl] = '\0';
@@ -557,7 +581,7 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
             tl = 5;
         }
         if (l > (sizeof(b64) / 4u) * 3u)
-            return total ? total : -E2BIG;
+            return -E2BIG;
         b64n = b3_b64_encode((const unsigned char *)(buf + off), l, b64);
         b64[b64n] = '\0';
         crc = b3_crc32((const unsigned char *)(buf + off), l);
@@ -567,22 +591,21 @@ static ssize_t acm_write_all(const char *buf, size_t len, unsigned budget_ms)
                       g_v3_session, seq, (unsigned long long)mono_ms(), typ,
                       (unsigned long)l, crc, b64);
         if (fn <= 0 || (size_t)fn >= sizeof(frame))
-            return total ? total : -E2BIG;
+            return -E2BIG;
         /* Never append a new HELLO or END to a known incomplete B3 line.
          * A delimiter is not an acknowledgement: retain the sequence gap. */
         if (g_b3_resync) {
-            if (acm_write_raw("\n", 1, 100) != 1)
-                return total ? total : -EIO;
+            wr = acm_write_raw("\n", 1, 100);
+            if (wr < 0) {
+                g_io.op = "delimiter";
+                return wr;
+            }
             g_b3_resync = false;
         }
         wr = acm_write_raw(frame, (size_t)fn, budget_ms);
-        if (wr < 0)
-            return total ? total : wr;
-        /* A torn B3 envelope cannot be resumed at the next inner line.  Report
-         * failure instead of counting envelope bytes as acknowledged input. */
-        if (wr != (ssize_t)fn) {
-            g_b3_resync = true;
-            return total ? total : -EIO;
+        if (wr < 0) {
+            g_b3_resync = g_io.done != 0;
+            return wr;
         }
         total += (ssize_t)l;
         off += l;
@@ -754,8 +777,10 @@ static void acm_note_failure(int err)
     g_acm_reopens++;
     g_cmd_len = 0;
     g_cmd_overflow = false;
-    log_line("ACM_SERIAL_CLOSED errno=%d(%s) action=reopen session=%u",
-             err, errno_name(err), g_acm_sessions);
+    log_line("ACM_SERIAL_CLOSED errno=%d(%s) action=reopen session=%u "
+             "op=%s cause=%s sys_errno=%d done=%zu want=%zu shorts=%u revents=0x%x",
+             err, errno_name(err), g_acm_sessions, g_io.op, g_io.cause,
+             g_io.sys_errno, g_io.done, g_io.want, g_io.shorts, g_io.revents);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1895,7 +1920,7 @@ static bool try_open_acm(void)
     acm_send_hello("acm_open");
     acm_replay_ring("acm_open");
     send_status_frame("acm_open");
-    return true;
+    return g_acm_fd >= 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2910,10 +2935,6 @@ static int detail_send_line(const char *line, size_t len)
         acm_note_failure((int)-wr);
         return 0;
     }
-    if ((size_t)wr != len) {
-        acm_note_failure(EIO);
-        return 0;
-    }
     return 1;
 }
 
@@ -3667,6 +3688,8 @@ static void acm_poll_input(void)
 {
     char buf[128];
 
+    if (g_acm_fd < 0)
+        return;
 #ifdef USBDIAG_SIM
     const char *hp = getenv("USBDIAG_SIM_HOSTIN");
 
@@ -3676,7 +3699,7 @@ static void acm_poll_input(void)
         g_sim_host_fd = open(hp, O_RDONLY | O_CLOEXEC);
     if (g_sim_host_fd < 0)
         return;
-    for (;;) {
+    while (g_acm_fd >= 0) {
         ssize_t n = read(g_sim_host_fd, buf, sizeof(buf));
 
         if (n > 0) {
@@ -3688,9 +3711,7 @@ static void acm_poll_input(void)
             break;
     }
 #else
-    if (g_acm_fd < 0)
-        return;
-    for (;;) {
+    while (g_acm_fd >= 0) {
         ssize_t n = read(g_acm_fd, buf, sizeof(buf));
 
         if (n > 0) {
@@ -3700,10 +3721,13 @@ static void acm_poll_input(void)
             continue;
         else if (n < 0 && errno == EAGAIN)
             break;
-        else if (n < 0) {
-            acm_note_failure(errno);
-            break;
-        } else {
+        else {
+            /* Nonblocking raw tty (VMIN=1): EOF is a hung-up fd, not
+             * EAGAIN. Waiting for a HELLO on it would stall forever. */
+            int e = n < 0 ? errno : 0;
+            g_io = (struct acm_io_status){ .op = "read", .sys_errno = e,
+                .cause = n < 0 ? "syscall" : "eof", .want = sizeof(buf) };
+            acm_note_failure(e ? e : EPIPE);
             break;
         }
     }
@@ -3723,7 +3747,9 @@ static void unbind_gadget(const char *reason)
         g_acm_fd = -1;
     }
     snprintf(path, sizeof(path), "%s%s/UDC", g_root, G1);
-    r = write_attr_code(path, "", "UDC_UNBIND", "UDC_UNBIND_FAILED");
+    /* Linux 5.15 configfs rejects zero copied bytes with EFAULT before
+     * gadget_dev_desc_UDC_store; its explicit unbind token is "none". */
+    r = write_attr_code(path, "none", "UDC_UNBIND", "UDC_UNBIND_FAILED");
     if (r == 0) {
         g_bound = false;
         g_bound_udc[0] = '\0';
@@ -4429,6 +4455,28 @@ static void dash_sync(void)
     }
 }
 
+static bool exit_ready(enum power_action action)
+{
+#if defined(DIAG_FAST_LAB) && !defined(USBDIAG_SIM)
+    if (action == ACT_FAST) {
+        char buf[16];
+        int fd = open("/sys/class/rtc/rtc0/device/begonia_fast_ready", O_RDONLY | O_CLOEXEC);
+        ssize_t n = fd < 0 ? -1 : read(fd, buf, sizeof(buf));
+        int err = n < 0 ? errno : 0;
+        if (fd >= 0)
+            close(fd);
+        if (getpid() != 1 || power_sent || n != 6 || memcmp(buf, "ready\n", 6)) {
+            log_line("FASTBOOT_PREFLIGHT denied errno=%d bytes=%zd action=stay", err, n);
+            return false;
+        }
+        log_line("FASTBOOT_PREFLIGHT notifier=registered RTC=ready LK=unknown");
+    }
+#else
+    (void)action;
+#endif
+    return true;
+}
+
 static bool do_power_action(enum power_action action)
 {
 #ifdef USBDIAG_SIM
@@ -4600,6 +4648,8 @@ int main(int argc, char **argv)
                 adb_request = -1;
             } else if (got == 1 && (request[0] == 'B' || request[0] == 'R')) {
                 enum power_action act = request[0] == 'B' ? ACT_FAST : ACT_REBOOT;
+                if (!exit_ready(act))
+                    continue;
                 close(adb_request);
                 adb_request = -1;
                 log_line("ADB_PID1_REQUEST action=%s", action_name(act));
@@ -4624,6 +4674,8 @@ int main(int argc, char **argv)
             int sig = (int)g_term_sig;
 
             g_term_sig = 0;
+            if (!exit_ready(g_action))
+                continue;
             log_line("SIGNAL received=%d action=%s", sig,
                      g_action == ACT_STAY ? "stay" : action_name(g_action));
             acm_send_end("signal", action_name(g_action));
@@ -4659,6 +4711,10 @@ int main(int argc, char **argv)
         if (g_host_seen && !g_host_timed_out && g_host_timeout_s > 0 &&
             now - g_last_host_rx_ms >= (uint64_t)g_host_timeout_s * 1000u) {
             g_host_timed_out = true;
+            if (!exit_ready(g_action)) {
+                g_action = ACT_STAY;
+                continue;
+            }
             log_line("HOST_TIMEOUT inactivity_ms=%llu host_timeout_s=%u "
                      "action=%s", (unsigned long long)(now - g_last_host_rx_ms),
                      g_host_timeout_s, action_name(g_action));
@@ -4711,6 +4767,11 @@ int main(int argc, char **argv)
         if (g_timeout_s > 0 && !g_timed_out && deadline_ms > 0 &&
             now >= deadline_ms) {
             /* Final status snapshot immediately before the timeout report. */
+            if (!exit_ready(g_action)) {
+                g_timed_out = true;
+                g_action = ACT_STAY;
+                continue;
+            }
             log_status_line();
             log_line("TIMEOUT elapsed_ms=%llu timeout_s=%u action=%s",
                      (unsigned long long)(now - g_start_ms), g_timeout_s,

@@ -6,7 +6,7 @@ or hardware command, and never archives or edits collector output.  It binds
 only to 127.0.0.1 and only GET/HEAD are allowed.
 
 State is deliberately explicit and mutually exclusive:
-  LIVE        fresh collector heartbeat, connected, not finished
+  LIVE        fresh collector heartbeat, connected, not finished; fresh-HELLO also requires frame progress
   REPLAY      archived/replayed recording (never presented as live)
   SIMULATED   synthetic/demo/long-run fixture (never presented as live)
   DISCONNECTED fresh collector said the session ended; readings are stale
@@ -946,6 +946,25 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     last_update_unix_ms = int(round(last_update_epoch * 1000)) if last_update_epoch is not None else None
     data_age_s = max(0.0, now - last_update_epoch) if last_update_epoch is not None else None
     heartbeat_age_s = max(0.0, now - status_epoch) if status_epoch is not None else None
+    # A collector can keep publishing while its port receives only noise.
+    # Never borrow frame progress from a manifest or a previous session.
+    ka = (current or {}).get('keepalive') or {}
+    identity = (current or {}).get('identity') or {}
+    guarded = ((isinstance(ka, dict) and (ka.get('fresh_rx_stall_limit_s') is not None or
+                                         'valid_frame_age_s' in ka)) or
+               (isinstance(identity, dict) and str(identity.get('reason')).startswith('cmd_hello_')))
+    valid_frame_age_s = None
+    if guarded and status and heartbeat_age_s is not None:
+        active_id = status.get('active_session')
+        if active_id == current.get('session'):
+            for entry in reversed(status.get('sessions') or []):
+                if not isinstance(entry, dict) or entry.get('session') != active_id:
+                    continue
+                live_ka = entry.get('keepalive')
+                age = live_ka.get('valid_frame_age_s') if isinstance(live_ka, dict) else None
+                if type(age) in (int, float) and 0 <= age < 1e12:
+                    valid_frame_age_s = age + heartbeat_age_s
+                break
 
     # --- authoritative state classification ------------------------------------------------
     latest_connected = False
@@ -978,6 +997,11 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
             elif heartbeat_age_s is not None and heartbeat_age_s > stale_after:
                 state = "STALE"
                 state_reason = "collector heartbeat is %.1fs old (limit %.1fs)" % (heartbeat_age_s, stale_after)
+            elif active is True and latest_connected and guarded and (
+                    valid_frame_age_s is None or valid_frame_age_s >= min(15.0, stale_after)):
+                state = "STALE"
+                state_reason = ("no verified valid frame age for active session" if valid_frame_age_s is None else
+                                "last valid same-session B3 frame is %.1fs old" % valid_frame_age_s)
             elif active is True and latest_connected:
                 state = "LIVE"
                 state_reason = "fresh connected collector heartbeat"
@@ -998,6 +1022,8 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
     fresh = state == "LIVE"
     if state == "LIVE":
         notice = "LIVE - fresh collector heartbeat %.1fs ago; connected session is active." % (heartbeat_age_s or 0.0)
+        if guarded:
+            notice += " Last valid same-session B3 frame %.1fs ago." % valid_frame_age_s
     elif state == "STALE":
         notice = "STALE - %s. Showing last valid data from %s. NOT LIVE." % (state_reason or "no fresh heartbeat", last_update_utc or "unknown time")
     elif state == "DISCONNECTED":
@@ -1289,6 +1315,7 @@ def collect_telemetry(out_dir, simulation=False, replay=False, poll_ms=1000, now
             "collector_mode": mode or None,
             "stale_after_s": stale_after,
             "heartbeat_age_s": round(heartbeat_age_s, 3) if heartbeat_age_s is not None else None,
+            "valid_frame_age_s": round(valid_frame_age_s, 3) if valid_frame_age_s is not None else None,
             "data_age_s": round(data_age_s, 3) if data_age_s is not None else None,
             "has_live_status": status is not None,
             "files": {"manifest": manifest is not None, "live_status": status is not None,

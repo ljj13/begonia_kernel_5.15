@@ -58,6 +58,28 @@ def make_live(root: Path, age_s=1.0, finished=False, tool="begonia-usbdiag-colle
 
 
 class LiveStatusProvenanceTests(unittest.TestCase):
+    def test_fresh_hello_requires_same_session_frame_even_with_new_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_live(root)
+            path = root / 'live_status.json'
+            status = json.loads(path.read_text(encoding='utf-8'))
+            now = status['updated_unix_ms'] / 1000 + 1
+            ka = status['sessions'][0]['keepalive'] = {'fresh_rx_stall_limit_s': 15}
+            def snapshot():
+                path.write_text(json.dumps(status), encoding='utf-8')
+                return web.collect_telemetry(root, now_unix=now, stale_after_s=60)
+            self.assertEqual(snapshot()['state'], 'STALE')
+            for age in (None, -1, True, '0', 14, 18):
+                ka['valid_frame_age_s'] = age
+                self.assertEqual(snapshot()['state'], 'STALE')
+            ka['valid_frame_age_s'] = 13
+            live = snapshot()
+            self.assertEqual(live['state'], 'LIVE')
+            self.assertEqual(live['source']['valid_frame_age_s'], 14)
+            status['active_session'] = 2
+            self.assertEqual(snapshot()['state'], 'STALE')
+
     def test_fresh_live_heartbeat_without_manifest_is_live(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

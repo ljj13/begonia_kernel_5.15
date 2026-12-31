@@ -47,6 +47,7 @@ from p331_boundary import SCHEMA as P331_BOUNDARY_SCHEMA, classify_unterminated_
 
 TOOL = "begonia-usbdiag-collector"
 VERSION = "1.6.0"
+FRESH_FRAME_LIMIT_S = 15.0
 COMMANDS_SCHEMA = "begonia-usbdiag-commands/1"
 LIVE_STATUS_SCHEMA = "begonia-usbdiag-live-status/1"
 COLLECTOR_CAPABILITIES = ("command_queue", "command_presets", "staged_commands",
@@ -2595,6 +2596,9 @@ class SessionWriter:
         self.keepalive_last_pong_ok_utc: str | None = None
         self.keepalive_last_ping_utc: str | None = None
         self.last_rx_mono: float | None = None
+        self.last_valid_frame_mono: float | None = None
+        self.last_valid_frame_seq = 0
+        self.valid_frame_count = 0
         self.max_rx_gap_ms: float | None = None
         # Collector 1.3.0: command queue, active connected duration, reboot evidence.
         self.mode: str | None = None
@@ -2872,8 +2876,29 @@ class SessionWriter:
         # A fresh-HELLO device emits 1 Hz heartbeats. After ttyGS reopens,
         # its challenge gate stays silent until we open a new session.
         # Never splice a new handshake onto an incomplete detail transfer.
-        return bool(self.accepted and self.fresh_reason and self.last_rx_mono is not None
-                    and now - self.last_rx_mono >= 15.0)
+        return bool(self.accepted and self.fresh_reason and self.last_valid_frame_mono is not None
+                    and now - self.last_valid_frame_mono >= FRESH_FRAME_LIMIT_S)
+
+    def _note_valid_frame(self, parsed, line_bytes, terminated):
+        # Liveness is narrower than event logging. Use the arrival of the
+        # terminating chunk, not the time spent decoding or flushing a backlog.
+        h = parsed.get('v3')
+        if not (self.fresh_reason and self.accepted and terminated and h and
+                h.get('crc_ok') is True and not h.get('error') and
+                parsed['type'] not in ('BAD_FRAME', 'UNPARSED') and not parsed.get('malformed_tail') and
+                h['session_id'] == self._rx_session_id and line_bytes.isascii() and b'\r' not in line_bytes and
+                re.fullmatch('[1-9][0-9]{0,19}', h['seq']) and
+                re.fullmatch('[0-9]{1,20}', h['timestamp_ms'])):
+            return
+        seq = int(h['seq'])
+        if seq <= self.last_valid_frame_seq:
+            return
+        payload = base64.b64decode(line_bytes[:-1].split(b'|', 8)[8], validate=True)
+        if not payload.endswith(b'\n') or payload.count(b'\n') != 1 or b'\r' in payload:
+            return
+        self.last_valid_frame_mono = self.last_rx_mono
+        self.last_valid_frame_seq = seq
+        self.valid_frame_count += 1
 
     def feed(self, data: bytes) -> None:
         if not data:
@@ -3001,6 +3026,7 @@ class SessionWriter:
         self._pending_events.clear()
 
     def _emit(self, parsed: dict, line_bytes: bytes, host: dict, terminated: bool) -> None:
+        self._note_valid_frame(parsed, line_bytes, terminated)
         event_type = parsed["type"]
         tail_meta = None
         if event_type == "BAD_FRAME" and not terminated:
@@ -3137,7 +3163,13 @@ class SessionWriter:
         st["last_ping_utc"] = self.keepalive_last_ping_utc
         st["last_pong_ok_utc"] = self.keepalive_last_pong_ok_utc
         st["max_rx_gap_ms"] = self.max_rx_gap_ms
-        st["fresh_rx_stall_limit_s"] = 15 if self.fresh_reason else None
+        st["fresh_rx_stall_limit_s"] = FRESH_FRAME_LIMIT_S if self.fresh_reason else None
+        if self.fresh_reason:
+            end = self.disconnected_mono if self.disconnected_mono is not None else time.monotonic()
+            st["valid_frame_count"] = self.valid_frame_count
+            st["last_valid_frame_seq"] = self.last_valid_frame_seq
+            st["valid_frame_age_s"] = (end - self.last_valid_frame_mono
+                                       if self.last_valid_frame_mono is not None else None)
         st["reauthenticate_on_reconnect"] = True
         return st
 
@@ -3152,7 +3184,7 @@ class SessionWriter:
             trigger = "host_stop"
         elif reason == "device_END_frame":
             trigger = "device_session_end"
-        elif reason.startswith("serial_error") or reason in ("rx_silence", "device_reboot", "device_disconnect",
+        elif reason.startswith("serial_error") or reason in ("rx_silence", "valid_frame_timeout", "device_reboot", "device_disconnect",
                                                               "usb_disconnect"):
             trigger = "peer_or_transport"
         else:
@@ -4263,7 +4295,7 @@ def collect_live(args: argparse.Namespace) -> int:
                                                       timeouts_total=keepalive.pong_timeouts)
                                 ctx.log("KEEPALIVE_PONG_TIMEOUT port=%s timeouts=%d" %
                                         (port, keepalive.pong_timeouts))
-                            if not command_busy and keepalive.take_ping(now):
+                            if not command_busy and not writer.fresh_rx_stalled(now) and keepalive.take_ping(now):
                                 try:
                                     ser.write(PING_COMMAND)
                                 except SerialAccessError as exc:
@@ -4403,9 +4435,10 @@ def collect_live(args: argparse.Namespace) -> int:
                         # in-flight command, response/timeout before the next.
                         pump_now = time.monotonic()
                         if commands_sent and writer.fresh_rx_stalled(pump_now):
-                            session_reason = "rx_silence"
-                            ctx.log("RX_SILENCE port=%s gap_s=%.3f close_for_fresh_hello=1" %
-                                    (port, pump_now - writer.last_rx_mono))
+                            rx_gap = pump_now - writer.last_rx_mono
+                            session_reason = "rx_silence" if rx_gap >= FRESH_FRAME_LIMIT_S else "valid_frame_timeout"
+                            ctx.log("%s port=%s gap_s=%.3f valid_frame_gap_s=%.3f close_for_fresh_hello=1" %
+                                    (session_reason.upper(), port, rx_gap, pump_now - writer.last_valid_frame_mono))
                             break
                         if (writer.accepted and commands_sent and command_queue is not None
                                 and (not wait_pong or keepalive.pongs_ok > 0)):
@@ -4497,7 +4530,7 @@ def collect_live(args: argparse.Namespace) -> int:
                     ctx.log("END_RECEIVED continue_after_end=1; waiting for next diagnostic session")
                     break
                 if not args.reconnect:
-                    if session_reason == "rx_silence":
+                    if session_reason in ("rx_silence", "valid_frame_timeout"):
                         exit_reason, exit_code = session_reason, 2
                     else:
                         exit_reason, exit_code = "disconnected_reconnect_disabled", 0

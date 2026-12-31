@@ -5612,3 +5612,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - C102 的 HS bit15 置位、SDA_TIMING bit12 清零不等于已证实硬连线。Suzaku 0d2ec0ae973e 的 HS_HOLD_SEL 用于 LTIMING，mkukuruza 046ff5931370 设置 SDA bit12；不足以放宽通用校验。默认保持严格。实验参数 i2c_mt65xx.c102_id_probe 仅在专用路径对实测成对偏差二次核对，限定一次地址 0x34 寄存器 00 的 WRRD，不放行后续充电写入。未取得新 DEV_INFO 或 VBUS 真值。
 - 3301 速率、六项读回漂移、四项时钟故障、单次准入通过；400 kHz 规划 idiv=1 h=19 l=25。Thin-LTO p349_e7110501；9bfc40bca09ced9b46a6495c525ca285741f701f / patch 174 / common 461d22fcdd238671831d4bfb88b55535f6757d2b tree 5b7f16e2b20067fd03cf057d9364d2c8eee060aa。CI 52911747435、托管 full-build 52911746901 成功。
 - C99 复合 ramdisk；独立解包 63/63，17252352 B，SHA256 ecc21c8ad33bd8711ea57cd7b22be13dcbf76d73c2158d713906ce459bbef993。未操作设备，非授权镜像。
+
+## 145. P3-C.106 — E7.2 独立 CSOT 重建
+
+- 349f17f763162cf45b1ea93cda8fa0cd7beae297，补丁 175，common 1bdcb6d068ba3fa3c59da4b2d33d1f157c082602，tree 7dcb32064ae8bcdc445f33ae53dcf052c3c63b95。p350_e7210601 Thin-LTO，CI 52917320694 / hosted 52917320486 成功。C105 Windows 清单独立复算 17/17。
+- SYN_REPORT 从同一个活动槽读 X/Y，跟随 tracking ID 至抬手才切换，隔离其他 handle 及其断开。真实回调主机测试通过。原生 CSOT prepare 仍是实测八字节的提供端；DSI 读要求禁用输出、命令模式、IRQ 和受控切页，不能在 simpledrm 正在扫描时冒充所有者。两次 trim ID 不能替代面板身份。无本机真实 SRAM、IRQ、坐标或休眠成功结论。
+- 复用 C96 已校验的 CSOT fw01 和认证复合 ramdisk，不复用旧内核。首验旧 C88 精确门正确拒绝（65/66），增加独立 --e72-c106 固定 Image SHA 后原镜像复验通过。17453056 B，SHA256 9dfbcd7d9be889b62dfbd8a186b4c263120cc46f6bddd49d71d611070234a520。仅离线。

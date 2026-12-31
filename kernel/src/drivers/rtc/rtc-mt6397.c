@@ -52,9 +52,9 @@ struct begonia_fast_request {
 	bool attempted;
 };
 
-static int begonia_mark_fast(struct mt6397_rtc *rtc)
+static int begonia_fast_check(struct mt6397_rtc *rtc, unsigned int *pdn)
 {
-	unsigned int before, after, busy;
+	unsigned int before, busy;
 	int ret;
 
 	lockdep_assert_held(&rtc->lock);
@@ -69,6 +69,17 @@ static int begonia_mark_fast(struct mt6397_rtc *rtc)
 	/* Reject stale fastboot, recovery/factory or KPOC requests. */
 	if (before & (BIT(13) | GENMASK(5, 4) | BIT(14)))
 		return -EBUSY;
+	*pdn = before;
+	return 0;
+}
+
+static int begonia_mark_fast(struct mt6397_rtc *rtc)
+{
+	unsigned int before, after;
+	int ret = begonia_fast_check(rtc, &before);
+
+	if (ret)
+		return ret;
 	ret = regmap_update_bits(rtc->regmap, MT6359_RTC_PDN1, BIT(13), BIT(13));
 	if (ret)
 		return ret;
@@ -113,6 +124,33 @@ static bool begonia_rtc_match(struct device_node *np, const char *compat)
 		!of_property_read_u32(np, "base", &base) && base == 0x580;
 }
 
+/* Published only after registration; devres removes it before the notifier.
+ * No reservation: check again under the same lock at restart time.
+ */
+static ssize_t begonia_fast_ready_show(struct device *dev,
+				       struct device_attribute *attr, char *buf)
+{
+	struct mt6397_rtc *rtc = dev_get_drvdata(dev);
+	unsigned int pdn;
+	int ret;
+
+	if (!is_global_init(current) || system_state != SYSTEM_RUNNING)
+		return -EPERM;
+	mutex_lock(&rtc->lock);
+	ret = begonia_fast_check(rtc, &pdn);
+	mutex_unlock(&rtc->lock);
+	if (ret)
+		return ret;
+	return sysfs_emit(buf, "ready\n");
+}
+static DEVICE_ATTR_RO(begonia_fast_ready);
+static struct attribute *begonia_fast_attrs[] = {
+	&dev_attr_begonia_fast_ready.attr, NULL,
+};
+static const struct attribute_group begonia_fast_group = {
+	.attrs = begonia_fast_attrs,
+};
+
 static void begonia_fast_register(struct platform_device *pdev,
 				  struct mt6397_rtc *rtc, struct mt6397_chip *chip)
 {
@@ -142,6 +180,11 @@ static void begonia_fast_register(struct platform_device *pdev,
 	req->nb.notifier_call = begonia_reboot_request;
 	ret = devm_register_reboot_notifier(&pdev->dev, &req->nb);
 	dev_info(&pdev->dev, "begonia fastboot lab: notifier rc=%d\n", ret);
+	if (!ret) {
+		ret = devm_device_add_group(&pdev->dev, &begonia_fast_group);
+		if (ret)
+			dev_warn(&pdev->dev, "fastboot readiness unavailable: %d\n", ret);
+	}
 }
 #endif
 

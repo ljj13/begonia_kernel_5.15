@@ -230,14 +230,54 @@ class KeepalivePolicyTests(unittest.TestCase):
 
 
 class KeepaliveCollectIntegrationTests(unittest.TestCase):
-    def run_collect(self, cls, clock, args):
+    def run_collect(self, cls, clock, args, expected_rc=0):
         with mock.patch.object(collector, "IS_WINDOWS", True), \
              mock.patch.object(collector, "time", clock), \
              mock.patch.object(collector, "Win32Serial", cls), \
              mock.patch.object(collector, "discover_windows_ports", return_value=[CANDIDATE]):
             rc = collector.collect_live(args)
-        self.assertEqual(rc, 0)
+        self.assertEqual(rc, expected_rc)
         return json.loads((Path(args.out) / "manifest.json").read_text(encoding="utf-8"))
+
+    def test_fresh_noise_does_not_extend_valid_frame_deadline(self):
+        from test_collector_130 import b3, HELLO_V3_INNER
+        for reconnect in (False, True):
+            clock = VirtualClock()
+            serial = make_fake(clock, step=0.25, quiet=True)
+            tags = []
+            def reply(peer, data):
+                if not data.strip().startswith(b'HELLO '):
+                    return
+                tag = data.strip().split()[1].decode('ascii')
+                tags.append(tag)
+                hello = b3(HELLO_V3_INNER.replace('acm_open', 'cmd_hello_' + tag) + '\n', 'HELLO', 1)
+                peer.pending.append((clock.now + 0.02, hello))
+                if len(tags) != 1:
+                    return
+                good = b3('HEARTBEAT seq=2\n', 'HEARTBEAT', 2)
+                peer.pending.extend([(clock.now + 5, good[:-1]), (clock.now + 6, good[-1:])])
+                for i in range(7, 24):
+                    frame = b3('HEARTBEAT seq=3\n', 'HEARTBEAT', i)
+                    bad = frame.replace(frame.split(b'|')[7], b'00000000')
+                    noise = (b'garbage\nERR unsupported\n' + bad + good +
+                             frame.replace(b'a1b2c3d4', b'12345678') +
+                             b3('HEARTBEAT seq=4', 'HEARTBEAT', i))
+                    peer.pending.append((clock.now + i, noise if i < 19 else b'B3|3'))
+            with self.subTest(reconnect=reconnect), tempfile.TemporaryDirectory() as td, mock.patch.object(FakeDevice, 'on_write', reply):
+                args = cmd_args(Path(td)/'run', 28, '--fresh-hello', '--commands', 'none')
+                args.reconnect = reconnect
+                result = self.run_collect(serial, clock, args, 0 if reconnect else 2)
+                first = result['sessions'][0]
+                self.assertEqual(first['close_reason'], 'valid_frame_timeout')
+                self.assertGreater(first['bad_frames'], 0)
+                self.assertEqual(first['keepalive']['valid_frame_count'], 2)
+                self.assertEqual(first['keepalive']['last_valid_frame_seq'], 2)
+                self.assertAlmostEqual(first['keepalive']['valid_frame_age_s'], 15, delta=.25)
+                if reconnect:
+                    self.assertEqual(len(set(tags)), 2)
+                    self.assertEqual(result['sessions'][1]['keepalive']['valid_frame_count'], 1)
+                else:
+                    self.assertEqual(result['exit_reason'], 'valid_frame_timeout')
 
     def test_fresh_silence_reopens_with_new_challenge_and_preserves_tail(self):
         from test_collector_130 import b3, HELLO_V3_INNER

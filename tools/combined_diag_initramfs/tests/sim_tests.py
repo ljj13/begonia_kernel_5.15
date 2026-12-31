@@ -273,7 +273,7 @@ def test_ready(qemu, init, work):
             "P3D6 read-only diagnostic serial",
         # Bound with musb-hdrc during the run, then explicitly unbound by the
         # timeout poweroff policy (verified via klog below).
-        "UDC": "",
+        "UDC": "none",  # regular fixture retains store bytes, not kernel show()
     }
     check("GADGET_BOUND udc=musb-hdrc" in klog and
           "UDC_UNBOUND reason=boot_timeout udc=musb-hdrc" in klog,
@@ -424,7 +424,7 @@ def test_late_udc(qemu, init, work):
           "late UDC was not written to configfs")
     # New v2 policy: the boot timeout performs an explicit UDC unbind so the
     # host sees a disconnect before poweroff.
-    check((root / "sys/kernel/config/usb_gadget/g1/UDC").read_text() == "",
+    check((root / "sys/kernel/config/usb_gadget/g1/UDC").read_bytes() == b"none",
           "timeout shutdown did not unbind the late UDC")
     report = [r for r in report_blocks(ramlog)
               if "reason=udc_configured" in r.splitlines()[0]][0]
