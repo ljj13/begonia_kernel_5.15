@@ -118,4 +118,15 @@ echo C112_SELECTOR_PASS
 ls -l /dev/input
 kill "$producer"
 echo C93_SYNTHETIC_EVDEV_PASS
+/qemu-input 2 &
+producer=$!
+sleep 1
+timeout 10 adb -s C91VIRTUAL shell getevent -p >/tmp/mtcaps
+target=$(awk '/bus=0006 .*mt_xy=1 x=0:2400 y=0:2400 slot=0:1$/{print $1}' /tmp/mtcaps)
+test -n "$target"
+timeout 12 adb -s C91VIRTUAL shell getevent -c 14 "$target" >/tmp/mtdata
+echo C113_MT_BEGIN
+cat /tmp/mtdata
+echo C113_MT_END
+kill "$producer"
 echo C91_USB_PASS

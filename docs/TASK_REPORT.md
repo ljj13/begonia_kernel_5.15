@@ -5662,3 +5662,10 @@ C111 收尾：CI 52938579872、托管 52938580619 均成功，Windows 13/13 复�
 - `getevent -p` 按真实 EVIOCGBIT 与 EVIOCGABS 返回 MT 坐标轴和槽位范围；`getevent -c 6 /dev/input/event1` 示例仅采指定节点，必须按枚举选择，拒绝非规范路径。SYN_DROPPED 记录后中止，不能当连续样本。首版发现未声明槽位的虚拟设备仍返回 0:0，最终必须同时满足能力位。
 - QEMU ARM64 无网络 dummy_udc + 真实 adb 客户端，合成 XY 0:2400 无槽位，定向六条、越界路径拒绝、外来密钥拒绝，C99 两次打开、C97 双通道 6364 字节一致。不是手机坐标或面板身份验证。
 - 仅用户空间改变，复用 C106 已完整构建的 E72 专用内核及 CSOT fw01；首轮 C88 错档拒绝，最终以 C106 精确档独立解包 66/66。最终 ramdisk fab84d851aa0fd226172fb1f58ba9b2afb631a819dad5fd093f45778c987f53e，boot 17455104 B SHA256 294e2f26966a1cb6da4e80fa8bd3449fa36cb519754159474d94cb377323e543。未取得真机 lockdown 或 SRAM 运行证据，不含自动 FASTBOOT，未授权上机。
+C112 CI 52943584176 成功，Windows 5/5 独立复算一致。
+
+## 152. P3-C.113 — 认证 ADB 多指帧还原
+
+- 主机 `python tools/p389_adbd/mt_frames.py --event 1 --slots 2 < capture.txt` 读取 C112 单节点 getevent 文本，索引与槽数按实际 `getevent -p` 替换。从空闲开始，按 SYN_REPORT 输出 JSONL，跟踪各槽 tracking ID、单轴增量与释放；未见坐标为 null，不将前一触点的坐标移给新 ID。默认初始槽 0，不是打开前设备状态快照；不接受混源、SYN_DROPPED 或尾部半帧。只报告观测到的接触，不证明上游零丢失。
+- 复用 C112 最终 ARM64 服务，隔离 QEMU 虚拟双槽 uinput → evdev → 真实 adb 1.0.41 → 主机解析：14 条、3 帧，两指 (350,800)/(351,801)，仅第二指 X 变为 420，随后两指释放。3 类拒绝通过。C97 双通道 6364 字节及 C99 两次握手回归通过。
+- 本地历史 stock 原始 5616 B（SHA256 5e9938a93b17ce02a19e9b5baf64eb259ababb3dc4eecf8c3879b29ffeead7cc）转为相同文本回放：234 条、54 帧、ID 27–31、最多两指、X 224–727、Y 1235–1766，末帧清空。不是 5.15 真机采集。仅主机工具和虚拟测试端变更，C112 boot 不变，不重新构建内核。

@@ -26,5 +26,6 @@ else
  grep -q '^C91_COMPOSITE_PASS' "$log" && grep -q '^C91_USB_PASS' "$log" && grep -q '^C93_SYNTHETIC_EVDEV_PASS' "$log" || exit 1
   grep -q '^C112_SELECTOR_PASS' "$log" || exit 1
   test -x "$LAB/root/qemu-detail"
- python3 -B "$base/qemu-dual.py" "$log"
+  python3 -B "$base/qemu-dual.py" "$log"
+  python3 -B "$base/test_mt.py" "$log"
 fi
