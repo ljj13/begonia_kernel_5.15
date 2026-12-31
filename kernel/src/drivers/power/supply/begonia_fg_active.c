@@ -107,6 +107,28 @@ static int fg_read_voltage(struct bfg *g, int *out)
 	return 0;
 }
 
+/* Two 20 ms ACK polls, plus a 20 ms publication allowance for register
+ * access and scheduling. This is a software freshness policy, not a PMIC
+ * conversion guarantee. Always finish latch release before checking age.
+ */
+#define BFG_LATCH_MAX_NS (60ULL * NSEC_PER_MSEC)
+
+static int fg_latch_window(struct bfg *g, struct bfg_raw *raw,
+			   u64 *start_ms, u64 *end_ms)
+{
+	u64 start = ktime_get_boottime_ns(), end;
+	int ret = bfg_sample(&g->bus, raw);
+
+	if (ret)
+		return ret;
+	end = ktime_get_boottime_ns();
+	if (end < start || end - start > BFG_LATCH_MAX_NS)
+		return -ESTALE;
+	*start_ms = div_u64(start, NSEC_PER_MSEC);
+	*end_ms = div_u64(end, NSEC_PER_MSEC);
+	return 0;
+}
+
 static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *out)
 {
 	struct bfg_raw raw;
@@ -123,9 +145,7 @@ static int fg_get_locked(struct bfg *g, enum power_supply_property prop, int *ou
 		return fg_read_temp(g, out);
 	if (prop == POWER_SUPPLY_PROP_VOLTAGE_NOW)
 		return fg_read_voltage(g, out);
-	start = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
-	ret = bfg_sample(&g->bus, &raw);
-	end = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
+	ret = fg_latch_window(g, &raw, &start, &end);
 	if (ret) {
 		/* FG_ON loss/reset cannot be distinguished from a bus fault.
 		 * Keep current sampling usable but never reuse a suspect CAR base.
@@ -369,9 +389,7 @@ static int fg_probe(struct platform_device *pdev)
 		return ret;
 	if (g->bus.restore_off)
 		msleep(100);
-	g->track.start_ms = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
-	ret = bfg_sample(&g->bus, &raw);
-	g->track.end_ms = div_u64(ktime_get_boottime_ns(), NSEC_PER_MSEC);
+	ret = fg_latch_window(g, &raw, &g->track.start_ms, &g->track.end_ms);
 	if (ret)
 		return ret;
 	if (fg_seed_expired(g))

@@ -26,11 +26,13 @@ struct device_node {int lk,fixed,limit,table;};
 struct bfg {struct begonia_bat_profile profile;u32 full,ocv,base_uah,lk_deadline_ms,drift_mv;struct bfg_track track;int bus,adc;bool stopped,anchored,sleeping;};
 struct bfg_raw {u32 car;};
 enum power_supply_property {POWER_SUPPLY_PROP_CURRENT_NOW,POWER_SUPPLY_PROP_CURRENT_AVG,POWER_SUPPLY_PROP_TEMP,POWER_SUPPLY_PROP_VOLTAGE_NOW,POWER_SUPPLY_PROP_CHARGE_COUNTER,POWER_SUPPLY_PROP_CAPACITY};
-static u64 now;
+static u64 now,elapsed;
 static u32 raw_car,deadline=25000;
 static int error,refs;
 #define ktime_get_boottime_ns() now
-#define bfg_sample(bus,raw) ((raw)->car=raw_car,error)
+#define bfg_sample(bus,raw) ((void)(bus),now+=elapsed,(raw)->car=raw_car,error)
+#define fg_read_temp(g,out) (-EINVAL)
+#define fg_read_voltage(g,out) (-EINVAL)
 #define bfg_temperature(...) (-EINVAL)
 #define bfg_convert(adc,ch,out) (*(out)=0,-EINVAL)
 #define fg_scale(...) (-EINVAL)
@@ -84,10 +86,18 @@ int main(void){
     g.anchored=true;now+=31000000000ULL;assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CAPACITY,&val)==-ESTALE && !g.anchored);
     g.anchored=true;error=-EIO;assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CURRENT_NOW,&val)==-EIO && !g.anchored);
     error=0;assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CAPACITY,&val)==-ENODATA && val==2892085);
+    struct bfg_raw raw;u64 a=0,b=0;now=999999;elapsed=60000000;
+    assert(!fg_latch_window(&g,&raw,&a,&b)&&a==0&&b==60);
+    elapsed++;g.anchored=true;
+    assert(fg_get_locked(&g,POWER_SUPPLY_PROP_CURRENT_AVG,&val)==-ESTALE&&!g.anchored&&val==2892085);
+    assert(fg_latch_window(&g,&raw,&a,&b)==-ESTALE&&a==0&&b==60);
+    error=-EIO;assert(fg_latch_window(&g,&raw,&a,&b)==-EIO);
+    error=0;elapsed=UINT64_MAX;assert(fg_latch_window(&g,&raw,&a,&b)==-ESTALE);
+    puts("PASS FGADC 60 ms inclusive, +1 ns rejected, bus error precedence, backwards clock, stale anchor invalidation");
     puts("PASS 200000 decimal inputs, byte corruptions, 1000001 OCV points, 16 DT combinations, deadline, CAR wrap, loss of anchor; FDT 42230 -> 4223000 uV (not measured SOC)");
 }
 '''
-code=src[src.index('static int fg_profile('):src.index('static void fg_cleanup(')]+src[src.index('static int fg_get_locked('):src.index('static int fg_get(')]
+code=src[src.index('static int fg_profile('):src.index('static void fg_cleanup(')]+src[src.index('#define BFG_LATCH_MAX_NS'):src.index('static int fg_get(')]
 with tempfile.TemporaryDirectory() as tmp:
     exe=Path(tmp)/'seed'
     subprocess.run(['gcc','-I',root,'-O1','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-sanitize-recover=all','-no-pie','-x','c','-','-o',exe],input=pre+code+post,text=True,check=True)
