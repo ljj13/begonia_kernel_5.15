@@ -5618,3 +5618,12 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 349f17f763162cf45b1ea93cda8fa0cd7beae297，补丁 175，common 1bdcb6d068ba3fa3c59da4b2d33d1f157c082602，tree 7dcb32064ae8bcdc445f33ae53dcf052c3c63b95。p350_e7210601 Thin-LTO，CI 52917320694 / hosted 52917320486 成功。C105 Windows 清单独立复算 17/17。
 - SYN_REPORT 从同一个活动槽读 X/Y，跟随 tracking ID 至抬手才切换，隔离其他 handle 及其断开。真实回调主机测试通过。原生 CSOT prepare 仍是实测八字节的提供端；DSI 读要求禁用输出、命令模式、IRQ 和受控切页，不能在 simpledrm 正在扫描时冒充所有者。两次 trim ID 不能替代面板身份。无本机真实 SRAM、IRQ、坐标或休眠成功结论。
 - 复用 C96 已校验的 CSOT fw01 和认证复合 ramdisk，不复用旧内核。首验旧 C88 精确门正确拒绝（65/66），增加独立 --e72-c106 固定 Image SHA 后原镜像复验通过。17453056 B，SHA256 9dfbcd7d9be889b62dfbd8a186b4c263120cc46f6bddd49d71d611070234a520。仅离线。
+
+## 146. P3-C.107 — 认证复合通道与受控返回（独立离线实验）
+
+- 16c13c5f04dbe970ec9facb7b7da433d6166a020，patch 176，common c544905b94d5548ecab364bda459507b7b9cd80f tree 6bb5a176c34f9dc8852ff063bf077d6ad55801b1。C106 Windows 独立复算 17/17。C107 本机 p394_fast10701 ARM64 Thin-LTO；CI 52922182595 / hosted 52922183829 已派发，最终结论另记。
+- Linux 5.15 fs/configfs/file.c:196 的零字节路径在进入存储回调前即返回 -EFAULT；gadget/configfs.c:305–311 接受 none，改为四字节。设备记录操作、原因、系统 errno、已写/目标字节、短写和 poll 事件；区分零写、系统错误、期限、分隔符及 EOF 重开。不把历史 C102 单个 EIO 倒推为具体根因。
+- 复合模式用 --usb-profile composite --fresh-hello。持续异常输入不再维持活性：同会话完整、CRC 合格、序号前进才刷新。15 s 后区分静默与无有效帧，按重连策略发新挑战。Dashboard 按会话和发布延迟判定 STALE。Collector 141（跳过 2），Web 79（跳过 1），Node 15 通过，无失败。设备模拟 4/4、detail 8/8、protocol 12/12；默认和挑战模式重开通过，背压测试覆盖短写后错误和残帧。
+- 仅实验配置在 RTC notifier 注册成功后发布 PID1 专用只读状态。ADB、信号和超时退出前检查 rtc0/device/begonia_fast_ready，拒绝时不先解绑；通知阶段持锁复查，避免把一次快照当作预留。PID1 令牌正反例和 RTC 故障回归通过。注册与读回不保证 LK 消费；重启通知无法否决已开始的 restart，不涵盖早挂、panic 或断电，仍须准备人工恢复。
+- 复合 challenge-first + 认证 ADB + 受控退出，独立验包 63/63；17256448 B SHA256 15e420eea5c127d84a6162bf50547362120c2c40bf4195e654da2e45e13affb2。未完成物理 USB 900 秒或自动 FASTBOOT 实测。本轮无手机操作。
+C107 最终结果：CI 52922182595 与托管 full-build 52922183829 均成功。Windows 16/16 独立复算通过，完整 vmlinux 留在 WSL，交付其校验值。

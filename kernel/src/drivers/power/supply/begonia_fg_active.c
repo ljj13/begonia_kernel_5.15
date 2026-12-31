@@ -13,6 +13,7 @@
 #include "begonia_fg_seed.h"
 #include "begonia_fg_track.h"
 #include <linux/timekeeping.h>
+#include <linux/workqueue.h>
 
 struct bfg {
 	struct mutex lock;
@@ -23,6 +24,12 @@ struct bfg {
 	struct bfg_track track;
 	u32 rfg, tune, full, base_uah, ocv, lk_deadline_ms;
 	bool anchored, stopped, sleeping;
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+	struct delayed_work sample;
+	struct power_supply *psy;
+	u32 interval_ms;
+	int published_soc;
+#endif
 };
 
 static int fg_read(void *map, unsigned int reg, unsigned int *v)
@@ -297,6 +304,56 @@ static void fg_cleanup(void *data)
 	mutex_unlock(&g->lock);
 }
 
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+/* Maintain the qualified CAR envelope even when userspace is idle. Never
+ * infer elapsed charge across a missed deadline or seed a second time.
+ */
+static int fg_interval(struct bfg *g, struct device_node *np)
+{
+	const char *key = "xiaomi,car-poll-ms";
+
+	if (!of_find_property(np, key, NULL))
+		return 0;
+	if (!g->full || of_property_count_u32_elems(np, key) != 1 ||
+	    of_property_read_u32(np, key, &g->interval_ms) ||
+	    g->interval_ms < 1000 || g->interval_ms > g->track.gap_ms / 2)
+		return -EINVAL;
+	return 0;
+}
+
+static void fg_sample(struct work_struct *work)
+{
+	struct bfg *g = container_of(to_delayed_work(work), struct bfg, sample);
+	bool notify = false;
+	int soc = -1;
+
+	mutex_lock(&g->lock);
+	if (g->stopped)
+		goto out;
+	if (!g->sleeping) {
+		if (g->anchored && fg_get_locked(g, POWER_SUPPLY_PROP_CAPACITY, &soc))
+			soc = -1;
+		notify = soc != g->published_soc;
+		g->published_soc = soc;
+	}
+	if (g->anchored || g->sleeping)
+		queue_delayed_work(system_freezable_wq, &g->sample,
+				   msecs_to_jiffies(g->interval_ms));
+out:
+	mutex_unlock(&g->lock);
+	/* Consumers may re-enter get_property. -1 stays internal only. */
+	if (notify)
+		power_supply_changed(g->psy);
+}
+
+static void fg_cancel_sample(void *data)
+{
+	struct bfg *g = data;
+
+	cancel_delayed_work_sync(&g->sample);
+}
+#endif
+
 static int fg_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -366,6 +423,11 @@ static int fg_probe(struct platform_device *pdev)
 	ret = fg_profile(g, np);
 	if (ret)
 		return ret;
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+	ret = fg_interval(g, np);
+	if (ret)
+		return ret;
+#endif
 	mutex_init(&g->lock);
 	/* No drift allowance unless a qualified lab profile supplies one. */
 	if (of_find_property(np, "xiaomi,vbif-max-drift-mv", NULL) &&
@@ -400,7 +462,24 @@ static int fg_probe(struct platform_device *pdev)
 	g->anchored = !!g->full;
 	cfg.drv_data = g;
 	cfg.of_node = np;
+#ifdef CONFIG_BEGONIA_E81_CALIBRATED
+	g->psy = devm_power_supply_register(dev, &fg_desc, &cfg);
+	if (IS_ERR(g->psy))
+		return PTR_ERR(g->psy);
+	if (!g->interval_ms)
+		return 0;
+	INIT_DELAYED_WORK(&g->sample, fg_sample);
+	/* Registered last: drain before psy unregister and FG rollback. */
+	ret = devm_add_action_or_reset(dev, fg_cancel_sample, g);
+	if (ret)
+		return ret;
+	g->published_soc = div_s64((s64)g->base_uah * 100, g->full);
+	queue_delayed_work(system_freezable_wq, &g->sample,
+			   msecs_to_jiffies(g->interval_ms));
+	return 0;
+#else
 	return PTR_ERR_OR_ZERO(devm_power_supply_register(dev, &fg_desc, &cfg));
+#endif
 }
 
 /* Drain sysfs/uevent reads before the parent regmap becomes unavailable.
