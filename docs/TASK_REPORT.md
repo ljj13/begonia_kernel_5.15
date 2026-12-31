@@ -5606,3 +5606,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 
 - 仅针对 fresh-hello：已验身份后连续 15 s 没有 RX 字节，停止派发并以 rx_silence 结束该会话；开启 reconnect 时走新串口和新随机挑战，关闭时返回 2。不复用半帧、不累计跨会话连续时长。依据是 1 Hz 心跳预期；有垃圾字节持续到达时不等价于有效帧活性判定。
 - 模拟原始 B3|3 尾串和静默，验证两次挑战不同、旧会话保留残帧、新会话无继承。首版夹具遗漏内层换行被严格拒绝，修正夹具后 WSL 140 项、跳过 2、零失败；旧 detail 测试仍有未关闭文件 ResourceWarning。未证明设备端 EIO 根因已修复或真机 900 s 通过。无设备操作。
+
+## 144. P3-C.105 — I2C5 限定 DEV_INFO 试读（仅离线）
+
+- C102 的 HS bit15 置位、SDA_TIMING bit12 清零不等于已证实硬连线。Suzaku 0d2ec0ae973e 的 HS_HOLD_SEL 用于 LTIMING，mkukuruza 046ff5931370 设置 SDA bit12；不足以放宽通用校验。默认保持严格。实验参数 i2c_mt65xx.c102_id_probe 仅在专用路径对实测成对偏差二次核对，限定一次地址 0x34 寄存器 00 的 WRRD，不放行后续充电写入。未取得新 DEV_INFO 或 VBUS 真值。
+- 3301 速率、六项读回漂移、四项时钟故障、单次准入通过；400 kHz 规划 idiv=1 h=19 l=25。Thin-LTO p349_e7110501；9bfc40bca09ced9b46a6495c525ca285741f701f / patch 174 / common 461d22fcdd238671831d4bfb88b55535f6757d2b tree 5b7f16e2b20067fd03cf057d9364d2c8eee060aa。CI 52911747435、托管 full-build 52911746901 成功。
+- C99 复合 ramdisk；独立解包 63/63，17252352 B，SHA256 ecc21c8ad33bd8711ea57cd7b22be13dcbf76d73c2158d713906ce459bbef993。未操作设备，非授权镜像。

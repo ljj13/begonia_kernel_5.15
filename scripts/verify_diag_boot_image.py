@@ -309,11 +309,14 @@ def main() -> int:
     ap.add_argument("--adb-public-key")
     ap.add_argument("--fast-lab", action="store_true")
     ap.add_argument("--e72-csot", action="store_true")
+    ap.add_argument("--e72-c106", action="store_true")
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
+    if args.e72_c106 and not args.e72_csot:
+        ap.error('C106 requires the E72 CSOT firmware profile')
     if args.e72_csot and (args.fast_lab or args.adb_mode != 'composite'):
         ap.error('E72 requires composite ADB, not the restart experiment')
     if args.fast_lab:
@@ -509,8 +512,12 @@ def main() -> int:
         expected_files.add(name)
         fw = by_name.get(name, {})
         data = fw.get('data', b'')
-        R.check('e72_c88_exact_kernel', sha256(raw_kernel) ==
-                '144fd5cff30a02d18cf2501dceff65df149169d7dbeb8f4bdb5b453933471c87')
+        if args.e72_c106:
+            R.check('e72_c106_exact_kernel', sha256(raw_kernel) ==
+                    '99d5d6a085bfed1f654ef4aaf8ce567e1042901b7fd8fd88c2502d5c5f1c0bd6')
+        else:
+            R.check('e72_c88_exact_kernel', sha256(raw_kernel) ==
+                    '144fd5cff30a02d18cf2501dceff65df149169d7dbeb8f4bdb5b453933471c87')
         R.check('e72_csot_raw_identity', fw.get('mode') == REG | 0o444 and
                 fw.get('nlink') == 1 and len(data) == 118784 and sha256(data) ==
                 '0b57dd62863f0f20ea285263a667af3fdd86f48473e23ac638efeba5c8f6ad03')

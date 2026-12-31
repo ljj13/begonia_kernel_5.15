@@ -10,6 +10,7 @@
 #include <linux/begonia_bus_record.h>
 #include <linux/bitops.h>
 #include <linux/input.h>
+#include <linux/input/mt.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -26,6 +27,7 @@
 struct begonia_touch_ctx {
 	spinlock_t lock;
 	struct input_handle *handle;
+	int tracking_id;
 	struct begonia_touch_diag_info info;
 	bool handler_registered;
 	int handler_rc;
@@ -44,6 +46,7 @@ static void btd_reset_touch_locked(void)
 {
 	int i;
 
+	btd.tracking_id = -1;
 	btd.info.touching = false;
 	btd.info.have_coord = false;
 	btd.info.last_x = 0;
@@ -554,6 +557,38 @@ static void btd_trail_add_locked(int x, int y)
 	btd.info.trail_count = n + 1;
 }
 
+/* Input core holds dev->event_lock while dispatching SYN_REPORT. Type B
+ * reports only changed axes, potentially from different slots. Follow one
+ * tracking ID until lift, then choose the first remaining active slot.
+ */
+static bool btd_sample_mt_locked(struct input_mt *mt)
+{
+	struct input_mt_slot *selected = NULL;
+	int i;
+
+	for (i = 0; i < mt->num_slots; i++) {
+		struct input_mt_slot *slot = &mt->slots[i];
+
+		if (!input_mt_is_active(slot))
+			continue;
+		if (!selected)
+			selected = slot;
+		if (input_mt_get_value(slot, ABS_MT_TRACKING_ID) == btd.tracking_id) {
+			selected = slot;
+			break;
+		}
+	}
+	if (!selected) {
+		btd.tracking_id = -1;
+		return false;
+	}
+	btd.tracking_id = input_mt_get_value(selected, ABS_MT_TRACKING_ID);
+	btd.info.last_x = input_mt_get_value(selected, ABS_MT_POSITION_X);
+	btd.info.last_y = input_mt_get_value(selected, ABS_MT_POSITION_Y);
+	btd.info.have_coord = true;
+	return true;
+}
+
 static void btd_event(struct input_handle *handle, unsigned int type,
 		      unsigned int code, int value)
 {
@@ -564,7 +599,7 @@ static void btd_event(struct input_handle *handle, unsigned int type,
 	if (type != EV_KEY && type != EV_ABS && type != EV_SYN)
 		return;
 	spin_lock_irqsave(&btd_lock, flags);
-	if (!btd.handle) {
+	if (btd.handle != handle) {
 		spin_unlock_irqrestore(&btd_lock, flags);
 		return;
 	}
@@ -576,18 +611,22 @@ static void btd_event(struct input_handle *handle, unsigned int type,
 		} else {
 			if (btd.info.touching)
 				btd.info.up_count++;
+			btd.tracking_id = -1;
 			btd.info.touching = false;
 		}
 	} else if (type == EV_ABS && (code == ABS_MT_POSITION_X ||
 				      code == ABS_MT_POSITION_Y)) {
 		btd.info.event_count++;
-		if (code == ABS_MT_POSITION_X)
-			btd.info.last_x = value;
-		else
-			btd.info.last_y = value;
-		btd.info.have_coord = true;
+		if (!handle->dev->mt) {
+			if (code == ABS_MT_POSITION_X)
+				btd.info.last_x = value;
+			else
+				btd.info.last_y = value;
+			btd.info.have_coord = true;
+		}
 	} else if (type == EV_SYN && code == SYN_REPORT) {
-		if (btd.info.touching && btd.info.have_coord) {
+		if (btd.info.touching && (handle->dev->mt ?
+		    btd_sample_mt_locked(handle->dev->mt) : btd.info.have_coord)) {
 			btd.info.event_count++;
 			btd.info.point_count++;
 			x = btd.info.last_x;
@@ -648,9 +687,10 @@ static void btd_disconnect(struct input_handle *handle)
 	input_close_device(handle);
 	input_unregister_handle(handle);
 	spin_lock_irqsave(&btd_lock, flags);
-	if (btd.handle == handle)
+	if (btd.handle == handle) {
 		btd.handle = NULL;
-	btd_reset_touch_locked();
+		btd_reset_touch_locked();
+	}
 	spin_unlock_irqrestore(&btd_lock, flags);
 	kfree(handle);
 }
