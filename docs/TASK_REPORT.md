@@ -5576,3 +5576,10 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - 新模式只接受完整换行、匹配标记和既有目标身份、CRC/类型/字段有效的 B3 HELLO。之前的行隔离，统计行数、字节数和摘要，不在 raw.bin 中冒充有效会话；单行 9000 B、4096 行、4 MiB 上限。隔离不等于零损坏，统计有效流时必须单列隔离前缀。无有效身份不保存原始字节，无法补回历史 R4 数据。
 - ARM64 QEMU 实测虚拟主机 ttyACM0 关闭再打开，ttyGS0 保持原 fd，设备 session 仍为 2。两次设备打开、两次主机打开共 6 帧，含普通和带标记握手。将该次真实虚拟串口字节混入旧 HELLO、VERSION、损坏行和粘连后，生产 SessionWriter 分片接收，文件只含新 HELLO+VERSION。C97 315 帧双路径仍逐字节一致。Windows unittest 首次缺 PYTHONPATH 两项导入失败，补齐后 139 项 OK（跳过 1）。不是 Windows usbser 或手机 900 秒验收。
 - C72 ID_ONLY 未改内核，独立解包 ACM 58/58，16576512 B SHA256 b9191837b981089faa88e47581ec2d347e618920798b8e977e35024e2e5c64cc；复合 63/63，17252352 B SHA256 3560941c1c3b57688afbe81dce5e2abcd78134185254399c756336dfeba1faf8。仅离线，未访问手机。
+
+## 139. P3-C.100 — MT6785 I2C5 的 400 kHz 计划与传输前读回
+
+- R4 私有 console-ramoops-2 99563 B，SHA256 c5918db9e57459649cce8a54a708ac2cad9ce0e9e817584daa14681623ebd323。原始偏移 72241 附近 `016000$i2c5:`，72434 起 `99 dhf9! Speet=400000`，中间大量损坏，不能将两处拼成一条可信日志。忽略大小写未发现完整 mt6360、ackerr、plan_hz 或 idiv=。只算弱线索，不能认定 R4 读出 DEV_INFO 或实测总线频率。
+- C72 留下的 probe_ref_hz 是探测时钟。本次只对命中精确 MT6785 I2C5 拓扑且 3.4 MHz 搜索耗尽、400 kHz 重规划成功的实验控制器生效（共享该适配器的所有传输）。开钟之后、DMA 和 START 之前，以两次 clk_get_rate 夹读 CLOCK_DIV/TIMING/LTIMING/HS/EXT_CONF/SDA_TIMING。与计划不符按上述顺序记录 diff 位 0–5；参考率变化 -ESTALE，寄存器差异 -EIO，走关钟出口，不重发。首个成功和错误后恢复记录快照，错误记录 start=0，不复用历史 IRQ。未改充电策略。CCF 报告值不是示波器读数；全宽读回可能因保留位或硬件行为保守拒绝，需真机验证。
+- 双树 UBSan 通过：3301 速率，未重规划绕行，六寄存器偏差、四时钟故障及恢复。124800000/5 计划 idiv=1，十六进制 h=19 l=25 hs=0 ext=1301 sda=1009。实际本地 p349_e7110001 Thin-LTO，vmlinux 含 stage=pre_dma。补丁 171，common 00218f985d2f4d0c6e4def2b105d197752ecb953，tree 11534d11c6ec0e876b86bf37d175bdd105947e1b，工程 ce7d796c2e1a89027d8570ea588a123d6395e168，CI 52874392412 和托管 full-build 52874393257 均成功。
+- 使用 C99 复合生产 ramdisk（普通认证 ADB、CDC ACM --fresh-hello），ID_ONLY，不含 E72 或自动返回。独立解包验证 63/63，17252352 B SHA256 29351f1d4a6935e61b3b338fb0aaa8b58b05e2e9a03383f66fcb169e1c391235。未操作手机。
