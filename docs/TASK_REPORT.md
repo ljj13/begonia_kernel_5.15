@@ -5583,3 +5583,9 @@ A 线，B 冻结。没有手机操作，未复用 E7.1 的授予、凭据或恢�
 - C72 留下的 probe_ref_hz 是探测时钟。本次只对命中精确 MT6785 I2C5 拓扑且 3.4 MHz 搜索耗尽、400 kHz 重规划成功的实验控制器生效（共享该适配器的所有传输）。开钟之后、DMA 和 START 之前，以两次 clk_get_rate 夹读 CLOCK_DIV/TIMING/LTIMING/HS/EXT_CONF/SDA_TIMING。与计划不符按上述顺序记录 diff 位 0–5；参考率变化 -ESTALE，寄存器差异 -EIO，走关钟出口，不重发。首个成功和错误后恢复记录快照，错误记录 start=0，不复用历史 IRQ。未改充电策略。CCF 报告值不是示波器读数；全宽读回可能因保留位或硬件行为保守拒绝，需真机验证。
 - 双树 UBSan 通过：3301 速率，未重规划绕行，六寄存器偏差、四时钟故障及恢复。124800000/5 计划 idiv=1，十六进制 h=19 l=25 hs=0 ext=1301 sda=1009。实际本地 p349_e7110001 Thin-LTO，vmlinux 含 stage=pre_dma。补丁 171，common 00218f985d2f4d0c6e4def2b105d197752ecb953，tree 11534d11c6ec0e876b86bf37d175bdd105947e1b，工程 ce7d796c2e1a89027d8570ea588a123d6395e168，CI 52874392412 和托管 full-build 52874393257 均成功。
 - 使用 C99 复合生产 ramdisk（普通认证 ADB、CDC ACM --fresh-hello），ID_ONLY，不含 E72 或自动返回。独立解包验证 63/63，17252352 B SHA256 29351f1d4a6935e61b3b338fb0aaa8b58b05e2e9a03383f66fcb169e1c391235。未操作手机。
+
+## 140. P3-C.101 — E8.1 独立电源候选与 FGADC 锁存时效
+
+- 8700be9e17e7f6454ced3eaa17dcfe7e338b3e90，补丁 172，common 4b4c9f758052563c65da8b7d263bb24c3f711e23，tree 8e34f4596aa905b38dda3440697599a09b33bcca。p351_fg10101 ARM64 Thin-LTO；CI 52881198174、托管 full-build 52881198388 成功。ELF 有 fg_probe、fg_latch_window、fg_get、fg_suspend/resume；FG_ACTIVE、E8_LAB、E81_CALIBRATED、TOUCH_HW_ISOLATION 及 FunctionFS 均启用。
+- 原有 VBIF/NTC/VBIF 105 ms 与 VBAT 35.5 ms 发布窗口不覆盖 FGADC。现在首次 CAR 基准和运行期五字锁存共享纳秒计时，完成释放和 FG_ON 复查后才接受。两次 ACK 等待各 20 ms，另留 20 ms 软件预算；60 ms 为发布策略，不是硬件保证。过期或时间倒退拒绝发布并丢弃运行期 SOC 锚点，原始总线错误优先。两份源树均通过 ASan/UBSan：边界、超 1 ns、时间倒退、错误优先、旧输出不变、锚点撤销，以及原有 OCV 曲线、CAR 回绕、DT 参数回归。无新增电芯标定数据。
+- 复用 C99 复合诊断 ramdisk，boot 17229824 B，SHA256 383bec1a068175982837c9ea3cf1e422b502b7538b6a07e739dc22d49da789a8；独立解包 63/63，Image.gz 展开与 Image 一致。Windows 目录 p3c101_fg_offline_8700be9e。**默认打包 DTB 不含 begonia-fg-lab**，无独占授权或合格电池参数时不启用主动 FG；不证明实机采样、SOC 精度、MT6360 通信或 Windows 复合枚举，不接管充电。未操作手机，B 线冻结。
