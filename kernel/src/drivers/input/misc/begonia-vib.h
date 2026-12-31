@@ -19,6 +19,16 @@ static int bv_stop(struct bv_state *s, struct regulator *r)
 		s->on = false;
 	}
 	if (s->voted) {
+		/* The consumer enable count and the PMIC RG enable bit are
+		 * different evidence. A failed enable can also leave RG set.
+		 * Never issue another disable after losing the enable vote.
+		 */
+		ret = regulator_is_enabled(r);
+		if (ret) {
+			if (ret > 0)
+				ret = -EBUSY;
+			goto fail;
+		}
 		ret = regulator_set_voltage(r, 0, INT_MAX);
 		if (ret)
 			goto fail;

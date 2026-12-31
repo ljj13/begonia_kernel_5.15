@@ -39,7 +39,7 @@ static int regulator_disable(struct regulator *r)
 #include "begonia-vib.h"
 int main(void)
 {
-	for (int i = 0; i <= 7; i++) {
+	for (int i = 0; i <= 8; i++) {
 		struct bv_state s = {0};
 		struct regulator r = {.fail = i};
 		int ret = bv_start(&s, &r);
@@ -50,7 +50,7 @@ int main(void)
 		}
 		assert(ret == (i ? -EIO : 0));
 		if (i == 6) assert(s.on && s.voted && s.fault);
-		if (i == 7) assert(!s.on && s.voted && s.fault);
+		if (i >= 7) assert(!s.on && s.voted && s.fault);
 		assert(!bv_stop(&s, &r));
 		assert(!s.on && !s.voted && !r.on && !r.vote);
 		if (s.fault) assert(bv_start(&s, &r) == -EBUSY);
@@ -64,5 +64,11 @@ int main(void)
 	struct regulator r = {.on = 1};
 	struct bv_state s = {0};
 	assert(bv_start(&s, &r) == -EBUSY && r.calls == 1 && r.on);
-	puts("PASS: nominal, 7 injected I/O faults, 2 mismatches, prior owner");
+	s.voted = true;
+	r.vote = BV_UV;
+	assert(bv_stop(&s, &r) == -EBUSY && s.voted && s.fault && r.on);
+	assert(bv_stop(&s, &r) == -EBUSY && r.vote == BV_UV && r.calls == 3);
+	r.on = 0;
+	assert(!bv_stop(&s, &r) && !s.voted && !r.vote && s.fault);
+	puts("PASS: nominal, 8 I/O faults, 2 mismatches, prior owner, ambiguous enable");
 }

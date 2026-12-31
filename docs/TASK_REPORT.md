@@ -5642,3 +5642,10 @@ C108 收尾：托管 full-build 52927205893 成功，Windows 16/16 独立复算�
 - 新增 scripts/e9_avb_evidence.py，固定 AOSP external/avb android-16.0.0_r1 的 avbtool.py SHA256 e5a664a38db623da00f080219bc0ee60a640a9dc4a872803616fae4938ac749b。只在隔离临时目录以分区名 boot.img 运行 info_image 和 verify_image。首次以原文件名运行缺少相邻 boot.img，未将路径错误当成校验失败。
 - 历史恢复原件整分区 67108864 B SHA256 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 仍匹配。内嵌 AVBf 1.0、vbmeta 704 B，算法 NONE、认证块 0。original 21460992 B，boot 描述符覆盖 21297152 B；官方 verify_image rc=1 明确报告摘要不符。独立 salt+原始范围 SHA256 974250a34aa59f4855a0837620b39a0a5b3711b9afbd8f7d09fa66db3cf2f8b0，描述符预期 d1922a0462c9465436a681fc9793fc5283f897294b114f70f31f246bb17861ce。此结果不否定原件曾实机启动，也不证明 LK 使用该描述符或根验证关闭。
 - 同次核验 C103 E9 18108416 B SHA256 1b60be595be298a4b1e09532259a5ad1c9229f2c3dff4f622c9dd44aff83207f 无 footer。工具拒绝放行（rc=2），缺少同版受信根 vbmeta、分区链和授权签名路径。保留原件、原加密和原验证机制；无设备访问，未复制旧 footer 至候选。此轮不涉及新内核，不复跑无变化的 full-build。
+
+## 149. P3-C.110 — Android 16 进程启动与退出关联
+
+- 既有观察器已经追踪 PID1 下 app_process → Zygote 组长改名 → fork 直属子进程 → system_server 改名。本轮补足 app_process、app_process32、app_process64 三个精确路径的 exec 失败阶段和后续启动，以及匹配后的 system_server 组长退出。保留最多四个独立 PID+出生时间记录，表满计丢失；原 Zygote 离开后仍能关联，成功重执行清除旧身份。记录原始退出码和改名至退出的内核时间差，不采集 argv/env。组长退出不等价于最后线程退出，改名不证明桌面就绪。
+- 工程 cd108c47ec1cb0330ca998ea208ba58c3af67fe7；patch 178，common 1a7494e54d05642d3e04a080632f3852eddf7322，tree 1a6b10189097a323c075c9fe05820f008663a811。ASan/UBSan 父进程死亡、PID 复用、重复退出、重执行、15 启动槽、60 失败槽通过；旧位图测试改为真实锁内更新及锁外限速，4/4。p352_e911001 完整 Thin-LTO，ELF 有 aobs_trace_exit、aobs_trace_rename 和 e9_exec_failure；CI 52934393399 成功，托管 52934393298 已启动。
+- 结构 15/15，原 ramdisk 保持不变，18108416 B SHA256 fdb76b5d9686321c0d440237eade62ecba395c0c562467c6ee51484b825ce14d。C109 复验仍为 NO_AVB_FOOTER，根信任链未建立，未签名中间件不放行。无设备访问，无实际 Android 启动结论。
+C110 收尾：托管 full-build 52934393298 成功，Windows 17/17 独立复算通过。

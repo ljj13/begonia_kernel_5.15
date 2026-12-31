@@ -124,6 +124,30 @@ static void bv_release(void *arg)
 	destroy_workqueue(v->queue);
 }
 
+static bool bv_supply_matches(struct device_node *np)
+{
+	struct device_node *supply, *expected;
+	const char *name;
+	bool ok;
+	int len;
+
+	if (!np || !of_find_property(np, "xiaomi,vibr-handoff", &len) || len ||
+	    of_property_count_u32_elems(np, "vibr-supply") != 1 ||
+	    of_property_count_u32_elems(np, "vib_timer") != 1 ||
+	    of_property_count_u32_elems(np, "vib_limit") != 1 ||
+	    of_property_count_u32_elems(np, "vib_vol") != 1)
+		return false;
+	supply = of_parse_phandle(np, "vibr-supply", 0);
+	expected = of_find_node_by_path("/pwrap@1000d000/mt6359-pmic/mt6359regulator/ldo_vibr");
+	ok = supply && supply == expected && of_device_is_available(supply) &&
+	     of_property_count_strings(supply, "regulator-name") == 1 &&
+	     !of_property_read_string(supply, "regulator-name", &name) &&
+	     !strcmp(name, "vibr");
+	of_node_put(expected);
+	of_node_put(supply);
+	return ok;
+}
+
 static int bv_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -133,8 +157,7 @@ static int bv_probe(struct platform_device *pdev)
 	u32 timer, limit, vol;
 	int ret;
 
-	if (!np || !of_property_read_bool(np, "xiaomi,vibr-handoff") ||
-	    !of_find_property(np, "vibr-supply", NULL) ||
+	if (!bv_supply_matches(np) ||
 	    of_property_read_u32(np, "vib_timer", &timer) || timer != BV_MS ||
 	    of_property_read_u32(np, "vib_limit", &limit) || limit != 9 ||
 	    of_property_read_u32(np, "vib_vol", &vol) || vol != 9)
