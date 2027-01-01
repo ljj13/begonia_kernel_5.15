@@ -5809,3 +5809,9 @@ C135 38ac438d CI 53150171597 成功，Windows 8/8。
 
 - C135 停止本次地址空间恢复后仍保留真实 gpu_powered；下一次 clock_on 可直接走已上电分支，甚至在 poweroff_pending 时重新启用中断。现按设备在 pm.lock 下记录初始化出口错误，优先于快速路径和 resume 检查，不伪造物理断电；只有显式初始化成功可清除此值。排空工作队列在同一锁域内停止本次故障后的 L2/slot 重新提交。其他设备不受该状态影响。不将它当成全局作业取消或自动恢复机制。
 - UBSan 提取实际入口和初始化出口，模拟错误后连续调用、跨设备独立初始化及显式成功重置，GED 回归通过。独立 c136a 全模块编译，ARM64 36713992 B SHA256 b27bebb662ebaa31985b73d8a6020fbb8d44bc8108902dfa93f2f9aa2654f37d，320 版本化导入匹配。只验证离线代码路径；未覆盖所有并发 PM、HAL 和实际硬件。probe 仍关闭。
+C136 73a32c65 CI 53151834661 成功，Windows 8/8。
+
+## 176. P3-C.137 — CSOT 读取失败与晚到的 SPI 探测
+
+- DSI 读取失败后 prepare 未置 prepared，disable 可直接返回，旧 csot_status 却持续向 SPI 暴露该错误。此时探测会清除 waiter，后续成功 prepare 也无法通知该等待者。改为临时缓冲接收，失败时清除本次所有者和缓存，只向面板 prepare 返回原始错误；触摸消费者仍为 -EPROBE_DEFER。仅在独立的成功读取后发布，未加硬件重试、不合成身份。提取真实回调，验证无许可、部分写后四类错误、后续成功和不同所有者，两个源码树 UBSan 通过。
+- common 5a2c1198091c721bbe9f5ea502c0fd0347ae5340 tree 446ab47ba640bfc5f5130bcbcc8313b555f7137a，189 补丁，最新 touch Kleaf Thin-LTO，Image c5eedbcd6b4509955f6efa3cb991a31c50ac94bb0f76a2f3744c908ab372fdd6。重编 ADB 和服务；CSOT fw01、challenge-first、无自动返回。boot 17461248 B SHA256 ff4ea4c104774d0e8e5e6ebafa0117dc30ded5a7d041c9edd5699d44bb1a0b16，独立解包 70/70。新增 --c131 历史入口，复现 348ec0f1574bfd735e9efb3e9142cd11d4c44daf51809a5fb06206c36ff36788。仍要求真实 MM 保持与面板读取许可，不会让缺少许可的 stock DT 自动启动原生显示；无真机验证，不可直接上机。

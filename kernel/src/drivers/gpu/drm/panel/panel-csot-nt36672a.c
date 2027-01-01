@@ -154,6 +154,7 @@ static void csot_invalidate(struct csot_nt36672a *ctx)
 static int csot_measure(struct csot_nt36672a *ctx)
 {
 	struct device_node *np;
+	u8 measured[BEGONIA_LOCKDOWN_SIZE] = {};
 	int ret;
 
 	if (!of_property_read_bool(ctx->dev->of_node, "xiaomi,allow-csot-lockdown-read"))
@@ -169,9 +170,20 @@ static int csot_measure(struct csot_nt36672a *ctx)
 		mutex_unlock(&csot_lock);
 		return -EBUSY;
 	}
-	csot_owner = ctx;
-	ret = mt6785_csot_read_lockdown(ctx->dsi, csot_bytes);
-	csot_status = ret;
+	/* A failed prepare never reaches prepared=true, so disable may
+	 * legitimately skip invalidation. Keep the DSI errno for prepare,
+	 * not as a permanent probe result for the waiting SPI consumer.
+	 */
+	ret = mt6785_csot_read_lockdown(ctx->dsi, measured);
+	if (ret) {
+		csot_owner = NULL;
+		csot_status = -EPROBE_DEFER;
+		memset(csot_bytes, 0, sizeof(csot_bytes));
+	} else {
+		csot_owner = ctx;
+		memcpy(csot_bytes, measured, sizeof(csot_bytes));
+		csot_status = 0;
+	}
 	mutex_unlock(&csot_lock);
 	return ret;
 }
