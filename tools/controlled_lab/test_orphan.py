@@ -58,7 +58,9 @@ def worker(role,root,session):
     d.usb_path.sample = sample
     def diagnostic_reply(args,**kw):
         d.j.require(args[:3]==[str(root/'recovery/adb.exe'),'-s',d.usb_path.DIAG],'fixture diag')
-        if args[3:] == ['reboot','bootloader']:
+        if args[3:] == ['get-state']:
+            data = b'device\n'
+        elif args[3:] == ['reboot','bootloader']:
             (root/'return').touch(exist_ok=False)
             data = b''
         else:
@@ -90,10 +92,26 @@ def worker(role,root,session):
                 while db.execute('SELECT phase FROM runs').fetchone()!=('diagnostic_online',):
                     d.j.require(p.poll() is None and time.monotonic()<deadline,'diagnostic startup')
                     time.sleep(.05)
-                with patch.object(diagnostic,'subprocess',wraps=subprocess) as diag:
-                    diag.run.side_effect = diagnostic_reply
-                    d.j.require(diagnostic.collect(db,docs['recovery'],SERIAL,root,pid),'return ACK')
-                d.j.require(p.wait(timeout=20)==0,'watcher exit')
+                def run(args,**kw):
+                    if args[0]==sys.executable:
+                        d.j.require(args[1:5]==['-I','-S','-B','-c'] and
+                                    args[6:]==[str(root/'experiment'),'collect-acm',SERIAL,session,str(pid)]
+                                    and kw['timeout']==360,'ACM child scope')
+                        fixture = ('from pathlib import Path; Path("started").touch(exist_ok=False);'
+                                   'raise SystemExit(2 if Path("fail-acm").exists() else 0)')
+                        return subprocess.run(args[:5]+[fixture],**kw)
+                    return diagnostic_reply(args,**kw)
+                try:
+                    with patch.object(diagnostic,'subprocess',wraps=subprocess) as diag:
+                        diag.run.side_effect = run
+                        diag.TimeoutExpired = subprocess.TimeoutExpired
+                        diag.DEVNULL,diag.STDOUT = subprocess.DEVNULL,subprocess.STDOUT
+                        d.j.require(diagnostic.collect(db,docs['recovery'],SERIAL,root,pid,with_acm=True),'return ACK')
+                    d.j.require(p.wait(timeout=20)==0,'watcher exit')
+                finally:
+                    if p.poll() is None:
+                        p.kill()
+                        p.wait(timeout=5)
                 db.close()
                 return
             os._exit(47)
@@ -109,7 +127,7 @@ def worker(role,root,session):
 
 @unittest.skipUnless(os.name=='nt','Windows breakaway watcher')
 class Orphan(unittest.TestCase):
-    def exercise(self,mismatch,normal=False):
+    def exercise(self,mismatch,normal=False,fail_acm=False):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             db = d.j._connect(base/'fixture.db')
@@ -125,6 +143,7 @@ class Orphan(unittest.TestCase):
             (root/'pair').write_text(json.dumps(docs))
             if mismatch: (root/'mismatch').touch()
             if normal: (root/'normal').touch()
+            if fail_acm: (root/'fail-acm').touch()
             result = subprocess.run(command('experiment',root,session),cwd=REPO,timeout=45)
             self.assertEqual(result.returncode,0 if normal else 47,(root/'log').read_bytes())
             if not normal:
@@ -142,6 +161,8 @@ class Orphan(unittest.TestCase):
             db = d.j._connect(root/'fixture.db')
             try:
                 if normal:
+                    self.assertTrue((root/'started').exists())
+                    self.assertTrue((root/'capture'/('acm.failed' if fail_acm else 'acm.ok')).exists())
                     phases = [row[0] for row in db.execute('SELECT phase FROM events ORDER BY rowid')]
                     self.assertEqual(phases[3:],['diagnostic_online','return_intent','returned',
                                                  'recovery_unknown','recovery_written','closed'])
@@ -151,6 +172,7 @@ class Orphan(unittest.TestCase):
 
     def test_orphan(self): self.exercise(False)
     def test_controlled(self): self.exercise(False,normal=True)
+    def test_acm_error_returns(self): self.exercise(False,normal=True,fail_acm=True)
     def test_readback_conflict(self): self.exercise(True)
 
 

@@ -6,6 +6,7 @@ USB observation, bootloader preflight, restoration and stock verification.
 import hashlib
 import re
 import subprocess
+import sys
 import time
 
 from . import dispatch, journal as j, usb_path, witness
@@ -36,7 +37,28 @@ def validate(uname, uptime, log):
     return centis
 
 
-def collect(db, doc, serial, root, watcher_pid):
+def _acm_command(root, serial, watcher_pid):
+    bootstrap = ('import runpy,sys;sys.path.insert(0,sys.argv.pop(1));'
+                 'runpy.run_module("tools.controlled_lab.station",run_name="__main__")')
+    return [sys.executable,'-I','-S','-B','-c',bootstrap,str(root/'experiment'),
+            'collect-acm',serial,root.name,str(watcher_pid)]
+
+
+def _acm(root, serial, watcher_pid):
+    # Never let a stalled serial driver consume the PID1 automatic return window.
+    with (root/'capture/acm.log').open('xb') as log:
+        try:
+            result = subprocess.run(_acm_command(root,serial,watcher_pid),cwd=root,
+                                    stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
+                                    timeout=360)
+        except subprocess.TimeoutExpired:
+            return 'timeout'
+        except OSError:
+            return 'launch-error'
+        return 'ok' if result.returncode==0 else 'failed'
+
+
+def collect(db, doc, serial, root, watcher_pid, *, with_acm=False):
     session, port = j.token(doc['session']), j.token(doc['port'])
     j.require(root.name==session and root.resolve(strict=True)==root and doc['mode'] in EXTRA,'session root')
     def live(previous=-1):
@@ -68,13 +90,41 @@ def collect(db, doc, serial, root, watcher_pid):
         uptime = read(prefix+'uptime',UP)
         log = read(prefix+'dmesg',LOG)
         return validate(uname,uptime,log),uname,hashlib.sha256(log).hexdigest()
+    if with_acm:
+        # USB parent often precedes FunctionFS and authentication. Retry only
+        # get-state, never an action or a failed identity check.
+        deadline = time.monotonic()+90
+        while True:
+            j.require(live()['actor']==first['actor'],'watcher changed during startup')
+            try:
+                state = run('get-state')
+            except subprocess.TimeoutExpired:
+                state = None
+            check_port()
+            j.require(time.monotonic()<deadline,'ADB startup deadline')
+            if state is not None and not state.returncode and not state.stderr and state.stdout.strip()==b'device':
+                break
+            time.sleep(1)
+    began = time.monotonic()
     start,kernel,_ = snapshot('initial-')
     for node in COMMON + EXTRA[doc['mode']]:
         read(node.replace('/','-'),'cat /proc/'+node,False)
     if doc['mode']=='touch':
         read('getevent-p','getevent -p',False)
+    extended = False
+    if with_acm:
+        check_port()
+        j.require(live()['actor']==first['actor'],'watcher changed before ACM')
+        # Leave time for the three mandatory final reads and return request.
+        extended = start/100 + time.monotonic()-began < 1070
+        outcome = _acm(root,serial,watcher_pid) if extended else 'skipped-late'
+        (directory/('acm.'+outcome)).touch(exist_ok=False)
     end,current,digest = snapshot('final-')
-    j.require(start <= end <= start+18000 and kernel==current,'discontinuous capture')
+    elapsed = time.monotonic()-began
+    j.require(start <= end <= start+(54000 if extended else 18000) and kernel==current,
+              'discontinuous capture')
+    if extended:
+        j.require(abs((end-start)/100-elapsed)<=40,'uptime drift across ACM')
     # The observer publishes every fifth 200 ms sample in stable online state.
     remaining = first['monotonic'] + 1_250_000_000 - time.monotonic_ns()
     if remaining > 0:
