@@ -6932,6 +6932,7 @@ kernel_build(
         "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
         "arch/arm64/configs/begonia_gki_p349_e71.config",
         "arch/arm64/configs/begonia_gki_p394_fast.config",
+        "arch/arm64/configs/begonia_gki_p3161_dis_ro.config",
     ],
     collect_unstripped_modules = True,
     strip_modules = True,

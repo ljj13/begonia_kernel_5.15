@@ -203,6 +203,14 @@ config BEGONIA_BOOT_STATE
 	  that no driver reported remain UNVERIFIED.  Enabled automatically
 	  by the boot diagnostic and framebuffer dashboard targets.
 
+config BEGONIA_DIS_SAMPLE
+	bool "Begonia lab: sample always-on DIS status on privileged proc read"
+	depends on BEGONIA_BOOT_STATE && BEGONIA_FASTBOOT_LAB && PROC_FS && OF_ADDRESS
+	help
+	  Append two masked samples to the authenticated lab boot-state read.
+	  No COMMON/MMSYS access, no clock votes and no power transitions.
+	  A matching pair does not establish ownership or safe bus access.
+
 config BEGONIA_ANDROID_DIAG
 	bool "Begonia Android independent early boot observer (P3-C.21 P5)"
 	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES

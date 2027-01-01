@@ -1,0 +1,179 @@
+From 3b2abc6a88d453dfb46f9f43b6ea47dba19ac1c7 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 05:18:21 +0800
+Subject: [PATCH] soc: mediatek: sample Begonia DIS status on privileged fast
+ lab reads
+
+---
+ BUILD.bazel                                   |  1 +
+ .../configs/begonia_gki_p3161_dis_ro.config   |  2 +
+ drivers/soc/mediatek/Kconfig                  |  8 ++
+ drivers/soc/mediatek/begonia_boot_state.c     |  6 ++
+ drivers/soc/mediatek/mt6785-dis-sample.h      | 91 +++++++++++++++++++
+ 5 files changed, 108 insertions(+)
+ create mode 100644 arch/arm64/configs/begonia_gki_p3161_dis_ro.config
+ create mode 100644 drivers/soc/mediatek/mt6785-dis-sample.h
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 63be234b5..4aa70aa4c 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6932,6 +6932,7 @@ kernel_build(
+         "arch/arm64/configs/begonia_gki_v304_touch_diag.config",
+         "arch/arm64/configs/begonia_gki_p349_e71.config",
+         "arch/arm64/configs/begonia_gki_p394_fast.config",
++        "arch/arm64/configs/begonia_gki_p3161_dis_ro.config",
+     ],
+     collect_unstripped_modules = True,
+     strip_modules = True,
+diff --git a/arch/arm64/configs/begonia_gki_p3161_dis_ro.config b/arch/arm64/configs/begonia_gki_p3161_dis_ro.config
+new file mode 100644
+index 000000000..be60c4797
+--- /dev/null
++++ b/arch/arm64/configs/begonia_gki_p3161_dis_ro.config
+@@ -0,0 +1,2 @@
++# P3-C.161: observe DIS only on privileged boot-state reads.
++CONFIG_BEGONIA_DIS_SAMPLE=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 05782806c..635f69adc 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -203,6 +203,14 @@ config BEGONIA_BOOT_STATE
+ 	  that no driver reported remain UNVERIFIED.  Enabled automatically
+ 	  by the boot diagnostic and framebuffer dashboard targets.
+ 
++config BEGONIA_DIS_SAMPLE
++	bool "Begonia lab: sample always-on DIS status on privileged proc read"
++	depends on BEGONIA_BOOT_STATE && BEGONIA_FASTBOOT_LAB && PROC_FS && OF_ADDRESS
++	help
++	  Append two masked samples to the authenticated lab boot-state read.
++	  No COMMON/MMSYS access, no clock votes and no power transitions.
++	  A matching pair does not establish ownership or safe bus access.
++
+ config BEGONIA_ANDROID_DIAG
+ 	bool "Begonia Android independent early boot observer (P3-C.21 P5)"
+ 	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES
+diff --git a/drivers/soc/mediatek/begonia_boot_state.c b/drivers/soc/mediatek/begonia_boot_state.c
+index be53e823a..acc6b55cd 100644
+--- a/drivers/soc/mediatek/begonia_boot_state.c
++++ b/drivers/soc/mediatek/begonia_boot_state.c
+@@ -26,6 +26,9 @@
+ #ifdef CONFIG_PROC_FS
+ #include <linux/proc_fs.h>
+ #include <linux/seq_file.h>
++#ifdef CONFIG_BEGONIA_DIS_SAMPLE
++#include "mt6785-dis-sample.h"
++#endif
+ #endif
+ 
+ static const char * const begonia_boot_subsys_names[BEGONIA_BOOT_SUBSYS_COUNT] = {
+@@ -550,6 +553,9 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
+ 		seq_printf(m, "message %u %llu %s\n", msg.seq,
+ 			   (unsigned long long)msg.timestamp_ms, msg.text);
+ 	}
++#ifdef CONFIG_BEGONIA_DIS_SAMPLE
++	mt6785_dis_sample_show(m);
++#endif
+ 	return 0;
+ }
+ #endif
+diff --git a/drivers/soc/mediatek/mt6785-dis-sample.h b/drivers/soc/mediatek/mt6785-dis-sample.h
+new file mode 100644
+index 000000000..97b78e4ce
+--- /dev/null
++++ b/drivers/soc/mediatek/mt6785-dis-sample.h
+@@ -0,0 +1,91 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef MT6785_DIS_SAMPLE_H
++#define MT6785_DIS_SAMPLE_H
++
++#include <linux/capability.h>
++#include <linux/io.h>
++#include <linux/of_address.h>
++#include <linux/seq_file.h>
++
++/* SCPSYS reg[4] is SMI COMMON: deliberately absent. Only sample the
++ * always-on side. Do not consume SI update events or read W1S/W1C aliases.
++ */
++struct dis_sample {
++	u32 sta, sta2, ctl, mux;
++	u32 req, ack, ext_req, ext_ack, mm_req, mm_ack, way;
++};
++
++static void dis_sample_read(struct dis_sample *s, void __iomem *cfg,
++			    void __iomem *spm, void __iomem *top)
++{
++	/* DIS, CAM, ISP, VDEC, VENC. Status bits do not identify the owner. */
++	const u32 domains = BIT(3) | BIT(25) | BIT(5) | BIT(31) | BIT(21);
++	const u32 axi = GENMASK(11, 10) | BIT(6);
++	const u32 mm = GENMASK(5, 0) & ~BIT(2);
++
++	s->sta = readl(spm + 0x160) & domains;
++	s->ctl = readl(spm + 0x30c) & (GENMASK(4, 0) | BIT(8) | BIT(12));
++	s->mux = readl(top + 0x20) & (BIT(15) | GENMASK(10, 8));
++	s->req = readl(cfg + 0x220) & axi;
++	s->ack = readl(cfg + 0x228) & axi;
++	s->ext_req = readl(cfg + 0x250) & GENMASK(17, 16);
++	s->ext_ack = readl(cfg + 0x258) & GENMASK(17, 16);
++	s->mm_req = readl(cfg + 0x2d0) & mm;
++	s->mm_ack = readl(cfg + 0x2ec) & mm;
++	s->way = readl(cfg + 0x200) & BIT(6);
++	s->way |= readl(cfg + 0x234) & BIT(5);
++	s->sta2 = readl(spm + 0x164) & domains;
++}
++
++static void mt6785_dis_sample_show(struct seq_file *m)
++{
++	static const unsigned int index[] = { 0, 1, 3 };
++	static const phys_addr_t addr[] = { 0x10001000, 0x10006000, 0x10000000 };
++	struct dis_sample pair[2] = {};
++	void __iomem *base[ARRAY_SIZE(index)] = {};
++	struct device_node *np;
++	struct resource res;
++	unsigned int i;
++	int ret = -ENODEV;
++
++	if (!capable(CAP_SYS_RAWIO))
++		return;
++	np = of_find_compatible_node(NULL, NULL, "mediatek,scpsys");
++	if (!np || !of_device_is_available(np))
++		goto out;
++	for (i = 0; i < ARRAY_SIZE(index); i++) {
++		if (of_address_to_resource(np, index[i], &res) ||
++		    res.start != addr[i] || resource_size(&res) != 0x1000 ||
++		    resource_type(&res) != IORESOURCE_MEM)
++			goto out;
++	}
++	for (i = 0; i < ARRAY_SIZE(index); i++) {
++		base[i] = ioremap(addr[i], 0x1000);
++		if (!base[i]) {
++			ret = -ENOMEM;
++			goto out;
++		}
++	}
++	for (i = 0; i < ARRAY_SIZE(pair); i++)
++		dis_sample_read(&pair[i], base[0], base[1], base[2]);
++	ret = 0;
++out:
++	for (i = 0; i < ARRAY_SIZE(base); i++)
++		if (base[i])
++			iounmap(base[i]);
++	of_node_put(np);
++	if (ret) {
++		seq_printf(m, "dis_ro_v1 error=%d\n", ret);
++		return;
++	}
++	for (i = 0; i < ARRAY_SIZE(pair); i++) {
++		const struct dis_sample *s = &pair[i];
++
++		seq_printf(m, "dis_ro_v1 n=%u sta=%08x/%08x ctl=%04x mux=%04x "
++			   "axi=%x/%x ext=%x/%x mm=%x/%x way=%x\n",
++			   i, s->sta, s->sta2, s->ctl, s->mux, s->req, s->ack,
++			   s->ext_req, s->ext_ack, s->mm_req, s->mm_ack, s->way);
++	}
++}
++
++#endif
+-- 
+2.43.0
+

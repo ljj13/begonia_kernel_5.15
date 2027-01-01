@@ -22,6 +22,8 @@ BUILDS = {
              'a203999effbd585e555940e14937412f5aedb88cfe6804604f61a675f94e0088'),
     'c159': ('738c64f046666b52d38dcb9a47a050e76f326018',
              'd936c94677fc0a54b6a00c81e27d7636a91e377ad9cbdec7fedd201751a294dd'),
+    'c161': ('24d978e5f32c95ee767580464d189901cff8491c',
+             '3682be0aa6e0a80b1c66e0373444689a9ebec7f82bb41173e2436529e7ff7075'),
 }
 TARGET = {'fast':'p394_fast', 'touch':'p350_e72', 'power':'p351_fg', 'display':'p342_pq'}
 COMMON = 'BEGONIA_FASTBOOT_LAB RTC_DRV_MT6397 MFD_MT6397 BEGONIA_DT_COMPAT BEGONIA_USB_DT_COMPAT USB_CONFIGFS_ACM USB_CONFIGFS_F_FS LTO_CLANG_THIN'
@@ -37,13 +39,19 @@ CMD = ('ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_
        'usbdiag.fulllog=60 usbdiag.action=bootloader usbdiag.host_timeout=900 usbdiag.proto=3')
 
 
-def check_config(mode, data):
+def check_config(mode, data, release='c140'):
     cfg = set(data.decode().splitlines())
     required = set((COMMON + ' ' + REQUIRED[mode]).split())
+    exclusive = EXCLUSIVE | {'BEGONIA_DIS_SAMPLE'}
+    if release == 'c161':
+        if mode != 'fast':
+            raise ValueError('C161 requires fast')
+        required.update(('BEGONIA_DIS_SAMPLE','BEGONIA_BOOT_STATE','PROC_FS','OF_ADDRESS'))
+        exclusive.update(('BEGONIA_DISPLAY_DT_NATIVE','BEGONIA_FG_ACTIVE'))
     if mode in ('touch', 'display'):
         required.update(('COMMON_CLK_MT6785','MTK_SMI','BEGONIA_DISPLAY_DT_NATIVE',
                          'BEGONIA_DSI_PANEL_STRICT','BEGONIA_CSOT_LOCKDOWN'))
-    for option in sorted(required | EXCLUSIVE):
+    for option in sorted(required | exclusive):
         key = 'CONFIG_' + option + '='
         values = {line[len(key):] for line in cfg if line.startswith(key)}
         if values != ({'y'} if option in required else set()):
@@ -63,7 +71,7 @@ def main():
     for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
         ap.add_argument(name, type=Path)
     a = ap.parse_args()
-    expected_mode = 'display' if a.release == 'c153' else 'touch'
+    expected_mode = {'c153':'display', 'c161':'fast'}.get(a.release, 'touch')
     if a.release != 'c140' and (a.mode != expected_mode or not a.c148_direct):
         ap.error(f'{a.release} requires {expected_mode} and --c148-direct')
     os.umask(0o077)
@@ -82,7 +90,7 @@ def main():
     if not current.startswith(patches):
         raise ValueError('local patch series mismatch')
     cfg = (d / '.config').read_bytes()
-    check_config(mode, cfg)
+    check_config(mode, cfg, a.release)
     profiles = a.release + '_profiles.json'
     pins = json.loads((SCRIPTS / profiles).read_bytes())[mode]
     if hashlib.sha256(cfg).hexdigest() != pins['config']:

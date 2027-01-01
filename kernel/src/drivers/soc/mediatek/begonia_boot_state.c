@@ -26,6 +26,9 @@
 #ifdef CONFIG_PROC_FS
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
+#ifdef CONFIG_BEGONIA_DIS_SAMPLE
+#include "mt6785-dis-sample.h"
+#endif
 #endif
 
 static const char * const begonia_boot_subsys_names[BEGONIA_BOOT_SUBSYS_COUNT] = {
@@ -550,6 +553,9 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
 		seq_printf(m, "message %u %llu %s\n", msg.seq,
 			   (unsigned long long)msg.timestamp_ms, msg.text);
 	}
+#ifdef CONFIG_BEGONIA_DIS_SAMPLE
+	mt6785_dis_sample_show(m);
+#endif
 	return 0;
 }
 #endif
