@@ -308,6 +308,8 @@ def main() -> int:
     ap.add_argument("--adb-bin-dir")
     ap.add_argument("--adb-public-key")
     ap.add_argument("--fast-lab", action="store_true")
+    ap.add_argument("--c140", choices=('fast', 'touch', 'power', 'display'))
+    ap.add_argument('--c141-timeout', action='store_true')
     ap.add_argument("--e72-csot", action="store_true")
     ap.add_argument("--e81-c138", action="store_true")
     ap.add_argument("--e72-c106", action="store_true")
@@ -320,6 +322,13 @@ def main() -> int:
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
+    if args.c141_timeout and not args.c140:
+        ap.error('C141 timeout handling requires an integrated C140 kernel profile')
+    if args.c140:
+        if (not args.fast_lab or not args.challenge_first or not args.kernel_image or
+                args.e72_csot != (args.c140 == 'touch') or args.e81_c138 or
+                args.e72_c106 or args.e72_c119 or args.e72_c131 or args.e72_c137):
+            ap.error('C140 requires fast composite, challenge-first, raw Image and matching firmware only')
     if args.e81_c138 and (args.fast_lab or args.e72_csot or not args.challenge_first or args.adb_mode != 'composite'):
         ap.error('E81 requires its own challenge-first composite profile')
     if args.e72_c137 and args.e72_c131:
@@ -330,7 +339,7 @@ def main() -> int:
         ap.error('C119 requires CSOT challenge-first and its own kernel')
     if args.e72_c106 and not args.e72_csot:
         ap.error('C106 requires the E72 CSOT firmware profile')
-    if args.e72_csot and (args.fast_lab or args.adb_mode != 'composite'):
+    if args.e72_csot and ((args.fast_lab and args.c140 != 'touch') or args.adb_mode != 'composite'):
         ap.error('E72 requires composite ADB, not the restart experiment')
     if args.fast_lab:
         if args.adb_mode != 'composite':
@@ -346,6 +355,8 @@ def main() -> int:
 
     image = read(args.image)
     stock_data = read(args.stock)
+    stock_sha = sha256(stock_data)
+    image_sha = sha256(image)
     ramdisk_file = read(args.initramfs)
     kernel_gz = read(args.kernel_gz)
     dtb_file = read(args.dtb)
@@ -413,9 +424,10 @@ def main() -> int:
     R.check("ramdisk_segment_matches_expected_initramfs",
             ramdisk_payload == ramdisk_file and len(ramdisk_payload) > 0,
             "bytes=%d sha256=%s" % (len(ramdisk_payload), computed_rd_sha))
+    rd_sha = computed_rd_sha if ramdisk_payload == ramdisk_file else sha256(ramdisk_file)
     R.check("ramdisk_sha256_matches_expected_built_file",
-            computed_rd_sha == sha256(ramdisk_file),
-            "embedded=%s built_file=%s" % (computed_rd_sha, sha256(ramdisk_file)))
+            computed_rd_sha == rd_sha,
+            "embedded=%s built_file=%s" % (computed_rd_sha, rd_sha))
     R.check("ramdisk_sha256_matches_declared_expected_sha256",
             computed_rd_sha == expected_rd_sha,
             "embedded=%s declared=%s" % (computed_rd_sha, expected_rd_sha))
@@ -453,12 +465,13 @@ def main() -> int:
             kernel_info["arm64_flags"] = u64(raw_kernel, 24)
         if args.kernel_image:
             raw_ref = read(args.kernel_image)
+            raw_sha = kernel_info['decompressed_sha256'] if raw_kernel == raw_ref else sha256(raw_ref)
             R.check("decompressed_kernel_equals_raw_artifact",
                     raw_kernel == raw_ref,
                     "raw_bytes=%d raw_sha256=%s" %
-                    (len(raw_ref), sha256(raw_ref)))
+                    (len(raw_ref), raw_sha))
             kernel_info["raw_artifact"] = os.path.abspath(args.kernel_image)
-            kernel_info["raw_artifact_sha256"] = sha256(raw_ref)
+            kernel_info["raw_artifact_sha256"] = raw_sha
         R.check("kernel_payload_decompresses_to_ARM64_Image",
                 h["kernel_size"] == len(kernel_gz) + len(dtb_file))
     except (OSError, EOFError, gzip.BadGzipFile) as exc:
@@ -485,7 +498,7 @@ def main() -> int:
 
     # ---------------- ramdisk gzip/newc and every entry ----------------
     ram_info: Dict[str, Any] = {
-        "gzip_bytes": len(ramdisk_file), "gzip_sha256": sha256(ramdisk_file)
+        "gzip_bytes": len(ramdisk_file), "gzip_sha256": rd_sha
     }
     cpio_entries: List[Dict[str, Any]] = []
     try:
@@ -515,6 +528,22 @@ def main() -> int:
             all(not n.startswith("/") and not n.startswith("../") and
                 "/../" not in ("/" + n) for n in names))
     by_name = {e["name"]: e for e in real_entries}
+    if args.c140:
+        pins = json.loads(read(os.path.join(os.path.dirname(__file__), 'c140_profiles.json')))
+        expected = pins[args.c140]
+        R.check('c140_stock', stock_sha == '4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84')
+        R.check('c140_board', dtb_info['sha256'] == '32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4')
+        R.check('c140_' + args.c140 + '_kernel', kernel_info.get('decompressed_sha256') == expected['Image'])
+        for member, digest in {
+            'init': ('59ee7e1af55bb0580035bf20b8158f477bc836f8fa4482479e6024973861ea39'
+                     if args.c141_timeout else 'a790996aaae193a5b6f85c07d3e13978e9f85dee48add1323fe7a6fcc3005ace'),
+            'bin/adbd': '07a29cb770012c56b2c137e8649f5c73675aaad76eea673e4f5631975f57ddfe',
+            'bin/diag-service': ('14aed7d08810b5d6b418e4ac4196b383ea8ca279754db06f76f4d7415be534fe'
+                                 if args.c140 == 'power' else
+                                 '8124bb877bd732d73f34387592f6a37cb9808bf5e0b6011950494a92bbd482ce'),
+        }.items():
+            label = 'c141_timeout_init' if member == 'init' and args.c141_timeout else 'c140_' + member
+            R.check(label, sha256(by_name.get(member, {}).get('data', b'')) == digest)
     if args.e81_c138:
         R.check('e81_exact_kernel', sha256(raw_kernel) ==
                 '1fcae42e001fc691b59322d0fac60e6585ca7bafc4351a09e015bead43e6bbd2')
@@ -537,7 +566,9 @@ def main() -> int:
         expected_files.add(name)
         fw = by_name.get(name, {})
         data = fw.get('data', b'')
-        if args.e72_c137:
+        if args.c140 == 'touch':
+            R.check('c140_touch_firmware_profile', args.fast_lab and args.challenge_first)
+        elif args.e72_c137:
             R.check('e72_c137_exact_kernel', sha256(raw_kernel) ==
                     'c5eedbcd6b4509955f6efa3cb991a31c50ac94bb0f76a2f3744c908ab372fdd6')
             R.check('e72_c137_report_service', sha256(by_name.get('bin/diag-service', {}).get('data', b'')) ==
@@ -807,7 +838,7 @@ def main() -> int:
         "expected_ramdisk_sha256": expected_rd_sha,
         "image": {
             "path": os.path.abspath(args.image), "bytes": len(image),
-            "sha256": sha256(image), "sha1_boot_id": computed_id.hex(),
+            "sha256": image_sha, "sha1_boot_id": computed_id.hex(),
         },
         "boot_header": {
             "magic": h["magic"], "header_version": h["header_version"],
@@ -841,14 +872,14 @@ def main() -> int:
         },
         "sources": {
             "stock": {"path": os.path.abspath(args.stock),
-                      "bytes": len(stock_data), "sha256": sha256(stock_data)},
+                       "bytes": len(stock_data), "sha256": stock_sha},
             "kernel_gz": {"path": os.path.abspath(args.kernel_gz),
-                          "bytes": len(kernel_gz), "sha256": sha256(kernel_gz)},
+                           "bytes": len(kernel_gz), "sha256": kernel_info['gzip_sha256']},
             "board_dtb": {"path": os.path.abspath(args.dtb),
-                          "bytes": len(dtb_file), "sha256": sha256(dtb_file)},
+                           "bytes": len(dtb_file), "sha256": dtb_info['sha256']},
             "expected_initramfs": {"path": os.path.abspath(args.initramfs),
                                    "bytes": len(ramdisk_file),
-                                   "sha256": sha256(ramdisk_file)},
+                                    "sha256": rd_sha},
             "expected_init_binary": {"path": os.path.abspath(args.init),
                                      "bytes": len(init_file),
                                      "sha256": sha256(init_file)},
@@ -862,7 +893,7 @@ def main() -> int:
         "checks": R.checks,
     }
     print("layout=%s" % json.dumps(result["layout"], separators=(",", ":")))
-    print("image_sha256=%s image_bytes=%d" % (sha256(image), len(image)))
+    print("image_sha256=%s image_bytes=%d" % (image_sha, len(image)))
     print("ramdisk_sha256=%s ramdisk_bytes=%d" % (computed_rd_sha, len(ramdisk_payload)))
     print("boot_id_sha1=%s" % computed_id.hex())
     print("cmdline=%s" % candidate_cmd)

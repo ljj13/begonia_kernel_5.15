@@ -63,6 +63,11 @@ static uint32_t g_v3_session;
 #ifndef DIAG_USB_MODE
 #define DIAG_USB_MODE 0
 #endif
+#ifdef DIAG_FAST_TIMEOUT_RETRY
+#if !defined(DIAG_FAST_LAB) || DIAG_USB_MODE == 0
+#error DIAG_FAST_TIMEOUT_RETRY requires the FAST lab authenticated ADB channel
+#endif
+#endif
 #if DIAG_USB_MODE == 0
 #define DIAG_PID "0xd6d6"
 #define USB_FUNCTIONS "acm.usb0"
@@ -4525,6 +4530,10 @@ int main(int argc, char **argv)
     uint64_t next_tick_ms, last_full_ms, deadline_ms = 0;
     uint64_t next_hb_ms = 0, next_acm_retry_ms = 0;
     unsigned loop_errors = 0, boot_errors = 0, boot_warnings = 0;
+#ifdef DIAG_FAST_TIMEOUT_RETRY
+    /* Unlike g_host_timed_out, this cannot be reset by new ACM traffic. */
+    bool host_exit_denied = false;
+#endif
 
     (void)argc;
     (void)argv;
@@ -4716,10 +4725,20 @@ int main(int argc, char **argv)
         }
         now = mono_ms();
         if (g_host_seen && !g_host_timed_out && g_host_timeout_s > 0 &&
+#ifdef DIAG_FAST_TIMEOUT_RETRY
+            !host_exit_denied &&
+#endif
             now - g_last_host_rx_ms >= (uint64_t)g_host_timeout_s * 1000u) {
             g_host_timed_out = true;
             if (!exit_ready(g_action)) {
+#ifdef DIAG_FAST_TIMEOUT_RETRY
+                /* Consume only this trigger. Keep the independent boot
+                 * deadline and authenticated requests with fresh preflight. */
+                host_exit_denied = true;
+                log_line("FASTBOOT_DEFER trigger=host auto_host_disabled=1");
+#else
                 g_action = ACT_STAY;
+#endif
                 continue;
             }
             log_line("HOST_TIMEOUT inactivity_ms=%llu host_timeout_s=%u "
@@ -4776,7 +4795,13 @@ int main(int argc, char **argv)
             /* Final status snapshot immediately before the timeout report. */
             if (!exit_ready(g_action)) {
                 g_timed_out = true;
+#ifdef DIAG_FAST_TIMEOUT_RETRY
+                /* No polling, queued retry or fallback to ordinary reboot. */
+                host_exit_denied = true;
+                log_line("FASTBOOT_DEFER trigger=boot auto_host_disabled=1");
+#else
                 g_action = ACT_STAY;
+#endif
                 continue;
             }
             log_status_line();

@@ -5843,3 +5843,11 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 补丁 0190 从 HEAD^ 在临时 Git index 回放命中目标 tree，HEAD~190 为 afaaa030ccf44c4ee1b97f22b8e463db7257ee7c。tools/controlled_lab/journal.py 新增独立持久互锁组件，写前提交 unknown，不因进程退出清除，只有双角色成功和恢复后完整读回及系统身份符合才关闭；三项离线测试通过，尚未接入实机 watcher。
 - C139 原始 begonia_touch_diag 提取 lane 3，retained=3 lost=0；tools/p3140_i2c/pmu_lane.py 对原始节点与公开四行夹具均判定 c102_match，5 项测试通过。3.4 MHz 耗尽后计划 400 kHz，参考率前后 124800000，HS 0→0x8000、SDA 0x1009→0x9，diff=0x28，地址 0x34 在 pre_dma -5、start=0、IRQ=0。确认重复的是软件拒绝路径，非 NACK，不证明可忽略这些位；E8.1 不含 E71_BUS_TRACE，不能直接套用。未取得 DEV_INFO。
 - E9：tools/p3140_e9/data_contract.py 只读 stock boot ramdisk 的 fstab.mt6785 与已有 C120 配置。ext4 12/12、f2fs 13/13 所查项目内建，5 项回归通过；仅为静态匹配，不证明 vendor fstab 选择、UFS 槽、vold、Keymaster、挂载或 AVB 已通过。未访问用户分区。
+- GitHub 4bc55308 的 CI 53169217492 四项成功。C140 touch 与 C137 的 .config 仅新增 CONFIG_BEGONIA_FASTBOOT_LAB=y，Image 7c5f6e4777c743488b4a556ffb544f29ee441ec6bd756014937f3ef54d917f42，组合镜像 17467392 B / 8d52c779ef429313ce29adbc9a706c9786e5de5266261fb2df9cc02d37e2af7d，独立解包 74/74；增量同步到 __gki_deliver/p3c140_integrated_offline_4bc55308/touch。未刷入。
+- tools/controlled_lab：Windows 目标父节点 18D1:4EE7，CM LocationPaths 仅接受唯一 PCI USB 链；跨模式绑定同端口的 D6D8 与 D00D，要求实验写成功、稳定诊断、离线持续、稳定返回，不把初始 FASTBOOT 当返回。stock 下独立进程 breakaway、活进程身份、两次新心跳演练通过，8 项定向测试通过。仅产出候选证据；未启用写入，仍需恢复工具锁定、实时四项 LK 预检及整轮联调。
+- E9 stock 与 C120 压缩 ramdisk 相同，头部两处 super_partition=system 一致；fstab.mt6785:6–10 五项只读 EROFS logical first_stage_mount。/system 的 avb_keys 引用 q/r/s-gsi.avbpubkey，但 /avb 实际仅有 q/r/s-developer-gsi.avbpubkey 各 1032 B，无对应别名。tools/p3140_e9/first_stage_paths.py 返回 RAMDISK_PATH_GAP（1），目录测试 11/11。这是 stock 已有的路径差异，不说明常规 vbmeta 认证失败；不替换密钥或修改验证路径。
+
+## 180. P3-C.141 — 保留 RTC 拒绝后的认证请求（2027-01-02）
+
+- 在 C140 touch 内核上独立验证：ramdisks.py 和 pack_c140.py 追加 --c141-timeout；默认 C140 PID1 字节不变。DIAG_FAST_TIMEOUT_RETRY 下 host 超时 RTC 未就绪只消耗 host 触发，保留启动超时；启动超时拒绝后停止自动触发，不重放、不轮询。后来的认证 B 必须重新检查 PID1 和精确 ready 状态，保留单次 power_sent 门禁。无 FAST 或无 ADB 编译拒绝。
+- tests/fast_timeout_retry.py 运行真实超时/请求循环，以桩替代硬件；ARM64 QEMU 5/5，包括 RTC 持续缺失、错误字节、两次超时后认证返回和拒绝非 PID1。触摸 ramdisk 仅 init 更换为 59ee7e1af55bb0580035bf20b8158f477bc836f8fa4482479e6024973861ea39，独立解包 74/74，镜像 e3a50806063b2215f946a3c62f584d2041d4ead3768caa51632bf787863a0842。未实机验证；不覆盖主循环卡死、panic 或早期故障。

@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Offline only. Consume a pinned integrated build and a reusable composite ramdisk."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+
+SCRIPTS = Path(__file__).resolve().parents[2] / 'scripts'
+TREE = 'af931df012d2f27bf7c2944d19cc63a045c60540'
+PATCHES = 'b1fb8ce624d01cba4df450cb82fa1261071e55545365793f6f58783e8f5399ca'
+TARGET = {'fast':'p394_fast', 'touch':'p350_e72', 'power':'p351_fg', 'display':'p342_pq'}
+COMMON = 'BEGONIA_FASTBOOT_LAB RTC_DRV_MT6397 MFD_MT6397 BEGONIA_DT_COMPAT BEGONIA_USB_DT_COMPAT USB_CONFIGFS_ACM USB_CONFIGFS_F_FS LTO_CLANG_THIN'
+REQUIRED = {
+    'fast':'BEGONIA_TOUCH_ID_ONLY',
+    'touch':'BEGONIA_NVT_SPLIT BEGONIA_E72_PANEL BEGONIA_CSOT_LOCKDOWN FW_LOADER INPUT_EVDEV TOUCHSCREEN_NOVATEK_NVT_TS DRM_MEDIATEK_MT6785_PQ_LAB',
+    'power':'BEGONIA_FG_ACTIVE BEGONIA_E8_LAB BEGONIA_E81_CALIBRATED BEGONIA_TOUCH_HW_ISOLATION BEGONIA_MT6360_OF_ONLY BEGONIA_MT6360_VBUS',
+    'display':'DRM_MEDIATEK_MT6785_PQ_LAB',
+}
+EXCLUSIVE = {'BEGONIA_TOUCH_ID_ONLY','BEGONIA_E72_PANEL','BEGONIA_E81_CALIBRATED','DRM_MEDIATEK_MT6785_PQ_LAB'}
+CMD = ('ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_level=2 '
+       'printk.devkmsg=on rdinit=/init usbdiag.timeout=1800 usbdiag.interval=5 '
+       'usbdiag.fulllog=60 usbdiag.action=bootloader usbdiag.host_timeout=900 usbdiag.proto=3')
+
+
+def check_config(mode, data):
+    cfg = set(data.decode().splitlines())
+    required = set((COMMON + ' ' + REQUIRED[mode]).split())
+    for option in sorted(required | EXCLUSIVE):
+        key = 'CONFIG_' + option + '='
+        values = {line[len(key):] for line in cfg if line.startswith(key)}
+        if values != ({'y'} if option in required else set()):
+            raise ValueError(f'{mode}: unexpected {option} {values}')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('mode', choices=TARGET)
+    ap.add_argument('--c141-timeout', action='store_true')
+    for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
+        ap.add_argument(name, type=Path)
+    a = ap.parse_args()
+    os.umask(0o077)
+    base, rd, mode = a.integrated, a.composite, a.mode
+    d = base / 'dist'
+    info = f'profile={mode}\ntarget=//common:kernel_aarch64_begonia_{TARGET[mode]}_dist\ntree={TREE}\nlto=thin\n'
+    if (base / 'build.info').read_bytes() != info.encode():
+        raise ValueError('wrong target or source tree')
+    patches = base / 'patches.sha256'
+    if hashlib.sha256(patches.read_bytes()).hexdigest() != PATCHES:
+        raise ValueError('wrong patch series')
+    py = [sys.executable, '-B']
+    sp.run([*py, SCRIPTS / 'patch_manifest.py', '--check', patches], check=True)
+    cfg = (d / '.config').read_bytes()
+    check_config(mode, cfg)
+    pins = json.loads((SCRIPTS / 'c140_profiles.json').read_bytes())[mode]
+    if hashlib.sha256(cfg).hexdigest() != pins['config']:
+        raise ValueError('config mismatch')
+    identity = json.loads((rd / 'identity.json').read_bytes())
+    if identity['mode'] != 'composite' or identity['challenge_first'] is not True:
+        raise ValueError('expected challenge-first composite')
+    a.out.mkdir()
+    ramdisk = rd / 'initramfs.cpio.gz'
+    shared = ['--stock', a.stock, '--dtb', d / 'mt6785-begonia.dtb', '--append-cmdline', CMD]
+    with (a.out / 'pack.log').open('x') as log:
+        sp.run([*py, SCRIPTS / 'pack_boot_offline.py', '--pack', *shared, '--kernel', d / 'Image.gz',
+                '--ramdisk', ramdisk, '--out', a.out / 'image', '--mtk-image-gz-dtb'], stdout=log, check=True)
+    image, = (a.out / 'image').glob('pack_*/boot_EXPERIMENTAL_OFFLINE_ONLY.img')
+    flags = ['--e72-csot'] if mode == 'touch' else []
+    if a.c141_timeout:
+        flags.append('--c141-timeout')
+    with (a.out / 'verify.log').open('x') as log:
+        sp.run([*py, SCRIPTS / 'verify_diag_boot_image.py', *shared, '--image', image,
+                '--kernel-gz', d / 'Image.gz', '--kernel-image', d / 'Image', '--initramfs', ramdisk,
+                '--expected-ramdisk-sha256', identity['sha256'], '--adb-mode', 'composite',
+                '--adb-bin-dir', a.binaries, '--adb-public-key', a.public, '--init', rd / 'init',
+                '--profile', 'combined', '--fast-lab', '--challenge-first', '--c140', mode, *flags,
+                '--json', a.out / 'verify.json'], stdout=log, check=True)
+    print('verified offline only:', image)
+
+
+if __name__ == '__main__':
+    main()
