@@ -17,6 +17,16 @@ pg = ref.read_text()
 smi = (Path(__file__).resolve().parents[2]/'kernel/src/drivers/memory/mtk-smi.c').read_text()
 start = smi.index('static int mt6785_mm_ready(')
 check = smi[start:smi.index('\n}',start)+2]
+def extract(prefix):
+    pos = smi.index(prefix)
+    return smi[pos:smi.index('\n}',pos)+2]
+
+resume = '\n'.join(extract(prefix) for prefix in (
+    'static int mtk_smi_clk_enable(', 'static void mtk_smi_clk_disable(',
+    'static int __maybe_unused mtk_smi_common_resume(',
+    'static int __maybe_unused mtk_smi_common_suspend('))
+plat = extract('static const struct mtk_smi_common_plat mtk_smi_common_mt6785 =')+';'
+clamp_offset, = re.findall(r'^#define\s+SMI_COMMON_SMI_CLAMP\s+SMI_COMMON_REG\((0x[\da-fA-F]+)\)',pg,re.M)
 macros = '\n'.join(line for line in pg.replace('\\\n','').splitlines() if re.match(
     r'^#define (DIS_PROT_STEP\w+|DIS_SRAM_\w+|DIS_PWR_STA_MASK|PWR_(RST_B|ISO|ON|ON_2ND|CLK_DIS))\s',line))
 sequence = pg[pg.index('void enable_mm_clk(void)'):pg.index('int spm_mtcmos_ctrl_mfg0(int state)')]
@@ -37,6 +47,7 @@ pre = r'''
 #include <errno.h>
 #include <assert.h>
 #include <stdlib.h>
+#include <stdbool.h>
 typedef uint32_t u32;
 #define BIT(i) (1u<<(i))
 #define GENMASK(h,l) ((BIT((h)+1)-1)&~(BIT(l)-1))
@@ -46,9 +57,31 @@ typedef uint32_t u32;
 #define INCREASE_STEPS (++DBG_STEP)
 static int DBG_ID, DBG_STA, DBG_STEP;
 static void ram_console_update(void) { abort(); } /* ideal ACKs must never spin */
-struct mtk_smi {void *mm_spm,*mm_infra;};
-static unsigned char spm_base[4096],infra_base[4096];
-static struct mtk_smi dev={spm_base,infra_base};
+#define __maybe_unused
+#define MTK_SMI_GEN2 2
+#define SMI_BUS_SEL 0x220
+#define dev_err(...) ((void)0)
+#define dev_get_drvdata(d) ((d)->data)
+struct mtk_smi_common_plat {unsigned gen,bus_sel; bool has_gals;};
+''' + plat + r'''
+struct device {struct mtk_smi *data;};
+struct mtk_smi {
+    void *mm_spm,*mm_infra,*base;
+    const struct mtk_smi_common_plat *plat;
+    int clk_dis,clk_apb,clk_smi,clk_gals0,clk_gals1;
+};
+static unsigned char spm_base[4096],infra_base[4096],common_base[4096];
+static struct mtk_smi dev={spm_base,infra_base,common_base,&mtk_smi_common_mt6785,1,2,3,4,5};
+static struct device supplier={&dev};
+static int held, fail, clamp_reads, drop_way;
+static int clk_prepare_enable(int n) {
+    assert(n==held+1);
+    if(n==fail) return -EIO;
+    held++;
+    return 0;
+}
+static void clk_disable_unprepare(int n) {assert(held==n); held--;}
+#define writel(v,p) abort() /* no BUS_SEL writes on this board */
 static u32 readl(void *addr);
 '''
 model = r'''
@@ -56,6 +89,12 @@ static u32 reg[REG_COUNT];
 static int writes, stale_clamp;
 #define spm_read(a) reg[a]
 static u32 readl(void *addr) {
+    if (addr==common_base+''' + clamp_offset + r''') {
+        assert(held==5 && !drop_way && !fail);
+        clamp_reads++;
+        return reg[SMI_COMMON_SMI_CLAMP];
+    }
+    if (drop_way && held==5 && addr==infra_base+0x234) return 0;
 ''' + '\n'.join(read_map) + r'''
     abort();
 }
@@ -97,16 +136,27 @@ int main(void) {
         assert(mt6785_mm_ready(&dev)==0);
         assert(!spm_mtcmos_ctrl_dis(0) && mt6785_mm_ready(&dev)==-EHOSTDOWN);
         assert(writes==13 && reg[SMI_COMMON_SMI_CLAMP]==DIS_PROT_STEP2_0_MASK);
+        clamp_reads=0;
+        assert(mtk_smi_common_resume(&supplier)==-EHOSTDOWN && !held && !clamp_reads);
         reg[MM_CG_CLR0]=0;
         assert(!spm_mtcmos_ctrl_dis(1) && mt6785_mm_ready(&dev)==0);
         assert(writes==26 && reg[MM_CG_CLR0]==0x3ff);
         assert(!!reg[SMI_COMMON_SMI_CLAMP]==stale_clamp);
-        printf("26 transition points: stale_clamp=%d clamp=0x%x ready=0; not proof of retention\n",
-               stale_clamp,reg[SMI_COMMON_SMI_CLAMP]);
+        for(fail=1;fail<=5;fail++)
+            assert(mtk_smi_common_resume(&supplier)==-EIO && !held && !clamp_reads);
+        fail=0; drop_way=1;
+        assert(mtk_smi_common_resume(&supplier)==-EBUSY && !held && !clamp_reads);
+        drop_way=0;
+        int rc=mtk_smi_common_resume(&supplier);
+        assert(clamp_reads==1 && rc==(stale_clamp ? -EBUSY : 0));
+        if(!rc) assert(held==5 && !mtk_smi_common_suspend(&supplier));
+        assert(!held);
+        printf("26 transition points: clamp=0x%x ready=0 COMMON=%d votes=%d\n",
+               reg[SMI_COMMON_SMI_CLAMP],rc,held);
     }
 }
 '''
-code = '\n'.join((pre,macros,'enum {'+','.join(registers)+',REG_COUNT};',check,model,sequence,main))
+code = '\n'.join((pre,macros,'enum {'+','.join(registers)+',REG_COUNT};',check,model,sequence,resume,main))
 with tempfile.TemporaryDirectory() as tmp:
     exe=Path(tmp)/'dis'
     subprocess.run(['cc','-std=gnu11','-Wall','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all',

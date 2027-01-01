@@ -788,6 +788,12 @@ static int mtk_dsi_claim(struct mtk_dsi *dsi, bool *owner)
 		ret = -EIO;
 	else if (*owner)
 		ret = -EALREADY;
+	/* CRTC atomic_enable is void. Its LARB or DDP failure does not
+	 * stop the later bridge pre-enable callback. Never let the bridge
+	 * bring up the link independently of the admitted display path.
+	 */
+	else if (owner == &dsi->bridge_power && !dsi->ddp_power)
+		ret = -EHOSTDOWN;
 	else if (!dsi->vm.pixelclock || dsi->lanes != 4 ||
 		 dsi->vm.pixelclock > U32_MAX / 6)
 		ret = -ERANGE;
@@ -929,7 +935,8 @@ static void mtk_dsi_bridge_atomic_enable(struct drm_bridge *bridge,
 	struct mtk_dsi *dsi = bridge_to_dsi(bridge);
 
 	mutex_lock(&dsi->transfer_lock);
-	if (dsi->refcount && (!mtk_dsi_strict(dsi) || dsi->bridge_power))
+	if (dsi->refcount && (!mtk_dsi_strict(dsi) ||
+			      (dsi->ddp_power && dsi->bridge_power)))
 		mtk_output_dsi_enable(dsi);
 	mutex_unlock(&dsi->transfer_lock);
 }
@@ -942,7 +949,7 @@ static void mtk_dsi_bridge_atomic_pre_enable(struct drm_bridge *bridge,
 
 	ret = mtk_dsi_claim(dsi, &dsi->bridge_power);
 	if (ret < 0)
-		DRM_ERROR("failed to power on dsi\n");
+		DRM_ERROR("failed to power on dsi: %d\n", ret);
 }
 
 static void mtk_dsi_bridge_atomic_post_disable(struct drm_bridge *bridge,

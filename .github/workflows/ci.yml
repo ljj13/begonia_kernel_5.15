@@ -97,6 +97,9 @@ jobs:
           python3 -B tools/p353_panel/test_lockdown.py
           python3 -B tools/p353_panel/probe_gate.py
           python3 -B tools/p353_panel/publication.py kernel/src
+          python3 -B tools/dsi_owner_test/test.py kernel/src
+          python3 -B tools/p358_smi/common.py kernel/src
+          python3 -B tools/p358_smi/clocks.py kernel/src
 
       - name: Run p3_gate.py (report only)
         run: |
@@ -128,7 +131,7 @@ jobs:
             echo "run_id=$GITHUB_RUN_ID"
             echo "runner_image=$ImageOS-$ImageVersion"
             echo "base=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c"
-            echo "expected_tree=e71e513ef12123118d18b51f3bc0d310d80fb4bd"
+            echo "expected_tree=ee9019db57471e0fe4188d359eb29525c2fcacf7"
             echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } | tee provenance/source_provenance.txt
 

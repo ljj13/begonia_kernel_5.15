@@ -5,6 +5,7 @@ import subprocess, sys, tempfile
 src=(Path(sys.argv[1])/'drivers/gpu/drm/mediatek/mtk_dsi.c').read_text()
 start=src.index('static void mtk_dsi_release_phy(')
 code=src[start:src.index('static void mtk_dsi_lane_ready(',start)]
+code+=src[src.index('static void mtk_dsi_bridge_atomic_enable('):src.index('static const struct drm_bridge_funcs mtk_dsi_bridge_funcs')]
 pre=r'''
 #include <stdio.h>
 #include <assert.h>
@@ -56,6 +57,12 @@ static void active(struct mtk_dsi *p) {assert(p==&d && (!strict || p->transfer_l
 #define mtk_dsi_switch_to_cmd_mode(p,f,t) active(p)
 #define mtk_dsi_lane0_ulp_mode_enter active
 #define mtk_dsi_clk_ulp_mode_enter active
+struct drm_bridge {int unused;};
+struct drm_bridge_state {int unused;};
+#define bridge_to_dsi(b) ((void)(b),&d)
+#define DRM_ERROR(...) ((void)0)
+static int starts;
+static void mtk_output_dsi_enable(struct mtk_dsi *p) {active(p);starts++;}
 '''
 post=r'''
 static void init(void) {
@@ -63,12 +70,21 @@ static void init(void) {
     d.strict_irq=strict=1;d.engine_irq=42;fault=phy=releases=0; assert(!clk[1] && !clk[2]);
 }
 int main(void) {
+    /* The atomic helper calls the bridge even if CRTC never reached DDP. */
+    init();mtk_dsi_bridge_atomic_pre_enable(NULL,NULL);
+    mtk_dsi_bridge_atomic_enable(NULL,NULL);
+    assert(!d.bridge_power && !phy && !starts && !d.refcount);
+    mtk_dsi_bridge_atomic_post_disable(NULL,NULL);
     for(unsigned word=0;word<65536;word++) {
         init(); int owned[2]={0};
         for(int j=0;j<8;j++) {
             unsigned op=(word>>(j*2))&3, id=op&1;
             bool *owner=id?&d.bridge_power:&d.ddp_power;
-            if(op<2) {int rc=mtk_dsi_claim(&d,owner);assert(rc==(owned[id]?-EALREADY:0));owned[id]=1;}
+            if(op<2) {
+                int rc=mtk_dsi_claim(&d,owner);
+                assert(rc==(owned[id]?-EALREADY:id&&!owned[0]?-EHOSTDOWN:0));
+                if(!rc)owned[id]=1;
+            }
             else {mtk_dsi_drop(&d,owner);owned[id]=0;}
             assert(!d.transfer_lock && d.refcount==owned[0]+owned[1]);
             assert(phy==!!d.refcount && clk[1]==phy && clk[2]==phy && !d.phy_fault);
@@ -77,10 +93,16 @@ int main(void) {
     }
     for(int i=1;i<=4;i++) {
         init();fault=i;assert(mtk_dsi_claim(&d,&d.ddp_power)==-EIO && !d.refcount && !phy);
-        fault=0;assert(!mtk_dsi_claim(&d,&d.bridge_power));mtk_dsi_drop(&d,&d.ddp_power);
-        assert(phy && d.refcount==1);mtk_dsi_drop(&d,&d.bridge_power);assert(!phy);
+        fault=0;mtk_dsi_bridge_atomic_pre_enable(NULL,NULL);
+        mtk_dsi_bridge_atomic_enable(NULL,NULL);mtk_dsi_bridge_atomic_post_disable(NULL,NULL);
+        assert(!starts && !phy && !d.refcount && !d.bridge_power);
     }
-    init();fault=5;assert(!mtk_dsi_claim(&d,&d.bridge_power));mtk_dsi_drop(&d,&d.bridge_power);
+    init();
+    assert(!mtk_dsi_claim(&d,&d.ddp_power));mtk_dsi_bridge_atomic_pre_enable(NULL,NULL);
+    assert(d.refcount==2);mtk_dsi_bridge_atomic_enable(NULL,NULL);assert(starts==1);
+    mtk_dsi_drop(&d,&d.ddp_power);mtk_dsi_bridge_atomic_enable(NULL,NULL);
+    assert(starts==1 && phy && d.refcount==1);
+    fault=5;mtk_dsi_bridge_atomic_post_disable(NULL,NULL);
     assert(d.phy_fault && mtk_dsi_claim(&d,&d.ddp_power)==-EIO && releases==1);
     init();fault=6;assert(mtk_dsi_claim(&d,&d.ddp_power)==-EIO && d.phy_fault && !d.refcount);
     assert(mtk_dsi_claim(&d,&d.bridge_power)==-EIO && releases==1);
@@ -89,10 +111,12 @@ int main(void) {
     d.vm.pixelclock=U32_MAX/6+1;assert(mtk_dsi_claim(&d,&d.ddp_power)==-ERANGE && !phy);
     init();d.strict_irq=strict=0;assert(!mtk_dsi_claim(&d,&d.ddp_power));assert(!mtk_dsi_claim(&d,&d.ddp_power));
     assert(d.refcount==2);mtk_dsi_drop(&d,&d.ddp_power);mtk_dsi_drop(&d,&d.ddp_power);assert(!phy);
-    puts("PASS: 65536 DDP/bridge sequences, 4 acquisition failures, 2 PHY quarantine cases, 3 mode guards, legacy nesting");
+    mtk_dsi_bridge_atomic_pre_enable(NULL,NULL);mtk_dsi_bridge_atomic_enable(NULL,NULL);
+    mtk_dsi_bridge_atomic_post_disable(NULL,NULL);assert(starts==2 && !phy);
+    puts("PASS: DDP prerequisite, 65536 owner sequences, 4 failures, 2 PHY quarantine cases, 3 mode guards, legacy bridge");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
     exe=Path(tmp)/'test'
-    subprocess.run(['gcc','-O1','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-sanitize-recover=all','-no-pie','-x','c','-','-o',exe],input=pre+code+post,text=True,check=True)
+    subprocess.run(['gcc','-O1','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-fsanitize=address,undefined','-fno-sanitize-recover=all','-no-pie','-x','c','-','-o',exe],input=pre+code+post,text=True,check=True)
     subprocess.run([exe],check=True)

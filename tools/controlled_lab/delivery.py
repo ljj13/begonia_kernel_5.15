@@ -12,8 +12,19 @@ PROFILES = Path(__file__).resolve().parents[2] / 'scripts/c140_profiles.json'
 NAME = 'boot_EXPERIMENTAL_OFFLINE_ONLY.img'
 
 
-def validate(report, mode, profile, *, c149=False):
-    require(not c149 or mode == 'touch', 'C149 only supports touch')
+def release_tag(c149, c151):
+    require(not (c149 and c151), 'conflicting releases')
+    return 'c151' if c151 else 'c149' if c149 else 'c140'
+
+
+def pinned(mode, *, c149=False, c151=False):
+    tag = release_tag(c149,c151)
+    return json.loads(PROFILES.with_name(tag + '_profiles.json').read_bytes())[mode]
+
+
+def validate(report, mode, profile, *, c149=False, c151=False):
+    tag = release_tag(c149,c151)
+    require(tag == 'c140' or mode == 'touch', 'touch only')
     require(report['schema'] == 'begonia-diagnostic-image-verify/1' and
             report['profile'] == 'combined' and report['verdict'] == 'DIAGNOSTIC_IMAGE_VERIFY_PASS' and
             report['validation_profile']['ramdisk_validation_skipped'] is False, 'not verified')
@@ -23,7 +34,7 @@ def validate(report, mode, profile, *, c149=False):
             and all(r['result'] == 'PASS' for r in checks), 'partial report')
     required = {'c140_stock','c140_board','c140_bin/adbd','c140_bin/diag-service',
                 'adb_host_pinned','adb_reboot_pair','cmdline_fast_lab_only','adb_profile'}
-    pair = {'c149_touch_kernel','c148_direct_init'} if c149 else {f'c140_{mode}_kernel','c140_init'}
+    pair = {f'{tag}_{mode}_kernel','c140_init' if tag == 'c140' else 'c148_direct_init'}
     require(required <= names and {s for s in names if s.endswith(('_kernel','_init'))} == pair,
             'wrong build')
     firmware = {'c140_touch_firmware_profile','e72_csot_raw_identity','e72_csot_version'}
@@ -36,11 +47,10 @@ def validate(report, mode, profile, *, c149=False):
     return image
 
 
-def stage(mode, build, packed, dest, *, c149=False):
-    profiles = PROFILES.with_name('c149_profiles.json') if c149 else PROFILES
-    profile = json.loads(profiles.read_bytes())[mode]
+def stage(mode, build, packed, dest, *, c149=False, c151=False):
+    profile = pinned(mode, c149=c149, c151=c151)
     report = (packed / 'verify.json').read_bytes()
-    image = validate(json.loads(report), mode, profile, c149=c149)
+    image = validate(json.loads(report), mode, profile, c149=c149, c151=c151)
     cfg = (build / 'dist/.config').read_bytes()
     require(hashlib.sha256(cfg).hexdigest() == profile['config'], 'config drift')
     src, = (packed / 'image').glob('pack_*/' + NAME)
@@ -69,7 +79,9 @@ def stage(mode, build, packed, dest, *, c149=False):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('mode', choices=['fast','touch','power','display'])
-    ap.add_argument('--c149', action='store_true')
+    release = ap.add_mutually_exclusive_group()
+    release.add_argument('--c149', action='store_true')
+    release.add_argument('--c151', action='store_true')
     for name in ('build','packed','dest'):
         ap.add_argument(name, type=Path)
     stage(**vars(ap.parse_args()))

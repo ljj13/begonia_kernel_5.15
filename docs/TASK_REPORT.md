@@ -5902,3 +5902,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 5114d359 CI 53178710485 成功。指定 stock 设备只读、前后 USB 口核对：tools/controlled_lab/mm_dt.py 验证实际 phandle 引用、scp-dis 3、COMMON 1、LARB0 2，SCPSYS reg[4] 与 SMI COMMON 同为 0x14019000/4K，不是 AO 0x10211000。无固件保电声明；未见已开放的 CCF debugfs 计数目录，未挂载。3 组单测通过。未读写 MMIO，未重启或刷机。
 - WuXing90/begonia_kernel_dev 0d2ec0ae973ec500b559e282fcafb544d295ba5d drivers/clk/mediatek/clk-mt6785-pg.c（Git blob 267f71b974fcdff5ca14895fdae7184e0b01b46d）：pg_dis 的 pre_clk 是 mm_sel，prepare 先投票，unprepare 调用 pg_disable 后才释放；资源 4 + 0x3c0 是 CLAMP。不能以 mm_sel 引用推断域常开。
 - python3 tools/p358_smi/mtcmos_replay.py <上述原厂 C 源码>：纯内存 UBSan 执行原厂 DIS 关开函数，按原厂宏映射八个读偏移，对照 5.15 mt6785_mm_ready。两组各 26 次 SPM/总线写后检查，理想 ACK 下仅最后解保护时就绪；故意丢弃 CLAMP_CLR 时残留 0xdf 仍返回 0，原厂使能 MM 时钟顺序在此之后。此为模拟反例，不表示真机残留；现有检查只能排除部分错误，不能证明总线通畅。clocks.py 回归通过。保留保电门槛，不在保护状态未知时探读 CLAMP，不直接移入无超时轮询。
+
+## 190. P3-C.151 — 阻止严格 DSI 桥在 DDP 未上电时独立启动（2027-01-02）
+
+- 0f8b09de CI 53180067728 成功。补齐上轮反例范围：mtcmos_replay.py 串接实际 COMMON resume/suspend、时钟获取与 MT6785 平台配置。0xdf 虽通过第一层 MM 判定，但已上电、已开钟的 COMMON 二次判定返回 -EBUSY；正常值 0 通过。关电、五处时钟失败和后段 WAY 丢失均不读 CLAMP，逆序回退，BUS_SEL 零写入。
+- 5.15 drm_atomic_helper_commit_modeset_enables 在 void CRTC atomic_enable 后仍调用 bridge pre_enable。旧版 CRTC 未取得 LARB、未到达 DDP 时，桥仍可单独上电。0192 在 transfer_lock 内要求严格模式 bridge 先有 ddp_power，输出再核对双引用；不改变非严格平台。ASan/UBSan 同一回调在 0191 运行时断言失败、0192 通过；四处初始化故障、引用释放与旧平台嵌套通过，纳入 CI。此修复不生成保电承诺，未替代 DSI 实读。
+- common 492df9ff663a9a601ddb94adfbe8c744b62c50ce，tree ee9019db57471e0fe4188d359eb29525c2fcacf7，临时索引回放一致。Kleaf touch ~/projects/p3151_touch01，191 缓存 + 1 新读，配置和 DTB 不变。pack_c140.py touch --c151 --c148-direct，复用 C148 ramdisk，独立验包 74/74，Windows __gki_deliver/p3c151_touch_offline_492df9ff/touch，17465344 B，948ae920a069beb86d7419636c9e99e1e4c4d2df7e7c8424120306673d7f7cb7。指定 stock 只读缓存、LK 与交付 fw01 一致，非 5.15 真机实测。未重启或刷写。

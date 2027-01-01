@@ -312,7 +312,10 @@ def main() -> int:
     variant = ap.add_mutually_exclusive_group()
     variant.add_argument('--c141-timeout', action='store_true')
     variant.add_argument('--c148-direct', action='store_true')
-    ap.add_argument('--c149', action='store_true')
+    release = ap.add_mutually_exclusive_group()
+    for tag in ('c149','c151'):
+        release.add_argument('--'+tag, dest='release', action='store_const', const=tag)
+    ap.set_defaults(release='c140')
     ap.add_argument("--e72-csot", action="store_true")
     ap.add_argument("--e81-c138", action="store_true")
     ap.add_argument("--e72-c106", action="store_true")
@@ -325,8 +328,8 @@ def main() -> int:
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
-    if args.c149 and (args.c140 != 'touch' or not args.c148_direct):
-        ap.error('C149 requires integrated touch and --c148-direct')
+    if args.release != 'c140' and (args.c140 != 'touch' or not args.c148_direct):
+        ap.error('new touch releases require integrated touch and --c148-direct')
     if (args.c141_timeout or args.c148_direct) and not args.c140:
         ap.error('timeout handling requires an integrated C140 kernel profile')
     if args.c140:
@@ -534,12 +537,12 @@ def main() -> int:
                 "/../" not in ("/" + n) for n in names))
     by_name = {e["name"]: e for e in real_entries}
     if args.c140:
-        profiles = 'c149_profiles.json' if args.c149 else 'c140_profiles.json'
+        profiles = args.release + '_profiles.json'
         pins = json.loads(read(os.path.join(os.path.dirname(__file__), profiles)))
         expected = pins[args.c140]
         R.check('c140_stock', stock_sha == '4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84')
         R.check('c140_board', dtb_info['sha256'] == '32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4')
-        kernel_label = 'c149_touch_kernel' if args.c149 else 'c140_' + args.c140 + '_kernel'
+        kernel_label = args.release + '_' + args.c140 + '_kernel'
         R.check(kernel_label, kernel_info.get('decompressed_sha256') == expected['Image'])
         init_label, init_digest = 'c140_init', 'a790996aaae193a5b6f85c07d3e13978e9f85dee48add1323fe7a6fcc3005ace'
         if args.c141_timeout:
