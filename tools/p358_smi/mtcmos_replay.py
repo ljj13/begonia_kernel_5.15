@@ -42,12 +42,17 @@ macros = '\n'.join(line for line in pg.replace('\\\n','').splitlines() if re.mat
     r'^#define (DIS_PROT_STEP\w+|DIS_SRAM_\w+|DIS_PWR_STA_MASK|PWR_(RST_B|ISO|ON|ON_2ND|CLK_DIS))\s',line))
 sequence = pg[pg.index('void enable_mm_clk(void)'):pg.index('int spm_mtcmos_ctrl_mfg0(int state)')]
 registers = sorted(set(re.findall(r'(?:spm_read|spm_write|clk_writel)\((\w+)',sequence)))
+requests = ['INFRA_TOPAXI_PROTECTEN','INFRA_TOPAXI_PROTECTEN_1','INFRA_TOPAXI_PROTECTEN_MM']
+for key in requests:
+    assert 'clk_readl('+key+')' in pg
+    if key not in registers:
+        registers.append(key)
 # Derive offsets independently from the stock header definitions. SI0_CTL_SET
 # is the simulated latch; a read is allowed only at SI0_CTL, not its SET alias.
 read_map = []
 for key in ('PWR_STATUS','PWR_STATUS_2ND','DIS_PWR_CON','INFRA_TOPAXI_PROTECTEN_STA1',
             'INFRA_TOPAXI_PROTECTEN_STA1_1','INFRA_TOPAXI_PROTECTEN_MM_STA1',
-            'INFRA_TOPAXI_SI0_CTL','INFRA_TOPAXI_SI2_CTL'):
+            'INFRA_TOPAXI_SI0_CTL','INFRA_TOPAXI_SI2_CTL',*requests):
     (block,offset), = re.findall(r'^#define\s+'+key+r'\s+(SPM|INFRACFG)_REG\((0x[\da-fA-F]+)\)',pg,re.M)
     base = 'spm_base' if block=='SPM' else 'infra_base'
     latch = key+'_SET' if key.endswith('SI0_CTL') else key
@@ -170,11 +175,12 @@ static u32 readl(void *addr) {
 static void spm_write(int id,u32 v) {
     ++writes;
     switch(id) {
-#define PAIR(name,sta) case name##_SET: reg[sta]|=v; break; case name##_CLR: reg[sta]&=~v; break
+#define PAIR(name,sta) case name##_SET: reg[name]|=v; reg[sta]|=v; break; case name##_CLR: reg[name]&=~v; reg[sta]&=~v; break
     PAIR(INFRA_TOPAXI_PROTECTEN_MM,INFRA_TOPAXI_PROTECTEN_MM_STA1);
     PAIR(INFRA_TOPAXI_PROTECTEN_1,INFRA_TOPAXI_PROTECTEN_STA1_1);
     PAIR(INFRA_TOPAXI_PROTECTEN,INFRA_TOPAXI_PROTECTEN_STA1);
-    PAIR(INFRA_TOPAXI_SI0_CTL,INFRA_TOPAXI_SI0_CTL_SET);
+    case INFRA_TOPAXI_SI0_CTL_SET: reg[id]|=v; break;
+    case INFRA_TOPAXI_SI0_CTL_CLR: reg[INFRA_TOPAXI_SI0_CTL_SET]&=~v; break;
     case SMI_COMMON_SMI_CLAMP_SET: reg[SMI_COMMON_SMI_CLAMP]|=v; break;
     case SMI_COMMON_SMI_CLAMP_CLR: if(!stale_clamp) reg[SMI_COMMON_SMI_CLAMP]&=~v; break;
     case INFRA_TOPAXI_SI2_CTL: reg[id]=v; break;
@@ -220,6 +226,17 @@ int main(void) {
     printf("DIS poll observations: %zu delayed + stuck, 13 wait sites\n",sizeof(waits)/sizeof(*waits));
     blocked=NULL;
     init_dis();
+    /* Protection requested, but ACK has not caught up. */
+    const int req[]={INFRA_TOPAXI_PROTECTEN,INFRA_TOPAXI_PROTECTEN_1,INFRA_TOPAXI_PROTECTEN_MM};
+    const u32 masks[]={DIS_PROT_STEP4_0_MASK|DIS_PROT_STEP5_0_MASK,DIS_PROT_STEP3_0_MASK,DIS_PROT_STEP1_0_MASK};
+    for(int i=0;i<3;i++) {
+        reg[req[i]]=masks[i];
+        assert(mt6785_mm_ready(&dev)==-EBUSY);
+        assert(mtk_smi_common_resume(&supplier)==-EBUSY && !held && !clamp_reads && !gate_writes);
+        reg[req[i]]=~masks[i];
+        assert(mt6785_mm_ready(&dev)==0);
+        reg[req[i]]=0;
+    }
     for(stale_clamp=0;stale_clamp<=1;stale_clamp++) {
         writes=0;
         assert(mt6785_mm_ready(&dev)==0);

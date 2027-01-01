@@ -33,12 +33,12 @@ static int reads, fault;
 static u32 flip;
 static u32 readl(char *addr) {
     if(addr==infra+0x200 || addr==infra+0x234) {
-        assert(bus_reads%3==0 && bus_reads>0);
+        assert(bus_reads%6==0 && bus_reads>0);
         return ++way_reads==way_fault?0:addr==infra+0x200?BIT(6):BIT(5);
     }
-    int offsets[]={0x228,0x258,0x2ec};
-    if(addr==infra+offsets[bus_reads%3]) {
-        assert(reads==3*(bus_reads/3+1));
+    int offsets[]={0x228,0x258,0x2ec,0x220,0x250,0x2d0};
+    if(addr==infra+offsets[bus_reads%6]) {
+        assert(reads==3*(bus_reads/6+1));
         return ++bus_reads==bus_fault?flip:0;
     }
     int ctl=reads%3==1;
@@ -104,13 +104,13 @@ int main(void) {
     }
     fault=0;
     unsigned masks[]={0xc40,0x30000,0x3b};
-    for(bus_fault=1;bus_fault<=12;bus_fault++) for(int bit=0;bit<32;bit++) {
+    for(bus_fault=1;bus_fault<=24;bus_fault++) for(int bit=0;bit<32;bit++) {
         reads=bus_reads=way_reads=attempts=0; flip=BIT(bit);
         int rc=mtk_smi_clk_enable(&m);
         if(masks[(bus_fault-1)%3]&flip) {
-            assert(rc==-EBUSY && attempts==(bus_fault<=6?1:5));
+            assert(rc==-EBUSY && attempts==(bus_fault<=12?1:5));
         } else {
-            assert(!rc && bus_reads==12);
+            assert(!rc && bus_reads==24);
             mtk_smi_clk_disable(&m);
         }
         assert(!top);

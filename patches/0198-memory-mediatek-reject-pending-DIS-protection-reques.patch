@@ -1,0 +1,35 @@
+From 3a25336e7dc1d2f6f224924c0d6f30646b38ffbb Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 04:04:35 +0800
+Subject: [PATCH] memory: mediatek: reject pending DIS protection requests
+
+---
+ drivers/memory/mtk-smi.c | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/memory/mtk-smi.c b/drivers/memory/mtk-smi.c
+index 0832517c4..fa1e5c1b7 100644
+--- a/drivers/memory/mtk-smi.c
++++ b/drivers/memory/mtk-smi.c
+@@ -154,12 +154,16 @@ static int mt6785_mm_ready(const struct mtk_smi *smi)
+ 		    (ctl & (GENMASK(4, 0) | BIT(8) | BIT(12))) !=
+ 		    (BIT(0) | BIT(2) | BIT(3)))
+ 			return -EHOSTDOWN;
+-		/* TOPAXI STA1 is always-on. Do not touch SMI CLAMP through
+-		 * the protected bus, or clear protection owned by another IP.
++		/* Check both TOPAXI STA1 and the request latches. A new
++		 * protection request may not have reached STA1 yet. Never
++		 * read SET/CLR aliases or clear another IP's protection.
+ 		 */
+ 		if ((readl(infra + 0x228) & (GENMASK(11, 10) | BIT(6))) ||
+ 		    (readl(infra + 0x258) & GENMASK(17, 16)) ||
+ 		    (readl(infra + 0x2ec) & (GENMASK(5, 0) & ~BIT(2))) ||
++		    (readl(infra + 0x220) & (GENMASK(11, 10) | BIT(6))) ||
++		    (readl(infra + 0x250) & GENMASK(17, 16)) ||
++		    (readl(infra + 0x2d0) & (GENMASK(5, 0) & ~BIT(2))) ||
+ 		    !(readl(infra + 0x200) & BIT(6)) ||
+ 		    !(readl(infra + 0x234) & BIT(5)))
+ 			return -EBUSY;
+-- 
+2.43.0
+

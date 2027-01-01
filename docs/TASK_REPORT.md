@@ -5943,3 +5943,8 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 
 - b52134ef CI 53191086116 成功。drivers/base/power/main.c:262–280、789–829、1406：late 外层禁用 runtime PM，early 等待供应者，回调后解除外层禁用才通知完成。runtime.c:1889–1963 的 force 回调只平衡内层。正常顺序无需放宽 C156 的 pm_runtime_enabled 检查；仅 ACTIVE 不足以放行。
 - tools/p358_smi/sleep.py 从完整 common 提取 need_not_resume、force_suspend/resume 与真实 COMMON/LARB 回调，校验外层源码顺序。UBSan 本地通过：在用、连续两轮、闲置延迟、两侧开钟失败、供应者复核失败、两次 CLAMP 任一拒绝、端口恢复失败、外层未完成和逆序。第二次 CLAMP 置位时未进入端口，回退 LARB 时钟。外围调度、引用计数、MMIO、时钟和端口均为模型，不覆盖异步竞争、链接引用实际释放或真机保电。已加入 full-build 校验树之后，未触发云端重编，沿用 0197；未刷机或重启。
+
+## 197. P3-C.158 — DIS 保护请求早于应答（2027-01-02）
+
+- 836fecab CI 53191726390 成功。原厂 clk-mt6785-pg 参考 blob 267f71b974fcdff5ca14895fdae7184e0b01b46d 第 921–938 行对 PROTECTEN、_1、_MM 有直接读取。mtcmos_replay.py 将请求与 STA1 分开，在 0197 复现请求非零、ACK 为零仍判 ready。0198 每轮补读 INFRACFG 0x220/250/2d0，沿用 DIS 0xc40/30000/3b 掩码，不读 SET/CLR，不写保护。三组请求均在门控与 CLAMP 前拒绝，无关位放行。
+- clocks 24×32 单位注入、原厂 DIS 延迟与持续故障、COMMON 与 supplier 通过。active 初次失败是测试仍假定两轮读 16 次，改为 22 并加第二轮 MM 请求，双配置通过。common 3a25336e7dc1d2f6f224924c0d6f30646b38ffbb，tree 5e15bde5f259358bfd69ac0decf772d14c88543d，0198 独立回放及 HEAD~198 通过。仅缩小采样盲区，不代表获取 MM 所有权或实测发生竞态。待合并后续修改增量构建，未打包、刷写或重启。

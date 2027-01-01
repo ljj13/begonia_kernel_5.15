@@ -154,12 +154,16 @@ static int mt6785_mm_ready(const struct mtk_smi *smi)
 		    (ctl & (GENMASK(4, 0) | BIT(8) | BIT(12))) !=
 		    (BIT(0) | BIT(2) | BIT(3)))
 			return -EHOSTDOWN;
-		/* TOPAXI STA1 is always-on. Do not touch SMI CLAMP through
-		 * the protected bus, or clear protection owned by another IP.
+		/* Check both TOPAXI STA1 and the request latches. A new
+		 * protection request may not have reached STA1 yet. Never
+		 * read SET/CLR aliases or clear another IP's protection.
 		 */
 		if ((readl(infra + 0x228) & (GENMASK(11, 10) | BIT(6))) ||
 		    (readl(infra + 0x258) & GENMASK(17, 16)) ||
 		    (readl(infra + 0x2ec) & (GENMASK(5, 0) & ~BIT(2))) ||
+		    (readl(infra + 0x220) & (GENMASK(11, 10) | BIT(6))) ||
+		    (readl(infra + 0x250) & GENMASK(17, 16)) ||
+		    (readl(infra + 0x2d0) & (GENMASK(5, 0) & ~BIT(2))) ||
 		    !(readl(infra + 0x200) & BIT(6)) ||
 		    !(readl(infra + 0x234) & BIT(5)))
 			return -EBUSY;

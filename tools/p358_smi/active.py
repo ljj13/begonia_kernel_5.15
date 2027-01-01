@@ -37,10 +37,12 @@ static inline u32 readl(void *p){
     if(p==spm+0x160 || p==spm+0x164)return fail==1?0:8;
     if(p==spm+0x30c)return 13;
     if(p==infra+0x200)return BIT(6);
-    if(p==infra+0x234)return fail==2 && reads==16?0:BIT(5);
-    assert(p==infra+0x228 || p==infra+0x258 || p==infra+0x2ec);return 0;
+    if(p==infra+0x234)return fail==2 && reads==22?0:BIT(5);
+    if(p==infra+0x2d0 && fail==6 && reads==20)return BIT(0);
+    assert(p==infra+0x228 || p==infra+0x258 || p==infra+0x2ec ||
+           p==infra+0x220 || p==infra+0x250 || p==infra+0x2d0);return 0;
 }
-static inline int __clk_is_enabled(int n){assert(votes==2 && reads==16);checks++;return fail!=n;}
+static inline int __clk_is_enabled(int n){assert(votes==2 && reads==22);checks++;return fail!=n;}
 '''
 main=r'''
 int main(void){
@@ -49,10 +51,10 @@ int main(void){
     votes=1;err=-EAGAIN;
     assert(mtk_smi_larb_get(&d)==err && !puts_n && votes==1 && !reads);err=0;
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
-    for(fail=1;fail<=5;fail++){
+    for(fail=1;fail<=6;fail++){
         reads=checks=puts_n=0;
-        assert(mtk_smi_larb_get(&d)==(fail==1?-EHOSTDOWN:fail==2||fail==5?-EBUSY:-EIO));
-        assert(puts_n==1 && votes==1 && checks==(fail<3?0:fail==3?1:2));
+        assert(mtk_smi_larb_get(&d)==(fail==1?-EHOSTDOWN:fail==2||fail>=5?-EBUSY:-EIO));
+        assert(puts_n==1 && votes==1 && checks==(fail<3||fail==6?0:fail==3?1:2));
     }
     fail=reads=checks=puts_n=0;
     for(int i=0;i<4;i++){
@@ -64,7 +66,7 @@ int main(void){
         assert(!reads && !checks && !l.bind_lock);
     }
     l.bank=infra;puts_n=0;
-    assert(!mtk_smi_larb_get(&d) && votes==2 && reads==16 && checks==2 && !l.bind_lock);
+    assert(!mtk_smi_larb_get(&d) && votes==2 && reads==22 && checks==2 && !l.bind_lock);
     mtk_smi_larb_put(&d);
 #else
     assert(!mtk_smi_larb_get(&d) && votes==2 && !reads && !checks);
