@@ -15,8 +15,9 @@ UP = 'cat /proc/uptime'
 UNAME = 'uname -a'
 LOG = 'dmesg'
 COMMON = ('begonia_wdt_diag','begonia_boot_state','begonia_regulator_diag')
+DIS_PROTOCOL = {'dis161': 1, 'dis163': 2}
 EXTRA = {'fast':('begonia_touch_diag','begonia_mt6360_diag'),
-         'dis161':('begonia_touch_diag','begonia_mt6360_diag'),
+         **dict.fromkeys(DIS_PROTOCOL, ('begonia_touch_diag','begonia_mt6360_diag')),
          'touch':('begonia_touch_diag','bus/input/devices'),
          'power':('begonia_mt6360_diag',), 'display':('begonia_touch_diag',)}
 FAULT = re.compile(rb'Kernel panic|\bBUG:|\bOops:|Unable to handle kernel|Call trace:|FASTBOOT_PREFLIGHT denied|Fatal exception|soft lockup|hard LOCKUP|Internal error:',re.I)
@@ -91,7 +92,7 @@ def collect(db, doc, serial, root, watcher_pid, *, with_acm=False):
         uptime = read(prefix+'uptime',UP)
         log = read(prefix+'dmesg',LOG)
         return validate(uname,uptime,log),uname,hashlib.sha256(log).hexdigest()
-    if with_acm or doc['mode']=='dis161':
+    if with_acm or doc['mode'] in DIS_PROTOCOL:
         # USB parent often precedes FunctionFS and authentication. Retry only
         # get-state, never an action or a failed identity check.
         deadline = time.monotonic()+90
@@ -112,7 +113,7 @@ def collect(db, doc, serial, root, watcher_pid, *, with_acm=False):
         read(node.replace('/','-'),'cat /proc/'+node,False)
     if doc['mode']=='touch':
         read('getevent-p','getevent -p',False)
-    if doc['mode']=='dis161':
+    if doc['mode'] in DIS_PROTOCOL:
         time.sleep(8)
         live(first['seq'])
         read('later-boot-state','cat /proc/begonia_boot_state',False)

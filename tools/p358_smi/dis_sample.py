@@ -60,6 +60,23 @@ def classify(data):
     return f'{state} peers={peers} clamp=unknown ownership=unknown' + (context if v2 else '')
 
 
+def compare_captures(first, later, version):
+    """Require exact masked observations, not just equal descriptive labels."""
+    if version not in (1, 2):
+        raise ValueError('unsupported DIS protocol')
+    prefix = f'dis_ro_v{version} '.encode('ascii')
+    pairs = []
+    for data in (first, later):
+        rows = tuple(line for line in data.splitlines() if line.startswith(b'dis_ro_v'))
+        if any(not line.startswith(prefix) for line in rows):
+            return 'wrong-version'
+        state = classify(data)
+        if not state.startswith(('on-open-axi ', 'off-isolated-axi ')):
+            return state
+        pairs.append(rows)
+    return 'stable' if pairs[0] == pairs[1] else 'changed-between-captures'
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)

@@ -96,4 +96,11 @@ with tempfile.TemporaryDirectory() as d:
         data = b'message 0 0 padding\n'*3400 + sp.check_output([fmt,str(mode)])
         out = sp.check_output([cat,'shell:cat /proc/begonia_boot_state'],input=data,timeout=5)
         assert data == out and classify(out)==want, (mode,len(out),classify(out))
+        if mode == 0:
+            from dis_sample import compare_captures
+            later = out.replace(b'mux=0200', b'mux=0500')
+            assert classify(later) == want
+            assert compare_captures(out, later, 2) == 'changed-between-captures'
+            assert compare_captures(out, out, 2) == 'stable'
+            assert compare_captures(out, out, 1) == 'wrong-version'
         print(mode,len(out),want)

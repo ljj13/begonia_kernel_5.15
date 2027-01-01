@@ -13,10 +13,11 @@ from . import journal as j, stock, usb_path, witness
 from ..e5_experiment.gate import PinnedImage
 from ..e5_experiment.windows_fastboot import WindowsFastbootAdapter
 
-# Separate grants for the C139 baseline and the C161 read-only DIS trial.
+# Separate grants for the C139 baseline and read-only DIS trials.
 ENABLED = {
     'fast': ('58904d83aea5704e8bdd7cf97ecd3c2ab3a3e4874c5eb086941017e7d6bd82b3', 17258496),
     'dis161': ('ff42118605807f9b0ed7774fa3dafa8171026c937c59c1db3c0e9290f297f9e4', 17260544),
+    'dis163': ('f70636e8ec315bec638d4859f855810ad0b70538be05e223a2c73e47441fd0bd', 17260544),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 

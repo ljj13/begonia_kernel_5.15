@@ -35,6 +35,13 @@ class StockTest(unittest.TestCase):
             self.replies(self.good,data)
             with self.assertRaises(ValueError): s.full(*self.args)
 
+    def test_transport_failure_is_redacted_and_not_retried(self):
+        self.run_adb.side_effect = [CompletedProcess([],0,self.good.encode(),b''),
+                                    CompletedProcess([],1,b'private',b'fixture')]
+        with self.assertRaisesRegex(ValueError, '^boot: rc=1 stdout_bytes=7 stderr_bytes=7$'):
+            s.full(*self.args)
+        self.assertEqual(self.run_adb.call_count,2)
+
     def test_disconnect(self):
         self.replies(self.good,self.boot)
         self.usb.side_effect = [('stock',self.port)]*3+[('stock','b'*64)]

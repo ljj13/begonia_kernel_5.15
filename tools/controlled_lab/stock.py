@@ -19,8 +19,12 @@ def _read(adb, serial, port, request):
     j.require(usb_path.sample(serial) == expected, 'stock port')
     result = subprocess.run([str(path), '-s', serial, 'shell', request], stdin=subprocess.DEVNULL,
                             capture_output=True, timeout=40 if request == READBACK else 8)
-    j.require(result.returncode == 0 and not result.stderr and len(result.stdout) < 512 and
-              usb_path.sample(serial) == expected, 'readback response')
+    kind = 'boot' if request == READBACK else 'health'
+    # Never log command text, device identifiers or shell output.
+    j.require(usb_path.sample(serial) == expected, f'{kind}: port changed after read')
+    j.require(result.returncode == 0 and not result.stderr and len(result.stdout) < 512,
+              f'{kind}: rc={result.returncode} stdout_bytes={len(result.stdout)} '
+              f'stderr_bytes={len(result.stderr)}')
     return result.stdout.decode('ascii').replace('\r\n','\n')
 
 
