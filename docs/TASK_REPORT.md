@@ -5857,3 +5857,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 72849910 CI 53170477306 成功。沿用 0190 和 C140 init，fast 17260544 B / 244fac66ceaa9c25dff20035f4d3a3bdd0f046f7aa9e322afb3630eefe753a17、power 17238016 B / ec5619b9fbbdfbc865dcd2838b3001c292d47e8b89e1fd8dee5df5a160fe332e，各独立解包 71/71，增量同步 __gki_deliver/p3c140_integrated_offline_4bc55308。电源服务不等于 E8.1 已拥有真实接线。
 - controlled_lab 新双角色调度要求恢复进程先持有 stock 锁与私有工具，再发布 armed。实验写成功才能观察诊断→离线→返回；写入未知不重试。返回仍须同端口实时 LK 四项预检，恢复后须 stock 双序列号、系统、完整 boot 大小和读回摘要才能关账。20 项主机测试通过，写路径为模拟。真机仅只读健康检查和独立 drill 心跳，stock 4.14.356、green、已启动；三模式历史端口相同不替代现场采样。ENABLED 为空，尚待完整进程联调，未重启、未刷机。
 - 原 p394_fast/test.py UBSan 加 ready 后 KPOC 冲突和精确故障顺序；p353_panel/publication.py 加重复启用节点零 DSI、禁用节点放行、成功后失败清缓存，两者通过。RTC notifier 仅正常全局 PID1 RESTART2；emergency_restart 跳过 notifier，mtk_wdt restart 请求 SWRST 而非设置 RTC。无早挂自动恢复保证。原厂无 MM 全程保电承诺，不伪造面板读取许可。
+
+## 182. P3-C.143 — stock 面板缓存交叉实测与显示组合（2027-01-02）
+
+- 3ad4290a CI 53171880293 成功。独立 display（p342_pq + p394_fast）Thin-LTO Image 52bb4a2697cb27f7e792caa425005434c019cecc7c10be192c1decc22b73b4b9，镜像 17405952 B / cefb48fa8b6aa1b20208be6e8f24827edbca28b4974c6611678bf2d3b2db936a，独立解包 71/71。C140 四种组合均已增量交付 Windows 离线区，均未刷机。
+- Suzaku 0d2ec0ae drivers/input/touchscreen/NT36672A/nt36xxx_ext_proc.c:577–590 仅输出缓存（不同于 :542–566 会操作 SPI 的 config 节点），nt36xxx.c:2411 从显示获取，:1207–1208 比对头两字节。指定设备 stock 只读取得 8 字节缓存，前两字节 53 42；同端口本次启动的 chosen/atag,videolfb 56 B。tools/controlled_lab/panel.py 复用 touch 验包记录，经 tools/p353_panel/stock_match.py 编译的 nvt_panel_index、nvt_e72_csot、nvt_image_match 实测一致指向 CSOT index 0 / fw01。厂商、LK 标志、名称、摘要四个负例均拒绝。不保存原始身份、不注入 chosen，不替代 5.15 DSI 测量或证明 SRAM 已运行。
+- tools/controlled_lab/station.py：两套临时工具均核对已知平台文件，独立进程从恢复副本启动，两个适配器同时持锁并在 stock 完成心跳 drill；未执行 fastboot。预约后生成独立目录，恢复侧锁定 stock 的正式分支仍未启用。23 项隔离测试通过。尚需验证控制进程异常退出、诊断端采集及返回、回读关账串联；早期无 USB 无自动恢复证据。

@@ -19,7 +19,16 @@ def publish(root, session, port, actor, stage, seq):
     path = root / 'beat.tmp'
     with path.open('x', encoding='ascii') as f:
         json.dump(data, f)
-    os.replace(path, root / 'beat.json')
+    # A Windows reader can briefly deny FILE_SHARE_DELETE during read_bytes.
+    # Retry publication only, never an experiment or a recovery command.
+    for attempt in range(6):
+        try:
+            os.replace(path, root / 'beat.json')
+            break
+        except PermissionError as exc:
+            if getattr(exc, 'winerror', None) not in (5, 32, 33) or attempt == 5:
+                raise
+            time.sleep(0.01)
 
 
 def check(root, session, port, pid, stage, previous=-1):

@@ -21,13 +21,15 @@ def pin(doc):
     return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
-def pair(db, serial, mode, port, tools):
+def pair(db, serial, mode, port, tools, *, reserved=None):
     j.require(j.target(serial) and mode in ENABLED and set(tools) == set(TTL), 'not cleared')
     j.require(usb_path.sample(serial) == ('stock', j.token(port)), 'stock identity')
     j.require(len({j.token(v) for v in tools.values()}) == 2, 'independent tools')
     candidate, size = ENABLED[mode]
     j.require(0 < size < j.SIZE, 'image size')
-    session = j.reserve(db, serial, candidate)
+    session = j.reserve(db, serial, candidate) if reserved is None else j.token(reserved)
+    row = db.execute('SELECT serial,candidate,phase FROM runs WHERE session=?', (session,)).fetchone()
+    j.require(row == (j.TARGET,candidate,'reserved'), 'wrong reservation')
     issued = time.time_ns()
     docs = {}
     for role in TTL:

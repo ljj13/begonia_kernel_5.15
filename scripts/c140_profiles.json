@@ -1,4 +1,8 @@
 {
+  "display": {
+    "Image": "52bb4a2697cb27f7e792caa425005434c019cecc7c10be192c1decc22b73b4b9",
+    "config": "585b954f0aad82cbe015775bc827ebfc00a11a25814520a8e155fd427fe6d2e0"
+  },
   "fast": {
     "Image": "dcc3abc94f3315c2f2dc4e417c2eeb458055cf3dca106216010a594ac6365466",
     "config": "18c725b106e40b7c93a758b2499eb9e4b57ba14b99e5d8cc9619a87f0a831b43"
