@@ -679,6 +679,95 @@ static bool __init disp_vendor_larb0(const void *fdt, __be32 *out)
 	return true;
 }
 
+/* Keep the original scp-dis and mm-* specifiers, append native votes.
+ * No power-domain emulation: a missing SCP provider must defer probe.
+ */
+static int __init disp_norm_smi(void *fdt, bool *changed)
+{
+	static const char common[] = "/smi_common@14019000";
+	static const char larb[] = "/smi_larb0@14017000";
+	static const char common_names[] = "scp-dis\0mm-common";
+	static const char larb_names[] = "scp-dis\0mm-larb0";
+	static const char common_extra[] = "apb\0smi\0gals0\0gals1";
+	static const char larb_extra[] = "apb\0smi";
+	__be32 ref, clocks[8], mm, pd, one = cpu_to_be32(1), id = cpu_to_be32(8);
+	u32 mmsys, ph, scp;
+	int c, l, s, ret;
+
+	if (!disp_vendor_larb0(fdt, &ref) || !disp_mmsys_ready(fdt, &mmsys))
+		return 0;
+	c = fdt_path_offset(fdt, common);
+	l = fdt_path_offset(fdt, larb);
+	s = fdt_path_offset(fdt, "/scpsys@10001000");
+	scp = disp_node_phandle(fdt, s);
+	if (!scp || c < 0 || l < 0 || fdt_node_check_compatible(fdt, s, "mediatek,scpsys") ||
+	    fdt_node_check_compatible(fdt, c, "mediatek,smi_common") ||
+	    !fdt_getprop(fdt, s, "#clock-cells", NULL) ||
+	    disp_conflict(fdt, s, "#clock-cells", &one, sizeof(one)) ||
+	    !fdt_getprop(fdt, c, "mediatek,smi-id", NULL) ||
+	    disp_conflict(fdt, c, "mediatek,smi-id", &id, sizeof(id)) ||
+	    fdt_getprop(fdt, s, "status", NULL) ||
+	    fdt_getprop(fdt, c, "iommus", NULL) || fdt_getprop(fdt, l, "iommus", NULL) ||
+	    disp_reg_check(fdt, c, 0x14019000, DISP_REG_SIZE) ||
+	    fdt_getprop(fdt, c, "status", NULL) || fdt_getprop(fdt, c, "phandle", NULL) ||
+	    fdt_getprop(fdt, c, "linux,phandle", NULL) ||
+	    fdt_getprop(fdt, l, "mediatek,smi", NULL) || fdt_getprop(fdt, l, "mediatek,larb-id", NULL) ||
+	    fdt_getprop(fdt, c, "power-domains", NULL) || fdt_getprop(fdt, l, "power-domains", NULL))
+		return 0;
+	mm = cpu_to_be32(mmsys);
+	pd = cpu_to_be32(scp);
+	clocks[0] = pd;
+	clocks[1] = cpu_to_be32(3);
+	clocks[2] = mm;
+	clocks[3] = cpu_to_be32(MMSYS_SMI_COMMON);
+	if (!fdt_getprop(fdt, c, "clocks", NULL) || !fdt_getprop(fdt, l, "clocks", NULL) ||
+	    !fdt_getprop(fdt, c, "clock-names", NULL) || !fdt_getprop(fdt, l, "clock-names", NULL) ||
+	    !fdt_getprop(fdt, c, "mmsys_config", NULL) ||
+	    disp_conflict(fdt, c, "mmsys_config", &mm, sizeof(mm)) ||
+	    disp_conflict(fdt, c, "clocks", clocks, 16) ||
+	    disp_conflict(fdt, c, "clock-names", common_names, sizeof(common_names)) ||
+	    disp_conflict(fdt, l, "clock-names", larb_names, sizeof(larb_names)))
+		return 0;
+	clocks[3] = cpu_to_be32(MMSYS_SMI_LARB0);
+	if (disp_conflict(fdt, l, "clocks", clocks, 16))
+		return 0;
+	ph = disp_next_phandle(fdt);
+	if (!ph)
+		return -EINVAL;
+	ret = fdt_setprop_u32(fdt, c, "phandle", ph);
+	if (ret)
+		return ret;
+	*changed = true;
+	clocks[0] = clocks[2] = clocks[4] = clocks[6] = mm;
+	clocks[1] = clocks[3] = cpu_to_be32(MMSYS_SMI_COMMON);
+	clocks[5] = cpu_to_be32(MMSYS_GALS_COMM0);
+	clocks[7] = cpu_to_be32(MMSYS_GALS_COMM1);
+	ret = fdt_appendprop(fdt, c, "clocks", clocks, sizeof(clocks));
+	if (!ret)
+		ret = fdt_appendprop(fdt, c, "clock-names", common_extra, sizeof(common_extra));
+	if (ret)
+		return ret;
+	l = fdt_path_offset(fdt, larb);
+	clocks[1] = clocks[3] = cpu_to_be32(MMSYS_SMI_LARB0);
+	ret = fdt_appendprop(fdt, l, "clocks", clocks, 16);
+	if (!ret)
+		ret = fdt_appendprop(fdt, l, "clock-names", larb_extra, sizeof(larb_extra));
+	if (!ret)
+		ret = fdt_setprop_u32(fdt, l, "mediatek,smi", ph);
+	if (!ret)
+		ret = fdt_setprop_u32(fdt, l, "mediatek,larb-id", 0);
+	if (ret)
+		return ret;
+	c = fdt_path_offset(fdt, common);
+	ret = disp_add_compat_prop(fdt, c, "mediatek,smi_common",
+				   "mediatek,mt6785-smi-common", "common", changed);
+	if (ret)
+		return ret;
+	l = fdt_path_offset(fdt, larb);
+	return disp_add_compat_prop(fdt, l, "mediatek,smi_larb0",
+				    "mediatek,mt6785-smi-larb", "larb0", changed);
+}
+
 static int __init disp_norm_block(void *fdt, const char *path,
 				  const char *vendor, const char *target,
 				  const char *label, u64 base, u32 clk_id,
@@ -1169,6 +1258,7 @@ int __init begonia_display_dt_normalize(void *fdt, bool *changed)
 	DISP_RUN(disp_norm_phy);
 	DISP_RUN(disp_norm_ovl_wrapper);
 	DISP_RUN(disp_norm_rdma_wrapper);
+	DISP_RUN(disp_norm_smi);
 	DISP_RUN(disp_norm_dsi);
 #undef DISP_RUN
 

@@ -75,6 +75,7 @@ struct mtk_smi_larb_gen {
 
 struct mtk_smi {
 	struct device			*dev;
+	struct clk			*clk_dis; /* Begonia vendor MM domain vote */
 	struct clk			*clk_apb, *clk_smi;
 	struct clk			*clk_gals0, *clk_gals1;
 	struct clk			*clk_async; /*only needed by mt2701*/
@@ -100,9 +101,12 @@ static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 {
 	int ret;
 
-	ret = clk_prepare_enable(smi->clk_apb);
+	ret = clk_prepare_enable(smi->clk_dis);
 	if (ret)
 		return ret;
+	ret = clk_prepare_enable(smi->clk_apb);
+	if (ret)
+		goto err_disable_dis;
 
 	ret = clk_prepare_enable(smi->clk_smi);
 	if (ret)
@@ -124,6 +128,8 @@ err_disable_smi:
 	clk_disable_unprepare(smi->clk_smi);
 err_disable_apb:
 	clk_disable_unprepare(smi->clk_apb);
+err_disable_dis:
+	clk_disable_unprepare(smi->clk_dis);
 	return ret;
 }
 
@@ -133,6 +139,7 @@ static void mtk_smi_clk_disable(const struct mtk_smi *smi)
 	clk_disable_unprepare(smi->clk_gals0);
 	clk_disable_unprepare(smi->clk_smi);
 	clk_disable_unprepare(smi->clk_apb);
+	clk_disable_unprepare(smi->clk_dis);
 }
 
 int mtk_smi_larb_get(struct device *larbdev)
@@ -398,6 +405,12 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 	if (IS_ERR(larb->base))
 		return PTR_ERR(larb->base);
 
+	if (larb->larb_gen == &mtk_smi_larb_mt6785 &&
+	    of_device_is_compatible(dev->of_node, "mediatek,smi_larb0")) {
+		larb->smi.clk_dis = devm_clk_get(dev, "scp-dis");
+		if (IS_ERR(larb->smi.clk_dis))
+			return PTR_ERR(larb->smi.clk_dis);
+	}
 	larb->smi.clk_apb = devm_clk_get(dev, "apb");
 	if (IS_ERR(larb->smi.clk_apb))
 		return PTR_ERR(larb->smi.clk_apb);
@@ -542,13 +555,13 @@ static const struct mtk_smi_common_plat mtk_smi_common_mt8192 = {
 
 /*
  * MT6785 SMI COMMON uses the GEN2 register bank (vendor SMI_BUS_SEL at
- * 0x220).  No separate gals clocks are modeled here, and the vendor MT6785
+ * 0x220).  Both GALS clocks are required. The vendor MT6785
  * SMI configuration provides no board-independent BUS_SEL value, so bus_sel
  * stays zero: resume preserves the bootloader-programmed routing.
  */
 static const struct mtk_smi_common_plat mtk_smi_common_mt6785 = {
 	.gen      = MTK_SMI_GEN2,
-	.has_gals = false,
+	.has_gals = true,
 	.bus_sel  = 0,
 };
 
@@ -600,6 +613,12 @@ static int mtk_smi_common_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	common->dev = dev;
 	common->plat = of_device_get_match_data(dev);
+	if (common->plat == &mtk_smi_common_mt6785 &&
+	    of_device_is_compatible(dev->of_node, "mediatek,smi_common")) {
+		common->clk_dis = devm_clk_get(dev, "scp-dis");
+		if (IS_ERR(common->clk_dis))
+			return PTR_ERR(common->clk_dis);
+	}
 
 	common->clk_apb = devm_clk_get(dev, "apb");
 	if (IS_ERR(common->clk_apb))

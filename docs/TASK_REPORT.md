@@ -5722,3 +5722,10 @@ C120 收尾：ad4869e4 CI 53112599998、托管全编译 53112601048 成功，Win
 - 补丁 183，common 5f44c67a1c18bc21a4f955667c61ee13279ea4c5，tree e5ff9281ed6f32c985da92fafaa2306a206b56d4。原厂 dispsys 双引用及 smi-id 0/1、寄存器 14017000/14018000 对照 §P6 端口表（OVL0 3/1、RDMA0 6 均属 LARB0）和 mkukuruza 046ff593 mt6785.dtsi。仅 native 正规化路径为两个已核实 vendor block 补 mediatek,larb；要求两侧 phandle、地址、类型与 ID 匹配，拒绝带 status 的非原始拓扑，不覆盖已有 larb 或 iommus。
 - 保存的 252393 B FDT 实跑：两个引用均解析为真实 LARB0；safe 不生成，错 ID、禁用、已有引用与外来 IOMMU 四种情况均未覆盖，原 95/95 通过。独立 display 目标 p342_pq Kleaf Thin-LTO Image 314b550d592c8f1ab4ae5407a1085b540a0de17207b7e4613f2d5c010fa90802；确认 native、MTK_SMI、MTK_IOMMU、DRM_MEDIATEK 均 y，DRM/DSI/IOMMU/LARB probe 与新增字符串在产物内。
 - 仅消除缺引用这一处 -EINVAL 前提。未对供应者写入时钟、地址翻译或电源配置，也未授权面板读取；不代表 SMI/M4U 已绑定、显示工作或已经获得 lockdown。仅内核开发产物，未接触手机。
+C121 收尾：dea9d0ac CI 53115825384、托管完整构建 53115826116 均成功，Windows 10/10。
+
+## 161. P3-C.122 — 原生显示 SMI COMMON 与 LARB0 供应链
+
+- 补丁 184，common c7d87d5259d8ad64e747cbe380c98614065f1d17，tree 97feec3c81192678d75caa428007f9d46f484e18。对照 mkukuruza 046ff593 mt6785.dtsi:1975–2003 及留存 FDT:620–624、4947–4973、6248–6252，更新早期离线片段中未建模 GALS 的假设。仅 native 下校验原厂双 LARB、公共区、SCP 与 MMSYS 时钟布局，保留原有 specifier，给 COMMON 分配动态 phandle，补齐 larb-id 0、mediatek,smi、APB/SMI 与 COMMON 的 gals0/1。未启用 LARB1 或重写 BUS_SEL。
+- 驱动对原厂兼容组合强制获取 scp-dis，先申请电源时钟再申请总线与 GALS，失败逆序释放。MT6785 native COMMON 必须提供两路 GALS；旧两时钟示例不再适用。现有 MM 时钟启用是真实操作但 disable 为 dummy，释放 CCF 引用不等于已断电。尚未证明 mediatek,scpsys 时钟 3 由可用供应者实现；缺失时不能宣称 probe 成功，无 M4U 映射或面板读取许可。
+- 实际保存 DT 双模式断言通过，native 解析出 COMMON 与 LARB0 对应关系及 GALS，safe 不生成；原 95/95。两树真实时钟函数 UBSan 故障回滚通过。p342_pq ARM64 Kleaf Thin-LTO Image 88b7fb0a64e1e7c9d2c4ccf438658d25f068754d3f78cd84f42defc7bdf03639。仅离线内核，未连接设备。

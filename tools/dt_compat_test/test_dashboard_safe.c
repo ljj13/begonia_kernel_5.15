@@ -239,6 +239,25 @@ static void run_live_test(const char *dtb_path)
 
 	/* The verified LK framebuffer is present in both configurations. */
 	CHECK(has_simplefb(final));
+	{
+		int common = fdt_path_offset(final, "/smi_common@14019000");
+		int larb = fdt_path_offset(final, "/smi_larb0@14017000");
+		int sz;
+		const fdt32_t *sm = fdt_getprop(final, larb, "mediatek,smi", &sz);
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+		const fdt32_t *clks;
+		CHECK(sm && sz == 4 && fdt_node_offset_by_phandle(final, fdt32_to_cpu(*sm)) == common);
+		CHECK(compat_has(final, common, "mediatek,mt6785-smi-common"));
+		CHECK(compat_has(final, larb, "mediatek,mt6785-smi-larb"));
+		clks = fdt_getprop(final, common, "clocks", &sz);
+		CHECK(clks && sz == 48 && fdt32_to_cpu(clks[1]) == 3 &&
+		      fdt32_to_cpu(clks[9]) == 4 && fdt32_to_cpu(clks[11]) == 5);
+		CHECK(fdt_stringlist_search(final, common, "clock-names", "gals1") == 5);
+		CHECK(fdt_stringlist_search(final, larb, "clock-names", "smi") == 3);
+#else
+		CHECK(!sm && !compat_has(final, common, "mediatek,mt6785-smi-common"));
+#endif
+	}
 	for (i = 0; i < 2; i++) {
 		int n = fdt_path_offset(final, i ? "/disp_rdma0@1400b000" : "/disp_ovl0@14008000");
 		int sz;
