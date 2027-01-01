@@ -1,4 +1,4 @@
-"""One fresh C139 baseline attempt. No resume, retry or standalone restore."""
+"""One fresh pinned attempt. No resume, retry or standalone restore."""
 import argparse
 from contextlib import closing
 from pathlib import Path
@@ -68,12 +68,21 @@ def attempt(db, root, docs, serial, candidate, original, execute):
                               image, root, watcher.pid)
         print('experiment written; waiting for diagnostic USB', flush=True)
         wait_for(watcher, 180, lambda: phase(db, session) == 'diagnostic_online')
-        print('diagnostic online; collecting authenticated ADB + ACM', flush=True)
-        ack = diagnostic.collect(db, docs['recovery'], serial, root, watcher.pid, with_acm=True)
+        dis = exp['mode'] == 'dis161'
+        print('diagnostic online; authenticated ADB', 'DIS' if dis else '+ ACM', flush=True)
+        ack = diagnostic.collect(db, docs['recovery'], serial, root, watcher.pid, with_acm=not dis)
         print('return request acknowledgement:', ack, flush=True)
         j.require(watcher.wait(timeout=2550) == 0 and phase(db, session) == 'closed',
                   'restoration not verified')
         print('closed: full stock readback and health verified')
+        if dis:
+            from ..p358_smi.dis_sample import classify
+            results = [classify(p.read_bytes()) if p.is_file() else 'missing'
+                       for p in (root/'capture/begonia_boot_state.out',root/'capture/later-boot-state.out')]
+            print('DIS observations:', results, flush=True)
+            # A mixed or changing state is diagnostic evidence, not a clean pair.
+            return 0 if (ack and results[0] == results[1] and
+                         results[0].startswith(('on-open-axi ', 'off-isolated-axi '))) else 2
         # A closed journal says nothing about transport quality. Check only
         # after restoration; a degraded run is never a reason to retry a write.
         outcomes = sorted(p.name for p in (root/'capture').glob('acm.*') if p.name != 'acm.log')
@@ -93,15 +102,16 @@ def attempt(db, root, docs, serial, candidate, original, execute):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('action', choices=('rehearse', 'run-c139'))
+    p.add_argument('action', choices=('rehearse', 'run-c139', 'rehearse-c161', 'run-c161'))
     p.add_argument('serial')
     for name in ('parent', 'platform', 'node', 'candidate', 'original'):
         p.add_argument(name, type=lambda value: Path(value).resolve(strict=True))
     a = p.parse_args()
     j.require(j.target(a.serial) and a.parent.is_dir(), 'target or private parent')
     with closing(j.machine_db()) as db:
-        root, docs = station.prepare(db, a.parent, a.serial, 'fast', a.platform, a.node)
-        return attempt(db, root, docs, a.serial, a.candidate, a.original, a.action == 'run-c139')
+        mode = 'dis161' if a.action.endswith('-c161') else 'fast'
+        root, docs = station.prepare(db, a.parent, a.serial, mode, a.platform, a.node)
+        return attempt(db, root, docs, a.serial, a.candidate, a.original, a.action in ('run-c139','run-c161'))
 
 
 if __name__ == '__main__':

@@ -5977,3 +5977,10 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - ARM64 Clang 开关两态对象编译通过，关闭态无新增映射引用。Kleaf p394_fast_config 成功，实际 .config 的 DIS_SAMPLE、BOOT_STATE、FASTBOOT_LAB、LTO_CLANG_THIN 均 y，DISPLAY_DT_NATIVE 未启用。tools/p358_smi/dis_sample.py 以八组构造输入验证；匹配不代表持续保电、CLAMP 可达或所有权。
 - 0201 common 3b2abc6a88d453dfb46f9f43b6ea47dba19ac1c7，tree 24d978e5f32c95ee767580464d189901cff8491c；从 0200 树独立索引回放一致，HEAD~201 固定基线，201 项清单 3682be0aa6e0a80b1c66e0373444689a9ebec7f82bb41173e2436529e7ff7075。p3161_fast01 完整 Thin-LTO 通过，Image 7c6b531c52c484065542be4163a0a8819dd76a319e41a34438b4dafde6216d1f，嵌入配置 6023d25a55e7701126f51bdb7e1f02aca43be451662b20784dedea0ca897704f，二次清单校验 201 命中。C148 direct + 普通版服务，p3161_fast_pack01 独立验包 71/71，__gki_deliver/p3c161_fast_offline_ff421186/fast，17260544 B，ff42118605807f9b0ed7774fa3dafa8171026c937c59c1db3c0e9290f297f9e4。
 - dis_wire.py 主机 UBSan：真实采样和格式化代码，模拟 DT、权限、映射、MMIO；白名单 services.c 仅替换 open 后跨 64 KiB 传至真实解析器。正常、无权限、资源错误、映射错误、双读变化均通过。静态确认 diag.c fork/exec 服务，不能据此断定现场 CAP_SYS_RAWIO。拒绝缺采样、意外开启 DISPLAY_DT_NATIVE 或 FG_ACTIVE，历史 C159 配置兼容。controlled_lab 40 项通过，两个旧顶层导入模块加入本地 PYTHONPATH 后另 9 项通过。无新增设备操作，未开放 C161 写入，下一步核对与 C139 返回基线差异并准备独立实验。
+
+### P3-C.162 — C161 受控真机返回与 MM 保护差异（沿用 0201）
+
+- C139 实测基线对比：启用配置仅新增 DIS_SAMPLE，DTB、启动参数、协议相同，21 项 ramdisk 条目中仅 init 和 diag-service 内容变化。RTC 返回实现未变，ID_ONLY 保持，SMI 和原生显示未启用。单列 dis161 固定 C161 镜像和长度，未修改基线入口。调度和诊断回归 16 项通过，演练独立双锁、stock 校验并取消；真机使用新账本及独立 watcher。仅 ADB，不评价 ACM。
+- 相对 bound：23.820 s 实验写完成，39.321 s 诊断在线，55.539 s 唯一返回意图，认证 ADB ACK，62.870 s 同口 FASTBOOT 预检后 returned，65.527 s 恢复写完成，136.061 s closed。两角色各一次 boot，stock 启动完成、green、全 67108864 B 读回与指定原件一致，无按键。退出 2 是采样保护差异，不是恢复失败。不证明早挂可恢复。
+- 实机 uptime 10.69–21.09 s 区间，间隔至少 8 s 两次特权读取、每次两组，四组均为 `sta=00000008/00000008 ctl=000d mux=0500 axi=0/0 ext=0/0 mm=0/3b way=60`。仅掩码范围内 DIS 上电、其余四域关闭、MM mux 选择 5 且 gate 未关；0x2d0 请求为零、0x2ec STA1 报 0x3b。现有 mt6785_mm_ready 将返回 -EBUSY，不能放行 COMMON。未读取 CLAMP，未证明共享保护归属、持续保电或总线可达。不清保护，不降低门禁。主机改为按方向报告 req-only/sta1-only，原始两份捕获和 6 项 UBSan 联测一致。下一步核对共享域保护、STA0/STA1 与释放语义。
+- Novatek ID_ONLY 首次 0A0000726603；MT6360 仍 pre_dma -5 diff=0x28、START=0、IRQ=0。无固件下载、触摸坐标或充电控制结论。

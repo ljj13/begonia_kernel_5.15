@@ -13,8 +13,11 @@ from . import journal as j, stock, usb_path, witness
 from ..e5_experiment.gate import PinnedImage
 from ..e5_experiment.windows_fastboot import WindowsFastbootAdapter
 
-# Only the exact C128 bytes that returned through authenticated ADB in C139.
-ENABLED = {'fast': ('58904d83aea5704e8bdd7cf97ecd3c2ab3a3e4874c5eb086941017e7d6bd82b3', 17258496)}
+# Separate grants for the C139 baseline and the C161 read-only DIS trial.
+ENABLED = {
+    'fast': ('58904d83aea5704e8bdd7cf97ecd3c2ab3a3e4874c5eb086941017e7d6bd82b3', 17258496),
+    'dis161': ('ff42118605807f9b0ed7774fa3dafa8171026c937c59c1db3c0e9290f297f9e4', 17260544),
+}
 TTL = {'experiment': 900, 'recovery': 7200}
 
 

@@ -59,6 +59,7 @@ static u32 readl(void *p){
     if(p==pages[2]+0x20)return (mode==4 && reads>12 ? 0x100:0x200)|BIT(7);
     if(p==pages[0]+0x200)return BIT(6);
     if(p==pages[0]+0x234)return BIT(5);
+    if(p==pages[0]+0x2ec && mode==5)return 0x3b;
     const int offsets[]={0x220,0x228,0x250,0x258,0x2d0,0x2ec};
     for(int i=0;i<6;i++)if(p==pages[0]+offsets[i])return BIT(2);
     abort();
@@ -67,7 +68,7 @@ static u32 readl(void *p){
 main = r'''
 int main(int argc,char **argv){
     assert(argc==2);mode=atoi(argv[1]);mt6785_dis_sample_show(stdout);
-    assert(!refs && !maps && reads==((mode==0 || mode==4)?24:0));
+    assert(!refs && !maps && reads==((mode==0 || mode==4 || mode==5)?24:0));
 }
 '''
 wrapper = r'''
@@ -87,7 +88,8 @@ with tempfile.TemporaryDirectory() as d:
     sp.run([*cc,'-','-o',fmt],input=shim+code+main,text=True,check=True)
     sp.run([*cc,service,'-','-Wl,--wrap=open','-o',cat],input=wrapper,text=True,check=True)
     for mode,want in enumerate(['on-open-axi peers=CAM clamp=unknown ownership=unknown',
-                                'missing','dis_ro_v1 error=-19','dis_ro_v1 error=-12','changed-between-reads']):
+                                'missing','dis_ro_v1 error=-19','dis_ro_v1 error=-12','changed-between-reads',
+                                'protection-mismatch mm:req-only=0x0,sta1-only=0x3b']):
         data = b'message 0 0 padding\n'*3400 + sp.check_output([fmt,str(mode)])
         out = sp.check_output([cat,'shell:cat /proc/begonia_boot_state'],input=data,timeout=5)
         assert data == out and classify(out)==want, (mode,len(out),classify(out))
