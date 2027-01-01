@@ -5896,3 +5896,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 指定 stock 真机只读：tools/controlled_lab/touch_dt.py 核对 ts_novatek 及 pinctrl 实际 phandle，CSOT 53/42 fw01、Tianma 46/36 fw02，5 MHz，GPIO2 reset、GPIO1 IRQ flags 0x2001，active/suspend 各两组 mux 引用一致。只是 DT，不表示实际电平、休眠切换或 5.15 IRQ 成功。未重启、未刷机。主机异常测试 3 组通过。
 - 实际 nvt_match_panel + 合成 OF/DSI，UBSan 13/13：7 静态拒绝不读面板、匹配缓存也须等待、2 实测模拟成功、3 实测模拟拒绝。源码契约 3/3、CSOT 发布故障回放通过；加入 CI。MM 保电及真实 DSI 仍待解决。
 - Kleaf touch ThinLTO ~/projects/p3149_touch01 通过，首次 190 缓存 + 1 新读，后续 191 全缓存；配置、DTB 未变。复用 C148 ramdisk，pack_c140.py touch --c149 --c148-direct，独立 74/74，Windows __gki_deliver/p3c149_touch_offline_64feb96f/touch，17465344 B，2564b9819e4b12ac0866b750577d7c62546f63462b903fa65d155ca98fb125fb。历史四目标报告兼容，C141/C148 不可冒充 C149。仅离线交付。
+
+## 189. P3-C.150 — DIS MTCMOS 时序与 SMI CLAMP 可观测性（2027-01-02）
+
+- 5114d359 CI 53178710485 成功。指定 stock 设备只读、前后 USB 口核对：tools/controlled_lab/mm_dt.py 验证实际 phandle 引用、scp-dis 3、COMMON 1、LARB0 2，SCPSYS reg[4] 与 SMI COMMON 同为 0x14019000/4K，不是 AO 0x10211000。无固件保电声明；未见已开放的 CCF debugfs 计数目录，未挂载。3 组单测通过。未读写 MMIO，未重启或刷机。
+- WuXing90/begonia_kernel_dev 0d2ec0ae973ec500b559e282fcafb544d295ba5d drivers/clk/mediatek/clk-mt6785-pg.c（Git blob 267f71b974fcdff5ca14895fdae7184e0b01b46d）：pg_dis 的 pre_clk 是 mm_sel，prepare 先投票，unprepare 调用 pg_disable 后才释放；资源 4 + 0x3c0 是 CLAMP。不能以 mm_sel 引用推断域常开。
+- python3 tools/p358_smi/mtcmos_replay.py <上述原厂 C 源码>：纯内存 UBSan 执行原厂 DIS 关开函数，按原厂宏映射八个读偏移，对照 5.15 mt6785_mm_ready。两组各 26 次 SPM/总线写后检查，理想 ACK 下仅最后解保护时就绪；故意丢弃 CLAMP_CLR 时残留 0xdf 仍返回 0，原厂使能 MM 时钟顺序在此之后。此为模拟反例，不表示真机残留；现有检查只能排除部分错误，不能证明总线通畅。clocks.py 回归通过。保留保电门槛，不在保护状态未知时探读 CLAMP，不直接移入无超时轮询。
