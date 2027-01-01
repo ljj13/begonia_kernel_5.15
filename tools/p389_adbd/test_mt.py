@@ -11,7 +11,14 @@ def main(log):
             if not s.startswith('+ ')]
     assert len(rows) == 14, rows
     dev = int(re.search(r'/event(\d+):', rows[0])[1])
-    a, b, c = frames(rows, dev, 2)
+    a, b, c = frames(rows, dev, 2, reports=3)
+    for count in (0, 2, 4, 65536):
+        try:
+            list(frames(rows, dev, 2, reports=count))
+        except ValueError:
+            continue
+        raise AssertionError('accepted inconsistent report count')
+    print('C129_COUNT_PASS matched 3; rejected invalid counts, early EOF and surplus')
     assert a['observed'] == [dict(slot=0, id=10, x=350, y=800), dict(slot=1, id=11, x=351, y=801)]
     assert b['observed'] == [a['observed'][0], dict(slot=1, id=11, x=420, y=801)]
     assert not c['observed'] and c['released'] == [dict(slot=1, id=11), dict(slot=0, id=10)]

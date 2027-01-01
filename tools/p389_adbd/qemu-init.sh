@@ -131,7 +131,12 @@ sleep 1
 timeout 10 adb -s C91VIRTUAL shell getevent -p >/tmp/mtcaps
 target=$(awk '/bus=0006 .*mt_xy=1 x=0:2400 y=0:2400 slot=0:1$/{print $1}' /tmp/mtcaps)
 test -n "$target"
-timeout 12 adb -s C91VIRTUAL shell getevent -c 14 "$target" >/tmp/mtdata
+timeout 12 adb -s C91VIRTUAL shell getevent --reports 3 "$target" >/tmp/mtdata
+test "$(grep -c ' 0000 0000 00000000$' /tmp/mtdata)" -eq 3
+tail -n 1 /tmp/mtdata | grep -q ' 0000 0000 00000000$'
+timeout 8 adb -s C91VIRTUAL shell getevent --reports 0 "$target" | grep -q 'denied or unavailable'
+timeout 8 adb -s C91VIRTUAL shell getevent --reports 3 "$target/../event0" | grep -q 'denied or unavailable'
+echo C129_REPORTS_PASS
 echo C113_MT_BEGIN
 cat /tmp/mtdata
 echo C113_MT_END

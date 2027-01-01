@@ -176,7 +176,7 @@ static int describe_ev(int fd,int id){
     return dprintf(1,"/dev/input/event%d bus=%04x vendor=%04x product=%04x mt_xy=%d%s\n",
                    id,dev.bustype,dev.vendor,dev.product,mt,summary);
 }
-static int events(unsigned limit,int select_id,int inventory){
+static int events(unsigned limit,int select_id,int inventory,int reports){
     struct pollfd f[129]={{.fd=0,.events=POLLIN}};
     int index[129],n=1,rc=-1;
     if(mkdir("/dev/input",0700)&&errno!=EEXIST)return -1;
@@ -208,7 +208,8 @@ static int events(unsigned limit,int select_id,int inventory){
                 dprintf(1,"capture incomplete: SYN_DROPPED event%d\n",index[i]);
                 goto done;
             }
-            if(limit && !--limit){rc=0;goto done;}
+            if(limit && (!reports || (ev.type==EV_SYN && ev.code==SYN_REPORT)) &&
+               !--limit){rc=0;goto done;}
         }
     }
 done:
@@ -280,18 +281,29 @@ static int command(const char *cmd){
         static char log[1024*1024];int n=klogctl(3,log,sizeof(log));
         return n<0?-1:transfer(log,n,1);
     }
-    if(!strcmp(cmd,"getevent"))return events(0,-1,0);
-    if(!strcmp(cmd,"getevent -p"))return events(0,-1,1);
+    if(!strcmp(cmd,"getevent"))return events(0,-1,0,0);
+    if(!strcmp(cmd,"getevent -p"))return events(0,-1,1,0);
+    /* Count complete report boundaries rather than individual axis changes.
+     * Require a single source so another device cannot close this frame. */
+    if(!strncmp(cmd,"getevent --reports ",19)){
+        unsigned count,id;
+        char exact[64];
+        if(sscanf(cmd+19,"%5u /dev/input/event%3u",&count,&id)!=2 ||
+           !count || count>65535 || id>=128)return -1;
+        snprintf(exact,sizeof(exact),"getevent --reports %u /dev/input/event%u",count,id);
+        if(strcmp(exact,cmd))return -1;
+        return events(count,(int)id,0,1);
+    }
     if(!strncmp(cmd,"getevent -c ",12)){
         unsigned count=0;int end=0;
         if(sscanf(cmd+12,"%5u%n",&count,&end)==1 && count && count<=65535){
             const char *tail=cmd+12+end;
-            if(!*tail)return events(count,-1,0);
+            if(!*tail)return events(count,-1,0,0);
             unsigned id;
             if(sscanf(tail," /dev/input/event%3u",&id)==1 && id<128){
                 char exact[64];
                 snprintf(exact,sizeof(exact),"getevent -c %u /dev/input/event%u",count,id);
-                if(!strcmp(cmd,exact))return events(count,(int)id,0);
+                if(!strcmp(cmd,exact))return events(count,(int)id,0,0);
             }
         }
     }

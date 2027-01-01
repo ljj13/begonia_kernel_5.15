@@ -5763,3 +5763,8 @@ C126 CI 53128319524、托管 53128320462，C127 CI 53129690987 均成功；Windo
 
 - scripts/build-integrated.sh fast 以 188 个补丁、common tree 2beaaf379704ff262be69bbfeae0251f8883c775 全量 Kleaf Thin-LTO 构建，Image 48444d3792ac626a6542799f589915a702e8f9426408716a7ec0c2ee789a91fb。新增 tools/p389_adbd/pack-fast.sh，参数为 stock、集成输出根、固定版 AOSP core 归档、授权公钥、新目录。校验构建来源、内核、配置与板级 DTB，重编 C127 服务、专用认证 adbd 与静默挑战 PID1。ID_ONLY，非 E7.2；配合 C116 复合 Collector --fresh-hello。独立验收 65/65。boot 17258496 B SHA256 58904d83aea5704e8bdd7cf97ecd3c2ab3a3e4874c5eb086941017e7d6bd82b3，ramdisk 1009371 B 8c1738fd18c46fad48e171a9561d86160b59341f97ad03f926ecda64c0c82b15。
 - 无物理 USB 的 QEMU ARM64 系统模式使用同一生产 PID1 和服务、虚拟专用密钥及测试内核。真实 adb 请求 bootloader 时 9.010s 因缺 RTC 就绪节点 errno=2 拒绝；随后 ps 可查 PID1，另行请求普通重启，13.102s 客体重启。未执行手机动作，未证明 MT6359 标志写入、LK 消费或真实 FASTBOOT 恢复。旧 C95 正向场景不能替代现行门禁。仅离线审查。
+
+## 168. P3-C.129 — 认证 ADB 按触摸报告边界采集
+
+- 新增 getevent --reports N /dev/input/eventM，要求单一规范设备路径，1≤N≤65535，0≤M<128。按 SYN_REPORT 而非轴事件数结束，保留 SYN_DROPPED 拒绝、空闲超时及服务进程上限。原 -c 语义不变。主机 mt_frames.py --event M --slots S --reports N 逐报告输出，额外数据、提前 EOF 即使在完整帧边界也给出非零退出；使用者须核对最终退出码，已输出的行不代表整次采集成功。仍需从空闲接入，不能恢复此前未见的槽状态。
+- 无物理 USB 转发的 ARM64 QEMU 系统模式真实 adb 1.0.41 通过：合成双指 14 事件、3 报告，单轴变化和双释放核对无误，零计数、路径穿越、陌生主机拒绝。回归复合并发、进程查询及双通道 6364 B 比对。新普通版静态 diag-service SHA256 8124bb877bd732d73f34387592f6a37cb9808bf5e0b6011950494a92bbd482ce。非硬件触摸证明，未替换 C128 冻结镜像。

@@ -9,7 +9,9 @@ import sys
 LINE = re.compile(r'\[([0-9]{1,19})\.([0-9]{6})\] /dev/input/event(0|[1-9][0-9]{0,2}): ([0-9a-f]{4}) ([0-9a-f]{4}) ([0-9a-f]{8})')
 
 
-def frames(lines, event, slots):
+def frames(lines, event, slots, reports=None):
+    if reports is not None and not 1 <= reports <= 65535:
+        raise ValueError('invalid report count')
     if not (0 <= event < 128 and 1 <= slots <= 64):
         raise ValueError('bad device index or slot count')
     current = 0  # evdev may omit the first slot-0 selection
@@ -18,6 +20,8 @@ def frames(lines, event, slots):
     dirty = False
     count = 0
     for n, line in enumerate(lines, 1):
+        if count == reports:
+            raise ValueError(f'line {n}: data after requested report count')
         m = LINE.fullmatch(line.rstrip('\r\n'))
         if not m or int(m[3]) != event:
             raise ValueError(f'line {n}: malformed or foreign event')
@@ -55,15 +59,18 @@ def frames(lines, event, slots):
                 active[current]['x' if code == 53 else 'y'] = value
     if dirty or not count:
         raise ValueError('empty capture or truncated frame; select more events')
+    if reports is not None and count != reports:
+        raise ValueError(f'early EOF: expected {reports} reports, received {count}')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__ + ' Start at idle; unobserved axes stay null.')
     parser.add_argument('--event', required=True, type=int)
     parser.add_argument('--slots', required=True, type=int)
+    parser.add_argument('--reports', type=int, help='require exactly this many SYN_REPORTs before EOF')
     args = parser.parse_args()
     try:
-        for frame in frames(sys.stdin, args.event, args.slots):
+        for frame in frames(sys.stdin, args.event, args.slots, args.reports):
             print(json.dumps(frame, separators=(',', ':')), flush=True)
     except ValueError as exc:
         parser.error(str(exc))
