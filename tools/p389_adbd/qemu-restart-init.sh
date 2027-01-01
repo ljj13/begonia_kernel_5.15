@@ -22,7 +22,15 @@ ip link set lo up
     adb devices -l
     timeout 20 adb -s BEGONIA-P3D6-0001 wait-for-device || exit 1
     adb -s BEGONIA-P3D6-0001 shell uname -a || exit 1
-    if [ -f /normal ]; then
+    if [ -f /no-rtc ]; then
+        echo C128_REQUEST_WITHOUT_RTC
+        adb -s BEGONIA-P3D6-0001 reboot bootloader
+        sleep 3
+        timeout 8 adb -s BEGONIA-P3D6-0001 shell ps >/tmp/remaining || exit 1
+        grep -q '^1 0 ' /tmp/remaining || exit 1
+        echo C128_STILL_ONLINE
+        adb -s BEGONIA-P3D6-0001 reboot
+    elif [ -f /normal ]; then
         echo C95_CLIENT_NORMAL
         adb -s BEGONIA-P3D6-0001 reboot
     elif [ -f /deadline ]; then

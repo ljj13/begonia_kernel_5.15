@@ -5757,3 +5757,9 @@ C125 收尾：9d2ba3be CI 53126366037、托管 53126366244 成功，Windows 9/9�
 
 - 新增严格匹配的 adb shell ps，逐 PID 以目录 fd 打开 status，仅读出 PID、PPID、状态、线程数和过滤控制字符的 COMM。最多扫描 4096 个数字目录，输出 END 或 TRUNCATED 及跳过数；不是原子快照。不支持任意 ps 参数、命令解释、环境或命令行读取。
 - 重新交叉编译普通非重启配置。ARM64 静态 diag-service SHA256 262f643edbe59b6a0a5dd4a9a2c999f7edb65f45ab511e7ac2c260dec81b54bd，adbd dd6b476d2ed46d3b1794f65cac3d23b67e84332c342afec3f12fe9110028dfce。隔离 QEMU 系统模式 dummy_udc 与真实 adb 1.0.41 通过 PID1、adbd、END 检查，拒绝 ps -ef、cat /proc/1/environ 和陌生密钥。复合 ACM、文件比对、合成多点、两次挑战重开和双通道 6364 B 对比通过。未连接真机，未修改历史 boot。仅用户态组件，无内核改动。
+C126 CI 53128319524、托管 53128320462，C127 CI 53129690987 均成功；Windows 分别 10/10、4/4。
+
+## 167. P3-C.128 — 最新独立受控返回候选与缺失 RTC 负路径
+
+- scripts/build-integrated.sh fast 以 188 个补丁、common tree 2beaaf379704ff262be69bbfeae0251f8883c775 全量 Kleaf Thin-LTO 构建，Image 48444d3792ac626a6542799f589915a702e8f9426408716a7ec0c2ee789a91fb。新增 tools/p389_adbd/pack-fast.sh，参数为 stock、集成输出根、固定版 AOSP core 归档、授权公钥、新目录。校验构建来源、内核、配置与板级 DTB，重编 C127 服务、专用认证 adbd 与静默挑战 PID1。ID_ONLY，非 E7.2；配合 C116 复合 Collector --fresh-hello。独立验收 65/65。boot 17258496 B SHA256 58904d83aea5704e8bdd7cf97ecd3c2ab3a3e4874c5eb086941017e7d6bd82b3，ramdisk 1009371 B 8c1738fd18c46fad48e171a9561d86160b59341f97ad03f926ecda64c0c82b15。
+- 无物理 USB 的 QEMU ARM64 系统模式使用同一生产 PID1 和服务、虚拟专用密钥及测试内核。真实 adb 请求 bootloader 时 9.010s 因缺 RTC 就绪节点 errno=2 拒绝；随后 ps 可查 PID1，另行请求普通重启，13.102s 客体重启。未执行手机动作，未证明 MT6359 标志写入、LK 消费或真实 FASTBOOT 恢复。旧 C95 正向场景不能替代现行门禁。仅离线审查。
