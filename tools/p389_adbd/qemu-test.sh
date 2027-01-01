@@ -29,5 +29,6 @@ else
    grep -q '^C129_REPORTS_PASS' "$log" || exit 1
   test -x "$LAB/root/qemu-detail"
   python3 -B "$base/qemu-dual.py" "$log"
-  python3 -B "$base/test_mt.py" "$log"
+   python3 -B "$base/test_mt.py" "$log"
+   python3 -B "$base/test_view.py" "$log"
 fi
