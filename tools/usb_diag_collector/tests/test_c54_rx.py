@@ -17,6 +17,20 @@ class ReceiveTests(unittest.TestCase):
         self.w = collector.SessionWriter(Path(tmp.name), 1, 'OFFLINE', 115200, simulated=True)
         self.addCleanup(self.w.discard)
 
+    def test_oversize_without_lf_hits_byte_limit(self):
+        self.w.require_fresh_hello()
+        self.w.note_challenge(1)
+        for _ in range(collector.MAX_PREAMBLE_BYTES // 4096):
+            self.w.feed(b'x' * 4096)
+            self.assertLessEqual(len(self.w._cold), 9000)
+        self.assertTrue(self.w.handshake_status()['draining_oversize_preamble'])
+        with self.assertRaises(collector.IdentityError):
+            self.w.feed(b'x')
+        self.assertFalse(self.w.accepted)
+        self.assertFalse(self.w._cold)
+        self.assertEqual(self.w.handshake_status()['quarantined_bytes'],
+                         collector.MAX_PREAMBLE_BYTES + 1)
+
     def finish(self, wire):
         summary = self.w.finalize('duration_reached')
         root = self.w.final_dir

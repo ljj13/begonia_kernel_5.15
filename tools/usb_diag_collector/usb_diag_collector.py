@@ -2579,6 +2579,8 @@ class SessionWriter:
         self.challenge = HELLO_CHALLENGE
         self.fresh_reason = None
         self._cold = bytearray()
+        self._cold_draining = False
+        self._cold_oversize = 0
         self._cold_bytes = 0
         self._cold_lines = 0
         self._cold_hash = hashlib.sha256()
@@ -2757,6 +2759,8 @@ class SessionWriter:
             "preamble_types": dict(sorted(self.preamble_types.items())),
             "preamble_replayed": self.preamble_replayed,
             "preamble_dropped": self._cold_lines,
+            "oversize_preamble_started": self._cold_oversize,
+            "draining_oversize_preamble": self._cold_draining,
             "fresh_hello_required": bool(self.fresh_reason),
             "quarantined_bytes": self._cold_bytes,
             "quarantined_sha256": self._cold_hash.hexdigest() if self._cold_bytes else None,
@@ -2839,8 +2843,24 @@ class SessionWriter:
         while pos < len(data):
             end = data.find(b'\n', pos)
             stop = len(data) if end < 0 else end + 1
-            if len(self._cold) + stop - pos > 9000:
-                raise IdentityError('fresh_line_limit', 'BAD_FRAME', len(self._cold)+stop-pos)
+            if self._cold_draining or len(self._cold) + stop - pos > 9000:
+                # One stale record can span many reads. Hash it in place and
+                # resume only AFTER LF; even a matching suffix is not a HELLO.
+                if not self._cold_draining:
+                    self._cold_oversize += 1
+                    self._cold_draining = True
+                    self._cold_hash.update(self._cold)
+                    self._cold_bytes += len(self._cold)
+                    self._cold.clear()
+                self._cold_hash.update(memoryview(data)[pos:stop])
+                self._cold_bytes += stop - pos
+                pos = stop
+                if end >= 0:
+                    self._cold_lines += 1
+                    self._cold_draining = False
+                if self._cold_lines > MAX_PREAMBLE_FRAMES or self._cold_bytes > MAX_PREAMBLE_BYTES:
+                    raise IdentityError('fresh_preamble_limit', 'BAD_FRAME', self._cold_bytes)
+                continue
             self._cold.extend(data[pos:stop])
             pos = stop
             if end < 0:

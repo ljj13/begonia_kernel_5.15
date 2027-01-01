@@ -239,6 +239,38 @@ class KeepaliveCollectIntegrationTests(unittest.TestCase):
         self.assertEqual(rc, expected_rc)
         return json.loads((Path(args.out) / "manifest.json").read_text(encoding="utf-8"))
 
+    def test_oversize_prefix_requires_new_whole_hello(self):
+        import hashlib
+        from test_collector_130 import b3, HELLO_V3_INNER
+        clock = VirtualClock()
+        serial = make_fake(clock, step=0.05, quiet=True)
+        expected = []
+
+        def reply(peer, data):
+            if not data.strip().startswith(b'HELLO ') or expected:
+                return
+            reason = 'cmd_hello_' + data.strip().split()[1].decode('ascii')
+            inner = HELLO_V3_INNER.replace('acm_open', reason) + '\n'
+            suffix = b3(inner, 'HELLO', 1)
+            stale = b'old\n' + b'x'*9000 + b'y'*12000 + suffix
+            expected.append(stale)
+            peer.pending.extend([(clock.now+.01, stale[:9004]),
+                                 (clock.now+.10, stale[9004:18000]),
+                                 (clock.now+.20, stale[18000:] + b3(inner, 'HELLO', 2))])
+
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(FakeDevice, 'on_write', reply):
+            args = cmd_args(Path(td)/'run', 4, '--fresh-hello', '--commands', 'none')
+            session = self.run_collect(serial, clock, args)['sessions'][0]
+            h = session['handshake']
+            self.assertEqual(h['hello_challenges'], 1)
+            self.assertEqual(h['quarantined_bytes'], len(expected[0]))
+            self.assertEqual(h['quarantined_sha256'], hashlib.sha256(expected[0]).hexdigest())
+            self.assertEqual(h['preamble_dropped'], 2)
+            self.assertEqual(h['oversize_preamble_started'], 1)
+            self.assertFalse(h['draining_oversize_preamble'])
+            self.assertEqual(session['keepalive']['last_valid_frame_seq'], 2)
+            self.assertEqual(session['keepalive']['valid_frame_count'], 1)
+
     def test_fresh_noise_does_not_extend_valid_frame_deadline(self):
         from test_collector_130 import b3, HELLO_V3_INNER
         for reconnect in (False, True):
