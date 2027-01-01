@@ -5729,3 +5729,9 @@ C121 收尾：dea9d0ac CI 53115825384、托管完整构建 53115826116 均成功
 - 补丁 184，common c7d87d5259d8ad64e747cbe380c98614065f1d17，tree 97feec3c81192678d75caa428007f9d46f484e18。对照 mkukuruza 046ff593 mt6785.dtsi:1975–2003 及留存 FDT:620–624、4947–4973、6248–6252，更新早期离线片段中未建模 GALS 的假设。仅 native 下校验原厂双 LARB、公共区、SCP 与 MMSYS 时钟布局，保留原有 specifier，给 COMMON 分配动态 phandle，补齐 larb-id 0、mediatek,smi、APB/SMI 与 COMMON 的 gals0/1。未启用 LARB1 或重写 BUS_SEL。
 - 驱动对原厂兼容组合强制获取 scp-dis，先申请电源时钟再申请总线与 GALS，失败逆序释放。MT6785 native COMMON 必须提供两路 GALS；旧两时钟示例不再适用。现有 MM 时钟启用是真实操作但 disable 为 dummy，释放 CCF 引用不等于已断电。尚未证明 mediatek,scpsys 时钟 3 由可用供应者实现；缺失时不能宣称 probe 成功，无 M4U 映射或面板读取许可。
 - 实际保存 DT 双模式断言通过，native 解析出 COMMON 与 LARB0 对应关系及 GALS，safe 不生成；原 95/95。两树真实时钟函数 UBSan 故障回滚通过。p342_pq ARM64 Kleaf Thin-LTO Image 88b7fb0a64e1e7c9d2c4ccf438658d25f068754d3f78cd84f42defc7bdf03639。仅离线内核，未连接设备。
+C122 收尾：8b19825d CI 53119355559、托管编译 53119355926 均成功，Windows 9/9。
+
+## 162. P3-C.123 — SMI 对 MM 电源状态的运行期核验
+
+- 补丁 185 common 9e78057993ce7b83630bce9ef88b1abc83a9aa2e tree 8009c9ea63876258559ab77caa1048826ee806bb。仅原厂 LARB0/COMMON 路径，验证 scp-dis 第一个时钟参数 3、SCPSYS 第二段资源 0x10006000/0x1000。保留 devm_clk_get 错误和延迟探测。对照 mkukuruza 046ff593 mt6785-pm-domains.h:13–14,199–234 与 5.15 mtk-pm-domains.c:27–31，取得域投票后和总线时钟就绪后各读取两轮 0x160、0x30c、0x164；两侧 bit3、开关、隔离、复位、SRAM 及 ACK 任一不符返回 -EHOSTDOWN 并逆序撤销投票。没有 SPM 写入或电源循环。
+- 两树实际函数 UBSan 通过，覆盖开关时序、两次检查前后故障及旧平台空指针分支。p342_pq 全量 Thin-LTO Image 81faa9160a1c454f167442375dfca82e184dfb5b954d8f2f6efce5fd663c9dfd。源码核查 drivers/clk/mediatek、drivers/soc/mediatek 未见原厂 mediatek,scpsys 对应时钟提供者；本改动不是该提供者，不把 LK 已点亮视作持续保电保证。未验证总线保护或 M4U 状态，仍不可上机。

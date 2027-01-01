@@ -10,6 +10,7 @@
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/of_address.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
@@ -76,6 +77,7 @@ struct mtk_smi_larb_gen {
 struct mtk_smi {
 	struct device			*dev;
 	struct clk			*clk_dis; /* Begonia vendor MM domain vote */
+	void __iomem			*mm_spm;
 	struct clk			*clk_apb, *clk_smi;
 	struct clk			*clk_gals0, *clk_gals1;
 	struct clk			*clk_async; /*only needed by mt2701*/
@@ -97,6 +99,54 @@ struct mtk_smi_larb {
 	unsigned char			*bank;
 };
 
+/* Preserve deferred probe; never infer permanent ownership from LK state. */
+static int mt6785_smi_domain(struct mtk_smi *smi, struct device *dev)
+{
+	struct of_phandle_args spec;
+	struct resource res;
+	int ret;
+
+	ret = of_parse_phandle_with_args(dev->of_node, "clocks", "#clock-cells",
+					 0, &spec);
+	if (ret)
+		return ret;
+	if (spec.args_count != 1 || spec.args[0] != 3 ||
+	    !of_device_is_compatible(spec.np, "mediatek,scpsys") ||
+	    !of_device_is_available(spec.np) ||
+	    of_property_match_string(dev->of_node, "clock-names", "scp-dis") != 0 ||
+	    of_address_to_resource(spec.np, 1, &res) || res.start != 0x10006000 ||
+	    resource_size(&res) != 0x1000)
+		ret = -EINVAL;
+	of_node_put(spec.np);
+	if (ret)
+		return ret;
+	smi->clk_dis = devm_clk_get(dev, "scp-dis");
+	if (IS_ERR(smi->clk_dis))
+		return PTR_ERR(smi->clk_dis);
+	smi->mm_spm = devm_ioremap(dev, res.start, resource_size(&res));
+	return smi->mm_spm ? 0 : -ENOMEM;
+}
+
+/* No power cycling: MM contains inherited display state. */
+static int mt6785_mm_ready(void __iomem *spm)
+{
+	unsigned int i;
+
+	if (!spm)
+		return 0;
+	for (i = 0; i < 2; i++) {
+		u32 sta = readl(spm + 0x160);
+		u32 ctl = readl(spm + 0x30c);
+		u32 sta2 = readl(spm + 0x164);
+
+		if (!(sta & sta2 & BIT(3)) ||
+		    (ctl & (GENMASK(4, 0) | BIT(8) | BIT(12))) !=
+		    (BIT(0) | BIT(2) | BIT(3)))
+			return -EHOSTDOWN;
+	}
+	return 0;
+}
+
 static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 {
 	int ret;
@@ -104,6 +154,9 @@ static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 	ret = clk_prepare_enable(smi->clk_dis);
 	if (ret)
 		return ret;
+	ret = mt6785_mm_ready(smi->mm_spm);
+	if (ret)
+		goto err_disable_dis;
 	ret = clk_prepare_enable(smi->clk_apb);
 	if (ret)
 		goto err_disable_dis;
@@ -120,7 +173,10 @@ static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 	if (ret)
 		goto err_disable_gals0;
 
-	return 0;
+	ret = mt6785_mm_ready(smi->mm_spm);
+	if (!ret)
+		return 0;
+	clk_disable_unprepare(smi->clk_gals1);
 
 err_disable_gals0:
 	clk_disable_unprepare(smi->clk_gals0);
@@ -407,9 +463,9 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 
 	if (larb->larb_gen == &mtk_smi_larb_mt6785 &&
 	    of_device_is_compatible(dev->of_node, "mediatek,smi_larb0")) {
-		larb->smi.clk_dis = devm_clk_get(dev, "scp-dis");
-		if (IS_ERR(larb->smi.clk_dis))
-			return PTR_ERR(larb->smi.clk_dis);
+		ret = mt6785_smi_domain(&larb->smi, dev);
+		if (ret)
+			return ret;
 	}
 	larb->smi.clk_apb = devm_clk_get(dev, "apb");
 	if (IS_ERR(larb->smi.clk_apb))
@@ -615,9 +671,9 @@ static int mtk_smi_common_probe(struct platform_device *pdev)
 	common->plat = of_device_get_match_data(dev);
 	if (common->plat == &mtk_smi_common_mt6785 &&
 	    of_device_is_compatible(dev->of_node, "mediatek,smi_common")) {
-		common->clk_dis = devm_clk_get(dev, "scp-dis");
-		if (IS_ERR(common->clk_dis))
-			return PTR_ERR(common->clk_dis);
+		ret = mt6785_smi_domain(common, dev);
+		if (ret)
+			return ret;
 	}
 
 	common->clk_apb = devm_clk_get(dev, "apb");
