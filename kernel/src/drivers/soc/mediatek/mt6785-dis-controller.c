@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/* MT6785 cold DIS controller. No automatic probe or inherited-state adoption. */
+/* MT6785 cold DIS controller and separate inherited clock pin. No auto-probe. */
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include <linux/io.h>
@@ -30,6 +30,107 @@ static int dis_clock_live(struct clk *mm, void __iomem *top)
 	    !__clk_is_enabled(mm) || !clk_get_rate(mm))
 		return -EIO;
 	return 0;
+}
+
+/* C164: parent 5 is the 1:1 TVDPLL factor, not a request to switch
+ * sources. Check the physical mux as well as the CCF parent chain.
+ */
+static int dis_inherited_live(struct clk *mm, void __iomem *top,
+			       void __iomem *spm, unsigned long rate)
+{
+	struct clk_hw *hw = __clk_get_hw(mm), *factor, *pll;
+	u32 ctl;
+
+	if (!hw || !rate || strcmp(clk_hw_get_name(hw), "mm_sel"))
+		return -ENODEV;
+	factor = clk_hw_get_parent(hw);
+	if (!factor || factor != clk_hw_get_parent_by_index(hw, 5) ||
+	    strcmp(clk_hw_get_name(factor), "tvdpll_mainpll_d2_ck"))
+		return -ESTALE;
+	pll = clk_hw_get_parent(factor);
+	if (!pll || strcmp(clk_hw_get_name(pll), "tvdpll") ||
+	    !clk_hw_is_prepared(pll) || clk_hw_get_rate(pll) != rate ||
+	    clk_get_rate(mm) != rate || dis_clock_live(mm, top) ||
+	    (readl(top + 0x20) & (BIT(15) | GENMASK(10, 8))) != 0x500)
+		return -EIO;
+	ctl = readl(spm + 0x30c);
+	if ((ctl & (GENMASK(4, 0) | BIT(8) | BIT(12))) != 0xd ||
+	    !mt6785_dis_powered(spm))
+		return -EHOSTDOWN;
+	return 0;
+}
+
+static int dis_pin_clock(struct device_node *np, void __iomem *top,
+			 void __iomem *spm)
+{
+	struct of_phandle_args args = {
+		.np = np, .args_count = 1, .args = { TOP_MUX_MM },
+	};
+	struct clk *mm;
+	unsigned long rate;
+	int ret;
+
+	lockdep_assert_held(&dis_lock);
+	if (dis_mm)
+		return dis_error ?: -EALREADY;
+	mm = of_clk_get_from_provider(&args);
+	if (IS_ERR(mm))
+		return PTR_ERR(mm);
+	ret = clk_rate_exclusive_get(mm);
+	if (ret)
+		goto put;
+	rate = clk_get_rate(mm);
+	ret = dis_inherited_live(mm, top, spm, rate);
+	if (!ret)
+		ret = clk_prepare(mm);
+	if (ret) {
+		clk_rate_exclusive_put(mm);
+		goto put;
+	}
+	/* clk_prepare_enable() would unprepare the inherited PLL on an
+	 * enable failure. Retain prepare and rate votes beyond this point.
+	 */
+	dis_mm = mm;
+	dis_error = dis_inherited_live(mm, top, spm, rate);
+	if (!dis_error)
+		dis_error = clk_enable(mm);
+	if (!dis_error)
+		dis_error = dis_inherited_live(mm, top, spm, rate);
+	return dis_error;
+put:
+	clk_put(mm);
+	return ret;
+}
+
+int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
+				   struct device_node *scpsys)
+{
+	struct resource t, s;
+	void __iomem *top, *spm;
+	int ret = -ENOMEM;
+
+	if (!topckgen || !scpsys || !of_device_is_available(topckgen) ||
+	    !of_device_is_available(scpsys) ||
+	    (!of_device_is_compatible(topckgen, "mediatek,topckgen") &&
+	     !of_device_is_compatible(topckgen, "mediatek,mt6785-topckgen")) ||
+	    !of_device_is_compatible(scpsys, "mediatek,scpsys") ||
+	    of_address_to_resource(topckgen, 0, &t) || t.start != 0x10000000 ||
+	    resource_type(&t) != IORESOURCE_MEM || resource_size(&t) != 0x1000 ||
+	    of_address_to_resource(scpsys, 1, &s) || s.start != 0x10006000 ||
+	    resource_type(&s) != IORESOURCE_MEM || resource_size(&s) != 0x1000)
+		return -EINVAL;
+	top = ioremap(t.start, resource_size(&t));
+	if (!top)
+		return -ENOMEM;
+	spm = ioremap(s.start, resource_size(&s));
+	if (spm) {
+		mutex_lock(&dis_lock);
+		ret = dis_pin_clock(topckgen, top, spm);
+		mutex_unlock(&dis_lock);
+		iounmap(spm);
+	}
+	iounmap(top);
+	return ret;
 }
 
 static int dis_start(const struct mt6785_dis_owner *o)

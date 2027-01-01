@@ -5996,3 +5996,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 实测：相对 bound 26.042 s 实验写成功，41.091 s 在线。认证 ADB 两次读取、四组均为 `sta=00000008/00000008 ctl=000d mux=0500 axi=0/0 ext=0/0 mm=0/3f3b way=60 sta0=1f3b`。VPU_CONN 及四相邻域关，STA1 在所取掩码内全置位；STA0 与 STA1 差 0x2000，对应 CAM STEP1_0 含有的 bit13，但不证明因果。保留 -EBUSY；未读 CLAMP，仍无持续所有权结论。
 - 58.438 s 受控返回意图，ADB ACK，66.057 s 返回，68.785 s watcher 恢复写成功。原系统健康检查通过后首次读回响应被拒（readback response，未记录具体分支），主入口退出 1，并非全自动验收成功。原会话锁定工具、复核授权绑定及端口后独立只读接续，Suzaku、双身份、完成、green 和 67108864 B 摘要 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 一致，179.545 s closed。未重写。
 - 主机判定按版本和两次完整掩码行比较，不再仅比较分类名。接线前 49 项实验站测试及 UBSan 联测通过；接线后 24 项通过。现场后将读回异常拆为端口与返回码/字节数，不打印内容，不自动重试，25 项针对性回归通过。新增错误信息尚未真机复验。
+
+### P3-C.165 — 继承 DIS 时钟与冷启动互斥（2027-01-02）
+
+- 原厂 clk-mt6785-pg.c:4347–4353、4616–4625、4878–4882：CHECK_PWR_ST=1 时，pg_dis 在双状态 ON 后直接返回，不重跑冷启动或要求 MM STA1 清零。这只描述电源操作，不证明 SMI 可访问。C164 的 CLK_CFG_0 选择 5，两个内核的时钟表均指向 tvdpll_mainpll_d2_ck（TVDPLL 1:1）。
+- 0203 新增 mt6785_dis_pin_inherited_clock，限定 TOP/SPM 资源、核对物理选择与 CCF 父链、PLL prepared、非零速率及 DIS 上电/SRAM，持有速率保护并分开 prepare 与 enable。成功 prepare 后即与冷路径互斥，后验失败锁存，不主动 unprepare。CCF 首次准备仍可能写 PLL 或门控，速率保护可能影响共享消费者；非只读操作。无自动调用、无 genpd 发布或 MM 访问权；仍需板级外部切换互斥、持续保电及共享时钟影响验证。
+- ARM64 单对象 9529 B（size 合计），checkpatch 0 错误/警告；临时 UBSan 主机提取实际函数，以 C164 供电和 mux 值、模拟 CCF 运行正常及 PLL 未准备、prepare 失败、准备后失电、enable 失败、父源漂移、SRAM 异常六种故障，未模拟底层 PLL 写入。补丁增量回放一致：HEAD 6693cd98a3446b51aa1d0b88bd8dfc40f5664987，tree 45ab5826122aa28aaed297df6cd7603554fec471。未完整链接、未上机。

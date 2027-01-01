@@ -23,4 +23,10 @@ struct mt6785_dis_owner {
 
 int mt6785_dis_register(const struct mt6785_dis_owner *owner);
 
+/* Board must serialize against outside power transitions. Clock only:
+ * success neither publishes a domain nor permits any MM bus access.
+ */
+int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
+				   struct device_node *scpsys);
+
 #endif
