@@ -32,6 +32,7 @@ def extract(prefix):
 
 resume = '\n'.join(extract(prefix) for prefix in (
     'static int mt6785_smi_live(',
+    'static int mt6785_common_clamp(',
     'static int mtk_smi_clk_enable(', 'static void mtk_smi_clk_disable(',
     'static int __maybe_unused mtk_smi_common_resume(',
     'static int __maybe_unused mtk_smi_common_suspend('))

@@ -3,7 +3,8 @@ from pathlib import Path
 import subprocess,tempfile,sys
 root=Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parents[2]/'kernel/src'
 s=(root/'drivers/memory/mtk-smi.c').read_text()
-body=s[s.index('static int mt6785_restore_ports'):s.index('static int mtk_smi_larb_probe(')]
+start=s.index('static int mt6785_restore_ports')
+body=s[start:s.index('\n}',start)+2]+'\n'
 body+=s[s.index('static int __maybe_unused mtk_smi_larb_resume'):s.index('static int __maybe_unused mtk_smi_larb_suspend')]
 pre=r'''
 #include <assert.h>

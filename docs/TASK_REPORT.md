@@ -5932,3 +5932,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 826b23e1 CI 53187182158 成功。mtk_drm_crtc_atomic_enable 在 mtk_smi_larb_get 成功后进入 DDP。active.py 以一个既有 PM 用户、无 resume 回调复现旧版掉电仍成功。0196 在原生 MT6785 + vendor LARB0 双 compatible 下取票后持 bind_lock 检查绑定、两轮 MM/保护及本地门控，失败解锁后归还本次票，不重复配置端口。双配置、缺失绑定/映射、PM 失败、单 compatible、丢门及第二轮 SI2 失败通过；clocks、ports、common、DSI owner、probe_gate 通过。未跨 stateless link 解引用 COMMON；已 active 的 COMMON 仍需单独处理供应者生命周期与 CLAMP 复核。
 - mtcmos_replay.py 对原厂 DIS 13 处轮询分别回放（双电源状态分开，共 15 个观测）。晚一次应答可走完 26 写；持续错误均在对应位置由宿主 4 次循环保护中断，未进入末尾 MM_CG_CLR0。仅模拟读值，不代表硬件故障、真实超时或可安全回滚。未引入原厂无限循环，也未宣告固件保电。
 - common 0255d170069f5883c4df686044bf1e3e13420a09，tree 2c6f3d34b389575d57b280688540fc557fa2321e，0196 独立回放及 HEAD~196 通过。Kleaf touch ~/projects/p3155_touch01 成功，补丁 194 缓存 2 新读，复核 196 缓存；Image b8974880346fed997f3adba36d403e190668b62a943750c4c5c8f17d1e92d4d2。配置、板 DTB 与 C152 一致，vmlinux 含 mt6785_smi_live、mt6785_mm_ready、mtk_smi_larb_get、begonia_mm_prepare。未打包、刷写或重启。
+
+## 195. P3-C.156 — LARB0 与 COMMON 解绑顺序和 CLAMP 复核（2027-01-02）
+
+- 24fed153 CI 53188997449 成功。5.15 drivers/base/core.c:1463 device_links_busy 忽略非 managed 链接，dd.c:1243 解绑时先释放供应者锁再拆消费者。0197 在原生 LARB0 probe 以 device_trylock 检查 COMMON 已绑定、驱动及资源，再建 PM_RUNTIME | AUTOREMOVE_CONSUMER 链接；争用或解绑 defer，component_add 失败和 remove 不手删托管链接。其余平台保留 stateless。LARB resume 恢复端口前、active get 返回前复核 COMMON PM、MM 保护、门控及 COMMON+0x3c0 & 0xdf。未写 CLAMP。
+- supplier.py 执行真实链接函数、probe 后半、remove 与 resume，模拟驱动核心和 PM，双路径资源错误及 256 种 CLAMP 低字节通过。active 双配置、ports、clocks、common、原厂 DIS 回放通过；新增三项 CI。未覆盖真实并发解绑、锁争用后再次 probe、系统睡眠或硬件持续保电，不能认定真机已可安全访问。
+- common 694f592052d716da04134c922b2eb3b093a2f1cd，tree 114f0ae426acce292eeade0b2915860432b27688，独立回放及 HEAD~197 通过。Kleaf display ~/projects/p3156_display01 成功，196 缓存 1 新读，复核 197 缓存。Image 8ecb5188bf892affc9d36df5893c44ce834d223787d8af60ad5efd3ad47d1577，配置和板 DTB 同 C153。ARM64 反汇编确认 get 与 resume 两处内联检查均在 mt6785_smi_live 非零返回时跳过 0x3c0 读取，成功路径含 0xdf 测试。未打包、刷写或重启。

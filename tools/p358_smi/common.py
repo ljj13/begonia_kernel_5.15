@@ -4,7 +4,9 @@ from pathlib import Path
 import subprocess, tempfile, sys
 root = Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parents[2]/'kernel/src'
 s = (root/'drivers/memory/mtk-smi.c').read_text()
-body = s[s.index('static int __maybe_unused mtk_smi_common_resume('):s.index('static int __maybe_unused mtk_smi_common_suspend(')]
+start = s.index('static int mt6785_common_clamp(')
+body = s[start:s.index('\n}',start)+2]+'\n'
+body += s[s.index('static int __maybe_unused mtk_smi_common_resume('):s.index('static int __maybe_unused mtk_smi_common_suspend(')]
 fixture = r'''
 #include <assert.h>
 #include <errno.h>

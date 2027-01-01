@@ -95,6 +95,7 @@ struct mtk_smi_larb {
 	struct mtk_smi			smi;
 	void __iomem			*base;
 	struct device			*smi_common_dev;
+	bool				managed_common;
 	const struct mtk_smi_larb_gen	*larb_gen;
 	int				larbid;
 	u32				*mmu;
@@ -324,6 +325,37 @@ static void mtk_smi_clk_disable(const struct mtk_smi *smi)
 	clk_disable_unprepare(smi->clk_dis);
 }
 
+static int mt6785_common_clamp(const struct mtk_smi *common)
+{
+	/* Never release firmware protection or use a LARB mapping. */
+	if (common->mm_infra &&
+	    (readl(common->base + 0x3c0) & (GENMASK(7, 0) & ~BIT(5))))
+		return -EBUSY;
+	return 0;
+}
+
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+static int mt6785_supplier_live(const struct mtk_smi_larb *larb)
+{
+	struct device *dev = larb->smi_common_dev;
+	struct mtk_smi *common;
+	int ret;
+
+	/* Called with the LARB runtime PM vote or in its resume callback.
+	 * Only the managed link orders driver teardown as well as PM.
+	 */
+	if (!larb->managed_common || !dev)
+		return -ENODEV;
+	if (!pm_runtime_enabled(dev) || !pm_runtime_active(dev))
+		return -EHOSTDOWN;
+	common = dev_get_drvdata(dev);
+	if (!common || common->dev != dev || !common->mm_spm)
+		return -ENODEV;
+	ret = mt6785_smi_live(common);
+	return ret ? ret : mt6785_common_clamp(common);
+}
+#endif
+
 int mtk_smi_larb_get(struct device *larbdev)
 {
 	int ret = pm_runtime_resume_and_get(larbdev);
@@ -340,6 +372,8 @@ int mtk_smi_larb_get(struct device *larbdev)
 			mutex_lock(&larb->bind_lock);
 			if (larb->mmu && larb->bank)
 				ret = mt6785_smi_live(&larb->smi);
+			if (!ret)
+				ret = mt6785_supplier_live(larb);
 			mutex_unlock(&larb->bind_lock);
 		}
 		if (ret) {
@@ -583,6 +617,40 @@ static int mt6785_restore_ports(struct mtk_smi_larb *larb)
 	return READ_ONCE(*larb->mmu) == mask ? 0 : -EAGAIN;
 }
 
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+static struct platform_driver mtk_smi_common_driver;
+
+static int mt6785_link_common(struct mtk_smi_larb *larb, struct device *supplier)
+{
+	struct mtk_smi *common;
+	int ret = -EPROBE_DEFER;
+
+	/* Probe holds the consumer lock. Never wait here for a supplier
+	 * that may be in the middle of unbinding its consumers.
+	 */
+	if (!device_trylock(supplier))
+		return ret;
+	if (supplier->links.status != DL_DEV_DRIVER_BOUND ||
+	    supplier->driver != &mtk_smi_common_driver.driver)
+		goto out;
+	common = dev_get_drvdata(supplier);
+	ret = -ENODEV;
+	if (!common || common->dev != supplier || !common->mm_spm ||
+	    !common->mm_infra || !common->base || !common->clk_gals0 ||
+	    !common->clk_gals1 || !pm_runtime_enabled(supplier))
+		goto out;
+	if (!device_link_add(larb->smi.dev, supplier,
+			     DL_FLAG_PM_RUNTIME | DL_FLAG_AUTOREMOVE_CONSUMER))
+		goto out;
+	larb->smi_common_dev = supplier;
+	larb->managed_common = true;
+	ret = 0;
+out:
+	device_unlock(supplier);
+	return ret;
+}
+#endif
+
 static int mtk_smi_larb_probe(struct platform_device *pdev)
 {
 	struct mtk_smi_larb *larb;
@@ -590,7 +658,7 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct device_node *smi_node;
 	struct platform_device *smi_pdev;
-	struct device_link *link;
+	struct device_link *link = NULL;
 	int ret;
 
 	larb = devm_kzalloc(dev, sizeof(*larb), GFP_KERNEL);
@@ -637,7 +705,19 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 
 	smi_pdev = of_find_device_by_node(smi_node);
 	of_node_put(smi_node);
-	if (smi_pdev) {
+	if (!smi_pdev) {
+		dev_err(dev, "Failed to get the smi_common device\n");
+		return -EINVAL;
+	}
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+	if (larb->smi.mm_spm) {
+		ret = mt6785_link_common(larb, &smi_pdev->dev);
+		put_device(&smi_pdev->dev);
+		if (ret)
+			return ret;
+	} else
+#endif
+	{
 		if (!platform_get_drvdata(smi_pdev)) {
 			put_device(&smi_pdev->dev);
 			return -EPROBE_DEFER;
@@ -650,9 +730,6 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 			dev_err(dev, "Unable to link smi-common dev\n");
 			return -ENODEV;
 		}
-	} else {
-		dev_err(dev, "Failed to get the smi_common device\n");
-		return -EINVAL;
 	}
 
 	platform_set_drvdata(pdev, larb);
@@ -660,7 +737,8 @@ static int mtk_smi_larb_probe(struct platform_device *pdev)
 	ret = component_add(dev, &mtk_smi_larb_component_ops);
 	if (ret) {
 		pm_runtime_disable(dev);
-		device_link_del(link);
+		if (link)
+			device_link_del(link);
 		platform_set_drvdata(pdev, NULL);
 	}
 	return ret;
@@ -672,7 +750,8 @@ static int mtk_smi_larb_remove(struct platform_device *pdev)
 
 	component_del(&pdev->dev, &mtk_smi_larb_component_ops);
 	pm_runtime_disable(&pdev->dev);
-	device_link_remove(&pdev->dev, larb->smi_common_dev);
+	if (!larb->managed_common)
+		device_link_remove(&pdev->dev, larb->smi_common_dev);
 	return 0;
 }
 
@@ -691,7 +770,12 @@ static int __maybe_unused mtk_smi_larb_resume(struct device *dev)
 	/* Configure the basic setting for this larb */
 	if (larb_gen == &mtk_smi_larb_mt6785) {
 		mutex_lock(&larb->bind_lock);
-		ret = mt6785_restore_ports(larb);
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+		if (larb->smi.mm_spm)
+			ret = mt6785_supplier_live(larb);
+#endif
+		if (!ret)
+			ret = mt6785_restore_ports(larb);
 		mutex_unlock(&larb->bind_lock);
 		if (ret)
 			mtk_smi_clk_disable(&larb->smi);
@@ -891,13 +975,10 @@ static int __maybe_unused mtk_smi_common_resume(struct device *dev)
 		return ret;
 	}
 
-	/* Only the powered, clocked COMMON supplier owns CLAMP. Never
-	 * release firmware protection or probe it via a LARB mapping.
-	 */
-	if (common->mm_infra &&
-	    (readl(common->base + 0x3c0) & (GENMASK(7, 0) & ~BIT(5)))) {
+	ret = mt6785_common_clamp(common);
+	if (ret) {
 		mtk_smi_clk_disable(common);
-		return -EBUSY;
+		return ret;
 	}
 	if (common->plat->gen == MTK_SMI_GEN2 && bus_sel)
 		writel(bus_sel, common->base + SMI_BUS_SEL);

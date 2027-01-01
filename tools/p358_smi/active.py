@@ -27,6 +27,7 @@ static void pm_runtime_put_sync(struct device *d){assert(d && votes==2 && (!d->d
 #define dev_get_drvdata(d) ((d)->data)
 #define mutex_lock(p) do {assert(!*(p));*(p)=1;}while(0)
 #define mutex_unlock(p) do {assert(*(p));*(p)=0;}while(0)
+static inline int mt6785_supplier_live(struct mtk_smi_larb *l){assert(l->bind_lock && checks==2);return fail==5?-EBUSY:0;}
 static inline int of_device_is_compatible(int n,const char *s){
     return ((n&1) && !strcmp(s,"mediatek,mt6785-smi-larb")) ||
            ((n&2) && !strcmp(s,"mediatek,smi_larb0"));
@@ -48,10 +49,10 @@ int main(void){
     votes=1;err=-EAGAIN;
     assert(mtk_smi_larb_get(&d)==err && !puts_n && votes==1 && !reads);err=0;
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
-    for(fail=1;fail<=4;fail++){
+    for(fail=1;fail<=5;fail++){
         reads=checks=puts_n=0;
-        assert(mtk_smi_larb_get(&d)==(fail==1?-EHOSTDOWN:fail==2?-EBUSY:-EIO));
-        assert(puts_n==1 && votes==1 && checks==(fail<3?0:fail-2));
+        assert(mtk_smi_larb_get(&d)==(fail==1?-EHOSTDOWN:fail==2||fail==5?-EBUSY:-EIO));
+        assert(puts_n==1 && votes==1 && checks==(fail<3?0:fail==3?1:2));
     }
     fail=reads=checks=puts_n=0;
     for(int i=0;i<4;i++){
