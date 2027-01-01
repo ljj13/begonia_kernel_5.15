@@ -81,17 +81,28 @@ struct mtk_smi {
 static unsigned char spm_base[4096],infra_base[4096],common_base[4096];
 static struct mtk_smi dev={spm_base,infra_base,common_base,&mtk_smi_common_mt6785,1,2,3,4,5};
 static struct device supplier={&dev};
-static int held, fail, clamp_reads, drop_way, refs;
+#define CONFIG_BEGONIA_DISPLAY_DT_NATIVE 1
+static int held, fail, clamp_reads, drop_way, refs, inherited;
+static int __clk_is_enabled(int n) {
+    assert(held==5 && !drop_way && n>=2 && n<=5);
+    cg0.bit=n<=3?0:n-1;
+    return gate_is_enabled(&cg0.hw);
+}
 static int clk_prepare_enable(int n) {
     assert(n==held+1);
     if(n==fail) return -EIO;
     /* APB and SMI vote separately on a single clk_core. */
     if(n==2 || n==3) {
+        cg0.bit=0;
         if(!refs) {
             int rc=gate_enable(&cg0.hw);
             if(rc) return rc;
         }
         refs++;
+    } else if(n>=4 && !inherited) {
+        cg0.bit=n-1;
+        int rc=gate_enable(&cg0.hw);
+        if(rc) return rc;
     }
     held++;
     return 0;
@@ -99,8 +110,12 @@ static int clk_prepare_enable(int n) {
 static void clk_disable_unprepare(int n) {
     assert(held==n);
     if(n==2 || n==3) {
+        cg0.bit=0;
         assert(refs>0);
         if(!--refs) gate_disable(&cg0.hw);
+    } else if(n>=4 && !inherited) {
+        cg0.bit=n-1;
+        gate_disable(&cg0.hw);
     }
     held--;
 }
@@ -177,11 +192,22 @@ int main(void) {
         }
         fault=0;drop_way=1;
         assert(mtk_smi_common_resume(&supplier)==-EBUSY && !held && !clamp_reads);
-        drop_way=0;gate_writes=0;value=UINT32_MAX;
+        drop_way=0;gate_writes=0;
+        /* External clients already hold COMMON and both GALS clocks. */
+        inherited=refs=1;
+        for(int i=0;i<3;i++) {
+            value=BIT(i?i+2:0);
+            assert(mtk_smi_common_resume(&supplier)==-EIO);
+            assert(refs==1 && !held && !gate_writes && !clamp_reads);
+        }
+        fault=3;value=0;
+        assert(mtk_smi_common_resume(&supplier)==-EIO);
+        assert(refs==1 && !held && !gate_writes && !clamp_reads);
+        inherited=refs=fault=0;value=UINT32_MAX;
         int rc=mtk_smi_common_resume(&supplier);
         assert(clamp_reads==1 && rc==(stale_clamp ? -EBUSY : 0));
         if(!rc) assert(held==5 && !mtk_smi_common_suspend(&supplier));
-        assert(!held && !refs && gate_writes==1 && value==~BIT(0));
+        assert(!held && !refs && gate_writes==3 && value==~(BIT(0)|BIT(3)|BIT(4)));
         printf("26 transition points: clamp=0x%x ready=0 COMMON=%d votes=%d\n",
                reg[SMI_COMMON_SMI_CLAMP],rc,held);
     }

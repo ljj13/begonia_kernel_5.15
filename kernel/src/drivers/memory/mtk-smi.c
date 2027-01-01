@@ -282,6 +282,17 @@ static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 		goto err_disable_gals0;
 
 	ret = mt6785_mm_ready(smi);
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+	/* Existing CCF votes skip .enable. Check the live gates only after
+	 * the second power/protection check, before accessing COMMON/LARB.
+	 */
+	if (!ret && smi->mm_spm &&
+	    (!__clk_is_enabled(smi->clk_apb) ||
+	     !__clk_is_enabled(smi->clk_smi) ||
+	     (smi->clk_gals0 && !__clk_is_enabled(smi->clk_gals0)) ||
+	     (smi->clk_gals1 && !__clk_is_enabled(smi->clk_gals1))))
+		ret = -EIO;
+#endif
 	if (!ret)
 		return 0;
 	clk_disable_unprepare(smi->clk_gals1);

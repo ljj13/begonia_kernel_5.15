@@ -2183,8 +2183,8 @@ static const struct mtk_gate mm_clks[] __initconst = {
 	GATE_MM0_SMI(MMSYS_SMI_COMMON, "mm_smi_common", "mm_sel", 0),
 	GATE_MM0_SMI(MMSYS_SMI_LARB0, "mm_smi_larb0", "mm_sel", 1),
 	GATE_MM0_SMI(MMSYS_SMI_LARB1, "mm_smi_larb1", "mm_sel", 2),
-	GATE_MM0_DUMMY(MMSYS_GALS_COMM0, "mm_gals_comm0", "mm_sel", 3),
-	GATE_MM0_DUMMY(MMSYS_GALS_COMM1, "mm_gals_comm1", "mm_sel", 4),
+	GATE_MM0_SMI(MMSYS_GALS_COMM0, "mm_gals_comm0", "mm_sel", 3),
+	GATE_MM0_SMI(MMSYS_GALS_COMM1, "mm_gals_comm1", "mm_sel", 4),
 
 	GATE_MM0_DUMMY(MMSYS_GALS_CCU2MM, "mm_gals_ccu2mm", "mm_sel", 5),
 	GATE_MM0_DUMMY(MMSYS_GALS_IPU12MM, "mm_gals_ipu12mm", "mm_sel", 6),
@@ -3556,4 +3556,3 @@ static int __init clk_mt6785_init(void)
 	return 0;
 }
 arch_initcall(clk_mt6785_init);
-

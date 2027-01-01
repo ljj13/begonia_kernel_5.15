@@ -17,11 +17,11 @@ def capture(src, pattern):
 
 def extract(src, legacy):
     macro = 'GATE_MM0_DUMMY' if legacy else 'GATE_MM0_SMI'
-    if not legacy and (src.count('GATE_MM0_SMI(') != 4 or
+    if not legacy and (src.count('GATE_MM0_SMI(') != 6 or
                        '#define GATE_MM0_SMI GATE_MM0_DUMMY' not in src):
         raise ValueError('unexpected scope of strict gates')
-    for i, name in enumerate(('COMMON', 'LARB0', 'LARB1')):
-        line = f'{macro}(MMSYS_SMI_{name}, "mm_smi_{name.lower()}", "mm_sel", {i})'
+    for i, name in enumerate(('SMI_COMMON','SMI_LARB0','SMI_LARB1','GALS_COMM0','GALS_COMM1')):
+        line = f'{macro}(MMSYS_{name}, "mm_{name.lower()}", "mm_sel", {i})'
         if line not in src:
             raise ValueError(line)
     gate = capture(src, rf'^#define {macro}\(.*?\.ops\s*=\s*&(\w+),')
@@ -63,7 +63,7 @@ static int regmap_read(int map,int ofs,u32 *v) {
 '''
 POST = r'''
 int main(void) {
-    for(int i=0;i<3;i++) for(fault=0;fault<=3;fault++) {
+    for(int i=0;i<5;i++) for(fault=0;fault<=3;fault++) {
         cg0=(struct mtk_clk_gate){.regmap=1,.sta_ofs=0x100,.bit=i};
         writes=reads=0;value=UINT32_MAX;
         int rc=gate_enable(&cg0.hw), on=gate_is_enabled(&cg0.hw);
@@ -78,7 +78,7 @@ int main(void) {
         u32 before=value;
         gate_disable(&cg0.hw);assert(value==before && writes==1);
     }
-    puts(LEGACY?"Reproduced: all three SMI gates mask write failure, lost update and status read failure":"PASS: SMI gate error propagation and retained disable");
+    puts(LEGACY?"Reproduced: SMI/GALS mask write failure, lost update and status read failure":"PASS: SMI/GALS error propagation and retained disable");
 }
 '''
 

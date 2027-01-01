@@ -5920,3 +5920,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - caba697f CI 53184321622 成功。0194 仅在 BEGONIA_DISPLAY_DT_NATIVE 下替换 MM0 COMMON、LARB0、LARB1 三门回调。保留原厂低有效 RMW 和不关门策略，更新失败立即返回；成功后读一次，读错传递原错误、位仍置位返回 -EIO。独立查询失败不报告已启用。无额外重试或电源切换，其他门控未改。
 - mm_gate.py 旧版反例、新版三门正常及三类错误、common.py 和 clocks.py 通过。mtcmos_replay.py 按 disp_norm_smi 的 APB/SMI 同源关系模拟两票一个 clk_core，连接真实门控与 COMMON 回调。两组 DIS 转换中，三类注入错误均在 CLAMP 前返回，引用归零；正常 0 通过，0xdf 拒绝，均只执行一次门控更新。仅 RAM 模型，GALS_COMM0/1 仍用旧回调，既有非零 CCF 引用也不会重新执行 enable；不证明 MM 保电或总线安全。
 - common ce65505e9aef479344c2f95e5204800877b9eb68，tree 5d97f9082c0c3f68fcf5f42cc13240524d241005，独立回放通过。Kleaf display ~/projects/p3153_display01 合并 0191–0194，193 缓存 + 1 新读，配置、板 DTB 与 C140 display 一致。pack_c140.py display --c153 --c148-direct，~/projects/p3148rd_fast/composite 无触摸固件，PID1 与 C148 touch 相同；71/71，Windows __gki_deliver/p3c153_display_offline_ce65505e/display，17405952 B，dad4ca75ad72d1e94862be50c3087649ebaca58b370dc2ea20b5027455dc26e1。旧四配置通过、12 交叉和 10 缺失依赖拒绝；保留按完整固定历史前缀复现。未刷机或重启。
+
+## 193. P3-C.154 — GALS 与既有引用下的实时门控核对（2027-01-02）
+
+- af283c89 CI 53186181611 成功。原厂 MM0 位 3、4 对应 GALS_COMM0/1，匹配 begonia_display_dt.c。5.15 clk_core_enable 在 enable_count 非零时跳过 .enable，旧版 clocks.py 新断言复现漏检。0195 扩展严格门控至这两路，仅原生模式且有 MT6785 域映射时，在第二次电源/保护检查通过后通过 __clk_is_enabled 查询 APB、SMI 和存在的 GALS；状态不可确认返回 -EIO、逆序释放本次引用。
+- mm_gate.py 原厂五门反例与新版通过；clocks.py、common.py、mtcmos_replay.py 通过。模拟外部持有 COMMON 和两路 GALS，分别丢失三门之一或状态读取失败，在正常及残留 CLAMP 两组中均零门控写、零 CLAMP 读，外部票保留。只覆盖执行 resume 的检查点，不能保证检查后持续保电或覆盖已 active 的 runtime PM 快路径。
+- common 2f14737e25597cc94ced190b7e7dadf4625eff1e，tree 632d4ad27ea64c282c7b654b7010a97b14186eb6，独立索引回放及 HEAD~195 通过。待合并下一组触摸构建，未重打包、未刷机。

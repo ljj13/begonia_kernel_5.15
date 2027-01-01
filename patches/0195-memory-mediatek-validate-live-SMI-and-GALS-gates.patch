@@ -1,0 +1,55 @@
+From 2f14737e25597cc94ced190b7e7dadf4625eff1e Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 03:20:18 +0800
+Subject: [PATCH] memory: mediatek: validate live SMI and GALS gates
+
+---
+ drivers/clk/mediatek/clk-mt6785.c |  5 ++---
+ drivers/memory/mtk-smi.c          | 11 +++++++++++
+ 2 files changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/clk/mediatek/clk-mt6785.c b/drivers/clk/mediatek/clk-mt6785.c
+index 611a0f53c..eead191b5 100644
+--- a/drivers/clk/mediatek/clk-mt6785.c
++++ b/drivers/clk/mediatek/clk-mt6785.c
+@@ -2183,8 +2183,8 @@ static const struct mtk_gate mm_clks[] __initconst = {
+ 	GATE_MM0_SMI(MMSYS_SMI_COMMON, "mm_smi_common", "mm_sel", 0),
+ 	GATE_MM0_SMI(MMSYS_SMI_LARB0, "mm_smi_larb0", "mm_sel", 1),
+ 	GATE_MM0_SMI(MMSYS_SMI_LARB1, "mm_smi_larb1", "mm_sel", 2),
+-	GATE_MM0_DUMMY(MMSYS_GALS_COMM0, "mm_gals_comm0", "mm_sel", 3),
+-	GATE_MM0_DUMMY(MMSYS_GALS_COMM1, "mm_gals_comm1", "mm_sel", 4),
++	GATE_MM0_SMI(MMSYS_GALS_COMM0, "mm_gals_comm0", "mm_sel", 3),
++	GATE_MM0_SMI(MMSYS_GALS_COMM1, "mm_gals_comm1", "mm_sel", 4),
+ 
+ 	GATE_MM0_DUMMY(MMSYS_GALS_CCU2MM, "mm_gals_ccu2mm", "mm_sel", 5),
+ 	GATE_MM0_DUMMY(MMSYS_GALS_IPU12MM, "mm_gals_ipu12mm", "mm_sel", 6),
+@@ -3556,4 +3556,3 @@ static int __init clk_mt6785_init(void)
+ 	return 0;
+ }
+ arch_initcall(clk_mt6785_init);
+-
+diff --git a/drivers/memory/mtk-smi.c b/drivers/memory/mtk-smi.c
+index 95d603a85..1c95d1926 100644
+--- a/drivers/memory/mtk-smi.c
++++ b/drivers/memory/mtk-smi.c
+@@ -282,6 +282,17 @@ static int mtk_smi_clk_enable(const struct mtk_smi *smi)
+ 		goto err_disable_gals0;
+ 
+ 	ret = mt6785_mm_ready(smi);
++#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
++	/* Existing CCF votes skip .enable. Check the live gates only after
++	 * the second power/protection check, before accessing COMMON/LARB.
++	 */
++	if (!ret && smi->mm_spm &&
++	    (!__clk_is_enabled(smi->clk_apb) ||
++	     !__clk_is_enabled(smi->clk_smi) ||
++	     (smi->clk_gals0 && !__clk_is_enabled(smi->clk_gals0)) ||
++	     (smi->clk_gals1 && !__clk_is_enabled(smi->clk_gals1))))
++		ret = -EIO;
++#endif
+ 	if (!ret)
+ 		return 0;
+ 	clk_disable_unprepare(smi->clk_gals1);
+-- 
+2.43.0
+

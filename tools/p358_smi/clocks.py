@@ -46,6 +46,12 @@ static u32 readl(char *addr) {
     return (ctl?13:8) ^ (++reads==fault?flip:0);
 }
 static int stack[5], top, fail, attempts;
+static int lost, checks;
+static inline int __clk_is_enabled(struct clk *c) {
+    assert(c && c->id>=2 && c->id<=top && reads==12 && way_reads==8);
+    checks++;
+    return c->id!=lost;
+}
 static int clk_prepare_enable(struct clk *c) {
     if (!c) return 0;
     assert(top < 5 && (!top || stack[top-1]<c->id));
@@ -79,16 +85,27 @@ int main(void) {
     fail=0;
     assert(!mtk_smi_clk_enable(&m) && reads==12);
     mtk_smi_clk_disable(&m);
+    for(lost=2;lost<=5;lost++) {
+        reads=bus_reads=way_reads=attempts=checks=0;
+        assert(mtk_smi_clk_enable(&m)==-EIO);
+        assert(!top && attempts==5 && checks==lost-1);
+    }
+    lost=0;
+    m.clk_gals0=m.clk_gals1=NULL;
+    reads=bus_reads=way_reads=attempts=checks=0;
+    assert(!mtk_smi_clk_enable(&m) && checks==2 && top==3);
+    mtk_smi_clk_disable(&m);
+    m.clk_gals0=c+3;m.clk_gals1=c+4;
     for(fault=1;fault<=12;fault++) for(int bit=0;bit<=12;bit++) {
         if(fault%3==2 ? bit>4 && bit!=8 && bit!=12 : bit!=3) continue;
-        reads=bus_reads=attempts=0; flip=BIT(bit);
+        reads=bus_reads=way_reads=attempts=0; flip=BIT(bit);
         assert(mtk_smi_clk_enable(&m)==-EHOSTDOWN);
         assert(!top && attempts==(fault<=6?1:5));
     }
     fault=0;
     unsigned masks[]={0xc40,0x30000,0x3b};
     for(bus_fault=1;bus_fault<=12;bus_fault++) for(int bit=0;bit<32;bit++) {
-        reads=bus_reads=attempts=0; flip=BIT(bit);
+        reads=bus_reads=way_reads=attempts=0; flip=BIT(bit);
         int rc=mtk_smi_clk_enable(&m);
         if(masks[(bus_fault-1)%3]&flip) {
             assert(rc==-EBUSY && attempts==(bus_fault<=6?1:5));
