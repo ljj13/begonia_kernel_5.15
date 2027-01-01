@@ -3661,7 +3661,10 @@ static void feed_host_bytes(const char *buf, size_t len)
         if (c == '\r' || c == '\n') {
             if (g_cmd_overflow) {
                 g_bad_cmds++;
-                acm_proto_send("ERR code=LINE_TOO_LONG readonly=1\n", 37, 800);
+                static const char overflow[] = "ERR code=LINE_TOO_LONG readonly=1\n";
+                acm_proto_send(overflow, sizeof(overflow) - 1, 800);
+                if (g_acm_fd < 0)
+                    return;
             } else if (g_cmd_len > 0) {
                 g_cmd_buf[g_cmd_len] = '\0';
                 g_host_cmds++;
@@ -3711,7 +3714,10 @@ static void acm_poll_input(void)
             break;
     }
 #else
-    while (g_acm_fd >= 0) {
+    /* Yield to the PID1 timer, child and recovery checks even if the
+     * host never stops writing. Preserve partial commands across turns.
+     * This bounds reads (including EINTR), not command execution time. */
+    for (unsigned reads = 0; g_acm_fd >= 0 && reads < 4; reads++) {
         ssize_t n = read(g_acm_fd, buf, sizeof(buf));
 
         if (n > 0) {

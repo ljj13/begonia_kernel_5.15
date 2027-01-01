@@ -8,6 +8,7 @@
 #include "../init.c"
 #undef main
 #undef write
+extern ssize_t write(int, const void *, size_t);
 #undef poll
 #undef clock_gettime
 #include <assert.h>
@@ -153,6 +154,27 @@ int main(void)
     assert(g_acm_fd >= 0);
     acm_poll_input();
     assert(g_acm_fd == -1 && !strcmp(g_io.op, "read") && g_io.sys_errno == EBADF);
+    assert(pipe2(pp, O_NONBLOCK) == 0);
+    g_acm_fd = pp[0];
+    fail_after = -1;
+    used = 0;
+    g_wire_proto = 2;
+    memset(block, 'x', 1024);
+    block[1023] = '\n';
+    assert(write(pp[1], block, 1024) == 1024);
+    acm_poll_input();
+    assert(g_cmd_overflow && used == 0);
+    acm_poll_input();
+    assert(!g_cmd_overflow && !g_cmd_len);
+    assert(used == strlen("ERR code=LINE_TOO_LONG readonly=1\n"));
+    assert(!strcmp(wire, "ERR code=LINE_TOO_LONG readonly=1\n"));
+    used = 0;
+    failure = EIO;
+    fail_after = 0;
+    g_cmd_overflow = true;
+    feed_host_bytes("\nPING\nresidue", 13);
+    assert(g_acm_fd == -1 && !g_cmd_len && !g_cmd_overflow);
+    close(pp[1]);
     puts("PASS short writes, syscall errors, synthetic errors, deadlines, torn delimiter, 901 virtual bursts, v2, EOF/read");
     return 0;
 }
