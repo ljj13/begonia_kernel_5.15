@@ -313,7 +313,7 @@ def main() -> int:
     variant.add_argument('--c141-timeout', action='store_true')
     variant.add_argument('--c148-direct', action='store_true')
     release = ap.add_mutually_exclusive_group()
-    for tag in ('c149','c151','c153'):
+    for tag in ('c149','c151','c153','c159'):
         release.add_argument('--'+tag, dest='release', action='store_const', const=tag)
     ap.set_defaults(release='c140')
     ap.add_argument("--e72-csot", action="store_true")

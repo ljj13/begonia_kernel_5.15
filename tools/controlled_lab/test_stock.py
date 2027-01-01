@@ -39,3 +39,18 @@ class StockTest(unittest.TestCase):
         self.replies(self.good,self.boot)
         self.usb.side_effect = [('stock',self.port)]*3+[('stock','b'*64)]
         with self.assertRaises(ValueError): s.full(*self.args)
+
+    def test_early_orange_is_wait_only(self):
+        from unittest.mock import Mock
+        db = Mock()
+        db.execute.return_value.fetchone.return_value = ('recovery_written',s.j.TARGET)
+        early = self.good.replace('1\ngreen','\norange')
+        self.replies('device\n',early,'device\n',self.good.replace('green','orange'))
+        with patch.object(s.time,'sleep'), patch.object(s,'finish') as finish:
+            with self.assertRaisesRegex(ValueError,'unexpected boot identity'):
+                s.await_stock(db,'a'*64,*self.args)
+            finish.assert_not_called()
+            self.assertEqual(self.run_adb.call_count,4)
+            self.replies('device\n',early,'device\n',self.good)
+            s.await_stock(db,'a'*64,*self.args)
+            finish.assert_called_once_with(db,'a'*64,*self.args)

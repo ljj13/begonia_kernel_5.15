@@ -96,6 +96,7 @@ jobs:
         run: |
           python3 -B tools/p353_panel/test_lockdown.py
           python3 -B tools/p353_panel/probe_gate.py
+          python3 -B tools/p353_panel/sram_guard.py kernel/src
           python3 -B tools/p353_panel/publication.py kernel/src
           python3 -B tools/dsi_owner_test/test.py kernel/src
           python3 -B tools/p358_smi/common.py kernel/src
@@ -135,7 +136,7 @@ jobs:
             echo "run_id=$GITHUB_RUN_ID"
             echo "runner_image=$ImageOS-$ImageVersion"
             echo "base=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c"
-            echo "expected_tree=5e15bde5f259358bfd69ac0decf772d14c88543d"
+            echo "expected_tree=738c64f046666b52d38dcb9a47a050e76f326018"
             echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } | tee provenance/source_provenance.txt
 

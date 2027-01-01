@@ -1,0 +1,108 @@
+"""One fresh C139 baseline attempt. No resume, retry or standalone restore."""
+import argparse
+from contextlib import closing
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+from . import diagnostic, dispatch, journal as j, station, stock, usb_path, witness
+
+
+def phase(db, session):
+    return db.execute('SELECT phase FROM runs WHERE session=? AND serial=?',
+                      (j.token(session), j.TARGET)).fetchone()[0]
+
+
+def wait_for(proc, seconds, ready):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        j.require(proc.poll() is None, 'watcher stopped; inspect private log')
+        if ready():
+            return
+        time.sleep(0.2)
+    raise TimeoutError('station deadline; never repeat a pending action')
+
+
+def transition(serial, port):
+    mode, location = usb_path.sample(serial)
+    j.require((mode, location) == ('absent', None) or
+              (location == port and mode in ('stock', 'fastboot', 'pending_fastboot', 'pending_stock')),
+              'unexpected bootloader transition')
+    return mode == 'fastboot'
+
+
+def attempt(db, root, docs, serial, candidate, original, execute):
+    exp = docs['experiment']
+    session, port = root.name, exp['port']
+    watcher = None
+    try:
+        with tempfile.TemporaryDirectory(dir=root) as tmp, closing(dispatch.PinnedImage(
+                candidate, Path(tmp)/'pin', exp['image'], exp['size'])) as image:
+            watcher = station.launch(root, serial, session, port, stock_path=original)
+            wait_for(watcher, 30, (root/'beat.json').exists)
+            first = witness.check(root, session, port, watcher.pid, 'armed')
+            with station.context(root, 'experiment', serial, exp['toolkit']):
+                stock.health(root/'recovery/adb.exe', serial, port)
+                time.sleep(0.5)
+                last = witness.check(root, session, port, watcher.pid, 'armed', first['seq'])
+                j.require(first['actor'] == last['actor'] and first['challenge'] != last['challenge'],
+                          'watcher identity changed')
+                dispatch.verify(db, exp, 'experiment', serial, 'bound', 240)
+                dispatch.verify(db, docs['recovery'], 'recovery', serial, 'bound', 3600)
+                print('armed: both images pinned, fresh watcher, stock verified', flush=True)
+                if not execute:
+                    return
+                j.require(usb_path.sample(serial) == ('stock', port), 'stock departed')
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    dispatch.verify(db, exp, 'experiment', serial, 'bound', 240)
+                    db.execute('INSERT INTO events VALUES(?,?,?,?)',
+                               (session, 'entry_intent', time.time_ns(), dispatch.pin(exp)))
+                r = subprocess.run([str(root/'recovery/adb.exe'), '-s', serial, 'reboot', 'bootloader'],
+                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+                j.require(r.returncode == 0 and not r.stderr, 'stock reboot uncertain')
+            wait_for(watcher, 100, lambda: transition(serial, port))
+            time.sleep(1)
+            dispatch.dispatch(db, exp, serial, 'experiment', root/'experiment/tools.json',
+                              image, root, watcher.pid)
+        print('experiment written; waiting for diagnostic USB', flush=True)
+        wait_for(watcher, 180, lambda: phase(db, session) == 'diagnostic_online')
+        print('diagnostic online; collecting authenticated ADB + ACM', flush=True)
+        ack = diagnostic.collect(db, docs['recovery'], serial, root, watcher.pid, with_acm=True)
+        print('return request acknowledgement:', ack, flush=True)
+        j.require(watcher.wait(timeout=2550) == 0 and phase(db, session) == 'closed',
+                  'restoration not verified')
+        print('closed: full stock readback and health verified')
+        # A closed journal says nothing about transport quality. Check only
+        # after restoration; a degraded run is never a reason to retry a write.
+        outcomes = sorted(p.name for p in (root/'capture').glob('acm.*') if p.name != 'acm.log')
+        if not ack or outcomes != ['acm.ok']:
+            print('degraded diagnostics:', outcomes, 'return ACK:', ack, flush=True)
+            return 2
+        return 0
+    finally:
+        state = phase(db, session)
+        if state == 'bound':
+            j.cancel_before_write(db, session, dispatch.pin({'session':session,'stop':'pre-write'}))
+            if watcher is not None:
+                j.require(watcher.wait(timeout=15) == 0, 'inspect cancelled watcher')
+        # Never terminate the independent watcher or clear an outstanding intent.
+        print('journal:', phase(db, session), flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('action', choices=('rehearse', 'run-c139'))
+    p.add_argument('serial')
+    for name in ('parent', 'platform', 'node', 'candidate', 'original'):
+        p.add_argument(name, type=lambda value: Path(value).resolve(strict=True))
+    a = p.parse_args()
+    j.require(j.target(a.serial) and a.parent.is_dir(), 'target or private parent')
+    with closing(j.machine_db()) as db:
+        root, docs = station.prepare(db, a.parent, a.serial, 'fast', a.platform, a.node)
+        return attempt(db, root, docs, a.serial, a.candidate, a.original, a.action == 'run-c139')
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

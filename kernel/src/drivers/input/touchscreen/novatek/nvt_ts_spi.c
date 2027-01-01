@@ -607,6 +607,18 @@ static void nvt_fw_pkg_release(struct nvt_fw_pkg *pkg)
 	memset(pkg, 0, sizeof(*pkg));
 }
 
+static inline bool nvt_panel_current(struct nvt_ts_data *ts)
+{
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	u8 now[BEGONIA_LOCKDOWN_SIZE];
+
+	return !begonia_panel_get_lockdown(now, sizeof(now)) &&
+		!memcmp(now, ts->measured_panel, sizeof(now));
+#else
+	return true;
+#endif
+}
+
 static int nvt_write_sram_locked(struct nvt_ts_data *ts, const u8 *fwdata,
 				 u32 sram_addr, u32 size, u32 bin_addr)
 {
@@ -625,6 +637,9 @@ static int nvt_write_sram_locked(struct nvt_ts_data *ts, const u8 *fwdata,
 	while (size) {
 		u32 len = min_t(u32, size, cap);
 
+		/* A previous SPI message may have spanned panel unprepare. */
+		if (!nvt_panel_current(ts))
+			return -ESTALE;
 #ifdef CONFIG_BEGONIA_NVT_SPLIT
 		ret = nvt_split_sram(&ts->split, sram_addr, fwdata + bin_addr,
 				     len, &actual);
@@ -675,18 +690,6 @@ static int nvt_write_firmware_locked(struct nvt_ts_data *ts,
 	return 0;
 }
 
-static inline bool nvt_panel_current(struct nvt_ts_data *ts)
-{
-#ifdef CONFIG_BEGONIA_E72_PANEL
-	u8 now[BEGONIA_LOCKDOWN_SIZE];
-
-	return !begonia_panel_get_lockdown(now, sizeof(now)) &&
-		!memcmp(now, ts->measured_panel, sizeof(now));
-#else
-	return true;
-#endif
-}
-
 static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
 					const struct nvt_fw_pkg *pkg)
 {
@@ -721,14 +724,22 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
 		if (!nvt_panel_current(ts))
 			return -ESTALE;
 		ret = nvt_write_firmware_locked(ts, pkg);
+		if (ret == -ESTALE)
+			return ret;
 		if (ret)
 			goto fail;
+		if (!nvt_panel_current(ts))
+			return -ESTALE;
 		ret = nvt_set_bld_hw_crc_locked(ts, pkg);
 		if (ret)
 			goto fail;
+		if (!nvt_panel_current(ts))
+			return -ESTALE;
 		ret = nvt_bld_crc_enable_locked(ts);
 		if (ret)
 			goto fail;
+		if (!nvt_panel_current(ts))
+			return -ESTALE;
 		ret = nvt_fw_crc_enable_locked(ts);
 		if (ret)
 			goto fail;
@@ -737,9 +748,11 @@ static int nvt_download_firmware_locked(struct nvt_ts_data *ts,
 		ret = nvt_boot_ready_locked(ts);
 		if (ret)
 			goto fail;
+		if (!nvt_panel_current(ts))
+			return -ESTALE;
 		ret = nvt_check_reset_state_locked(ts, NVT_RESET_STATE_INIT);
 		if (!ret)
-			return 0;
+			return nvt_panel_current(ts) ? 0 : -ESTALE;
 fail:
 		dev_err(ts->dev,
 			NVT_LOG_PREFIX "firmware download attempt %d failed: %d\n",

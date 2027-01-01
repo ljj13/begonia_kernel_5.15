@@ -5948,3 +5948,14 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 
 - 836fecab CI 53191726390 成功。原厂 clk-mt6785-pg 参考 blob 267f71b974fcdff5ca14895fdae7184e0b01b46d 第 921–938 行对 PROTECTEN、_1、_MM 有直接读取。mtcmos_replay.py 将请求与 STA1 分开，在 0197 复现请求非零、ACK 为零仍判 ready。0198 每轮补读 INFRACFG 0x220/250/2d0，沿用 DIS 0xc40/30000/3b 掩码，不读 SET/CLR，不写保护。三组请求均在门控与 CLAMP 前拒绝，无关位放行。
 - clocks 24×32 单位注入、原厂 DIS 延迟与持续故障、COMMON 与 supplier 通过。active 初次失败是测试仍假定两轮读 16 次，改为 22 并加第二轮 MM 请求，双配置通过。common 3a25336e7dc1d2f6f224924c0d6f30646b38ffbb，tree 5e15bde5f259358bfd69ac0decf772d14c88543d，0198 独立回放及 HEAD~198 通过。仅缩小采样盲区，不代表获取 MM 所有权或实测发生竞态。待合并后续修改增量构建，未打包、刷写或重启。
+
+## 198. P3-C.159 — 0199 触摸候选与 C139 基线接线（2027-01-02）
+
+- 接管 38784a33 的在途 0199，WSL 外层仍为 9db86ea，内层 common 12ab5b793422a88df2b18883018edc12891f0ca5。Windows 快照逐字节相同，独立临时索引从 HEAD^ 回放得到 738c64f046666b52d38dcb9a47a050e76f326018，HEAD~199 为固定基树。Dinolek 和 mkukuruza 默认 HEAD 复查仍为 811c3c80 和 046ff593；WSL 本地参考以 origin/7.1 为准，无本地 HEAD。B 线未动。
+- 0199 在 SRAM 分块、CRC 和启动阶段复核全部 8 字节面板证据；丢失返回 -ESTALE，不再启动下一块或下一轮。UBSan 运行实际下载循环，117 个边界、正常、12 个瞬态和 12 个组合故障通过。并非 SPI 传输中途撤销，也不证明真实面板、固件运行、IRQ 或输入。
+- 复用现有 p3159_touch01 Thin-LTO，配置逐字节同 C151，Image 408a5d559beee56d4f2563bc74e71750b7cf76b7fe59525f1d9eaed7972b667c。199 项补丁缓存命中，C148 direct + CSOT fw01。初验错选电源服务参考，static_diag-service 失败 73/74；改用普通版 p3140adb，镜像 cmp 相同，p3159_touch_pack02 独立解包 74/74。增量交付 __gki_deliver/p3c159_touch_offline_12ab5b79/touch，17467392 B，3478078ea647ca30de1f6b0d11e9cc6171a768f5200ea81a315d0bf6a7e80efa。未开放该镜像，MM/DIS 持续保电与所有权仍未解决。
+- controlled_lab.cycle 仅允许 C139 实测 C128 字节，逐次新会话、双角色凭据、工具与镜像锁。独立 watcher 先 armed、stock 完整校验、同口检查和唯一 entry_intent 后才请求进入 LK；写前仍有四项 LK 实查，未知不重试。无写入演练取消成功。主机回归首次两个旧测试缺本地导入路径，补路径后共 42 通过。
+- 真机第一轮：两角色各一次成功写入 boot。诊断 40.8 s 在线，51.5 s 返回意图，58.9 s 实测返回并通过 LK，61.5 s 恢复写成功（相对预约）。ACM 子进程与 RunContext 重复独占创建目录，未完成采集，认证 ADB 受控返回不受影响。启动早期 adbd 已可用但 boot_completed 空、报告 orange，原 watcher 在读回前退出，账本保持 recovery_written。未重写；同会话、原工具与同口只读接续，完成后 4.14.356 Suzaku、双序列号、begonia、1、green、67108864 B 全 boot SHA256 与 stock 一致才关闭。修订只允许未完成阶段等待，完成后非 green 仍拒绝；ACM 目录由 RunContext 独占创建。10 项定向通过，真实目录构造测试关闭日志句柄后清理通过。
+- 两轮 C128 的认证 ADB 节点均报告 Novatek 0A0000726603、首次读取成功，仅 ID_ONLY。MT6360 I2C5 仍 -5，0x34 pre_dma diff=0x28，HS=0x8000、SDA=0x9、start=0、IRQ=0，不是硬件 NACK 证据。未读到 DEV_INFO，未改充电控制。
+- 第二轮全新凭据，实机受控恢复闭环通过：相对预约 25.834 s 实验写成功，41.284 s 诊断在线，323.421 s 唯一返回意图（认证 ADB ACK），331.019 s watcher 认定同口 FASTBOOT 并通过 LK 预检，333.744 s 恢复写成功，402.552 s 自动 closed。两角色各一次 boot，独立完成 stock 双身份、Suzaku、启动完成、green 和全 67108864 B 摘要 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84。无需脚本请求人工按键。没有早挂恢复结论。
+- 第二轮 ACM 质量不通过：268.703 s 有效，9038820 B，31728 个 v3 帧，CRC 错 1、序号缺 4、尾残 1，命令响应 124/125，PONG 21/21，REGULATOR_DETAIL 未收全，静默 15.079 s 退出。Win32 max_pending=196648，error_mask、overflow、overrun 均 0，不足以归因。原主程序仅依据恢复返回 0，已改为恢复完成后单独核验 ACM 标志和 ACK，降级返回 2；不触发写入重试。下一步定位长帧积压与静默，保留原始现场于本地。

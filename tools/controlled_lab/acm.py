@@ -137,7 +137,8 @@ def capture(db,doc,serial,root,watcher_pid,collector):
     witness.check(root,session,port,watcher_pid,'online')
     alias,transport = bind(collector,serial,port)
     out = root/'acm'
-    out.mkdir(mode=0o700)
+    # RunContext owns exclusive creation below the private session directory.
+    j.require(not out.exists() and not out.is_symlink(), 'ACM output already exists')
     args = options(collector,alias,out)
     collector.TARGET_PID = collector.COMPOSITE_PID
     j.require(collector.collect_live(args,bound_serial=transport)==0,'ACM collector failed')

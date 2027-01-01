@@ -13,7 +13,8 @@ from . import journal as j, stock, usb_path, witness
 from ..e5_experiment.gate import PinnedImage
 from ..e5_experiment.windows_fastboot import WindowsFastbootAdapter
 
-ENABLED = {}  # mode -> (offline-verified boot digest, byte length)
+# Only the exact C128 bytes that returned through authenticated ADB in C139.
+ENABLED = {'fast': ('58904d83aea5704e8bdd7cf97ecd3c2ab3a3e4874c5eb086941017e7d6bd82b3', 17258496)}
 TTL = {'experiment': 900, 'recovery': 7200}
 
 
@@ -70,7 +71,9 @@ def _standby(db, doc, serial, root):
         if phase == 'experiment_written':
             verify(db, doc, 'recovery', serial, phase, 2400)
             return witness.observe(db, session, serial, doc['port'], root, actor)
-        j.require(phase in ('bound','experiment_unknown'), 'standby cancelled or unexpected phase')
+        if phase == 'cancelled':
+            return None
+        j.require(phase in ('bound','experiment_unknown'), 'unexpected standby phase')
         witness.publish(root, session, doc['port'], actor, 'armed', seq)
         seq += 1
         time.sleep(0.2)
@@ -99,6 +102,10 @@ def dispatch(db, doc, serial, role, manifest, pinned, root, watcher_pid):
                                  boot_sha256=doc['image'], recovery=recovery) as adapter:
         if recovery:
             evidence = _standby(db, doc, serial, root)
+            if evidence is None:
+                j.require(db.execute('SELECT phase FROM runs WHERE session=?', (doc['session'],)).fetchone()
+                          == ('cancelled',), 'missing return evidence')
+                return
             fast()
         adapter.preflight(serial)
         if not recovery:
