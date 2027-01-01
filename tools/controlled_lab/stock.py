@@ -1,6 +1,7 @@
 """Target-bound stock health and boot-only readback, no mutation endpoints."""
 from pathlib import Path
 import subprocess
+import time
 from . import journal as j, usb_path
 
 KERNEL = '4.14.356-openela-rc1-Suzakukernel-V2'
@@ -41,3 +42,29 @@ def finish(db, session, adb, serial, port):
     row = db.execute('SELECT phase,serial FROM runs WHERE session=?', (j.token(session),)).fetchone()
     j.require(row == ('recovery_written',j.TARGET), 'not awaiting stock readback')
     j.close_verified(db, session, serial, *full(adb, serial, port))
+
+
+def await_stock(db, session, adb, serial, port):
+    """Wait only for enumeration and Android readiness; never retry readback."""
+    j.require(j.target(serial) and j.token(port) and db.execute(
+        'SELECT phase,serial FROM runs WHERE session=?',(j.token(session),)).fetchone()
+        == ('recovery_written',j.TARGET), 'recovery not committed')
+    deadline = time.monotonic() + 300
+    departed = False
+    while time.monotonic() < deadline:
+        mode, location = usb_path.sample(serial)
+        j.require((mode == 'absent' and location is None) or
+                  (location == port and (mode in ('stock','pending_stock') or
+                   (mode == 'fastboot' and not departed))), 'unexpected stock transition')
+        departed |= mode != 'fastboot'
+        if mode == 'stock':
+            r = subprocess.run([str(adb),'-s',serial,'get-state'],capture_output=True,
+                               stdin=subprocess.DEVNULL,timeout=5)
+            if r.returncode == 0 and not r.stderr and r.stdout.strip() == b'device':
+                data = _read(adb,serial,port,HEALTH)
+                if data == f'{serial}\n{serial}\nbegonia\n{KERNEL}\n1\ngreen\n':
+                    return finish(db,session,adb,serial,port)
+                j.require(data in (f'{serial}\n{serial}\nbegonia\n{KERNEL}\n{v}\ngreen\n'
+                                   for v in ('','0')), 'unexpected boot identity')
+        time.sleep(1)
+    raise TimeoutError('stock not verified; leave journal open')

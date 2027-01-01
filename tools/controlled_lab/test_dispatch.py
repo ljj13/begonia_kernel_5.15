@@ -1,6 +1,7 @@
 """In-memory fixture only. Never instantiate a production Fastboot adapter."""
 import hashlib
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -32,18 +33,20 @@ class DispatchTest(unittest.TestCase):
 
     def run_role(self, role='experiment'):
         doc = self.docs[role]
-        d.dispatch(self.db,doc,self.serial,role,None,Image(doc),None,os.getpid()+int(role=='experiment'))
+        d.dispatch(self.db,doc,self.serial,role,None,Image(doc),Path('fixture'),os.getpid()+int(role=='experiment'))
 
     def test_observed_loop(self):
         def observe(db, session, serial, port, root, actor):
             d.j.record(db,session,'diagnostic_online','3'*64)
             return '4'*64
         with (patch.object(d.witness,'observe',side_effect=observe),
+              patch.object(d.stock,'await_stock') as readback,
               patch.object(d.witness.identity,'default_probe'),
               patch.object(d.witness.identity,'inspect_actor'),
               patch.object(d.witness,'publish',side_effect=lambda *args: self.run_role()) as publish):
             self.run_role('recovery')
             publish.assert_called_once()
+            readback.assert_called_once()
         with self.assertRaises(ValueError): self.run_role('recovery')
         self.assertEqual(self.fb.write_boot.call_count, 2)
         self.assertEqual(self.fb.reboot.call_count, 2)

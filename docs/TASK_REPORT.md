@@ -5863,3 +5863,8 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 3ad4290a CI 53171880293 成功。独立 display（p342_pq + p394_fast）Thin-LTO Image 52bb4a2697cb27f7e792caa425005434c019cecc7c10be192c1decc22b73b4b9，镜像 17405952 B / cefb48fa8b6aa1b20208be6e8f24827edbca28b4974c6611678bf2d3b2db936a，独立解包 71/71。C140 四种组合均已增量交付 Windows 离线区，均未刷机。
 - Suzaku 0d2ec0ae drivers/input/touchscreen/NT36672A/nt36xxx_ext_proc.c:577–590 仅输出缓存（不同于 :542–566 会操作 SPI 的 config 节点），nt36xxx.c:2411 从显示获取，:1207–1208 比对头两字节。指定设备 stock 只读取得 8 字节缓存，前两字节 53 42；同端口本次启动的 chosen/atag,videolfb 56 B。tools/controlled_lab/panel.py 复用 touch 验包记录，经 tools/p353_panel/stock_match.py 编译的 nvt_panel_index、nvt_e72_csot、nvt_image_match 实测一致指向 CSOT index 0 / fw01。厂商、LK 标志、名称、摘要四个负例均拒绝。不保存原始身份、不注入 chosen，不替代 5.15 DSI 测量或证明 SRAM 已运行。
 - tools/controlled_lab/station.py：两套临时工具均核对已知平台文件，独立进程从恢复副本启动，两个适配器同时持锁并在 stock 完成心跳 drill；未执行 fastboot。预约后生成独立目录，恢复侧锁定 stock 的正式分支仍未启用。23 项隔离测试通过。尚需验证控制进程异常退出、诊断端采集及返回、回读关账串联；早期无 USB 无自动恢复证据。
+
+## 183. P3-C.144 — 主控退出后的独立恢复回放（2027-01-02）
+
+- fd85c025 CI 53173193586 成功。恢复工具包新增已定版 adb.exe，持锁至 stock 回读结束。恢复 reboot 确认后等待同端口 Android（300 s），仅就绪可等待；精确双序列号、产品、内核、完成及 green 后才做一次全 boot 大小和摘要核对。任何不确定均不重刷。双工具锁及真机 stock 心跳只读演练通过。
+- tools/controlled_lab/test_orphan.py 在 Windows 实际创建独立 watcher，主控在模拟写入及重启成功后 os._exit(47)，测试外层确认主控退出才放行模拟 USB 轨迹。两例均经独立 SQLite 连接、心跳、返回状态机、双角色各一次模拟写及一次模拟读回；一致 closed，冲突保持 recovery_written。首测完成标记早于日志释放触发 WinError 32，改等进程句柄，合计 25/25 通过。硬件传输及镜像句柄为替身，不证明早挂、写入中断、主控退出后手机一定返回或实际刷写成功；ENABLED 仍空。下一步连接诊断采集与受控返回。

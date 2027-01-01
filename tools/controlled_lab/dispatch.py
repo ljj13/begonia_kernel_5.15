@@ -9,7 +9,7 @@ import os
 import secrets
 import time
 
-from . import journal as j, usb_path, witness
+from . import journal as j, stock, usb_path, witness
 from ..e5_experiment.gate import PinnedImage
 from ..e5_experiment.windows_fastboot import WindowsFastbootAdapter
 
@@ -116,3 +116,5 @@ def dispatch(db, doc, serial, role, manifest, pinned, root, watcher_pid):
         fast()
         reboot = adapter.reboot(serial)
         j.require(not reboot.timed_out and reboot.status == 'success', 'reboot uncertain; no retry')
+        if recovery:
+            stock.await_stock(db,doc['session'],root/'recovery/adb.exe',serial,doc['port'])

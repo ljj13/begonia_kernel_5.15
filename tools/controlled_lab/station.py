@@ -15,6 +15,7 @@ from ..e5_experiment import common, toolkit
 from ..e5_experiment.windows_fastboot import WindowsFastbootAdapter
 
 TOOLS = Path(__file__).resolve().parents[1]
+ADB = ('957e46b8615f7af5b7292a2ddabe98d2e61940c3fb2b0545756507f080613e71',8485016)
 PLATFORM = {
     'fastboot.exe': ('dd55fef77ab2753b6423f37f39d91cb00ce53ab4539a2431577f07c4abcaa32a',2199704),
     'AdbWinApi.dll': ('120bef587119c6cb926b86b9be90fdfbce38937588eae28cd91a94ce63c7b965',108184),
@@ -30,7 +31,8 @@ def stage(root, platform, node):
         base = root / role
         base.mkdir(mode=0o700)
         support = []
-        for name in PLATFORM:
+        expected = {**PLATFORM,'adb.exe':ADB} if role == 'recovery' else PLATFORM
+        for name in expected:
             dest = base / name
             shutil.copyfile(platform / name, dest)
             if name != 'fastboot.exe':
@@ -61,7 +63,7 @@ def stage(root, platform, node):
                 binaries={'fastboot':base/'fastboot.exe','node':node})
         actual = {Path(c['path']).name:(c['sha256'],c['bytes']) for c in doc['components'].values()
                   if Path(c['path']).parent == base}
-        j.require(actual == PLATFORM, 'platform identity drift')
+        j.require(actual == expected, 'platform identity drift')
         common.write_json_exclusive(base / 'tools.json', doc)
         pins[role] = common.canonical_sha256(doc)
     return pins
@@ -82,7 +84,7 @@ def prepare(db, parent, serial, mode, platform, node):
     try:
         root.mkdir(mode=0o700)
         pins = stage(root,platform,node)
-        stock.full(platform/'adb.exe',serial,port)
+        stock.full(root/'recovery/adb.exe',serial,port)
         docs = dispatch.pair(db,serial,mode,port,pins,reserved=session)
         for role,doc in docs.items():
             common.write_json_new(root/role/'grant.json',doc)
