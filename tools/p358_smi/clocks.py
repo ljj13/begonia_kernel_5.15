@@ -6,7 +6,7 @@ import subprocess, sys
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]/'kernel/src'
 s = (root/'drivers/memory/mtk-smi.c').read_text()
 body = s[s.index('static int mt6785_mm_ready('):s.index('int mtk_smi_larb_get(')]
-body = body[:body.index('static int begonia_mm_probe(')] + body[body.index('#endif\n\nstatic int mtk_smi_clk_enable('):]
+body = body[:body.index('static int begonia_mm_probe(')] + body[body.index('#endif\n\nstatic int mt6785_smi_live('):]
 fixture = r'''
 #include <assert.h>
 #include <stdio.h>

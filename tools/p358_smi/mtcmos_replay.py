@@ -31,6 +31,7 @@ def extract(prefix):
     return smi[pos:smi.index('\n}',pos)+2]
 
 resume = '\n'.join(extract(prefix) for prefix in (
+    'static int mt6785_smi_live(',
     'static int mtk_smi_clk_enable(', 'static void mtk_smi_clk_disable(',
     'static int __maybe_unused mtk_smi_common_resume(',
     'static int __maybe_unused mtk_smi_common_suspend('))
@@ -64,7 +65,9 @@ typedef uint32_t u32;
 #define STA_POWER_DOWN 0
 #define INCREASE_STEPS (++DBG_STEP)
 static int DBG_ID, DBG_STA, DBG_STEP;
-static void ram_console_update(void) { abort(); } /* ideal ACKs must never spin */
+#include <setjmp.h>
+#include <string.h>
+static void ram_console_update(void);
 #define __maybe_unused
 #define MTK_SMI_GEN2 2
 #define SMI_BUS_SEL 0x220
@@ -125,7 +128,33 @@ static u32 readl(void *addr);
 model = r'''
 static u32 reg[REG_COUNT];
 static int writes, stale_clamp;
-#define spm_read(a) reg[a]
+/* Faults affect the vendor poller's observation only, not the independent
+ * register model. The four-iteration stop is a host guard, not a SoC delay. */
+static const struct ack {int write, id; u32 mask;} waits[] = {
+    {1,INFRA_TOPAXI_PROTECTEN_MM_STA1,DIS_PROT_STEP1_0_ACK_MASK},
+    {2,SMI_COMMON_SMI_CLAMP,DIS_PROT_STEP2_0_ACK_MASK},
+    {3,INFRA_TOPAXI_PROTECTEN_STA1_1,DIS_PROT_STEP3_0_ACK_MASK},
+    {4,INFRA_TOPAXI_PROTECTEN_STA1,DIS_PROT_STEP4_0_ACK_MASK},
+    {5,INFRA_TOPAXI_SI0_STA,BIT(24)}, {6,INFRA_TOPAXI_SI2_STA,BIT(14)},
+    {7,INFRA_TOPAXI_PROTECTEN_STA1,DIS_PROT_STEP5_0_ACK_MASK},
+    {8,DIS_PWR_CON,DIS_SRAM_PDN_ACK},
+    {13,PWR_STATUS,DIS_PWR_STA_MASK}, {13,PWR_STATUS_2ND,DIS_PWR_STA_MASK},
+    {15,PWR_STATUS,DIS_PWR_STA_MASK}, {15,PWR_STATUS_2ND,DIS_PWR_STA_MASK},
+    {19,DIS_PWR_CON,DIS_SRAM_PDN_ACK},
+    {21,INFRA_TOPAXI_SI2_STA,BIT(14)}, {22,INFRA_TOPAXI_SI0_STA,BIT(24)}
+};
+static const struct ack *blocked;
+static int spins, delayed;
+static jmp_buf stop;
+static u32 spm_read(int id) {
+    if(blocked && writes==blocked->write && id==blocked->id && (!delayed || !spins))
+        return reg[id]^blocked->mask;
+    return reg[id];
+}
+static void ram_console_update(void) {
+    assert(blocked && writes==blocked->write);
+    if(++spins==4) longjmp(stop,1);
+}
 static u32 readl(void *addr) {
     if (addr==common_base+''' + clamp_offset + r''') {
         assert(held==5 && refs==2 && !drop_way && !fail && !fault);
@@ -166,11 +195,30 @@ static void clk_writel(int id,u32 value) {
 }
 '''
 main = r'''
-int main(void) {
-    cg0=(struct mtk_clk_gate){.regmap=1,.sta_ofs=0x100,.bit=0};
+static void init_dis(void) {
+    memset(reg,0,sizeof(reg));
+    writes=spins=0;
     reg[DIS_PWR_CON]=PWR_ON|PWR_ON_2ND|PWR_RST_B;
     reg[PWR_STATUS]=reg[PWR_STATUS_2ND]=DIS_PWR_STA_MASK;
     reg[INFRA_TOPAXI_SI0_CTL_SET]=BIT(6); reg[INFRA_TOPAXI_SI2_CTL]=BIT(5);
+}
+static void run_ack(void) {
+    init_dis();
+    if(!setjmp(stop)) {
+        assert(!spm_mtcmos_ctrl_dis(0));
+        assert(!spm_mtcmos_ctrl_dis(1));
+        assert(delayed && spins==1 && writes==26 && reg[MM_CG_CLR0]==0x3ff);
+    } else {
+        assert(!delayed && spins==4 && writes==blocked->write && !reg[MM_CG_CLR0]);
+    }
+}
+int main(void) {
+    cg0=(struct mtk_clk_gate){.regmap=1,.sta_ofs=0x100,.bit=0};
+    for(blocked=waits;blocked<waits+sizeof(waits)/sizeof(*waits);blocked++)
+        for(delayed=0;delayed<=1;delayed++) run_ack();
+    printf("DIS poll observations: %zu delayed + stuck, 13 wait sites\n",sizeof(waits)/sizeof(*waits));
+    blocked=NULL;
+    init_dis();
     for(stale_clamp=0;stale_clamp<=1;stale_clamp++) {
         writes=0;
         assert(mt6785_mm_ready(&dev)==0);

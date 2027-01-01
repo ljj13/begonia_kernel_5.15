@@ -255,6 +255,24 @@ static struct platform_driver begonia_mm_driver = {
 };
 #endif
 
+static int mt6785_smi_live(const struct mtk_smi *smi)
+{
+	int ret = mt6785_mm_ready(smi);
+
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+	/* Neither an existing CCF vote nor an active PM reference proves
+	 * that the gates are still on. Check protection before MM clocks.
+	 */
+	if (!ret && smi->mm_spm &&
+	    (!__clk_is_enabled(smi->clk_apb) ||
+	     !__clk_is_enabled(smi->clk_smi) ||
+	     (smi->clk_gals0 && !__clk_is_enabled(smi->clk_gals0)) ||
+	     (smi->clk_gals1 && !__clk_is_enabled(smi->clk_gals1))))
+		return -EIO;
+#endif
+	return ret;
+}
+
 static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 {
 	int ret;
@@ -281,18 +299,7 @@ static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 	if (ret)
 		goto err_disable_gals0;
 
-	ret = mt6785_mm_ready(smi);
-#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
-	/* Existing CCF votes skip .enable. Check the live gates only after
-	 * the second power/protection check, before accessing COMMON/LARB.
-	 */
-	if (!ret && smi->mm_spm &&
-	    (!__clk_is_enabled(smi->clk_apb) ||
-	     !__clk_is_enabled(smi->clk_smi) ||
-	     (smi->clk_gals0 && !__clk_is_enabled(smi->clk_gals0)) ||
-	     (smi->clk_gals1 && !__clk_is_enabled(smi->clk_gals1))))
-		ret = -EIO;
-#endif
+	ret = mt6785_smi_live(smi);
 	if (!ret)
 		return 0;
 	clk_disable_unprepare(smi->clk_gals1);
@@ -321,7 +328,27 @@ int mtk_smi_larb_get(struct device *larbdev)
 {
 	int ret = pm_runtime_resume_and_get(larbdev);
 
-	return (ret < 0) ? ret : 0;
+	if (ret < 0)
+		return ret;
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+	if (of_device_is_compatible(larbdev->of_node, "mediatek,mt6785-smi-larb") &&
+	    of_device_is_compatible(larbdev->of_node, "mediatek,smi_larb0")) {
+		struct mtk_smi_larb *larb = dev_get_drvdata(larbdev);
+
+		ret = -ENODEV;
+		if (larb && larb->smi.mm_spm) {
+			mutex_lock(&larb->bind_lock);
+			if (larb->mmu && larb->bank)
+				ret = mt6785_smi_live(&larb->smi);
+			mutex_unlock(&larb->bind_lock);
+		}
+		if (ret) {
+			pm_runtime_put_sync(larbdev);
+			return ret;
+		}
+	}
+#endif
+	return 0;
 }
 EXPORT_SYMBOL_GPL(mtk_smi_larb_get);
 

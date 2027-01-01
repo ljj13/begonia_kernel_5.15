@@ -7,10 +7,10 @@
 set -eu
 
 BASE=afaaa030ccf44c4ee1b97f22b8e463db7257ee7c
-# 2027-01-02 P3-C.154: authoritative common HEAD 2f14737e25597cc94ced190b7e7dadf4625eff1e
-# rebuilt from the pinned base + the 195 published patches.  The snapshot and
+# 2027-01-02 P3-C.155: authoritative common HEAD 0255d170069f5883c4df686044bf1e3e13420a09
+# rebuilt from the pinned base + the 196 published patches.  The snapshot and
 # patch series must reproduce this exact tree; this is not derived from CI.
-EXP_TREE=632d4ad27ea64c282c7b654b7010a97b14186eb6
+EXP_TREE=2c6f3d34b389575d57b280688540fc557fa2321e
 REMOTE=${KERNEL_REMOTE:-https://android.googlesource.com/kernel/common}
 DEST=${1:-begonia-5.15}
 HERE=$(cd "$(dirname "$0")/.." && pwd)

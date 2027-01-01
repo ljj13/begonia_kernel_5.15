@@ -5926,3 +5926,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - af283c89 CI 53186181611 成功。原厂 MM0 位 3、4 对应 GALS_COMM0/1，匹配 begonia_display_dt.c。5.15 clk_core_enable 在 enable_count 非零时跳过 .enable，旧版 clocks.py 新断言复现漏检。0195 扩展严格门控至这两路，仅原生模式且有 MT6785 域映射时，在第二次电源/保护检查通过后通过 __clk_is_enabled 查询 APB、SMI 和存在的 GALS；状态不可确认返回 -EIO、逆序释放本次引用。
 - mm_gate.py 原厂五门反例与新版通过；clocks.py、common.py、mtcmos_replay.py 通过。模拟外部持有 COMMON 和两路 GALS，分别丢失三门之一或状态读取失败，在正常及残留 CLAMP 两组中均零门控写、零 CLAMP 读，外部票保留。只覆盖执行 resume 的检查点，不能保证检查后持续保电或覆盖已 active 的 runtime PM 快路径。
 - common 2f14737e25597cc94ced190b7e7dadf4625eff1e，tree 632d4ad27ea64c282c7b654b7010a97b14186eb6，独立索引回放及 HEAD~195 通过。待合并下一组触摸构建，未重打包、未刷机。
+
+## 194. P3-C.155 — DRM 获取已 active 的 LARB0 与 DIS 等待点（2027-01-02）
+
+- 826b23e1 CI 53187182158 成功。mtk_drm_crtc_atomic_enable 在 mtk_smi_larb_get 成功后进入 DDP。active.py 以一个既有 PM 用户、无 resume 回调复现旧版掉电仍成功。0196 在原生 MT6785 + vendor LARB0 双 compatible 下取票后持 bind_lock 检查绑定、两轮 MM/保护及本地门控，失败解锁后归还本次票，不重复配置端口。双配置、缺失绑定/映射、PM 失败、单 compatible、丢门及第二轮 SI2 失败通过；clocks、ports、common、DSI owner、probe_gate 通过。未跨 stateless link 解引用 COMMON；已 active 的 COMMON 仍需单独处理供应者生命周期与 CLAMP 复核。
+- mtcmos_replay.py 对原厂 DIS 13 处轮询分别回放（双电源状态分开，共 15 个观测）。晚一次应答可走完 26 写；持续错误均在对应位置由宿主 4 次循环保护中断，未进入末尾 MM_CG_CLR0。仅模拟读值，不代表硬件故障、真实超时或可安全回滚。未引入原厂无限循环，也未宣告固件保电。
+- common 0255d170069f5883c4df686044bf1e3e13420a09，tree 2c6f3d34b389575d57b280688540fc557fa2321e，0196 独立回放及 HEAD~196 通过。Kleaf touch ~/projects/p3155_touch01 成功，补丁 194 缓存 2 新读，复核 196 缓存；Image b8974880346fed997f3adba36d403e190668b62a943750c4c5c8f17d1e92d4d2。配置、板 DTB 与 C152 一致，vmlinux 含 mt6785_smi_live、mt6785_mm_ready、mtk_smi_larb_get、begonia_mm_prepare。未打包、刷写或重启。
