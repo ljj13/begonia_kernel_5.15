@@ -26,6 +26,8 @@ BUILDS = {
              '3682be0aa6e0a80b1c66e0373444689a9ebec7f82bb41173e2436529e7ff7075'),
     'c163': ('2a89921a7ef04f781733ccb7d4bc3b227f28b41f',
              '616f85dde9cf4393da211456881e8a01da121c1790e41b89924e42e440da3b4f'),
+    'c166': ('4fdf35ee9e2e44cce2b74cf183bb42c7f06e5c9c',
+             '95ee3e10fd1db0733ea577e409cd351aed863f4574a3330e270aa7ff1b789935'),
 }
 TARGET = {'fast':'p394_fast', 'touch':'p350_e72', 'power':'p351_fg', 'display':'p342_pq'}
 COMMON = 'BEGONIA_FASTBOOT_LAB RTC_DRV_MT6397 MFD_MT6397 BEGONIA_DT_COMPAT BEGONIA_USB_DT_COMPAT USB_CONFIGFS_ACM USB_CONFIGFS_F_FS LTO_CLANG_THIN'
@@ -45,10 +47,12 @@ def check_config(mode, data, release='c140'):
     cfg = set(data.decode().splitlines())
     required = set((COMMON + ' ' + REQUIRED[mode]).split())
     exclusive = EXCLUSIVE | {'BEGONIA_DIS_SAMPLE'}
-    if release in ('c161', 'c163'):
+    if release in ('c161', 'c163', 'c166'):
         if mode != 'fast':
             raise ValueError(f'{release} requires fast')
         required.update(('BEGONIA_DIS_SAMPLE','BEGONIA_BOOT_STATE','PROC_FS','OF_ADDRESS'))
+        if release == 'c166':
+            required.add('COMMON_CLK_MT6785')
         exclusive.update(('BEGONIA_DISPLAY_DT_NATIVE','BEGONIA_FG_ACTIVE'))
     if mode in ('touch', 'display'):
         required.update(('COMMON_CLK_MT6785','MTK_SMI','BEGONIA_DISPLAY_DT_NATIVE',
@@ -73,7 +77,7 @@ def main():
     for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
         ap.add_argument(name, type=Path)
     a = ap.parse_args()
-    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast'}.get(a.release, 'touch')
+    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast'}.get(a.release, 'touch')
     if a.release != 'c140' and (a.mode != expected_mode or not a.c148_direct):
         ap.error(f'{a.release} requires {expected_mode} and --c148-direct')
     os.umask(0o077)

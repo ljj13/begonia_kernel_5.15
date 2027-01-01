@@ -36,12 +36,21 @@ static void mt6785_dis_pll_show(struct seq_file *m)
 	struct dis_pll_sample s = {};
 	struct resource res;
 	struct clk *mm;
+	u32 cells;
 	int ret = -ENODEV;
 
 	if (!capable(CAP_SYS_RAWIO))
 		return;
 	args.np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
-	if (!args.np || !of_device_is_available(args.np) ||
+	if (!args.np) {
+		args.np = of_find_node_by_path("/topckgen@10000000");
+		if (!args.np || !of_device_is_compatible(args.np, "mediatek,topckgen"))
+			goto out;
+	}
+	ret = -EINVAL;
+	if (!of_device_is_available(args.np) ||
+	    of_property_count_u32_elems(args.np, "#clock-cells") != 1 ||
+	    of_property_read_u32(args.np, "#clock-cells", &cells) || cells != 1 ||
 	    of_address_to_resource(args.np, 0, &res) || res.start != 0x10000000 ||
 	    resource_type(&res) != IORESOURCE_MEM || resource_size(&res) != 0x1000)
 		goto out;

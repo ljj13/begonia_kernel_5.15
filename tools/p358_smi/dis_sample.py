@@ -77,6 +77,32 @@ def compare_captures(first, later, version):
     return 'stable' if pairs[0] == pairs[1] else 'changed-between-captures'
 
 
+PLL = re.compile(rb'dis_pll_v1 rc=(-?[0-9]{1,5}) en=([01]) power=([0-3]) pcw=([0-9a-f]{1,6}) '
+                 rb'div=([0-9]{1,3}) votes=([0-9]{1,10}) input=([0-9]{1,20}) '
+                 rb'programmed=([0-9]{1,20}) ccf=([0-9]{1,20})')
+
+
+def pll_observation(data):
+    lines = [x for x in data.splitlines() if x.startswith(b'dis_pll_')]
+    if len(lines) != 1 or not (m := PLL.fullmatch(lines[0])):
+        return 'invalid-or-missing-pll'
+    rc, en, power, pcw, div, votes, ref, programmed, ccf = (
+        int(x, 16 if i == 3 else 10) for i, x in enumerate(m.groups()))
+    if rc:
+        return f'pll-error={rc} ' + lines[0].decode('ascii')
+    if not (en and power == 1 and 0 < pcw < 1 << 22 and ref == 26000000 and
+            div in (1,2,4,8,16,32,64,128) and votes < 1 << 32):
+        return 'invalid-pll-fields'
+    vco = (ref * pcw + 16383) >> 14
+    if (vco + div - 1) // div != programmed or programmed != ccf:
+        return 'pll-rate-mismatch'
+    rows = [ROW2.fullmatch(x) for x in data.splitlines() if x.startswith(b'dis_ro_v')]
+    if len(rows) != 2 or any(not row or int(row[1]) != n or row[5] != b'0500'
+                             for n, row in enumerate(rows)):
+        return 'pll-mux-mismatch'
+    return 'consistent ' + lines[0].decode('ascii')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)

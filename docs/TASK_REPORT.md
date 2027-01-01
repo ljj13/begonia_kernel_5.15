@@ -6008,3 +6008,10 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - C163 构建 DTB 的顶层 TOPCKGEN、APMIXED 分别为 0x10000000、0x1000c000，均 4 KiB，配置 COMMON_CLK_MT6785=y。非运行中 DT 证明。5.15 mtk_pll_is_prepared 仅核验使能；首次 prepare 可改供电、隔离、使能。原 provider 初始化另有全局写入，不重复初始化。
 - 0204 为特权 boot_state 增加 dis_pll_v1 行，与继承控制器共用 dis_pll_check。核验父链、26 MHz 输入、0x270 使能、0x27c 供电及隔离、0x274 PCW 和后分频，前后检查变化；报告 mm_sel 使能计数。22 位 PCW、8 位整数，按 ceil(input*PCW/(div*16384)) 对比 PLL 和 MM 的 CCF 速率。不能证明 PLL 锁定或电源归属。仅诊断接线，不调用投票入口。
 - 两个 ARM64 对象编译通过，最终诊断对象无时钟投票/改频符号引用。checkpatch 0 错误/警告，264216 个算术样本与驱动两步舍入一致，原 DIS v2 六项 UBSan 联测通过（未覆盖 PLL 硬件）。补丁回放一致：HEAD 6f2d1bfb6d11f33af6a633f021c488922078864b，tree 4fdf35ee9e2e44cce2b74cf183bb42c7f06e5c9c。未完整链接、未上机；下一步核对运行时 provider 可用性和实际速率。
+
+### P3-C.167 — C166 实机与原厂 FDT 时钟路径（2027-01-02）
+
+- 0204 fast Thin-LTO、独立验包与交付比对通过，配置及 dist DTB 与 C163 一致。清单 95ee3e10fd1db0733ea577e409cd351aed863f4574a3330e270aa7ff1b789935，Image b1d80c515c9d17c6727646384c3b541bc46aaee36f22990a5a39f057d1f7e707，dis166 固定 17262592 B / d2444877b289ab35ff1dbda2dde3b80fda303e5ed42ac9d1f8db32e9b7e85c7f。PLL 主机解析独立校验频率、mux 和协议，24 组合成值及反例通过；实验站 50 项模拟回归通过。
+- 无写入预演取消后新会话，相对 bound 23.358 s 实验写成功，38.693 s 在线，54.906 s 受控返回意图、认证 ADB ACK，62.487 s 返回，65.072 s watcher 恢复写成功。首次启动身份判定 unexpected boot identity，未进入新增的五秒稳定期或读回，主程序退出 1。锁定原工具并核对原会话后仅只读接续，双身份、Suzaku、启动完成、green、67108864 B 全读回摘要 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 一致，158.280 s closed。未重写，不算全自动通过。事后细分脱敏异常类别，未放宽条件，25 项回归通过。
+- 两次 v2 MM 请求/STA0/STA1 均 0/0x1f3b/0x3f3b，VPU_CONN 关；PLL 均 -ENODEV，结构体零值无硬件意义。实机启动日志 0.124800 s 报 topckgen@10000000=1、syscon@10000000=0。原厂 mt6785.dts:445、607 指定 mediatek,topckgen 与 mediatek,apmixed；0204 仅查 SoC 前缀，存在匹配缺口，尚不能排除 PLL 父链缺失。
+- 0205 仅当无 SoC 前缀节点时兼容原厂精确路径与 compatible，核验单时钟单元、可用性及固定资源，区分参考时钟和 APMIXED 缺失。两对象 ARM64 编译、checkpatch、补丁回放通过，HEAD 2af89c6ab11a7613a57b05a7dea76cbf570e4076，tree 4773510c19d49906fc72efcd78c34733de95fc4d。0205 尚未完整构建或上机。

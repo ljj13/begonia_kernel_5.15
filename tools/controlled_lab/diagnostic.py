@@ -15,7 +15,7 @@ UP = 'cat /proc/uptime'
 UNAME = 'uname -a'
 LOG = 'dmesg'
 COMMON = ('begonia_wdt_diag','begonia_boot_state','begonia_regulator_diag')
-DIS_PROTOCOL = {'dis161': 1, 'dis163': 2}
+DIS_PROTOCOL = {'dis161': 1, 'dis163': 2, 'dis166': 2}
 EXTRA = {'fast':('begonia_touch_diag','begonia_mt6360_diag'),
          **dict.fromkeys(DIS_PROTOCOL, ('begonia_touch_diag','begonia_mt6360_diag')),
          'touch':('begonia_touch_diag','bus/input/devices'),

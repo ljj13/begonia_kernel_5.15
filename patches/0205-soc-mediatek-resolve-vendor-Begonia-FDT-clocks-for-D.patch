@@ -1,0 +1,77 @@
+From 2af89c6ab11a7613a57b05a7dea76cbf570e4076 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 06:24:20 +0800
+Subject: [PATCH] soc: mediatek: resolve vendor Begonia FDT clocks for DIS
+ checks
+
+---
+ drivers/soc/mediatek/begonia_boot_state.c | 11 ++++++++++-
+ drivers/soc/mediatek/mt6785-dis-pll.h     | 17 +++++++++++++----
+ 2 files changed, 23 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/soc/mediatek/begonia_boot_state.c b/drivers/soc/mediatek/begonia_boot_state.c
+index db38290b0..a519ad2a5 100644
+--- a/drivers/soc/mediatek/begonia_boot_state.c
++++ b/drivers/soc/mediatek/begonia_boot_state.c
+@@ -36,12 +36,21 @@ static void mt6785_dis_pll_show(struct seq_file *m)
+ 	struct dis_pll_sample s = {};
+ 	struct resource res;
+ 	struct clk *mm;
++	u32 cells;
+ 	int ret = -ENODEV;
+ 
+ 	if (!capable(CAP_SYS_RAWIO))
+ 		return;
+ 	args.np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
+-	if (!args.np || !of_device_is_available(args.np) ||
++	if (!args.np) {
++		args.np = of_find_node_by_path("/topckgen@10000000");
++		if (!args.np || !of_device_is_compatible(args.np, "mediatek,topckgen"))
++			goto out;
++	}
++	ret = -EINVAL;
++	if (!of_device_is_available(args.np) ||
++	    of_property_count_u32_elems(args.np, "#clock-cells") != 1 ||
++	    of_property_read_u32(args.np, "#clock-cells", &cells) || cells != 1 ||
+ 	    of_address_to_resource(args.np, 0, &res) || res.start != 0x10000000 ||
+ 	    resource_type(&res) != IORESOURCE_MEM || resource_size(&res) != 0x1000)
+ 		goto out;
+diff --git a/drivers/soc/mediatek/mt6785-dis-pll.h b/drivers/soc/mediatek/mt6785-dis-pll.h
+index 974c7ed05..a060a5306 100644
+--- a/drivers/soc/mediatek/mt6785-dis-pll.h
++++ b/drivers/soc/mediatek/mt6785-dis-pll.h
+@@ -22,8 +22,8 @@ static inline int dis_pll_check(struct clk *mm, struct dis_pll_sample *s)
+ 	struct device_node *np;
+ 	struct resource res;
+ 	void __iomem *base;
+-	u32 con1;
+-	int ret = -ENODEV;
++	u32 con1, cells;
++	int ret = -ENXIO;
+ 
+ 	if (!hw || strcmp(clk_hw_get_name(hw), "mm_sel"))
+ 		return -ENODEV;
+@@ -36,9 +36,18 @@ static inline int dis_pll_check(struct clk *mm, struct dis_pll_sample *s)
+ 		return -ENODEV;
+ 	ref = clk_hw_get_parent(pll);
+ 	if (!ref)
+-		return -ENODEV;
++		return -ENOLINK;
+ 	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-apmixed");
+-	if (!np || !of_device_is_available(np) || of_address_to_resource(np, 0, &res) ||
++	if (!np) {
++		/* LK may supply the original MT6785 FDT, not the dist DTB. */
++		np = of_find_node_by_path("/apmixed@1000c000");
++		if (!np || !of_device_is_compatible(np, "mediatek,apmixed"))
++			goto out;
++	}
++	if (!of_device_is_available(np) ||
++	    of_property_count_u32_elems(np, "#clock-cells") != 1 ||
++	    of_property_read_u32(np, "#clock-cells", &cells) || cells != 1 ||
++	    of_address_to_resource(np, 0, &res) ||
+ 	    res.start != 0x1000c000 || resource_size(&res) != 0x1000 ||
+ 	    resource_type(&res) != IORESOURCE_MEM)
+ 		goto out;
+-- 
+2.43.0
+

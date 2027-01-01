@@ -12,7 +12,8 @@ PROFILES = Path(__file__).resolve().parents[2] / 'scripts/c140_profiles.json'
 NAME = 'boot_EXPERIMENTAL_OFFLINE_ONLY.img'
 
 
-RELEASES = {'c149':'touch', 'c151':'touch', 'c153':'display', 'c159':'touch', 'c161':'fast', 'c163':'fast'}
+RELEASES = {'c149':'touch', 'c151':'touch', 'c153':'display', 'c159':'touch',
+            'c161':'fast', 'c163':'fast', 'c166':'fast'}
 
 
 def release_tag(mode, **flags):

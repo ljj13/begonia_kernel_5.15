@@ -22,8 +22,8 @@ static inline int dis_pll_check(struct clk *mm, struct dis_pll_sample *s)
 	struct device_node *np;
 	struct resource res;
 	void __iomem *base;
-	u32 con1;
-	int ret = -ENODEV;
+	u32 con1, cells;
+	int ret = -ENXIO;
 
 	if (!hw || strcmp(clk_hw_get_name(hw), "mm_sel"))
 		return -ENODEV;
@@ -36,9 +36,18 @@ static inline int dis_pll_check(struct clk *mm, struct dis_pll_sample *s)
 		return -ENODEV;
 	ref = clk_hw_get_parent(pll);
 	if (!ref)
-		return -ENODEV;
+		return -ENOLINK;
 	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-apmixed");
-	if (!np || !of_device_is_available(np) || of_address_to_resource(np, 0, &res) ||
+	if (!np) {
+		/* LK may supply the original MT6785 FDT, not the dist DTB. */
+		np = of_find_node_by_path("/apmixed@1000c000");
+		if (!np || !of_device_is_compatible(np, "mediatek,apmixed"))
+			goto out;
+	}
+	if (!of_device_is_available(np) ||
+	    of_property_count_u32_elems(np, "#clock-cells") != 1 ||
+	    of_property_read_u32(np, "#clock-cells", &cells) || cells != 1 ||
+	    of_address_to_resource(np, 0, &res) ||
 	    res.start != 0x1000c000 || resource_size(&res) != 0x1000 ||
 	    resource_type(&res) != IORESOURCE_MEM)
 		goto out;

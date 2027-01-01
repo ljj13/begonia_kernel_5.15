@@ -67,11 +67,22 @@ def await_stock(db, session, adb, serial, port):
             if r.returncode == 0 and not r.stderr and r.stdout.strip() == b'device':
                 data = _read(adb,serial,port,HEALTH)
                 if data == f'{serial}\n{serial}\nbegonia\n{KERNEL}\n1\ngreen\n':
+                    # Separate the first boot-complete edge from the second
+                    # identity/port check in full(). No retry of the hash.
+                    time.sleep(5)
+                    if time.monotonic() >= deadline:
+                        break
                     return finish(db,session,adb,serial,port)
                 # Early adbd can precede Android completion. A transient orange
                 # is never proof of recovery and cannot authorize readback.
-                j.require(data in (f'{serial}\n{serial}\nbegonia\n{KERNEL}\n{v}\n{state}\n'
-                                    for v in ('','0') for state in ('green','orange')),
-                          'unexpected boot identity')
+                prefix = f'{serial}\n{serial}\nbegonia\n{KERNEL}\n'
+                j.require(data.startswith(prefix), 'unexpected boot identity: device/kernel')
+                fields = data[len(prefix):].split('\n')
+                j.require(len(fields) == 3 and fields[-1] == '', 'unexpected boot identity: shape')
+                done, state, _ = fields
+                j.require(done in ('','0') and state in ('green','orange'),
+                          'unexpected boot identity: completion=' +
+                          (done if done in ('0','1') else 'other') + ' verification=' +
+                          (state if state in ('green','orange') else 'other'))
         time.sleep(1)
     raise TimeoutError('stock not verified; leave journal open')
