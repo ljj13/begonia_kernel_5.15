@@ -2134,11 +2134,55 @@ static const struct mtk_gate_regs mm1_cg_regs = {
 		.ops = &mtk_clk_gate_ops_dummy,	\
 	}
 
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+/* A false positive allows the SMI driver to touch a gated bus. Keep the
+ * vendor active-low RMW and no-disable policy, including on readback error.
+ */
+static int mt6785_smi_gate_enabled(struct clk_hw *hw)
+{
+	struct mtk_clk_gate *cg = to_mtk_clk_gate(hw);
+	u32 val;
+
+	if (regmap_read(cg->regmap, cg->sta_ofs, &val))
+		return 0;
+	return !(val & BIT(cg->bit));
+}
+
+static int mt6785_smi_gate_enable(struct clk_hw *hw)
+{
+	struct mtk_clk_gate *cg = to_mtk_clk_gate(hw);
+	u32 val;
+	int ret;
+
+	ret = regmap_update_bits(cg->regmap, cg->sta_ofs, BIT(cg->bit), 0);
+	if (ret)
+		return ret;
+	ret = regmap_read(cg->regmap, cg->sta_ofs, &val);
+	if (ret)
+		return ret;
+	return val & BIT(cg->bit) ? -EIO : 0;
+}
+
+static const struct clk_ops mt6785_smi_gate_ops = {
+	.is_enabled = mt6785_smi_gate_enabled,
+	.enable = mt6785_smi_gate_enable,
+	.disable = mtk_cg_disable_dummy,
+};
+
+#define GATE_MM0_SMI(_id, _name, _parent, _shift) { \
+	.id = _id, .name = _name, .parent_name = _parent, \
+	.regs = &mm0_cg_regs, .shift = _shift, \
+	.ops = &mt6785_smi_gate_ops, \
+}
+#else
+#define GATE_MM0_SMI GATE_MM0_DUMMY
+#endif
+
 static const struct mtk_gate mm_clks[] __initconst = {
 	/* MM0 */
-	GATE_MM0_DUMMY(MMSYS_SMI_COMMON, "mm_smi_common", "mm_sel", 0),
-	GATE_MM0_DUMMY(MMSYS_SMI_LARB0, "mm_smi_larb0", "mm_sel", 1),
-	GATE_MM0_DUMMY(MMSYS_SMI_LARB1, "mm_smi_larb1", "mm_sel", 2),
+	GATE_MM0_SMI(MMSYS_SMI_COMMON, "mm_smi_common", "mm_sel", 0),
+	GATE_MM0_SMI(MMSYS_SMI_LARB0, "mm_smi_larb0", "mm_sel", 1),
+	GATE_MM0_SMI(MMSYS_SMI_LARB1, "mm_smi_larb1", "mm_sel", 2),
 	GATE_MM0_DUMMY(MMSYS_GALS_COMM0, "mm_gals_comm0", "mm_sel", 3),
 	GATE_MM0_DUMMY(MMSYS_GALS_COMM1, "mm_gals_comm1", "mm_sel", 4),
 
@@ -3512,5 +3556,4 @@ static int __init clk_mt6785_init(void)
 	return 0;
 }
 arch_initcall(clk_mt6785_init);
-
 

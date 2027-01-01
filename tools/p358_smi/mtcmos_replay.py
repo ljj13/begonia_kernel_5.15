@@ -9,12 +9,21 @@ import re
 import subprocess
 import sys
 import tempfile
+import mm_gate
 
 ref = Path(sys.argv[1])
 if subprocess.check_output(['git','hash-object','--no-filters',ref],text=True).strip() != '267f71b974fcdff5ca14895fdae7184e0b01b46d':
     raise SystemExit('unexpected vendor source')
 pg = ref.read_text()
-smi = (Path(__file__).resolve().parents[2]/'kernel/src/drivers/memory/mtk-smi.c').read_text()
+drivers = Path(__file__).resolve().parents[2]/'kernel/src/drivers'
+smi = (drivers/'memory/mtk-smi.c').read_text()
+dt = (drivers/'soc/mediatek/begonia_display_dt.c').read_text()
+if (r'common_extra[] = "apb\0smi\0gals0\0gals1"' not in dt or
+        'clocks[1] = clocks[3] = cpu_to_be32(MMSYS_SMI_COMMON);' not in dt):
+    raise SystemExit('COMMON clock aliases changed')
+gate = ('#define writes gate_writes\n' + mm_gate.PRE +
+        mm_gate.extract((drivers/'clk/mediatek/clk-mt6785.c').read_text(), False) +
+        '\n#undef writes\n')
 start = smi.index('static int mt6785_mm_ready(')
 check = smi[start:smi.index('\n}',start)+2]
 def extract(prefix):
@@ -49,7 +58,6 @@ pre = r'''
 #include <stdlib.h>
 #include <stdbool.h>
 typedef uint32_t u32;
-#define BIT(i) (1u<<(i))
 #define GENMASK(h,l) ((BIT((h)+1)-1)&~(BIT(l)-1))
 #define __iomem
 #define DBG_ID_DIS 1
@@ -73,14 +81,29 @@ struct mtk_smi {
 static unsigned char spm_base[4096],infra_base[4096],common_base[4096];
 static struct mtk_smi dev={spm_base,infra_base,common_base,&mtk_smi_common_mt6785,1,2,3,4,5};
 static struct device supplier={&dev};
-static int held, fail, clamp_reads, drop_way;
+static int held, fail, clamp_reads, drop_way, refs;
 static int clk_prepare_enable(int n) {
     assert(n==held+1);
     if(n==fail) return -EIO;
+    /* APB and SMI vote separately on a single clk_core. */
+    if(n==2 || n==3) {
+        if(!refs) {
+            int rc=gate_enable(&cg0.hw);
+            if(rc) return rc;
+        }
+        refs++;
+    }
     held++;
     return 0;
 }
-static void clk_disable_unprepare(int n) {assert(held==n); held--;}
+static void clk_disable_unprepare(int n) {
+    assert(held==n);
+    if(n==2 || n==3) {
+        assert(refs>0);
+        if(!--refs) gate_disable(&cg0.hw);
+    }
+    held--;
+}
 #define writel(v,p) abort() /* no BUS_SEL writes on this board */
 static u32 readl(void *addr);
 '''
@@ -90,7 +113,8 @@ static int writes, stale_clamp;
 #define spm_read(a) reg[a]
 static u32 readl(void *addr) {
     if (addr==common_base+''' + clamp_offset + r''') {
-        assert(held==5 && !drop_way && !fail);
+        assert(held==5 && refs==2 && !drop_way && !fail && !fault);
+        assert(gate_is_enabled(&cg0.hw));
         clamp_reads++;
         return reg[SMI_COMMON_SMI_CLAMP];
     }
@@ -128,6 +152,7 @@ static void clk_writel(int id,u32 value) {
 '''
 main = r'''
 int main(void) {
+    cg0=(struct mtk_clk_gate){.regmap=1,.sta_ofs=0x100,.bit=0};
     reg[DIS_PWR_CON]=PWR_ON|PWR_ON_2ND|PWR_RST_B;
     reg[PWR_STATUS]=reg[PWR_STATUS_2ND]=DIS_PWR_STA_MASK;
     reg[INFRA_TOPAXI_SI0_CTL_SET]=BIT(6); reg[INFRA_TOPAXI_SI2_CTL]=BIT(5);
@@ -144,19 +169,25 @@ int main(void) {
         assert(!!reg[SMI_COMMON_SMI_CLAMP]==stale_clamp);
         for(fail=1;fail<=5;fail++)
             assert(mtk_smi_common_resume(&supplier)==-EIO && !held && !clamp_reads);
-        fail=0; drop_way=1;
+        fail=0;
+        for(fault=1;fault<=3;fault++) {
+            gate_writes=reads=0;value=UINT32_MAX;
+            assert(mtk_smi_common_resume(&supplier)==(fault==3?-EREMOTEIO:-EIO));
+            assert(!refs && !held && !clamp_reads && gate_writes==1 && reads==(fault!=1));
+        }
+        fault=0;drop_way=1;
         assert(mtk_smi_common_resume(&supplier)==-EBUSY && !held && !clamp_reads);
-        drop_way=0;
+        drop_way=0;gate_writes=0;value=UINT32_MAX;
         int rc=mtk_smi_common_resume(&supplier);
         assert(clamp_reads==1 && rc==(stale_clamp ? -EBUSY : 0));
         if(!rc) assert(held==5 && !mtk_smi_common_suspend(&supplier));
-        assert(!held);
+        assert(!held && !refs && gate_writes==1 && value==~BIT(0));
         printf("26 transition points: clamp=0x%x ready=0 COMMON=%d votes=%d\n",
                reg[SMI_COMMON_SMI_CLAMP],rc,held);
     }
 }
 '''
-code = '\n'.join((pre,macros,'enum {'+','.join(registers)+',REG_COUNT};',check,model,sequence,resume,main))
+code = '\n'.join((gate,pre,macros,'enum {'+','.join(registers)+',REG_COUNT};',check,model,sequence,resume,main))
 with tempfile.TemporaryDirectory() as tmp:
     exe=Path(tmp)/'dis'
     subprocess.run(['cc','-std=gnu11','-Wall','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all',

@@ -12,19 +12,27 @@ PROFILES = Path(__file__).resolve().parents[2] / 'scripts/c140_profiles.json'
 NAME = 'boot_EXPERIMENTAL_OFFLINE_ONLY.img'
 
 
-def release_tag(c149, c151):
-    require(not (c149 and c151), 'conflicting releases')
-    return 'c151' if c151 else 'c149' if c149 else 'c140'
+RELEASES = {'c149':'touch', 'c151':'touch', 'c153':'display'}
 
 
-def pinned(mode, *, c149=False, c151=False):
-    tag = release_tag(c149,c151)
+def release_tag(mode, **flags):
+    require(flags.keys() <= RELEASES.keys() and all(type(v) is bool for v in flags.values()),
+            'invalid release flags')
+    selected = [tag for tag, enabled in flags.items() if enabled]
+    require(len(selected) <= 1, 'conflicting releases')
+    if not selected:
+        return 'c140'
+    require(mode == RELEASES[selected[0]], 'release mode mismatch')
+    return selected[0]
+
+
+def pinned(mode, **flags):
+    tag = release_tag(mode, **flags)
     return json.loads(PROFILES.with_name(tag + '_profiles.json').read_bytes())[mode]
 
 
-def validate(report, mode, profile, *, c149=False, c151=False):
-    tag = release_tag(c149,c151)
-    require(tag == 'c140' or mode == 'touch', 'touch only')
+def validate(report, mode, profile, **flags):
+    tag = release_tag(mode, **flags)
     require(report['schema'] == 'begonia-diagnostic-image-verify/1' and
             report['profile'] == 'combined' and report['verdict'] == 'DIAGNOSTIC_IMAGE_VERIFY_PASS' and
             report['validation_profile']['ramdisk_validation_skipped'] is False, 'not verified')
@@ -47,10 +55,10 @@ def validate(report, mode, profile, *, c149=False, c151=False):
     return image
 
 
-def stage(mode, build, packed, dest, *, c149=False, c151=False):
-    profile = pinned(mode, c149=c149, c151=c151)
+def stage(mode, build, packed, dest, **flags):
+    profile = pinned(mode, **flags)
     report = (packed / 'verify.json').read_bytes()
-    image = validate(json.loads(report), mode, profile, c149=c149, c151=c151)
+    image = validate(json.loads(report), mode, profile, **flags)
     cfg = (build / 'dist/.config').read_bytes()
     require(hashlib.sha256(cfg).hexdigest() == profile['config'], 'config drift')
     src, = (packed / 'image').glob('pack_*/' + NAME)
@@ -80,8 +88,8 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('mode', choices=['fast','touch','power','display'])
     release = ap.add_mutually_exclusive_group()
-    release.add_argument('--c149', action='store_true')
-    release.add_argument('--c151', action='store_true')
+    for tag in RELEASES:
+        release.add_argument('--'+tag, action='store_true')
     for name in ('build','packed','dest'):
         ap.add_argument(name, type=Path)
     stage(**vars(ap.parse_args()))

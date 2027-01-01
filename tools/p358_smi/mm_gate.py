@@ -15,12 +15,16 @@ def capture(src, pattern):
     return found[1]
 
 
-def extract(src):
+def extract(src, legacy):
+    macro = 'GATE_MM0_DUMMY' if legacy else 'GATE_MM0_SMI'
+    if not legacy and (src.count('GATE_MM0_SMI(') != 4 or
+                       '#define GATE_MM0_SMI GATE_MM0_DUMMY' not in src):
+        raise ValueError('unexpected scope of strict gates')
     for i, name in enumerate(('COMMON', 'LARB0', 'LARB1')):
-        line = f'GATE_MM0_DUMMY(MMSYS_SMI_{name}, "mm_smi_{name.lower()}", "mm_sel", {i})'
+        line = f'{macro}(MMSYS_SMI_{name}, "mm_smi_{name.lower()}", "mm_sel", {i})'
         if line not in src:
             raise ValueError(line)
-    gate = capture(src, r'^#define GATE_MM0_DUMMY\(.*?\.ops\s*=\s*&(\w+),')
+    gate = capture(src, rf'^#define {macro}\(.*?\.ops\s*=\s*&(\w+),')
     ops = capture(src, rf'^(?:static )?const struct clk_ops {gate} = \{{(.*?)^\}};')
     code = ''
     for field in ('is_enabled', 'enable', 'disable'):
@@ -63,7 +67,7 @@ int main(void) {
         cg0=(struct mtk_clk_gate){.regmap=1,.sta_ofs=0x100,.bit=i};
         writes=reads=0;value=UINT32_MAX;
         int rc=gate_enable(&cg0.hw), on=gate_is_enabled(&cg0.hw);
-        assert(writes==1 && reads>=1);
+        assert(writes==1 && reads==((LEGACY || fault==1)?1:2));
         assert(value==((fault==1 || fault==2)?UINT32_MAX:~BIT(i)));
         if(!fault) assert(!rc && on==1);
         else if(LEGACY) assert(!rc && on==(fault==3));
@@ -83,7 +87,7 @@ if __name__ == '__main__':
     parser.add_argument('source', type=Path)
     parser.add_argument('--legacy', action='store_true', help='expect original error masking')
     args = parser.parse_args()
-    code = PRE + extract(args.source.read_text()) + POST
+    code = PRE + extract(args.source.read_text(), args.legacy) + POST
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / 'gate'
         subprocess.run(['gcc', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',

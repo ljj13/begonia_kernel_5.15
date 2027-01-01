@@ -18,6 +18,8 @@ BUILDS = {
     'c149': (TREE149, PATCHES149),
     'c151': ('ee9019db57471e0fe4188d359eb29525c2fcacf7',
              'a4aebb3cb0705b381a5fecab736b70edeefe12432ba2be97280e935fe63986ae'),
+    'c153': ('5d97f9082c0c3f68fcf5f42cc13240524d241005',
+             'a203999effbd585e555940e14937412f5aedb88cfe6804604f61a675f94e0088'),
 }
 TARGET = {'fast':'p394_fast', 'touch':'p350_e72', 'power':'p351_fg', 'display':'p342_pq'}
 COMMON = 'BEGONIA_FASTBOOT_LAB RTC_DRV_MT6397 MFD_MT6397 BEGONIA_DT_COMPAT BEGONIA_USB_DT_COMPAT USB_CONFIGFS_ACM USB_CONFIGFS_F_FS LTO_CLANG_THIN'
@@ -36,6 +38,9 @@ CMD = ('ignore_loglevel loglevel=8 clk_ignore_unused cpuidle.off=1 begonia.diag_
 def check_config(mode, data):
     cfg = set(data.decode().splitlines())
     required = set((COMMON + ' ' + REQUIRED[mode]).split())
+    if mode in ('touch', 'display'):
+        required.update(('COMMON_CLK_MT6785','MTK_SMI','BEGONIA_DISPLAY_DT_NATIVE',
+                         'BEGONIA_DSI_PANEL_STRICT','BEGONIA_CSOT_LOCKDOWN'))
     for option in sorted(required | EXCLUSIVE):
         key = 'CONFIG_' + option + '='
         values = {line[len(key):] for line in cfg if line.startswith(key)}
@@ -47,7 +52,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('mode', choices=TARGET)
     release = ap.add_mutually_exclusive_group()
-    for tag in ('c149','c151'):
+    for tag in sorted(BUILDS.keys() - {'c140'}):
         release.add_argument('--'+tag, dest='release', action='store_const', const=tag)
     ap.set_defaults(release='c140')
     variant = ap.add_mutually_exclusive_group()
@@ -56,8 +61,9 @@ def main():
     for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
         ap.add_argument(name, type=Path)
     a = ap.parse_args()
-    if a.release != 'c140' and (a.mode != 'touch' or not a.c148_direct):
-        ap.error('new touch releases require touch and --c148-direct')
+    expected_mode = 'display' if a.release == 'c153' else 'touch'
+    if a.release != 'c140' and (a.mode != expected_mode or not a.c148_direct):
+        ap.error(f'{a.release} requires {expected_mode} and --c148-direct')
     os.umask(0o077)
     base, rd, mode = a.integrated, a.composite, a.mode
     d = base / 'dist'

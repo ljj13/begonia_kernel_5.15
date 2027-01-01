@@ -62,6 +62,11 @@ def pack(out,build,public,fast=False,e72=None,quiet=False,e81=False,retry=False,
         (folder/'identity.json').write_text(json.dumps(dict(mode=name,challenge_first=quiet,files=summary,sha256=checksum),indent=2))
         print(name,len(archive),checksum)
 if __name__=='__main__':
+    if sys.argv[1:] in (['-h'],['--help']):
+        print('ramdisks.py OUT BIN_DIR PUBLIC_KEY [--e72-csot DIR | --e81] '
+              '[--fast-lab] [--challenge-first] [--c141-timeout | --c148-direct]')
+        raise SystemExit(0)
+    if len(sys.argv)<4:raise SystemExit('expected OUT BIN_DIR PUBLIC_KEY; see --help')
     direct=sys.argv[-1:] == ['--c148-direct']
     retry=direct or sys.argv[-1:] == ['--c141-timeout']
     if retry:
