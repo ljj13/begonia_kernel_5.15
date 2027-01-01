@@ -5746,3 +5746,8 @@ C123 与 C124 收尾：CI 53121853562、53124112717 和托管 53121854577、5312
 
 - 补丁 187 common 07c4ad96f75869a971aaac1769d016375520bf1d tree 186c5c706226bf3c738623daf6ef86b5101212a2。依据 mkukuruza 046ff5931370e1888fd36d3ae5af6d86246834af 的 mt6785-pm-domains.h:56–59,199–234 与 include/linux/soc/mediatek/infracfg.h:33–40，MM inverted WAY_EN 要求 SI0 0x200 bit6 和 SI2 0x234 bit5 均置位；不把控制位当成动态更新应答。原厂 COMMON 资源限定 0x14019000/0x1000，时钟与 MM 检查完成后读 CLAMP 0x3c0，掩码 0xdf 任一位有效则撤销投票、返回 -EBUSY，不写 BUS_SEL。不从 LARB 猜读，不主动解除保护。
 - 双树运行实际函数 UBSan：SI0/SI2 失效、COMMON 时钟错误、全部低八位组合、旧平台与写入顺序通过。独立显示 Kleaf Thin-LTO Image 3b57c5d34e194fd6391ef3d77f2d38f8e38520348ff0395c5a9536871c305bd5。尚缺真实 scp-dis 供应者及显示交接验证；检查未使硬件自动上电，未使用手机。
+
+## 165. P3-C.126 — 原生显示 MM 保电模式 CCF 供应者
+
+- 补丁 188 common 4134c66dd237a32f763df40609def90bc9c34417 tree 2beaaf379704ff262be69bbfeae0251f8883c775。仅 CONFIG_BEGONIA_DISPLAY_DT_NATIVE，在 COMMON/LARB 前注册 platform driver。要求 SCPSYS 同时声明 xiaomi,begonia-mm-retained-scpsys 与 mediatek,scpsys、空属性 xiaomi,mm-retained-by-firmware（包括 suspend 期间的外部保电承诺），资源和 clock-cells 正确且无冲突 power-domains。仅导出单参数 3，CCF 父时钟为 clk-mt6785 的 mm_sel，父未到位延迟探测。probe 与 prepare 均检查 MM、TOPAXI 及 WAY_EN。无 SPM 开关、保护解除或虚拟固定时钟。
+- 实际回调 UBSan 双树通过：选择器、孤立父、失电和路径保护，COMMON 回归通过。独立 ARM64 Thin-LTO Image 03d18946fa94a03eeec37ccef3fc7dfe077a0466a0bf7ac96e914b56875b0552；nm 证实 driver、probe、get、prepare 已链接。原厂 DT 无上述保电承诺，未注入该声明，故原厂上不会绑定。此实现是保电条件下的时钟投票，不是能从断电状态启动 MM 的 genpd，未解锁面板读或真机实验。

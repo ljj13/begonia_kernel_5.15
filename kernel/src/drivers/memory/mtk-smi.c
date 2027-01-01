@@ -4,6 +4,7 @@
  * Author: Yong Wu <yong.wu@mediatek.com>
  */
 #include <linux/clk.h>
+#include <linux/clk-provider.h>
 #include <linux/component.h>
 #include <linux/device.h>
 #include <linux/err.h>
@@ -164,6 +165,95 @@ static int mt6785_mm_ready(const struct mtk_smi *smi)
 	}
 	return 0;
 }
+
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+/* Firmware must own MM for the entire boot, including suspend. This CCF
+ * provider votes the real MM mux and admits an already powered domain only.
+ * Never infer a retention guarantee from the current SPM state. */
+struct begonia_mm_hold {
+	struct clk_hw hw;
+	struct mtk_smi status;
+};
+
+static int begonia_mm_prepare(struct clk_hw *hw)
+{
+	struct begonia_mm_hold *hold = container_of(hw, struct begonia_mm_hold, hw);
+
+	if (!clk_hw_get_parent(hw))
+		return -ENODEV;
+	return mt6785_mm_ready(&hold->status);
+}
+
+static const struct clk_ops begonia_mm_ops = {
+	.prepare = begonia_mm_prepare,
+};
+
+static struct clk_hw *begonia_mm_get(struct of_phandle_args *args, void *data)
+{
+	if (args->args_count != 1 || args->args[0] != 3)
+		return ERR_PTR(-ENOENT);
+	return data;
+}
+
+static int begonia_mm_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct device_node *np = dev->of_node;
+	const char *parent = "mm_sel";
+	struct clk_init_data init = {
+		.name = "begonia_mm_retained",
+		.ops = &begonia_mm_ops,
+		.parent_names = &parent,
+		.num_parents = 1,
+	};
+	struct begonia_mm_hold *hold;
+	struct resource infra, spm;
+	u32 cells;
+	int ret, len;
+
+	if (!of_device_is_compatible(np, "mediatek,scpsys") ||
+	    !of_find_property(np, "xiaomi,mm-retained-by-firmware", &len) || len ||
+	    of_find_property(np, "power-domains", NULL) ||
+	    of_property_count_u32_elems(np, "#clock-cells") != 1 ||
+	    of_property_read_u32(np, "#clock-cells", &cells) || cells != 1 ||
+	    of_address_to_resource(np, 0, &infra) || infra.start != 0x10001000 ||
+	    resource_size(&infra) != 0x1000 ||
+	    of_address_to_resource(np, 1, &spm) || spm.start != 0x10006000 ||
+	    resource_size(&spm) != 0x1000)
+		return -EINVAL;
+	hold = devm_kzalloc(dev, sizeof(*hold), GFP_KERNEL);
+	if (!hold)
+		return -ENOMEM;
+	hold->status.mm_infra = devm_ioremap(dev, infra.start, resource_size(&infra));
+	hold->status.mm_spm = devm_ioremap(dev, spm.start, resource_size(&spm));
+	if (!hold->status.mm_infra || !hold->status.mm_spm)
+		return -ENOMEM;
+	ret = mt6785_mm_ready(&hold->status);
+	if (ret)
+		return ret;
+	hold->hw.init = &init;
+	ret = devm_clk_hw_register(dev, &hold->hw);
+	if (ret)
+		return ret;
+	if (!clk_hw_get_parent(&hold->hw))
+		return -EPROBE_DEFER;
+	return devm_of_clk_add_hw_provider(dev, begonia_mm_get, &hold->hw);
+}
+
+static const struct of_device_id begonia_mm_ids[] = {
+	{ .compatible = "xiaomi,begonia-mm-retained-scpsys" },
+	{ }
+};
+
+static struct platform_driver begonia_mm_driver = {
+	.probe = begonia_mm_probe,
+	.driver = {
+		.name = "begonia-mm-retained",
+		.of_match_table = begonia_mm_ids,
+		.suppress_bind_attrs = true,
+	},
+};
+#endif
 
 static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 {
@@ -801,6 +891,9 @@ static struct platform_driver mtk_smi_common_driver = {
 };
 
 static struct platform_driver * const smidrivers[] = {
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+	&begonia_mm_driver,
+#endif
 	&mtk_smi_common_driver,
 	&mtk_smi_larb_driver,
 };

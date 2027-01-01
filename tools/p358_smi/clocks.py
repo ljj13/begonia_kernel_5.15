@@ -6,11 +6,21 @@ import subprocess, sys
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]/'kernel/src'
 s = (root/'drivers/memory/mtk-smi.c').read_text()
 body = s[s.index('static int mt6785_mm_ready('):s.index('int mtk_smi_larb_get(')]
+body = body[:body.index('static int begonia_mm_probe(')] + body[body.index('#endif\n\nstatic int mtk_smi_clk_enable('):]
 fixture = r'''
 #include <assert.h>
 #include <stdio.h>
 struct clk { int id; };
 #include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#define CONFIG_BEGONIA_DISPLAY_DT_NATIVE 1
+#define ERR_PTR(n) ((void *)(intptr_t)(n))
+#define container_of(p,t,f) ((t *)((char *)(p)-offsetof(t,f)))
+struct of_phandle_args { int args_count; unsigned args[2]; };
+struct clk_hw { int attached; };
+struct clk_ops { int (*prepare)(struct clk_hw *); };
+static struct clk_hw *clk_hw_get_parent(struct clk_hw *h){return h->attached?h:NULL;}
 #define __iomem
 #define BIT(x) (1u<<(x))
 #define GENMASK(h,l) ((BIT((h)+1)-1)&~(BIT(l)-1))
@@ -94,7 +104,20 @@ int main(void) {
         assert(mtk_smi_clk_enable(&m)==-EBUSY);
         assert(!top && attempts==(way_fault<=4?1:5));
     }
-    puts("PASS TOPAXI three STA1 banks, SI0/SI2 ways, pre/post MM and five-clock unwind");
+    struct begonia_mm_hold hold={.status=m};
+    for(int count=0;count<=2;count++) for(unsigned id=0;id<32;id++) {
+        struct of_phandle_args a={count,{id,0}};
+        assert(begonia_mm_get(&a,&hold.hw)==(count==1 && id==3?&hold.hw:ERR_PTR(-ENOENT)));
+    }
+    assert(begonia_mm_ops.prepare(&hold.hw)==-ENODEV);
+    hold.hw.attached=1;
+    way_fault=reads=bus_reads=way_reads=0;
+    assert(!begonia_mm_ops.prepare(&hold.hw) && reads==6);
+    reads=bus_reads=way_reads=0; way_fault=3;
+    assert(begonia_mm_ops.prepare(&hold.hw)==-EBUSY);
+    reads=bus_reads=way_reads=way_fault=0;fault=1;flip=8;
+    assert(begonia_mm_ops.prepare(&hold.hw)==-EHOSTDOWN);
+    puts("PASS CCF selector, orphan and MM prepare; TOPAXI, SI0/SI2 and clock unwind");
 }
 '''
 with TemporaryDirectory() as tmp:
