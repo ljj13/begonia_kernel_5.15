@@ -5715,3 +5715,10 @@ C119 收尾：70a37cc2 CI 53110416359、托管全编译 53110417125 成功；Win
 - 补丁 182，common d8c40299dc4c49faf209437d6c21f4e1c156bfc9，tree b16b6506aa00eb864367b48cf8a4d5e90a2bfdc6。E9 记录 PID1 直接启动的 /system/bin/surfaceflinger，以及从已跟踪 Zygote 继承进程映像的 leader 自改名 com.android.systemui / ndroid.systemui 线索。按 TGID 与启动时刻关联 leader 退出；重 exec 清除旧代，记录次数、时间、原始退出码、时长和槽位溢出，限速打印，不输出任意进程名。不是应用认证、末线程死亡或桌面就绪证明。
 - 快照与 common 两套头文件回归通过，原 2322 检查零失败，新增重启、重复、PID 复用、容量和谱系测试通过。build-integrated.sh android 实际 Kleaf Thin-LTO，Image 57549add8b274da400c62d49c85d7f3438030c59ac0163847b73241d24926aff，vmlinux 确认 e9_display_summary 和 e9_display_work_fn。
 - `bash scripts/pack-e9.sh STOCK INTEGRATED_BUILD_ROOT NEW_OUT` 约束独立目标、SELinux、补丁清单、原厂 ramdisk 字节一致和追加参数。结构验证 15/15，18110464 B SHA256 b677b5a9956e752cb90be8db8dd143c073f98f71775357793cf917a427591b0c。仅 UNSIGNED_PRE_SIGN_ONLY，未验证 AVB、禁止写入，§148 的信任链阻塞不变。未启动系统、未连接手机。
+C120 收尾：ad4869e4 CI 53112599998、托管全编译 53112601048 成功，Windows 11/11。
+
+## 160. P3-C.121 — 独立 native DRM：OVL0 / RDMA0 绑定 LARB0
+
+- 补丁 183，common 5f44c67a1c18bc21a4f955667c61ee13279ea4c5，tree e5ff9281ed6f32c985da92fafaa2306a206b56d4。原厂 dispsys 双引用及 smi-id 0/1、寄存器 14017000/14018000 对照 §P6 端口表（OVL0 3/1、RDMA0 6 均属 LARB0）和 mkukuruza 046ff593 mt6785.dtsi。仅 native 正规化路径为两个已核实 vendor block 补 mediatek,larb；要求两侧 phandle、地址、类型与 ID 匹配，拒绝带 status 的非原始拓扑，不覆盖已有 larb 或 iommus。
+- 保存的 252393 B FDT 实跑：两个引用均解析为真实 LARB0；safe 不生成，错 ID、禁用、已有引用与外来 IOMMU 四种情况均未覆盖，原 95/95 通过。独立 display 目标 p342_pq Kleaf Thin-LTO Image 314b550d592c8f1ab4ae5407a1085b540a0de17207b7e4613f2d5c010fa90802；确认 native、MTK_SMI、MTK_IOMMU、DRM_MEDIATEK 均 y，DRM/DSI/IOMMU/LARB probe 与新增字符串在产物内。
+- 仅消除缺引用这一处 -EINVAL 前提。未对供应者写入时钟、地址翻译或电源配置，也未授权面板读取；不代表 SMI/M4U 已绑定、显示工作或已经获得 lockdown。仅内核开发产物，未接触手机。

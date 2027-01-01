@@ -239,6 +239,20 @@ static void run_live_test(const char *dtb_path)
 
 	/* The verified LK framebuffer is present in both configurations. */
 	CHECK(has_simplefb(final));
+	for (i = 0; i < 2; i++) {
+		int n = fdt_path_offset(final, i ? "/disp_rdma0@1400b000" : "/disp_ovl0@14008000");
+		int sz;
+		const fdt32_t *ref = fdt_getprop(final, n, "mediatek,larb", &sz);
+
+		CHECK(n >= 0);
+#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+		CHECK(ref && sz == 4 && fdt_node_offset_by_phandle(final, fdt32_to_cpu(*ref)) ==
+		      fdt_path_offset(final, "/smi_larb0@14017000"));
+#else
+		CHECK(!ref);
+#endif
+		CHECK(!fdt_getprop(final, n, "iommus", NULL));
+	}
 
 #ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
 	/* Positive control: opt-in native normalization adds every binding. */
@@ -265,6 +279,32 @@ static void run_live_test(const char *dtb_path)
 	CHECK(port >= 0);
 	ep = fdt_subnode_offset(final, port, "endpoint");
 	CHECK(ep >= 0);
+	/* Exercise the exact normalizer on private copies of the vendor blob. */
+	for (i = 0; i < 4; i++) {
+		extern int begonia_display_dt_normalize(void *, bool *);
+		void *copy = malloc(file_len + 16384);
+		const char *path = "/disp_ovl0@14008000";
+		const fdt32_t *ref;
+		bool changed = false;
+		int n, sz;
+		CHECK(copy && !fdt_open_into(snapshot, copy, file_len + 16384));
+		n = fdt_path_offset(copy, "/smi_larb1@14018000");
+		if (i == 0)
+			CHECK(!fdt_setprop_u32(copy, n, "mediatek,smi-id", 0));
+		if (i == 1)
+			CHECK(!fdt_setprop_string(copy, n, "status", "disabled"));
+		n = fdt_path_offset(copy, path);
+		if (i == 2)
+			CHECK(!fdt_setprop_u32(copy, n, "mediatek,larb", 0x1234));
+		if (i == 3)
+			CHECK(!fdt_setprop_u32(copy, n, "iommus", 0x5678));
+		CHECK(!begonia_display_dt_normalize(copy, &changed) && changed);
+		n = fdt_path_offset(copy, path);
+		CHECK(compat_has(copy, n, "mediatek,mt6785-disp-ovl"));
+		ref = fdt_getprop(copy, n, "mediatek,larb", &sz);
+		CHECK(i == 2 ? ref && sz == 4 && fdt32_to_cpu(*ref) == 0x1234 : !ref);
+		free(copy);
+	}
 	printf("PASS [%s]: simplefb + 6 native compatibles + CSOT panel graph (fdt-byte-delta=%d)\n",
 	       mode_name,
 	       fdt_totalsize(final) - (int)file_len);

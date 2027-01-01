@@ -642,6 +642,43 @@ static bool __init disp_phy_ready(const void *fdt, u32 *phandle)
 /* disp_ovl0@14008000 / disp_rdma0@1400b000                           */
 /* ------------------------------------------------------------------ */
 
+/* MT6785 OVL0 (ports 3/1) and RDMA0 (port 6) both use LARB0.
+ * Validate the complete vendor display pair; never infer it from an
+ * arbitrary first phandle. This does not enable SMI or configure M4U.
+ */
+static bool __init disp_vendor_larb0(const void *fdt, __be32 *out)
+{
+	static const char * const paths[] = {
+		"/smi_larb0@14017000", "/smi_larb1@14018000",
+	};
+	static const char * const names[] = {
+		"mediatek,smi_larb0", "mediatek,smi_larb1",
+	};
+	int node = fdt_path_offset(fdt, "/dispsys"), len;
+	const __be32 *refs, *id;
+	unsigned int i;
+
+	if (node < 0 || fdt_node_check_compatible(fdt, node, "mediatek,dispsys"))
+		return false;
+	refs = fdt_getprop(fdt, node, "mediatek,larb", &len);
+	if (!refs || len != 2 * sizeof(*refs) || refs[0] == refs[1])
+		return false;
+	for (i = 0; i < ARRAY_SIZE(paths); i++) {
+		node = fdt_path_offset(fdt, paths[i]);
+		if (node < 0 || !refs[i] ||
+		    disp_node_phandle(fdt, node) != fdt32_to_cpu(refs[i]) ||
+		    fdt_node_check_compatible(fdt, node, names[i]) ||
+		    disp_reg_check(fdt, node, 0x14017000 + i * 0x1000, DISP_REG_SIZE) ||
+		    fdt_getprop(fdt, node, "status", NULL))
+			return false;
+		id = fdt_getprop(fdt, node, "mediatek,smi-id", &len);
+		if (!id || len != sizeof(*id) || fdt32_to_cpu(*id) != i)
+			return false;
+	}
+	*out = refs[0];
+	return true;
+}
+
 static int __init disp_norm_block(void *fdt, const char *path,
 				  const char *vendor, const char *target,
 				  const char *label, u64 base, u32 clk_id,
@@ -681,6 +718,22 @@ static int __init disp_norm_block(void *fdt, const char *path,
 	if (disp_conflict(fdt, node, "clocks", clocks, sizeof(clocks))) {
 		disp_skip(label, "existing clocks property conflicts with mmsys gate");
 		return 0;
+	}
+	if (!fdt_getprop(fdt, node, "mediatek,larb", NULL) &&
+	    !fdt_getprop(fdt, node, "iommus", NULL) &&
+	    node == fdt_path_offset(fdt, path) && disp_compat_has(compat, len, vendor)) {
+		__be32 larb;
+
+		if (disp_vendor_larb0(fdt, &larb)) {
+			err = disp_set_exact(fdt, node, "mediatek,larb", &larb,
+					     sizeof(larb), &applied);
+			if (err)
+				return err;
+			if (applied) {
+				*changed = true;
+				disp_log(fdt, node, "mediatek,larb = <&larb0>");
+			}
+		}
 	}
 	err = disp_add_compat_prop(fdt, node, vendor, target, label, changed);
 	if (err)
