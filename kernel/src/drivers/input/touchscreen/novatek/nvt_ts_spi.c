@@ -1568,21 +1568,7 @@ static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
 	    of_property_count_u32_elems(np, "novatek,config-array-size") != 1 ||
 	    of_property_read_u32(np, "novatek,config-array-size", &n) || n != 2)
 		return -EINVAL;
-	lockdown = of_get_property(of_chosen, "novatek,lockdown-info", &len);
-#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
-	ret = nvt_panel_read(ts->dev->of_node, measured, sizeof(measured));
-	if (ret)
-		return ret;
-	if (of_find_property(of_chosen, "novatek,lockdown-info", NULL) &&
-	    (!lockdown || len != sizeof(measured) ||
-	     memcmp(lockdown, measured, sizeof(measured))))
-		return -EINVAL;
-	lockdown = measured;
-	len = sizeof(measured);
-#endif
-	index = nvt_panel_index(lockdown, len);
-	if (index < 0)
-		return index;
+	/* Reject broken static wiring before arming the late DSI waiter. */
 	for_each_available_child_of_node(np, child) {
 		const char *name;
 		u32 vendor, maker;
@@ -1615,18 +1601,38 @@ static int nvt_match_panel(struct nvt_ts_data *ts, struct device_node *np)
 	}
 	if (seen != 3)
 		return -EINVAL;
-	ts->nr_cfg = 2;
 #ifdef CONFIG_BEGONIA_E72_PANEL
 	{
 		int tag_len = 0;
 		const u8 *tag = of_get_property(of_chosen, "atag,videolfb", &tag_len);
 
 		/* LK can veto a mismatch but never selects a firmware. */
-		if (index != 0 || !nvt_e72_csot(tag, tag_len))
+		if (!nvt_e72_csot(tag, tag_len))
 			return -EINVAL;
-		memcpy(ts->measured_panel, measured, sizeof(measured));
 	}
 #endif
+	lockdown = of_get_property(of_chosen, "novatek,lockdown-info", &len);
+#if IS_ENABLED(CONFIG_BEGONIA_CSOT_LOCKDOWN)
+	if (lockdown ? len != sizeof(measured) :
+	    !!of_find_property(of_chosen, "novatek,lockdown-info", NULL))
+		return -EINVAL;
+	ret = nvt_panel_read(ts->dev->of_node, measured, sizeof(measured));
+	if (ret)
+		return ret;
+	if (lockdown && memcmp(lockdown, measured, sizeof(measured)))
+		return -EINVAL;
+	lockdown = measured;
+	len = sizeof(measured);
+#endif
+	index = nvt_panel_index(lockdown, len);
+	if (index < 0)
+		return index;
+#ifdef CONFIG_BEGONIA_E72_PANEL
+	if (index != 0)
+		return -EINVAL;
+	memcpy(ts->measured_panel, measured, sizeof(measured));
+#endif
+	ts->nr_cfg = 2;
 	ts->cfg_index = index;
 	strscpy(ts->fw_name, names[index], sizeof(ts->fw_name));
 	return 0;
@@ -1697,11 +1703,15 @@ static int nvt_parse_dt(struct nvt_ts_data *ts, struct device_node *np)
 
 	if (!IS_ENABLED(CONFIG_BEGONIA_TOUCH_ID_ONLY)) {
 		ret = nvt_match_panel(ts, np);
-		sel_reason = ret ? "missing lockdown or conflicting panel config" :
-				   "display lockdown and vendor DT matched";
+		if (ret == -EPROBE_DEFER)
+			sel_reason = "static config valid; awaiting live panel";
+		else
+			sel_reason = ret ? "missing lockdown or conflicting panel config" :
+					   "display lockdown and vendor DT matched";
 		begonia_touch_diag_set_fw_selection(ts->fw_name, sel_reason,
 						    ret ? -1 : ts->cfg_index, ts->nr_cfg);
 		begonia_touch_diag_set_ladder(NVT_LAD_T11_FW_SELECT,
+					      ret == -EPROBE_DEFER ? NVT_LAD_RUNNING :
 					      ret ? NVT_LAD_FAIL : NVT_LAD_PASS,
 					      ret, sel_reason);
 		return ret;
@@ -2302,6 +2312,8 @@ static int nvt_ts_probe_common(struct nvt_ts_data *ts, struct device *dev,
 	ret = nvt_parse_dt(ts, config_np);
 	if (ret) {
 		begonia_touch_diag_stage_result(NVT_T05_DT_CONFIG, ret,
+					       ret == -EPROBE_DEFER ?
+					       "waiting for GPIO or panel provider" :
 					       "DT/firmware-config selection rejected");
 		goto fail;
 	}
@@ -2742,7 +2754,9 @@ fail:
 		if (park && ret == -ENODEV)
 			ret = park;
 	}
-	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL, ret,
+	begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE,
+				      ret == -EPROBE_DEFER ? NVT_LAD_RUNNING : NVT_LAD_FAIL,
+				      ret, ret == -EPROBE_DEFER ? "probe deferred" :
 				      "probe exited with error; inspect prior layers");
 	if (config_np)
 		of_node_put(config_np);
@@ -3008,9 +3022,7 @@ static int nvt_ts_spi_probe(struct spi_device *spi)
 	spi_set_drvdata(spi, ts);
 	ret = nvt_ts_probe_common(ts, &spi->dev, spi->dev.of_node);
 	if (ret) {
-		begonia_touch_diag_set_ladder(NVT_LAD_T04_PROBE, NVT_LAD_FAIL,
-					      ret,
-					      "probe exited with error; inspect prior layers");
+		/* The common path already recorded failure versus deferral. */
 		spi_set_drvdata(spi, NULL);
 		nvt_release_owner(spi);
 		return ret;

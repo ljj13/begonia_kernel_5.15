@@ -11,6 +11,8 @@ import sys
 SCRIPTS = Path(__file__).resolve().parents[2] / 'scripts'
 TREE = 'af931df012d2f27bf7c2944d19cc63a045c60540'
 PATCHES = 'b1fb8ce624d01cba4df450cb82fa1261071e55545365793f6f58783e8f5399ca'
+TREE149 = 'e71e513ef12123118d18b51f3bc0d310d80fb4bd'
+PATCHES149 = '894742333568f5651423c429c7d1c07d3c8807a8caffa847c745d373140a255e'
 TARGET = {'fast':'p394_fast', 'touch':'p350_e72', 'power':'p351_fg', 'display':'p342_pq'}
 COMMON = 'BEGONIA_FASTBOOT_LAB RTC_DRV_MT6397 MFD_MT6397 BEGONIA_DT_COMPAT BEGONIA_USB_DT_COMPAT USB_CONFIGFS_ACM USB_CONFIGFS_F_FS LTO_CLANG_THIN'
 REQUIRED = {
@@ -38,26 +40,34 @@ def check_config(mode, data):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('mode', choices=TARGET)
+    ap.add_argument('--c149', action='store_true')
     variant = ap.add_mutually_exclusive_group()
     variant.add_argument('--c141-timeout', action='store_true')
     variant.add_argument('--c148-direct', action='store_true')
     for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
         ap.add_argument(name, type=Path)
     a = ap.parse_args()
+    if a.c149 and (a.mode != 'touch' or not a.c148_direct):
+        ap.error('C149 requires touch and --c148-direct')
     os.umask(0o077)
     base, rd, mode = a.integrated, a.composite, a.mode
     d = base / 'dist'
-    info = f'profile={mode}\ntarget=//common:kernel_aarch64_begonia_{TARGET[mode]}_dist\ntree={TREE}\nlto=thin\n'
+    tree, series = (TREE149, PATCHES149) if a.c149 else (TREE, PATCHES)
+    info = f'profile={mode}\ntarget=//common:kernel_aarch64_begonia_{TARGET[mode]}_dist\ntree={tree}\nlto=thin\n'
     if (base / 'build.info').read_bytes() != info.encode():
         raise ValueError('wrong target or source tree')
-    patches = base / 'patches.sha256'
-    if hashlib.sha256(patches.read_bytes()).hexdigest() != PATCHES:
+    patches = (base / 'patches.sha256').read_bytes()
+    if hashlib.sha256(patches).hexdigest() != series:
         raise ValueError('wrong patch series')
     py = [sys.executable, '-B']
-    sp.run([*py, SCRIPTS / 'patch_manifest.py', '--check', patches], check=True)
+    # Only the complete pinned historical series may be a prefix of today's tree.
+    current = sp.check_output([*py, SCRIPTS / 'patch_manifest.py'])
+    if current != patches and (a.c149 or not current.startswith(patches)):
+        raise ValueError('local patch series mismatch')
     cfg = (d / '.config').read_bytes()
     check_config(mode, cfg)
-    pins = json.loads((SCRIPTS / 'c140_profiles.json').read_bytes())[mode]
+    profiles = 'c149_profiles.json' if a.c149 else 'c140_profiles.json'
+    pins = json.loads((SCRIPTS / profiles).read_bytes())[mode]
     if hashlib.sha256(cfg).hexdigest() != pins['config']:
         raise ValueError('config mismatch')
     identity = json.loads((rd / 'identity.json').read_bytes())
@@ -75,6 +85,8 @@ def main():
         flags.append('--c141-timeout')
     if a.c148_direct:
         flags.append('--c148-direct')
+    if a.c149:
+        flags.append('--c149')
     with (a.out / 'verify.log').open('x') as log:
         sp.run([*py, SCRIPTS / 'verify_diag_boot_image.py', *shared, '--image', image,
                 '--kernel-gz', d / 'Image.gz', '--kernel-image', d / 'Image', '--initramfs', ramdisk,

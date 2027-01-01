@@ -12,7 +12,8 @@ PROFILES = Path(__file__).resolve().parents[2] / 'scripts/c140_profiles.json'
 NAME = 'boot_EXPERIMENTAL_OFFLINE_ONLY.img'
 
 
-def validate(report, mode, profile):
+def validate(report, mode, profile, *, c149=False):
+    require(not c149 or mode == 'touch', 'C149 only supports touch')
     require(report['schema'] == 'begonia-diagnostic-image-verify/1' and
             report['profile'] == 'combined' and report['verdict'] == 'DIAGNOSTIC_IMAGE_VERIFY_PASS' and
             report['validation_profile']['ramdisk_validation_skipped'] is False, 'not verified')
@@ -20,10 +21,11 @@ def validate(report, mode, profile):
     names = {r['name'] for r in checks}
     require(report['failed'] == 0 and report['passed'] == report['checks_total'] == len(checks)
             and all(r['result'] == 'PASS' for r in checks), 'partial report')
-    required = {'c140_stock','c140_board','c140_init','c140_bin/adbd','c140_bin/diag-service',
+    required = {'c140_stock','c140_board','c140_bin/adbd','c140_bin/diag-service',
                 'adb_host_pinned','adb_reboot_pair','cmdline_fast_lab_only','adb_profile'}
-    require(required <= names and {s for s in names if s.startswith('c140_') and s.endswith('_kernel')}
-            == {f'c140_{mode}_kernel'}, 'wrong build')
+    pair = {'c149_touch_kernel','c148_direct_init'} if c149 else {f'c140_{mode}_kernel','c140_init'}
+    require(required <= names and {s for s in names if s.endswith(('_kernel','_init'))} == pair,
+            'wrong build')
     firmware = {'c140_touch_firmware_profile','e72_csot_raw_identity','e72_csot_version'}
     require(names & firmware == (firmware if mode == 'touch' else set()), 'firmware isolation')
     stock = report['sources']['stock']
@@ -34,10 +36,11 @@ def validate(report, mode, profile):
     return image
 
 
-def stage(mode, build, packed, dest):
-    profile = json.loads(PROFILES.read_bytes())[mode]
+def stage(mode, build, packed, dest, *, c149=False):
+    profiles = PROFILES.with_name('c149_profiles.json') if c149 else PROFILES
+    profile = json.loads(profiles.read_bytes())[mode]
     report = (packed / 'verify.json').read_bytes()
-    image = validate(json.loads(report), mode, profile)
+    image = validate(json.loads(report), mode, profile, c149=c149)
     cfg = (build / 'dist/.config').read_bytes()
     require(hashlib.sha256(cfg).hexdigest() == profile['config'], 'config drift')
     src, = (packed / 'image').glob('pack_*/' + NAME)
@@ -66,6 +69,7 @@ def stage(mode, build, packed, dest):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('mode', choices=['fast','touch','power','display'])
+    ap.add_argument('--c149', action='store_true')
     for name in ('build','packed','dest'):
         ap.add_argument(name, type=Path)
     stage(**vars(ap.parse_args()))

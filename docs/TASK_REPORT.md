@@ -5889,3 +5889,10 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - a8629ef5 CI 53176232519 成功。C141 超时在 RTC ready 后仍生成完整报告并发送 ACM；新增显式 --c148-direct，仅允许 FAST composite challenge-first + timeout retry，主机静默或启动超时且 ACT_FAST 通过 exit_ready 后跳过末次报告、快照和 END，直接解绑并单次 RESTART2 bootloader。认证 ADB 请求分支不变；C141 重编译 cmp 相同。
 - ARM64 QEMU 实际循环替换时钟、RTC、USB 与重启 syscall，C141 5/5、C148 8/8，含断开 ADB 对端、两类超时、RTC 两次拒绝。Windows USB 轨迹 6/6：假设启动 30s、离线 10s，末次 ACM 310s + 900s 静默及启动 1800s 情形分别在 1251s、1841s 得到候选；无返回在 2100s 拒绝。非实测时延，不保证主循环卡死、早期 panic、RTC 失败、USB 未出现或解绑阻塞可恢复。
 - WSL ~/projects/p3148_touch_pack01，复用 0190 touch 和已验证 CSOT fw01，190 补丁全缓存，独立验包 74/74；init 0a081a9d1f6123b9893b233135a6f2a06494e3331bdb91d2423a520782325516，离线 boot 17467392 B，352824af9c69a62d855ebb75baa85f3b0c4c8fbfc6e9a1098b0c78db1b7ffbe5。未开放写入，未操作真机。
+
+## 188. P3-C.149 — E7.2 等待面板前核验两套配置（2027-01-02）
+
+- c261696f CI 53176845235 成功。0191 common 64feb96f9dfa437514e69b32427db17bde3ad075，tree e71e513ef12123118d18b51f3bc0d310d80fb4bd，独立索引从 0190 回放一致。Novatek 先核对两套 cfg、E7.2 LK veto 和可选 lockdown 长度，再等待 DSI；T11/T04 区分 -EPROBE_DEFER 与失败。仅凭静态信息不选固件，仍需实时 8 字节和 CSOT index 0，未开放 Tianma 下载。
+- 指定 stock 真机只读：tools/controlled_lab/touch_dt.py 核对 ts_novatek 及 pinctrl 实际 phandle，CSOT 53/42 fw01、Tianma 46/36 fw02，5 MHz，GPIO2 reset、GPIO1 IRQ flags 0x2001，active/suspend 各两组 mux 引用一致。只是 DT，不表示实际电平、休眠切换或 5.15 IRQ 成功。未重启、未刷机。主机异常测试 3 组通过。
+- 实际 nvt_match_panel + 合成 OF/DSI，UBSan 13/13：7 静态拒绝不读面板、匹配缓存也须等待、2 实测模拟成功、3 实测模拟拒绝。源码契约 3/3、CSOT 发布故障回放通过；加入 CI。MM 保电及真实 DSI 仍待解决。
+- Kleaf touch ThinLTO ~/projects/p3149_touch01 通过，首次 190 缓存 + 1 新读，后续 191 全缓存；配置、DTB 未变。复用 C148 ramdisk，pack_c140.py touch --c149 --c148-direct，独立 74/74，Windows __gki_deliver/p3c149_touch_offline_64feb96f/touch，17465344 B，2564b9819e4b12ac0866b750577d7c62546f63462b903fa65d155ca98fb125fb。历史四目标报告兼容，C141/C148 不可冒充 C149。仅离线交付。

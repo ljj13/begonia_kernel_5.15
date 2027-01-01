@@ -17,9 +17,11 @@ class LockdownContract(unittest.TestCase):
     def test_live_selection_and_lk_veto(self):
         match = body('nvt_match_panel')
         self.assertRegex(match, r'nvt_panel_read\([^;]+;\s*if \(ret\)\s*return ret;')
-        checks = ['memcmp(lockdown, measured, sizeof(measured))', 'lockdown = measured;',
+        checks = ['if (seen != 3)', 'if (!nvt_e72_csot(tag, tag_len))',
+                  'len != sizeof(measured)', 'ret = nvt_panel_read(',
+                  'memcmp(lockdown, measured, sizeof(measured))', 'lockdown = measured;',
                   'index = nvt_panel_index(lockdown, len);',
-                  'if (index != 0 || !nvt_e72_csot(tag, tag_len))',
+                  'if (index != 0)',
                   'memcpy(ts->measured_panel, measured, sizeof(measured));',
                   'ts->cfg_index = index;']
         positions = [match.index(check) for check in checks]
