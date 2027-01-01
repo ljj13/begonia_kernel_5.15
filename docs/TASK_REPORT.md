@@ -5938,3 +5938,8 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 24fed153 CI 53188997449 成功。5.15 drivers/base/core.c:1463 device_links_busy 忽略非 managed 链接，dd.c:1243 解绑时先释放供应者锁再拆消费者。0197 在原生 LARB0 probe 以 device_trylock 检查 COMMON 已绑定、驱动及资源，再建 PM_RUNTIME | AUTOREMOVE_CONSUMER 链接；争用或解绑 defer，component_add 失败和 remove 不手删托管链接。其余平台保留 stateless。LARB resume 恢复端口前、active get 返回前复核 COMMON PM、MM 保护、门控及 COMMON+0x3c0 & 0xdf。未写 CLAMP。
 - supplier.py 执行真实链接函数、probe 后半、remove 与 resume，模拟驱动核心和 PM，双路径资源错误及 256 种 CLAMP 低字节通过。active 双配置、ports、clocks、common、原厂 DIS 回放通过；新增三项 CI。未覆盖真实并发解绑、锁争用后再次 probe、系统睡眠或硬件持续保电，不能认定真机已可安全访问。
 - common 694f592052d716da04134c922b2eb3b093a2f1cd，tree 114f0ae426acce292eeade0b2915860432b27688，独立回放及 HEAD~197 通过。Kleaf display ~/projects/p3156_display01 成功，196 缓存 1 新读，复核 197 缓存。Image 8ecb5188bf892affc9d36df5893c44ce834d223787d8af60ad5efd3ad47d1577，配置和板 DTB 同 C153。ARM64 反汇编确认 get 与 resume 两处内联检查均在 mt6785_smi_live 非零返回时跳过 0x3c0 读取，成功路径含 0xdf 测试。未打包、刷写或重启。
+
+## 196. P3-C.157 — SMI 系统休眠与强制恢复顺序（2027-01-02）
+
+- b52134ef CI 53191086116 成功。drivers/base/power/main.c:262–280、789–829、1406：late 外层禁用 runtime PM，early 等待供应者，回调后解除外层禁用才通知完成。runtime.c:1889–1963 的 force 回调只平衡内层。正常顺序无需放宽 C156 的 pm_runtime_enabled 检查；仅 ACTIVE 不足以放行。
+- tools/p358_smi/sleep.py 从完整 common 提取 need_not_resume、force_suspend/resume 与真实 COMMON/LARB 回调，校验外层源码顺序。UBSan 本地通过：在用、连续两轮、闲置延迟、两侧开钟失败、供应者复核失败、两次 CLAMP 任一拒绝、端口恢复失败、外层未完成和逆序。第二次 CLAMP 置位时未进入端口，回退 LARB 时钟。外围调度、引用计数、MMIO、时钟和端口均为模型，不覆盖异步竞争、链接引用实际释放或真机保电。已加入 full-build 校验树之后，未触发云端重编，沿用 0197；未刷机或重启。

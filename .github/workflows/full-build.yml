@@ -247,6 +247,7 @@ jobs:
           echo "base parent=$parent"
           test "$parent" = "$BASE_COMMIT"
           test "$tree" = "$EXPECTED_TREE"
+          python3 -B "$GITHUB_WORKSPACE/tools/p358_smi/sleep.py" "$PWD"
           {
             echo "repo_commit=$GITHUB_SHA"
             echo "base_commit=$BASE_COMMIT"
