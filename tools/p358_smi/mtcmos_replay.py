@@ -57,6 +57,16 @@ for key in ('PWR_STATUS','PWR_STATUS_2ND','DIS_PWR_CON','INFRA_TOPAXI_PROTECTEN_
     base = 'spm_base' if block=='SPM' else 'infra_base'
     latch = key+'_SET' if key.endswith('SI0_CTL') else key
     read_map.append(f'    if (addr=={base}+{offset}) return reg[{latch}];')
+write_map = []
+for key in ('INFRA_TOPAXI_SI0_STA','INFRA_TOPAXI_SI2_STA'):
+    offset, = re.findall(r'^#define\s+'+key+r'\s+INFRA_REG\((0x[\da-fA-F]+)\)',pg,re.M)
+    read_map.append(f'    if (addr==status_base+{offset}) return spm_read({key});')
+for key in ('DIS_PWR_CON','INFRA_TOPAXI_PROTECTEN_CLR','INFRA_TOPAXI_PROTECTEN_1_CLR',
+            'INFRA_TOPAXI_SI2_CTL','INFRA_TOPAXI_SI0_CTL_SET',
+            'SMI_COMMON_SMI_CLAMP_CLR','INFRA_TOPAXI_PROTECTEN_MM_CLR'):
+    (block,offset), = re.findall(r'^#define\s+'+key+r'\s+(SPM|INFRACFG|SMI_COMMON)_REG\((0x[\da-fA-F]+)\)',pg,re.M)
+    base = {'SPM':'spm_base','INFRACFG':'infra_base','SMI_COMMON':'common_base'}[block]
+    write_map.append(f'    if (addr=={base}+{offset}) id={key};')
 pre = r'''
 #include <stdint.h>
 #include <stdio.h>
@@ -134,6 +144,12 @@ static u32 readl(void *addr);
 model = r'''
 static u32 reg[REG_COUNT];
 static int writes, stale_clamp;
+static int lost;
+static unsigned char status_base[4096], top_base[4096];
+static u32 top_cfg;
+static u32 trace[13];
+static int trace_id[13];
+static int path_checks,path_fail;
 /* Faults affect the vendor poller's observation only, not the independent
  * register model. The four-iteration stop is a host guard, not a SoC delay. */
 static const struct ack {int write, id; u32 mask;} waits[] = {
@@ -162,7 +178,12 @@ static void ram_console_update(void) {
     if(++spins==4) longjmp(stop,1);
 }
 static u32 readl(void *addr) {
+    if(addr==top_base+0x20) return top_cfg;
     if (addr==common_base+''' + clamp_offset + r''') {
+        if(path_checks) {
+            assert(path_checks!=path_fail && writes>=24 && writes<=26);
+            return reg[SMI_COMMON_SMI_CLAMP];
+        }
         assert(held==5 && refs==2 && !drop_way && !fail && !fault);
         assert(gate_is_enabled(&cg0.hw));
         clamp_reads++;
@@ -173,6 +194,10 @@ static u32 readl(void *addr) {
     abort();
 }
 static void spm_write(int id,u32 v) {
+    if (writes>=13 && writes<26 && !lost) {
+        trace_id[writes-13]=id;
+        trace[writes-13]=v;
+    }
     ++writes;
     switch(id) {
 #define PAIR(name,sta) case name##_SET: reg[name]|=v; reg[sta]|=v; break; case name##_CLR: reg[name]&=~v; reg[sta]&=~v; break
@@ -201,7 +226,69 @@ static void clk_writel(int id,u32 value) {
     reg[id]=value;
 }
 '''
+native = re.sub(r'^#include .*$', '', (drivers/'soc/mediatek/mt6785-dis-power.h').read_text(), flags=re.M)
+bridge = r'''
+static void native_write(u32 v, void *addr) {
+    int id=-1;
+''' + '\n'.join(write_map) + r'''
+    assert(id>=0 && writes>=13 && writes<26);
+    assert(trace_id[writes-13]==id && trace[writes-13]==v);
+    if (++writes==lost) return;
+    --writes;
+    spm_write(id,v);
+}
+#undef writel
+#define writel native_write
+#define readl_poll_timeout(a,v,cond,d,t) ({ int rc_poll=-ETIMEDOUT; \
+    for(int k=0;k<4;k++) {v=readl(a); if(cond){rc_poll=0; break;}} rc_poll; })
+'''
+controller = (drivers/'soc/mediatek/mt6785-dis-controller.c').read_text()
+owner = (drivers/'soc/mediatek/mt6785-dis-controller.h').read_text()
+shim = r'''
+struct clk {int votes, refs;};
+static struct clk mux;
+static int deny, published;
+struct of_phandle_args {void *np; int args_count; u32 args[1];};
+#define TOP_MUX_MM 2
+#define DEFINE_MUTEX(x) int x
+#define lockdep_assert_held(x) ((void)(x))
+#define IS_ERR(x) (!(x))
+#define PTR_ERR(x) (-ENODEV)
+#define GENPD_FLAG_ALWAYS_ON 1
+struct generic_pm_domain {const char *name; int flags;};
+static struct clk *of_clk_get_from_provider(struct of_phandle_args *args) {
+    assert(args->args_count==1 && args->args[0]==2 && !mux.refs);
+    mux.refs++; return &mux;
+}
+#define clk_prepare_enable mux_enable
+#define clk_disable_unprepare mux_disable
+static int clk_prepare_enable(struct clk *m) {m->votes++; return 0;}
+static void clk_disable_unprepare(struct clk *m) {m->votes--;}
+static void clk_put(struct clk *m) {m->refs--;}
+#define __clk_is_enabled(m) ((m)->votes)
+#define clk_get_rate(m) (26000000)
+static int pm_genpd_init(struct generic_pm_domain *d,void *gov,bool off) {
+    assert(!off && d->flags==GENPD_FLAG_ALWAYS_ON && writes==26 && !mt6785_mm_ready(&dev));
+    return 0;
+}
+static int of_genpd_add_provider_simple(void *np,struct generic_pm_domain *d) {
+    if(deny==2) return -EEXIST;
+    published++; return 0;
+}
+static int claim(const struct mt6785_dis_owner *o) {
+    assert(mux.votes==1 && writes==13);
+    return deny==1 ? -EBUSY : 0;
+}
+''' + controller[controller.index('static DEFINE_MUTEX'):controller.index('int mt6785_dis_register(')] + r'''
+#undef __clk_is_enabled
+#undef clk_prepare_enable
+#undef clk_disable_unprepare
+'''
 main = r'''
+static int mock_path(struct mt6785_dis_common *path) {
+    assert(path->base==common_base);
+    return ++path_checks==path_fail ? -EACCES : 0;
+}
 static void init_dis(void) {
     memset(reg,0,sizeof(reg));
     writes=spins=0;
@@ -225,6 +312,99 @@ int main(void) {
         for(delayed=0;delayed<=1;delayed++) run_ack();
     printf("DIS poll observations: %zu delayed + stuck, 13 wait sites\n",sizeof(waits)/sizeof(*waits));
     blocked=NULL;
+    init_dis();
+    assert(mt6785_dis_wake_isolated(spm_base,infra_base)==-EBUSY && !writes);
+    assert(!spm_mtcmos_ctrl_dis(0));
+    assert(!spm_mtcmos_ctrl_dis(1));
+    for(lost=13;lost<=19;lost++) {
+        init_dis();
+        assert(!spm_mtcmos_ctrl_dis(0));
+        int result=mt6785_dis_wake_isolated(spm_base,infra_base);
+        assert(lost==13 ? (!result && writes==19) : (result<0 && writes==lost));
+        assert(mt6785_dis_isolated(infra_base) && !reg[MM_CG_CLR0]);
+        assert(reg[SMI_COMMON_SMI_CLAMP]==DIS_PROT_STEP2_0_MASK);
+    }
+    printf("native DIS: six vendor writes matched, six lost writes stopped behind barriers\n");
+    for(int scenario=19;scenario<=26;scenario++) {
+        lost=scenario==19 ? -1 : scenario;
+        init_dis();
+        assert(!spm_mtcmos_ctrl_dis(0));
+        assert(!mt6785_dis_wake_isolated(spm_base,infra_base));
+        assert(mt6785_dis_open_ways(spm_base,infra_base,infra_base)==-EINVAL && writes==19);
+        if(lost>=25) blocked=&waits[lost-12];
+        delayed=0;
+        int result=mt6785_dis_open_ways(spm_base,infra_base,status_base);
+        if(lost==-1) assert(!result && writes==24);
+        else if(blocked) assert(result==-ETIMEDOUT && writes==blocked->write);
+        else assert(result<0 && writes==lost);
+        blocked=NULL;
+        assert(reg[SMI_COMMON_SMI_CLAMP]==DIS_PROT_STEP2_0_MASK && !reg[MM_CG_CLR0]);
+        assert(reg[INFRA_TOPAXI_PROTECTEN_MM]==DIS_PROT_STEP1_0_MASK);
+        assert(mt6785_mm_ready(&dev)==-EBUSY);
+    }
+    printf("native WAY: five vendor writes matched, five lost writes and two stuck ACKs stopped before CLAMP\n");
+    for(int scenario=0;scenario<=7;scenario++) {
+        struct mt6785_dis_common path={common_base,mock_path};
+        init_dis();
+        lost=scenario==4 ? 25 : scenario==5 ? 26 : -1;
+        path_checks=0; path_fail=scenario;
+        stale_clamp=scenario==6;
+        assert(!spm_mtcmos_ctrl_dis(0));
+        assert(!mt6785_dis_wake_isolated(spm_base,infra_base));
+        assert(!mt6785_dis_open_ways(spm_base,infra_base,status_base));
+        if(scenario==7) path.check_path=NULL;
+        reg[SMI_COMMON_SMI_CLAMP]|=BIT(5);
+        reg[INFRA_TOPAXI_PROTECTEN_MM]|=BIT(2);
+        int rc=mt6785_dis_release_mm(spm_base,infra_base,&path);
+        if(!scenario) assert(!rc && writes==26 && !mt6785_mm_ready(&dev));
+        else if(scenario<=3) assert(rc==-EACCES && writes==23+scenario);
+        else if(scenario==7) assert(rc==-EINVAL && writes==24 && !path_checks);
+        else assert(rc==-ETIMEDOUT && writes==(scenario==5 ? 26 : 25));
+        assert(reg[SMI_COMMON_SMI_CLAMP]&BIT(5));
+        assert(reg[INFRA_TOPAXI_PROTECTEN_MM]&BIT(2));
+        assert(!reg[MM_CG_CLR0]);
+    }
+    path_checks=stale_clamp=0;
+    for(lost=14;lost<=27;lost++) {
+        struct mt6785_dis_transition tx={0};
+        struct mt6785_dis_common path={common_base,mock_path};
+        init_dis();
+        path_checks=path_fail=0;
+        assert(!spm_mtcmos_ctrl_dis(0));
+        assert(mt6785_dis_cold_start(&tx,spm_base,infra_base,status_base,NULL)==-EINVAL);
+        assert(!tx.phase && writes==13);
+        int rc=mt6785_dis_cold_start(&tx,spm_base,infra_base,status_base,&path);
+        assert(tx.error==rc && (lost==27 ? !rc : rc<0));
+        assert(tx.phase==(lost<=19 ? MT6785_DIS_WAKING : lost<=24 ? MT6785_DIS_OPENING :
+                          lost<=26 ? MT6785_DIS_RELEASING : MT6785_DIS_DONE));
+        assert(mt6785_dis_cold_start(&tx,spm_base,infra_base,status_base,&path)==-EALREADY);
+        assert(tx.error==rc && writes==(lost==27 ? 26 : lost));
+    }
+    path_checks=0;
+    printf("native CLAMP/MM: 13 vendor writes matched; path denial, lost CLR and stale CLAMP stopped\n");
+    for(int scenario=0;scenario<6;scenario++) {
+        struct mt6785_dis_common path={common_base,mock_path};
+        struct mt6785_dis_owner o={.top=top_base,.cfg=infra_base,.spm=spm_base,
+            .status=status_base,.common=&path,.claim=claim};
+        init_dis();
+        dis_mm=NULL; dis_error=published=path_checks=0;
+        mux=(struct clk){0}; dis_tx=(struct mt6785_dis_transition){0};
+        assert(dis_start(&o)==-EBUSY && !mux.refs && !writes);
+        assert(!spm_mtcmos_ctrl_dis(0));
+        top_cfg=scenario==0 ? BIT(15) : scenario==1 ? 6<<8 : 0;
+        deny=scenario==2 ? 1 : scenario==4 ? 2 : 0;
+        lost=scenario==3 ? 21 : -1;
+        int rc=dis_start(&o);
+        if(scenario<3) assert(rc<0 && !mux.refs && !mux.votes && !dis_mm && writes==13);
+        else {
+            assert(scenario==5 ? !rc : rc<0);
+            assert(dis_start(&o)==(rc ? rc : -EALREADY));
+            assert(dis_mm==&mux && mux.refs==1 && mux.votes==1 && writes==(scenario==3 ? 21 : 26));
+        }
+        assert(published==(scenario==5));
+    }
+    path_checks=0;
+    printf("controller: preclaim unwind, postclaim pin, genpd publication and reentry verified\n");
     init_dis();
     /* Protection requested, but ACK has not caught up. */
     const int req[]={INFRA_TOPAXI_PROTECTEN,INFRA_TOPAXI_PROTECTEN_1,INFRA_TOPAXI_PROTECTEN_MM};
@@ -279,7 +459,8 @@ int main(void) {
     }
 }
 '''
-code = '\n'.join((gate,pre,macros,'enum {'+','.join(registers)+',REG_COUNT};',check,model,sequence,resume,main))
+code = '\n'.join((gate,pre,macros,'enum {'+','.join(registers)+',REG_COUNT};',check,
+                  model,sequence,resume,bridge,native,owner,shim,main))
 with tempfile.TemporaryDirectory() as tmp:
     exe=Path(tmp)/'dis'
     subprocess.run(['cc','-std=gnu11','-Wall','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all',

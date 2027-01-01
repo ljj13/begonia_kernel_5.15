@@ -1,0 +1,430 @@
+From c178a2f3f789246d8181421a35330e1846cdd8fd Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 05:08:13 +0800
+Subject: [PATCH] soc: mediatek: add guarded MT6785 cold DIS controller without
+ automatic probe
+
+---
+ drivers/soc/mediatek/Makefile                |   3 +
+ drivers/soc/mediatek/mt6785-dis-controller.c | 105 ++++++++
+ drivers/soc/mediatek/mt6785-dis-controller.h |  26 ++
+ drivers/soc/mediatek/mt6785-dis-power.h      | 251 +++++++++++++++++++
+ 4 files changed, 385 insertions(+)
+ create mode 100644 drivers/soc/mediatek/mt6785-dis-controller.c
+ create mode 100644 drivers/soc/mediatek/mt6785-dis-controller.h
+ create mode 100644 drivers/soc/mediatek/mt6785-dis-power.h
+
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index 224b7f0b8..ba9cbf7b1 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -10,6 +10,9 @@ obj-$(CONFIG_MTK_MMSYS) += mtk-mutex.o
+ obj-$(CONFIG_BEGONIA_BOOT_DIAG) += begonia_diag.o
+ obj-$(CONFIG_BEGONIA_DT_COMPAT) += begonia_dt_compat.o
+ obj-$(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) += begonia_display_dt.o
++ifeq ($(CONFIG_PM_GENERIC_DOMAINS_OF),y)
++obj-$(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) += mt6785-dis-controller.o
++endif
+ obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o
+ obj-$(CONFIG_BEGONIA_ANDROID_DIAG) += begonia_android_diag.o
+ obj-$(CONFIG_BEGONIA_ANDROID_OBS) += begonia_android_obs.o
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.c b/drivers/soc/mediatek/mt6785-dis-controller.c
+new file mode 100644
+index 000000000..7246fc6bc
+--- /dev/null
++++ b/drivers/soc/mediatek/mt6785-dis-controller.c
+@@ -0,0 +1,105 @@
++// SPDX-License-Identifier: GPL-2.0
++/* MT6785 cold DIS controller. No automatic probe or inherited-state adoption. */
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++#include <linux/mutex.h>
++#include <linux/of_address.h>
++#include <linux/pm_domain.h>
++#include <dt-bindings/clock/mt6785-clk.h>
++
++#include "mt6785-dis-controller.h"
++#include "mt6785-dis-power.h"
++
++/* One physical DIS. Never devm-manage the clock or retry a partial wake. */
++static DEFINE_MUTEX(dis_lock);
++static struct mt6785_dis_transition dis_tx;
++static struct clk *dis_mm;
++static int dis_error;
++static struct generic_pm_domain dis_domain = {
++	.name = "mt6785-dis",
++	.flags = GENPD_FLAG_ALWAYS_ON,
++};
++
++static int dis_clock_live(struct clk *mm, void __iomem *top)
++{
++	u32 cfg = readl(top + 0x20);
++
++	/* CLK_CFG_0: active-low gate, six defined mm_parents. */
++	if ((cfg & BIT(15)) || ((cfg >> 8) & 7) >= 6 ||
++	    !__clk_is_enabled(mm) || !clk_get_rate(mm))
++		return -EIO;
++	return 0;
++}
++
++static int dis_start(const struct mt6785_dis_owner *o)
++{
++	struct of_phandle_args args = {
++		.np = o->topckgen, .args_count = 1, .args = { TOP_MUX_MM },
++	};
++	struct clk *mm;
++	int ret;
++
++	lockdep_assert_held(&dis_lock);
++	if (dis_mm)
++		return dis_error ?: -EALREADY;
++	if (!mt6785_dis_isolated(o->cfg) ||
++	    ((readl(o->spm + 0x160) | readl(o->spm + 0x164)) & BIT(3)))
++		return -EBUSY;
++	mm = of_clk_get_from_provider(&args);
++	if (IS_ERR(mm))
++		return PTR_ERR(mm);
++	ret = clk_prepare_enable(mm);
++	if (ret)
++		goto put;
++	ret = dis_clock_live(mm, o->top);
++	if (ret)
++		goto disable;
++	ret = o->claim(o);
++	if (ret)
++		goto disable;
++
++	/* Irreversible boundary. Pin even on timeout or provider failure. */
++	dis_mm = mm;
++	ret = dis_clock_live(mm, o->top);
++	if (!ret)
++		ret = mt6785_dis_cold_start(&dis_tx, o->spm, o->cfg, o->status, o->common);
++	if (!ret)
++		ret = dis_clock_live(mm, o->top);
++	if (!ret)
++		ret = pm_genpd_init(&dis_domain, NULL, false);
++	if (!ret)
++		ret = of_genpd_add_provider_simple(o->domain, &dis_domain);
++	dis_error = ret;
++	return ret;
++
++disable:
++	clk_disable_unprepare(mm);
++put:
++	clk_put(mm);
++	return ret;
++}
++
++int mt6785_dis_register(const struct mt6785_dis_owner *o)
++{
++	struct resource res;
++	u32 cells;
++	int ret;
++
++	if (!o || !o->claim || !o->common || !o->common->check_path ||
++	    !o->common->base || !o->top || !o->spm || !o->cfg || !o->status ||
++	    !o->domain || !o->topckgen ||
++	    !of_device_is_available(o->domain) || !of_device_is_available(o->topckgen) ||
++	    !of_device_is_compatible(o->domain, "xiaomi,begonia-dis-cold") ||
++	    of_property_count_u32_elems(o->domain, "#power-domain-cells") != 1 ||
++	    of_property_read_u32(o->domain, "#power-domain-cells", &cells) || cells ||
++	    (!of_device_is_compatible(o->topckgen, "mediatek,topckgen") &&
++	     !of_device_is_compatible(o->topckgen, "mediatek,mt6785-topckgen")) ||
++	    of_address_to_resource(o->topckgen, 0, &res) || res.start != 0x10000000 ||
++	    resource_size(&res) != 0x1000)
++		return -EINVAL;
++	mutex_lock(&dis_lock);
++	ret = dis_start(o);
++	mutex_unlock(&dis_lock);
++	return ret;
++}
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.h b/drivers/soc/mediatek/mt6785-dis-controller.h
+new file mode 100644
+index 000000000..bbd3bee96
+--- /dev/null
++++ b/drivers/soc/mediatek/mt6785-dis-controller.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef MT6785_DIS_CONTROLLER_H
++#define MT6785_DIS_CONTROLLER_H
++
++struct device_node;
++struct mt6785_dis_common;
++
++/* Built-in board integration only. claim() must reserve all overlapping
++ * protections, SI2 RMW and COMMON access for the rest of this boot, or
++ * return an error with nothing reserved. No DT boolean can replace it.
++ * Resources and callbacks must outlive device removal, including failures.
++ */
++struct mt6785_dis_owner {
++	struct device_node *topckgen;
++	struct device_node *domain;
++	void __iomem *top;
++	void __iomem *spm;
++	void __iomem *cfg;
++	void __iomem *status;
++	struct mt6785_dis_common *common;
++	int (*claim)(const struct mt6785_dis_owner *owner);
++};
++
++int mt6785_dis_register(const struct mt6785_dis_owner *owner);
++
++#endif
+diff --git a/drivers/soc/mediatek/mt6785-dis-power.h b/drivers/soc/mediatek/mt6785-dis-power.h
+new file mode 100644
+index 000000000..704872ed4
+--- /dev/null
++++ b/drivers/soc/mediatek/mt6785-dis-power.h
+@@ -0,0 +1,251 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef MT6785_DIS_POWER_H
++#define MT6785_DIS_POWER_H
++
++#include <linux/iopoll.h>
++#include <linux/bits.h>
++
++/* Cold path only. Caller must own DIS and the bus protection sequence,
++ * serialize all transitions and keep hf_fmm_ck running. Never invoke on an
++ * inherited display. Errors after the first write require reconciliation,
++ * not rollback, retry or clock removal. No access to the isolated MM bus.
++ */
++static inline bool mt6785_dis_isolated(void __iomem *infra)
++{
++	u32 top = GENMASK(11, 10) | BIT(6);
++	u32 ext = GENMASK(17, 16);
++	u32 mm = GENMASK(5, 0) & ~BIT(2);
++
++	return (readl(infra + 0x220) & readl(infra + 0x228) & top) == top &&
++	       (readl(infra + 0x250) & readl(infra + 0x258) & ext) == ext &&
++	       (readl(infra + 0x2d0) & readl(infra + 0x2ec) & mm) == mm &&
++	       !(readl(infra + 0x200) & BIT(6)) &&
++	       !(readl(infra + 0x234) & BIT(5));
++}
++
++static inline bool mt6785_dis_powered(void __iomem *spm)
++{
++	return readl(spm + 0x160) & readl(spm + 0x164) & BIT(3);
++}
++
++/* Return success only for an awake SRAM behind closed TOPAXI barriers.
++ * This is NOT genpd power_on success: WAY_EN and CLAMP are still pending.
++ */
++static inline int mt6785_dis_wake_isolated(void __iomem *spm, void __iomem *infra)
++{
++	const u32 mask = GENMASK(4, 0) | BIT(8) | BIT(12);
++	const u32 off = BIT(1) | BIT(4) | BIT(8) | BIT(12);
++	const u32 on = BIT(0) | BIT(2) | BIT(3);
++	void __iomem *ctl;
++	u32 v;
++	int ret;
++
++	if (!spm || !infra)
++		return -EINVAL;
++	ctl = spm + 0x30c;
++	if (!mt6785_dis_isolated(infra) ||
++	    ((readl(spm + 0x160) | readl(spm + 0x164)) & BIT(3)) ||
++	    (readl(ctl) & mask) != off)
++		return -EBUSY;
++
++	writel(readl(ctl) | BIT(2), ctl);
++	v = readl(ctl);
++	if ((v & mask) != (off | BIT(2)))
++		return -EIO;
++	writel(v | BIT(3), ctl);
++	ret = readl_poll_timeout(spm + 0x160, v,
++				 (v & BIT(3)) && (readl(spm + 0x164) & BIT(3)),
++				 10, 100000);
++	if (ret)
++		return ret;
++	v = readl(ctl);
++	if ((v & mask) != (off | BIT(2) | BIT(3)) || !mt6785_dis_isolated(infra))
++		return -EIO;
++	writel(v & ~BIT(4), ctl);
++	v = readl(ctl);
++	if ((v & mask) != (BIT(1) | BIT(2) | BIT(3) | BIT(8) | BIT(12)))
++		return -EIO;
++	writel(v & ~BIT(1), ctl);
++	v = readl(ctl);
++	if ((v & mask) != (BIT(2) | BIT(3) | BIT(8) | BIT(12)))
++		return -EIO;
++	writel(v | BIT(0), ctl);
++	v = readl(ctl);
++	if ((v & mask) != (on | BIT(8) | BIT(12)))
++		return -EIO;
++	writel(v & ~BIT(8), ctl);
++	ret = readl_poll_timeout(ctl, v, !(v & BIT(12)), 10, 100000);
++	if (ret)
++		return ret;
++	if ((v & mask) != on || !mt6785_dis_powered(spm) || !mt6785_dis_isolated(infra))
++		return -EIO;
++	return 0;
++}
++
++/* DIS release stages, in vendor order. Both the request latch and STA1
++ * must match; the WAY completion bits alone can be stale from shutdown.
++ */
++enum mt6785_dis_stage {
++	DIS_ISOLATED,
++	DIS_STEP5_RELEASED,
++	DIS_SI2_ENABLED,
++	DIS_SI0_ENABLED,
++	DIS_STEP4_RELEASED,
++	DIS_STEP3_RELEASED,
++	DIS_STEP1_RELEASED,
++};
++
++static inline bool mt6785_dis_stage_ok(void __iomem *spm, void __iomem *cfg,
++				       enum mt6785_dis_stage stage)
++{
++	u32 top = GENMASK(11, 10) | BIT(6), ext = GENMASK(17, 16);
++	u32 mm = GENMASK(5, 0) & ~BIT(2);
++	u32 expect = stage >= DIS_STEP4_RELEASED ? 0 : GENMASK(11, 10);
++	u32 expect_ext = stage >= DIS_STEP3_RELEASED ? 0 : ext;
++	u32 expect_mm = stage == DIS_STEP1_RELEASED ? 0 : mm;
++
++	if (stage == DIS_ISOLATED)
++		expect |= BIT(6);
++	return (readl(cfg + 0x220) & top) == expect &&
++	       (readl(cfg + 0x228) & top) == expect &&
++	       (readl(cfg + 0x250) & ext) == expect_ext &&
++	       (readl(cfg + 0x258) & ext) == expect_ext &&
++	       (readl(cfg + 0x2d0) & mm) == expect_mm &&
++	       (readl(cfg + 0x2ec) & mm) == expect_mm &&
++	       !!(readl(cfg + 0x234) & BIT(5)) == (stage >= DIS_SI2_ENABLED) &&
++	       !!(readl(cfg + 0x200) & BIT(6)) == (stage >= DIS_SI0_ENABLED) &&
++	       (readl(spm + 0x30c) & (GENMASK(4, 0) | BIT(8) | BIT(12))) ==
++			(BIT(0) | BIT(2) | BIT(3)) && mt6785_dis_powered(spm);
++}
++
++/* cfg = scpsys reg[0], status = reg[2], NOT another offset in cfg.
++ * Caller holds a sleepable shared SI2 mutex for the sequence. Stop before
++ * SMI CLAMP: accessing COMMON requires a separate accessibility proof.
++ */
++static inline int mt6785_dis_open_ways(void __iomem *spm, void __iomem *cfg,
++				      void __iomem *status)
++{
++	u32 v;
++	int ret;
++
++	if (!spm || !cfg || !status || status == cfg || status == spm || cfg == spm)
++		return -EINVAL;
++	if (!mt6785_dis_stage_ok(spm, cfg, DIS_ISOLATED))
++		return -EBUSY;
++	writel(BIT(6), cfg + 0x2a4);
++	ret = readl_poll_timeout(cfg + 0x228, v, !(v & BIT(6)), 10, 100000);
++	if (ret || !mt6785_dis_stage_ok(spm, cfg, DIS_STEP5_RELEASED))
++		return ret ?: -EIO;
++
++	writel(readl(cfg + 0x234) | BIT(5), cfg + 0x234);
++	ret = readl_poll_timeout(status + 0x28, v, v & BIT(14), 10, 100000);
++	if (ret || !mt6785_dis_stage_ok(spm, cfg, DIS_SI2_ENABLED))
++		return ret ?: -EIO;
++	writel(BIT(6), cfg + 0x3b8);
++	ret = readl_poll_timeout(status, v, v & BIT(24), 10, 100000);
++	if (ret || !mt6785_dis_stage_ok(spm, cfg, DIS_SI0_ENABLED))
++		return ret ?: -EIO;
++
++	writel(GENMASK(11, 10), cfg + 0x2a4);
++	ret = readl_poll_timeout(cfg + 0x228, v, !(v & GENMASK(11, 10)), 10, 100000);
++	if (ret || !mt6785_dis_stage_ok(spm, cfg, DIS_STEP4_RELEASED))
++		return ret ?: -EIO;
++	writel(GENMASK(17, 16), cfg + 0x2ac);
++	ret = readl_poll_timeout(cfg + 0x258, v, !(v & GENMASK(17, 16)), 10, 100000);
++	if (ret || !mt6785_dis_stage_ok(spm, cfg, DIS_STEP3_RELEASED))
++		return ret ?: -EIO;
++	return 0;
++}
++
++/* The caller must pin an independently reachable COMMON register path
++ * throughout the transition. check_path must not itself touch COMMON or
++ * recurse through the scp-dis consumer. No default for an unproven path.
++ */
++struct mt6785_dis_common {
++	void __iomem *base;
++	int (*check_path)(struct mt6785_dis_common *path);
++};
++
++static inline int mt6785_dis_release_mm(void __iomem *spm, void __iomem *cfg,
++				       struct mt6785_dis_common *path)
++{
++	const u32 clamp = GENMASK(7, 0) & ~BIT(5);
++	const u32 mm = GENMASK(5, 0) & ~BIT(2);
++	void __iomem *base;
++	u32 v;
++	int ret;
++
++	if (!spm || !cfg || spm == cfg || !path || !path->base ||
++	    path->base == spm || path->base == cfg || !path->check_path)
++		return -EINVAL;
++	base = path->base;
++	if (!mt6785_dis_stage_ok(spm, cfg, DIS_STEP3_RELEASED))
++		return -EBUSY;
++	ret = path->check_path(path);
++	if (ret)
++		return ret;
++	if ((readl(base + 0x3c0) & clamp) != clamp)
++		return -EBUSY;
++	writel(clamp, base + 0x3c8);
++	ret = readl_poll_timeout(base + 0x3c0, v, !(v & clamp), 10, 100000);
++	if (ret || !mt6785_dis_stage_ok(spm, cfg, DIS_STEP3_RELEASED))
++		return ret ?: -EIO;
++	ret = path->check_path(path);
++	if (ret)
++		return ret;
++	if (readl(base + 0x3c0) & clamp)
++		return -EBUSY;
++	writel(mm, cfg + 0x2d8);
++	ret = readl_poll_timeout(cfg + 0x2ec, v, !(v & mm), 10, 100000);
++	if (ret || !mt6785_dis_stage_ok(spm, cfg, DIS_STEP1_RELEASED))
++		return ret ?: -EIO;
++	ret = path->check_path(path);
++	if (ret)
++		return ret;
++	return (readl(base + 0x3c0) & clamp) ? -EIO : 0;
++}
++
++/* One persistent instance per controller, under its sleepable transition
++ * lock. Before entry the owner must pin mm_sel and exclude other users of
++ * the overlapping CAM/ISP/VDEC/VENC protections. Neither the power bits
++ * nor a successful CLAMP read constitute ownership. Keep the clock pinned
++ * on failure; reprobe must not discard a partially applied transition.
++ */
++struct mt6785_dis_transition {
++	enum {
++		MT6785_DIS_IDLE,
++		MT6785_DIS_WAKING,
++		MT6785_DIS_OPENING,
++		MT6785_DIS_RELEASING,
++		MT6785_DIS_DONE,
++	} phase;
++	int error;
++};
++
++static inline int mt6785_dis_cold_start(struct mt6785_dis_transition *tx,
++					void __iomem *spm, void __iomem *cfg,
++					void __iomem *status,
++					struct mt6785_dis_common *path)
++{
++	if (!tx || !spm || !cfg || !status || !path || !path->base ||
++	    !path->check_path || spm == cfg || status == spm || status == cfg ||
++	    path->base == status || path->base == cfg || path->base == spm)
++		return -EINVAL;
++	if (tx->phase != MT6785_DIS_IDLE)
++		return -EALREADY;
++	tx->phase = MT6785_DIS_WAKING;
++	tx->error = mt6785_dis_wake_isolated(spm, cfg);
++	if (tx->error)
++		return tx->error;
++	tx->phase = MT6785_DIS_OPENING;
++	tx->error = mt6785_dis_open_ways(spm, cfg, status);
++	if (tx->error)
++		return tx->error;
++	tx->phase = MT6785_DIS_RELEASING;
++	tx->error = mt6785_dis_release_mm(spm, cfg, path);
++	if (!tx->error)
++		tx->phase = MT6785_DIS_DONE;
++	return tx->error;
++}
++
++#endif

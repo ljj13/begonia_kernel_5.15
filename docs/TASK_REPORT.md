@@ -5959,3 +5959,14 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 两轮 C128 的认证 ADB 节点均报告 Novatek 0A0000726603、首次读取成功，仅 ID_ONLY。MT6360 I2C5 仍 -5，0x34 pre_dma diff=0x28，HS=0x8000、SDA=0x9、start=0、IRQ=0，不是硬件 NACK 证据。未读到 DEV_INFO，未改充电控制。
 - 第二轮全新凭据，实机受控恢复闭环通过：相对预约 25.834 s 实验写成功，41.284 s 诊断在线，323.421 s 唯一返回意图（认证 ADB ACK），331.019 s watcher 认定同口 FASTBOOT 并通过 LK 预检，333.744 s 恢复写成功，402.552 s 自动 closed。两角色各一次 boot，独立完成 stock 双身份、Suzaku、启动完成、green 和全 67108864 B 摘要 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84。无需脚本请求人工按键。没有早挂恢复结论。
 - 第二轮 ACM 质量不通过：268.703 s 有效，9038820 B，31728 个 v3 帧，CRC 错 1、序号缺 4、尾残 1，命令响应 124/125，PONG 21/21，REGULATOR_DETAIL 未收全，静默 15.079 s 退出。Win32 max_pending=196648，error_mask、overflow、overrun 均 0，不足以归因。原主程序仅依据恢复返回 0，已改为恢复完成后单独核验 ACM 标志和 ACK，降级返回 2；不触发写入重试。下一步定位长帧积压与静默，保留原始现场于本地。
+
+### P3-C.160 DIS 冷启动控制器（离线，未绑定）
+
+- 新增 drivers/soc/mediatek/mt6785-dis-power.h，尚未挂入启动。仅接受双状态掉电、控制位及 SRAM ACK 符合冷态、三组 TOPAXI 请求与 ACK 已保护、两路 WAY 关闭。按原厂顺序执行 DIS_PWR_CON 六次写入，双状态及 SRAM 有界轮询；100 ms 为软件超时预算，未做硅上校准。成功仅代表隔离内唤醒，不是可访问 MM 或持续保电。
+- WSL 主机 UBSan 回放 tools/p358_smi/mtcmos_replay.py：原厂掉电后六次写值及寄存器逐项匹配，逐次丢写均在该步停止，保留 CLAMP 和 TOPAXI；原有 COMMON 正常与残留 CLAMP -EBUSY 回归通过。未作内核构建或真机写入，未新增发布补丁。后续需落实独占、hf_fmm_ck、异常锁存和 WAY/CLAMP 分段释放，再接 genpd，不允许用固件声明代替所有权。
+- 第二阶段：原厂 mt6785.dts:457–464、clk-mt6785-pg.c:5060–5064 确认 SI 控制在 reg[0] 0x10001000，应答在 reg[2] 0x1020e000。实现 step5 → SI2 → SI0 → step4 → step3；每步轮询后核对请求、STA1、WAY 控制、双电源状态和 SRAM，保留 MM 0x3b 与 CLAMP 0xdf。轮询可睡眠，不得在自旋锁或 CCF enable 原子上下文中调用。未实现共享 SI2 互斥或资源接管。
+- UBSan 对照再通过五次原厂写、五处失写及两路 WAY 应答卡死；Clang r487747c 配合 GKI out/cache/last_build 的生成头文件，-Wall -Werror 编译调用两阶段的临时 ARM64 ELF 对象通过。非内核链接、非实机结果。未解除 CLAMP，未访问 COMMON；下一步需验证其受保护时的可访问路径。
+- 第三阶段（仍仅离线）：Dinolek 811c3c80 的 mt6785-pm-domains.h:190–216 与 mtk-pm-domains.c:654–679，Git blob 分别为 3fc55372f53f8286974a6e2b8291df527bd7ee7c、d7bb831c33a2295439f4a4ee84390a32597c783a。MM 设置 STRICT_BUS_PROTECTION，参考实现先 SRAM、再解除保护、后子系统时钟。CLAMP 0xdf、MM 0x3b 与 CAM/ISP/VDEC/VENC 部分位重合，不能仅凭寄存器判断独占。
+- 新增独立 COMMON 路径检查回调（无生产实现，缺失时整段拒绝启动）、CLAMP_CLR、MM_CLR 和冷启动单实例状态锁存。UBSan 与原厂 13 次 SPM/总线写地址及值一致，不复制原厂最后的 MM_CG_CLR0 全开；逐次失写均停在对应阶段，失败与成功后同实例再次调用均 -EALREADY，无额外写。三处路径拒绝、CLAMP 残留、非目标位保留通过。三阶段入口 ARM64 临时对象编译通过。首错锁存不跨重探测；仍缺控制器生命周期、共享保护所有权、持续时钟及真实访问证明，不接 DT、不刷入。
+- 0200 common c178a2f3f789246d8181421a35330e1846cdd8fd，tree 209a430690614eebc44672cf8d7cfe0caa64ac09。由已验证 0199 树增量回放一致，HEAD~200 为固定基线。新增内建控制器，仅在 DISPLAY_DT_NATIVE 与 PM_GENERIC_DOMAINS_OF 下编译；没有自动 probe、设备树节点或生产调用。控制器互斥串行，拒绝已上电路径；申请 TOP_MUX_MM=2 并核验 CLK_CFG_0[15]、选择值 0–5、CCF 使能及非零速率。claim 成功后全局保留时钟与首错，全部唤醒成功才初始化并尝试发布 ALWAYS_ON genpd。该标志不证明固件保电或 suspend 安全。
+- 控制器实体 Clang r487747c ARM64 -Wall -Werror -Wmissing-prototypes 编译通过；UBSan 提取 dis_start，模拟控制器拒绝继承、失钟、非法父源、独占被拒后撤票、WAY 失败和发布失败后保票、二次进入不重写、正常单次发布。未链接完整内核，未上机。生产 claim、COMMON 独立访问、资源映射校验、共享 SI2 互斥、休眠和已有亮屏继承仍待完成；本补丁不改变 C159 实验镜像或刷写准入。
