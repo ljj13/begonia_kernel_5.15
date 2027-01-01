@@ -47,6 +47,20 @@ class StockTest(unittest.TestCase):
         self.usb.side_effect = [('stock',self.port)]*3+[('stock','b'*64)]
         with self.assertRaises(ValueError): s.full(*self.args)
 
+    def test_post_write_node_disappearance(self):
+        from unittest.mock import Mock
+        db = Mock()
+        db.execute.return_value.fetchone.return_value = ('recovery_written',s.j.TARGET)
+        with patch.object(s.time,'sleep'):
+            self.usb.side_effect = [s.usb_path.NodeGone]*3
+            with self.assertRaises(s.usb_path.NodeGone):
+                s.await_stock(db,'a'*64,*self.args)
+            self.assertEqual(self.usb.call_count,3)
+            self.usb.side_effect = [s.usb_path.NodeGone, ('stock','b'*64)]
+            with self.assertRaisesRegex(ValueError,'unexpected stock transition'):
+                s.await_stock(db,'a'*64,*self.args)
+            self.run_adb.assert_not_called()
+
     def test_early_orange_is_wait_only(self):
         from unittest.mock import Mock
         db = Mock()

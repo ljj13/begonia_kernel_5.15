@@ -6015,3 +6015,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 无写入预演取消后新会话，相对 bound 23.358 s 实验写成功，38.693 s 在线，54.906 s 受控返回意图、认证 ADB ACK，62.487 s 返回，65.072 s watcher 恢复写成功。首次启动身份判定 unexpected boot identity，未进入新增的五秒稳定期或读回，主程序退出 1。锁定原工具并核对原会话后仅只读接续，双身份、Suzaku、启动完成、green、67108864 B 全读回摘要 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84 一致，158.280 s closed。未重写，不算全自动通过。事后细分脱敏异常类别，未放宽条件，25 项回归通过。
 - 两次 v2 MM 请求/STA0/STA1 均 0/0x1f3b/0x3f3b，VPU_CONN 关；PLL 均 -ENODEV，结构体零值无硬件意义。实机启动日志 0.124800 s 报 topckgen@10000000=1、syscon@10000000=0。原厂 mt6785.dts:445、607 指定 mediatek,topckgen 与 mediatek,apmixed；0204 仅查 SoC 前缀，存在匹配缺口，尚不能排除 PLL 父链缺失。
 - 0205 仅当无 SoC 前缀节点时兼容原厂精确路径与 compatible，核验单时钟单元、可用性及固定资源，区分参考时钟和 APMIXED 缺失。两对象 ARM64 编译、checkpatch、补丁回放通过，HEAD 2af89c6ab11a7613a57b05a7dea76cbf570e4076，tree 4773510c19d49906fc72efcd78c34733de95fc4d。0205 尚未完整构建或上机。
+
+### P3-C.168 — 0205 继承时钟实测（2027-01-02）
+
+- fast Thin-LTO、独立验包、增量交付通过，配置摘要及 dist DTB 与 C166 一致。清单 79ffd0baff9142c6c6fa01da619fb0e990339ac6971f88e0cc49135b500cc95d，Image af25934db44a5bf775ed45a6a02e41e694fe5c3d955211f21d2d3e9f99a39e65，dis167 17262592 B / a1dedfec1c70a6ff9242204c632a39fd6802b947f1d8168e84826994630d05b5。主机采样比较先核对两次原始掩码行，再分类；STA0 单独分歧不报稳定。UBSan 联测和实验站 44 项回归通过。
+- 无写入预演取消后新会话实机：认证 ADB 两次 PLL rc=0、mux=0500、en=1、power=1、pcw=0x1589d8、div=4、输入 26 MHz，寄存器推算与 CCF 均 559999756 Hz；votes=0 是 MM mux 的 enable_count，不是 PLL 自身引用或频率计实测。MM req/STA0/STA1 仍 0/0x1f3b/0x3f3b，VPU_CONN 关。不能据此证明持续保电或访问 COMMON；未启用写入型电源驱动。下一步核查首票时父 PLL prepare 对已运行输出的影响。
+- 受控返回 ACK，watcher 已完成恢复写，在等待枚举时 device query 退出，未读回。原会话锁定工具重新核验，首次健康检查未达标，随后见身份正确、完成字段空、orange；只读等待完成及 green 后 67108864 B 首次完整读回与原件一致，closed。未重写，非全自动闭环。原日志未区分 locate/status，不确定具体返回码。事后拆分错误，仅恢复已写后外层枚举遇 status CR_NO_SUCH_DEVNODE 可丢弃最多两次样本重新观察，不视为离线，不重试 ADB、读回或写入。29 项针对性回归通过，尚未实机复验该处理。

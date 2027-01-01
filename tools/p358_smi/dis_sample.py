@@ -50,6 +50,8 @@ def classify(data):
                     f' mm-req/sta0/sta1={mm:#x}/{rows[0][-1]:#x}/{mm_ack:#x}')
     if differences:
         return 'protection-mismatch ' + ' '.join(differences) + context
+    if v2 and rows[0][-1] != mm_ack:
+        return 'mm-status-divergence' + context
     peers = ','.join(name for bit, name in PEERS.items() if sta & (1 << bit)) or 'none'
     if sta & 8 and ctl == 0xd and not (req | ext | mm) and way == 0x60:
         state = 'on-open-axi' if mux < 0x600 else 'on-invalid-or-gated-mux'
@@ -70,11 +72,11 @@ def compare_captures(first, later, version):
         rows = tuple(line for line in data.splitlines() if line.startswith(b'dis_ro_v'))
         if any(not line.startswith(prefix) for line in rows):
             return 'wrong-version'
-        state = classify(data)
-        if not state.startswith(('on-open-axi ', 'off-isolated-axi ')):
-            return state
         pairs.append(rows)
-    return 'stable' if pairs[0] == pairs[1] else 'changed-between-captures'
+    if pairs[0] != pairs[1]:
+        return 'changed-between-captures'
+    state = classify(first)
+    return 'stable' if state.startswith(('on-open-axi ', 'off-isolated-axi ')) else state
 
 
 PLL = re.compile(rb'dis_pll_v1 rc=(-?[0-9]{1,5}) en=([01]) power=([0-3]) pcw=([0-9a-f]{1,6}) '

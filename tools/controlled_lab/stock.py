@@ -55,8 +55,18 @@ def await_stock(db, session, adb, serial, port):
         == ('recovery_written',j.TARGET), 'recovery not committed')
     deadline = time.monotonic() + 300
     departed = False
+    gone_budget = 2
     while time.monotonic() < deadline:
-        mode, location = usb_path.sample(serial)
+        try:
+            mode, location = usb_path.sample(serial)
+        except usb_path.NodeGone:
+            # Only during post-write enumeration. Discard the entire sample;
+            # never retry an ADB operation, readback or identity failure.
+            if not gone_budget:
+                raise
+            gone_budget -= 1
+            time.sleep(1)
+            continue
         j.require((mode == 'absent' and location is None) or
                   (location == port and (mode in ('stock','pending_stock') or
                    (mode == 'fastboot' and not departed))), 'unexpected stock transition')

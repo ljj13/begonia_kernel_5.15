@@ -15,6 +15,10 @@ DIAG = 'BEGONIA-P3D6-0001'
 IDS = {'stock':'18D1&PID_4EE7', 'fastboot':'18D1&PID_D00D', 'diagnostic':'18D1&PID_D6D8'}
 
 
+class NodeGone(ValueError):
+    """Devnode disappeared after locate. Not a valid absence sample."""
+
+
 def fingerprint(paths):
     pci = [p for p in paths if p.startswith('PCIROOT(')]
     require(len(pci) == 1 and re.fullmatch(r'PCIROOT\([0-9A-F]+\)(#PCI\([0-9A-F]+\))+#USBROOT\([0-9]+\)(#USB\([0-9]+\))+', pci[0]), 'ambiguous USB port')
@@ -34,7 +38,11 @@ def _read(instance):
     rc = locate(c.byref(dev), c.create_unicode_buffer(instance), 0)
     if rc == 0x0d:
         return None
-    require(rc == 0 and status(c.byref(flags), c.byref(problem), dev, 0) == 0, 'device query')
+    require(rc == 0, f'USB locate rc={rc}')
+    rc = status(c.byref(flags), c.byref(problem), dev, 0)
+    if rc == 0x0d:  # CR_NO_SUCH_DEVNODE
+        raise NodeGone('USB status rc=13')
+    require(rc == 0, f'USB status rc={rc}')
     require(not problem.value and not flags.value & 0x400, 'USB parent problem')
     # DEVPKEY_Device_LocationPaths (DEVPROP_TYPE_STRING_LIST)
     key = c.create_string_buffer(uuid.UUID('a45c254e-df1c-4efd-8020-67d146a850e0').bytes_le + (37).to_bytes(4, 'little'))

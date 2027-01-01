@@ -103,4 +103,9 @@ with tempfile.TemporaryDirectory() as d:
             assert compare_captures(out, later, 2) == 'changed-between-captures'
             assert compare_captures(out, out, 2) == 'stable'
             assert compare_captures(out, out, 1) == 'wrong-version'
+            split = out.replace(b'sta0=0', b'sta0=1')
+            assert compare_captures(split, split, 2).startswith('mm-status-divergence ')
+        if mode == 5:
+            assert compare_captures(out, out, 2) == want
+            assert compare_captures(out, out.replace(b'sta0=3f3b', b'sta0=1f3b'), 2) == 'changed-between-captures'
         print(mode,len(out),want)

@@ -81,7 +81,7 @@ def attempt(db, root, docs, serial, candidate, original, execute):
                         for p in (root/'capture/begonia_boot_state.out',root/'capture/later-boot-state.out')]
             verdict = compare_captures(*captures, version=diagnostic.DIS_PROTOCOL[exp['mode']])
             print('DIS observations:', [classify(data) for data in captures], verdict, flush=True)
-            if exp['mode'] == 'dis166':
+            if exp['mode'] in ('dis166', 'dis167'):
                 pll = [pll_observation(data) for data in captures]
                 print('PLL observations:', pll, flush=True)
                 if pll[0] != pll[1] or not pll[0].startswith('consistent '):
@@ -108,7 +108,8 @@ def main():
     p = argparse.ArgumentParser()
     actions = {'rehearse':'fast', 'run-c139':'fast', 'rehearse-c161':'dis161',
                'run-c161':'dis161', 'rehearse-c163':'dis163', 'run-c163':'dis163',
-               'rehearse-c166':'dis166', 'run-c166':'dis166'}
+               'rehearse-c166':'dis166', 'run-c166':'dis166',
+               'rehearse-c167':'dis167', 'run-c167':'dis167'}
     p.add_argument('action', choices=actions)
     p.add_argument('serial')
     for name in ('parent', 'platform', 'node', 'candidate', 'original'):
