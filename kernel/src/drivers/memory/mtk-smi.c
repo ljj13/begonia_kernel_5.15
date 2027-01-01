@@ -78,6 +78,7 @@ struct mtk_smi {
 	struct device			*dev;
 	struct clk			*clk_dis; /* Begonia vendor MM domain vote */
 	void __iomem			*mm_spm;
+	void __iomem			*mm_infra;
 	struct clk			*clk_apb, *clk_smi;
 	struct clk			*clk_gals0, *clk_gals1;
 	struct clk			*clk_async; /*only needed by mt2701*/
@@ -103,7 +104,7 @@ struct mtk_smi_larb {
 static int mt6785_smi_domain(struct mtk_smi *smi, struct device *dev)
 {
 	struct of_phandle_args spec;
-	struct resource res;
+	struct resource res, infra;
 	int ret;
 
 	ret = of_parse_phandle_with_args(dev->of_node, "clocks", "#clock-cells",
@@ -114,6 +115,8 @@ static int mt6785_smi_domain(struct mtk_smi *smi, struct device *dev)
 	    !of_device_is_compatible(spec.np, "mediatek,scpsys") ||
 	    !of_device_is_available(spec.np) ||
 	    of_property_match_string(dev->of_node, "clock-names", "scp-dis") != 0 ||
+	    of_address_to_resource(spec.np, 0, &infra) || infra.start != 0x10001000 ||
+	    resource_size(&infra) != 0x1000 ||
 	    of_address_to_resource(spec.np, 1, &res) || res.start != 0x10006000 ||
 	    resource_size(&res) != 0x1000)
 		ret = -EINVAL;
@@ -123,17 +126,23 @@ static int mt6785_smi_domain(struct mtk_smi *smi, struct device *dev)
 	smi->clk_dis = devm_clk_get(dev, "scp-dis");
 	if (IS_ERR(smi->clk_dis))
 		return PTR_ERR(smi->clk_dis);
+	smi->mm_infra = devm_ioremap(dev, infra.start, resource_size(&infra));
+	if (!smi->mm_infra)
+		return -ENOMEM;
 	smi->mm_spm = devm_ioremap(dev, res.start, resource_size(&res));
 	return smi->mm_spm ? 0 : -ENOMEM;
 }
 
 /* No power cycling: MM contains inherited display state. */
-static int mt6785_mm_ready(void __iomem *spm)
+static int mt6785_mm_ready(const struct mtk_smi *smi)
 {
+	void __iomem *spm = smi->mm_spm, *infra = smi->mm_infra;
 	unsigned int i;
 
-	if (!spm)
+	if (!spm && !infra)
 		return 0;
+	if (!spm || !infra)
+		return -EINVAL;
 	for (i = 0; i < 2; i++) {
 		u32 sta = readl(spm + 0x160);
 		u32 ctl = readl(spm + 0x30c);
@@ -143,6 +152,13 @@ static int mt6785_mm_ready(void __iomem *spm)
 		    (ctl & (GENMASK(4, 0) | BIT(8) | BIT(12))) !=
 		    (BIT(0) | BIT(2) | BIT(3)))
 			return -EHOSTDOWN;
+		/* TOPAXI STA1 is always-on. Do not touch SMI CLAMP through
+		 * the protected bus, or clear protection owned by another IP.
+		 */
+		if ((readl(infra + 0x228) & (GENMASK(11, 10) | BIT(6))) ||
+		    (readl(infra + 0x258) & GENMASK(17, 16)) ||
+		    (readl(infra + 0x2ec) & (GENMASK(5, 0) & ~BIT(2))))
+			return -EBUSY;
 	}
 	return 0;
 }
@@ -154,7 +170,7 @@ static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 	ret = clk_prepare_enable(smi->clk_dis);
 	if (ret)
 		return ret;
-	ret = mt6785_mm_ready(smi->mm_spm);
+	ret = mt6785_mm_ready(smi);
 	if (ret)
 		goto err_disable_dis;
 	ret = clk_prepare_enable(smi->clk_apb);
@@ -173,7 +189,7 @@ static int mtk_smi_clk_enable(const struct mtk_smi *smi)
 	if (ret)
 		goto err_disable_gals0;
 
-	ret = mt6785_mm_ready(smi->mm_spm);
+	ret = mt6785_mm_ready(smi);
 	if (!ret)
 		return 0;
 	clk_disable_unprepare(smi->clk_gals1);

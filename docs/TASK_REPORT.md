@@ -5735,3 +5735,8 @@ C122 收尾：8b19825d CI 53119355559、托管编译 53119355926 均成功，Win
 
 - 补丁 185 common 9e78057993ce7b83630bce9ef88b1abc83a9aa2e tree 8009c9ea63876258559ab77caa1048826ee806bb。仅原厂 LARB0/COMMON 路径，验证 scp-dis 第一个时钟参数 3、SCPSYS 第二段资源 0x10006000/0x1000。保留 devm_clk_get 错误和延迟探测。对照 mkukuruza 046ff593 mt6785-pm-domains.h:13–14,199–234 与 5.15 mtk-pm-domains.c:27–31，取得域投票后和总线时钟就绪后各读取两轮 0x160、0x30c、0x164；两侧 bit3、开关、隔离、复位、SRAM 及 ACK 任一不符返回 -EHOSTDOWN 并逆序撤销投票。没有 SPM 写入或电源循环。
 - 两树实际函数 UBSan 通过，覆盖开关时序、两次检查前后故障及旧平台空指针分支。p342_pq 全量 Thin-LTO Image 81faa9160a1c454f167442375dfca82e184dfb5b954d8f2f6efce5fd663c9dfd。源码核查 drivers/clk/mediatek、drivers/soc/mediatek 未见原厂 mediatek,scpsys 对应时钟提供者；本改动不是该提供者，不把 LK 已点亮视作持续保电保证。未验证总线保护或 M4U 状态，仍不可上机。
+
+## 163. P3-C.124 — 显示 SMI 接入 TOPAXI 保护状态
+
+- 补丁 186 common 61a5275b1afaa6073895b74d5881e6115b8697df tree b5d2ecb2f14de3f057b280a32f7cf632a742248f。按原厂 FDT scpsys 首段 0x10001000/0x1000 和 mkukuruza 046ff593 mt6785-pm-domains.h:16–48,199–223，核验 INFRA 的 0x228/0xc40、0x258/0x30000、0x2ec/0x3b 三组 STA1；MM 电源有效后、总线启用前后两轮采样，保护仍在时返回 -EBUSY 并回滚时钟。未写保护寄存器，未通过可能仍被保护的路径访问 SMI clamp。
+- 双树 UBSan 实际函数覆盖 12 次采样位置的相关及无关位、MM 不稳定与时钟错误。独立显示 Kleaf Thin-LTO Image 3648037ffdf4f4b28c2c4852f84f0095ea99674e3799d2c152ddd741271218e0。仅排除已知保护状态，未解决 scp-dis provider、WAY_EN、CLAMP、M4U 及真实面板 prepare 前置条件，不是可上机版本。

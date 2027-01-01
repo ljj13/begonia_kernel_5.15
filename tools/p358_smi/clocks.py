@@ -15,11 +15,17 @@ struct clk { int id; };
 #define BIT(x) (1u<<(x))
 #define GENMASK(h,l) ((BIT((h)+1)-1)&~(BIT(l)-1))
 typedef unsigned int u32;
-struct mtk_smi { struct clk *clk_dis,*clk_apb,*clk_smi,*clk_gals0,*clk_gals1; void *mm_spm; };
-static char spm[4096];
+struct mtk_smi { struct clk *clk_dis,*clk_apb,*clk_smi,*clk_gals0,*clk_gals1; void *mm_spm,*mm_infra; };
+static char spm[4096],infra[4096];
+static int bus_reads,bus_fault;
 static int reads, fault;
 static u32 flip;
 static u32 readl(char *addr) {
+    int offsets[]={0x228,0x258,0x2ec};
+    if(addr==infra+offsets[bus_reads%3]) {
+        assert(reads==3*(bus_reads/3+1));
+        return ++bus_reads==bus_fault?flip:0;
+    }
     int ctl=reads%3==1;
     assert(addr==spm+(ctl?0x30c:reads%3?0x164:0x160));
     return (ctl?13:8) ^ (++reads==fault?flip:0);
@@ -41,7 +47,7 @@ main = r'''
 int main(void) {
     struct clk c[5]={{1},{2},{3},{4},{5}};
     for (int dis=0;dis<=1;dis++) for(int gals=0;gals<=1;gals++) {
-        struct mtk_smi m={dis?c:NULL,c+1,c+2,gals?c+3:NULL,gals?c+4:NULL,NULL};
+        struct mtk_smi m={dis?c:NULL,c+1,c+2,gals?c+3:NULL,gals?c+4:NULL,NULL,NULL};
         for(fail=0;fail<=5;fail++) {
             attempts=0;
             int ret=mtk_smi_clk_enable(&m);
@@ -54,17 +60,30 @@ int main(void) {
             assert(!top);
         }
     }
-    struct mtk_smi m={c,c+1,c+2,c+3,c+4,spm};
+    struct mtk_smi m={c,c+1,c+2,c+3,c+4,spm,infra};
     fail=0;
     assert(!mtk_smi_clk_enable(&m) && reads==12);
     mtk_smi_clk_disable(&m);
     for(fault=1;fault<=12;fault++) for(int bit=0;bit<=12;bit++) {
         if(fault%3==2 ? bit>4 && bit!=8 && bit!=12 : bit!=3) continue;
-        reads=attempts=0; flip=BIT(bit);
+        reads=bus_reads=attempts=0; flip=BIT(bit);
         assert(mtk_smi_clk_enable(&m)==-EHOSTDOWN);
         assert(!top && attempts==(fault<=6?1:5));
     }
-    puts("PASS pre/post MM status, SRAM, reset, isolation and five-clock unwind");
+    fault=0;
+    unsigned masks[]={0xc40,0x30000,0x3b};
+    for(bus_fault=1;bus_fault<=12;bus_fault++) for(int bit=0;bit<32;bit++) {
+        reads=bus_reads=attempts=0; flip=BIT(bit);
+        int rc=mtk_smi_clk_enable(&m);
+        if(masks[(bus_fault-1)%3]&flip) {
+            assert(rc==-EBUSY && attempts==(bus_fault<=6?1:5));
+        } else {
+            assert(!rc && bus_reads==12);
+            mtk_smi_clk_disable(&m);
+        }
+        assert(!top);
+    }
+    puts("PASS TOPAXI three STA1 banks, pre/post MM and five-clock unwind");
 }
 '''
 with TemporaryDirectory() as tmp:
