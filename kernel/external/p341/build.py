@@ -62,6 +62,49 @@ once('static void pm_callback_power_suspend(struct kbase_device *kbdev)\n{\n\tmu
 \t\treturn;
 \t}''')
 f.write_text(s)
+once('discard powering on since GPU is suspended\\n", __func__);\n\t\treturn 0;',
+     'discard powering on since GPU is suspended\\n", __func__);\n\t\treturn -EBUSY;')
+f.write_text(s)
+gpu=dest/'backend/gpu'
+f=gpu/'mali_kbase_pm_internal.h';s=f.read_text()
+once('void kbase_pm_clock_on(struct kbase_device *kbdev, bool is_resume);',
+     'int kbase_pm_clock_on(struct kbase_device *kbdev, bool is_resume);')
+f.write_text(s)
+f=gpu/'mali_kbase_pm_driver.c';s=f.read_text()
+once('void kbase_pm_clock_on(struct kbase_device *kbdev, bool is_resume)',
+     'int kbase_pm_clock_on(struct kbase_device *kbdev, bool is_resume)')
+i=s.index('int kbase_pm_clock_on(');j=s.index('KBASE_EXPORT_TEST_API(kbase_pm_clock_on);',i)
+on=s[i:j].replace('bool reset_required = is_resume;', 'int reset_required = is_resume;').replace('return;', 'return 0;')
+on=on.replace('reset_required = kbdev->pm.backend.callback_power_on(kbdev);', '''reset_required = kbdev->pm.backend.callback_power_on(kbdev);
+\t\tif (reset_required < 0)
+\t\t\treturn reset_required;
+\t\tif (reset_required > 1)
+\t\t\treturn -EPROTO;''')
+on=on.replace('kbase_pm_init_hw(kbdev, PM_ENABLE_IRQS);','''reset_required = kbase_pm_init_hw(kbdev, PM_ENABLE_IRQS);
+\t\tif (reset_required)
+\t\t\treturn reset_required;''')
+k=on.rindex('\n}');s=s[:i]+on[:k]+'\n\treturn 0;'+on[k:]+s[j:]
+once('\t\tif (kbdev->pm.backend.callback_power_on)\n\t\t\tkbdev->pm.backend.callback_power_on(kbdev);', '''\t\tif (kbdev->pm.backend.callback_power_on) {
+\t\t\terr = kbdev->pm.backend.callback_power_on(kbdev);
+\t\t\tif (err < 0)
+\t\t\t\treturn err;
+\t\t\tif (err > 1)
+\t\t\t\treturn -EPROTO;
+\t\t}''')
+f.write_text(s)
+f=gpu/'mali_kbase_pm_backend.c';s=f.read_text()
+once('\tkbase_pm_clock_on(kbdev, is_resume);','''\tif (kbase_pm_clock_on(kbdev, is_resume)) {
+\t\tdev_err_ratelimited(kbdev->dev, "MFG power-on failed; skipping core update\\n");
+\t\treturn;
+\t}''')
+once('if (backend->poweron_required)\n\t\t\t\tkbase_pm_clock_on(kbdev, false);\n\t\t\telse', '''if (backend->poweron_required) {
+\t\t\t\tif (kbase_pm_clock_on(kbdev, false)) {
+\t\t\t\t\tspin_lock_irqsave(&kbdev->hwaccess_lock, flags);
+\t\t\t\t\tbackend->poweron_required = false;
+\t\t\t\t\tspin_unlock_irqrestore(&kbdev->hwaccess_lock, flags);
+\t\t\t\t}
+\t\t\t} else''')
+f.write_text(s)
 if prepare_only:
  # No old Kbuild state is consumed by the full external build.
  for p in dest.rglob('*'):
