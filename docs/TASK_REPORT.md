@@ -5708,3 +5708,10 @@ C118 收尾：a72ce6d8 CI 53106674174 成功，Windows 6/6。
 - 仓库入口 `bash scripts/build-integrated.sh touch GKI_ROOT NEW_OUT`（另映射 display/fast/power/android；本次仅执行 touch），构建前后要求干净 common 与 fetch_base.sh 的 EXP_TREE 一致，记录全系列补丁哈希，真实 Kleaf --lto=thin，提取 IKCONFIG、验证 Image.gz、AArch64 vmlinux，保留符号和摘要。本轮 181 补丁 tree be34522a2658419c2e9d9224188a72d890eb1d31，p350_e72 Image 99c9ff9285668ee357c696611924117feaed6234f925b023eebcfa3234e60a10。
 - `python3 tools/p389_adbd/build.py CORE_TAR NEW_ADB` 后 `bash tools/p389_adbd/pack-e72.sh STOCK NEW_OUT/dist NEW_ADB PUBLIC_KEY IHEX_DIR NEW_PACK`，默认独立核对本轮内核、构建身份和补丁清单，重建 CSOT challenge-first 复合诊断环境，不带 FASTBOOT。镜像 17457152 B SHA256 ce278fc48e0ff1dd61cd295a1732c8b30a78c4f56e6aec5486272eab78f57f99，独立解包 68/68。历史首参数 --c88 或 --c118 使用相应历史 dist、服务和公钥，从 Git 归档提取对应的 PID1 与 ramdisk 工具；分别实测复现 §135 与 §157 的完整 boot SHA256。新内核仍需独立建档，禁止按输入自动放行未知哈希。
 - **阻塞上机**：已保存实机 DT 仅 dispsys 带 larb，OVL0/RDMA0 缺自身引用；begonia_display_dt.c:679–709 未补，mtk_drm_ddp_comp.c:433–436、479–486 解析失败。另有 vendor mm_m4u 与原生匹配差异、合成 CSOT 未提供 xiaomi,allow-csot-lockdown-read。即使 prepare 成功也不能认定已测量，NVT 不应以 LK 标签代替八字节。以上为静态路径，不是实机失败记录。本轮未连接手机。
+C119 收尾：70a37cc2 CI 53110416359、托管全编译 53110417125 成功；Windows 10/10。加入独立 E9 补丁后，触摸清单改为固定 C119 的 181 项清单摘要并逐项复验，重封装 cmp 一致。
+
+## 159. P3-C.120 — E9 Android 显示进程启动与退出关联
+
+- 补丁 182，common d8c40299dc4c49faf209437d6c21f4e1c156bfc9，tree b16b6506aa00eb864367b48cf8a4d5e90a2bfdc6。E9 记录 PID1 直接启动的 /system/bin/surfaceflinger，以及从已跟踪 Zygote 继承进程映像的 leader 自改名 com.android.systemui / ndroid.systemui 线索。按 TGID 与启动时刻关联 leader 退出；重 exec 清除旧代，记录次数、时间、原始退出码、时长和槽位溢出，限速打印，不输出任意进程名。不是应用认证、末线程死亡或桌面就绪证明。
+- 快照与 common 两套头文件回归通过，原 2322 检查零失败，新增重启、重复、PID 复用、容量和谱系测试通过。build-integrated.sh android 实际 Kleaf Thin-LTO，Image 57549add8b274da400c62d49c85d7f3438030c59ac0163847b73241d24926aff，vmlinux 确认 e9_display_summary 和 e9_display_work_fn。
+- `bash scripts/pack-e9.sh STOCK INTEGRATED_BUILD_ROOT NEW_OUT` 约束独立目标、SELinux、补丁清单、原厂 ramdisk 字节一致和追加参数。结构验证 15/15，18110464 B SHA256 b677b5a9956e752cb90be8db8dd143c073f98f71775357793cf917a427591b0c。仅 UNSIGNED_PRE_SIGN_ONLY，未验证 AVB、禁止写入，§148 的信任链阻塞不变。未启动系统、未连接手机。

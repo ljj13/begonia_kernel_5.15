@@ -220,6 +220,65 @@ static void aobs_trace_fork(void *ignore, struct task_struct *parent,
 	spin_unlock_irqrestore(&aobs_lock, irq);
 }
 
+#ifdef CONFIG_BEGONIA_E9_OBS
+#include "begonia_e9.h"
+
+enum { E9_UI, E9_SF, E9_DISPLAY_COUNT };
+static const char * const e9_display_labels[] = {
+	"systemui_rename_hint", "surfaceflinger_exec",
+};
+static struct e9_display e9_displays[E9_DISPLAY_COUNT];
+
+static void e9_display_summary(struct seq_file *m)
+{
+	unsigned long irq;
+	unsigned int i;
+
+	for (i = 0; i < E9_DISPLAY_COUNT; i++) {
+		struct e9_display_stats s;
+
+		spin_lock_irqsave(&aobs_lock, irq);
+		s = e9_displays[i].stats;
+		spin_unlock_irqrestore(&aobs_lock, irq);
+		if (m)
+			seq_printf(m, "META\te9_display_%s\tn=%llu,first_ns=%llu,last_ns=%llu,leader_exits=%llu,first_exit_ns=%llu,last_exit_ns=%llu,last_raw=%d,last_elapsed_ns=%llu,dropped=%llu\n",
+				   e9_display_labels[i], s.starts.count, s.starts.first_ns,
+				   s.starts.last_ns, s.exits.count, s.exits.first_ns,
+				   s.exits.last_ns, s.last_raw, s.elapsed_ns, s.dropped);
+		else if (s.starts.count)
+			pr_notice_ratelimited("E9 display=%s n=%llu last_ns=%llu leader_exits=%llu last_exit_ns=%llu raw=%d elapsed_ns=%llu dropped=%llu\n",
+					      e9_display_labels[i], s.starts.count,
+					      s.starts.last_ns, s.exits.count, s.exits.last_ns,
+					      s.last_raw, s.elapsed_ns, s.dropped);
+	}
+}
+
+static void e9_display_work_fn(struct work_struct *work)
+{
+	e9_display_summary(NULL);
+}
+static DECLARE_WORK(e9_display_work, e9_display_work_fn);
+
+static void e9_ui_rename(struct task_struct *p)
+{
+	struct task_struct *parent;
+	unsigned long irq;
+	bool hit = false;
+
+	rcu_read_lock();
+	parent = rcu_dereference(p->real_parent);
+	spin_lock_irqsave(&aobs_lock, irq);
+	if (e9_ui_parent(&aobs_lineage, aobs_id(parent->group_leader),
+			 p->self_exec_id == p->parent_exec_id))
+		hit = e9_display_start(&e9_displays[E9_UI], aobs_id(p),
+				       ktime_get_boottime_ns());
+	spin_unlock_irqrestore(&aobs_lock, irq);
+	rcu_read_unlock();
+	if (hit)
+		schedule_work(&e9_display_work);
+}
+#endif
+
 static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *name)
 {
 	unsigned long irq;
@@ -227,9 +286,16 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
 	bool hit;
 
 	/* __set_task_comm also runs during exec, before sched_process_exec. */
-	if (p != current || !thread_group_leader(p) || p->in_execve ||
-	    (strcmp(name, "zygote") && strcmp(name, "zygote64") &&
-	     strcmp(name, "system_server")))
+	if (p != current || !thread_group_leader(p) || p->in_execve)
+		return;
+#ifdef CONFIG_BEGONIA_E9_OBS
+	if (e9_ui_name(name)) {
+		e9_ui_rename(p);
+		return;
+	}
+#endif
+	if (strcmp(name, "zygote") && strcmp(name, "zygote64") &&
+	    strcmp(name, "system_server"))
 		return;
 	ppid = task_ppid_nr(p);
 	spin_lock_irqsave(&aobs_lock, irq);
@@ -244,7 +310,6 @@ static void aobs_trace_rename(void *ignore, struct task_struct *p, const char *n
 #include <linux/ratelimit.h>
 #include <linux/reboot.h>
 #include <linux/begonia_e9_failure.h>
-#include "begonia_e9.h"
 #include <uapi/linux/mount.h>
 #include "begonia_e9_mount.h"
 
@@ -359,6 +424,13 @@ static void aobs_trace_exec(void *ignore, struct task_struct *p,
 	ppid = task_ppid_nr(p);
 	spin_lock_irqsave(&aobs_lock, irq);
 	aobs_track_forget(task_tgid_nr(p));
+#ifdef CONFIG_BEGONIA_E9_OBS
+	e9_display_forget(&e9_displays[E9_UI], task_tgid_nr(p));
+	e9_display_forget(&e9_displays[E9_SF], task_tgid_nr(p));
+	if (e9_sf_exec(ppid, bprm ? bprm->filename : NULL) &&
+	    e9_display_start(&e9_displays[E9_SF], aobs_id(p), ktime_get_boottime_ns()))
+		schedule_work(&e9_display_work);
+#endif
 	hit = al_exec(&aobs_lineage, aobs_id(p), ppid,
 		      bprm ? bprm->filename : NULL, ktime_get_boottime_ns());
 	spin_unlock_irqrestore(&aobs_lock, irq);
@@ -414,6 +486,13 @@ static void aobs_trace_exit(void *ignore, struct task_struct *p)
 	exit_code = p->exit_code;
 	spin_lock_irqsave(&aobs_lock, irq);
 	if (task_pid_nr(p) == tgid) {
+#ifdef CONFIG_BEGONIA_E9_OBS
+		u64 now = ktime_get_boottime_ns();
+
+		if (e9_display_exit(&e9_displays[E9_UI], aobs_id(p), exit_code, now) ||
+		    e9_display_exit(&e9_displays[E9_SF], aobs_id(p), exit_code, now))
+			schedule_work(&e9_display_work);
+#endif
 		if (al_server_exit(&aobs_lineage, aobs_id(p), exit_code,
 				   ktime_get_boottime_ns()))
 			schedule_work(&aobs_lineage_work);
@@ -809,6 +888,7 @@ static int aobs_show(struct seq_file *m, void *v)
 	seq_printf(m, "META\tprobe_mount\t%s(%d)\n", aobs_mount_rc ? "FAILED" : "REGISTERED", aobs_mount_rc);
 #ifdef CONFIG_BEGONIA_E9_OBS
 	e9_show_errors(m);
+	e9_display_summary(m);
 	seq_printf(m, "META\te9_mount_nmissed\t%d\n", READ_ONCE(aobs_mount_krp.nmissed));
 	for (i = 0; i < ARRAY_SIZE(e9_targets); i++) {
 		struct e9_mount_row snap;
@@ -944,6 +1024,9 @@ static void __exit begonia_android_obs_exit(void)
 		unregister_trace_sched_process_exit(aobs_trace_exit, NULL);
 	tracepoint_synchronize_unregister();
 	cancel_work_sync(&aobs_lineage_work);
+#ifdef CONFIG_BEGONIA_E9_OBS
+	cancel_work_sync(&e9_display_work);
+#endif
 	if (!aobs_mount_rc)
 		unregister_kretprobe(&aobs_mount_krp);
 #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && defined(CONFIG_SECURITY_SELINUX)

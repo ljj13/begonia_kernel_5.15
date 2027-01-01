@@ -5,9 +5,8 @@ typedef unsigned long long u64;
 #include <stdio.h>
 #include <string.h>
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof(*(a)))
-#include "begonia_e9.h"
 typedef unsigned int u32;
-#include "begonia_android_lineage.h"
+#include "begonia_e9.h"
 static void lifetime(void)
 {
  struct al_table t = {0};
@@ -30,12 +29,64 @@ static void lifetime(void)
  assert(!al_server_exit(&t,reused,0,230));
  puts("PASS server leader exit, parent death, PID reuse, duplicate exit and re-exec");
 }
+static void display_lifetime(void)
+{
+	struct al_table t = {0};
+	struct al_id z = {101, 8}, server = {102, 15};
+	struct al_id ui = {103, 23}, reused = {103, 80};
+	struct e9_display d = {0};
+	const char *full = "com.android.systemui";
+	unsigned int i;
+
+	assert(e9_ui_name(full) && e9_ui_name(full + strlen(full) - 15));
+	assert(!e9_ui_name(NULL) && !e9_ui_name("com.android.sys"));
+	assert(!e9_ui_name("com.android.systemui:screenshot"));
+	assert(!e9_ui_name("other.systemui") && !e9_ui_name("SystemUI"));
+	assert(al_exec(&t, z, 1, "/system/bin/app_process64", 10));
+	assert(!e9_ui_parent(&t, z, true));
+	assert(al_rename(&t, z, 1, "zygote64", 11));
+	al_fork(&t, z, server);
+	assert(al_rename(&t, server, z.pid, "system_server", 22));
+	assert(e9_ui_parent(&t, z, true));
+	assert(!e9_ui_parent(&t, z, false));
+	assert(!e9_ui_parent(&t, (struct al_id){101, 9}, true));
+	assert(e9_display_start(&d, ui, 30));
+	assert(!e9_display_start(&d, ui, 31));
+	al_forget(&t, z.pid);
+	assert(!e9_ui_parent(&t, z, true));
+	assert(!e9_display_exit(&d, reused, 9, 81));
+	assert(e9_display_exit(&d, ui, 11, 82));
+	assert(!e9_display_exit(&d, ui, 11, 83));
+	assert(d.stats.starts.count == 1 && d.stats.starts.first_ns == 30);
+	assert(d.stats.exits.count == 1 && d.stats.last_raw == 11);
+	assert(d.stats.elapsed_ns == 52 && d.stats.exits.last_ns == 82);
+	assert(e9_display_start(&d, reused, 90));
+	e9_display_forget(&d, reused.pid);
+	assert(!e9_display_exit(&d, reused, 0, 100));
+	puts("PASS SystemUI rename hints, zygote lineage, duplicate, reuse and re-exec");
+
+	assert(e9_sf_exec(1, "/system/bin/surfaceflinger"));
+	assert(!e9_sf_exec(2, "/system/bin/surfaceflinger"));
+	assert(!e9_sf_exec(1, "/system/bin/surfaceflinger.test"));
+	assert(!e9_sf_exec(1, NULL));
+	for (i = 0; i < ARRAY_SIZE(d.live); i++)
+		assert(e9_display_start(&d, (struct al_id){200 + i, 100}, 110 + i));
+	assert(!e9_display_start(&d, reused, 120) && d.stats.dropped == 1);
+	assert(e9_display_exit(&d, (struct al_id){202, 100}, 256, 130));
+	assert(d.stats.elapsed_ns == 18 && d.stats.last_raw == 256);
+	assert(e9_display_start(&d, reused, 140));
+	assert(e9_display_exit(&d, reused, 0, 140));
+	assert(!d.stats.elapsed_ns && !d.stats.last_raw && d.stats.exits.count == 3);
+	puts("PASS SurfaceFlinger exact init path, overlap, overflow, slot reuse and restart");
+}
+
 int main(void)
 {
 	char path[] = "/vendor/bin/hw/android.hardware.health@2.1-service";
 	unsigned int i, j;
 	struct e9_failure rows[ARRAY_SIZE(e9_names)][4] = {0};
 	lifetime();
+	display_lifetime();
 	for (i = 0; i < ARRAY_SIZE(e9_names); i++) {
 		struct e9_launch l = {0};
 		assert(e9_launch_update(&l, 0));

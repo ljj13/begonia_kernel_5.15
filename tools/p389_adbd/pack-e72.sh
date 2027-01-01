@@ -29,7 +29,9 @@ case $profile in
     (cd "$d" && sha256sum --strict -c ../SHA256SUMS)
     grep -Fxq 'profile=touch' "$d/../build.info"
     grep -Fxq 'tree=be34522a2658419c2e9d9224188a72d890eb1d31' "$d/../build.info"
-    (cd "$scripts/.." && sha256sum patches/*.patch) | cmp - "$d/../patches.sha256";;
+    [ "$(sha256sum "$d/../patches.sha256" | cut -d' ' -f1)" = 401d759fa10de95efdfdbfd8b26d5a8ef05685ffedb8c33c66644dcd5ab27c83 ]
+    manifest=$(realpath "$d/../patches.sha256")
+    (cd "$scripts/.." && sha256sum --quiet --strict -c "$manifest");;
 esac
 [ "$(sha256sum "$d/Image" | cut -d' ' -f1)" = "$kernel" ]
 if [ "$profile" != current ]; then
