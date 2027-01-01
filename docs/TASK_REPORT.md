@@ -5873,3 +5873,8 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 
 - e644f61f CI 53173715166 成功。四份 C140 Image 内版本均为 5.15.216-android14-11-maybe-dirty。tools/controlled_lab/diagnostic.py 在 diagnostic_online 后核对会话、同一 USB 端口、活跃 watcher、两次 uname/uptime/dmesg、机型、RTC notifier rc=0 和认证 ADB，独立目标按固定列表只读，缺失项标记 missing。注册不等于实时 RTC ready，最终检查仍由 PID1 和内核执行。C139 初末日志格式回放均通过；修正 debug: 误中 BUG: 的词边界。
 - 返回前 SQLite 独占事务插入唯一 return_intent，ADB 断开或超时不重发；请求结果不作为恢复许可。Windows 双进程回放：模拟设备仅收到返回请求后才离线，真实心跳/账本按 diagnostic_online → return_intent → returned → recovery_unknown → recovery_written → closed 验证通过。5 项诊断测试及主控退出、读回冲突、站点 5 项回归通过。未接入实机写入口、未刷机；仍需核对 ACM 采集、启动等待和故障时的独立返回路径。
+
+## 185. P3-C.146 — ACM 物理接口绑定与恢复端 ADB 锁（2027-01-02）
+
+- f7dd7237 CI 53174360580 成功。Windows 配置管理器历史记录确认同一 D6D8 父节点下 MI_00 WINUSB、MI_01 usbser 及 COM 接口链接格式。新站只接受同物理口实时双子节点，按唯一接口链接打开，发送前复核；禁用全局发现及默认重连。独立采集入口需双角色凭证、diagnostic_online 和 watcher 心跳。复用 C139 的 11 条只读指令、fresh HELLO、首 PONG 与 310s 预算。
+- 历史摘要质量回放 52709 帧、139 响应、27 PONG；非新实测。实验站 36 项、原采集器 24 项通过。恢复 adb.exe 在工具核验前持只读锁，stock 心跳演练中跨进程请求写句柄实得共享冲突 32。未打开真机 ACM、未重启或刷机。尚需在模拟设备上串联采集和返回，采集质量不作为恢复条件；早挂仍无可靠自动恢复证明。

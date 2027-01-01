@@ -18,7 +18,11 @@ class StationTest(unittest.TestCase):
         self.enterContext(patch.object(s.dispatch,'ENABLED',{'fixture':('a'*64,123)}))
         self.enterContext(patch.object(s.usb_path,'sample',return_value=('stock','b'*64)))
         self.full = self.enterContext(patch.object(s.stock,'full'))
-        def stage(root,*args):
+        self.locked = False
+        self.full.side_effect = lambda *args: self.assertTrue(self.locked)
+        def stage(root,*args,preflight_locks):
+            self.locked = True
+            preflight_locks.callback(setattr,self,'locked',False)
             pins = {'recovery':'1'*64,'experiment':'2'*64}
             for role in pins:
                 (root/role).mkdir()

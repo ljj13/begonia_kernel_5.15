@@ -544,6 +544,9 @@ if IS_WINDOWS:
 
 class Win32Serial:
     """Minimal overlapped-free Win32 serial port using only kernel32."""
+    def _device_path(self):
+        return "\\\\.\\" + self.port
+
     def __init__(self, port: str, baud: int = 115200):
         if os.name != "nt":
             raise SerialAccessError("live serial collection is implemented for Windows; use replay/self-test here")
@@ -568,7 +571,7 @@ class Win32Serial:
             fn = getattr(self.k32, name)
             fn.argtypes = args
             fn.restype = wintypes.BOOL
-        self.h = self.k32.CreateFileW("\\\\.\\" + self.port, 0xC0000000, 0, None, 3, 0x80, None)
+        self.h = self.k32.CreateFileW(self._device_path(), 0xC0000000, 0, None, 3, 0x80, None)
         if self.h == wintypes.HANDLE(-1).value or self.h is None:
             err = ctypes.get_last_error()
             self.h = None
@@ -4126,7 +4129,7 @@ def drain_inflight_at_terminal(ser, writer, command_queue, ctx, port, budget_s, 
     return info
 
 
-def collect_live(args: argparse.Namespace) -> int:
+def collect_live(args: argparse.Namespace, *, bound_serial=None) -> int:
     if not IS_WINDOWS and not getattr(args, "port", None):
         print("collect on POSIX requires an explicit --port (e.g. a pty slave for offline/simulated E2E); "
               "Windows auto-discovery is unavailable here; replay and self-test run everywhere", file=sys.stderr)
@@ -4165,6 +4168,13 @@ def collect_live(args: argparse.Namespace) -> int:
     explicit = ((normalize_port(args.port) if IS_WINDOWS else args.port.strip())
                 if args.port else None)
     serial_cls = Win32Serial if IS_WINDOWS else PosixSerial
+    if bound_serial is not None:
+        if not (IS_WINDOWS and TARGET_PID == COMPOSITE_PID and explicit and
+                args.no_usb_events and not args.reconnect and args.max_sessions == 1 and
+                args.fresh_hello and wait_pong and issubclass(bound_serial, Win32Serial) and
+                bound_serial._device_path is not Win32Serial._device_path):
+            raise ValueError('invalid bound ACM capture')
+        serial_cls = bound_serial
     out = Path(args.out).resolve()
     ctx = RunContext(out, "collect-live", args)
     ctx.log("%s %s target VID=%s PID=%s serial_prefix=%s explicit_port=%s" %
@@ -4192,7 +4202,9 @@ def collect_live(args: argparse.Namespace) -> int:
             if args.max_sessions and len(ctx.sessions) >= args.max_sessions:
                 exit_reason, exit_code = "max_sessions_reached", 0
                 break
-            if explicit and TARGET_PID != COMPOSITE_PID:
+            if bound_serial is not None:
+                candidates = [{'port': explicit, 'pnp_device_id': 'BOUND_COMPOSITE_INTERFACE'}]
+            elif explicit and TARGET_PID != COMPOSITE_PID:
                 candidates = [{"port": explicit, "name": "explicit --port", "pnp_device_id": "EXPLICIT_UNVERIFIED",
                                "target_match": True}]
             else:
