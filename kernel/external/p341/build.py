@@ -19,8 +19,46 @@ s=s[:s.index('\tdo {\n\t\tval = readl(g_MFG_base + 0x178)')]+'''\treturn readl_p
 s=s.replace('\tmt_gpufreq_power_control_enable(true, true, true);','''\tif (!g_MFG_base || mtk_gpu_power_control_apply(true, true, true, true)) {
 \t\tpr_err_ratelimited("MFG: failed power request, skipping MMIO\\n");
 \t\treturn -EIO;
-\t}''').replace('\t__mtk_check_MFG_bus_idle();','''\tif (__mtk_check_MFG_bus_idle()) {
-\t\tpr_err_ratelimited("MFG: idle timeout, retaining power\\n");
+\t}''')
+def once(before,after):
+ global s
+ if s.count(before)!=1:raise ValueError('unexpected platform source: '+before)
+ s=s.replace(before,after)
+once('static int pm_callback_power_on_nolock(struct kbase_device *kbdev)\n{', '''static int mfg_shutdown_error;
+static int pm_callback_power_on_nolock(struct kbase_device *kbdev)
+{
+\tif (mfg_shutdown_error)
+\t\treturn mfg_shutdown_error;''')
+once('static void pm_callback_power_off_nolock(struct kbase_device *kbdev)\n{', '''extern int begonia_mfg_idle_transition(bool begin, int idle_rc);
+static int pm_callback_power_off_nolock(struct kbase_device *kbdev)
+{
+\tint rc;''')
+i=s.index('static int pm_callback_power_off_nolock(');j=s.index('static int pm_callback_power_on(',i)
+off=s[i:j].replace('return ;','return 0;').replace('return;','return 0;')
+s=s[:i]+off+s[j:]
+once('\tmali_pr_debug("@%s: power off ...\\n", __func__);','''\tif (!g_MFG_base)
+\t\treturn -ENODEV;
+\trc = begonia_mfg_idle_transition(true, 0);
+\tif (rc)
+\t\treturn rc;''')
+once('\t__mtk_check_MFG_bus_idle();','\trc = __mtk_check_MFG_bus_idle();')
+once('\tmt_gpufreq_power_control_disable(true, true, true);','''\trc = begonia_mfg_idle_transition(false, rc);
+\tif (rc) {
+\t\tmfg_shutdown_error = rc;
+\t\tpr_err_ratelimited("MFG: shutdown quarantined: %d\\n", rc);
+\t\treturn rc;
+\t}''')
+j=s.index('static int pm_callback_power_on(',i);k=s.rindex('\n}',i,j)
+s=s[:k]+'\n\treturn 0;'+s[k:]
+once('\t\tpm_callback_power_off_nolock(kbdev);','''\t\tif (pm_callback_power_off_nolock(kbdev)) {
+\t\t\tmutex_unlock(&g_mfg_lock);
+\t\t\treturn;
+\t\t}''')
+once('static void pm_callback_power_suspend(struct kbase_device *kbdev)\n{\n\tmutex_lock(&g_mfg_lock);', '''static void pm_callback_power_suspend(struct kbase_device *kbdev)
+{
+\tmutex_lock(&g_mfg_lock);
+\tif (mfg_shutdown_error) {
+\t\tmutex_unlock(&g_mfg_lock);
 \t\treturn;
 \t}''')
 f.write_text(s)

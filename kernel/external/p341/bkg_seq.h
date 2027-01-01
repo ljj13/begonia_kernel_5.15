@@ -5,7 +5,7 @@
  */
 struct bkg_seq {
 	unsigned int refs;
-	bool gated, fault;
+	bool gated, fault, draining;
 	int (*get)(unsigned int);
 	int (*put)(unsigned int);
 	int (*rails)(void);
@@ -32,6 +32,35 @@ static int bkg_stop(struct bkg_seq *s)
 		}
 	}
 	return 0;
+}
+
+/* Serialize with GED. Drop the lock around vendor callbacks, which can
+ * themselves query power state. No new transition may enter this window. */
+static int bkg_begin_idle(struct bkg_seq *s)
+{
+	if (s->fault)
+		return -EIO;
+	if (s->draining)
+		return -EBUSY;
+	if (!s->gated || s->refs != 4)
+		return -EHOSTDOWN;
+	s->draining = true;
+	return 0;
+}
+
+static int bkg_finish_idle(struct bkg_seq *s, int idle_rc)
+{
+	int rc;
+
+	if (!s->draining)
+		return -EINVAL;
+	/* QCHANNEL has already been requested. A timeout is neither a
+	 * completed shutdown nor permission to resume GPU transactions. */
+	rc = idle_rc ?: bkg_stop(s);
+	if (rc)
+		s->fault = true;
+	s->draining = false;
+	return rc;
 }
 
 static int bkg_start(struct bkg_seq *s)

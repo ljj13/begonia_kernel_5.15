@@ -5791,3 +5791,9 @@ C131 CI 53136392090、托管 53136392380 及 C132 CI 53138397955 均成功，Win
 
 - kernel/external/p341/module.sh GKI_ROOT INTEGRATED_OUT MIDGARD NEW_OUT：核验干净 common 树、集成输出摘要，复制本机已有移植版 midgard 到新目录，应用 p337 与 p341/C132 后端并清除旧构建对象，不依赖旧 .cmd 回放。C131 原始 IKCONFIG 与独立 Kbuild 字节一致后才进入 modules。首次系统 pahole 1.25 与 Kleaf 1.23 不符被拒；改用随附工具。第二次独立 Git 后缀造成 vermagic 不一致且未提供 vmlinux，舍弃该产物。最终从随附 8021q 和 Image 横幅交叉取证 KERNELRELEASE，使用同一 dist 的 vmlinux 及符号表。
 - c133c 完整外部 Kbuild/MODPOST/BTF 成功，AArch64 mali_kbase.ko 36703056 B SHA256 b14f0160c727292dfdffc2f458febd165d51eab551540ae0cd2cb6c20fba6f42；vermagic 5.15.216-android14-11-maybe-dirty SMP preempt mod_unload modversions aarch64；320 个版本化导入含 module_layout 对照 Module.symvers 全部一致，ELF 有 .BTF、__versions、begonia_kbase_lab_bind、mtk_gpu_power_control_apply。不是四对象部分链接。依赖本地移植版源树，不声称云端复现外部模块。未装载、未放开旧 PM 回调门禁，非可部署 GPU 驱动，未证明 Android GPU HAL 或运行期签名策略接受。未改 common 或打入任何 boot。
+C133 8679f235 CI 53141069855 成功，Windows 7/7。
+
+## 173. P3-C.134 — Kbase 关机排空与 GED 提交互斥
+
+- 旧回调在检查 MFG 总线空闲之前便发出停机通知并设置 OFF，等待失败后仍可能被后续 suspend 当作成功。现于通知前在 bkg_lock 下确认四域引用和门时钟，设置 draining，阻止同时 GED 提交和其他电源切换；不持该锁调用厂商通知。空闲检查成功才按序释放，超时保留全部引用；部分释放失败不重试已消费引用。故障在平台层锁存，后续上电及挂起路径不再把旧 OFF 值作为成功凭据。旧通知仍是停止访问的预告，不是物理关电完成证据。
+- 修正测试布尔连赋的 -Werror 告警。实际时序及 OPP 校验函数 UBSan 回归通过。以 C131 配置和符号表在全新 c134a 目录完成 ARM64 外部 Kbuild，36707528 B，SHA256 149f3259f2e9c22629152aa64d87b9309de08d2b938d499845ae5f6033bb9508，320 个版本化导入匹配，BTF、__versions、begonia_mfg_idle_transition 和 mfg_shutdown_error 均在最终 ELF。外层 void 回调仍不能向核心返回关机错误，未放开 probe；未加载、未验证实机 PM 或 HAL。无 common 变更。

@@ -50,5 +50,24 @@ int main(void)
 		if(fault==7) assert(bkg_stop(&p)==-EBUSY && live && held==4);
 		assert(!bkg_stop(&p) && !p.refs && !held && !live);
 	}
-	puts("PASS Kbase: 4 get, rail check, clock on/off, 4 put faults + clean cycle");
+	for(fault=0;fault<=11;fault++) {
+		struct bkg_seq p={.get=get,.put=put,.rails=rails,.gate=gate};
+		if(fault>1 && fault<7) continue;
+		int inject=fault;
+		step=held=fault=0;
+		live=false;
+		assert(bkg_begin_idle(&p)==-EHOSTDOWN);
+		assert(!bkg_start(&p));
+		fault=inject;
+		assert(!bkg_begin_idle(&p) && p.draining);
+		assert(bkg_begin_idle(&p)==-EBUSY);
+		int rc=bkg_finish_idle(&p, fault==1 ? -ETIMEDOUT : 0);
+		assert(!p.draining && bkg_finish_idle(&p,0)==-EINVAL);
+		if(!fault) assert(!rc && !held && !live && !p.fault);
+		else {
+			assert(rc<0 && p.fault && bkg_begin_idle(&p)==-EIO);
+			if(fault==1) assert(rc==-ETIMEDOUT && step==6 && live && held==4);
+		}
+	}
+	puts("PASS Kbase: power cycle, guarded drain, retained idle timeout and teardown faults");
 }

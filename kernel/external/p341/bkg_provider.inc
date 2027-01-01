@@ -50,6 +50,8 @@ int mtk_gpu_power_control_apply(bool enable, bool cg, bool mtcmos, bool buck)
 		rc = -ENODEV;
 	else if (!cg || !mtcmos || !buck)
 		rc = -EINVAL;
+	else if (power.draining)
+		rc = -EBUSY;
 	else
 		rc = enable ? bkg_start(&power) : bkg_stop(&power);
 	WRITE_ONCE(last_rc, rc);
@@ -58,6 +60,20 @@ int mtk_gpu_power_control_apply(bool enable, bool cg, bool mtcmos, bool buck)
 }
 
 int mtk_gpu_power_control_last_rc(void) { return READ_ONCE(last_rc); }
+
+int begonia_mfg_idle_transition(bool begin, int idle_rc)
+{
+	int rc;
+
+	mutex_lock(&bkg_lock);
+	if (!owner)
+		rc = -ENODEV;
+	else
+		rc = begin ? bkg_begin_idle(&power) : bkg_finish_idle(&power, idle_rc);
+	WRITE_ONCE(last_rc, rc);
+	mutex_unlock(&bkg_lock);
+	return rc;
+}
 
 /* GED indices are immutable descending frequencies, never OPP enumeration
  * positions. No voltage writes: accept only rates safe under existing votes.
@@ -112,7 +128,7 @@ static int bkg_commit(unsigned int idx)
 	s32 limit;
 
 	mutex_lock(&bkg_lock);
-	if (!owner || power.fault || !power.gated || idx >= ops.count)
+	if (!owner || power.fault || power.draining || !power.gated || idx >= ops.count)
 		goto out;
 	hz = rates[idx];
 	limit = dev_pm_qos_read_value(owner, DEV_PM_QOS_MAX_FREQUENCY);
