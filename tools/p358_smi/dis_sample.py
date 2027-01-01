@@ -8,28 +8,34 @@ ROW = re.compile(rb'dis_ro_v1 n=([01]) sta=([0-9a-f]{8})/([0-9a-f]{8}) ctl=([0-9
 PEERS = {25:'CAM', 5:'ISP', 31:'VDEC', 21:'VENC'}
 DOMAINS = 8 | sum(1 << b for b in PEERS)
 MASKS = (DOMAINS, DOMAINS, 0x111f, 0x8700, 0xc40, 0xc40, 0x30000, 0x30000, 0x3b, 0x3b, 0x60)
+ROW2 = re.compile(ROW.pattern.replace(b'dis_ro_v1', b'dis_ro_v2') + rb' sta0=([0-9a-f]+)')
+MASKS2 = (DOMAINS | 1 << 27,) * 2 + MASKS[2:8] + (0x3f3b, 0x3f3b, 0x60, 0x3f3b)
+# Vendor step 1 masks intersected with DIS. Not evidence of who wrote them.
+SHARED = {25:0x30, 5:0x08, 31:0x02, 21:0x01}
 
 
 def classify(data):
-    lines = [line for line in data.splitlines() if line.startswith(b'dis_ro_v1')]
+    lines = [line for line in data.splitlines() if line.startswith(b'dis_ro_v')]
     if not lines:
         return 'missing'
-    if len(lines) == 1 and re.fullmatch(rb'dis_ro_v1 error=-[0-9]+', lines[0]):
+    if len(lines) == 1 and re.fullmatch(rb'dis_ro_v[12] error=-[0-9]+', lines[0]):
         return lines[0].decode('ascii')
     if len(lines) != 2:
         return 'incomplete-or-duplicate'
+    v2 = lines[0].startswith(b'dis_ro_v2 ')
+    pattern, masks = (ROW2, MASKS2) if v2 else (ROW, MASKS)
     rows = []
     for n, line in enumerate(lines):
-        match = ROW.fullmatch(line)
+        match = pattern.fullmatch(line)
         if not match or int(match[1]) != n:
             return 'invalid-row'
         values = tuple(int(item, 16) for item in match.groups()[1:])
-        if any(v & ~mask for v, mask in zip(values, MASKS)):
+        if any(v & ~mask for v, mask in zip(values, masks)):
             return 'unexpected-bits'
         rows.append(values)
     if rows[0] != rows[1]:
         return 'changed-between-reads'
-    sta, sta2, ctl, mux, req, ack, ext, ext_ack, mm, mm_ack, way = rows[0]
+    sta, sta2, ctl, mux, req, ack, ext, ext_ack, mm, mm_ack, way = rows[0][:11]
     if sta != sta2:
         return 'split-power-status'
     # STA1 can remain asserted across separate observations. A single pair
@@ -37,8 +43,13 @@ def classify(data):
     differences = [f'{name}:req-only={r & ~a:#x},sta1-only={a & ~r:#x}'
                    for name, r, a in (('axi', req, ack), ('ext', ext, ext_ack), ('mm', mm, mm_ack))
                    if r != a]
+    off_mask = sum(mask for bit, mask in SHARED.items() if not sta & (1 << bit))
+    context = f' off-peer-overlap={mm_ack & off_mask:#x} other-dis-sta1={mm_ack & 0x3b & ~off_mask:#x}'
+    if v2:
+        context += (f' vpu={int(bool(sta & (1 << 27)))}'
+                    f' mm-req/sta0/sta1={mm:#x}/{rows[0][-1]:#x}/{mm_ack:#x}')
     if differences:
-        return 'protection-mismatch ' + ' '.join(differences)
+        return 'protection-mismatch ' + ' '.join(differences) + context
     peers = ','.join(name for bit, name in PEERS.items() if sta & (1 << bit)) or 'none'
     if sta & 8 and ctl == 0xd and not (req | ext | mm) and way == 0x60:
         state = 'on-open-axi' if mux < 0x600 else 'on-invalid-or-gated-mux'
@@ -46,7 +57,7 @@ def classify(data):
         state = 'off-isolated-axi'
     else:
         state = 'mixed'
-    return f'{state} peers={peers} clamp=unknown ownership=unknown'
+    return f'{state} peers={peers} clamp=unknown ownership=unknown' + (context if v2 else '')
 
 
 if __name__ == '__main__':

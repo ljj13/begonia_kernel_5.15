@@ -1,0 +1,70 @@
+From 8acacc556b2e31268e80d744dc6c298e98a7f734 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 05:41:12 +0800
+Subject: [PATCH] soc: mediatek: sample DIS peer context and raw MM STA0
+
+---
+ drivers/soc/mediatek/mt6785-dis-sample.h | 21 +++++++++++++--------
+ 1 file changed, 13 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/soc/mediatek/mt6785-dis-sample.h b/drivers/soc/mediatek/mt6785-dis-sample.h
+index 97b78e4ce..a6c065682 100644
+--- a/drivers/soc/mediatek/mt6785-dis-sample.h
++++ b/drivers/soc/mediatek/mt6785-dis-sample.h
+@@ -12,16 +12,19 @@
+  */
+ struct dis_sample {
+ 	u32 sta, sta2, ctl, mux;
+-	u32 req, ack, ext_req, ext_ack, mm_req, mm_ack, way;
++	u32 req, ack, ext_req, ext_ack, mm_req, mm_ack, way, mm_sta0;
+ };
+ 
+ static void dis_sample_read(struct dis_sample *s, void __iomem *cfg,
+ 			    void __iomem *spm, void __iomem *top)
+ {
+-	/* DIS, CAM, ISP, VDEC, VENC. Status bits do not identify the owner. */
+-	const u32 domains = BIT(3) | BIT(25) | BIT(5) | BIT(31) | BIT(21);
++	/* Include VPU_CONN: ISP/CAM step 2 ACK depends on its power. */
++	const u32 domains = BIT(3) | BIT(25) | BIT(5) | BIT(31) | BIT(21) | BIT(27);
+ 	const u32 axi = GENMASK(11, 10) | BIT(6);
+-	const u32 mm = GENMASK(5, 0) & ~BIT(2);
++	/* Low DIS bits overlap VEN/VDE/ISP/CAM. Bits 8..13 provide
++	 * additional ISP/CAM/VPU context, not an ownership indication.
++	 */
++	const u32 mm = (GENMASK(5, 0) & ~BIT(2)) | GENMASK(13, 8);
+ 
+ 	s->sta = readl(spm + 0x160) & domains;
+ 	s->ctl = readl(spm + 0x30c) & (GENMASK(4, 0) | BIT(8) | BIT(12));
+@@ -31,6 +34,7 @@ static void dis_sample_read(struct dis_sample *s, void __iomem *cfg,
+ 	s->ext_req = readl(cfg + 0x250) & GENMASK(17, 16);
+ 	s->ext_ack = readl(cfg + 0x258) & GENMASK(17, 16);
+ 	s->mm_req = readl(cfg + 0x2d0) & mm;
++	s->mm_sta0 = readl(cfg + 0x2e8) & mm;
+ 	s->mm_ack = readl(cfg + 0x2ec) & mm;
+ 	s->way = readl(cfg + 0x200) & BIT(6);
+ 	s->way |= readl(cfg + 0x234) & BIT(5);
+@@ -75,16 +79,17 @@ static void mt6785_dis_sample_show(struct seq_file *m)
+ 			iounmap(base[i]);
+ 	of_node_put(np);
+ 	if (ret) {
+-		seq_printf(m, "dis_ro_v1 error=%d\n", ret);
++		seq_printf(m, "dis_ro_v2 error=%d\n", ret);
+ 		return;
+ 	}
+ 	for (i = 0; i < ARRAY_SIZE(pair); i++) {
+ 		const struct dis_sample *s = &pair[i];
+ 
+-		seq_printf(m, "dis_ro_v1 n=%u sta=%08x/%08x ctl=%04x mux=%04x "
+-			   "axi=%x/%x ext=%x/%x mm=%x/%x way=%x\n",
++		seq_printf(m, "dis_ro_v2 n=%u sta=%08x/%08x ctl=%04x mux=%04x "
++			   "axi=%x/%x ext=%x/%x mm=%x/%x way=%x sta0=%x\n",
+ 			   i, s->sta, s->sta2, s->ctl, s->mux, s->req, s->ack,
+-			   s->ext_req, s->ext_ack, s->mm_req, s->mm_ack, s->way);
++			   s->ext_req, s->ext_ack, s->mm_req, s->mm_ack, s->way,
++			   s->mm_sta0);
+ 	}
+ }
+ 
+-- 
+2.43.0
+

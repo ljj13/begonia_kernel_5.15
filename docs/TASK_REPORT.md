@@ -5984,3 +5984,8 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 相对 bound：23.820 s 实验写完成，39.321 s 诊断在线，55.539 s 唯一返回意图，认证 ADB ACK，62.870 s 同口 FASTBOOT 预检后 returned，65.527 s 恢复写完成，136.061 s closed。两角色各一次 boot，stock 启动完成、green、全 67108864 B 读回与指定原件一致，无按键。退出 2 是采样保护差异，不是恢复失败。不证明早挂可恢复。
 - 实机 uptime 10.69–21.09 s 区间，间隔至少 8 s 两次特权读取、每次两组，四组均为 `sta=00000008/00000008 ctl=000d mux=0500 axi=0/0 ext=0/0 mm=0/3b way=60`。仅掩码范围内 DIS 上电、其余四域关闭、MM mux 选择 5 且 gate 未关；0x2d0 请求为零、0x2ec STA1 报 0x3b。现有 mt6785_mm_ready 将返回 -EBUSY，不能放行 COMMON。未读取 CLAMP，未证明共享保护归属、持续保电或总线可达。不清保护，不降低门禁。主机改为按方向报告 req-only/sta1-only，原始两份捕获和 6 项 UBSan 联测一致。下一步核对共享域保护、STA0/STA1 与释放语义。
 - Novatek ID_ONLY 首次 0A0000726603；MT6360 仍 pre_dma -5 diff=0x28、START=0、IRQ=0。无固件下载、触摸坐标或充电控制结论。
+
+### P3-C.163 — MM 相邻域保护位与只读采样 v2（2027-01-02）
+
+- 原厂 clk-mt6785-pg.c：VEN、VDE、ISP、CAM 的 MM STEP1_0 与 DIS 交集分别为 0x01、0x02、0x08、0x30。C162 两份 v1 实机记录离线重放均为 off-peer-overlap=0x3b、other-dis-sta1=0。仅掩码重叠，不解释请求为何为零，不能据此跳过 STA1。ISP STEP2_0 在 VPU_CONN 关闭时不等 ACK，不能把所有位当作独立的 DIS 完成指示。
+- 0202 只读 v2 新增 0x2e8 STA0 原值（仅掩码内，不推断含义），MM 请求/STA0/STA1 掩码 0x3f3b，SPM 双状态增加 bit27。无 COMMON 访问或保护写入。ARM64 对象编译、6 项 UBSan 服务联测、增量补丁回放通过，HEAD 8acacc556b2e31268e80d744dc6c298e98a7f734，tree 2a89921a7ef04f781733ccb7d4bc3b227f28b41f。未完整链接或上机，v2 不在生产入口。

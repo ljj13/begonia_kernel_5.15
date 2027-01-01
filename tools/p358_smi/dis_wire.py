@@ -56,7 +56,8 @@ static u32 readl(void *p){
     assert(maps==3); ++reads;
     if(p==pages[1]+0x160 || p==pages[1]+0x164)return 8|BIT(25)|BIT(9);
     if(p==pages[1]+0x30c)return 0xd|BIT(22);
-    if(p==pages[2]+0x20)return (mode==4 && reads>12 ? 0x100:0x200)|BIT(7);
+    if(p==pages[2]+0x20)return (mode==4 && reads>13 ? 0x100:0x200)|BIT(7);
+    if(p==pages[0]+0x2e8)return mode==5 ? 0x3f3f : 0;
     if(p==pages[0]+0x200)return BIT(6);
     if(p==pages[0]+0x234)return BIT(5);
     if(p==pages[0]+0x2ec && mode==5)return 0x3b;
@@ -68,7 +69,7 @@ static u32 readl(void *p){
 main = r'''
 int main(int argc,char **argv){
     assert(argc==2);mode=atoi(argv[1]);mt6785_dis_sample_show(stdout);
-    assert(!refs && !maps && reads==((mode==0 || mode==4 || mode==5)?24:0));
+    assert(!refs && !maps && reads==((mode==0 || mode==4 || mode==5)?26:0));
 }
 '''
 wrapper = r'''
@@ -87,9 +88,11 @@ with tempfile.TemporaryDirectory() as d:
     cc = ['cc','-std=gnu11','-Wall','-Werror','-fsanitize=undefined','-fno-sanitize-recover=all','-x','c']
     sp.run([*cc,'-','-o',fmt],input=shim+code+main,text=True,check=True)
     sp.run([*cc,service,'-','-Wl,--wrap=open','-o',cat],input=wrapper,text=True,check=True)
-    for mode,want in enumerate(['on-open-axi peers=CAM clamp=unknown ownership=unknown',
-                                'missing','dis_ro_v1 error=-19','dis_ro_v1 error=-12','changed-between-reads',
-                                'protection-mismatch mm:req-only=0x0,sta1-only=0x3b']):
+    for mode,want in enumerate(['on-open-axi peers=CAM clamp=unknown ownership=unknown'
+                                ' off-peer-overlap=0x0 other-dis-sta1=0x0 vpu=0 mm-req/sta0/sta1=0x0/0x0/0x0',
+                                'missing','dis_ro_v2 error=-19','dis_ro_v2 error=-12','changed-between-reads',
+                                'protection-mismatch mm:req-only=0x0,sta1-only=0x3b'
+                                ' off-peer-overlap=0xb other-dis-sta1=0x30 vpu=0 mm-req/sta0/sta1=0x0/0x3f3b/0x3b']):
         data = b'message 0 0 padding\n'*3400 + sp.check_output([fmt,str(mode)])
         out = sp.check_output([cat,'shell:cat /proc/begonia_boot_state'],input=data,timeout=5)
         assert data == out and classify(out)==want, (mode,len(out),classify(out))
