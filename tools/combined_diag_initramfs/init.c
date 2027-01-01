@@ -63,6 +63,10 @@ static uint32_t g_v3_session;
 #ifndef DIAG_USB_MODE
 #define DIAG_USB_MODE 0
 #endif
+#if defined(DIAG_FAST_TIMEOUT_DIRECT) && (!defined(DIAG_FAST_TIMEOUT_RETRY) || \
+    !defined(BEGONIA_ACM_CHALLENGE_FIRST) || DIAG_USB_MODE != 2 || defined(USBDIAG_SIM))
+#error Direct timeout requires the retry-capable composite challenge-first FAST lab
+#endif
 #ifdef DIAG_FAST_TIMEOUT_RETRY
 #if !defined(DIAG_FAST_LAB) || DIAG_USB_MODE == 0
 #error DIAG_FAST_TIMEOUT_RETRY requires the FAST lab authenticated ADB channel
@@ -4741,6 +4745,10 @@ int main(int argc, char **argv)
 #endif
                 continue;
             }
+#ifdef DIAG_FAST_TIMEOUT_DIRECT
+            if (g_action == ACT_FAST)
+                goto direct_timeout;
+#endif
             log_line("HOST_TIMEOUT inactivity_ms=%llu host_timeout_s=%u "
                      "action=%s", (unsigned long long)(now - g_last_host_rx_ms),
                      g_host_timeout_s, action_name(g_action));
@@ -4804,6 +4812,20 @@ int main(int argc, char **argv)
 #endif
                 continue;
             }
+#ifdef DIAG_FAST_TIMEOUT_DIRECT
+            if (g_action == ACT_FAST) {
+direct_timeout:
+                /* Both callers passed exit_ready. An absent reader must not
+                 * put a full report, klog or dashboard sync before restart. */
+                g_timed_out = true;
+                host_exit_denied = true;
+                deadline_ms = 0;
+                unbind_gadget("fast_timeout");
+                (void)do_power_action(ACT_FAST);
+                g_action = ACT_STAY;
+                continue;
+            }
+#endif
             log_status_line();
             log_line("TIMEOUT elapsed_ms=%llu timeout_s=%u action=%s",
                      (unsigned long long)(now - g_start_ms), g_timeout_s,

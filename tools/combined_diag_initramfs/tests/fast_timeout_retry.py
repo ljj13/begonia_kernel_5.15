@@ -42,9 +42,15 @@ static long fake_power(long nr, unsigned a, unsigned b, unsigned cmd, const char
 #define log_line(...) ((void)0)
 #define record_event(...) ((void)0)
 #define unbind_gadget(...) (++unbinds)
+#ifdef DIAG_FAST_TIMEOUT_DIRECT
+#define acm_send_end(...) assert(scenario < 5 && scenario != 2)
+#define emit_full_diagnostics(...) abort()
+#define update_emergency_snapshot(...) assert(scenario < 5 && scenario != 2)
+#else
 #define acm_send_end(...) ((void)0)
 #define emit_full_diagnostics(...) ((void)0)
 #define update_emergency_snapshot(...) ((void)0)
+#endif
 #define dash_sync() ((void)0)
 #define acm_poll_input() ((void)0)
 #define log_status_line() ((void)0)
@@ -59,7 +65,11 @@ START = r'''
     scenario = atoi(argv[1]);
     adb_request = pair[0]; peer = pair[1];
     g_action = ACT_FAST;
-    g_host_seen = scenario == 0 || scenario == 2;
+    g_host_seen = scenario == 0 || scenario == 2 || scenario == 5 || scenario == 7;
+    if (scenario >= 5) {
+        close(peer); /* no ADB peer */
+        reply = scenario == 7 ? NULL : "ready\n";
+    }
     g_host_timeout_s = 1;
     g_timeout_s = 3;
     deadline_ms = 3000;
@@ -67,6 +77,20 @@ START = r'''
     g_acm_fd = -1;
     for (;;) {
         ++step;
+        if (scenario >= 5) {
+            unsigned due = scenario == 5 ? 1 : 3;
+            if (step <= due) assert(!unbinds && !writes);
+            if (step == due + 1) {
+                assert(adb_request == -1 && g_timed_out);
+                assert(probes == (scenario == 7 ? 2 : 1));
+                assert(writes == (scenario != 7) && unbinds == writes);
+                assert(g_action == (scenario == 7 ? ACT_FAST : ACT_STAY));
+            }
+            if (step == 9) {
+                assert(writes == (scenario != 7) && unbinds == writes);
+                return 0;
+            }
+        } else {
         if (step == 2 && g_host_seen) {
             assert(probes == 1 && !unbinds && !writes);
             g_host_timed_out = false; /* resumed ACM cannot re-arm */
@@ -95,10 +119,11 @@ START = r'''
             assert(writes == (scenario < 3) && unbinds == writes && power_sent == !!writes);
             return 0;
         }
+        }
 '''
 
 
-def run(out):
+def run(out,direct=False):
     out.mkdir(parents=True, exist_ok=True)
     original = SOURCE.read_text()
     before, ready = original.split('static bool exit_ready(enum power_action action)\n')
@@ -106,16 +131,20 @@ def run(out):
     _, loop = body.split('    for (;;) {\n        uint64_t now, wake;')
     test = before + STUB + 'static bool exit_ready(enum power_action action)\n' + prefix + START + '\n        uint64_t now, wake;' + loop
     source = out / 'retry.c'
-    exe = out / 'retry'
+    exe = out / ('direct' if direct else 'retry')
     source.write_text(test)
     subprocess.run(['aarch64-linux-gnu-gcc', '-std=gnu11', '-O2', '-static', '-no-pie',
                     '-DDIAG_FAST_LAB', '-DDIAG_USB_MODE=2', '-DBEGONIA_ACM_CHALLENGE_FIRST',
-                    '-DDIAG_FAST_TIMEOUT_RETRY', '-I', SOURCE.parent, source, '-o', exe], check=True)
-    for i, name in enumerate(('host+boot then B', 'boot then B', 'host then ready boot',
-                              'RTC absent', 'not PID1')):
+                    '-DDIAG_FAST_TIMEOUT_RETRY', *(['-DDIAG_FAST_TIMEOUT_DIRECT'] if direct else []),
+                    '-I', SOURCE.parent, source, '-o', exe], check=True)
+    cases = ['host+boot then B', 'boot then B', 'host then ready boot','RTC absent', 'not PID1']
+    if direct:
+        cases += ['ADB lost: host deadline','ADB lost: boot deadline','ADB lost: RTC denied twice']
+    for i, name in enumerate(cases):
         subprocess.run(['qemu-aarch64-static', exe, str(i)], check=True, timeout=5, cwd=out)
         print('PASS', name)
 
 
 if __name__ == '__main__':
     run(Path(sys.argv[1]).resolve())
+    run(Path(sys.argv[1]).resolve(),True)

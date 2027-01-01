@@ -31,6 +31,23 @@ class PortTest(unittest.TestCase):
         obs.feed(1, *D)
         with self.assertRaises(ValueError): obs.feed(2_000_000_002, *D)
 
+    def test_pid1_without_adb(self):
+        # Synthetic seconds from observed write. 30s startup; no ADB intent.
+        for deadline in (310+900,1800,None):
+            obs = Return(PORT,0)
+            for sec in range(2100):
+                if sec < 30: sample = A
+                elif deadline is None or sec < 30+deadline: sample = D
+                elif sec < 40+deadline: sample = A
+                else: sample = F
+                if obs.feed(sec*10**9,*sample)=='candidate':
+                    self.assertIsNotNone(deadline)
+                    self.assertEqual(sec,41+deadline)
+                    break
+            else:
+                self.assertIsNone(deadline)
+                with self.assertRaises(ValueError): obs.feed(2100*10**9,*D)
+
     def test_driver_start_is_not_presence_or_departure(self):
         obs = Return(PORT, 0)
         seq = [('pending_diagnostic',PORT),D,D,('pending_diagnostic',PORT),A,A,('pending_fastboot',PORT),F,F]

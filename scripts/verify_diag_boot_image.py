@@ -309,7 +309,9 @@ def main() -> int:
     ap.add_argument("--adb-public-key")
     ap.add_argument("--fast-lab", action="store_true")
     ap.add_argument("--c140", choices=('fast', 'touch', 'power', 'display'))
-    ap.add_argument('--c141-timeout', action='store_true')
+    variant = ap.add_mutually_exclusive_group()
+    variant.add_argument('--c141-timeout', action='store_true')
+    variant.add_argument('--c148-direct', action='store_true')
     ap.add_argument("--e72-csot", action="store_true")
     ap.add_argument("--e81-c138", action="store_true")
     ap.add_argument("--e72-c106", action="store_true")
@@ -322,8 +324,8 @@ def main() -> int:
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
-    if args.c141_timeout and not args.c140:
-        ap.error('C141 timeout handling requires an integrated C140 kernel profile')
+    if (args.c141_timeout or args.c148_direct) and not args.c140:
+        ap.error('timeout handling requires an integrated C140 kernel profile')
     if args.c140:
         if (not args.fast_lab or not args.challenge_first or not args.kernel_image or
                 args.e72_csot != (args.c140 == 'touch') or args.e81_c138 or
@@ -534,15 +536,19 @@ def main() -> int:
         R.check('c140_stock', stock_sha == '4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84')
         R.check('c140_board', dtb_info['sha256'] == '32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4')
         R.check('c140_' + args.c140 + '_kernel', kernel_info.get('decompressed_sha256') == expected['Image'])
+        init_label, init_digest = 'c140_init', 'a790996aaae193a5b6f85c07d3e13978e9f85dee48add1323fe7a6fcc3005ace'
+        if args.c141_timeout:
+            init_label, init_digest = 'c141_timeout_init', '59ee7e1af55bb0580035bf20b8158f477bc836f8fa4482479e6024973861ea39'
+        if args.c148_direct:
+            init_label, init_digest = 'c148_direct_init', '0a081a9d1f6123b9893b233135a6f2a06494e3331bdb91d2423a520782325516'
         for member, digest in {
-            'init': ('59ee7e1af55bb0580035bf20b8158f477bc836f8fa4482479e6024973861ea39'
-                     if args.c141_timeout else 'a790996aaae193a5b6f85c07d3e13978e9f85dee48add1323fe7a6fcc3005ace'),
+            'init': init_digest,
             'bin/adbd': '07a29cb770012c56b2c137e8649f5c73675aaad76eea673e4f5631975f57ddfe',
             'bin/diag-service': ('14aed7d08810b5d6b418e4ac4196b383ea8ca279754db06f76f4d7415be534fe'
                                  if args.c140 == 'power' else
                                  '8124bb877bd732d73f34387592f6a37cb9808bf5e0b6011950494a92bbd482ce'),
         }.items():
-            label = 'c141_timeout_init' if member == 'init' and args.c141_timeout else 'c140_' + member
+            label = init_label if member == 'init' else 'c140_' + member
             R.check(label, sha256(by_name.get(member, {}).get('data', b'')) == digest)
     if args.e81_c138:
         R.check('e81_exact_kernel', sha256(raw_kernel) ==

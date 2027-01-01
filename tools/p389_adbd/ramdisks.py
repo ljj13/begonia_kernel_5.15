@@ -14,7 +14,8 @@ def elf(path):
     if b'INTERP' in ph or b'DYNAMIC' in ph:raise ValueError(path)
     return b
 
-def pack(out,build,public,fast=False,e72=None,quiet=False,e81=False,retry=False):
+def pack(out,build,public,fast=False,e72=None,quiet=False,e81=False,retry=False,direct=False):
+    if direct and not retry:raise ValueError('direct timeout needs deferral')
     if retry and not (fast and quiet):raise ValueError('timeout deferral needs fast challenge-first')
     if e81 and (e72 is not None or not quiet):raise ValueError('isolated E81 profile required')
     if fast and e72 is not None and not quiet:raise ValueError('fast touch requires challenge-first')
@@ -34,6 +35,7 @@ def pack(out,build,public,fast=False,e72=None,quiet=False,e81=False,retry=False)
         init=folder/'init'
         opts=['-DDIAG_FAST_LAB'] if fast else []
         if retry:opts.append('-DDIAG_FAST_TIMEOUT_RETRY')
+        if direct:opts.append('-DDIAG_FAST_TIMEOUT_DIRECT')
         if quiet:opts.append('-DBEGONIA_ACM_CHALLENGE_FIRST')
         sp.run(['aarch64-linux-gnu-gcc','-O2','-std=gnu11','-Wall','-Wextra','-Wpedantic','-Wshadow','-Wformat=2','-Werror','-static','-no-pie','-fno-ident','-s',*opts,f'-DDIAG_USB_MODE={i}','-o',init,src/'init.c','-Wl,--build-id=none'],check=True)
         elf(init)
@@ -60,20 +62,21 @@ def pack(out,build,public,fast=False,e72=None,quiet=False,e81=False,retry=False)
         (folder/'identity.json').write_text(json.dumps(dict(mode=name,challenge_first=quiet,files=summary,sha256=checksum),indent=2))
         print(name,len(archive),checksum)
 if __name__=='__main__':
-    retry=sys.argv[-1:] == ['--c141-timeout']
+    direct=sys.argv[-1:] == ['--c148-direct']
+    retry=direct or sys.argv[-1:] == ['--c141-timeout']
     if retry:
         sys.argv.pop()
         if sys.argv[4:][-2:]!=['--fast-lab','--challenge-first']:raise SystemExit('requires fast challenge-first')
     if len(sys.argv)==8 and sys.argv[4]=='--e72-csot' and sys.argv[6:]==['--fast-lab','--challenge-first']:
-        pack(*map(Path,sys.argv[1:4]),e72=Path(sys.argv[5]),fast=True,quiet=True,retry=retry)
+        pack(*map(Path,sys.argv[1:4]),e72=Path(sys.argv[5]),fast=True,quiet=True,retry=retry,direct=direct)
     elif sys.argv[4:]==['--e81','--fast-lab','--challenge-first']:
-        pack(*map(Path,sys.argv[1:4]),e81=True,fast=True,quiet=True,retry=retry)
+        pack(*map(Path,sys.argv[1:4]),e81=True,fast=True,quiet=True,retry=retry,direct=direct)
     elif len(sys.argv)>=6 and sys.argv[4]=='--e72-csot' and sys.argv[6:] in ([],['--challenge-first']):
         pack(*map(Path,sys.argv[1:4]),e72=Path(sys.argv[5]),quiet=bool(sys.argv[6:]))
     elif sys.argv[4:]==['--e81','--challenge-first']:
         pack(*map(Path,sys.argv[1:4]),e81=True,quiet=True)
     elif sys.argv[4:]==['--fast-lab','--challenge-first']:
-        pack(*map(Path,sys.argv[1:4]),fast=True,quiet=True,retry=retry)
+        pack(*map(Path,sys.argv[1:4]),fast=True,quiet=True,retry=retry,direct=direct)
     elif sys.argv[4:]==['--challenge-first']:
         pack(*map(Path,sys.argv[1:4]),quiet=True)
     elif sys.argv[4:] in ([],['--fast-lab']):

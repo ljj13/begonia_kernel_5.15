@@ -38,7 +38,9 @@ def check_config(mode, data):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('mode', choices=TARGET)
-    ap.add_argument('--c141-timeout', action='store_true')
+    variant = ap.add_mutually_exclusive_group()
+    variant.add_argument('--c141-timeout', action='store_true')
+    variant.add_argument('--c148-direct', action='store_true')
     for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
         ap.add_argument(name, type=Path)
     a = ap.parse_args()
@@ -71,6 +73,8 @@ def main():
     flags = ['--e72-csot'] if mode == 'touch' else []
     if a.c141_timeout:
         flags.append('--c141-timeout')
+    if a.c148_direct:
+        flags.append('--c148-direct')
     with (a.out / 'verify.log').open('x') as log:
         sp.run([*py, SCRIPTS / 'verify_diag_boot_image.py', *shared, '--image', image,
                 '--kernel-gz', d / 'Image.gz', '--kernel-image', d / 'Image', '--initramfs', ramdisk,

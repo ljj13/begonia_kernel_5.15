@@ -5883,3 +5883,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 
 - 0f388902 CI 53175580420 四项成功。diagnostic.collect(with_acm=True) 在诊断父节点稳定后等待 ADB（90s 就绪窗口，仅重试 get-state），初始日志验证后分别执行只读节点采样和隔离 ACM 子进程。原 180s 连续性上限容不下 310s ACM，扩展路径改用 360s 子进程超时、540s 总采集跨度和主机单调时钟差检查，启动过晚跳过 ACM。采集失败不代替末次机型、内核、RTC、USB、心跳及账本核验，不重发返回请求。
 - Windows 三进程合成回放：子进程退出 0 或 2 均按唯一返回意图、独立 watcher、模拟恢复及读回走到 closed。首次回放修正测试替身对标准流常量的错误包装；最终 9 项诊断测试和 2 项三进程测试通过，含模拟超时、时钟断续和端口改变。只验证调度，未传输真 ACM 帧、未操作手机。尚未启用实机写入口；ADB 全程失联及早挂不能依赖本路径。
+
+## 187. P3-C.148 — PID1 超时优先返回（2027-01-02）
+
+- a8629ef5 CI 53176232519 成功。C141 超时在 RTC ready 后仍生成完整报告并发送 ACM；新增显式 --c148-direct，仅允许 FAST composite challenge-first + timeout retry，主机静默或启动超时且 ACT_FAST 通过 exit_ready 后跳过末次报告、快照和 END，直接解绑并单次 RESTART2 bootloader。认证 ADB 请求分支不变；C141 重编译 cmp 相同。
+- ARM64 QEMU 实际循环替换时钟、RTC、USB 与重启 syscall，C141 5/5、C148 8/8，含断开 ADB 对端、两类超时、RTC 两次拒绝。Windows USB 轨迹 6/6：假设启动 30s、离线 10s，末次 ACM 310s + 900s 静默及启动 1800s 情形分别在 1251s、1841s 得到候选；无返回在 2100s 拒绝。非实测时延，不保证主循环卡死、早期 panic、RTC 失败、USB 未出现或解绑阻塞可恢复。
+- WSL ~/projects/p3148_touch_pack01，复用 0190 touch 和已验证 CSOT fw01，190 补丁全缓存，独立验包 74/74；init 0a081a9d1f6123b9893b233135a6f2a06494e3331bdb91d2423a520782325516，离线 boot 17467392 B，352824af9c69a62d855ebb75baa85f3b0c4c8fbfc6e9a1098b0c78db1b7ffbe5。未开放写入，未操作真机。
