@@ -64,6 +64,43 @@ int mtk_gpu_power_control_last_rc(void) { return READ_ONCE(last_rc); }
  * A thermal policy must provide the live ceiling or every request fails.
  */
 static unsigned long rates[32];
+/* GED exposes every index immediately after bind. Reject incomplete tables
+ * and aliases before attaching any domain; recheck availability at commit. */
+static int bkg_validate_opps(struct device *dev, struct clk *clk, int n)
+{
+	unsigned long last_uv = 0;
+	long last_hz = 0;
+	int i, count = dev_pm_opp_get_opp_count(dev);
+
+	if (count < 0)
+		return count;
+	if (count != n)
+		return -EINVAL;
+	for (i = 0; i < n; i++) {
+		struct dev_pm_opp *opp;
+		unsigned long uv, hz = rates[i];
+		long rounded;
+
+		opp = dev_pm_opp_find_freq_exact(dev, hz, true);
+		if (IS_ERR(opp))
+			return PTR_ERR(opp);
+		uv = dev_pm_opp_get_voltage(opp);
+		dev_pm_opp_put(opp);
+		if (uv < 612500 || uv > 875000 || uv % 6250 ||
+		    (i && uv > last_uv))
+			return -ERANGE;
+		rounded = clk_round_rate(clk, hz);
+		if (rounded < 0)
+			return rounded;
+		if (!rounded || (unsigned long)rounded > hz || hz - rounded >= 400 ||
+		    (i && rounded >= last_hz))
+			return -ERANGE;
+		last_uv = uv;
+		last_hz = rounded;
+	}
+	return 0;
+}
+
 static int bkg_commit(unsigned int idx);
 static struct begonia_ged_ops ops = { .apply = bkg_commit };
 static int bkg_commit(unsigned int idx)
@@ -136,7 +173,7 @@ int begonia_kbase_lab_bind(struct device *dev)
 	u32 table[ARRAY_SIZE(rates)];
 	int i, n, rc;
 
-	if (!of_property_read_bool(dev->of_node, "xiaomi,qualified-kbase-domains"))
+	if (!of_find_property(dev->of_node, "xiaomi,qualified-kbase-domains", &n) || n)
 		return -ENODEV;
 	mutex_lock(&bkg_lock);
 	rc = -EBUSY;
@@ -161,6 +198,9 @@ int begonia_kbase_lab_bind(struct device *dev)
 	vgpu = devm_regulator_get_optional(dev, "mali");
 	vpu = devm_regulator_get_optional(dev, "sram");
 	rc = PTR_ERR_OR_ZERO(bg3d) ?: PTR_ERR_OR_ZERO(vgpu) ?: PTR_ERR_OR_ZERO(vpu);
+	if (rc)
+		goto out;
+	rc = bkg_validate_opps(dev, bg3d, n);
 	if (rc)
 		goto out;
 	for (i = 0; i < 4; i++) {

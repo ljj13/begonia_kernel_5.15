@@ -5780,3 +5780,8 @@ C130 6b93da71 CI 53134627417 成功，Windows 5/5。
 
 - scripts/build-integrated.sh touch 全量 Kleaf Thin-LTO，common 4134c66dd237a32f763df40609def90bc9c34417 tree 2beaaf379704ff262be69bbfeae0251f8883c775，Image b450426a5587525783b0597970b45b4e7f500ebcca170030376e7e3cb9d3c1de。pack-e72.sh 默认校验新构建身份、补丁、配置与 DTB；独立解包 --e72-c131 另核对内核、普通 adbd 与 C129 服务。--c119 从 70a37cc2 归档工具，实测完整复现 ce278fc48e0ff1dd61cd295a1732c8b30a78c4f56e6aec5486272eab78f57f99；保留 --c88/--c118。
 - 生产复合 boot 17463296 B SHA256 348ec0f1574bfd735e9efb3e9142cd11d4c44daf51809a5fb06206c36ff36788，ramdisk 1064865 B 7b451fc15a4219e934872dbcb91e477d7e63a5df1b3d350c12dbe407bfbfbf02，70/70。固件仅 CSOT fw01，支持 ps、选定 evdev --reports、静默挑战；未组合受控返回。实际配置 DRM_MEDIATEK、PQ_LAB、DISPLAY_DT_NATIVE、CSOT_LOCKDOWN、E72_PANEL 启用，SIMPLEDRM 关闭。nm 核对 begonia_mm_probe、begonia_panel_get_lockdown、csot_prepare、nvt_ts_irq_thread。链接不代表运行：原厂 DT 无保电声明，面板身份读取也未获显式启用，尚不能证明 prepare、八字节测量、SRAM 或触摸 IRQ 生效。保持离线，不申请上机。
+
+## 171. P3-C.132 — Android Mali Kbase / GED 绑定前 OPP 对齐
+
+- 外部 Kbase 后端在挂接四个 MFG 核心域之前，逐项核实降序 GED 索引和可用 OPP 的一一对应关系，要求电压在 612500–875000 µV、6250 µV 步进且随频率下降不升高；拒绝时钟向上舍入、偏差 ≥400 Hz、相邻档位实际别名，并保留 OPP/CCF 负错误。资格属性必须为空布尔值。运行期原有热限制与电压检查不变，不改 Panfrost。
+- 首次命令路径被外层展开，测试夹具漏声明 rates，分别修正。实际函数 UBSan 通过，原 11 项电源错误及正常周期通过。复用本机 out_p3c18_v24 外部编译记录、隔离 midgard 副本，四对象 ARM64 部分链接 SHA256 454948f808d17c5062865b2adf8e53d980508eec5f5e56f2992e2016d8dea969。nm 包含 begonia_kbase_lab_bind、bkg_commit，dev_pm_opp_get_opp_count 仍待内核解析。不是最新内核 .ko，未打开旧版 PM 探测，未验证实机 DVFS 或 Android HAL；本轮不重编无变更的 common。
