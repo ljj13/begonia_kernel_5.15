@@ -50,6 +50,13 @@ adb devices -l
 timeout 15 adb -s C91VIRTUAL shell uname -a > /tmp/uname
 cat /tmp/uname
 grep -q aarch64 /tmp/uname
+timeout 15 adb -s C91VIRTUAL shell ps >/tmp/ps
+grep -q '^1 0 ' /tmp/ps
+grep -q ' adbd$' /tmp/ps
+grep -q '^END rows=' /tmp/ps
+timeout 10 adb -s C91VIRTUAL shell 'ps -ef' | grep -q 'denied or unavailable'
+timeout 10 adb -s C91VIRTUAL shell cat /proc/1/environ | grep -q 'denied or unavailable'
+echo C127_PROCESS_PASS
 stty raw -echo </dev/ttyACM0
 stty raw -echo </dev/ttyGS0
 dd if=/dev/urandom of=/tmp/source bs=1024 count=128

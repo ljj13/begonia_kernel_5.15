@@ -2,6 +2,7 @@
 // ADB legacy sync (no feature advertisement); never interpret shell syntax.
 #define _GNU_SOURCE
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <linux/input.h>
 #include <poll.h>
@@ -214,7 +215,62 @@ done:
     for(int i=1;i<n;i++)close(f[i].fd);
     return rc;
 }
+/* Fixed schema; never export argv, environment or arbitrary proc files. */
+static int process_snapshot(void){
+    DIR *proc=opendir("/proc");
+    unsigned seen=0, rows=0, missed=0;
+    int rc=-1;
+    if(!proc)return -1;
+    if(dprintf(1,"PID PPID STATE THREADS COMM\n")<0)goto out;
+    for(;;){
+        errno=0;
+        struct dirent *ent=readdir(proc);
+        if(!ent){if(errno)goto out;break;}
+        size_t n=strspn(ent->d_name,"0123456789");
+        if(!n||n>10||ent->d_name[n])continue;
+        if(seen==4096){
+            rc=dprintf(1,"TRUNCATED rows=%u skipped=%u\n",rows,missed);
+            goto out;
+        }
+        seen++;
+        int dir=openat(dirfd(proc),ent->d_name,O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC|O_RDONLY);
+        if(dir<0){missed++;continue;}
+        int fd=openat(dir,"status",O_NOFOLLOW|O_CLOEXEC|O_RDONLY);
+        close(dir);
+        if(fd<0){missed++;continue;}
+        FILE *f=fdopen(fd,"r");
+        if(!f){close(fd);missed++;continue;}
+        char line[512],name[64]={0},state=0;
+        unsigned pid=0,ppid=0,threads=0,fields=0;
+        while(fgets(line,sizeof(line),f)){
+            if(!strchr(line,'\n'))break;
+            if(!strncmp(line,"Name:\t",6)){
+                size_t len=strcspn(line+6,"\n");
+                if(!len||len>=sizeof(name))break;
+                for(size_t i=0;i<len;i++){
+                    unsigned char c=line[6+i];
+                    name[i]=(c>32&&c<127)?c:'_';
+                }
+                fields|=1;
+            }else if(sscanf(line,"Pid: %u",&pid)==1)fields|=2;
+            else if(sscanf(line,"PPid: %u",&ppid)==1)fields|=4;
+            else if(sscanf(line,"State: %c",&state)==1)fields|=8;
+            else if(sscanf(line,"Threads: %u",&threads)==1)fields|=16;
+            if(fields==31)break;
+        }
+        fclose(f);
+        char id[16];snprintf(id,sizeof(id),"%u",pid);
+        if(fields!=31||!threads||strcmp(id,ent->d_name)||state<=32||state>=127){missed++;continue;}
+        if(dprintf(1,"%u %u %c %u %s\n",pid,ppid,state,threads,name)<0)goto out;
+        rows++;
+    }
+    if(rows)rc=dprintf(1,"END rows=%u skipped=%u\n",rows,missed);
+out:
+    closedir(proc);
+    return rc;
+}
 static int command(const char *cmd){
+    if(!strcmp(cmd,"ps"))return process_snapshot();
     if(!strcmp(cmd,"uname")||!strcmp(cmd,"uname -a")){
         struct utsname u;if(uname(&u))return -1;
         if(!strcmp(cmd,"uname"))return dprintf(1,"%s\n",u.sysname);

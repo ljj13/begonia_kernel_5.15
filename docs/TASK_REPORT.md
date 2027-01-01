@@ -5751,3 +5751,9 @@ C123 与 C124 收尾：CI 53121853562、53124112717 和托管 53121854577、5312
 
 - 补丁 188 common 4134c66dd237a32f763df40609def90bc9c34417 tree 2beaaf379704ff262be69bbfeae0251f8883c775。仅 CONFIG_BEGONIA_DISPLAY_DT_NATIVE，在 COMMON/LARB 前注册 platform driver。要求 SCPSYS 同时声明 xiaomi,begonia-mm-retained-scpsys 与 mediatek,scpsys、空属性 xiaomi,mm-retained-by-firmware（包括 suspend 期间的外部保电承诺），资源和 clock-cells 正确且无冲突 power-domains。仅导出单参数 3，CCF 父时钟为 clk-mt6785 的 mm_sel，父未到位延迟探测。probe 与 prepare 均检查 MM、TOPAXI 及 WAY_EN。无 SPM 开关、保护解除或虚拟固定时钟。
 - 实际回调 UBSan 双树通过：选择器、孤立父、失电和路径保护，COMMON 回归通过。独立 ARM64 Thin-LTO Image 03d18946fa94a03eeec37ccef3fc7dfe077a0466a0bf7ac96e914b56875b0552；nm 证实 driver、probe、get、prepare 已链接。原厂 DT 无上述保电承诺，未注入该声明，故原厂上不会绑定。此实现是保电条件下的时钟投票，不是能从断电状态启动 MM 的 genpd，未解锁面板读或真机实验。
+C125 收尾：9d2ba3be CI 53126366037、托管 53126366244 成功，Windows 9/9。
+
+## 166. P3-C.127 — 认证 USB ADB 进程状态
+
+- 新增严格匹配的 adb shell ps，逐 PID 以目录 fd 打开 status，仅读出 PID、PPID、状态、线程数和过滤控制字符的 COMM。最多扫描 4096 个数字目录，输出 END 或 TRUNCATED 及跳过数；不是原子快照。不支持任意 ps 参数、命令解释、环境或命令行读取。
+- 重新交叉编译普通非重启配置。ARM64 静态 diag-service SHA256 262f643edbe59b6a0a5dd4a9a2c999f7edb65f45ab511e7ac2c260dec81b54bd，adbd dd6b476d2ed46d3b1794f65cac3d23b67e84332c342afec3f12fe9110028dfce。隔离 QEMU 系统模式 dummy_udc 与真实 adb 1.0.41 通过 PID1、adbd、END 检查，拒绝 ps -ef、cat /proc/1/environ 和陌生密钥。复合 ACM、文件比对、合成多点、两次挑战重开和双通道 6364 B 对比通过。未连接真机，未修改历史 boot。仅用户态组件，无内核改动。
