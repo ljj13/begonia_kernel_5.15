@@ -325,6 +325,13 @@ static const struct drm_panel_funcs csot_panel_funcs = {
 };
 
 #if IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)
+/* Called in the same serialized modeset as panel_bridge_pre_enable(). */
+bool begonia_csot_prepared(struct drm_panel *panel)
+{
+	return panel && panel->funcs == &csot_panel_funcs &&
+		panel_to_csot(panel)->prepared;
+}
+
 static void csot_put_backlight(void *data)
 {
 	struct backlight_device *bl = data;

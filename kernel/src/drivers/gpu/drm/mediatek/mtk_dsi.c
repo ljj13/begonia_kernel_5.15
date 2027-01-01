@@ -211,6 +211,7 @@ struct mtk_dsi {
 #endif
 	struct mutex transfer_lock;
 	bool ddp_power, bridge_power, phy_fault;
+	struct drm_panel *strict_panel;
 	atomic_t irq_data;
 	bool strict_irq;
 	int engine_irq;
@@ -935,8 +936,10 @@ static void mtk_dsi_bridge_atomic_enable(struct drm_bridge *bridge,
 	struct mtk_dsi *dsi = bridge_to_dsi(bridge);
 
 	mutex_lock(&dsi->transfer_lock);
+	/* The generic panel bridge discards drm_panel_prepare() errors. */
 	if (dsi->refcount && (!mtk_dsi_strict(dsi) ||
-			      (dsi->ddp_power && dsi->bridge_power)))
+			      (dsi->ddp_power && dsi->bridge_power &&
+			       begonia_csot_prepared(dsi->strict_panel))))
 		mtk_output_dsi_enable(dsi);
 	mutex_unlock(&dsi->transfer_lock);
 }
@@ -1620,6 +1623,8 @@ static int mtk_dsi_probe(struct platform_device *pdev)
 	}
 
 	if (panel) {
+		if (mtk_dsi_strict(dsi))
+			dsi->strict_panel = panel;
 		dsi->next_bridge = devm_drm_panel_bridge_add(dev, panel);
 		if (IS_ERR(dsi->next_bridge)) {
 			ret = PTR_ERR(dsi->next_bridge);

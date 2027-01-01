@@ -71,7 +71,7 @@ def main():
     py = [sys.executable, '-B']
     # Only the complete pinned historical series may be a prefix of today's tree.
     current = sp.check_output([*py, SCRIPTS / 'patch_manifest.py'])
-    if current != patches and (a.release == 'c151' or not current.startswith(patches)):
+    if not current.startswith(patches):
         raise ValueError('local patch series mismatch')
     cfg = (d / '.config').read_bytes()
     check_config(mode, cfg)

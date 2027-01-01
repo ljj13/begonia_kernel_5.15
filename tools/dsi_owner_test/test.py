@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Exercise the production DSI power and owner code, not panel commands."""
+"""Exercise production DSI owners and CSOT prepare with mocked transports."""
 from pathlib import Path
 import subprocess, sys, tempfile
 src=(Path(sys.argv[1])/'drivers/gpu/drm/mediatek/mtk_dsi.c').read_text()
+panel=(Path(sys.argv[1])/'drivers/gpu/drm/panel/panel-csot-nt36672a.c').read_text()
 start=src.index('static void mtk_dsi_release_phy(')
-code=src[start:src.index('static void mtk_dsi_lane_ready(',start)]
+code=panel[panel.index('static int csot_prepare('):panel.index('static int csot_enable(')]
+if 'bool begonia_csot_prepared(' in panel:
+    code+=panel[panel.index('bool begonia_csot_prepared('):panel.index('static void csot_put_backlight(')]
+code+=src[start:src.index('static void mtk_dsi_lane_ready(',start)]
 code+=src[src.index('static void mtk_dsi_bridge_atomic_enable('):src.index('static const struct drm_bridge_funcs mtk_dsi_bridge_funcs')]
 pre=r'''
 #include <stdio.h>
@@ -26,7 +30,20 @@ typedef uint32_t u32;
 enum { MIPI_DSI_FMT_RGB565,MIPI_DSI_FMT_RGB666_PACKED,MIPI_DSI_FMT_RGB666,MIPI_DSI_FMT_RGB888, VM_DONE_INT_FLAG };
 struct device {int dummy;};
 struct data {bool has_shadow_ctl;} drv;
+struct drm_panel {const int *funcs;};
+static const int csot_panel_funcs, foreign;
+struct csot_nt36672a {struct drm_panel panel; bool prepared; int reset;} ctx;
+#define panel_to_csot(p) ((struct csot_nt36672a *)(p))
+#define IS_ENABLED(c) 1
+#define msleep(t) ((void)0)
+#define gpiod_set_value_cansleep(r,v) ((void)0)
+#define of_property_read_bool(n,k) 1
+static int fail_stage, notices;
+#define csot_send_cmds(c,a,n) (fail_stage==1?-EIO:0)
+#define csot_measure(c) (fail_stage==2?-ENODATA:0)
+#define begonia_nvt_panel_ready() (notices++)
 struct mtk_dsi {
+    struct drm_panel *strict_panel;
     struct {struct device *dev;} host;
     struct {unsigned long pixelclock;} vm;
     struct data *driver_data;
@@ -97,8 +114,21 @@ int main(void) {
         mtk_dsi_bridge_atomic_enable(NULL,NULL);mtk_dsi_bridge_atomic_post_disable(NULL,NULL);
         assert(!starts && !phy && !d.refcount && !d.bridge_power);
     }
-    init();
-    assert(!mtk_dsi_claim(&d,&d.ddp_power));mtk_dsi_bridge_atomic_pre_enable(NULL,NULL);
+    for(fail_stage=1;fail_stage<=2;fail_stage++) {
+        init();ctx.panel.funcs=&csot_panel_funcs;d.strict_panel=&ctx.panel;
+        assert(!mtk_dsi_claim(&d,&d.ddp_power));
+        assert(csot_prepare(&ctx.panel)==(fail_stage==1?-EIO:-ENODATA));
+        mtk_dsi_bridge_atomic_pre_enable(NULL,NULL);
+        assert(d.refcount==2 && !ctx.prepared && !notices);
+        mtk_dsi_bridge_atomic_enable(NULL,NULL);assert(!starts);
+        mtk_dsi_bridge_atomic_post_disable(NULL,NULL);mtk_dsi_drop(&d,&d.ddp_power);
+    }
+    init();fail_stage=0;
+    assert(!mtk_dsi_claim(&d,&d.ddp_power));assert(!csot_prepare(&ctx.panel) && notices==1);
+    mtk_dsi_bridge_atomic_pre_enable(NULL,NULL);mtk_dsi_bridge_atomic_enable(NULL,NULL);assert(!starts);
+    d.strict_panel=&ctx.panel;ctx.panel.funcs=&foreign;
+    mtk_dsi_bridge_atomic_enable(NULL,NULL);assert(!starts);
+    ctx.panel.funcs=&csot_panel_funcs;
     assert(d.refcount==2);mtk_dsi_bridge_atomic_enable(NULL,NULL);assert(starts==1);
     mtk_dsi_drop(&d,&d.ddp_power);mtk_dsi_bridge_atomic_enable(NULL,NULL);
     assert(starts==1 && phy && d.refcount==1);
@@ -113,7 +143,7 @@ int main(void) {
     assert(d.refcount==2);mtk_dsi_drop(&d,&d.ddp_power);mtk_dsi_drop(&d,&d.ddp_power);assert(!phy);
     mtk_dsi_bridge_atomic_pre_enable(NULL,NULL);mtk_dsi_bridge_atomic_enable(NULL,NULL);
     mtk_dsi_bridge_atomic_post_disable(NULL,NULL);assert(starts==2 && !phy);
-    puts("PASS: DDP prerequisite, 65536 owner sequences, 4 failures, 2 PHY quarantine cases, 3 mode guards, legacy bridge");
+    puts("PASS: DDP and CSOT prepare prerequisites, 65536 owner sequences, 4 failures, 2 PHY quarantine cases, 3 mode guards, legacy bridge");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

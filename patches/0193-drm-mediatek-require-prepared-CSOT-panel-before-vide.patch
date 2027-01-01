@@ -1,0 +1,82 @@
+From 6f25cfc8b1d7673192da7c952ef7f16c0252c953 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 02:48:31 +0800
+Subject: [PATCH] drm/mediatek: require prepared CSOT panel before video
+
+---
+ drivers/gpu/drm/mediatek/mtk_dsi.c          | 7 ++++++-
+ drivers/gpu/drm/panel/panel-csot-nt36672a.c | 7 +++++++
+ include/linux/begonia_panel.h               | 2 ++
+ 3 files changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
+index 0aa915049..5380397e6 100644
+--- a/drivers/gpu/drm/mediatek/mtk_dsi.c
++++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
+@@ -211,6 +211,7 @@ struct mtk_dsi {
+ #endif
+ 	struct mutex transfer_lock;
+ 	bool ddp_power, bridge_power, phy_fault;
++	struct drm_panel *strict_panel;
+ 	atomic_t irq_data;
+ 	bool strict_irq;
+ 	int engine_irq;
+@@ -935,8 +936,10 @@ static void mtk_dsi_bridge_atomic_enable(struct drm_bridge *bridge,
+ 	struct mtk_dsi *dsi = bridge_to_dsi(bridge);
+ 
+ 	mutex_lock(&dsi->transfer_lock);
++	/* The generic panel bridge discards drm_panel_prepare() errors. */
+ 	if (dsi->refcount && (!mtk_dsi_strict(dsi) ||
+-			      (dsi->ddp_power && dsi->bridge_power)))
++			      (dsi->ddp_power && dsi->bridge_power &&
++			       begonia_csot_prepared(dsi->strict_panel))))
+ 		mtk_output_dsi_enable(dsi);
+ 	mutex_unlock(&dsi->transfer_lock);
+ }
+@@ -1620,6 +1623,8 @@ static int mtk_dsi_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	if (panel) {
++		if (mtk_dsi_strict(dsi))
++			dsi->strict_panel = panel;
+ 		dsi->next_bridge = devm_drm_panel_bridge_add(dev, panel);
+ 		if (IS_ERR(dsi->next_bridge)) {
+ 			ret = PTR_ERR(dsi->next_bridge);
+diff --git a/drivers/gpu/drm/panel/panel-csot-nt36672a.c b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+index c22d00c48..50a551ee2 100644
+--- a/drivers/gpu/drm/panel/panel-csot-nt36672a.c
++++ b/drivers/gpu/drm/panel/panel-csot-nt36672a.c
+@@ -325,6 +325,13 @@ static const struct drm_panel_funcs csot_panel_funcs = {
+ };
+ 
+ #if IS_ENABLED(CONFIG_BEGONIA_DSI_PANEL_STRICT)
++/* Called in the same serialized modeset as panel_bridge_pre_enable(). */
++bool begonia_csot_prepared(struct drm_panel *panel)
++{
++	return panel && panel->funcs == &csot_panel_funcs &&
++		panel_to_csot(panel)->prepared;
++}
++
+ static void csot_put_backlight(void *data)
+ {
+ 	struct backlight_device *bl = data;
+diff --git a/include/linux/begonia_panel.h b/include/linux/begonia_panel.h
+index e6e0dc2c5..ff1fa6b70 100644
+--- a/include/linux/begonia_panel.h
++++ b/include/linux/begonia_panel.h
+@@ -5,10 +5,12 @@
+ #include <linux/types.h>
+ 
+ struct mipi_dsi_device;
++struct drm_panel;
+ 
+ #define BEGONIA_LOCKDOWN_SIZE 8
+ 
+ void begonia_nvt_panel_ready(void);
++bool begonia_csot_prepared(struct drm_panel *panel);
+ int begonia_panel_get_lockdown(u8 *out, size_t len);
+ int mt6785_csot_read_lockdown(struct mipi_dsi_device *panel, u8 *out);
+ 
+-- 
+2.43.0
+
