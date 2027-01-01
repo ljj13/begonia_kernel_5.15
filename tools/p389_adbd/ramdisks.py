@@ -14,7 +14,10 @@ def elf(path):
     if b'INTERP' in ph or b'DYNAMIC' in ph:raise ValueError(path)
     return b
 
-def pack(out,build,public,fast=False,e72=None,quiet=False):
+def pack(out,build,public,fast=False,e72=None,quiet=False,e81=False):
+    if e81 and (fast or e72 is not None or not quiet):raise ValueError('isolated E81 profile required')
+    if (b'/sys/class/power_supply/begonia-fg-lab/device/ntc_sample\0' in elf(build/'diag-service')) != e81:
+        raise ValueError('fuel gauge service profile mismatch')
     if e72 is not None and fast:raise ValueError('separate touch experiment only')
     key=base64.b64decode(public.read_bytes().split()[0],validate=True)
     if len(key)!=524 or int.from_bytes(key[:4],'little')!=64 or int.from_bytes(key[-4:],'little')!=65537:
@@ -22,7 +25,7 @@ def pack(out,build,public,fast=False,e72=None,quiet=False):
     out.mkdir(exist_ok=False)
     for i,name in enumerate(('acm','adb','composite')):
         if quiet and i == 1:continue
-        if (fast or e72 is not None) and i != 2:continue
+        if (fast or e81 or e72 is not None) and i != 2:continue
         if i and (b'reboot:bootloader\0' in elf(build/'adbd')) != fast:
             raise ValueError('adbd profile mismatch')
         folder=out/name;folder.mkdir()
@@ -55,6 +58,8 @@ def pack(out,build,public,fast=False,e72=None,quiet=False):
 if __name__=='__main__':
     if len(sys.argv)>=6 and sys.argv[4]=='--e72-csot' and sys.argv[6:] in ([],['--challenge-first']):
         pack(*map(Path,sys.argv[1:4]),e72=Path(sys.argv[5]),quiet=bool(sys.argv[6:]))
+    elif sys.argv[4:]==['--e81','--challenge-first']:
+        pack(*map(Path,sys.argv[1:4]),e81=True,quiet=True)
     elif sys.argv[4:]==['--fast-lab','--challenge-first']:
         pack(*map(Path,sys.argv[1:4]),fast=True,quiet=True)
     elif sys.argv[4:]==['--challenge-first']:

@@ -22,6 +22,15 @@
 #endif
 #define LIMIT (8u*1024*1024)
 static const char *const paths[]={
+#ifdef DIAG_E81
+    /* Only this lab supply; never fall back to the stock battery. The
+     * bracketed NTC sample belongs to the parent platform device. */
+#define FG_PATH "/sys/class/power_supply/begonia-fg-lab/"
+    FG_PATH "current_now", FG_PATH "current_avg", FG_PATH "voltage_now",
+    FG_PATH "temp", FG_PATH "capacity", FG_PATH "charge_counter",
+    FG_PATH "device/ntc_sample",
+#undef FG_PATH
+#endif
     "/proc/version", "/proc/uptime", "/proc/meminfo", "/proc/bus/input/devices",
     "/proc/begonia_boot_state", "/proc/begonia_regulator_diag", "/proc/begonia_touch_diag",
     "/proc/begonia_wakeup_diag", "/proc/begonia_android_diag", "/proc/begonia_android_obs",

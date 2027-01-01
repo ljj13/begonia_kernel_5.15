@@ -309,6 +309,7 @@ def main() -> int:
     ap.add_argument("--adb-public-key")
     ap.add_argument("--fast-lab", action="store_true")
     ap.add_argument("--e72-csot", action="store_true")
+    ap.add_argument("--e81-c138", action="store_true")
     ap.add_argument("--e72-c106", action="store_true")
     ap.add_argument("--e72-c119", action="store_true")
     ap.add_argument("--e72-c131", action="store_true")
@@ -319,6 +320,8 @@ def main() -> int:
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
+    if args.e81_c138 and (args.fast_lab or args.e72_csot or not args.challenge_first or args.adb_mode != 'composite'):
+        ap.error('E81 requires its own challenge-first composite profile')
     if args.e72_c137 and args.e72_c131:
         ap.error("choose a single touch kernel")
     if (args.e72_c137 or args.e72_c131) and (args.e72_c119 or args.e72_c106 or not args.e72_csot or not args.challenge_first):
@@ -512,6 +515,13 @@ def main() -> int:
             all(not n.startswith("/") and not n.startswith("../") and
                 "/../" not in ("/" + n) for n in names))
     by_name = {e["name"]: e for e in real_entries}
+    if args.e81_c138:
+        R.check('e81_exact_kernel', sha256(raw_kernel) ==
+                '1fcae42e001fc691b59322d0fac60e6585ca7bafc4351a09e015bead43e6bbd2')
+        R.check('e81_service', sha256(by_name.get('bin/diag-service', {}).get('data', b'')) ==
+                '14aed7d08810b5d6b418e4ac4196b383ea8ca279754db06f76f4d7415be534fe')
+        R.check('e81_adbd', sha256(by_name.get('bin/adbd', {}).get('data', b'')) ==
+                'dd6b476d2ed46d3b1794f65cac3d23b67e84332c342afec3f12fe9110028dfce')
     if args.challenge_first:
         init_data = by_name.get('init', {}).get('data', b'')
         R.check('challenge_first_init_marker', b'ACM_WAIT_FRESH_HELLO proto=3 session=%u' in init_data)

@@ -5815,3 +5815,10 @@ C136 73a32c65 CI 53151834661 成功，Windows 8/8。
 
 - DSI 读取失败后 prepare 未置 prepared，disable 可直接返回，旧 csot_status 却持续向 SPI 暴露该错误。此时探测会清除 waiter，后续成功 prepare 也无法通知该等待者。改为临时缓冲接收，失败时清除本次所有者和缓存，只向面板 prepare 返回原始错误；触摸消费者仍为 -EPROBE_DEFER。仅在独立的成功读取后发布，未加硬件重试、不合成身份。提取真实回调，验证无许可、部分写后四类错误、后续成功和不同所有者，两个源码树 UBSan 通过。
 - common 5a2c1198091c721bbe9f5ea502c0fd0347ae5340 tree 446ab47ba640bfc5f5130bcbcc8313b555f7137a，189 补丁，最新 touch Kleaf Thin-LTO，Image c5eedbcd6b4509955f6efa3cb991a31c50ac94bb0f76a2f3744c908ab372fdd6。重编 ADB 和服务；CSOT fw01、challenge-first、无自动返回。boot 17461248 B SHA256 ff4ea4c104774d0e8e5e6ebafa0117dc30ded5a7d041c9edd5699d44bb1a0b16，独立解包 70/70。新增 --c131 历史入口，复现 348ec0f1574bfd735e9efb3e9142cd11d4c44daf51809a5fb06206c36ff36788。仍要求真实 MM 保持与面板读取许可，不会让缺少许可的 stock DT 自动启动原生显示；无真机验证，不可直接上机。
+C137 9feae39b CI 53155504445、托管 full-build 53155504733 成功，Windows 11/11。
+
+## 177. P3-C.138 — E8.1 电源独立构建与受限 ADB 采样
+
+- 最新 189 补丁 tree 446ab47ba640bfc5f5130bcbcc8313b555f7137a，build-integrated.sh power 重新完成 ARM64 Kleaf Thin-LTO。FG_ACTIVE、E8_LAB、E81_CALIBRATED、MT6360_OF_ONLY、MT6360_VBUS、TOUCH_HW_ISOLATION、USB ACM 和 FunctionFS 均内建。Image 1fcae42e001fc691b59322d0fac60e6585ca7bafc4351a09e015bead43e6bbd2。未启用未经验证的充电控制。
+- tools/p389_adbd/build.py 加 --e81 编译隔离服务；pack-e81.sh STOCK POWER_DIST E81_ADB_BUILD PUBLIC_KEY NEW_OUT 核对构建来源、配置、板级 DTB、补丁摘要及公钥，限定 challenge-first 复合设备，排除 fast-lab 和触摸固件。ADB cat 与 pull 仅新增 begonia-fg-lab 下 current_now/current_avg/voltage_now/temp/capacity/charge_counter 和 device/ntc_sample 七项；独立查询非同一时刻，只有后者是单次 VBIF/NTC/VBIF 括测。QEMU-user 对实际 ARM64 服务的七项临时路径、两项拒绝和普通服务隔离通过；非 PMIC 数据。
+- 生产 ramdisk 1008207 B SHA256 d7cc171fd6dd2ea199a2c0f4c034f9705f6e1102f541ca31e1a1362b31c5c480。boot 17235968 B SHA256 3762af08e949512dbe0316c2273a7e78b40847b4e2ab723afe7d6454a584552e，独立解包 68/68。没有注入独占节点、校准常量或禁用 stock 所有者；缺少合格 DT 时节点不会出现，不回退为其他电池数据。不可视为实机已激活或可直接上机。
