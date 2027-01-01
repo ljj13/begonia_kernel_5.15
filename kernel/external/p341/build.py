@@ -61,11 +61,15 @@ once('static void pm_callback_power_suspend(struct kbase_device *kbdev)\n{\n\tmu
 \t\tmutex_unlock(&g_mfg_lock);
 \t\treturn;
 \t}''')
-f.write_text(s)
 once('discard powering on since GPU is suspended\\n", __func__);\n\t\treturn 0;',
      'discard powering on since GPU is suspended\\n", __func__);\n\t\treturn -EBUSY;')
 f.write_text(s)
 gpu=dest/'backend/gpu'
+f=gpu/'mali_kbase_pm_defs.h';s=f.read_text()
+once('\tbool gpu_powered;', '''\tbool gpu_powered;
+\t/* pm.lock: physical power does not imply successful initialization. */
+\tint begonia_init_error;''')
+f.write_text(s)
 f=gpu/'mali_kbase_pm_internal.h';s=f.read_text()
 once('void kbase_pm_clock_on(struct kbase_device *kbdev, bool is_resume);',
      'int kbase_pm_clock_on(struct kbase_device *kbdev, bool is_resume);')
@@ -75,6 +79,11 @@ once('void kbase_pm_clock_on(struct kbase_device *kbdev, bool is_resume)',
      'int kbase_pm_clock_on(struct kbase_device *kbdev, bool is_resume)')
 i=s.index('int kbase_pm_clock_on(');j=s.index('KBASE_EXPORT_TEST_API(kbase_pm_clock_on);',i)
 on=s[i:j].replace('bool reset_required = is_resume;', 'int reset_required = is_resume;').replace('return;', 'return 0;')
+assert on.count('if (kbdev->pm.backend.gpu_powered) {') == 1
+on=on.replace('if (kbdev->pm.backend.gpu_powered) {', '''if (kbdev->pm.backend.begonia_init_error)
+\t\treturn kbdev->pm.backend.begonia_init_error;
+
+\tif (kbdev->pm.backend.gpu_powered) {''')
 on=on.replace('reset_required = kbdev->pm.backend.callback_power_on(kbdev);', '''reset_required = kbdev->pm.backend.callback_power_on(kbdev);
 \t\tif (reset_required < 0)
 \t\t\treturn reset_required;
@@ -91,6 +100,10 @@ once('\t\tif (kbdev->pm.backend.callback_power_on)\n\t\t\tkbdev->pm.backend.call
 \t\t\tif (err > 1)
 \t\t\t\treturn -EPROTO;
 \t\t}''')
+once('exit:\n\tif (!kbdev->pm.backend.protected_entry_transition_override) {', '''exit:
+\t/* Only an explicit successful initialization may clear this fault. */
+\tkbdev->pm.backend.begonia_init_error = err;
+\tif (!kbdev->pm.backend.protected_entry_transition_override) {''')
 f.write_text(s)
 f=gpu/'mali_kbase_pm_backend.c';s=f.read_text()
 once('\tkbase_pm_clock_on(kbdev, is_resume);','''\tif (kbase_pm_clock_on(kbdev, is_resume)) {
@@ -104,6 +117,10 @@ once('if (backend->poweron_required)\n\t\t\t\tkbase_pm_clock_on(kbdev, false);\n
 \t\t\t\t\tspin_unlock_irqrestore(&kbdev->hwaccess_lock, flags);
 \t\t\t\t}
 \t\t\t} else''')
+once('backend->poweroff_wait_in_progress = false;\n\tif (backend->poweron_required) {', '''backend->poweroff_wait_in_progress = false;
+\tif (backend->begonia_init_error)
+\t\tbackend->poweron_required = false;
+\tif (backend->poweron_required) {''')
 f.write_text(s)
 if prepare_only:
  # No old Kbuild state is consumed by the full external build.
