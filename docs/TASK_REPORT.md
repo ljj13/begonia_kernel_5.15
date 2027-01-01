@@ -5868,3 +5868,8 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 
 - fd85c025 CI 53173193586 成功。恢复工具包新增已定版 adb.exe，持锁至 stock 回读结束。恢复 reboot 确认后等待同端口 Android（300 s），仅就绪可等待；精确双序列号、产品、内核、完成及 green 后才做一次全 boot 大小和摘要核对。任何不确定均不重刷。双工具锁及真机 stock 心跳只读演练通过。
 - tools/controlled_lab/test_orphan.py 在 Windows 实际创建独立 watcher，主控在模拟写入及重启成功后 os._exit(47)，测试外层确认主控退出才放行模拟 USB 轨迹。两例均经独立 SQLite 连接、心跳、返回状态机、双角色各一次模拟写及一次模拟读回；一致 closed，冲突保持 recovery_written。首测完成标记早于日志释放触发 WinError 32，改等进程句柄，合计 25/25 通过。硬件传输及镜像句柄为替身，不证明早挂、写入中断、主控退出后手机一定返回或实际刷写成功；ENABLED 仍空。下一步连接诊断采集与受控返回。
+
+## 184. P3-C.145 — 诊断采集及唯一返回意图（2027-01-02）
+
+- e644f61f CI 53173715166 成功。四份 C140 Image 内版本均为 5.15.216-android14-11-maybe-dirty。tools/controlled_lab/diagnostic.py 在 diagnostic_online 后核对会话、同一 USB 端口、活跃 watcher、两次 uname/uptime/dmesg、机型、RTC notifier rc=0 和认证 ADB，独立目标按固定列表只读，缺失项标记 missing。注册不等于实时 RTC ready，最终检查仍由 PID1 和内核执行。C139 初末日志格式回放均通过；修正 debug: 误中 BUG: 的词边界。
+- 返回前 SQLite 独占事务插入唯一 return_intent，ADB 断开或超时不重发；请求结果不作为恢复许可。Windows 双进程回放：模拟设备仅收到返回请求后才离线，真实心跳/账本按 diagnostic_online → return_intent → returned → recovery_unknown → recovery_written → closed 验证通过。5 项诊断测试及主控退出、读回冲突、站点 5 项回归通过。未接入实机写入口、未刷机；仍需核对 ACM 采集、启动等待和故障时的独立返回路径。

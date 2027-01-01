@@ -21,7 +21,7 @@ PLATFORM = {
     'AdbWinApi.dll': ('120bef587119c6cb926b86b9be90fdfbce38937588eae28cd91a94ce63c7b965',108184),
     'AdbWinUsbApi.dll': ('6ca69a2ca0e31309c087d288f058977d421ad03500e4c3e1dbd981241a069c60',73368),
 }
-MODULES = {'controlled_lab': 'station dispatch journal usb_path witness stock',
+MODULES = {'controlled_lab': 'station dispatch journal usb_path witness stock diagnostic',
            'e5_experiment': 'common gate ledger process_identity toolkit windows_fastboot'}
 
 
