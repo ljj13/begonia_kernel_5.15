@@ -5774,3 +5774,9 @@ C128 CI 53132124872 与托管 53132125117、C129 CI 53133590957 均成功，Wind
 
 - tools/p389_adbd/mt_view.py 只消费标准输入，按 SYN_REPORT 刷新定位图和数字表，按槽位标记共享网格、释放与缺轴，坐标越界拒绝，支持 --plain 逐报告输出。来源标签为用户声明，不认定实时设备身份。必须从空闲起采，按 getevent -p 的零起点轴上限配置；仅正常 EOF 且报告数一致时结束验证，保留最后画面不等于当前触摸状态。
 - 复用 C129 虚拟 USB 14 行合成数据：WSL 回归与 Windows 纯文本回放通过，覆盖双点重叠、单轴更新、释放、缺轴、越界与截断/超额。接入后续 QEMU 正向套件。Windows 示例：cmd /c "python -B mt_view.py --event 1 --slots 2 --xmax 2400 --ymax 2400 --reports 3 --source synthetic --plain < synthetic.txt"。本轮不访问设备，未验收物理触摸、交互终端重绘或浏览器集成。
+C130 6b93da71 CI 53134627417 成功，Windows 5/5。
+
+## 170. P3-C.131 — 188 补丁触摸与按报告采集联合候选
+
+- scripts/build-integrated.sh touch 全量 Kleaf Thin-LTO，common 4134c66dd237a32f763df40609def90bc9c34417 tree 2beaaf379704ff262be69bbfeae0251f8883c775，Image b450426a5587525783b0597970b45b4e7f500ebcca170030376e7e3cb9d3c1de。pack-e72.sh 默认校验新构建身份、补丁、配置与 DTB；独立解包 --e72-c131 另核对内核、普通 adbd 与 C129 服务。--c119 从 70a37cc2 归档工具，实测完整复现 ce278fc48e0ff1dd61cd295a1732c8b30a78c4f56e6aec5486272eab78f57f99；保留 --c88/--c118。
+- 生产复合 boot 17463296 B SHA256 348ec0f1574bfd735e9efb3e9142cd11d4c44daf51809a5fb06206c36ff36788，ramdisk 1064865 B 7b451fc15a4219e934872dbcb91e477d7e63a5df1b3d350c12dbe407bfbfbf02，70/70。固件仅 CSOT fw01，支持 ps、选定 evdev --reports、静默挑战；未组合受控返回。实际配置 DRM_MEDIATEK、PQ_LAB、DISPLAY_DT_NATIVE、CSOT_LOCKDOWN、E72_PANEL 启用，SIMPLEDRM 关闭。nm 核对 begonia_mm_probe、begonia_panel_get_lockdown、csot_prepare、nvt_ts_irq_thread。链接不代表运行：原厂 DT 无保电声明，面板身份读取也未获显式启用，尚不能证明 prepare、八字节测量、SRAM 或触摸 IRQ 生效。保持离线，不申请上机。

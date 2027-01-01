@@ -311,12 +311,15 @@ def main() -> int:
     ap.add_argument("--e72-csot", action="store_true")
     ap.add_argument("--e72-c106", action="store_true")
     ap.add_argument("--e72-c119", action="store_true")
+    ap.add_argument("--e72-c131", action="store_true")
     ap.add_argument("--challenge-first", action="store_true")
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
+    if args.e72_c131 and (args.e72_c119 or args.e72_c106 or not args.e72_csot or not args.challenge_first):
+        ap.error('C131 requires its dedicated CSOT challenge-first profile')
     if args.e72_c119 and (args.e72_c106 or not args.e72_csot or not args.challenge_first):
         ap.error('C119 requires CSOT challenge-first and its own kernel')
     if args.e72_c106 and not args.e72_csot:
@@ -521,7 +524,14 @@ def main() -> int:
         expected_files.add(name)
         fw = by_name.get(name, {})
         data = fw.get('data', b'')
-        if args.e72_c119:
+        if args.e72_c131:
+            R.check('e72_c131_exact_kernel', sha256(raw_kernel) ==
+                    'b450426a5587525783b0597970b45b4e7f500ebcca170030376e7e3cb9d3c1de')
+            R.check('e72_c131_report_service', sha256(by_name.get('bin/diag-service', {}).get('data', b'')) ==
+                    '8124bb877bd732d73f34387592f6a37cb9808bf5e0b6011950494a92bbd482ce')
+            R.check('e72_c131_adbd', sha256(by_name.get('bin/adbd', {}).get('data', b'')) ==
+                    'dd6b476d2ed46d3b1794f65cac3d23b67e84332c342afec3f12fe9110028dfce')
+        elif args.e72_c119:
             R.check('e72_c119_exact_kernel', sha256(raw_kernel) ==
                     '99c9ff9285668ee357c696611924117feaed6234f925b023eebcfa3234e60a10')
         elif args.e72_c106:

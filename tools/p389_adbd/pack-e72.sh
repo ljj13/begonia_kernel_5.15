@@ -1,13 +1,12 @@
 #!/bin/bash
-# Offline only. Default: current integrated touch dist. Explicit --c88 and
-# --c118 reproduce historical tooling from full Git history, never from HEAD.
+# Offline only. Historical profiles extract tooling from Git, not HEAD.
 # Inputs: frozen stock boot, dist, ordinary adbd build for that release,
 # authorized public key, directory containing the two stock .bin.ihex, new output.
 set -euo pipefail
 umask 077
 profile=current
-case ${1:-} in --c88|--c118) profile=${1#--}; shift;; esac
-[ "$#" = 6 ] || { echo 'usage: pack-e72.sh [--c88|--c118] STOCK DIST ADB_BUILD PUBLIC_KEY IHEX_DIR NEW_OUTPUT' >&2; exit 2; }
+case ${1:-} in --c88|--c118|--c119) profile=${1#--}; shift;; esac
+[ "$#" = 6 ] || { echo 'usage: pack-e72.sh [--c88|--c118|--c119] STOCK DIST ADB_BUILD PUBLIC_KEY IHEX_DIR NEW_OUTPUT' >&2; exit 2; }
 self=$(cd "$(dirname "$0")" && pwd)
 scripts=$self/../../scripts
 stock=$1; d=$2; binaries=$3; public=$4; ihex=$5; out=$6
@@ -23,7 +22,9 @@ case $profile in
     expected_boot=e160b2be622067b39a95e416e1a79951853627f6018c4338b02276b734303ce6
     kernel=99d5d6a085bfed1f654ef4aaf8ce567e1042901b7fd8fd88c2502d5c5f1c0bd6
     rd=(--challenge-first); verify=(--e72-c106 --challenge-first);;
-  current)
+  c119)
+    revision=70a37cc2df8caac59eb88c45cec37d452a96b714
+    expected_boot=ce278fc48e0ff1dd61cd295a1732c8b30a78c4f56e6aec5486272eab78f57f99
     kernel=99c9ff9285668ee357c696611924117feaed6234f925b023eebcfa3234e60a10
     rd=(--challenge-first); verify=(--e72-c119 --challenge-first)
     (cd "$d" && sha256sum --strict -c ../SHA256SUMS)
@@ -32,6 +33,17 @@ case $profile in
     [ "$(sha256sum "$d/../patches.sha256" | cut -d' ' -f1)" = 401d759fa10de95efdfdbfd8b26d5a8ef05685ffedb8c33c66644dcd5ab27c83 ]
     manifest=$(realpath "$d/../patches.sha256")
     (cd "$scripts/.." && sha256sum --quiet --strict -c "$manifest");;
+  current)
+    kernel=b450426a5587525783b0597970b45b4e7f500ebcca170030376e7e3cb9d3c1de
+    rd=(--challenge-first); verify=(--e72-c131 --challenge-first)
+    check(){ printf '%s  %s\n' "$1" "$2" | sha256sum --strict -c -; }
+    check 4658908ac7fa100160bf3a04e952d7579ed55be057a5a89fcf7d49ef2faf0c45 "$d/../build.info"
+    check f2a6643cf194d8e98632bc72036e21c5ce080c49e58f975214c1fc21b8ea0de6 "$d/../patches.sha256"
+    check 6d6a8993cb88af7b7929b24403e1998b61c77c393488a9126743822c8e30252f "$d/.config"
+    check 32150709d151547c51eea3d5654042b0ba0e81dac56fdf13ce7382c35def71f4 "$d/mt6785-begonia.dtb"
+    manifest=$(realpath "$d/../patches.sha256")
+    (cd "$scripts/.." && sha256sum --quiet --strict -c "$manifest")
+    (cd "$d" && sha256sum --strict -c ../SHA256SUMS);;
 esac
 [ "$(sha256sum "$d/Image" | cut -d' ' -f1)" = "$kernel" ]
 if [ "$profile" != current ]; then
