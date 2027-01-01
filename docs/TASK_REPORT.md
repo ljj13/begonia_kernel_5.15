@@ -5785,3 +5785,9 @@ C130 6b93da71 CI 53134627417 成功，Windows 5/5。
 
 - 外部 Kbase 后端在挂接四个 MFG 核心域之前，逐项核实降序 GED 索引和可用 OPP 的一一对应关系，要求电压在 612500–875000 µV、6250 µV 步进且随频率下降不升高；拒绝时钟向上舍入、偏差 ≥400 Hz、相邻档位实际别名，并保留 OPP/CCF 负错误。资格属性必须为空布尔值。运行期原有热限制与电压检查不变，不改 Panfrost。
 - 首次命令路径被外层展开，测试夹具漏声明 rates，分别修正。实际函数 UBSan 通过，原 11 项电源错误及正常周期通过。复用本机 out_p3c18_v24 外部编译记录、隔离 midgard 副本，四对象 ARM64 部分链接 SHA256 454948f808d17c5062865b2adf8e53d980508eec5f5e56f2992e2016d8dea969。nm 包含 begonia_kbase_lab_bind、bkg_commit，dev_pm_opp_get_opp_count 仍待内核解析。不是最新内核 .ko，未打开旧版 PM 探测，未验证实机 DVFS 或 Android HAL；本轮不重编无变更的 common。
+C131 CI 53136392090、托管 53136392380 及 C132 CI 53138397955 均成功，Windows 13/13 和 3/3。
+
+## 172. P3-C.133 — 以 C131 最新内核完整重编外部 Kbase
+
+- kernel/external/p341/module.sh GKI_ROOT INTEGRATED_OUT MIDGARD NEW_OUT：核验干净 common 树、集成输出摘要，复制本机已有移植版 midgard 到新目录，应用 p337 与 p341/C132 后端并清除旧构建对象，不依赖旧 .cmd 回放。C131 原始 IKCONFIG 与独立 Kbuild 字节一致后才进入 modules。首次系统 pahole 1.25 与 Kleaf 1.23 不符被拒；改用随附工具。第二次独立 Git 后缀造成 vermagic 不一致且未提供 vmlinux，舍弃该产物。最终从随附 8021q 和 Image 横幅交叉取证 KERNELRELEASE，使用同一 dist 的 vmlinux 及符号表。
+- c133c 完整外部 Kbuild/MODPOST/BTF 成功，AArch64 mali_kbase.ko 36703056 B SHA256 b14f0160c727292dfdffc2f458febd165d51eab551540ae0cd2cb6c20fba6f42；vermagic 5.15.216-android14-11-maybe-dirty SMP preempt mod_unload modversions aarch64；320 个版本化导入含 module_layout 对照 Module.symvers 全部一致，ELF 有 .BTF、__versions、begonia_kbase_lab_bind、mtk_gpu_power_control_apply。不是四对象部分链接。依赖本地移植版源树，不声称云端复现外部模块。未装载、未放开旧 PM 回调门禁，非可部署 GPU 驱动，未证明 Android GPU HAL 或运行期签名策略接受。未改 common 或打入任何 boot。

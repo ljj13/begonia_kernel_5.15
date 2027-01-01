@@ -3,7 +3,8 @@
 import pathlib,sys,subprocess,shlex,shutil
 P=pathlib.Path
 lab=P(__file__).resolve().parent
-original,out,dest=map(lambda a:P(a).resolve(),sys.argv[1:])
+prepare_only = sys.argv[1:2] == ['--prepare-only']
+original,out,dest=map(lambda a:P(a).resolve(),sys.argv[2:] if prepare_only else sys.argv[1:])
 assert not dest.exists() and not dest.is_relative_to(original)
 shutil.copytree(original,dest,symlinks=True)
 subprocess.run(['git','apply',str(lab.parent/'p337/midgard.patch')],cwd=dest,check=True)
@@ -23,6 +24,13 @@ s=s.replace('\tmt_gpufreq_power_control_enable(true, true, true);','''\tif (!g_M
 \t\treturn;
 \t}''')
 f.write_text(s)
+if prepare_only:
+ # No old Kbuild state is consumed by the full external build.
+ for p in dest.rglob('*'):
+  if p.is_file() and (p.name.endswith(('.cmd','.o','.o.d','.ko','.mod','.mod.c')) or
+                      p.name in ('Module.symvers','modules.order')):
+   p.unlink()
+ sys.exit(0)
 objects=[]
 for stem in ['mali_kbase_core_linux',plat+'mtk_vendor_stubs_5_15',plat+'mtk_platform_common','platform/mt6785/mali_kbase_config_mt6785']:
  p=dest/(stem+'.o'); cmd=p.with_name('.'+p.name+'.cmd').read_text().splitlines()[0].split(' := ',1)[1]
