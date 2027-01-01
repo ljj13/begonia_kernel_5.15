@@ -1814,7 +1814,9 @@ config RTC_DRV_MT2712
 
 config BEGONIA_FASTBOOT_LAB
 	bool "Begonia explicit PID1 bootloader marker (experimental)"
-	depends on RTC_DRV_MT6397=y && MFD_MT6397=y && BEGONIA_TOUCH_ID_ONLY
+	depends on RTC_DRV_MT6397=y && MFD_MT6397=y
+	depends on BEGONIA_DT_COMPAT && BEGONIA_USB_DT_COMPAT
+	depends on BEGONIA_TOUCH_ID_ONLY || BEGONIA_E72_PANEL || BEGONIA_E81_CALIBRATED || DRM_MEDIATEK_MT6785_PQ_LAB
 	default n
 	help
 	  Handle only an explicit normal bootloader request from global PID 1.

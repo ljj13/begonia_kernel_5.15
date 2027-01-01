@@ -23,10 +23,10 @@ check_tree
 mkdir "$out"
 label=//common:kernel_aarch64_begonia_${target}_dist
 printf 'profile=%s\ntarget=%s\ntree=%s\nlto=thin\n' "$1" "$label" "$expected" > "$out/build.info"
-(cd "$repo" && sha256sum patches/*.patch) > "$out/patches.sha256"
+python3 -B "$repo/scripts/patch_manifest.py" > "$out/patches.sha256"
 tools/bazel run --jobs="${JOBS:-6}" --lto=thin "$label" -- --dist_dir="$out/dist" >"$out/build.log" 2>&1
 check_tree
-(cd "$repo" && sha256sum -c --quiet "$out/patches.sha256")
+python3 -B "$repo/scripts/patch_manifest.py" --check "$out/patches.sha256"
 common/scripts/extract-ikconfig "$out/dist/Image" > "$out/dist/.config"
 cd "$out/dist"
 grep -qx CONFIG_LTO_CLANG_THIN=y .config

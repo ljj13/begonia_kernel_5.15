@@ -5832,3 +5832,14 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 00:22:44.401 单次诊断 adb reboot bootloader，客户端 rc0，00:23:04.694 Windows 检出目标 FASTBOOT（20.293 s，包含检测延迟），重验后控制进程向独立 watcher 提交恢复信号，00:23:16.852 已恢复并发出重启。无需脚本请求人工操作；实际是否有人按键及屏幕触摸体验待用户确认。开机读回 67108864 B stock SHA256 4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84，4.14.356-openela-rc1-Suzakukernel-V2、boot_completed=1、verifiedbootstate=green、ADB 正常、NVT 已注册、电池 100%/34.0°C/4094 mV health=2。console-ramoops-2 96434 B SHA256 467ba4300851ac2e27102c37ffc10c4e1ce844465d766315d42aae1fc0298988，局部损坏，含 FASTBOOT_PREFLIGHT notifier=registered RTC=ready LK=unknown。只证明本次正常受控返回链路的主机观测，不证明 LK 内部具体位判定或死机时可恢复。
 
 现场确认补记：用户明确确认全程没有按物理键，恢复后屏幕及实际触摸正常。结合指定目标 FASTBOOT 重新枚举、独立 watcher 恢复与 boot 读回，本轮正常路径免按键闭环实测通过。两份写入授权均已耗尽。
+
+## 179. P3-C.140 — 受控返回与独立硬件目标（2027-01-02）
+
+- 接管：Windows repo 与 GitHub HEAD 均为 dcdb2e84；WSL 外层 9db86ea 并非发布树，内层 sources/gki/common 为 C137 的 5a2c11980。保留两边未跟踪成果和 Kleaf 缓存。只读确认目标仍为 begonia / 4.14.356 Suzaku / boot_completed=1 / green。B 线冻结，历史账本不重放。
+- 补丁 0190：common 4b2843831fac931ec33cb49a14da9dd3743688a2，tree af931df012d2f27bf7c2944d19cc63a045c60540。RTC 门禁要求内建 MT6397 RTC/MFD、Begonia DT 和 USB 兼容以及受支持的实验功能，默认关；仅给 E7.2、E8.1、PQ 三个目标显式追加 fast 片段，原 fast 保持 ID_ONLY。没有改写 vendor DT、PMIC、面板身份或电池参数。运行时仍要求真实 MT6359 RTC/misc 与 PID1 ready，不能由打包 DTB 推断。
+- 认证 ADB 和 PID1 与 C128 逐字节一致，普通服务采用 C137（不是较早 C128），电源服务与 C138 一致。QEMU-user E81 七项读接口、拒绝与普通服务隔离通过。challenge-first 复合 ramdisk SHA256：通用/显示 bf0a188b69ac6423fd2f9873ef8d451f5f803f5802255047cd4074f2133b3fde；触摸 81792451e7a1acb66c3d1cb724ca695109504b1d8eb109f4306ceb6d7c575913，仅 CSOT fw01；电源 bc09dc03254e76a6760651d42a6a201332a9a94c97e09139988a8983edf2fd3b，无触摸固件。离线构建并非硬件通过。
+- scripts/patch_manifest.py 仅缓存补丁来源，按路径、设备、inode、长度、mtime_ns 和 ctime_ns 判变，可 --fresh；首轮与 sha256sum 清单逐字节一致，第二轮 190 命中、0 读取。刷前镜像及恢复读回不使用该缓存。
+- 验证顺序：四目标 Thin-LTO → 配置与独立解包 → 新实验站串行预检。受控退出只覆盖 PID1 主循环和 RTC 正常的情形；ACM 先有输入后静默 900 s 或启动 1800 s 超时时若 RTC 未就绪会转 STAY，后续认证请求也受阻。panic、WDT、早期死机不能据此判为可自动恢复。
+- 补丁 0190 从 HEAD^ 在临时 Git index 回放命中目标 tree，HEAD~190 为 afaaa030ccf44c4ee1b97f22b8e463db7257ee7c。tools/controlled_lab/journal.py 新增独立持久互锁组件，写前提交 unknown，不因进程退出清除，只有双角色成功和恢复后完整读回及系统身份符合才关闭；三项离线测试通过，尚未接入实机 watcher。
+- C139 原始 begonia_touch_diag 提取 lane 3，retained=3 lost=0；tools/p3140_i2c/pmu_lane.py 对原始节点与公开四行夹具均判定 c102_match，5 项测试通过。3.4 MHz 耗尽后计划 400 kHz，参考率前后 124800000，HS 0→0x8000、SDA 0x1009→0x9，diff=0x28，地址 0x34 在 pre_dma -5、start=0、IRQ=0。确认重复的是软件拒绝路径，非 NACK，不证明可忽略这些位；E8.1 不含 E71_BUS_TRACE，不能直接套用。未取得 DEV_INFO。
+- E9：tools/p3140_e9/data_contract.py 只读 stock boot ramdisk 的 fstab.mt6785 与已有 C120 配置。ext4 12/12、f2fs 13/13 所查项目内建，5 项回归通过；仅为静态匹配，不证明 vendor fstab 选择、UFS 槽、vold、Keymaster、挂载或 AVB 已通过。未访问用户分区。

@@ -1,0 +1,56 @@
+From 4b2843831fac931ec33cb49a14da9dd3743688a2 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 00:45:16 +0800
+Subject: [PATCH] rtc: allow controlled return in isolated Begonia lab profiles
+
+---
+ BUILD.bazel         | 3 +++
+ drivers/rtc/Kconfig | 4 +++-
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index b0ce7db00..63be234b5 100644
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -5154,6 +5154,7 @@ kernel_build(
+         "arch/arm64/configs/begonia_gki_p336_observe.config",
+         "arch/arm64/configs/begonia_gki_p337_mfg.config",
+         "arch/arm64/configs/begonia_gki_p342_pq.config",
++        "arch/arm64/configs/begonia_gki_p394_fast.config",
+     ],
+     collect_unstripped_modules = True,
+     strip_modules = True,
+@@ -6499,6 +6500,7 @@ kernel_build(
+         "arch/arm64/configs/begonia_gki_p337_mfg.config",
+         "arch/arm64/configs/begonia_gki_p342_pq.config",
+         "arch/arm64/configs/begonia_gki_p350_e72.config",
++        "arch/arm64/configs/begonia_gki_p394_fast.config",
+     ],
+     collect_unstripped_modules = True,
+     strip_modules = True,
+@@ -6556,6 +6558,7 @@ kernel_build(
+         "arch/arm64/configs/begonia_gki_v303_combined.config",
+         "arch/arm64/configs/begonia_gki_v304_combined_safe.config",
+         "arch/arm64/configs/begonia_gki_p351_fg.config",
++        "arch/arm64/configs/begonia_gki_p394_fast.config",
+     ],
+     collect_unstripped_modules = True,
+     strip_modules = True,
+diff --git a/drivers/rtc/Kconfig b/drivers/rtc/Kconfig
+index 561c6f65f..46ae0cd11 100644
+--- a/drivers/rtc/Kconfig
++++ b/drivers/rtc/Kconfig
+@@ -1814,7 +1814,9 @@ config RTC_DRV_MT2712
+ 
+ config BEGONIA_FASTBOOT_LAB
+ 	bool "Begonia explicit PID1 bootloader marker (experimental)"
+-	depends on RTC_DRV_MT6397=y && MFD_MT6397=y && BEGONIA_TOUCH_ID_ONLY
++	depends on RTC_DRV_MT6397=y && MFD_MT6397=y
++	depends on BEGONIA_DT_COMPAT && BEGONIA_USB_DT_COMPAT
++	depends on BEGONIA_TOUCH_ID_ONLY || BEGONIA_E72_PANEL || BEGONIA_E81_CALIBRATED || DRM_MEDIATEK_MT6785_PQ_LAB
+ 	default n
+ 	help
+ 	  Handle only an explicit normal bootloader request from global PID 1.
+-- 
+2.43.0
+

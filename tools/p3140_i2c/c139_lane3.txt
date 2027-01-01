@@ -1,0 +1,4 @@
+bus_trace lane=3 retained=3 lost=0
+bus_sample lane=3 seq=1 ns=2557004922 stage=pmu stage=plan dt_hz=3400000 hs_exhausted=1 plan_hz=400000 rc=0 idiv=1 h=0x19 l=0x25 hs=0x0 ext=0x1301 sda=0x1009
+bus_sample lane=3 seq=2 ns=4337333845 stage=pmu stage=pre_dma rc=-5 ref=124800000/124800000 plan_ref=124800000 raw_div=0x0 h=0x19 l=0x25 hs=0x8000 ext=0x1301 sda=0x9 diff=0x28
+bus_sample lane=3 seq=3 ns=4337344307 stage=pmu Begonia PMU addr=34 stage=pre_dma rc=-5 op=0 len=1/0 start=0 irqn=299 irq=0x0 ackerr=0 hs_nack=0 arb_lost=0 done=0 requested_hz=400000 main_ref=124800000 div=5 idiv=1 dt_scl_sda=28/29 pp=1

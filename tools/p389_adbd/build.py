@@ -1,5 +1,11 @@
 from pathlib import Path as P
 import sys,hashlib,tarfile,subprocess as sp
+options=sys.argv[3:]
+if len(sys.argv)<3 or len(options)!=len(set(options)) or set(options)-{'--fast-lab','--e81'}:
+    raise SystemExit('usage: build.py ARCHIVE OUT [--fast-lab] [--e81]')
+# E72 uses the ordinary service; firmware selection belongs to ramdisk packing.
+service_flags = ['-DDIAG_E81'] if '--e81' in options else []
+extra = ['-DDIAG_FAST_LAB'] if '--fast-lab' in options else []
 archive=P(sys.argv[1]).resolve();out=P(sys.argv[2]).resolve();out.mkdir(exist_ok=True)
 if hashlib.sha256(archive.read_bytes()).hexdigest()!='9befa07b4b19a96fc8b1ad852e9adff038f67a401d13f100361aec822717845e':
     raise SystemExit('AOSP source hash mismatch')
@@ -36,8 +42,5 @@ static inline int property_get(const char *name,char *v,const char *fallback) {
 p=a/'usb_linux_client.c';s=p.read_text().replace('htole16(x)','((uint16_t)(x))').replace('htole32(x)','((uint32_t)(x))');i=s.index('void usb_init()');j=s.index('\n}',i);s=s[:i]+'void usb_init() { usb_ffs_init();'+s[j:];p.write_text(s)
 p=a/'sockets.c';s=p.read_text();i=s.index('#if !ADB_HOST',s.index('asocket *create_local_service_socket('));j=s.index('    fd = service_to_fd(name);',i);k=s.index('#if !ADB_HOST',j);m=s.index('    return s;',k);p.write_text(s[:i]+s[j:k]+s[m:])
 files=[a/(x+'.c') for x in ['adb','transport','sockets','transport_usb','fdevent','usb_linux_client']]+[r/'libmincrypt'/(x+'.c') for x in ['rsa','sha','sha256']]+[src/'diag.c']
-if sys.argv[3:] not in ([], ['--fast-lab'], ['--e81']): raise SystemExit('unknown build option')
-service_flags = ['-DDIAG_E81'] if sys.argv[3:] == ['--e81'] else []
 sp.run(['aarch64-linux-gnu-gcc','-static','-Os','-Wall','-Wextra','-Werror',*service_flags,src/'services.c','-o',out/'diag-service'],check=True)
-extra = ['-DDIAG_FAST_LAB'] if sys.argv[3:] == ['--fast-lab'] else []
 sp.run(['aarch64-linux-gnu-gcc','-static','-pthread','-Os','-DADB_HOST=0','-D_GNU_SOURCE',*extra,'-ffunction-sections','-fdata-sections','-Wl,--gc-sections','-Iinclude','-Iadb',*files,'-o',out/'adbd'],cwd=r,check=True)
