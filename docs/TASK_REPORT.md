@@ -5701,3 +5701,10 @@ C117 收尾：3f92d199 CI 53104582110 成功，Windows 3/3。
 
 - 独立触摸配置允许 --e72-csot DIR --challenge-first，仍拒绝 fast-lab。保留真实面板与固件身份门禁；首次打开和重开在等待挑战前设置静默门，日志仅写本地。Collector 选择 --usb-profile composite --fresh-hello。C117 PID1 收包与错误回复修复已编入。未更换 C106 触摸内核，不是最新内核重编，不含自动 FASTBOOT。
 - 重编静态 ADB、服务、生产 PID1。QEMU-user 模拟 tty 断开、尾部丢失，重开后无抢发，第二次独立挑战 HELLO seq 6 后 PONG、END 通过。独立解包 68/68（包括 C106 内核、CSOT fw01、本机公钥、PID1 标记和协议参数），不是实机触摸或 USB 稳定性证明。boot 17457152 B SHA256 e160b2be622067b39a95e416e1a79951853627f6018c4338b02276b734303ce6，ramdisk 1063097 B SHA256 1ccbbc5469e1c3d631d3ce7b5b2825db14103005c0d23b868b4e8bce9f8862c6。仅本地离线候选，未获写入许可。
+C118 收尾：a72ce6d8 CI 53106674174 成功，Windows 6/6。
+
+## 158. P3-C.119 — 全补丁树 E7.2 与历史版本分离
+
+- 仓库入口 `bash scripts/build-integrated.sh touch GKI_ROOT NEW_OUT`（另映射 display/fast/power/android；本次仅执行 touch），构建前后要求干净 common 与 fetch_base.sh 的 EXP_TREE 一致，记录全系列补丁哈希，真实 Kleaf --lto=thin，提取 IKCONFIG、验证 Image.gz、AArch64 vmlinux，保留符号和摘要。本轮 181 补丁 tree be34522a2658419c2e9d9224188a72d890eb1d31，p350_e72 Image 99c9ff9285668ee357c696611924117feaed6234f925b023eebcfa3234e60a10。
+- `python3 tools/p389_adbd/build.py CORE_TAR NEW_ADB` 后 `bash tools/p389_adbd/pack-e72.sh STOCK NEW_OUT/dist NEW_ADB PUBLIC_KEY IHEX_DIR NEW_PACK`，默认独立核对本轮内核、构建身份和补丁清单，重建 CSOT challenge-first 复合诊断环境，不带 FASTBOOT。镜像 17457152 B SHA256 ce278fc48e0ff1dd61cd295a1732c8b30a78c4f56e6aec5486272eab78f57f99，独立解包 68/68。历史首参数 --c88 或 --c118 使用相应历史 dist、服务和公钥，从 Git 归档提取对应的 PID1 与 ramdisk 工具；分别实测复现 §135 与 §157 的完整 boot SHA256。新内核仍需独立建档，禁止按输入自动放行未知哈希。
+- **阻塞上机**：已保存实机 DT 仅 dispsys 带 larb，OVL0/RDMA0 缺自身引用；begonia_display_dt.c:679–709 未补，mtk_drm_ddp_comp.c:433–436、479–486 解析失败。另有 vendor mm_m4u 与原生匹配差异、合成 CSOT 未提供 xiaomi,allow-csot-lockdown-read。即使 prepare 成功也不能认定已测量，NVT 不应以 LK 标签代替八字节。以上为静态路径，不是实机失败记录。本轮未连接手机。
