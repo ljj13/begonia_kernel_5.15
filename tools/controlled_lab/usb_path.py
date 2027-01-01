@@ -35,7 +35,7 @@ def _read(instance):
     if rc == 0x0d:
         return None
     require(rc == 0 and status(c.byref(flags), c.byref(problem), dev, 0) == 0, 'device query')
-    require(not problem.value and flags.value & 8 and not flags.value & 0x400, 'USB parent not started')
+    require(not problem.value and not flags.value & 0x400, 'USB parent problem')
     # DEVPKEY_Device_LocationPaths (DEVPROP_TYPE_STRING_LIST)
     key = c.create_string_buffer(uuid.UUID('a45c254e-df1c-4efd-8020-67d146a850e0').bytes_le + (37).to_bytes(4, 'little'))
     kind, size = w.DWORD(), w.DWORD(8192)
@@ -44,7 +44,7 @@ def _read(instance):
             4 <= size.value <= len(data) and not size.value % 2, 'USB location property')
     raw = data.raw[:size.value].decode('utf-16-le')
     require(raw.endswith('\0\0'), 'truncated port identity')
-    return fingerprint(raw[:-2].split('\0'))
+    return fingerprint(raw[:-2].split('\0')), bool(flags.value & 8)
 
 
 def sample(serial):
@@ -52,9 +52,10 @@ def sample(serial):
     present = []
     for mode, usb in IDS.items():
         identity = DIAG if mode == 'diagnostic' else serial
-        port = _read(f'USB\\VID_{usb}\\{identity}')
-        if port:
-            present.append((mode,port))
+        node = _read(f'USB\\VID_{usb}\\{identity}')
+        if node:
+            port, started = node
+            present.append((mode if started else 'pending_' + mode,port))
     require(len(present) <= 1, 'overlapping USB states')
     return present[0] if present else ('absent',None)
 
@@ -79,7 +80,8 @@ class Return:
         require(prior not in ('stop','candidate') and self.last < now < self.start + 2100_000_000_000
                 and now - self.last <= 2_000_000_000, 'expired or discontinuous observation')
         require((mode == 'absent' and port is None) or
-                (mode in ('fastboot','diagnostic') and port == self.port), 'unexpected USB identity')
+                (mode in ('fastboot','diagnostic','pending_fastboot','pending_diagnostic')
+                 and port == self.port), 'unexpected USB identity')
         self.last = now
         if prior == 'waiting':
             if mode == 'diagnostic':
@@ -89,7 +91,7 @@ class Return:
             if now - self.since >= 500_000_000:
                 prior = 'online'
         elif prior == 'online':
-            require(mode != 'fastboot', 'no observed departure')
+            require(mode not in ('fastboot','pending_fastboot'), 'no observed departure')
             if mode == 'absent':
                 self.since, prior = now, 'gap'
         elif prior == 'gap':
@@ -100,7 +102,7 @@ class Return:
             else:
                 require(mode == 'absent', 'insufficient departure evidence')
         elif prior == 'absent':
-            if mode == 'diagnostic':
+            if mode in ('diagnostic','pending_diagnostic'):
                 prior = 'online'
             elif mode == 'fastboot':
                 self.since, prior = now, 'arriving'

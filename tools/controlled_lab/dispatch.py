@@ -1,0 +1,116 @@
+"""Single-use controlled-lab dispatch. No CLI, no arbitrary partitions or commands.
+
+An offline PASS alone does not enable an image. ENABLED must be reviewed for
+unattended risk independently, after the station drill, before issuing a pair.
+"""
+import hashlib
+import json
+import os
+import secrets
+import time
+
+from . import journal as j, usb_path, witness
+from ..e5_experiment.gate import PinnedImage
+from ..e5_experiment.windows_fastboot import WindowsFastbootAdapter
+
+ENABLED = {}  # mode -> (offline-verified boot digest, byte length)
+TTL = {'experiment': 900, 'recovery': 7200}
+
+
+def pin(doc):
+    return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+
+
+def pair(db, serial, mode, port, tools):
+    j.require(j.target(serial) and mode in ENABLED and set(tools) == set(TTL), 'not cleared')
+    j.require(usb_path.sample(serial) == ('stock', j.token(port)), 'stock identity')
+    j.require(len({j.token(v) for v in tools.values()}) == 2, 'independent tools')
+    candidate, size = ENABLED[mode]
+    j.require(0 < size < j.SIZE, 'image size')
+    session = j.reserve(db, serial, candidate)
+    issued = time.time_ns()
+    docs = {}
+    for role in TTL:
+        image, length = (candidate, size) if role == 'experiment' else (j.STOCK, j.SIZE)
+        docs[role] = dict(schema='begonia-controlled/1', session=session, target=j.TARGET,
+                          port=port, product='begonia', partition='boot', mode=mode, role=role,
+                          issued=issued, nonce=secrets.token_hex(32), toolkit=tools[role],
+                          image=image, size=length, candidate=candidate)
+    j.bind(db, session, *(item for role in ('experiment','recovery') for item in
+                          (pin(docs[role]), docs[role]['nonce'])))
+    return docs
+
+
+def verify(db, doc, role, serial, phase, margin=0):
+    j.require(role in TTL and j.target(serial) and doc['mode'] in ENABLED, 'unknown capability')
+    candidate, size = ENABLED[doc['mode']]
+    image = (j.STOCK, j.SIZE) if role == 'recovery' else (candidate, size)
+    j.require((doc['schema'],doc['role'],doc['target'],doc['product'],doc['partition'],doc['candidate']) ==
+              ('begonia-controlled/1',role,j.TARGET,'begonia','boot',candidate) and
+              (doc['image'],doc['size']) == image, 'scope mismatch')
+    j.require(0 <= margin < TTL[role] and 0 <= time.time_ns() - doc['issued'] < (TTL[role]-margin)*10**9,
+              'authorization lifetime')
+    row = db.execute('''SELECT serial,candidate,phase FROM runs JOIN grants USING(session)
+                        WHERE session=? AND role=? AND pin=? AND nonce=?''',
+                     (j.token(doc['session']),role,pin(doc),j.token(doc['nonce']))).fetchone()
+    j.require(row == (j.TARGET,candidate,phase), 'unbound or spent')
+
+
+def _standby(db, doc, serial, root):
+    """Stay armed through a pending intent; never infer success from USB alone."""
+    session = doc['session']
+    actor = witness.identity.inspect_actor(witness.identity.default_probe(), os.getpid(),
+                                           role='recovery-watcher', session_nonce=session)
+    deadline = time.monotonic() + TTL['experiment'] + 120
+    seq = 0
+    while time.monotonic() < deadline:
+        phase, = db.execute('SELECT phase FROM runs WHERE session=?', (session,)).fetchone()
+        if phase == 'experiment_written':
+            verify(db, doc, 'recovery', serial, phase, 2400)
+            return witness.observe(db, session, serial, doc['port'], root, actor)
+        j.require(phase in ('bound','experiment_unknown'), 'standby cancelled or unexpected phase')
+        witness.publish(root, session, doc['port'], actor, 'armed', seq)
+        seq += 1
+        time.sleep(0.2)
+    raise TimeoutError('no confirmed write; no recovery dispatch')
+
+
+def dispatch(db, doc, serial, role, manifest, pinned, root, watcher_pid):
+    """Caller holds the pinned image handle. Never attempt a retry after intent."""
+    recovery = role == 'recovery'
+    before = 'diagnostic_online' if recovery else 'bound'
+    verify(db, doc, role, serial, 'bound', 3600 if recovery else 120)
+    j.require(type(pinned) is PinnedImage and (pinned.sha256,pinned.size) ==
+              (doc['image'],doc['size']) and not pinned._closed, 'pinned copy')
+    def ready(previous=-1):
+        return witness.check(root, doc['session'], doc['port'], watcher_pid, 'armed', previous)
+    if recovery:
+        j.require(os.getpid() == watcher_pid, 'recovery owner')
+    else:
+        j.require(os.getpid() != watcher_pid, 'independent watcher')
+        first = ready()
+    def fast():
+        j.require(usb_path.sample(serial) == ('fastboot',doc['port']), 'wrong port or mode')
+    if not recovery:
+        fast()
+    with WindowsFastbootAdapter(serial=serial, toolkit_path=manifest, toolkit_sha256=doc['toolkit'],
+                                 boot_sha256=doc['image'], recovery=recovery) as adapter:
+        if recovery:
+            evidence = _standby(db, doc, serial, root)
+            fast()
+        adapter.preflight(serial)
+        if not recovery:
+            time.sleep(0.25)
+            latest = ready(first['seq'])
+            j.require(latest['challenge'] != first['challenge'] and latest['actor'] == first['actor'], 'watcher changed')
+        fast()
+        verify(db, doc, role, serial, before, 100)
+        if recovery:
+            j.record(db, doc['session'], 'returned', evidence)
+        j.consume(db, doc['session'], role, pin(doc), doc['nonce'], serial, 'boot', doc['image'])
+        result = adapter.write_boot(pinned, serial=serial, timeout_s=75.0)
+        j.require(not result.timed_out and result.status == 'success', 'write uncertain; no retry')
+        j.record(db, doc['session'], role + '_written', pin(doc))
+        fast()
+        reboot = adapter.reboot(serial)
+        j.require(not reboot.timed_out and reboot.status == 'success', 'reboot uncertain; no retry')

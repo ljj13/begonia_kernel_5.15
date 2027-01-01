@@ -31,6 +31,12 @@ class PortTest(unittest.TestCase):
         obs.feed(1, *D)
         with self.assertRaises(ValueError): obs.feed(2_000_000_002, *D)
 
+    def test_driver_start_is_not_presence_or_departure(self):
+        obs = Return(PORT, 0)
+        seq = [('pending_diagnostic',PORT),D,D,('pending_diagnostic',PORT),A,A,('pending_fastboot',PORT),F,F]
+        states = [obs.feed(n * 800_000_000, *s) for n,s in enumerate(seq)]
+        self.assertEqual(states, ['waiting','appearing','online','online','gap','absent','absent','arriving','candidate'])
+
 
 if __name__ == '__main__':
     unittest.main()

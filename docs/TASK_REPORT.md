@@ -5851,3 +5851,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 
 - 在 C140 touch 内核上独立验证：ramdisks.py 和 pack_c140.py 追加 --c141-timeout；默认 C140 PID1 字节不变。DIAG_FAST_TIMEOUT_RETRY 下 host 超时 RTC 未就绪只消耗 host 触发，保留启动超时；启动超时拒绝后停止自动触发，不重放、不轮询。后来的认证 B 必须重新检查 PID1 和精确 ready 状态，保留单次 power_sent 门禁。无 FAST 或无 ADB 编译拒绝。
 - tests/fast_timeout_retry.py 运行真实超时/请求循环，以桩替代硬件；ARM64 QEMU 5/5，包括 RTC 持续缺失、错误字节、两次超时后认证返回和拒绝非 PID1。触摸 ramdisk 仅 init 更换为 59ee7e1af55bb0580035bf20b8158f477bc836f8fa4482479e6024973861ea39，独立解包 74/74，镜像 e3a50806063b2215f946a3c62f584d2041d4ead3768caa51632bf787863a0842。未实机验证；不覆盖主循环卡死、panic 或早期故障。
+
+## 181. P3-C.142 — 通用与电源组合验包、独立恢复前置（2027-01-02）
+
+- 72849910 CI 53170477306 成功。沿用 0190 和 C140 init，fast 17260544 B / 244fac66ceaa9c25dff20035f4d3a3bdd0f046f7aa9e322afb3630eefe753a17、power 17238016 B / ec5619b9fbbdfbc865dcd2838b3001c292d47e8b89e1fd8dee5df5a160fe332e，各独立解包 71/71，增量同步 __gki_deliver/p3c140_integrated_offline_4bc55308。电源服务不等于 E8.1 已拥有真实接线。
+- controlled_lab 新双角色调度要求恢复进程先持有 stock 锁与私有工具，再发布 armed。实验写成功才能观察诊断→离线→返回；写入未知不重试。返回仍须同端口实时 LK 四项预检，恢复后须 stock 双序列号、系统、完整 boot 大小和读回摘要才能关账。20 项主机测试通过，写路径为模拟。真机仅只读健康检查和独立 drill 心跳，stock 4.14.356、green、已启动；三模式历史端口相同不替代现场采样。ENABLED 为空，尚待完整进程联调，未重启、未刷机。
+- 原 p394_fast/test.py UBSan 加 ready 后 KPOC 冲突和精确故障顺序；p353_panel/publication.py 加重复启用节点零 DSI、禁用节点放行、成功后失败清缓存，两者通过。RTC notifier 仅正常全局 PID1 RESTART2；emergency_restart 跳过 notifier，mtk_wdt restart 请求 SWRST 而非设置 RTC。无早挂自动恢复保证。原厂无 MM 全程保电承诺，不伪造面板读取许可。

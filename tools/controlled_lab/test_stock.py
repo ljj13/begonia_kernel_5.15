@@ -1,0 +1,41 @@
+import hashlib
+import unittest
+from unittest.mock import patch
+from subprocess import CompletedProcess
+from tools.controlled_lab import stock as s
+
+
+class StockTest(unittest.TestCase):
+    def setUp(self):
+        self.serial, self.port = 'fixture', 'a'*64
+        self.enterContext(patch.object(s.j,'TARGET',hashlib.sha256(self.serial.encode()).hexdigest()))
+        self.usb = self.enterContext(patch.object(s.usb_path,'sample',return_value=('stock',self.port)))
+        self.run_adb = self.enterContext(patch.object(s.subprocess,'run'))
+        self.args = (s.Path('adb.exe').absolute(), self.serial, self.port)
+        self.good = f'fixture\nfixture\nbegonia\n{s.KERNEL}\n1\ngreen\n'
+        self.boot = f'{s.j.SIZE}\n{s.j.STOCK}  {s.BOOT}\n'
+
+    def replies(self, *values):
+        self.run_adb.side_effect = [CompletedProcess([],0,value.encode(),b'') for value in values]
+
+    def test_complete(self):
+        self.replies(self.good,self.boot)
+        self.assertEqual(s.full(*self.args), ('begonia',s.KERNEL,'1','green',s.j.SIZE,s.j.STOCK))
+        self.assertEqual([c.args[0][1:] for c in self.run_adb.call_args_list],
+                         [['-s',self.serial,'shell',x] for x in (s.HEALTH,s.READBACK)])
+
+    def test_wrong_health(self):
+        for word in self.good.splitlines():
+            self.replies(self.good.replace(word,'bad',1))
+            with self.assertRaises(ValueError): s.full(*self.args)
+
+    def test_bad_readback(self):
+        for data in (self.boot[1:], self.boot+'extra', self.boot.replace(s.j.STOCK,'0'*64),
+                     self.boot.replace(s.BOOT,'other')):
+            self.replies(self.good,data)
+            with self.assertRaises(ValueError): s.full(*self.args)
+
+    def test_disconnect(self):
+        self.replies(self.good,self.boot)
+        self.usb.side_effect = [('stock',self.port)]*3+[('stock','b'*64)]
+        with self.assertRaises(ValueError): s.full(*self.args)

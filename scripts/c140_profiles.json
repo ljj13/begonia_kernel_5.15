@@ -1,4 +1,12 @@
 {
+  "fast": {
+    "Image": "dcc3abc94f3315c2f2dc4e417c2eeb458055cf3dca106216010a594ac6365466",
+    "config": "18c725b106e40b7c93a758b2499eb9e4b57ba14b99e5d8cc9619a87f0a831b43"
+  },
+  "power": {
+    "Image": "78ee8d340cc3aef314c15d1066185b3bce2cac519cc22f98673b49cd3ff05202",
+    "config": "788b80b6b4544dc459bc403bd91f57bf78d80211d77fe3dc4f82f0a03f97814c"
+  },
   "touch": {
     "Image": "7c5f6e4777c743488b4a556ffb544f29ee441ec6bd756014937f3ef54d917f42",
     "config": "88e2b976446c368c2439d69ce3a7cc627c8bbb37d3fb71fa171f444685be5b67"
