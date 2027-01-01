@@ -15,7 +15,7 @@ def elf(path):
     return b
 
 def pack(out,build,public,fast=False,e72=None,quiet=False):
-    if e72 is not None and (fast or quiet):raise ValueError('separate touch experiment only')
+    if e72 is not None and fast:raise ValueError('separate touch experiment only')
     key=base64.b64decode(public.read_bytes().split()[0],validate=True)
     if len(key)!=524 or int.from_bytes(key[:4],'little')!=64 or int.from_bytes(key[-4:],'little')!=65537:
         raise ValueError('expected a single ADB RSA2048 public key')
@@ -53,8 +53,8 @@ def pack(out,build,public,fast=False,e72=None,quiet=False):
         (folder/'identity.json').write_text(json.dumps(dict(mode=name,challenge_first=quiet,files=summary,sha256=digest(archive)),indent=2))
         print(name,len(archive),digest(archive))
 if __name__=='__main__':
-    if len(sys.argv)==6 and sys.argv[4]=='--e72-csot':
-        pack(*map(Path,sys.argv[1:4]),e72=Path(sys.argv[5]))
+    if len(sys.argv)>=6 and sys.argv[4]=='--e72-csot' and sys.argv[6:] in ([],['--challenge-first']):
+        pack(*map(Path,sys.argv[1:4]),e72=Path(sys.argv[5]),quiet=bool(sys.argv[6:]))
     elif sys.argv[4:]==['--fast-lab','--challenge-first']:
         pack(*map(Path,sys.argv[1:4]),fast=True,quiet=True)
     elif sys.argv[4:]==['--challenge-first']:

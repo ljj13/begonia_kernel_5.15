@@ -1914,6 +1914,7 @@ static bool try_open_acm(void)
         /* ttyGS open does not imply usbser has a reader. Keep the ring
          * local; LOGS remains available explicitly after the challenge. */
         g_wait_hello = true;
+        log_line("ACM_WAIT_FRESH_HELLO proto=3 session=%u", g_acm_sessions);
         return true;
     }
 #endif

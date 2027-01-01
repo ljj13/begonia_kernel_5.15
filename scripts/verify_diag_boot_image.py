@@ -310,6 +310,7 @@ def main() -> int:
     ap.add_argument("--fast-lab", action="store_true")
     ap.add_argument("--e72-csot", action="store_true")
     ap.add_argument("--e72-c106", action="store_true")
+    ap.add_argument("--challenge-first", action="store_true")
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
@@ -502,6 +503,11 @@ def main() -> int:
             all(not n.startswith("/") and not n.startswith("../") and
                 "/../" not in ("/" + n) for n in names))
     by_name = {e["name"]: e for e in real_entries}
+    if args.challenge_first:
+        init_data = by_name.get('init', {}).get('data', b'')
+        R.check('challenge_first_init_marker', b'ACM_WAIT_FRESH_HELLO proto=3 session=%u' in init_data)
+        R.check('challenge_first_proto3', args.append_cmdline.split().count('usbdiag.proto=3') == 1 and
+                sum(x.startswith('usbdiag.proto=') for x in args.append_cmdline.split()) == 1)
     expected_dirs = EXPECTED_DIRS
     if args.profile == "control":
         expected_dirs = EXPECTED_DIRS - {"run/usbdiag"}

@@ -5695,3 +5695,9 @@ C116 收尾：b2c25106 CI 53102087858 成功，Windows 2/2。
 
 - 修复 LINE_TOO_LONG 的 34 B 文本被按 37 B 发送：改用 sizeof(array)-1，避免发送 NUL 及读取数组边界外数据。若写错关闭 fd，立即丢弃本次 read 尚未处理的后缀，防止旧命令跨入下一会话。生产非阻塞轮询每轮至多 4 次 128 B read（含 EINTR），让心跳、退出及子进程检查重新取得执行机会；不承诺单条同步命令的执行时间上界。
 - 实际管道 1024 B 跨两轮，精确比较响应字节；注入写 EIO 并串接 PING 与残留字符，关闭后缓存为空。主机 ASan/UBSan 与 ARM64 静态挑战配置 QEMU-user 均通过，-Wall -Wextra -Werror。默认 ACM 独立静态 ARM64 init SHA256 13672d984e8504e10c9303fba8972dbf91e1f2771f313fdf6a47857c8ea4badc，仅组件，不是复合 boot。未在手机执行，不能将 C102 的 EIO 归因于该路径。
+C117 收尾：3f92d199 CI 53104582110 成功，Windows 3/3。
+
+## 157. P3-C.118 — E7.2 CSOT 复合通道接入先挑战后发送
+
+- 独立触摸配置允许 --e72-csot DIR --challenge-first，仍拒绝 fast-lab。保留真实面板与固件身份门禁；首次打开和重开在等待挑战前设置静默门，日志仅写本地。Collector 选择 --usb-profile composite --fresh-hello。C117 PID1 收包与错误回复修复已编入。未更换 C106 触摸内核，不是最新内核重编，不含自动 FASTBOOT。
+- 重编静态 ADB、服务、生产 PID1。QEMU-user 模拟 tty 断开、尾部丢失，重开后无抢发，第二次独立挑战 HELLO seq 6 后 PONG、END 通过。独立解包 68/68（包括 C106 内核、CSOT fw01、本机公钥、PID1 标记和协议参数），不是实机触摸或 USB 稳定性证明。boot 17457152 B SHA256 e160b2be622067b39a95e416e1a79951853627f6018c4338b02276b734303ce6，ramdisk 1063097 B SHA256 1ccbbc5469e1c3d631d3ce7b5b2825db14103005c0d23b868b4e8bce9f8862c6。仅本地离线候选，未获写入许可。
