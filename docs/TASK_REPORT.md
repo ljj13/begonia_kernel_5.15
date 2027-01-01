@@ -5740,3 +5740,9 @@ C122 收尾：8b19825d CI 53119355559、托管编译 53119355926 均成功，Win
 
 - 补丁 186 common 61a5275b1afaa6073895b74d5881e6115b8697df tree b5d2ecb2f14de3f057b280a32f7cf632a742248f。按原厂 FDT scpsys 首段 0x10001000/0x1000 和 mkukuruza 046ff593 mt6785-pm-domains.h:16–48,199–223，核验 INFRA 的 0x228/0xc40、0x258/0x30000、0x2ec/0x3b 三组 STA1；MM 电源有效后、总线启用前后两轮采样，保护仍在时返回 -EBUSY 并回滚时钟。未写保护寄存器，未通过可能仍被保护的路径访问 SMI clamp。
 - 双树 UBSan 实际函数覆盖 12 次采样位置的相关及无关位、MM 不稳定与时钟错误。独立显示 Kleaf Thin-LTO Image 3648037ffdf4f4b28c2c4852f84f0095ea99674e3799d2c152ddd741271218e0。仅排除已知保护状态，未解决 scp-dis provider、WAY_EN、CLAMP、M4U 及真实面板 prepare 前置条件，不是可上机版本。
+C123 与 C124 收尾：CI 53121853562、53124112717 和托管 53121854577、53124113588 均成功，两份 Windows 交付各 9/9。
+
+## 164. P3-C.125 — 显示 MM 通路与 COMMON 恢复联锁
+
+- 补丁 187 common 07c4ad96f75869a971aaac1769d016375520bf1d tree 186c5c706226bf3c738623daf6ef86b5101212a2。依据 mkukuruza 046ff5931370e1888fd36d3ae5af6d86246834af 的 mt6785-pm-domains.h:56–59,199–234 与 include/linux/soc/mediatek/infracfg.h:33–40，MM inverted WAY_EN 要求 SI0 0x200 bit6 和 SI2 0x234 bit5 均置位；不把控制位当成动态更新应答。原厂 COMMON 资源限定 0x14019000/0x1000，时钟与 MM 检查完成后读 CLAMP 0x3c0，掩码 0xdf 任一位有效则撤销投票、返回 -EBUSY，不写 BUS_SEL。不从 LARB 猜读，不主动解除保护。
+- 双树运行实际函数 UBSan：SI0/SI2 失效、COMMON 时钟错误、全部低八位组合、旧平台与写入顺序通过。独立显示 Kleaf Thin-LTO Image 3b57c5d34e194fd6391ef3d77f2d38f8e38520348ff0395c5a9536871c305bd5。尚缺真实 scp-dis 供应者及显示交接验证；检查未使硬件自动上电，未使用手机。

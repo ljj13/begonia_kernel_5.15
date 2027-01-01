@@ -18,9 +18,14 @@ typedef unsigned int u32;
 struct mtk_smi { struct clk *clk_dis,*clk_apb,*clk_smi,*clk_gals0,*clk_gals1; void *mm_spm,*mm_infra; };
 static char spm[4096],infra[4096];
 static int bus_reads,bus_fault;
+static int way_reads,way_fault;
 static int reads, fault;
 static u32 flip;
 static u32 readl(char *addr) {
+    if(addr==infra+0x200 || addr==infra+0x234) {
+        assert(bus_reads%3==0 && bus_reads>0);
+        return ++way_reads==way_fault?0:addr==infra+0x200?BIT(6):BIT(5);
+    }
     int offsets[]={0x228,0x258,0x2ec};
     if(addr==infra+offsets[bus_reads%3]) {
         assert(reads==3*(bus_reads/3+1));
@@ -83,7 +88,13 @@ int main(void) {
         }
         assert(!top);
     }
-    puts("PASS TOPAXI three STA1 banks, pre/post MM and five-clock unwind");
+    bus_fault=0;
+    for(way_fault=1;way_fault<=8;way_fault++) {
+        reads=bus_reads=way_reads=attempts=0;
+        assert(mtk_smi_clk_enable(&m)==-EBUSY);
+        assert(!top && attempts==(way_fault<=4?1:5));
+    }
+    puts("PASS TOPAXI three STA1 banks, SI0/SI2 ways, pre/post MM and five-clock unwind");
 }
 '''
 with TemporaryDirectory() as tmp:

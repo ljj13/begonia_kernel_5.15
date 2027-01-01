@@ -157,7 +157,9 @@ static int mt6785_mm_ready(const struct mtk_smi *smi)
 		 */
 		if ((readl(infra + 0x228) & (GENMASK(11, 10) | BIT(6))) ||
 		    (readl(infra + 0x258) & GENMASK(17, 16)) ||
-		    (readl(infra + 0x2ec) & (GENMASK(5, 0) & ~BIT(2))))
+		    (readl(infra + 0x2ec) & (GENMASK(5, 0) & ~BIT(2))) ||
+		    !(readl(infra + 0x200) & BIT(6)) ||
+		    !(readl(infra + 0x234) & BIT(5)))
 			return -EBUSY;
 	}
 	return 0;
@@ -731,6 +733,9 @@ static int mtk_smi_common_probe(struct platform_device *pdev)
 			return ret;
 	} else {
 		res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+		if (common->mm_infra && (!res || res->start != 0x14019000 ||
+					 resource_size(res) != 0x1000))
+			return -EINVAL;
 		common->base = devm_ioremap_resource(dev, res);
 		if (IS_ERR(common->base))
 			return PTR_ERR(common->base);
@@ -758,6 +763,14 @@ static int __maybe_unused mtk_smi_common_resume(struct device *dev)
 		return ret;
 	}
 
+	/* Only the powered, clocked COMMON supplier owns CLAMP. Never
+	 * release firmware protection or probe it via a LARB mapping.
+	 */
+	if (common->mm_infra &&
+	    (readl(common->base + 0x3c0) & (GENMASK(7, 0) & ~BIT(5)))) {
+		mtk_smi_clk_disable(common);
+		return -EBUSY;
+	}
 	if (common->plat->gen == MTK_SMI_GEN2 && bus_sel)
 		writel(bus_sel, common->base + SMI_BUS_SEL);
 	return 0;
