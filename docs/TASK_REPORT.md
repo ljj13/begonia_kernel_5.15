@@ -6002,3 +6002,9 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - 原厂 clk-mt6785-pg.c:4347–4353、4616–4625、4878–4882：CHECK_PWR_ST=1 时，pg_dis 在双状态 ON 后直接返回，不重跑冷启动或要求 MM STA1 清零。这只描述电源操作，不证明 SMI 可访问。C164 的 CLK_CFG_0 选择 5，两个内核的时钟表均指向 tvdpll_mainpll_d2_ck（TVDPLL 1:1）。
 - 0203 新增 mt6785_dis_pin_inherited_clock，限定 TOP/SPM 资源、核对物理选择与 CCF 父链、PLL prepared、非零速率及 DIS 上电/SRAM，持有速率保护并分开 prepare 与 enable。成功 prepare 后即与冷路径互斥，后验失败锁存，不主动 unprepare。CCF 首次准备仍可能写 PLL 或门控，速率保护可能影响共享消费者；非只读操作。无自动调用、无 genpd 发布或 MM 访问权；仍需板级外部切换互斥、持续保电及共享时钟影响验证。
 - ARM64 单对象 9529 B（size 合计），checkpatch 0 错误/警告；临时 UBSan 主机提取实际函数，以 C164 供电和 mux 值、模拟 CCF 运行正常及 PLL 未准备、prepare 失败、准备后失电、enable 失败、父源漂移、SRAM 异常六种故障，未模拟底层 PLL 写入。补丁增量回放一致：HEAD 6693cd98a3446b51aa1d0b88bd8dfc40f5664987，tree 45ab5826122aa28aaed297df6cd7603554fec471。未完整链接、未上机。
+
+### P3-C.166 — TVDPLL 供电与 CCF 频率交叉检查（2027-01-02）
+
+- C163 构建 DTB 的顶层 TOPCKGEN、APMIXED 分别为 0x10000000、0x1000c000，均 4 KiB，配置 COMMON_CLK_MT6785=y。非运行中 DT 证明。5.15 mtk_pll_is_prepared 仅核验使能；首次 prepare 可改供电、隔离、使能。原 provider 初始化另有全局写入，不重复初始化。
+- 0204 为特权 boot_state 增加 dis_pll_v1 行，与继承控制器共用 dis_pll_check。核验父链、26 MHz 输入、0x270 使能、0x27c 供电及隔离、0x274 PCW 和后分频，前后检查变化；报告 mm_sel 使能计数。22 位 PCW、8 位整数，按 ceil(input*PCW/(div*16384)) 对比 PLL 和 MM 的 CCF 速率。不能证明 PLL 锁定或电源归属。仅诊断接线，不调用投票入口。
+- 两个 ARM64 对象编译通过，最终诊断对象无时钟投票/改频符号引用。checkpatch 0 错误/警告，264216 个算术样本与驱动两步舍入一致，原 DIS v2 六项 UBSan 联测通过（未覆盖 PLL 硬件）。补丁回放一致：HEAD 6f2d1bfb6d11f33af6a633f021c488922078864b，tree 4fdf35ee9e2e44cce2b74cf183bb42c7f06e5c9c。未完整链接、未上机；下一步核对运行时 provider 可用性和实际速率。

@@ -9,6 +9,7 @@
 #include <dt-bindings/clock/mt6785-clk.h>
 
 #include "mt6785-dis-controller.h"
+#include "mt6785-dis-pll.h"
 #include "mt6785-dis-power.h"
 
 /* One physical DIS. Never devm-manage the clock or retry a partial wake. */
@@ -38,19 +39,14 @@ static int dis_clock_live(struct clk *mm, void __iomem *top)
 static int dis_inherited_live(struct clk *mm, void __iomem *top,
 			       void __iomem *spm, unsigned long rate)
 {
-	struct clk_hw *hw = __clk_get_hw(mm), *factor, *pll;
+	struct dis_pll_sample sample = {};
 	u32 ctl;
+	int ret;
 
-	if (!hw || !rate || strcmp(clk_hw_get_name(hw), "mm_sel"))
-		return -ENODEV;
-	factor = clk_hw_get_parent(hw);
-	if (!factor || factor != clk_hw_get_parent_by_index(hw, 5) ||
-	    strcmp(clk_hw_get_name(factor), "tvdpll_mainpll_d2_ck"))
-		return -ESTALE;
-	pll = clk_hw_get_parent(factor);
-	if (!pll || strcmp(clk_hw_get_name(pll), "tvdpll") ||
-	    !clk_hw_is_prepared(pll) || clk_hw_get_rate(pll) != rate ||
-	    clk_get_rate(mm) != rate || dis_clock_live(mm, top) ||
+	ret = dis_pll_check(mm, &sample);
+	if (ret)
+		return ret;
+	if (!rate || sample.ccf != rate || dis_clock_live(mm, top) ||
 	    (readl(top + 0x20) & (BIT(15) | GENMASK(10, 8))) != 0x500)
 		return -EIO;
 	ctl = readl(spm + 0x30c);

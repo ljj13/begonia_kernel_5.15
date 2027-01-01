@@ -1,0 +1,199 @@
+From 6f2d1bfb6d11f33af6a633f021c488922078864b Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 06:06:43 +0800
+Subject: [PATCH] soc: mediatek: verify inherited DIS TVDPLL power and PCW
+ against CCF
+
+---
+ drivers/soc/mediatek/Kconfig                 |  2 +
+ drivers/soc/mediatek/begonia_boot_state.c    | 31 ++++++++
+ drivers/soc/mediatek/mt6785-dis-controller.c | 18 ++---
+ drivers/soc/mediatek/mt6785-dis-pll.h        | 74 ++++++++++++++++++++
+ 4 files changed, 114 insertions(+), 11 deletions(-)
+ create mode 100644 drivers/soc/mediatek/mt6785-dis-pll.h
+
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 635f69adc..1efa507a1 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -206,8 +206,10 @@ config BEGONIA_BOOT_STATE
+ config BEGONIA_DIS_SAMPLE
+ 	bool "Begonia lab: sample always-on DIS status on privileged proc read"
+ 	depends on BEGONIA_BOOT_STATE && BEGONIA_FASTBOOT_LAB && PROC_FS && OF_ADDRESS
++	depends on COMMON_CLK_MT6785=y
+ 	help
+ 	  Append two masked samples to the authenticated lab boot-state read.
++	  Compare TVDPLL programming with the inherited CCF clock chain.
+ 	  No COMMON/MMSYS access, no clock votes and no power transitions.
+ 	  A matching pair does not establish ownership or safe bus access.
+ 
+diff --git a/drivers/soc/mediatek/begonia_boot_state.c b/drivers/soc/mediatek/begonia_boot_state.c
+index acc6b55cd..db38290b0 100644
+--- a/drivers/soc/mediatek/begonia_boot_state.c
++++ b/drivers/soc/mediatek/begonia_boot_state.c
+@@ -28,6 +28,36 @@
+ #include <linux/seq_file.h>
+ #ifdef CONFIG_BEGONIA_DIS_SAMPLE
+ #include "mt6785-dis-sample.h"
++#include "mt6785-dis-pll.h"
++
++static void mt6785_dis_pll_show(struct seq_file *m)
++{
++	struct of_phandle_args args = { .args_count = 1, .args = { TOP_MUX_MM } };
++	struct dis_pll_sample s = {};
++	struct resource res;
++	struct clk *mm;
++	int ret = -ENODEV;
++
++	if (!capable(CAP_SYS_RAWIO))
++		return;
++	args.np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
++	if (!args.np || !of_device_is_available(args.np) ||
++	    of_address_to_resource(args.np, 0, &res) || res.start != 0x10000000 ||
++	    resource_type(&res) != IORESOURCE_MEM || resource_size(&res) != 0x1000)
++		goto out;
++	mm = of_clk_get_from_provider(&args);
++	if (IS_ERR(mm)) {
++		ret = PTR_ERR(mm);
++		goto out;
++	}
++	ret = dis_pll_check(mm, &s);
++	clk_put(mm);
++out:
++	of_node_put(args.np);
++	seq_printf(m, "dis_pll_v1 rc=%d en=%u power=%u pcw=%x div=%u votes=%u ",
++		   ret, s.en, s.power, s.pcw, s.div, s.votes);
++	seq_printf(m, "input=%lu programmed=%lu ccf=%lu\n", s.input, s.programmed, s.ccf);
++}
+ #endif
+ #endif
+ 
+@@ -555,6 +585,7 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
+ 	}
+ #ifdef CONFIG_BEGONIA_DIS_SAMPLE
+ 	mt6785_dis_sample_show(m);
++	mt6785_dis_pll_show(m);
+ #endif
+ 	return 0;
+ }
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.c b/drivers/soc/mediatek/mt6785-dis-controller.c
+index ad51cf7fb..754717954 100644
+--- a/drivers/soc/mediatek/mt6785-dis-controller.c
++++ b/drivers/soc/mediatek/mt6785-dis-controller.c
+@@ -9,6 +9,7 @@
+ #include <dt-bindings/clock/mt6785-clk.h>
+ 
+ #include "mt6785-dis-controller.h"
++#include "mt6785-dis-pll.h"
+ #include "mt6785-dis-power.h"
+ 
+ /* One physical DIS. Never devm-manage the clock or retry a partial wake. */
+@@ -38,19 +39,14 @@ static int dis_clock_live(struct clk *mm, void __iomem *top)
+ static int dis_inherited_live(struct clk *mm, void __iomem *top,
+ 			       void __iomem *spm, unsigned long rate)
+ {
+-	struct clk_hw *hw = __clk_get_hw(mm), *factor, *pll;
++	struct dis_pll_sample sample = {};
+ 	u32 ctl;
++	int ret;
+ 
+-	if (!hw || !rate || strcmp(clk_hw_get_name(hw), "mm_sel"))
+-		return -ENODEV;
+-	factor = clk_hw_get_parent(hw);
+-	if (!factor || factor != clk_hw_get_parent_by_index(hw, 5) ||
+-	    strcmp(clk_hw_get_name(factor), "tvdpll_mainpll_d2_ck"))
+-		return -ESTALE;
+-	pll = clk_hw_get_parent(factor);
+-	if (!pll || strcmp(clk_hw_get_name(pll), "tvdpll") ||
+-	    !clk_hw_is_prepared(pll) || clk_hw_get_rate(pll) != rate ||
+-	    clk_get_rate(mm) != rate || dis_clock_live(mm, top) ||
++	ret = dis_pll_check(mm, &sample);
++	if (ret)
++		return ret;
++	if (!rate || sample.ccf != rate || dis_clock_live(mm, top) ||
+ 	    (readl(top + 0x20) & (BIT(15) | GENMASK(10, 8))) != 0x500)
+ 		return -EIO;
+ 	ctl = readl(spm + 0x30c);
+diff --git a/drivers/soc/mediatek/mt6785-dis-pll.h b/drivers/soc/mediatek/mt6785-dis-pll.h
+new file mode 100644
+index 000000000..974c7ed05
+--- /dev/null
++++ b/drivers/soc/mediatek/mt6785-dis-pll.h
+@@ -0,0 +1,74 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef MT6785_DIS_PLL_H
++#define MT6785_DIS_PLL_H
++
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++#include <linux/of_address.h>
++#include <dt-bindings/clock/mt6785-clk.h>
++
++struct dis_pll_sample {
++	u32 en, power, pcw, div, votes;
++	unsigned long input, programmed, ccf;
++};
++
++/* Only the MT6785 TVDPLL layout: 22-bit PCW, 8 integer bits, PD[26:24].
++ * Programmed frequency is not a measurement of PLL lock or output.
++ */
++static inline int dis_pll_check(struct clk *mm, struct dis_pll_sample *s)
++{
++	struct clk_hw *hw = __clk_get_hw(mm), *factor, *pll, *ref;
++	struct device_node *np;
++	struct resource res;
++	void __iomem *base;
++	u32 con1;
++	int ret = -ENODEV;
++
++	if (!hw || strcmp(clk_hw_get_name(hw), "mm_sel"))
++		return -ENODEV;
++	factor = clk_hw_get_parent(hw);
++	if (!factor || factor != clk_hw_get_parent_by_index(hw, 5) ||
++	    strcmp(clk_hw_get_name(factor), "tvdpll_mainpll_d2_ck"))
++		return -ESTALE;
++	pll = clk_hw_get_parent(factor);
++	if (!pll || strcmp(clk_hw_get_name(pll), "tvdpll"))
++		return -ENODEV;
++	ref = clk_hw_get_parent(pll);
++	if (!ref)
++		return -ENODEV;
++	np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-apmixed");
++	if (!np || !of_device_is_available(np) || of_address_to_resource(np, 0, &res) ||
++	    res.start != 0x1000c000 || resource_size(&res) != 0x1000 ||
++	    resource_type(&res) != IORESOURCE_MEM)
++		goto out;
++	base = ioremap(res.start, resource_size(&res));
++	if (!base) {
++		ret = -ENOMEM;
++		goto out;
++	}
++	s->power = readl(base + 0x27c) & 3;
++	s->en = readl(base + 0x270) & 1;
++	con1 = readl(base + 0x274);
++	s->pcw = con1 & GENMASK(21, 0);
++	s->div = BIT((con1 >> 24) & 7);
++	s->votes = __clk_get_enable_count(mm);
++	s->input = clk_hw_get_rate(ref);
++	s->ccf = clk_get_rate(mm);
++	ret = -EIO;
++	if (s->input == 26000000 && s->pcw && s->power == 1 && s->en) {
++		s->programmed = DIV_ROUND_UP_ULL((u64)s->input * s->pcw, s->div << 14);
++		if (s->programmed == s->ccf && s->ccf == clk_hw_get_rate(pll) &&
++		    clk_hw_is_prepared(pll) && __clk_is_enabled(mm))
++			ret = 0;
++	}
++	if (con1 != readl(base + 0x274) || s->en != (readl(base + 0x270) & 1) ||
++	    s->power != (readl(base + 0x27c) & 3) || factor != clk_hw_get_parent(hw))
++		ret = -ESTALE;
++	iounmap(base);
++out:
++	of_node_put(np);
++	return ret;
++}
++
++#endif
+-- 
+2.43.0
+

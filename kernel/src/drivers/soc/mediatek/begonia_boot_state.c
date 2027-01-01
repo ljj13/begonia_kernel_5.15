@@ -28,6 +28,36 @@
 #include <linux/seq_file.h>
 #ifdef CONFIG_BEGONIA_DIS_SAMPLE
 #include "mt6785-dis-sample.h"
+#include "mt6785-dis-pll.h"
+
+static void mt6785_dis_pll_show(struct seq_file *m)
+{
+	struct of_phandle_args args = { .args_count = 1, .args = { TOP_MUX_MM } };
+	struct dis_pll_sample s = {};
+	struct resource res;
+	struct clk *mm;
+	int ret = -ENODEV;
+
+	if (!capable(CAP_SYS_RAWIO))
+		return;
+	args.np = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
+	if (!args.np || !of_device_is_available(args.np) ||
+	    of_address_to_resource(args.np, 0, &res) || res.start != 0x10000000 ||
+	    resource_type(&res) != IORESOURCE_MEM || resource_size(&res) != 0x1000)
+		goto out;
+	mm = of_clk_get_from_provider(&args);
+	if (IS_ERR(mm)) {
+		ret = PTR_ERR(mm);
+		goto out;
+	}
+	ret = dis_pll_check(mm, &s);
+	clk_put(mm);
+out:
+	of_node_put(args.np);
+	seq_printf(m, "dis_pll_v1 rc=%d en=%u power=%u pcw=%x div=%u votes=%u ",
+		   ret, s.en, s.power, s.pcw, s.div, s.votes);
+	seq_printf(m, "input=%lu programmed=%lu ccf=%lu\n", s.input, s.programmed, s.ccf);
+}
 #endif
 #endif
 
@@ -555,6 +585,7 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
 	}
 #ifdef CONFIG_BEGONIA_DIS_SAMPLE
 	mt6785_dis_sample_show(m);
+	mt6785_dis_pll_show(m);
 #endif
 	return 0;
 }

@@ -206,8 +206,10 @@ config BEGONIA_BOOT_STATE
 config BEGONIA_DIS_SAMPLE
 	bool "Begonia lab: sample always-on DIS status on privileged proc read"
 	depends on BEGONIA_BOOT_STATE && BEGONIA_FASTBOOT_LAB && PROC_FS && OF_ADDRESS
+	depends on COMMON_CLK_MT6785=y
 	help
 	  Append two masked samples to the authenticated lab boot-state read.
+	  Compare TVDPLL programming with the inherited CCF clock chain.
 	  No COMMON/MMSYS access, no clock votes and no power transitions.
 	  A matching pair does not establish ownership or safe bus access.
 
