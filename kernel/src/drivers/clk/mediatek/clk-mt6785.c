@@ -2134,7 +2134,7 @@ static const struct mtk_gate_regs mm1_cg_regs = {
 		.ops = &mtk_clk_gate_ops_dummy,	\
 	}
 
-#ifdef CONFIG_BEGONIA_DISPLAY_DT_NATIVE
+#if defined(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) || defined(CONFIG_BEGONIA_MM_SMI_GATE)
 /* A false positive allows the SMI driver to touch a gated bus. Keep the
  * vendor active-low RMW and no-disable policy, including on readback error.
  */

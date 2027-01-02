@@ -196,6 +196,43 @@ def bus_observation(data):
             'axi-ext-after=0/0')
 
 
+CLK = re.compile(rb'mm_clk_v1 rc=(-?[0-9]{1,5}) phase=([a-z]+) '
+                 rb'attempted=([0-9]) owned=([0-9]) '
+                 rb'con0=([0-9a-f]{8})/([0-9a-f]{8}) con1=([0-9a-f]{8})/([0-9a-f]{8})')
+CLK_GATE = re.compile(rb'mm_clk_gate name=(mm_smi_common|mm_smi_larb0|mm_smi_larb1|'
+                      rb'mm_gals_comm0|mm_gals_comm1) id=([1-5]) '
+                      rb'(?:state=not-attempted|before=([01]) rc=(-?[0-9]{1,5}) after=([01]))')
+CLK_GATES = (b'mm_smi_common', b'mm_smi_larb0', b'mm_smi_larb1',
+             b'mm_gals_comm0', b'mm_gals_comm1')
+
+
+def clk_observation(data):
+    """Report C176 CCF gate votes and clear-bit evidence without inventing state."""
+    lines = [x for x in data.splitlines() if x.startswith(b'mm_clk_')]
+    if len(lines) != 6 or not (top := CLK.fullmatch(lines[0])):
+        return 'invalid-or-missing-mm-clk'
+    rc, attempted, owned = (int(top.group(i)) for i in (1, 3, 4))
+    phase = top.group(2).decode('ascii')
+    c0b, c0a, c1b, c1a = (int(x, 16) for x in top.groups()[4:])
+    gates = []
+    for i, line in enumerate(lines[1:]):
+        m = CLK_GATE.fullmatch(line)
+        if not m or m.group(1) != CLK_GATES[i] or int(m.group(2)) != i + 1:
+            return 'invalid-or-missing-mm-clk'
+        gates.append(m)
+    if attempted > 5 or owned > attempted or ((c0b ^ c0a) & ~0x1f) or c1b != c1a:
+        return f'mm-clk-inconsistent phase={phase} attempted={attempted} owned={owned}'
+    if rc:
+        if phase != 'error':
+            return f'mm-clk-inconsistent phase={phase} attempted={attempted} owned={owned}'
+        return f'mm-clk-error={rc} phase={phase} attempted={attempted} owned={owned}'
+    if (phase != 'on' or attempted != 5 or owned != 5 or (c0a & 0x1f) or
+            any(g.group(3) is None or g.group(4) != b'0' or g.group(5) != b'1' for g in gates)):
+        return f'mm-clk-incomplete phase={phase} attempted={attempted} owned={owned} con0={c0a:#010x}'
+    return (f'on clear-bits-observed attempted=5 owned=5 '
+            f'con0={c0b:#010x}/{c0a:#010x} con1={c1b:#010x}/{c1a:#010x}')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)

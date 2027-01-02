@@ -222,8 +222,24 @@ config BEGONIA_DIS_INHERIT_PIN
 	  With dis_pin=1 on the command line, a late initcall validates the
 	  inherited TVDPLL, MM mux and SPM state before asking CCF for one
 	  prepare+enable reference on mm_sel. This is an experiment, not a
-	  general power-domain owner: it does not claim MTCMOS, program SPM,
-	  touch COMMON/MMSYS, publish a genpd or release its vote on error.
+		  general power-domain owner: it does not claim MTCMOS, program SPM,
+		  touch COMMON/MMSYS, publish a genpd or release its vote on error.
+
+config BEGONIA_MM_SMI_GATE
+	bool "Begonia lab: opt-in inherited MM SMI clock-gate enable (P3-C.176)"
+	depends on BEGONIA_DIS_INHERIT_PIN && COMMON_CLK_MT6785=y
+	depends on PM_GENERIC_DOMAINS_OF=y
+	depends on OF_ADDRESS
+	help
+	  Make the existing MT6785 active-low SMI gate operations available to
+	  this narrow lab path without enabling the broad native-display and
+	  SMI-driver rewrites gated by BEGONIA_DISPLAY_DT_NATIVE.  With mm_clk=1
+	  and a fully verified inherited pin/hold/bus-issued chain, take one
+	  permanent CCF reference on SMI_COMMON, LARB0, LARB1 and GALS_COMM0/1.
+	  Report the actual gate status and never release a vote or retry after
+	  a write.  This is not ownership of the MM power domain, proof that a
+	  bus is accessible, display support or permission to probe MMSYS.
+
 config BEGONIA_ANDROID_DIAG
 	bool "Begonia Android independent early boot observer (P3-C.21 P5)"
 	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES

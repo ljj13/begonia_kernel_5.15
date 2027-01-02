@@ -37,6 +37,9 @@ ENABLED = {
     # the five releases were issued, not that stale MM STA1 or COMMON/LARB
     # became accessible.
     'dis175': ('9c09181d0416f712ebc12dc315415b95fa9548cd4a1c861b435abca5bae5b96d', 17272832),
+    # C176: narrow opt-in inherited MM SMI gate votes after the pin/hold/bus
+    # chain. The grant is fresh and the image is independently verified.
+    'dis176': ('aa8756b1c9d43c617b179f32997af26ae8d577b33288153953a07e7f420ad628', 17274880),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 

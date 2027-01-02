@@ -150,6 +150,42 @@ static int mm_hold_result = -EAGAIN;
 static bool mm_bus_requested;
 static struct mt6785_mm_bus mm_bus;
 static int mm_bus_result = -EAGAIN;
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+#define MT6785_MM_CLK_GATES 5
+enum mt6785_mm_clk_phase {
+	MT6785_MM_CLK_IDLE,
+	MT6785_MM_CLK_CHECKING,
+	MT6785_MM_CLK_ENABLING,
+	MT6785_MM_CLK_ON,
+	MT6785_MM_CLK_ERROR,
+};
+struct mt6785_mm_clk_gate_state {
+	bool attempted;
+	int before;
+	int rc;
+	int after;
+};
+struct mt6785_mm_clk_state {
+	enum mt6785_mm_clk_phase phase;
+	int error;
+	unsigned int attempted;
+	unsigned int owned;
+	u32 con0_before, con0_after;
+	u32 con1_before, con1_after;
+	struct mt6785_mm_clk_gate_state gates[MT6785_MM_CLK_GATES];
+};
+static bool mm_clk_requested;
+static struct mt6785_mm_clk_state mm_clk;
+static int mm_clk_result = -EAGAIN;
+static const unsigned int mm_clk_ids[MT6785_MM_CLK_GATES] = {
+	MMSYS_SMI_COMMON, MMSYS_SMI_LARB0, MMSYS_SMI_LARB1,
+	MMSYS_GALS_COMM0, MMSYS_GALS_COMM1,
+};
+static const char * const mm_clk_names[MT6785_MM_CLK_GATES] = {
+	"mm_smi_common", "mm_smi_larb0", "mm_smi_larb1",
+	"mm_gals_comm0", "mm_gals_comm1",
+};
+#endif
 
 module_param_named(dis_pin, dis_pin_requested, bool, 0400);
 MODULE_PARM_DESC(dis_pin, "Begonia lab: take one validated inherited MM clock vote");
@@ -157,6 +193,20 @@ module_param_named(mm_hold, mm_hold_requested, bool, 0400);
 MODULE_PARM_DESC(mm_hold, "Begonia lab: also request the inherited DIS SPM power-on latch (implies dis_pin)");
 module_param_named(mm_bus, mm_bus_requested, bool, 0400);
 MODULE_PARM_DESC(mm_bus, "Begonia lab: issue inherited MM bus release writes after pin and hold (implies both)");
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+module_param_named(mm_clk, mm_clk_requested, bool, 0400);
+MODULE_PARM_DESC(mm_clk, "Begonia lab: after verified bus writes take one permanent CCF reference on five inherited MM SMI gates (implies mm_bus)");
+
+static bool dis_mm_clk_was_requested(void)
+{
+	return mm_clk_requested;
+}
+#else
+static bool dis_mm_clk_was_requested(void)
+{
+	return false;
+}
+#endif
 
 int mt6785_dis_inherit_result(void)
 {
@@ -172,6 +222,42 @@ int mt6785_mm_bus_result(void)
 {
 	return mm_bus_result;
 }
+
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+int mt6785_mm_clk_result(void)
+{
+	return mm_clk_result;
+}
+
+void mt6785_mm_clk_show(struct seq_file *m)
+{
+	static const char * const phases[] = {
+		"idle", "checking", "enabling", "on", "error",
+	};
+	const char *phase = "invalid";
+	unsigned int i;
+
+	if (mm_clk.phase >= MT6785_MM_CLK_IDLE &&
+	    mm_clk.phase <= MT6785_MM_CLK_ERROR)
+		phase = phases[mm_clk.phase];
+	seq_printf(m, "mm_clk_v1 rc=%d phase=%s attempted=%u owned=%u con0=%08x/%08x con1=%08x/%08x\n",
+		   mm_clk_result, phase, mm_clk.attempted, mm_clk.owned,
+		   mm_clk.con0_before, mm_clk.con0_after,
+		   mm_clk.con1_before, mm_clk.con1_after);
+	for (i = 0; i < MT6785_MM_CLK_GATES; i++) {
+		const struct mt6785_mm_clk_gate_state *g = &mm_clk.gates[i];
+
+		if (!g->attempted) {
+			seq_printf(m, "mm_clk_gate name=%s id=%u state=not-attempted\n",
+				   mm_clk_names[i], mm_clk_ids[i]);
+			continue;
+		}
+		seq_printf(m, "mm_clk_gate name=%s id=%u before=%d rc=%d after=%d\n",
+			   mm_clk_names[i], mm_clk_ids[i],
+			   g->before, g->rc, g->after);
+	}
+}
+#endif
 
 void mt6785_mm_hold_show(struct seq_file *m)
 {
@@ -335,17 +421,165 @@ static int dis_mm_bus_release(struct device_node *topckgen,
 	return ret;
 }
 
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+/*
+ * C176: vendor enable_mm_clk() clears MM_CG_CLR0 bits 0..9 after the cold
+ * protection release. Only the first five inherited gates are owned here,
+ * through their real CCF hardware descriptor, not by a blind register write.
+ * The wider native-display option also rewrites SMI driver behaviour; this
+ * opt-in path deliberately enables only the narrow active-low gate ops.
+ */
+static int dis_mm_clk_inherit(struct device_node *topckgen,
+			      struct device_node *scpsys)
+{
+	const u32 inherited_gates = GENMASK(4, 0);
+	struct of_phandle_args args = { .args_count = 1 };
+	struct device_node *mmsys = NULL;
+	struct dis_mm_live live;
+	struct resource t, s, r;
+	struct clk *clks[MT6785_MM_CLK_GATES] = {};
+	void __iomem *top = NULL, *spm = NULL, *cfg = NULL;
+	int ret = -ENOMEM;
+	unsigned int i;
+
+	if (mm_clk.phase != MT6785_MM_CLK_IDLE || mm_clk.error)
+		return -EALREADY;
+	mm_clk.phase = MT6785_MM_CLK_CHECKING;
+	if (!topckgen || !scpsys || !of_device_is_available(topckgen) ||
+	    !of_device_is_available(scpsys) ||
+	    (!of_device_is_compatible(topckgen, "mediatek,topckgen") &&
+	     !of_device_is_compatible(topckgen, "mediatek,mt6785-topckgen")) ||
+	    !of_device_is_compatible(scpsys, "mediatek,scpsys") ||
+	    of_address_to_resource(topckgen, 0, &t) ||
+	    t.start != 0x10000000 || resource_type(&t) != IORESOURCE_MEM ||
+	    resource_size(&t) != 0x1000 ||
+	    of_address_to_resource(scpsys, 1, &s) ||
+	    s.start != 0x10006000 || resource_type(&s) != IORESOURCE_MEM ||
+	    resource_size(&s) != 0x1000) {
+		ret = -EINVAL;
+		goto done;
+	}
+	mmsys = of_find_compatible_node(NULL, NULL,
+					"mediatek,mt6785-mmsys_config");
+	if (!mmsys)
+		mmsys = of_find_compatible_node(NULL, NULL,
+						"mediatek,mmsys_config");
+	if (!mmsys || !of_device_is_available(mmsys) ||
+	    of_address_to_resource(mmsys, 0, &r) ||
+	    r.start != 0x14000000 || resource_type(&r) != IORESOURCE_MEM ||
+	    resource_size(&r) != 0x1000) {
+		ret = -ENODEV;
+		goto done;
+	}
+	top = ioremap(t.start, resource_size(&t));
+	spm = ioremap(s.start, resource_size(&s));
+	cfg = ioremap(r.start, resource_size(&r));
+	if (!top || !spm || !cfg)
+		goto done;
+
+	mutex_lock(&dis_lock);
+	if (!dis_mm || dis_error ||
+	    mm_hold.phase != MT6785_MM_HOLD_HELD || mm_hold.error ||
+	    mm_bus.phase != MT6785_MM_BUS_ISSUED || mm_bus.error) {
+		ret = -EAGAIN;
+		goto unlock;
+	}
+	live.mm = dis_mm;
+	live.top = top;
+	live.spm = spm;
+	live.rate = clk_get_rate(dis_mm);
+	ret = dis_mm_live_check(&live);
+	if (ret)
+		goto unlock;
+
+	mm_clk.con0_before = readl(cfg + 0x100);
+	mm_clk.con1_before = readl(cfg + 0x110);
+	mm_clk.con0_after = mm_clk.con0_before;
+	mm_clk.con1_after = mm_clk.con1_before;
+	args.np = mmsys;
+	for (i = 0; i < MT6785_MM_CLK_GATES; i++) {
+		args.args[0] = mm_clk_ids[i];
+		clks[i] = of_clk_get_from_provider(&args);
+		if (IS_ERR_OR_NULL(clks[i])) {
+			ret = IS_ERR(clks[i]) ? PTR_ERR(clks[i]) : -ENODEV;
+			goto unlock;
+		}
+	}
+
+	mm_clk.phase = MT6785_MM_CLK_ENABLING;
+	for (i = 0; i < MT6785_MM_CLK_GATES; i++) {
+		struct mt6785_mm_clk_gate_state *g = &mm_clk.gates[i];
+
+		g->attempted = true;
+		g->before = __clk_is_enabled(clks[i]);
+		mm_clk.attempted++;
+		/* One irreversible attempt. Never unprepare or retry on error. */
+		g->rc = clk_prepare_enable(clks[i]);
+		g->after = __clk_is_enabled(clks[i]);
+		if (g->rc) {
+			ret = g->rc;
+			break;
+		}
+		mm_clk.owned++;
+	}
+	mm_clk.con0_after = readl(cfg + 0x100);
+	mm_clk.con1_after = readl(cfg + 0x110);
+	if (!ret)
+		ret = dis_mm_live_check(&live);
+	for (i = 0; !ret && i < MT6785_MM_CLK_GATES; i++) {
+		if (!mm_clk.gates[i].after)
+			ret = -EIO;
+	}
+	if (!ret && (mm_clk.con0_after & inherited_gates))
+		ret = -EIO;
+	if (!ret && ((mm_clk.con0_before ^ mm_clk.con0_after) &
+		     ~inherited_gates))
+		ret = -EIO;
+	if (!ret && mm_clk.con1_before != mm_clk.con1_after)
+		ret = -EIO;
+
+unlock:
+	mutex_unlock(&dis_lock);
+done:
+	/* A failed attempt owns no reference; hardware state is reported,
+	 * never rolled back. Successfully enabled gates retain their votes.
+	 */
+	for (i = mm_clk.owned; i < MT6785_MM_CLK_GATES; i++)
+		if (!IS_ERR_OR_NULL(clks[i]))
+			clk_put(clks[i]);
+	if (cfg)
+		iounmap(cfg);
+	if (spm)
+		iounmap(spm);
+	if (top)
+		iounmap(top);
+	of_node_put(mmsys);
+	mm_clk.error = ret;
+	mm_clk.phase = ret ? MT6785_MM_CLK_ERROR : MT6785_MM_CLK_ON;
+	pr_info("begonia-mm-clk: rc=%d attempted=%u owned=%u con0=%08x/%08x con1=%08x/%08x\n",
+		ret, mm_clk.attempted, mm_clk.owned, mm_clk.con0_before,
+		mm_clk.con0_after, mm_clk.con1_before, mm_clk.con1_after);
+	return ret;
+}
+#endif
+
 static int __init dis_inherit_pin_init(void)
 {
 	struct device_node *top = NULL, *scp = NULL;
 	int ret, hold_ret = -EAGAIN, bus_ret = -EAGAIN;
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+	int clk_ret = -EAGAIN;
+#endif
 
-	if (!dis_pin_requested && !mm_hold_requested && !mm_bus_requested)
+	if (!dis_pin_requested && !mm_hold_requested && !mm_bus_requested &&
+	    !dis_mm_clk_was_requested())
 		return 0;
 	if (mm_hold_requested || mm_bus_requested)
 		dis_pin_requested = true;
 	if (mm_bus_requested)
 		mm_hold_requested = true;
+	if (dis_mm_clk_was_requested())
+		mm_bus_requested = true;
 	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
 	if (!top)
 		top = of_find_compatible_node(NULL, NULL, "mediatek,topckgen");
@@ -364,6 +598,15 @@ static int __init dis_inherit_pin_init(void)
 		else
 			bus_ret = ret ?: hold_ret;
 	}
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+	if (mm_clk_requested) {
+		if (!ret && !hold_ret && !bus_ret)
+			clk_ret = dis_mm_clk_inherit(top, scp);
+		else
+			clk_ret = ret ?: hold_ret ?: bus_ret;
+		mm_clk_result = clk_ret;
+	}
+#endif
 	of_node_put(scp);
 	of_node_put(top);
 	dis_pin_result = ret;
@@ -383,6 +626,11 @@ static int __init dis_inherit_pin_init(void)
 		mm_bus.ext_req_after, mm_bus.ext_ack_after,
 		mm_bus.mm_req_before, mm_bus.mm_ack_before,
 		mm_bus.mm_req_after, mm_bus.mm_ack_after);
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+	if (mm_clk_requested && clk_ret)
+		pr_info("begonia-mm-clk: inherited chain not eligible rc=%d phase=%d\n",
+			clk_ret, mm_clk.phase);
+#endif
 	return 0;
 }
 late_initcall(dis_inherit_pin_init);

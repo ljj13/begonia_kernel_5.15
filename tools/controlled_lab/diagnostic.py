@@ -17,7 +17,7 @@ LOG = 'dmesg'
 COMMON = ('begonia_wdt_diag','begonia_boot_state','begonia_regulator_diag')
 DIS_PROTOCOL = {'dis161': 1, 'dis163': 2, 'dis166': 2, 'dis167': 2, 'dis169': 2,
                 'dis170': 2, 'dis171': 2, 'dis172': 2, 'dis173': 2, 'dis174': 2,
-                'dis175': 2}
+                'dis175': 2, 'dis176': 2}
 EXTRA = {'fast':('begonia_touch_diag','begonia_mt6360_diag'),
          **dict.fromkeys(DIS_PROTOCOL, ('begonia_touch_diag','begonia_mt6360_diag')),
          'touch':('begonia_touch_diag','bus/input/devices'),
