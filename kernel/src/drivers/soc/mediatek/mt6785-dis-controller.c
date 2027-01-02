@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/* MT6785 cold DIS controller and separate inherited clock pin. No auto-probe. */
+/* MT6785 cold DIS controller and opt-in inherited clock/SPM hold. No probe. */
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include <linux/init.h>
@@ -9,11 +9,13 @@
 #include <linux/of_address.h>
 #include <linux/of.h>
 #include <linux/pm_domain.h>
+#include <linux/seq_file.h>
 #include <dt-bindings/clock/mt6785-clk.h>
 
 #include "mt6785-dis-controller.h"
 #include "mt6785-dis-pll.h"
 #include "mt6785-dis-power.h"
+#include "mt6785-mm-hold.h"
 
 /* One physical DIS. Never devm-manage the clock or retry a partial wake. */
 static DEFINE_MUTEX(dis_lock);
@@ -140,22 +142,103 @@ int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
  * A failed reference is diagnostic evidence, never permission to cold-start.
  */
 static bool dis_pin_requested;
+static bool mm_hold_requested;
 static int dis_pin_result = -EAGAIN;
+static struct mt6785_mm_hold mm_hold;
+static int mm_hold_result = -EAGAIN;
 
 module_param_named(dis_pin, dis_pin_requested, bool, 0400);
 MODULE_PARM_DESC(dis_pin, "Begonia lab: take one validated inherited MM clock vote");
+module_param_named(mm_hold, mm_hold_requested, bool, 0400);
+MODULE_PARM_DESC(mm_hold, "Begonia lab: also request the inherited DIS SPM power-on latch (implies dis_pin)");
 
 int mt6785_dis_inherit_result(void)
 {
 	return dis_pin_result;
 }
 
+int mt6785_mm_hold_result(void)
+{
+	return mm_hold_result;
+}
+
+void mt6785_mm_hold_show(struct seq_file *m)
+{
+	static const char * const names[] = {
+		"idle", "requesting", "wait-ack", "verify-clock", "held", "error",
+	};
+	const char *name = "invalid";
+
+	if (mm_hold.phase >= MT6785_MM_HOLD_IDLE &&
+	    mm_hold.phase <= MT6785_MM_HOLD_ERROR)
+		name = names[mm_hold.phase];
+	seq_printf(m, "mm_hold_v1 rc=%d phase=%s before=%08x after=%08x sta=%08x/%08x\n",
+		   mm_hold_result, name, mm_hold.ctl_before,
+		   mm_hold.ctl_after, mm_hold.sta, mm_hold.sta2);
+}
+
+struct dis_mm_live {
+	struct clk *mm;
+	void __iomem *top;
+	void __iomem *spm;
+	unsigned long rate;
+};
+
+static int dis_mm_live_check(void *data)
+{
+	struct dis_mm_live *live = data;
+
+	return dis_inherited_live(live->mm, live->top, live->spm, live->rate);
+}
+
+static int dis_mm_hold_inherited(struct device_node *topckgen,
+				 struct device_node *scpsys)
+{
+	struct dis_mm_live live;
+	struct resource t, s;
+	void __iomem *top, *spm;
+	int ret = -ENOMEM;
+
+	if (!topckgen || !scpsys || !of_device_is_available(topckgen) ||
+	    !of_device_is_available(scpsys) ||
+	    (!of_device_is_compatible(topckgen, "mediatek,topckgen") &&
+	     !of_device_is_compatible(topckgen, "mediatek,mt6785-topckgen")) ||
+	    !of_device_is_compatible(scpsys, "mediatek,scpsys") ||
+	    of_address_to_resource(topckgen, 0, &t) || t.start != 0x10000000 ||
+	    resource_type(&t) != IORESOURCE_MEM || resource_size(&t) != 0x1000 ||
+	    of_address_to_resource(scpsys, 1, &s) || s.start != 0x10006000 ||
+	    resource_type(&s) != IORESOURCE_MEM || resource_size(&s) != 0x1000)
+		return -EINVAL;
+	top = ioremap(t.start, resource_size(&t));
+	if (!top)
+		return -ENOMEM;
+	spm = ioremap(s.start, resource_size(&s));
+	if (!spm)
+		goto out_top;
+	mutex_lock(&dis_lock);
+	if (!dis_mm || dis_error) {
+		ret = -EAGAIN;
+	} else {
+		live.mm = dis_mm;
+		live.top = top;
+		live.spm = spm;
+		live.rate = clk_get_rate(dis_mm);
+		ret = mt6785_mm_hold_inherited(&mm_hold, spm,
+					       dis_mm_live_check, &live);
+	}
+	mutex_unlock(&dis_lock);
+	iounmap(spm);
+out_top:
+	iounmap(top);
+	return ret;
+}
+
 static int __init dis_inherit_pin_init(void)
 {
 	struct device_node *top = NULL, *scp = NULL;
-	int ret;
+	int ret, hold_ret = -EAGAIN;
 
-	if (!dis_pin_requested)
+	if (!dis_pin_requested && !mm_hold_requested)
 		return 0;
 	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
 	if (!top)
@@ -165,10 +248,17 @@ static int __init dis_inherit_pin_init(void)
 		ret = -ENODEV;
 	else
 		ret = mt6785_dis_pin_inherited_clock(top, scp);
+	if (!ret && mm_hold_requested)
+		hold_ret = dis_mm_hold_inherited(top, scp);
+	else if (mm_hold_requested)
+		hold_ret = ret;
 	of_node_put(scp);
 	of_node_put(top);
 	dis_pin_result = ret;
-	pr_info("begonia-dis-inherit: requested=1 rc=%d\n", ret);
+	mm_hold_result = hold_ret;
+	pr_info("begonia-dis-inherit: pin_requested=%d rc=%d hold_requested=%d hold_rc=%d hold_before=%08x hold_after=%08x\n",
+		dis_pin_requested, ret, mm_hold_requested, hold_ret,
+		mm_hold.ctl_before, mm_hold.ctl_after);
 	return 0;
 }
 late_initcall(dis_inherit_pin_init);

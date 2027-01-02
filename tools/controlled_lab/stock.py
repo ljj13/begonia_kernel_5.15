@@ -118,14 +118,17 @@ def await_stock(db, session, adb, serial, port):
                     if time.monotonic() >= deadline:
                         break
                     return finish(db,session,adb,serial,port)
-                # Early adbd can precede Android completion. A transient orange
-                # is never proof of recovery and cannot authorize readback.
+                # Early adbd can precede stable Android properties. C172 saw
+                # completion=1 with a transient orange verification value even
+                # though the final identity was 1/green. Neither completion=1
+                # alone nor orange authorizes readback: only the exact healthy
+                # identity above advances to the second check in finish().
                 prefix = f'{serial}\n{serial}\nbegonia\n{KERNEL}\n'
                 j.require(data.startswith(prefix), 'unexpected boot identity: device/kernel')
                 fields = data[len(prefix):].split('\n')
                 j.require(len(fields) == 3 and fields[-1] == '', 'unexpected boot identity: shape')
                 done, state, _ = fields
-                j.require(done in ('','0') and state in ('green','orange'),
+                j.require(done in ('','0','1') and state in ('green','orange'),
                           'unexpected boot identity: completion=' +
                           (done if done in ('0','1') else 'other') + ' verification=' +
                           (state if state in ('green','orange') else 'other'))

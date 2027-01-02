@@ -6038,3 +6038,17 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - C170 表明恢复件已经写入，失败在恢复后健康轮询的本地客户端退出。`stock.py` 将恢复侧 ADB 子进程设为无控制台窗口以脱离父控制台；仅对健康读取时“返回码属于已知集合且 stdout/stderr 均空”的 0xC000013A 或客户端超时返回无结论并轮询；身份错误、端口变化和带输出的非零退出仍立即拒绝。健康确认后单次读回哈希，任何读回失败仍不重试、保持 `recovery_written`。健康等待受总期限约束，不产生任何固件写入、重启或新授权。
 - 定向 `test_stock` 10 项、其余实验站与账本相关模块合计 45 项通过（旧顶层导入模块按既有本地 PYTHONPATH 运行），覆盖空输出瞬态重试、带输出非零不重试、boot 读回瞬态只调用一次、green 后健康重查仍只读回一次及原身份/断连拒绝。无新增内核补丁或镜像，C171 复用 C170 二进制和 71/71 验证结果，但独立创建 `dis171` 模式、全新会话、随机 grant/nonce、全新私有工具包与恢复 watcher，不复用 C170 凭据。
 - 真机全新会话完整自动闭环：相对预约 2.375 s bound，11.894 s 写入意图，27.793 s 实验写成功，42.977 s 诊断在线，60.414 s 唯一返回意图，认证 ADB ACK，67.712 s 同口返回并 returned，70.423 s watcher 恢复写成功，143.576 s `closed`，由 watcher 自己完成原系统健康与完整 boot 读回。两次 PLL 均为 `votes=1`、寄存器推算与 CCF 均为 559999756 Hz，两次 DIS pin 均为 pinned；MM 仍保护不匹配，因此主程序按设计退出 2，恢复已 closed 且 active=0。自动化生产入口恢复可用；不将正常受控路径结论外推到早挂、panic 或 ADB 完全失联。
+
+### P3-C.172 — DIS 继承电源态显式 SPM hold 请求与瞬态验证缺口（2027-01-02）
+
+- 补丁 0207 在 opt-in 诊断路径增加 `mt6785_mm_hold_inherited`，由已经证明可用的 DIS pin 路径在时钟保护下调用；新增共享头 `mt6785-mm-hold.h`。仅在 SPM DIS_PWR_CON 既有位组合仍为 RUNNING 时置位已运行的 PWR_ON/PWR_ON_2ND，限定时间内轮询 STA，并在前后核验时钟 live 状态；任一步不满足即返回错误，不释放、不清旧位、不唤醒已关电域。该实现是继承运行态上的共享保护诊断，不是 MM 独占所有权、COMMON 访问许可或 suspend/resume 保电驱动。
+- 构建源 common `7f631a730a7247947b8dbb993651c74843f8afb5`、tree `87519de9`；完成 Thin-LTO 构建并交付 `p3c172_fast_offline_7f631a73/fast`。诊断镜像 SHA256 `c4dd1cc495bdaae0b0523b4aa094b1421204a58456c328905a2f7bd64139dd50`、17268736 B，独立验包 71/71；启动参数使用完整模块前缀 `mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1`。此前误用电源版 diag-service 的两次打包未进入交付，改用与普通诊断协议匹配的 ADB/diag-service 后重新验包。
+- C172 真机中，授权、写入、认证 ADB DIS 读取、受控返回及 watcher 恢复写入全部成功。两次采样均为 `dis_pin_v1 rc=0`、PLL `en=1 power=1 votes=1 programmed/ccf=559999756`、`mm_hold_v1 rc=0 phase=held before=00000e0d after=00000e0d sta=0007df4d/0000004d`；dmesg 记录 `begonia-dis-inherit: pin_requested=1 rc=0 hold_requested=1 hold_rc=0 hold_before=00000e0d hold_after=00000e0d`。这仅证明继承运行态下请求写入成功、回读值保持及诊断窗口内未观察到变化，MM 保护仍报告 `mm=0/3f3b`、`sta1-only=0x3f3b`，不能据此声称电源域归属已解决或显示/COMMON 已可用。
+- 恢复件已经写入后，watcher 在健康轮询中遇到一次 `completion=1 verification=orange` 并严格拒绝，退出码为 `recovery_written` 而非 closed；主程序拒绝把未知结果当作恢复成功。没有重刷。原会话凭据下以只读方式确认 stock 已是 begonia、完成值 1、verified 状态 green、内核 `4.14.356-openela-rc1-Suzakukernel-V2`，再由同一恢复授权完成唯一一次完整 67108864 B boot 读回并核验 SHA256，人工解除阶段为 `closed`。因此 C172 属于真实硬件功能与恢复安全验证成功，但不是全新会话的全自动闭环。
+
+### P3-C.173 — watcher 瞬态等待修复后的独立全自动真机闭环（2027-01-02）
+
+- `stock.py` 将精确健康判定与等待条件分离：完成值尚为 `''/'0'/'1'` 且 verification 为 `green/orange` 时只允许继续等待，不触发读回；最终仍必须精确满足目标 stock 身份、完成值 1、verification green，随后才进行唯一一次完整读回。red、未知完成值及畸形字段继续立即拒绝。C172 的 `completion=1/orange` 被作为单次瞬态，不再与 C170 的空输出客户端退出混为一谈。更新相关定向测试后，实验站、诊断、分发、日志与互锁相关 38 项通过、4 项跳过。
+- C173 不新增内核补丁或镜像，复用 C172 固定 SHA256 二进制与 71/71 验包证据，但新增独立 `dis173` 模式、全新会话随机 grant/nonce、全新私有工具包和恢复 watcher；不改用 C172 历史凭据。真机运行：实验写成功、认证 ADB DIS 在线、受控返回 ACK、watcher 自动待 stock 健康后完成完整读回，日志 `closed: full stock readback and health verified`、`journal: closed`，无需人工接续。
+- C173 两次捕获均确认 `dis_pin_v1 rc=0`、PLL `votes=1 programmed/ccf=559999756`、`mm_hold_v1 rc=0 phase=held before=00000e0d after=00000e0d sta=0007df4d/0000004d`；MM 仍为 `mm=0/3f3b`、保护不匹配 `sta1-only=0x3f3b`，主程序按设计退出 2，恢复已 closed 且无活动会话。时间线相对预约：2.248 s bound、12.152 s 写入意图、18.328 s 实验写成功、33.764 s 诊断在线、51.516 s 返回意图、58.658 s 受控返回、61.196 s 恢复写成功、145.923 s 自动 closed。
+- 本轮恢复了从 stock 到新实验镜像再全自动回 stock 的生产闭环；C172 的显式 SPM hold 仅获得两轮、四组正向寄存器观测，下一阶段仍是真实 MM/DIS 电源域所有权、共享保护可用性、COMMON/LARB/CLAMP 可访问性及休眠恢复验证，不以诊断读值代替真实显示链路。

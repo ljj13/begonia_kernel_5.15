@@ -4,6 +4,7 @@
 
 struct device_node;
 struct mt6785_dis_common;
+struct seq_file;
 
 /* Built-in board integration only. claim() must reserve all overlapping
  * protections, SI2 RMW and COMMON access for the rest of this boot, or
@@ -32,8 +33,12 @@ int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
 #ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
 /* -EAGAIN until the opt-in late initcall has run. */
 int mt6785_dis_inherit_result(void);
+int mt6785_mm_hold_result(void);
+void mt6785_mm_hold_show(struct seq_file *m);
 #else
 static inline int mt6785_dis_inherit_result(void) { return -ENODEV; }
+static inline int mt6785_mm_hold_result(void) { return -ENODEV; }
+static inline void mt6785_mm_hold_show(struct seq_file *m) {}
 #endif
 
 #endif

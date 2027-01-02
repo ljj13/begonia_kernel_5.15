@@ -73,15 +73,33 @@ class StockTest(unittest.TestCase):
         db = Mock()
         db.execute.return_value.fetchone.return_value = ('recovery_written',s.j.TARGET)
         early = self.good.replace('1\ngreen','\norange')
-        self.replies('device\n',early,'device\n',self.good.replace('green','orange'))
+        middle = self.good.replace('green','orange')
+        self.replies('device\n',early,'device\n',middle,'device\n',self.good)
         with patch.object(s.time,'sleep'), patch.object(s,'finish') as finish:
-            with self.assertRaisesRegex(ValueError,'unexpected boot identity'):
+            finish.side_effect = RuntimeError('stop after readiness')
+            with self.assertRaisesRegex(RuntimeError,'stop after readiness'):
                 s.await_stock(db,'a'*64,*self.args)
-            finish.assert_not_called()
-            self.assertEqual(self.run_adb.call_count,4)
-            self.replies('device\n',early,'device\n',self.good)
+            finish.assert_called_once_with(db,'a'*64,*self.args)
+            self.assertEqual(self.run_adb.call_count,6)
+        self.run_adb.reset_mock()
+        self.replies('device\n',middle,'device\n',self.good)
+        with patch.object(s.time,'sleep'), patch.object(s,'finish') as finish:
             s.await_stock(db,'a'*64,*self.args)
             finish.assert_called_once_with(db,'a'*64,*self.args)
+
+    def test_unknown_health_state_still_rejected_without_readback(self):
+        from unittest.mock import Mock
+        db = Mock()
+        db.execute.return_value.fetchone.return_value = ('recovery_written',s.j.TARGET)
+        for invalid in (self.good.replace('green','red'), self.good.replace('green','other'),
+                        self.good.replace('\n1\n','\nunknown\n')):
+            self.run_adb.reset_mock()
+            self.replies('device\n',invalid)
+            with patch.object(s.time,'sleep'), patch.object(s,'finish') as finish:
+                with self.assertRaisesRegex(ValueError,'unexpected boot identity'):
+                    s.await_stock(db,'a'*64,*self.args)
+                finish.assert_not_called()
+                self.assertEqual(self.run_adb.call_count,2)
 
     def test_health_poll_retries_only_empty_known_client_exit(self):
         from unittest.mock import Mock

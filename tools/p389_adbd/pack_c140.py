@@ -35,6 +35,8 @@ BUILDS = {
     # C170 reuses the same pinned build; only the parameter spelling changes.
     'c170': ('86eb28fdda18aa2703afe85a85e0c27d60746395',
              'd973480193ad861b2f4e366a019dde0df6c6b9706549b2ac9c1854b24ecc52d6'),
+    'c172': ('87519de953aa85f171982f3eb447dddba836a422',
+             '3242e4eb7ebc23810f4f20c95829ec29924c2d390c34d8edf05a319b565bcde6'),
 }
 TARGET = {'fast':'p394_fast', 'touch':'p350_e72', 'power':'p351_fg', 'display':'p342_pq'}
 COMMON = 'BEGONIA_FASTBOOT_LAB RTC_DRV_MT6397 MFD_MT6397 BEGONIA_DT_COMPAT BEGONIA_USB_DT_COMPAT USB_CONFIGFS_ACM USB_CONFIGFS_F_FS LTO_CLANG_THIN'
@@ -54,13 +56,13 @@ def check_config(mode, data, release='c140'):
     cfg = set(data.decode().splitlines())
     required = set((COMMON + ' ' + REQUIRED[mode]).split())
     exclusive = EXCLUSIVE | {'BEGONIA_DIS_SAMPLE'}
-    if release in ('c161', 'c163', 'c166', 'c167', 'c169', 'c170'):
+    if release in ('c161', 'c163', 'c166', 'c167', 'c169', 'c170', 'c172'):
         if mode != 'fast':
             raise ValueError(f'{release} requires fast')
         required.update(('BEGONIA_DIS_SAMPLE','BEGONIA_BOOT_STATE','PROC_FS','OF_ADDRESS'))
-        if release in ('c166', 'c167', 'c169', 'c170'):
+        if release in ('c166', 'c167', 'c169', 'c170', 'c172'):
             required.add('COMMON_CLK_MT6785')
-        if release in ('c169', 'c170'):
+        if release in ('c169', 'c170', 'c172'):
             required.update(('PM_GENERIC_DOMAINS_OF', 'BEGONIA_DIS_INHERIT_PIN'))
         exclusive.update(('BEGONIA_DISPLAY_DT_NATIVE','BEGONIA_FG_ACTIVE'))
     if mode in ('touch', 'display'):
@@ -86,7 +88,7 @@ def main():
     for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
         ap.add_argument(name, type=Path)
     a = ap.parse_args()
-    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast'}.get(a.release, 'touch')
+    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast', 'c172':'fast'}.get(a.release, 'touch')
     if a.release != 'c140' and (a.mode != expected_mode or not a.c148_direct):
         ap.error(f'{a.release} requires {expected_mode} and --c148-direct')
     os.umask(0o077)
@@ -118,7 +120,8 @@ def main():
     # Built-in module params carry KBUILD_MODNAME as prefix (C169 proved the
     # unprefixed token stays unclaimed). Keep C169's historical spelling.
     append = {'c169': CMD + ' dis_pin=1',
-              'c170': CMD + ' mt6785_dis_controller.dis_pin=1'}.get(a.release, CMD)
+              'c170': CMD + ' mt6785_dis_controller.dis_pin=1',
+              'c172': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1'}.get(a.release, CMD)
     shared = ['--stock', a.stock, '--dtb', d / 'mt6785-begonia.dtb', '--append-cmdline', append]
     with (a.out / 'pack.log').open('x') as log:
         sp.run([*py, SCRIPTS / 'pack_boot_offline.py', '--pack', *shared, '--kernel', d / 'Image.gz',

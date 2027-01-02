@@ -27,6 +27,11 @@ ENABLED = {
     # C171: independent session and grant to verify the hardened watcher on
     # the same already-tested binary (no new kernel or image bytes).
     'dis171': ('081b85ba1bf6f607638ebdefd73b6c35feac4197bfd3724c31274b94bdc842fe', 17268736),
+    # C172: inherited DIS clock pin plus the opt-in MM SPM power hold probe.
+    'dis172': ('c4dd1cc495bdaae0b0523b4aa094b1421204a58456c328905a2f7bd64139dd50', 17268736),
+    # C173: independent session/grant on the same pinned C172 kernel to
+    # verify the watcher fix for transient completion/verification properties.
+    'dis173': ('c4dd1cc495bdaae0b0523b4aa094b1421204a58456c328905a2f7bd64139dd50', 17268736),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 
