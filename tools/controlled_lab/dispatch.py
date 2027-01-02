@@ -47,6 +47,10 @@ ENABLED = {
     # parameters remain off, so this fresh grant accepts only the verified
     # C178 image for the no-power-cycle integration/regression trial.
     'dis178': ('9839dca86570c594177b16e1c6b0f5f950a05162c5c4186126ec322d19671171', 17281024),
+    # C179: fresh grant on the same verified image, now explicitly enabling
+    # the guarded MM island cycle (real power-down, wake and release trial).
+    'dis179': ('bc8b334ff7a72cd6938937486e4a4eac4d3f8fdd9ecdd483cabd3b4693e112a2', 17281024),
+    'dis180': ('120e8f8e4e3ca6bb34a9a68a2f0477a035282cf968cf824bc77dc5633edb977e', 17281024),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 

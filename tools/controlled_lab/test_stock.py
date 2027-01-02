@@ -87,6 +87,22 @@ class StockTest(unittest.TestCase):
             s.await_stock(db,'a'*64,*self.args)
             finish.assert_called_once_with(db,'a'*64,*self.args)
 
+    def test_stale_post_reboot_diagnostic_is_wait_only(self):
+        from unittest.mock import Mock
+        db = Mock()
+        db.execute.return_value.fetchone.return_value = ('recovery_written',s.j.TARGET)
+        self.usb.side_effect = [('diagnostic',self.port),
+                                ('pending_diagnostic',self.port),
+                                ('absent',None), ('stock',self.port),
+                                ('stock',self.port),
+                                ('stock',self.port)]
+        self.replies('device\n', self.good)
+        with patch.object(s.time,'sleep'), patch.object(s,'finish') as finish:
+            finish.return_value = 'verified'
+            self.assertEqual(s.await_stock(db,'a'*64,*self.args), 'verified')
+            finish.assert_called_once_with(db,'a'*64,*self.args)
+            self.assertEqual(self.usb.call_count,6)
+
     def test_unknown_health_state_still_rejected_without_readback(self):
         from unittest.mock import Mock
         db = Mock()

@@ -96,8 +96,15 @@ def await_stock(db, session, adb, serial, port):
             gone_budget -= 1
             time.sleep(1)
             continue
+        # Recovery wrote boot and rebooted from LK. The old diagnostic gadget
+        # (or its pending enumeration node) can still be sampled briefly on
+        # the original port before Windows tears it down. It proves nothing
+        # about the write and authorizes no command here; keep waiting for
+        # the exact healthy stock identity below. C180 exposed this stale
+        # pre-reboot sample, which previously aborted a healthy recovery.
         j.require((mode == 'absent' and location is None) or
-                  (location == port and (mode in ('stock','pending_stock') or
+                  (location == port and (mode in ('stock','pending_stock',
+                   'diagnostic','pending_diagnostic') or
                    (mode == 'fastboot' and not departed))), 'unexpected stock transition')
         departed |= mode != 'fastboot'
         if mode == 'stock':
