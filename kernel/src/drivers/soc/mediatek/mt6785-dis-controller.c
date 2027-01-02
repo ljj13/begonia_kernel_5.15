@@ -15,6 +15,7 @@
 #include "mt6785-dis-controller.h"
 #include "mt6785-dis-pll.h"
 #include "mt6785-dis-power.h"
+#include "mt6785-mm-bus.h"
 #include "mt6785-mm-hold.h"
 
 /* One physical DIS. Never devm-manage the clock or retry a partial wake. */
@@ -146,11 +147,16 @@ static bool mm_hold_requested;
 static int dis_pin_result = -EAGAIN;
 static struct mt6785_mm_hold mm_hold;
 static int mm_hold_result = -EAGAIN;
+static bool mm_bus_requested;
+static struct mt6785_mm_bus mm_bus;
+static int mm_bus_result = -EAGAIN;
 
 module_param_named(dis_pin, dis_pin_requested, bool, 0400);
 MODULE_PARM_DESC(dis_pin, "Begonia lab: take one validated inherited MM clock vote");
 module_param_named(mm_hold, mm_hold_requested, bool, 0400);
 MODULE_PARM_DESC(mm_hold, "Begonia lab: also request the inherited DIS SPM power-on latch (implies dis_pin)");
+module_param_named(mm_bus, mm_bus_requested, bool, 0400);
+MODULE_PARM_DESC(mm_bus, "Begonia lab: issue inherited MM bus release writes after pin and hold (implies both)");
 
 int mt6785_dis_inherit_result(void)
 {
@@ -160,6 +166,11 @@ int mt6785_dis_inherit_result(void)
 int mt6785_mm_hold_result(void)
 {
 	return mm_hold_result;
+}
+
+int mt6785_mm_bus_result(void)
+{
+	return mm_bus_result;
 }
 
 void mt6785_mm_hold_show(struct seq_file *m)
@@ -175,6 +186,32 @@ void mt6785_mm_hold_show(struct seq_file *m)
 	seq_printf(m, "mm_hold_v1 rc=%d phase=%s before=%08x after=%08x sta=%08x/%08x\n",
 		   mm_hold_result, name, mm_hold.ctl_before,
 		   mm_hold.ctl_after, mm_hold.sta, mm_hold.sta2);
+}
+
+void mt6785_mm_bus_show(struct seq_file *m)
+{
+	static const char * const names[] = {
+		"idle", "checking", "releasing", "verifying", "issued", "error",
+	};
+	const char *name = "invalid";
+
+	if (mm_bus.phase >= MT6785_MM_BUS_IDLE &&
+	    mm_bus.phase <= MT6785_MM_BUS_ERROR)
+		name = names[mm_bus.phase];
+	seq_printf(m, "mm_bus_v1 rc=%d phase=%s writes=%u\n", mm_bus_result,
+		   name, mm_bus.writes);
+	seq_printf(m, "mm_bus_way ctl=%08x/%08x sta=%08x/%08x\n",
+		   mm_bus.way_before, mm_bus.way_after,
+		   mm_bus.way_sta_before, mm_bus.way_sta_after);
+	seq_printf(m, "mm_bus_clamp=%08x/%08x mm=%08x/%08x/%08x/%08x\n",
+		   mm_bus.clamp_before, mm_bus.clamp_after,
+		   mm_bus.mm_req_before, mm_bus.mm_ack_before,
+		   mm_bus.mm_req_after, mm_bus.mm_ack_after);
+	seq_printf(m, "mm_bus_axi=%08x/%08x/%08x/%08x ext=%08x/%08x/%08x/%08x\n",
+		   mm_bus.axi_req_before, mm_bus.axi_ack_before,
+		   mm_bus.axi_req_after, mm_bus.axi_ack_after,
+		   mm_bus.ext_req_before, mm_bus.ext_ack_before,
+		   mm_bus.ext_req_after, mm_bus.ext_ack_after);
 }
 
 struct dis_mm_live {
@@ -233,13 +270,82 @@ out_top:
 	return ret;
 }
 
+static void __iomem *dis_map_scp_page(struct device_node *scpsys, int index,
+				      resource_size_t start)
+{
+	struct resource r;
+
+	if (of_address_to_resource(scpsys, index, &r) || r.start != start ||
+	    resource_type(&r) != IORESOURCE_MEM || resource_size(&r) != 0x1000)
+		return ERR_PTR(-EINVAL);
+	return ioremap(start, 0x1000) ?: ERR_PTR(-ENOMEM);
+}
+
+static int dis_mm_bus_release(struct device_node *topckgen,
+			      struct device_node *scpsys)
+{
+	struct resource t;
+	struct dis_mm_live live;
+	void __iomem *top, *spm, *cfg, *status, *smi;
+	int ret;
+
+	if (!topckgen || !scpsys || !of_device_is_available(topckgen) ||
+	    !of_device_is_available(scpsys) ||
+	    (!of_device_is_compatible(topckgen, "mediatek,topckgen") &&
+	     !of_device_is_compatible(topckgen, "mediatek,mt6785-topckgen")) ||
+	    !of_device_is_compatible(scpsys, "mediatek,scpsys") ||
+	    of_address_to_resource(topckgen, 0, &t) || t.start != 0x10000000 ||
+	    resource_type(&t) != IORESOURCE_MEM || resource_size(&t) != 0x1000)
+		return -EINVAL;
+	top = ioremap(t.start, resource_size(&t));
+	if (!top)
+		return -ENOMEM;
+	spm = dis_map_scp_page(scpsys, 1, 0x10006000);
+	cfg = dis_map_scp_page(scpsys, 0, 0x10001000);
+	status = dis_map_scp_page(scpsys, 2, 0x1020e000);
+	smi = dis_map_scp_page(scpsys, 4, 0x14019000);
+	if (IS_ERR(spm) || IS_ERR(cfg) || IS_ERR(status) || IS_ERR(smi)) {
+		ret = IS_ERR(spm) ? PTR_ERR(spm) : IS_ERR(cfg) ? PTR_ERR(cfg) :
+		      IS_ERR(status) ? PTR_ERR(status) : PTR_ERR(smi);
+	} else {
+		mutex_lock(&dis_lock);
+		if (!dis_mm || dis_error || mm_hold.phase != MT6785_MM_HOLD_HELD ||
+		    mm_hold.error) {
+			ret = -EAGAIN;
+		} else {
+			live.mm = dis_mm;
+			live.top = top;
+			live.spm = spm;
+			live.rate = clk_get_rate(dis_mm);
+			ret = mt6785_mm_bus_release_inherited(&mm_bus, cfg, status,
+							      smi, dis_mm_live_check,
+							      &live);
+		}
+		mutex_unlock(&dis_lock);
+	}
+	if (!IS_ERR(smi))
+		iounmap(smi);
+	if (!IS_ERR(status))
+		iounmap(status);
+	if (!IS_ERR(cfg))
+		iounmap(cfg);
+	if (!IS_ERR(spm))
+		iounmap(spm);
+	iounmap(top);
+	return ret;
+}
+
 static int __init dis_inherit_pin_init(void)
 {
 	struct device_node *top = NULL, *scp = NULL;
-	int ret, hold_ret = -EAGAIN;
+	int ret, hold_ret = -EAGAIN, bus_ret = -EAGAIN;
 
-	if (!dis_pin_requested && !mm_hold_requested)
+	if (!dis_pin_requested && !mm_hold_requested && !mm_bus_requested)
 		return 0;
+	if (mm_hold_requested || mm_bus_requested)
+		dis_pin_requested = true;
+	if (mm_bus_requested)
+		mm_hold_requested = true;
 	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
 	if (!top)
 		top = of_find_compatible_node(NULL, NULL, "mediatek,topckgen");
@@ -252,13 +358,31 @@ static int __init dis_inherit_pin_init(void)
 		hold_ret = dis_mm_hold_inherited(top, scp);
 	else if (mm_hold_requested)
 		hold_ret = ret;
+	if (mm_bus_requested) {
+		if (!ret && !hold_ret)
+			bus_ret = dis_mm_bus_release(top, scp);
+		else
+			bus_ret = ret ?: hold_ret;
+	}
 	of_node_put(scp);
 	of_node_put(top);
 	dis_pin_result = ret;
 	mm_hold_result = hold_ret;
+	mm_bus_result = bus_ret;
 	pr_info("begonia-dis-inherit: pin_requested=%d rc=%d hold_requested=%d hold_rc=%d hold_before=%08x hold_after=%08x\n",
 		dis_pin_requested, ret, mm_hold_requested, hold_ret,
 		mm_hold.ctl_before, mm_hold.ctl_after);
+	pr_info("begonia-mm-bus: requested=%d rc=%d writes=%u way=%08x/%08x sta=%08x/%08x clamp=%08x/%08x\n",
+		mm_bus_requested, bus_ret, mm_bus.writes, mm_bus.way_before,
+		mm_bus.way_after, mm_bus.way_sta_before, mm_bus.way_sta_after,
+		mm_bus.clamp_before, mm_bus.clamp_after);
+	pr_info("begonia-mm-bus: axi=%08x/%08x/%08x/%08x ext=%08x/%08x/%08x/%08x mm=%08x/%08x/%08x/%08x\n",
+		mm_bus.axi_req_before, mm_bus.axi_ack_before,
+		mm_bus.axi_req_after, mm_bus.axi_ack_after,
+		mm_bus.ext_req_before, mm_bus.ext_ack_before,
+		mm_bus.ext_req_after, mm_bus.ext_ack_after,
+		mm_bus.mm_req_before, mm_bus.mm_ack_before,
+		mm_bus.mm_req_after, mm_bus.mm_ack_after);
 	return 0;
 }
 late_initcall(dis_inherit_pin_init);

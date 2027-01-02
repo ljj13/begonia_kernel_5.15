@@ -1,0 +1,426 @@
+From e90403fc5b6f94d20cbdec25872eebc2ee7e9e7e Mon Sep 17 00:00:00 2001
+From: Begonia Port <port@local>
+Date: Sat, 2 Jan 2027 15:49:52 +0800
+Subject: [PATCH] soc: mediatek: release inherited MM bus protections after
+ verified DIS hold
+
+Add opt-in mt6785_dis_controller.mm_bus=1 tier which validates the inherited MM WAY/NAO and TOPAXI request state, performs the five upstream reverse-order W1C releases only after pin and hold evidence, polls acknowledgements and latches any ambiguous post-write failure. Expose bounded register snapshots through the existing diagnostic proc interface. This does not claim exclusive ownership of shared SMI/clock regions or cold-initialize MM power.
+---
+ drivers/soc/mediatek/begonia_boot_state.c    |   1 +
+ drivers/soc/mediatek/mt6785-dis-controller.c | 128 ++++++++++++-
+ drivers/soc/mediatek/mt6785-dis-controller.h |   4 +
+ drivers/soc/mediatek/mt6785-mm-bus.h         | 180 +++++++++++++++++++
+ 4 files changed, 311 insertions(+), 2 deletions(-)
+ create mode 100644 drivers/soc/mediatek/mt6785-mm-bus.h
+
+diff --git a/drivers/soc/mediatek/begonia_boot_state.c b/drivers/soc/mediatek/begonia_boot_state.c
+index 72cd47ae0..2e8ef633a 100644
+--- a/drivers/soc/mediatek/begonia_boot_state.c
++++ b/drivers/soc/mediatek/begonia_boot_state.c
+@@ -601,6 +601,7 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
+ #ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
+ 	seq_printf(m, "dis_pin_v1 rc=%d\n", mt6785_dis_inherit_result());
+ 	mt6785_mm_hold_show(m);
++	mt6785_mm_bus_show(m);
+ #endif
+ #endif
+ 	return 0;
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.c b/drivers/soc/mediatek/mt6785-dis-controller.c
+index 0c85772f4..b90f2fca8 100644
+--- a/drivers/soc/mediatek/mt6785-dis-controller.c
++++ b/drivers/soc/mediatek/mt6785-dis-controller.c
+@@ -15,6 +15,7 @@
+ #include "mt6785-dis-controller.h"
+ #include "mt6785-dis-pll.h"
+ #include "mt6785-dis-power.h"
++#include "mt6785-mm-bus.h"
+ #include "mt6785-mm-hold.h"
+ 
+ /* One physical DIS. Never devm-manage the clock or retry a partial wake. */
+@@ -146,11 +147,16 @@ static bool mm_hold_requested;
+ static int dis_pin_result = -EAGAIN;
+ static struct mt6785_mm_hold mm_hold;
+ static int mm_hold_result = -EAGAIN;
++static bool mm_bus_requested;
++static struct mt6785_mm_bus mm_bus;
++static int mm_bus_result = -EAGAIN;
+ 
+ module_param_named(dis_pin, dis_pin_requested, bool, 0400);
+ MODULE_PARM_DESC(dis_pin, "Begonia lab: take one validated inherited MM clock vote");
+ module_param_named(mm_hold, mm_hold_requested, bool, 0400);
+ MODULE_PARM_DESC(mm_hold, "Begonia lab: also request the inherited DIS SPM power-on latch (implies dis_pin)");
++module_param_named(mm_bus, mm_bus_requested, bool, 0400);
++MODULE_PARM_DESC(mm_bus, "Begonia lab: release inherited MM bus protections after pin and hold (implies both)");
+ 
+ int mt6785_dis_inherit_result(void)
+ {
+@@ -162,6 +168,11 @@ int mt6785_mm_hold_result(void)
+ 	return mm_hold_result;
+ }
+ 
++int mt6785_mm_bus_result(void)
++{
++	return mm_bus_result;
++}
++
+ void mt6785_mm_hold_show(struct seq_file *m)
+ {
+ 	static const char * const names[] = {
+@@ -177,6 +188,32 @@ void mt6785_mm_hold_show(struct seq_file *m)
+ 		   mm_hold.ctl_after, mm_hold.sta, mm_hold.sta2);
+ }
+ 
++void mt6785_mm_bus_show(struct seq_file *m)
++{
++	static const char * const names[] = {
++		"idle", "checking", "releasing", "verifying", "released", "error",
++	};
++	const char *name = "invalid";
++
++	if (mm_bus.phase >= MT6785_MM_BUS_IDLE &&
++	    mm_bus.phase <= MT6785_MM_BUS_ERROR)
++		name = names[mm_bus.phase];
++	seq_printf(m, "mm_bus_v1 rc=%d phase=%s writes=%u\n", mm_bus_result,
++		   name, mm_bus.writes);
++	seq_printf(m, "mm_bus_way ctl=%08x/%08x sta=%08x/%08x\n",
++		   mm_bus.way_before, mm_bus.way_after,
++		   mm_bus.way_sta_before, mm_bus.way_sta_after);
++	seq_printf(m, "mm_bus_clamp=%08x/%08x mm=%08x/%08x/%08x/%08x\n",
++		   mm_bus.clamp_before, mm_bus.clamp_after,
++		   mm_bus.mm_req_before, mm_bus.mm_ack_before,
++		   mm_bus.mm_req_after, mm_bus.mm_ack_after);
++	seq_printf(m, "mm_bus_axi=%08x/%08x/%08x/%08x ext=%08x/%08x/%08x/%08x\n",
++		   mm_bus.axi_req_before, mm_bus.axi_ack_before,
++		   mm_bus.axi_req_after, mm_bus.axi_ack_after,
++		   mm_bus.ext_req_before, mm_bus.ext_ack_before,
++		   mm_bus.ext_req_after, mm_bus.ext_ack_after);
++}
++
+ struct dis_mm_live {
+ 	struct clk *mm;
+ 	void __iomem *top;
+@@ -233,13 +270,82 @@ static int dis_mm_hold_inherited(struct device_node *topckgen,
+ 	return ret;
+ }
+ 
++static void __iomem *dis_map_scp_page(struct device_node *scpsys, int index,
++				      resource_size_t start)
++{
++	struct resource r;
++
++	if (of_address_to_resource(scpsys, index, &r) || r.start != start ||
++	    resource_type(&r) != IORESOURCE_MEM || resource_size(&r) != 0x1000)
++		return ERR_PTR(-EINVAL);
++	return ioremap(start, 0x1000) ?: ERR_PTR(-ENOMEM);
++}
++
++static int dis_mm_bus_release(struct device_node *topckgen,
++			      struct device_node *scpsys)
++{
++	struct resource t;
++	struct dis_mm_live live;
++	void __iomem *top, *spm, *cfg, *status, *smi;
++	int ret;
++
++	if (!topckgen || !scpsys || !of_device_is_available(topckgen) ||
++	    !of_device_is_available(scpsys) ||
++	    (!of_device_is_compatible(topckgen, "mediatek,topckgen") &&
++	     !of_device_is_compatible(topckgen, "mediatek,mt6785-topckgen")) ||
++	    !of_device_is_compatible(scpsys, "mediatek,scpsys") ||
++	    of_address_to_resource(topckgen, 0, &t) || t.start != 0x10000000 ||
++	    resource_type(&t) != IORESOURCE_MEM || resource_size(&t) != 0x1000)
++		return -EINVAL;
++	top = ioremap(t.start, resource_size(&t));
++	if (!top)
++		return -ENOMEM;
++	spm = dis_map_scp_page(scpsys, 1, 0x10006000);
++	cfg = dis_map_scp_page(scpsys, 0, 0x10001000);
++	status = dis_map_scp_page(scpsys, 2, 0x1020e000);
++	smi = dis_map_scp_page(scpsys, 4, 0x14019000);
++	if (IS_ERR(spm) || IS_ERR(cfg) || IS_ERR(status) || IS_ERR(smi)) {
++		ret = IS_ERR(spm) ? PTR_ERR(spm) : IS_ERR(cfg) ? PTR_ERR(cfg) :
++		      IS_ERR(status) ? PTR_ERR(status) : PTR_ERR(smi);
++	} else {
++		mutex_lock(&dis_lock);
++		if (!dis_mm || dis_error || mm_hold.phase != MT6785_MM_HOLD_HELD ||
++		    mm_hold.error) {
++			ret = -EAGAIN;
++		} else {
++			live.mm = dis_mm;
++			live.top = top;
++			live.spm = spm;
++			live.rate = clk_get_rate(dis_mm);
++			ret = mt6785_mm_bus_release_inherited(&mm_bus, cfg, status,
++							      smi, dis_mm_live_check,
++							      &live);
++		}
++		mutex_unlock(&dis_lock);
++	}
++	if (!IS_ERR(smi))
++		iounmap(smi);
++	if (!IS_ERR(status))
++		iounmap(status);
++	if (!IS_ERR(cfg))
++		iounmap(cfg);
++	if (!IS_ERR(spm))
++		iounmap(spm);
++	iounmap(top);
++	return ret;
++}
++
+ static int __init dis_inherit_pin_init(void)
+ {
+ 	struct device_node *top = NULL, *scp = NULL;
+-	int ret, hold_ret = -EAGAIN;
++	int ret, hold_ret = -EAGAIN, bus_ret = -EAGAIN;
+ 
+-	if (!dis_pin_requested && !mm_hold_requested)
++	if (!dis_pin_requested && !mm_hold_requested && !mm_bus_requested)
+ 		return 0;
++	if (mm_hold_requested || mm_bus_requested)
++		dis_pin_requested = true;
++	if (mm_bus_requested)
++		mm_hold_requested = true;
+ 	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
+ 	if (!top)
+ 		top = of_find_compatible_node(NULL, NULL, "mediatek,topckgen");
+@@ -252,13 +358,31 @@ static int __init dis_inherit_pin_init(void)
+ 		hold_ret = dis_mm_hold_inherited(top, scp);
+ 	else if (mm_hold_requested)
+ 		hold_ret = ret;
++	if (mm_bus_requested) {
++		if (!ret && !hold_ret)
++			bus_ret = dis_mm_bus_release(top, scp);
++		else
++			bus_ret = ret ?: hold_ret;
++	}
+ 	of_node_put(scp);
+ 	of_node_put(top);
+ 	dis_pin_result = ret;
+ 	mm_hold_result = hold_ret;
++	mm_bus_result = bus_ret;
+ 	pr_info("begonia-dis-inherit: pin_requested=%d rc=%d hold_requested=%d hold_rc=%d hold_before=%08x hold_after=%08x\n",
+ 		dis_pin_requested, ret, mm_hold_requested, hold_ret,
+ 		mm_hold.ctl_before, mm_hold.ctl_after);
++	pr_info("begonia-mm-bus: requested=%d rc=%d writes=%u way=%08x/%08x sta=%08x/%08x clamp=%08x/%08x\n",
++		mm_bus_requested, bus_ret, mm_bus.writes, mm_bus.way_before,
++		mm_bus.way_after, mm_bus.way_sta_before, mm_bus.way_sta_after,
++		mm_bus.clamp_before, mm_bus.clamp_after);
++	pr_info("begonia-mm-bus: axi=%08x/%08x/%08x/%08x ext=%08x/%08x/%08x/%08x mm=%08x/%08x/%08x/%08x\n",
++		mm_bus.axi_req_before, mm_bus.axi_ack_before,
++		mm_bus.axi_req_after, mm_bus.axi_ack_after,
++		mm_bus.ext_req_before, mm_bus.ext_ack_before,
++		mm_bus.ext_req_after, mm_bus.ext_ack_after,
++		mm_bus.mm_req_before, mm_bus.mm_ack_before,
++		mm_bus.mm_req_after, mm_bus.mm_ack_after);
+ 	return 0;
+ }
+ late_initcall(dis_inherit_pin_init);
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.h b/drivers/soc/mediatek/mt6785-dis-controller.h
+index a578b85aa..d5dc7656a 100644
+--- a/drivers/soc/mediatek/mt6785-dis-controller.h
++++ b/drivers/soc/mediatek/mt6785-dis-controller.h
+@@ -35,10 +35,14 @@ int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
+ int mt6785_dis_inherit_result(void);
+ int mt6785_mm_hold_result(void);
+ void mt6785_mm_hold_show(struct seq_file *m);
++int mt6785_mm_bus_result(void);
++void mt6785_mm_bus_show(struct seq_file *m);
+ #else
+ static inline int mt6785_dis_inherit_result(void) { return -ENODEV; }
+ static inline int mt6785_mm_hold_result(void) { return -ENODEV; }
+ static inline void mt6785_mm_hold_show(struct seq_file *m) {}
++static inline int mt6785_mm_bus_result(void) { return -ENODEV; }
++static inline void mt6785_mm_bus_show(struct seq_file *m) {}
+ #endif
+ 
+ #endif
+diff --git a/drivers/soc/mediatek/mt6785-mm-bus.h b/drivers/soc/mediatek/mt6785-mm-bus.h
+new file mode 100644
+index 000000000..0629504ac
+--- /dev/null
++++ b/drivers/soc/mediatek/mt6785-mm-bus.h
+@@ -0,0 +1,180 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef MT6785_MM_BUS_H
++#define MT6785_MM_BUS_H
++
++#include <linux/bits.h>
++#include <linux/iopoll.h>
++#include <linux/io.h>
++#include <linux/types.h>
++
++/*
++ * Inherited MM bus-protection release, following the reverse order of the
++ * MT6785 MM domain in the upstream mtk-pm-domains data. This is deliberately
++ * narrower than the cold-start path: it never enables clocks, toggles a WAY
++ * control, changes a power-domain bit or reprograms SMI.
++ *
++ * cfg   = SCPSYS reg[0], 0x10001000 (INFRA)
++ * status = SCPSYS reg[2], 0x1020e000 (INFRA NAO completion)
++ * smi   = SCPSYS reg[4], 0x14019000 (SMI COMMON CLAMP)
++ */
++enum mt6785_mm_bus_phase {
++	MT6785_MM_BUS_IDLE,
++	MT6785_MM_BUS_CHECKING,
++	MT6785_MM_BUS_RELEASING,
++	MT6785_MM_BUS_VERIFYING,
++	MT6785_MM_BUS_RELEASED,
++	MT6785_MM_BUS_ERROR,
++};
++
++struct mt6785_mm_bus {
++	enum mt6785_mm_bus_phase phase;
++	int error;
++	unsigned int writes;
++	u32 way_before, way_after;
++	u32 way_sta_before, way_sta_after;
++	u32 clamp_before, clamp_after;
++	u32 axi_req_before, axi_ack_before;
++	u32 axi_req_after, axi_ack_after;
++	u32 ext_req_before, ext_ack_before;
++	u32 ext_req_after, ext_ack_after;
++	u32 mm_req_before, mm_ack_before;
++	u32 mm_req_after, mm_ack_after;
++};
++
++typedef int (*mt6785_mm_bus_live_fn)(void *context);
++
++/*
++ * Adopt the already-running MM protection state. The live callback must
++ * prove that the caller owns the MM clock and inherited DIS supply; it must
++ * not touch bus-protection registers. Both WAY enables must already be on.
++ * No request latch may be active, and at least the MM TOPAXI barriers must
++ * still be asserted before the first write.
++ *
++ * The two WAY_EN entries of the upstream MM domain are inverted. They are
++ * already enabled here, so this helper only verifies their control and NAO
++ * completion bits and does not perform their set/update writes. The five
++ * normal W1C releases remain in upstream reverse order. The reference
++ * code does not wait for the normal clear acknowledgements; this helper
++ * additionally verifies the final state with a bounded poll.
++ *
++ * After the first write every failure is latched. There is no rollback or
++ * retry: the caller must keep all clocks and power references pinned and
++ * reconcile the hardware state. A successful repeat returns -EALREADY.
++ * This is not exclusive ownership of overlapping peers or proof that the
++ * SMI/MMM path is clocked or accessible.
++ */
++static inline int mt6785_mm_bus_release_inherited(struct mt6785_mm_bus *bus,
++						   void __iomem *cfg,
++						   void __iomem *status,
++						   void __iomem *smi,
++						   mt6785_mm_bus_live_fn live,
++						   void *context)
++{
++	const u32 axi = GENMASK(11, 10) | BIT(6);
++	const u32 ext = GENMASK(17, 16);
++	const u32 clamp = GENMASK(7, 0) & ~BIT(5);
++	const u32 mm = GENMASK(5, 0) & ~BIT(2);
++	u32 v, way, way_sta;
++	int ret;
++
++	if (!bus || !cfg || !status || !smi || !live ||
++	    cfg == status || cfg == smi || status == smi)
++		return -EINVAL;
++	if (bus->phase != MT6785_MM_BUS_IDLE)
++		return bus->error ?: -EALREADY;
++
++	bus->phase = MT6785_MM_BUS_CHECKING;
++	ret = live(context);
++	if (ret)
++		goto refuse;
++
++	way = readl(cfg + 0x200) & BIT(6);
++	way |= readl(cfg + 0x234) & BIT(5);
++	way_sta = readl(status + 0x28) & BIT(14);
++	way_sta |= readl(status) & BIT(24);
++	bus->way_before = way;
++	bus->way_sta_before = way_sta;
++	bus->axi_req_before = readl(cfg + 0x220) & axi;
++	bus->axi_ack_before = readl(cfg + 0x228) & axi;
++	bus->ext_req_before = readl(cfg + 0x250) & ext;
++	bus->ext_ack_before = readl(cfg + 0x258) & ext;
++	bus->mm_req_before = readl(cfg + 0x2d0) & mm;
++	bus->mm_ack_before = readl(cfg + 0x2ec) & mm;
++	bus->clamp_before = readl(smi + 0x3c0) & clamp;
++
++	if (way != (BIT(6) | BIT(5)) || way_sta != (BIT(14) | BIT(24)) ||
++	    bus->axi_req_before || bus->ext_req_before ||
++	    bus->mm_req_before || bus->mm_ack_before != mm)
++		goto refuse;
++	ret = live(context);
++	if (ret)
++		goto refuse;
++
++	/* Reverse of upstream bp_cfg[6..0], omitting the two already-on
++	 * inverted WAY_EN entries. W1C aliases only; never overwrite CTL.
++	 */
++	bus->phase = MT6785_MM_BUS_RELEASING;
++	writel(BIT(6), cfg + 0x2a4);
++	bus->writes++;
++	writel(GENMASK(11, 10), cfg + 0x2a4);
++	bus->writes++;
++	writel(ext, cfg + 0x2ac);
++	bus->writes++;
++	writel(clamp, smi + 0x3c8);
++	bus->writes++;
++	writel(mm, cfg + 0x2d8);
++	bus->writes++;
++
++	bus->phase = MT6785_MM_BUS_VERIFYING;
++	ret = readl_poll_timeout(cfg + 0x228, v, !(v & axi), 10, 100000);
++	if (!ret)
++		ret = readl_poll_timeout(cfg + 0x258, v, !(v & ext), 10, 100000);
++	if (!ret)
++		ret = readl_poll_timeout(smi + 0x3c0, v, !(v & clamp), 10, 100000);
++	if (!ret)
++		ret = readl_poll_timeout(cfg + 0x2ec, v, !(v & mm), 10, 100000);
++	if (!ret)
++		ret = live(context);
++	if (!ret) {
++		/* A protection request arriving during the transition must make
++		 * adoption fail rather than be mistaken for a clean release.
++		 */
++		if ((readl(cfg + 0x220) & axi) ||
++		    (readl(cfg + 0x250) & ext) ||
++		    (readl(cfg + 0x2d0) & mm))
++			ret = -EBUSY;
++	}
++	bus->axi_req_after = readl(cfg + 0x220) & axi;
++	bus->axi_ack_after = readl(cfg + 0x228) & axi;
++	bus->ext_req_after = readl(cfg + 0x250) & ext;
++	bus->ext_ack_after = readl(cfg + 0x258) & ext;
++	bus->clamp_after = readl(smi + 0x3c0) & clamp;
++	bus->mm_req_after = readl(cfg + 0x2d0) & mm;
++	bus->mm_ack_after = readl(cfg + 0x2ec) & mm;
++	bus->way_after = (readl(cfg + 0x200) & BIT(6)) |
++			 (readl(cfg + 0x234) & BIT(5));
++	bus->way_sta_after = (readl(status + 0x28) & BIT(14)) |
++			     (readl(status) & BIT(24));
++	if (!ret &&
++	    (bus->axi_req_after || bus->axi_ack_after ||
++	     bus->ext_req_after || bus->ext_ack_after ||
++	     bus->clamp_after || bus->mm_req_after || bus->mm_ack_after ||
++	     bus->way_after != way || bus->way_sta_after != way_sta))
++		ret = -EIO;
++	if (!ret) {
++		bus->phase = MT6785_MM_BUS_RELEASED;
++		return 0;
++	}
++	bus->error = ret;
++	bus->phase = MT6785_MM_BUS_ERROR;
++	return ret;
++
++refuse:
++	/* No write occurred: keep the object reusable, but report the
++	 * precondition error to the caller without modifying hardware.
++	 */
++	bus->phase = MT6785_MM_BUS_IDLE;
++	return ret ?: -EBUSY;
++}
++
++#endif
+-- 
+2.43.0
+

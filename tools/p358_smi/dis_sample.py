@@ -122,6 +122,80 @@ def pin_observation(data):
     return f'pinned votes={votes} ' + pll[0].decode('ascii')
 
 
+HOLD = re.compile(rb'mm_hold_v1 rc=(-?[0-9]{1,5}) phase=([a-z-]+) '
+                  rb'before=([0-9a-f]{8}) after=([0-9a-f]{8}) '
+                  rb'sta=([0-9a-f]{8})/([0-9a-f]{8})')
+
+
+def hold_observation(data):
+    """The inherited DIS hold is positive only when it explicitly reached held."""
+    lines = [x for x in data.splitlines() if x.startswith(b'mm_hold_')]
+    if len(lines) != 1 or not (m := HOLD.fullmatch(lines[0])):
+        return 'invalid-or-missing-mm-hold'
+    rc = int(m.group(1))
+    phase, before, after, sta, sta2 = (
+        m.group(2).decode('ascii'), *(int(x, 16) for x in m.groups()[2:]))
+    if rc:
+        return f'mm-hold-error={rc} phase={phase}'
+    if (phase != 'held' or (before & 0x111f) != 0xd or
+            (after & 0x111f) != 0xd or not (sta & 8 and sta2 & 8)):
+        return f'mm-hold-not-held phase={phase} before={before:#010x} after={after:#010x}'
+    return f'held request-bits=0xd before={before:#010x} after={after:#010x}'
+
+
+BUS = re.compile(rb'mm_bus_v1 rc=(-?[0-9]{1,5}) phase=([a-z-]+) writes=([0-9]{1,3})')
+BUS_WAY = re.compile(rb'mm_bus_way ctl=([0-9a-f]{8})/([0-9a-f]{8}) '
+                     rb'sta=([0-9a-f]{8})/([0-9a-f]{8})')
+BUS_CLAMP = re.compile(rb'mm_bus_clamp=([0-9a-f]{8})/([0-9a-f]{8}) '
+                       rb'mm=([0-9a-f]{8})/([0-9a-f]{8})/([0-9a-f]{8})/([0-9a-f]{8})')
+BUS_BARRIER = re.compile(rb'mm_bus_axi=([0-9a-f]{8})/([0-9a-f]{8})/([0-9a-f]{8})/([0-9a-f]{8}) '
+                         rb'ext=([0-9a-f]{8})/([0-9a-f]{8})/([0-9a-f]{8})/([0-9a-f]{8})')
+
+
+def bus_observation(data):
+    """Validate five BUS_PROT_WR_IGN writes; never invent a clear ACK."""
+    def one(prefix, pattern):
+        rows = [x for x in data.splitlines() if x.startswith(prefix)]
+        return pattern.fullmatch(rows[0]) if len(rows) == 1 else None
+
+    top = one(b'mm_bus_v1 ', BUS)
+    way = one(b'mm_bus_way ', BUS_WAY)
+    clamp = one(b'mm_bus_clamp=', BUS_CLAMP)
+    barrier = one(b'mm_bus_axi=', BUS_BARRIER)
+    total = sum(x.startswith(b'mm_bus_') for x in data.splitlines())
+    if total != 4 or not all((top, way, clamp, barrier)):
+        return 'invalid-or-missing-mm-bus'
+    rc, phase, writes = int(top.group(1)), top.group(2).decode('ascii'), int(top.group(3))
+    vals = lambda m: tuple(int(x, 16) for x in m.groups())
+    wb, wa, wsb, wsa = vals(way)
+    cb, ca, mr0, ma0, mr1, ma1 = vals(clamp)
+    ar0, aa0, ar1, aa1, er0, ea0, er1, ea1 = vals(barrier)
+    if rc:
+        return f'mm-bus-error={rc} phase={phase} writes={writes}'
+    if phase != 'issued' or writes != 5:
+        return f'mm-bus-not-issued phase={phase} writes={writes}'
+    if cb & ~0xdf or ca & ~0xdf:
+        return f'mm-bus-clamp-unexpected-bits before={cb:#x} after={ca:#x}'
+    if not (wb == wa == 0x60 and wsb == wsa == 0x01004000):
+        return f'mm-bus-way-changed ctl={wb:#x}/{wa:#x} sta={wsb:#x}/{wsa:#x}'
+    if ar0 or er0 or mr0:
+        return (f'mm-bus-precondition-request before axi={ar0:#x} ext={er0:#x} mm={mr0:#x}')
+    if ma0 != 0x3b:
+        return f'mm-bus-mm-mismatch before={mr0:#x}/{ma0:#x} after={mr1:#x}/{ma1:#x}'
+    if ma1 not in (0, 0x3b):
+        return f'mm-bus-mm-ack-unexpected after={ma1:#x}'
+    if ar1 or er1 or mr1:
+        return (f'mm-bus-active-request after axi={ar1:#x} ext={er1:#x} mm={mr1:#x}')
+    if (aa1 & ~aa0) or (ea1 & ~ea0):
+        return (f'mm-bus-new-ack axi={aa0:#x}->{aa1:#x} ext={ea0:#x}->{ea1:#x}')
+    sticky = 'issued-no-clear-ack' if ma1 else 'issued-ack-cleared'
+    clamp = 'clamp-cleared' if ca == 0 else f'clamp-unconfirmed={ca:#x}'
+    return (f'{sticky} writes={writes} way={wb:#x}/{wa:#x} way-sta={wsb:#x}/{wsa:#x} '
+            f'{clamp} mm={mr0:#x}/{ma0:#x}->{mr1:#x}/{ma1:#x} '
+            f'axi-before={ar0:#x}/{aa0:#x} ext-before={er0:#x}/{ea0:#x} '
+            'axi-ext-after=0/0')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)

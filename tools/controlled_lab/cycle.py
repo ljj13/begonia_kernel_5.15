@@ -76,20 +76,31 @@ def attempt(db, root, docs, serial, candidate, original, execute):
                   'restoration not verified')
         print('closed: full stock readback and health verified')
         if dis:
-            from ..p358_smi.dis_sample import classify, compare_captures, pin_observation, pll_observation
+            from ..p358_smi.dis_sample import (bus_observation, classify,
+                compare_captures, hold_observation, pin_observation, pll_observation)
             captures = [p.read_bytes() if p.is_file() else b''
                         for p in (root/'capture/begonia_boot_state.out',root/'capture/later-boot-state.out')]
             verdict = compare_captures(*captures, version=diagnostic.DIS_PROTOCOL[exp['mode']])
             print('DIS observations:', [classify(data) for data in captures], verdict, flush=True)
-            if exp['mode'] in ('dis166', 'dis167', 'dis169', 'dis170', 'dis171', 'dis172', 'dis173'):
+            if exp['mode'] in ('dis166', 'dis167', 'dis169', 'dis170', 'dis171', 'dis172', 'dis173', 'dis174', 'dis175'):
                 pll = [pll_observation(data) for data in captures]
                 print('PLL observations:', pll, flush=True)
                 if pll[0] != pll[1] or not pll[0].startswith('consistent '):
                     return 2
-            if exp['mode'] in ('dis169', 'dis170', 'dis171', 'dis172', 'dis173'):
+            if exp['mode'] in ('dis169', 'dis170', 'dis171', 'dis172', 'dis173', 'dis174', 'dis175'):
                 pin = [pin_observation(data) for data in captures]
                 print('PIN observations:', pin, flush=True)
                 if pin[0] != pin[1] or not pin[0].startswith('pinned '):
+                    return 2
+            if exp['mode'] in ('dis172', 'dis173', 'dis174', 'dis175'):
+                hold = [hold_observation(data) for data in captures]
+                print('MM HOLD observations:', hold, flush=True)
+                if hold[0] != hold[1] or not hold[0].startswith('held '):
+                    return 2
+            if exp['mode'] in ('dis174', 'dis175'):
+                bus = [bus_observation(data) for data in captures]
+                print('MM BUS observations:', bus, flush=True)
+                if bus[0] != bus[1] or not bus[0].startswith(('issued-no-clear-ack ', 'issued-ack-cleared ')):
                     return 2
             return 0 if ack and verdict == 'stable' else 2
         # A closed journal says nothing about transport quality. Check only
@@ -119,7 +130,9 @@ def main():
                'rehearse-c170':'dis170', 'run-c170':'dis170',
                'rehearse-c171':'dis171', 'run-c171':'dis171',
                'rehearse-c172':'dis172', 'run-c172':'dis172',
-               'rehearse-c173':'dis173', 'run-c173':'dis173'}
+               'rehearse-c173':'dis173', 'run-c173':'dis173',
+               'rehearse-c174':'dis174', 'run-c174':'dis174',
+               'rehearse-c175':'dis175', 'run-c175':'dis175'}
     p.add_argument('action', choices=actions)
     p.add_argument('serial')
     for name in ('parent', 'platform', 'node', 'candidate', 'original'):

@@ -1,0 +1,134 @@
+From 1df3ad1d6c6431d33e5136f2167fad0500745882 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 16:23:52 +0800
+Subject: [PATCH] soc: mediatek: do not wait for ignored MM clear
+ acknowledgements
+
+BUS_PROT_WR_IGN intentionally does not poll normal clear acknowledgements. C174 issued all five reverse-order releases only after inherited pin and hold, but then latched -ETIMEDOUT because MM STA1 stayed 0x3b. Drop the unsupported polling and report the truthful issued phase with sticky status preserved. Still require stable WAY/NAO, zero active requests before and after, and pass the live ownership check after the writes. This records requests issued, not proof that COMMON/LARB is accessible.
+---
+ drivers/soc/mediatek/mt6785-dis-controller.c |  4 +-
+ drivers/soc/mediatek/mt6785-mm-bus.h         | 49 ++++++++------------
+ 2 files changed, 21 insertions(+), 32 deletions(-)
+
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.c b/drivers/soc/mediatek/mt6785-dis-controller.c
+index b90f2fca8..cb249e730 100644
+--- a/drivers/soc/mediatek/mt6785-dis-controller.c
++++ b/drivers/soc/mediatek/mt6785-dis-controller.c
+@@ -156,7 +156,7 @@ MODULE_PARM_DESC(dis_pin, "Begonia lab: take one validated inherited MM clock vo
+ module_param_named(mm_hold, mm_hold_requested, bool, 0400);
+ MODULE_PARM_DESC(mm_hold, "Begonia lab: also request the inherited DIS SPM power-on latch (implies dis_pin)");
+ module_param_named(mm_bus, mm_bus_requested, bool, 0400);
+-MODULE_PARM_DESC(mm_bus, "Begonia lab: release inherited MM bus protections after pin and hold (implies both)");
++MODULE_PARM_DESC(mm_bus, "Begonia lab: issue inherited MM bus release writes after pin and hold (implies both)");
+ 
+ int mt6785_dis_inherit_result(void)
+ {
+@@ -191,7 +191,7 @@ void mt6785_mm_hold_show(struct seq_file *m)
+ void mt6785_mm_bus_show(struct seq_file *m)
+ {
+ 	static const char * const names[] = {
+-		"idle", "checking", "releasing", "verifying", "released", "error",
++		"idle", "checking", "releasing", "verifying", "issued", "error",
+ 	};
+ 	const char *name = "invalid";
+ 
+diff --git a/drivers/soc/mediatek/mt6785-mm-bus.h b/drivers/soc/mediatek/mt6785-mm-bus.h
+index 0629504ac..3c148b461 100644
+--- a/drivers/soc/mediatek/mt6785-mm-bus.h
++++ b/drivers/soc/mediatek/mt6785-mm-bus.h
+@@ -3,7 +3,6 @@
+ #define MT6785_MM_BUS_H
+ 
+ #include <linux/bits.h>
+-#include <linux/iopoll.h>
+ #include <linux/io.h>
+ #include <linux/types.h>
+ 
+@@ -22,7 +21,7 @@ enum mt6785_mm_bus_phase {
+ 	MT6785_MM_BUS_CHECKING,
+ 	MT6785_MM_BUS_RELEASING,
+ 	MT6785_MM_BUS_VERIFYING,
+-	MT6785_MM_BUS_RELEASED,
++	MT6785_MM_BUS_ISSUED,
+ 	MT6785_MM_BUS_ERROR,
+ };
+ 
+@@ -53,9 +52,13 @@ typedef int (*mt6785_mm_bus_live_fn)(void *context);
+  * The two WAY_EN entries of the upstream MM domain are inverted. They are
+  * already enabled here, so this helper only verifies their control and NAO
+  * completion bits and does not perform their set/update writes. The five
+- * normal W1C releases remain in upstream reverse order. The reference
+- * code does not wait for the normal clear acknowledgements; this helper
+- * additionally verifies the final state with a bounded poll.
++ * normal W1C releases remain in upstream reverse order. Upstream defines
++ * these entries with BUS_PROT_WR_IGN: the normal clear acknowledgements
++ * are intentionally not polled. C174 showed on hardware that MM STA1
++ * stays asserted after those five writes, so success here means only
++ * "requests issued with preconditions and final invariants intact".
++ * It is not evidence that a bus is accessible. The sticky status is
++ * recorded verbatim, never cleared by force or reported as zero.
+  *
+  * After the first write every failure is latched. There is no rollback or
+  * retry: the caller must keep all clocks and power references pinned and
+@@ -74,7 +77,7 @@ static inline int mt6785_mm_bus_release_inherited(struct mt6785_mm_bus *bus,
+ 	const u32 ext = GENMASK(17, 16);
+ 	const u32 clamp = GENMASK(7, 0) & ~BIT(5);
+ 	const u32 mm = GENMASK(5, 0) & ~BIT(2);
+-	u32 v, way, way_sta;
++	u32 way, way_sta;
+ 	int ret;
+ 
+ 	if (!bus || !cfg || !status || !smi || !live ||
+@@ -126,24 +129,11 @@ static inline int mt6785_mm_bus_release_inherited(struct mt6785_mm_bus *bus,
+ 	bus->writes++;
+ 
+ 	bus->phase = MT6785_MM_BUS_VERIFYING;
+-	ret = readl_poll_timeout(cfg + 0x228, v, !(v & axi), 10, 100000);
+-	if (!ret)
+-		ret = readl_poll_timeout(cfg + 0x258, v, !(v & ext), 10, 100000);
+-	if (!ret)
+-		ret = readl_poll_timeout(smi + 0x3c0, v, !(v & clamp), 10, 100000);
+-	if (!ret)
+-		ret = readl_poll_timeout(cfg + 0x2ec, v, !(v & mm), 10, 100000);
+-	if (!ret)
+-		ret = live(context);
+-	if (!ret) {
+-		/* A protection request arriving during the transition must make
+-		 * adoption fail rather than be mistaken for a clean release.
+-		 */
+-		if ((readl(cfg + 0x220) & axi) ||
+-		    (readl(cfg + 0x250) & ext) ||
+-		    (readl(cfg + 0x2d0) & mm))
+-			ret = -EBUSY;
+-	}
++	/* BUS_PROT_WR_IGN: do not wait for the five clear acknowledgements.
++	 * Only check that our inherited clock/power still hold and that no
++	 * active request or WAY change appeared around the writes.
++	 */
++	ret = live(context);
+ 	bus->axi_req_after = readl(cfg + 0x220) & axi;
+ 	bus->axi_ack_after = readl(cfg + 0x228) & axi;
+ 	bus->ext_req_after = readl(cfg + 0x250) & ext;
+@@ -155,14 +145,13 @@ static inline int mt6785_mm_bus_release_inherited(struct mt6785_mm_bus *bus,
+ 			 (readl(cfg + 0x234) & BIT(5));
+ 	bus->way_sta_after = (readl(status + 0x28) & BIT(14)) |
+ 			     (readl(status) & BIT(24));
+-	if (!ret &&
+-	    (bus->axi_req_after || bus->axi_ack_after ||
+-	     bus->ext_req_after || bus->ext_ack_after ||
+-	     bus->clamp_after || bus->mm_req_after || bus->mm_ack_after ||
+-	     bus->way_after != way || bus->way_sta_after != way_sta))
++	if (!ret && (bus->axi_req_after || bus->ext_req_after ||
++		     bus->mm_req_after))
++		ret = -EBUSY;
++	if (!ret && (bus->way_after != way || bus->way_sta_after != way_sta))
+ 		ret = -EIO;
+ 	if (!ret) {
+-		bus->phase = MT6785_MM_BUS_RELEASED;
++		bus->phase = MT6785_MM_BUS_ISSUED;
+ 		return 0;
+ 	}
+ 	bus->error = ret;
+-- 
+2.43.0
+

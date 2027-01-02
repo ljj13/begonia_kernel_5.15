@@ -35,10 +35,14 @@ int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
 int mt6785_dis_inherit_result(void);
 int mt6785_mm_hold_result(void);
 void mt6785_mm_hold_show(struct seq_file *m);
+int mt6785_mm_bus_result(void);
+void mt6785_mm_bus_show(struct seq_file *m);
 #else
 static inline int mt6785_dis_inherit_result(void) { return -ENODEV; }
 static inline int mt6785_mm_hold_result(void) { return -ENODEV; }
 static inline void mt6785_mm_hold_show(struct seq_file *m) {}
+static inline int mt6785_mm_bus_result(void) { return -ENODEV; }
+static inline void mt6785_mm_bus_show(struct seq_file *m) {}
 #endif
 
 #endif

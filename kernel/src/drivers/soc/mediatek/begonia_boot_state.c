@@ -601,6 +601,7 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
 #ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
 	seq_printf(m, "dis_pin_v1 rc=%d\n", mt6785_dis_inherit_result());
 	mt6785_mm_hold_show(m);
+	mt6785_mm_bus_show(m);
 #endif
 #endif
 	return 0;

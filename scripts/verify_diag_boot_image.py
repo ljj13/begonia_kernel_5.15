@@ -313,7 +313,7 @@ def main() -> int:
     variant.add_argument('--c141-timeout', action='store_true')
     variant.add_argument('--c148-direct', action='store_true')
     release = ap.add_mutually_exclusive_group()
-    for tag in ('c149','c151','c153','c159','c161','c163','c166','c167','c169','c170','c172'):
+    for tag in ('c149','c151','c153','c159','c161','c163','c166','c167','c169','c170','c172','c174','c175'):
         release.add_argument('--'+tag, dest='release', action='store_const', const=tag)
     ap.set_defaults(release='c140')
     ap.add_argument("--e72-csot", action="store_true")
@@ -328,7 +328,7 @@ def main() -> int:
     if args.adb_mode and (args.profile != 'combined' or not args.adb_bin_dir or not args.adb_public_key):
         ap.error('ADB verification requires combined profile, static binaries and expected public key')
     prof = PROFILES[args.profile]
-    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast', 'c172':'fast'}.get(args.release, 'touch')
+    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast', 'c172':'fast', 'c174':'fast', 'c175':'fast'}.get(args.release, 'touch')
     if args.release != 'c140' and (args.c140 != expected_mode or not args.c148_direct):
         ap.error(f'{args.release} requires integrated {expected_mode} and --c148-direct')
     if (args.c141_timeout or args.c148_direct) and not args.c140:

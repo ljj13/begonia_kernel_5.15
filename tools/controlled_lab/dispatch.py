@@ -32,6 +32,11 @@ ENABLED = {
     # C173: independent session/grant on the same pinned C172 kernel to
     # verify the watcher fix for transient completion/verification properties.
     'dis173': ('c4dd1cc495bdaae0b0523b4aa094b1421204a58456c328905a2f7bd64139dd50', 17268736),
+    'dis174': ('d6b7e0edeef67fcae7e85aa34a4558ab038ebdddcf23c436c2766cfa66bbde63', 17270784),
+    # C175: C174 semantics corrected for BUS_PROT_WR_IGN. Success here means
+    # the five releases were issued, not that stale MM STA1 or COMMON/LARB
+    # became accessible.
+    'dis175': ('9c09181d0416f712ebc12dc315415b95fa9548cd4a1c861b435abca5bae5b96d', 17272832),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 
