@@ -18,6 +18,7 @@
 #include "mt6785-mm-bus.h"
 #include "mt6785-mm-hold.h"
 #include "mt6785-mm-power.h"
+#include "mt6785-mm-requests.h"
 
 /* One physical DIS. Never devm-manage the clock or retry a partial wake. */
 static DEFINE_MUTEX(dis_lock);
@@ -179,6 +180,7 @@ static bool mm_clk_requested;
 static struct mt6785_mm_clk_state mm_clk;
 static int mm_clk_result = -EAGAIN;
 static bool mm_power_requested;
+static bool mm_cycle_requested;
 static struct mt6785_mm_power mm_power;
 static int mm_power_result = -EAGAIN;
 static const unsigned int mm_clk_ids[MT6785_MM_CLK_GATES] = {
@@ -270,17 +272,9 @@ MODULE_PARM_DESC(mm_bus, "Begonia lab: issue inherited MM bus release writes aft
 module_param_named(mm_clk, mm_clk_requested, bool, 0400);
 MODULE_PARM_DESC(mm_clk, "Begonia lab: after verified bus writes take one permanent CCF reference on five inherited MM SMI gates (implies mm_bus)");
 module_param_named(mm_power, mm_power_requested, bool, 0400);
-MODULE_PARM_DESC(mm_power, "Begonia lab: after the verified inherited chain attempt one irreversible MM island off/on cycle (implies mm_clk)");
-
-static bool dis_mm_clk_was_requested(void)
-{
-	return mm_clk_requested || mm_power_requested;
-}
-#else
-static bool dis_mm_clk_was_requested(void)
-{
-	return false;
-}
+MODULE_PARM_DESC(mm_power, "Begonia lab: after the inherited chain isolate the running MM island with INFRA/SMI protection only; never writes SPM power control (implies mm_clk)");
+module_param_named(mm_cycle, mm_cycle_requested, bool, 0400);
+MODULE_PARM_DESC(mm_cycle, "Begonia lab: additionally continue from a completely verified isolated state through the irreversible SPM MM off/on cycle (implies mm_power and all prerequisites)");
 #endif
 
 int mt6785_dis_inherit_result(void)
@@ -538,7 +532,14 @@ void mt6785_mm_power_show(struct seq_file *m)
 	seq_printf(m, "mm_power_bus way=%08x/%08x/%08x clamp=%08x/%08x ack=%08x axi=%08x ext=%08x\n",
 		   mm_power.way_before, mm_power.way_off, mm_power.way_on,
 		   mm_power.clamp_off, mm_power.clamp_on, mm_power.mm_ack_before,
-	mm_power.axi_req_off, mm_power.ext_req_off);
+		   mm_power.axi_req_off, mm_power.ext_req_off);
+	seq_printf(m, "mm_power_raw req=%08x ack=%08x clamp=%08x ext=%08x/%08x axi=%08x/%08x si0=%08x/%08x si2=%08x/%08x fail=%08x\n",
+		   mm_power.mm_req_after, mm_power.mm_ack_after,
+		   mm_power.clamp_after, mm_power.ext_req_after,
+		   mm_power.ext_ack_after, mm_power.axi_req_after,
+		   mm_power.axi_ack_after, mm_power.si0_cfg_after,
+		   mm_power.si0_sta_after, mm_power.si2_cfg_after,
+		   mm_power.si2_sta_after, mm_power.isolate_fail);
 }
 #endif
 
@@ -800,10 +801,11 @@ done:
 }
 
 /*
- * Exercise the vendor DIS off/on sequence only after every inherited owner
- * check and SMI gate reference above succeeded. There is no retry and no
- * release of the pinned clocks. A late failure stays latched in mm_power for
- * the authenticated diagnostic; it is never "rolled back" or reported as on.
+ * Exercise the vendor DIS protection (and, only with mm_cycle, the SPM
+ * off/on sequence) after every inherited owner check and SMI gate reference
+ * above succeeded. There is no retry and no release of the pinned clocks.
+ * A late failure stays latched in mm_power for the authenticated diagnostic;
+ * it is never "rolled back" or reported as on.
  */
 static int dis_mm_power_cycle(struct device_node *topckgen,
 			      struct device_node *scpsys)
@@ -847,9 +849,15 @@ static int dis_mm_power_cycle(struct device_node *topckgen,
 			live.spm = spm;
 			live.rate = clk_get_rate(dis_mm);
 			ret = dis_mm_live_check(&live);
-			if (!ret)
-				ret = mt6785_mm_power_cycle(&mm_power, spm, cfg,
-							    status, smi);
+			if (!ret) {
+				if (mm_cycle_requested)
+					ret = mt6785_mm_power_cycle(&mm_power, spm,
+								    cfg, status, smi);
+				else
+					ret = mt6785_mm_power_isolate(&mm_power,
+								      spm, cfg,
+								      status, smi);
+			}
 			if (!ret)
 				ret = dis_mm_live_check(&live);
 		}
@@ -875,21 +883,29 @@ static int __init dis_inherit_pin_init(void)
 #ifdef CONFIG_BEGONIA_MM_SMI_GATE
 	int clk_ret = -EAGAIN;
 	int power_ret = -EAGAIN;
+	struct mt6785_mm_requests requests = {
+		.dis_pin = dis_pin_requested,
+		.mm_hold = mm_hold_requested,
+		.mm_bus = mm_bus_requested,
+		.mm_clk = mm_clk_requested,
+		.mm_power = mm_power_requested,
+		.mm_cycle = mm_cycle_requested,
+	};
+
+	mt6785_mm_requests_resolve(&requests);
+	dis_pin_requested = requests.dis_pin;
+	mm_hold_requested = requests.mm_hold;
+	mm_bus_requested = requests.mm_bus;
+	mm_clk_requested = requests.mm_clk;
+	mm_power_requested = requests.mm_power;
 #endif
 
-	if (!dis_pin_requested && !mm_hold_requested && !mm_bus_requested &&
-	    !dis_mm_clk_was_requested())
-		return 0;
-	if (mm_hold_requested || mm_bus_requested)
-		dis_pin_requested = true;
-	if (mm_bus_requested)
-		mm_hold_requested = true;
-	if (dis_mm_clk_was_requested())
-		mm_bus_requested = true;
+	if (!dis_pin_requested && !mm_hold_requested && !mm_bus_requested
 #ifdef CONFIG_BEGONIA_MM_SMI_GATE
-	if (mm_power_requested)
-		mm_clk_requested = true;
+	    && !mm_clk_requested
 #endif
+	    )
+		return 0;
 	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
 	if (!top)
 		top = of_find_compatible_node(NULL, NULL, "mediatek,topckgen");
@@ -951,10 +967,19 @@ static int __init dis_inherit_pin_init(void)
 		pr_info("begonia-mm-clk: inherited chain not eligible rc=%d phase=%d\n",
 			clk_ret, mm_clk.phase);
 	if (mm_power_requested)
-		pr_info("begonia-mm-power: rc=%d phase=%s writes=%u asserted=%08x released=%08x\n",
-			power_ret, mt6785_mm_power_phase_name(mm_power.phase),
+		pr_info("begonia-mm-power: requested=1 cycle=%d rc=%d phase=%s writes=%u asserted=%08x released=%08x\n",
+			mm_cycle_requested, power_ret,
+			mt6785_mm_power_phase_name(mm_power.phase),
 			mm_power.writes, mm_power.asserted,
 			mm_power.released);
+	if (mm_power_requested)
+		pr_info("begonia-mm-power-raw: req=%08x ack=%08x clamp=%08x ext=%08x/%08x axi=%08x/%08x si0=%08x/%08x si2=%08x/%08x fail=%08x\n",
+			mm_power.mm_req_after, mm_power.mm_ack_after,
+			mm_power.clamp_after, mm_power.ext_req_after,
+			mm_power.ext_ack_after, mm_power.axi_req_after,
+			mm_power.axi_ack_after, mm_power.si0_cfg_after,
+			mm_power.si0_sta_after, mm_power.si2_cfg_after,
+			mm_power.si2_sta_after, mm_power.isolate_fail);
 #endif
 	return 0;
 }

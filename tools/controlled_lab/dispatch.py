@@ -51,6 +51,11 @@ ENABLED = {
     # the guarded MM island cycle (real power-down, wake and release trial).
     'dis179': ('bc8b334ff7a72cd6938937486e4a4eac4d3f8fdd9ecdd483cabd3b4693e112a2', 17281024),
     'dis180': ('120e8f8e4e3ca6bb34a9a68a2f0477a035282cf968cf824bc77dc5633edb977e', 17281024),
+    # C181: isolated MM power requests without entering the guarded SPM
+    # power cycle (mm_cycle remains off). Fresh grant, exact image only.
+    'dis181': ('aea14d7c5148229e111af077fcdce326a2cfdb7a3c631e94d95f7e70ec4987c7', 17285120),
+    # C182: corrected split MM/clamp masks; same guarded mm_power request.
+    'dis182': ('fefa9b549453879029efef1bcb7201413a0f5c71b40db7f169e25d36d28dc176', 17283072),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 

@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dis_sample import (SMI_OFFSETS, bus_observation, clk_observation, hold_observation,
-                        smi_observation)
+                        power_observation, smi_observation)
 
 HOLD = (b'dis_pin_v1 rc=0\n'
         b'mm_hold_v1 rc=0 phase=held before=00000e0d after=00000e0d '
@@ -96,4 +96,17 @@ assert smi_observation(SMI.replace(b'map=common', b'map=larb0', 1)).startswith('
 first_value = b'before=%08x' % SMI_VALUES[0]
 assert smi_observation(SMI.replace(first_value, first_value[:-8] + b'deadbeef', 1)).startswith('mm-smi-reg-invalid-or-unstable')
 assert smi_observation(SMI.replace(b'same=1', b'same=0', 1)).startswith('mm-smi-reg-invalid-or-unstable')
-print('PASS mm_bus_observe: hold, BUS_PROT_WR_IGN and C177 SMI snapshot gates cover positive and negative evidence')
+# C181: a terminal isolated state must account for all seven guard writes;
+# early returns, error phases and released guards cannot pass as isolation.
+POWER = (b'mm_power_v1 rc=0 phase=isolated writes=7 asserted=0000007f released=00000000\n'
+         b'mm_power_ctl before=00000e0d off=0 on=0 sta=0007df4d/0/0/0\n')
+assert power_observation(POWER) == 'isolated writes=7 asserted=0x0000007f released=0x00000000'
+assert power_observation(b'').startswith('invalid-or-missing')
+assert power_observation(POWER + POWER.splitlines(keepends=True)[0]).startswith('invalid-or-missing')
+assert power_observation(POWER.replace(b'rc=0 phase=isolated', b'rc=-5 phase=error', 1)).startswith('mm-power-error=-5')
+assert power_observation(POWER.replace(b'phase=isolated', b'phase=protecting', 1)).startswith('mm-power-not-isolated')
+assert power_observation(POWER.replace(b'phase=isolated', b'phase=on', 1)).startswith('mm-power-not-isolated')
+assert power_observation(POWER.replace(b'writes=7', b'writes=6', 1)).startswith('mm-power-incomplete')
+assert power_observation(POWER.replace(b'asserted=0000007f', b'asserted=0000003f', 1)).startswith('mm-power-incomplete')
+assert power_observation(POWER.replace(b'released=00000000', b'released=00000001', 1)).startswith('mm-power-incomplete')
+print('PASS mm_bus_observe: hold, BUS_PROT_WR_IGN, C177 SMI snapshot and C181 isolation gates cover positive and negative evidence')

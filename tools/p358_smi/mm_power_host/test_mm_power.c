@@ -17,7 +17,7 @@ static struct {
 	u32 offset;
 	u32 value;
 } journal[32];
-static int writes_n, accesses_n, ignore_write_at;
+static int writes_n, accesses_n, ignore_write_at, test_restore_si2_on_wr;
 int test_poll_limit = 3;
 
 static enum mock_page page_for(const volatile void *addr, u32 *offset)
@@ -92,7 +92,10 @@ void test_writel(u32 value, volatile void *addr)
 		switch (off) {
 		case 0x2d4: /* MM protect set */
 			cfg[0x2d0 / 4] |= value;
-			cfg[0x2ec / 4] |= value;
+			/* Hardware ACKs only this controller's step-1 group;
+			 * bit 6 belongs to step 5 on the PROTECTEN controller.
+			 */
+			cfg[0x2ec / 4] |= value & 0x3bu;
 			break;
 		case 0x2d8: /* MM protect clear: ACK stays sticky */
 			cfg[0x2d0 / 4] &= ~value;
@@ -107,7 +110,18 @@ void test_writel(u32 value, volatile void *addr)
 			break;
 		case 0x2a0: /* axi/WR protect set */
 			cfg[0x220 / 4] |= value;
-			cfg[0x228 / 4] |= value;
+			/* Vendor step 5 (WR) can only be acknowledged after
+			 * both WAY_EN clears. A poisoned/incomplete earlier
+			 * write leaves the request pending until poll timeout.
+			 */
+			if (!(value & BIT(6)) ||
+			    (!(cfg[0x200 / 4] & BIT(6)) &&
+			     !(cfg[0x234 / 4] & BIT(5))))
+				cfg[0x228 / 4] |= value;
+			else
+				cfg[0x228 / 4] |= value & ~BIT(6);
+			if (test_restore_si2_on_wr && value == BIT(6))
+				cfg[0x234 / 4] |= BIT(5);
 			break;
 		case 0x2a4: /* axi/WR protect clear, no clear-ACK wait */
 			cfg[0x220 / 4] &= ~value;
@@ -130,9 +144,10 @@ void test_writel(u32 value, volatile void *addr)
 		break;
 	case SMI:
 		if (off == 0x3c4) { /* clamp set */
-			smi[0x3c0 / 4] |= value;
+			/* Reserved bit 5 must not be included in the poll. */
+			smi[0x3c0 / 4] |= value & 0xdfu;
 		} else if (off == 0x3c8) { /* WR_IGN clamp clear */
-			assert(value == (GENMASK(7, 0) & ~BIT(5)));
+			assert(value == MT6785_MM_POWER_PROT_CLAMP);
 			smi[0x3c0 / 4] &= ~value;
 		} else {
 			assert(0 && "unexpected SMI write");
@@ -171,7 +186,7 @@ static void reset(struct fixture *f)
 	memset(spm, 0, sizeof(spm));
 	memset(journal, 0, sizeof(journal));
 	memset(f, 0, sizeof(*f));
-	writes_n = accesses_n = ignore_write_at = 0;
+	writes_n = accesses_n = ignore_write_at = test_restore_si2_on_wr = 0;
 	test_poll_limit = 3;
 
 	/* Running vendor MM domain with bus protections released. The MM
@@ -182,7 +197,7 @@ static void reset(struct fixture *f)
 	spm[0x164 / 4] = BIT(3) | BIT(12);
 	cfg[0x200 / 4] = BIT(6) | BIT(9);
 	cfg[0x234 / 4] = BIT(5) | BIT(12);
-	cfg[0x2ec / 4] = (GENMASK(5, 0) & ~BIT(2)) | BIT(8) | BIT(13);
+	cfg[0x2ec / 4] = MT6785_MM_POWER_PROT_MM | BIT(8) | BIT(13);
 	status[0] = BIT(24) | BIT(1);
 	status[0x28 / 4] = BIT(14) | BIT(2);
 }
@@ -240,14 +255,22 @@ static void test_success_and_repeat(void)
 	assert(f.power.asserted == MT6785_MM_POWER_ASSERT_ALL);
 	assert(f.power.released == 0);
 	assert(f.power.ctl_before == 0x0800000d);
-	assert(f.power.mm_ack_before == (GENMASK(5, 0) & ~BIT(2)));
+	assert(f.power.mm_ack_before == MT6785_MM_POWER_PROT_MM);
 	assert((f.power.ctl_off & MT6785_MM_POWER_CTL_MASK) ==
 	       MT6785_MM_POWER_CTL_OFF);
 	assert(!(f.power.sta_off & BIT(3)) && !(f.power.sta2_off & BIT(3)));
 	assert(f.power.way_before == 0x60 && f.power.way_off == 0);
-	assert(f.power.clamp_off == (GENMASK(7, 0) & ~BIT(5)));
-	assert(f.power.axi_req_off == (GENMASK(11, 10) | BIT(6)));
-	assert(f.power.ext_req_off == GENMASK(17, 16));
+	assert(f.power.clamp_off == MT6785_MM_POWER_PROT_CLAMP);
+	assert(f.power.axi_req_off ==
+	       (MT6785_MM_POWER_PROT_AXI | MT6785_MM_POWER_PROT_WR));
+	assert(f.power.ext_req_off == MT6785_MM_POWER_PROT_EXT);
+	assert(f.power.isolate_fail == 0);
+	assert(f.power.mm_req_after == MT6785_MM_POWER_PROT_MM);
+	assert(f.power.clamp_after == MT6785_MM_POWER_PROT_CLAMP);
+	assert(!(f.power.si0_cfg_after & BIT(6)));
+	assert(!(f.power.si2_cfg_after & BIT(5)));
+	assert(f.power.si0_sta_after & BIT(24));
+	assert(f.power.si2_sta_after & BIT(14));
 	assert((cfg[0x200 / 4] & BIT(9)) && (cfg[0x234 / 4] & BIT(12)));
 	check_down_journal();
 
@@ -269,9 +292,9 @@ static void test_success_and_repeat(void)
 	assert(f.power.error == 0);
 	assert(!(cfg[0x220 / 4] & (GENMASK(11, 10) | BIT(6))));
 	assert(!(cfg[0x250 / 4] & GENMASK(17, 16)));
-	assert(!(cfg[0x2d0 / 4] & (GENMASK(5, 0) & ~BIT(2))));
-	assert((cfg[0x2ec / 4] & (GENMASK(5, 0) & ~BIT(2))) ==
-	       (GENMASK(5, 0) & ~BIT(2)));
+	assert(!(cfg[0x2d0 / 4] & MT6785_MM_POWER_PROT_MM));
+	assert((cfg[0x2ec / 4] & MT6785_MM_POWER_PROT_MM) ==
+	       MT6785_MM_POWER_PROT_MM);
 	assert((cfg[0x200 / 4] & BIT(9)) && (cfg[0x234 / 4] & BIT(12)));
 	check_up_journal();
 
@@ -296,8 +319,8 @@ static void test_reuse_and_cycle(void)
 	rc = mt6785_mm_power_cycle(&f.power, spm, cfg, status, smi);
 	assert(rc == 0 && f.power.phase == MT6785_MM_POWER_ON);
 	assert(f.power.writes == 26 && writes_n == 26);
-	assert((cfg[0x2ec / 4] & (GENMASK(5, 0) & ~BIT(2))) ==
-	       (GENMASK(5, 0) & ~BIT(2)));
+	assert((cfg[0x2ec / 4] & MT6785_MM_POWER_PROT_MM) ==
+	       MT6785_MM_POWER_PROT_MM);
 }
 
 static void test_refusals(void)
@@ -408,6 +431,70 @@ static void test_off_invariant_and_poll_timeout(void)
 	assert(mt6785_mm_power_cycle(&f.power, spm, cfg, status, smi) == 0);
 }
 
+static void test_isolate_only(void)
+{
+	struct fixture f;
+	const u32 ctl_before = 0x0800000d;
+	int i, rc;
+
+	reset(&f);
+	rc = mt6785_mm_power_isolate(&f.power, spm, cfg, status, smi);
+	assert(rc == 0 && f.power.phase == MT6785_MM_POWER_ISOLATED);
+	assert(f.power.error == 0 && writes_n == 7 && f.power.writes == 7);
+	assert(f.power.asserted == MT6785_MM_POWER_ASSERT_ALL);
+	assert(f.power.released == 0 && f.power.isolate_fail == 0);
+	assert(spm[0x30c / 4] == ctl_before);
+	for (i = 0; i < 7; i++)
+		assert(journal[i].page != SPM);
+
+	/* No retry, no implicit SPM continuation, no rollback. */
+	assert(mt6785_mm_power_isolate(&f.power, spm, cfg, status, smi) ==
+	       -EALREADY);
+	assert(mt6785_mm_power_down(&f.power, spm, cfg, status, smi) ==
+	       -EALREADY);
+	assert(mt6785_mm_power_up(&f.power, spm, cfg, status, smi) ==
+	       -EALREADY);
+	assert(writes_n == 7 && spm[0x30c / 4] == ctl_before);
+	assert(f.power.phase == MT6785_MM_POWER_ISOLATED);
+}
+
+static void test_final_invariant_snapshot(void)
+{
+	struct fixture f;
+	int rc;
+
+	reset(&f);
+	test_restore_si2_on_wr = 1;
+	rc = mt6785_mm_power_isolate(&f.power, spm, cfg, status, smi);
+	if (rc != -EIO)
+		fprintf(stderr, "snapshot failure rc=%d errno=%d writes=%u asserted=%x fail=%x si2=%08x/%08x\n",
+			rc, f.power.error, f.power.writes, f.power.asserted,
+			f.power.isolate_fail, f.power.si2_cfg_after,
+			f.power.si2_sta_after);
+	assert(rc == -EIO && f.power.error == -EIO);
+	assert(f.power.phase == MT6785_MM_POWER_ERROR);
+	assert(f.power.writes == 7 && writes_n == 7);
+	assert(f.power.asserted == MT6785_MM_POWER_ASSERT_ALL);
+	assert(f.power.isolate_fail == MT6785_MM_POWER_ISOLATE_SI2);
+	assert(f.power.mm_req_after == MT6785_MM_POWER_PROT_MM);
+	assert((f.power.mm_ack_after & MT6785_MM_POWER_PROT_MM) ==
+	       MT6785_MM_POWER_PROT_MM);
+	assert(f.power.clamp_after == MT6785_MM_POWER_PROT_CLAMP);
+	assert((f.power.ext_req_after & f.power.ext_ack_after &
+		MT6785_MM_POWER_PROT_EXT) == MT6785_MM_POWER_PROT_EXT);
+	assert((f.power.axi_req_after & f.power.axi_ack_after &
+		(MT6785_MM_POWER_PROT_AXI | MT6785_MM_POWER_PROT_WR)) ==
+	       (MT6785_MM_POWER_PROT_AXI | MT6785_MM_POWER_PROT_WR));
+	assert(!(f.power.si0_cfg_after & BIT(6)));
+	assert(f.power.si2_cfg_after & BIT(5));
+	assert(f.power.si2_sta_after & BIT(14));
+	assert(spm[0x30c / 4] == 0x0800000d);
+	rc = mt6785_mm_power_isolate(&f.power, spm, cfg, status, smi);
+	assert(rc == -EIO && writes_n == 7);
+	assert(mt6785_mm_power_down(&f.power, spm, cfg, status, smi) == -EIO);
+	assert(writes_n == 7);
+}
+
 int main(void)
 {
 	test_success_and_repeat();
@@ -416,6 +503,8 @@ int main(void)
 	test_down_failure_latches();
 	test_up_failure_latches();
 	test_off_invariant_and_poll_timeout();
-	printf("PASS mm_power_host cases=6 fault-writes=26 writes/cycle=26 phases=11\n");
+	test_isolate_only();
+	test_final_invariant_snapshot();
+	printf("PASS mm_power_host cases=8 fault-writes=26 writes/cycle=26 isolate-writes=7 phases=11\n");
 	return 0;
 }

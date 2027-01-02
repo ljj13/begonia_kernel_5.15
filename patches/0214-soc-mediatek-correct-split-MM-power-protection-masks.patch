@@ -1,0 +1,36 @@
+From eff531626e8251a8f9d7668ffc8dd23b5c4f1d79 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 20:09:22 +0800
+Subject: [PATCH] soc: mediatek: correct split MM power protection masks
+
+---
+ drivers/soc/mediatek/mt6785-mm-power.h | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/soc/mediatek/mt6785-mm-power.h b/drivers/soc/mediatek/mt6785-mm-power.h
+index 9f6f8bc2e..b1646ecc3 100644
+--- a/drivers/soc/mediatek/mt6785-mm-power.h
++++ b/drivers/soc/mediatek/mt6785-mm-power.h
+@@ -35,9 +35,16 @@
+ #define MT6785_MM_POWER_WAY_SI2		BIT(5)
+ #define MT6785_MM_POWER_STATUS_SI0	BIT(24)
+ #define MT6785_MM_POWER_STATUS_SI2	BIT(14)
+-/* Vendor mt6779 DIS protection masks, including the bits missed in C180. */
+-#define MT6785_MM_POWER_PROT_MM		(GENMASK(6, 0) & ~BIT(2))
+-#define MT6785_MM_POWER_PROT_CLAMP	GENMASK(7, 0)
++/*
++ * MT6785 vendor masks are split across controllers and steps
++ * (clk-mt6785-pg.c DIS_PROT_STEP*_MASK). MM_STA1 acknowledges only bits
++ * 0,1,3,4,5 at step 1. Clamp step 2 covers 0..4 plus 6,7, not bit 5.
++ * Bit 6 is step 5 on PROTECTEN, issued after WAY_EN is cleared. C181
++ * combined it into the first MM request and timed out on the real ACK
++ * (req 0x7b, observed ack 0x3b): never poll unacknowledgeable bits.
++ */
++#define MT6785_MM_POWER_PROT_MM		(GENMASK(5, 0) & ~BIT(2))
++#define MT6785_MM_POWER_PROT_CLAMP	(GENMASK(7, 6) | GENMASK(4, 0))
+ #define MT6785_MM_POWER_PROT_EXT	GENMASK(17, 16)
+ #define MT6785_MM_POWER_PROT_AXI	GENMASK(11, 10)
+ #define MT6785_MM_POWER_PROT_WR		BIT(6)
+-- 
+2.43.0
+

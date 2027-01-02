@@ -1,0 +1,29 @@
+{
+  "schema": "begonia-mm-power-evidence/1",
+  "candidate": "c182",
+  "session": "45e53184c8051746db6f279d781c981fb592dda75f2103715ebe914c4ef13558",
+  "boot_sha256": "fefa9b549453879029efef1bcb7201413a0f5c71b40db7f169e25d36d28dc176",
+  "result": "negative-final-clamp-unstable",
+  "files": {
+    "initial-dmesg.out": {
+      "sha256": "5026db935ed69723662fadfe34cec322a4c2891c7766102117b9b9fe674ce400",
+      "matching_lines": [
+        "<6>[    4.187981][    T1] begonia-mm-clk: rc=0 attempted=5 owned=5 con0=834fffe0/834fffe0 con1=0003bd7c/0003bd7c",
+        "<6>[    4.197002][    T1] begonia-dis-inherit: pin_requested=1 rc=0 hold_requested=1 hold_rc=0 hold_before=00000e0d hold_after=00000e0d",
+        "<6>[    4.238523][    T1] begonia-mm-power: requested=1 cycle=0 rc=-5 phase=error writes=7 asserted=0000007f released=00000000",
+        "<6>[    4.247200][    T1] begonia-mm-power-raw: req=0000003b ack=ffff3f3b clamp=00000000 ext=00030000/d1df0400 axi=00000c40/061c1c40 si0=05007fb2/01004000 si2=00f00010/80004000 fail=00000002"
+      ],
+      "matching_sha256": "cee001c97fd9abda88d9f57b8e2ecef0b92803b0f0a848cf4bdd68e65232fb95"
+    },
+    "final-dmesg.out": {
+      "sha256": "cefddfa8351b2c64cd5e069364a878530792d18d891dab3d21ba272e754890d6",
+      "matching_lines": [
+        "<6>[    4.187981][    T1] begonia-mm-clk: rc=0 attempted=5 owned=5 con0=834fffe0/834fffe0 con1=0003bd7c/0003bd7c",
+        "<6>[    4.197002][    T1] begonia-dis-inherit: pin_requested=1 rc=0 hold_requested=1 hold_rc=0 hold_before=00000e0d hold_after=00000e0d",
+        "<6>[    4.238523][    T1] begonia-mm-power: requested=1 cycle=0 rc=-5 phase=error writes=7 asserted=0000007f released=00000000",
+        "<6>[    4.247200][    T1] begonia-mm-power-raw: req=0000003b ack=ffff3f3b clamp=00000000 ext=00030000/d1df0400 axi=00000c40/061c1c40 si0=05007fb2/01004000 si2=00f00010/80004000 fail=00000002"
+      ],
+      "matching_sha256": "cee001c97fd9abda88d9f57b8e2ecef0b92803b0f0a848cf4bdd68e65232fb95"
+    }
+  }
+}

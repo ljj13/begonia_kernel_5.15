@@ -51,6 +51,10 @@ BUILDS = {
              '1a1889719d95aa23bd3377de97aec49bfc89a694ffb180d744ade04698260048'),
     'c180': ('8506bf4c067de06c7981c4132bac8d5b74bf50c4',
              '1a1889719d95aa23bd3377de97aec49bfc89a694ffb180d744ade04698260048'),
+    'c181': ('e30a68232679e74c94c9fd3a6e1bac1af9e8f051',
+             '01b5d7dd03826cf87b54f8ac61e56c9b8249c36b0caa619c9d5a3a3eea960f0d'),
+    'c182': ('9308fff2cbf9573ac373cdc04747e4070036f1b5',
+             'a8b0d638fd62f176f0f412af0a1c2ab67c9061e21dbd2209af534a7dd61749cc'),
 }
 TARGET = {'fast':'p394_fast', 'touch':'p350_e72', 'power':'p351_fg', 'display':'p342_pq'}
 COMMON = 'BEGONIA_FASTBOOT_LAB RTC_DRV_MT6397 MFD_MT6397 BEGONIA_DT_COMPAT BEGONIA_USB_DT_COMPAT USB_CONFIGFS_ACM USB_CONFIGFS_F_FS LTO_CLANG_THIN'
@@ -70,15 +74,15 @@ def check_config(mode, data, release='c140'):
     cfg = set(data.decode().splitlines())
     required = set((COMMON + ' ' + REQUIRED[mode]).split())
     exclusive = EXCLUSIVE | {'BEGONIA_DIS_SAMPLE'}
-    if release in ('c161', 'c163', 'c166', 'c167', 'c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178', 'c179', 'c180'):
+    if release in ('c161', 'c163', 'c166', 'c167', 'c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178', 'c179', 'c180', 'c181', 'c182'):
         if mode != 'fast':
             raise ValueError(f'{release} requires fast')
         required.update(('BEGONIA_DIS_SAMPLE','BEGONIA_BOOT_STATE','PROC_FS','OF_ADDRESS'))
-        if release in ('c166', 'c167', 'c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178', 'c179', 'c180'):
+        if release in ('c166', 'c167', 'c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178', 'c179', 'c180', 'c181', 'c182'):
             required.add('COMMON_CLK_MT6785')
-        if release in ('c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178', 'c179', 'c180'):
+        if release in ('c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178', 'c179', 'c180', 'c181', 'c182'):
             required.update(('PM_GENERIC_DOMAINS_OF', 'BEGONIA_DIS_INHERIT_PIN'))
-        if release in ('c176', 'c177', 'c178', 'c179', 'c180'):
+        if release in ('c176', 'c177', 'c178', 'c179', 'c180', 'c181', 'c182'):
             required.add('BEGONIA_MM_SMI_GATE')
         exclusive.update(('BEGONIA_DISPLAY_DT_NATIVE','BEGONIA_FG_ACTIVE'))
     if mode in ('touch', 'display'):
@@ -104,7 +108,7 @@ def main():
     for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
         ap.add_argument(name, type=Path)
     a = ap.parse_args()
-    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast', 'c172':'fast', 'c174':'fast', 'c175':'fast', 'c176':'fast', 'c177':'fast', 'c178':'fast', 'c179':'fast', 'c180':'fast'}.get(a.release, 'touch')
+    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast', 'c172':'fast', 'c174':'fast', 'c175':'fast', 'c176':'fast', 'c177':'fast', 'c178':'fast', 'c179':'fast', 'c180':'fast', 'c181':'fast', 'c182':'fast'}.get(a.release, 'touch')
     if a.release != 'c140' and (a.mode != expected_mode or not a.c148_direct):
         ap.error(f'{a.release} requires {expected_mode} and --c148-direct')
     os.umask(0o077)
@@ -144,7 +148,9 @@ def main():
               'c177': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1 mt6785_dis_controller.mm_bus=1 mt6785_dis_controller.mm_clk=1',
               'c178': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1 mt6785_dis_controller.mm_bus=1 mt6785_dis_controller.mm_clk=1',
               'c179': CMD + ' mt6785_dis_controller.mm_power=1',
-              'c180': CMD + ' mt6785_dis_controller.mm_bus=1 mt6785_dis_controller.mm_power=1'}.get(a.release, CMD)
+              'c180': CMD + ' mt6785_dis_controller.mm_bus=1 mt6785_dis_controller.mm_power=1',
+              'c181': CMD + ' mt6785_dis_controller.mm_power=1',
+              'c182': CMD + ' mt6785_dis_controller.mm_power=1'}.get(a.release, CMD)
     shared = ['--stock', a.stock, '--dtb', d / 'mt6785-begonia.dtb', '--append-cmdline', append]
     with (a.out / 'pack.log').open('x') as log:
         sp.run([*py, SCRIPTS / 'pack_boot_offline.py', '--pack', *shared, '--kernel', d / 'Image.gz',

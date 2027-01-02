@@ -276,6 +276,32 @@ def smi_observation(data):
     return 'verified reads=49/49 stable=1 maps=14019000/14017000/14018000'
 
 
+# C181: the first line is emitted after the transaction returns.  The full
+# register rows are retained for forensic review by the private capture; this
+# gate deliberately accepts only a terminal, fully asserted isolation.
+POWER = re.compile(rb'mm_power_v1 rc=(-?[0-9]{1,5}) phase=([a-z]+) '
+                   rb'writes=([0-9]{1,2}) asserted=([0-9a-f]{8}) '
+                   rb'released=([0-9a-f]{8})')
+
+
+def power_observation(data):
+    lines = [x for x in data.splitlines() if x.startswith(b'mm_power_v1 ')]
+    if len(lines) != 1 or not (m := POWER.fullmatch(lines[0])):
+        return 'invalid-or-missing-mm-power'
+    rc, phase, writes, asserted, released = m.groups()
+    rc, writes = int(rc), int(writes)
+    asserted, released = int(asserted, 16), int(released, 16)
+    summary = (f'writes={writes} asserted={asserted:#010x} '
+               f'released={released:#010x}')
+    if rc:
+        return f'mm-power-error={rc} phase={phase.decode("ascii")} {summary}'
+    if phase == b'isolated':
+        if writes != 7 or asserted != 0x7f or released:
+            return f'mm-power-incomplete phase=isolated {summary}'
+        return f'isolated {summary}'
+    return f'mm-power-not-isolated phase={phase.decode("ascii")} {summary}'
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)

@@ -1,0 +1,29 @@
+{
+  "candidate": "C.181",
+  "verification": "real-device diagnostic capture; two independent samples of MM power evidence",
+  "selected_count": 4,
+  "selected_equal": true,
+  "selected_sha256": "2bc29f217bb621afcb1c3311677deeb3b7edbbe97ec3a0f5524f6a90e48abe78",
+  "boot_state_file_sha256": "fe049af982187908051a78fa7bf29fffbb9aeb0e29b5cc7db3ad78d5550868c8",
+  "later_boot_state_file_sha256": "5a429046c77ba2d0a489272b4545236982daf75c7e54664c75ec1aaa393687a3",
+  "initial_dmesg_sha256": "9141b367af1303b4aa3c3195b91c8b9f509ded7de5595c882fd858f1ca741ee5",
+  "selected_lines": [
+    "mm_power_v1 rc=-110 phase=error writes=1 asserted=00000000 released=00000000",
+    "mm_power_ctl before=00000e0d off=00000000 on=00000000 sta=0007df4d/00000000/00000000/00000000",
+    "mm_power_bus way=00000060/00000000/00000000 clamp=00000000/00000000 ack=0000003b axi=00000000 ext=00000000",
+    "mm_power_raw req=0000007b ack=ffff3f3b clamp=00000000 ext=00000000/d1dc0400 axi=00000000/061c1000 si0=05007ff2/01004000 si2=00f00030/80004000 fail=00000000"
+  ],
+  "boot_dmesg_mm_lines": [
+    "<6>[    4.138107][    T1] begonia-mm-smi: rc=0 reads=49/49 mismatches=0 stable=1",
+    "<6>[    4.146117][    T1] begonia-mm-clk: rc=0 attempted=5 owned=5 con0=834fffe0/834fffe0 con1=0003bd7c/0003bd7c",
+    "<6>[    4.255148][    T1] begonia-dis-inherit: pin_requested=1 rc=0 hold_requested=1 hold_rc=0 hold_before=00000e0d hold_after=00000e0d",
+    "<6>[    4.263799][    T1] begonia-mm-bus: requested=1 rc=0 writes=5 way=00000060/00000060 sta=01004000/01004000 clamp=00000000/00000000",
+    "<6>[    4.272449][    T1] begonia-mm-bus: axi=00000000/00000000/00000000/00000000 ext=00000000/00000000/00000000/00000000 mm=00000000/0000003b/00000000/0000003b",
+    "<6>[    4.288460][    T1] begonia-mm-smi-result: rc=0 phase=3 reads=49/49 stable=1",
+    "<6>[    4.296556][    T1] begonia-mm-power: requested=1 cycle=0 rc=-110 phase=error writes=1 asserted=00000000 released=00000000",
+    "<6>[    4.305236][    T1] begonia-mm-power-raw: req=0000007b ack=ffff3f3b clamp=00000000 ext=00000000/d1dc0400 axi=00000000/061c1000 si0=05007ff2/01004000 si2=00f00030/80004000 fail=00000000"
+  ],
+  "result": "negative hardware evidence: first MM protection request timed out; no SPM power write or release attempted",
+  "privacy": "register diagnostics only; no serial, nonce or raw device logs",
+  "final_dmesg_sha256": "5341700ad366af88d788219e5dcd2e577b9713f8cf6c2c53ee9a29794461f189"
+}

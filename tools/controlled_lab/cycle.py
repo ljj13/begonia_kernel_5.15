@@ -78,7 +78,7 @@ def attempt(db, root, docs, serial, candidate, original, execute):
         if dis:
             from ..p358_smi.dis_sample import (bus_observation, classify, clk_observation,
                 compare_captures, hold_observation, pin_observation, pll_observation,
-                smi_observation)
+                power_observation, smi_observation)
             captures = [p.read_bytes() if p.is_file() else b''
                         for p in (root/'capture/begonia_boot_state.out',root/'capture/later-boot-state.out')]
             verdict = compare_captures(*captures, version=diagnostic.DIS_PROTOCOL[exp['mode']])
@@ -112,6 +112,11 @@ def attempt(db, root, docs, serial, candidate, original, execute):
                 smi = [smi_observation(data) for data in captures]
                 print('MM SMI observations:', smi, flush=True)
                 if smi[0] != smi[1] or not smi[0].startswith('verified '):
+                    return 2
+            if exp['mode'] in ('dis181', 'dis182'):
+                power = [power_observation(data) for data in captures]
+                print('MM POWER observations:', power, flush=True)
+                if power[0] != power[1] or not power[0].startswith('isolated '):
                     return 2
             return 0 if ack and verdict == 'stable' else 2
         # A closed journal says nothing about transport quality. Check only
@@ -148,7 +153,9 @@ def main():
                'rehearse-c177':'dis177', 'run-c177':'dis177',
                'rehearse-c178':'dis178', 'run-c178':'dis178',
                'rehearse-c179':'dis179', 'run-c179':'dis179',
-               'rehearse-c180':'dis180', 'run-c180':'dis180'}
+               'rehearse-c180':'dis180', 'run-c180':'dis180',
+               'rehearse-c181':'dis181', 'run-c181':'dis181',
+               'rehearse-c182':'dis182', 'run-c182':'dis182'}
     p.add_argument('action', choices=actions)
     p.add_argument('serial')
     for name in ('parent', 'platform', 'node', 'candidate', 'original'):
