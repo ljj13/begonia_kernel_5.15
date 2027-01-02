@@ -1,0 +1,2 @@
+<6>[    4.158604][    T1] begonia-mm-smi: rc=0 reads=49/49 mismatches=0 stable=1
+<6>[    4.208380][    T1] begonia-mm-smi-result: rc=0 phase=3 reads=49/49 stable=1

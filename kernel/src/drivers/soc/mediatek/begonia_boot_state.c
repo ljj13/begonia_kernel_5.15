@@ -604,6 +604,7 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
 	mt6785_mm_bus_show(m);
 #ifdef CONFIG_BEGONIA_MM_SMI_GATE
 	mt6785_mm_clk_show(m);
+	mt6785_mm_smi_show(m);
 #endif
 #endif
 #endif

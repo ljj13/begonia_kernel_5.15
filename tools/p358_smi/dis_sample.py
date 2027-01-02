@@ -233,6 +233,49 @@ def clk_observation(data):
             f'con0={c0b:#010x}/{c0a:#010x} con1={c1b:#010x}/{c1a:#010x}')
 
 
+SMI = re.compile(rb'mm_smi_v1 rc=(-?[0-9]{1,5}) phase=([a-z]+) '
+                 rb'maps=([0-9a-f]{8})/([0-9a-f]{8})/([0-9a-f]{8}) '
+                 rb'reads=([0-9]{1,2})/([0-9]{1,2}) expected=([0-9]{1,2}) '
+                 rb'mismatches=([0-9]{1,2}) stable=([01])')
+SMI_REG = re.compile(rb'mm_smi_reg map=(common|larb0|larb1) offset=([0-9a-f]{3}) '
+                     rb'before=([0-9a-f]{8}) after=([0-9a-f]{8}) same=([01])')
+SMI_OFFSETS = (
+    [(b'common', x) for x in (0x100, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118,
+                              0x11c, 0x120, 0x220, 0x228, 0x22c, 0x230, 0x234,
+                              0x238, 0x23c, 0x240, 0x244, 0x300, 0x304, 0x3c0, 0x444)] +
+    [(b'larb0', x) for x in (0x024, 0x040, 0x100, 0x104, 0x108, 0x10c, 0x110,
+                              0x114, 0x118, 0x11c, 0x120)] +
+    [(b'larb1', x) for x in (0x024, 0x040, 0x100, 0x104, 0x108, 0x10c, 0x110,
+                              0x114, 0x118, 0x11c, 0x120, 0x124, 0x128, 0x12c,
+                              0x130, 0x134)]
+)
+
+
+def smi_observation(data):
+    """C177: accept only two identical, complete read-only SMI fingerprints."""
+    lines = [x for x in data.splitlines() if x.startswith(b'mm_smi_')]
+    if len(lines) != 1 + len(SMI_OFFSETS) or not (top := SMI.fullmatch(lines[0])):
+        return 'invalid-or-missing-mm-smi'
+    rc = int(top.group(1))
+    phase = top.group(2).decode('ascii')
+    maps = tuple(int(x, 16) for x in top.groups()[2:5])
+    rb, ra, expected, mismatches, stable = (int(x) for x in top.groups()[5:])
+    if rc:
+        return (f'mm-smi-error={rc} phase={phase} reads={rb}/{ra} '
+                f'mismatches={mismatches} stable={stable}')
+    if (phase != 'verified' or maps != (0x14019000, 0x14017000, 0x14018000) or
+            expected != len(SMI_OFFSETS) or rb != expected or ra != expected or
+            mismatches or stable != 1):
+        return (f'mm-smi-incomplete phase={phase} reads={rb}/{ra} expected={expected} '
+                f'mismatches={mismatches} stable={stable}')
+    for i, line in enumerate(lines[1:]):
+        m = SMI_REG.fullmatch(line)
+        if (not m or (m.group(1), int(m.group(2), 16)) != SMI_OFFSETS[i] or
+                m.group(3) != m.group(4) or m.group(5) != b'1'):
+            return f'mm-smi-reg-invalid-or-unstable index={i}'
+    return 'verified reads=49/49 stable=1 maps=14019000/14017000/14018000'
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)

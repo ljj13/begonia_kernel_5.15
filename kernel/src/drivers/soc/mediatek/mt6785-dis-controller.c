@@ -185,6 +185,75 @@ static const char * const mm_clk_names[MT6785_MM_CLK_GATES] = {
 	"mm_smi_common", "mm_smi_larb0", "mm_smi_larb1",
 	"mm_gals_comm0", "mm_gals_comm1",
 };
+
+#define MT6785_MM_SMI_REGS 49
+enum mt6785_mm_smi_phase {
+	MT6785_MM_SMI_IDLE,
+	MT6785_MM_SMI_CHECKING,
+	MT6785_MM_SMI_READING,
+	MT6785_MM_SMI_VERIFIED,
+	MT6785_MM_SMI_ERROR,
+};
+enum mt6785_mm_smi_map {
+	MT6785_MM_SMI_COMMON,
+	MT6785_MM_SMI_LARB0,
+	MT6785_MM_SMI_LARB1,
+	MT6785_MM_SMI_MAPS,
+};
+struct mt6785_mm_smi_desc {
+	u8 map;
+	u16 offset;
+};
+/*
+ * C177: only the stable configuration words programmed by the vendor
+ * COMMON/LARB0/LARB1 initializers.  Busy/interrupt/sticky status words are
+ * deliberately excluded: a second snapshot must be byte-identical before
+ * any of these values can be used as a precondition for a later write.
+ */
+static const struct mt6785_mm_smi_desc mm_smi_descs[MT6785_MM_SMI_REGS] = {
+	{ MT6785_MM_SMI_COMMON, 0x100 }, /* L1LEN */
+	{ MT6785_MM_SMI_COMMON, 0x104 }, { MT6785_MM_SMI_COMMON, 0x108 },
+	{ MT6785_MM_SMI_COMMON, 0x10c }, { MT6785_MM_SMI_COMMON, 0x110 },
+	{ MT6785_MM_SMI_COMMON, 0x114 }, { MT6785_MM_SMI_COMMON, 0x118 },
+	{ MT6785_MM_SMI_COMMON, 0x11c }, { MT6785_MM_SMI_COMMON, 0x120 },
+	{ MT6785_MM_SMI_COMMON, 0x220 }, /* BUS_SEL */
+	{ MT6785_MM_SMI_COMMON, 0x228 }, { MT6785_MM_SMI_COMMON, 0x22c },
+	{ MT6785_MM_SMI_COMMON, 0x230 }, { MT6785_MM_SMI_COMMON, 0x234 },
+	{ MT6785_MM_SMI_COMMON, 0x238 }, { MT6785_MM_SMI_COMMON, 0x23c },
+	{ MT6785_MM_SMI_COMMON, 0x240 }, { MT6785_MM_SMI_COMMON, 0x244 },
+	{ MT6785_MM_SMI_COMMON, 0x300 }, /* DCM */
+	{ MT6785_MM_SMI_COMMON, 0x304 }, /* ELA */
+	{ MT6785_MM_SMI_COMMON, 0x3c0 }, /* CLAMP_EN */
+	{ MT6785_MM_SMI_COMMON, 0x444 }, /* DUMMY */
+	{ MT6785_MM_SMI_LARB0, 0x024 }, /* CMD_THRT_CON */
+	{ MT6785_MM_SMI_LARB0, 0x040 }, /* SW_FLAG */
+	{ MT6785_MM_SMI_LARB0, 0x100 }, { MT6785_MM_SMI_LARB0, 0x104 },
+	{ MT6785_MM_SMI_LARB0, 0x108 }, { MT6785_MM_SMI_LARB0, 0x10c },
+	{ MT6785_MM_SMI_LARB0, 0x110 }, { MT6785_MM_SMI_LARB0, 0x114 },
+	{ MT6785_MM_SMI_LARB0, 0x118 }, { MT6785_MM_SMI_LARB0, 0x11c },
+	{ MT6785_MM_SMI_LARB0, 0x120 },
+	{ MT6785_MM_SMI_LARB1, 0x024 }, { MT6785_MM_SMI_LARB1, 0x040 },
+	{ MT6785_MM_SMI_LARB1, 0x100 }, { MT6785_MM_SMI_LARB1, 0x104 },
+	{ MT6785_MM_SMI_LARB1, 0x108 }, { MT6785_MM_SMI_LARB1, 0x10c },
+	{ MT6785_MM_SMI_LARB1, 0x110 }, { MT6785_MM_SMI_LARB1, 0x114 },
+	{ MT6785_MM_SMI_LARB1, 0x118 }, { MT6785_MM_SMI_LARB1, 0x11c },
+	{ MT6785_MM_SMI_LARB1, 0x120 }, { MT6785_MM_SMI_LARB1, 0x124 },
+	{ MT6785_MM_SMI_LARB1, 0x128 }, { MT6785_MM_SMI_LARB1, 0x12c },
+	{ MT6785_MM_SMI_LARB1, 0x130 }, { MT6785_MM_SMI_LARB1, 0x134 },
+};
+struct mt6785_mm_smi_value {
+	bool read_before, read_after;
+	u32 before, after;
+};
+struct mt6785_mm_smi_state {
+	enum mt6785_mm_smi_phase phase;
+	int rc;
+	unsigned int reads_before, reads_after, mismatches;
+	bool stable;
+	struct mt6785_mm_smi_value values[MT6785_MM_SMI_REGS];
+};
+static struct mt6785_mm_smi_state mm_smi;
+static int mm_smi_result = -EAGAIN;
 #endif
 
 module_param_named(dis_pin, dis_pin_requested, bool, 0400);
@@ -257,6 +326,151 @@ void mt6785_mm_clk_show(struct seq_file *m)
 			   g->before, g->rc, g->after);
 	}
 }
+
+struct dis_mm_live {
+	struct clk *mm;
+	void __iomem *top;
+	void __iomem *spm;
+	unsigned long rate;
+};
+
+static int dis_mm_live_check(void *data);
+
+static void dis_mm_smi_dump(void __iomem **maps, bool second)
+{
+	unsigned int i;
+
+	for (i = 0; i < MT6785_MM_SMI_REGS; i++) {
+		struct mt6785_mm_smi_value *v = &mm_smi.values[i];
+		u32 value = readl(maps[mm_smi_descs[i].map] +
+				 mm_smi_descs[i].offset);
+
+		if (second) {
+			v->after = value;
+			v->read_after = true;
+			mm_smi.reads_after++;
+		} else {
+			v->before = value;
+			v->read_before = true;
+			mm_smi.reads_before++;
+		}
+	}
+}
+
+/*
+ * Called with dis_lock held, only after C176 enabled and retained the five
+ * real CCF references and proved the MM clock registered live.  This reads
+ * stable vendor configuration words twice; it writes no SMI register and
+ * does not alter the C176 result.  Success is a stable configuration
+ * fingerprint, not proof of a working SMI/MMU/DMA data path.
+ */
+static void dis_mm_smi_snapshot(void __iomem *top, void __iomem *spm)
+{
+	static const char * const compat[MT6785_MM_SMI_MAPS] = {
+		"mediatek,smi_common", "mediatek,smi_larb0", "mediatek,smi_larb1",
+	};
+	static const phys_addr_t base[MT6785_MM_SMI_MAPS] = {
+		0x14019000, 0x14017000, 0x14018000,
+	};
+	struct dis_mm_live live = {
+		.mm = dis_mm, .top = top, .spm = spm,
+	};
+	struct device_node *nodes[MT6785_MM_SMI_MAPS] = {};
+	void __iomem *maps[MT6785_MM_SMI_MAPS] = {};
+	struct resource res[MT6785_MM_SMI_MAPS];
+	unsigned int i;
+	int ret = -ENODEV;
+
+	if (mm_smi.phase != MT6785_MM_SMI_IDLE) {
+		mm_smi_result = -EALREADY;
+		return;
+	}
+	mm_smi.phase = MT6785_MM_SMI_CHECKING;
+	for (i = 0; i < MT6785_MM_SMI_MAPS; i++) {
+		nodes[i] = of_find_compatible_node(NULL, NULL, compat[i]);
+		if (!nodes[i] || !of_device_is_available(nodes[i]) ||
+		    of_address_to_resource(nodes[i], 0, &res[i]) ||
+		    res[i].start != base[i] ||
+		    resource_type(&res[i]) != IORESOURCE_MEM ||
+		    resource_size(&res[i]) != 0x1000)
+			goto done;
+		maps[i] = ioremap(res[i].start, resource_size(&res[i]));
+		if (!maps[i])
+			goto done;
+	}
+	live.rate = clk_get_rate(dis_mm);
+	ret = dis_mm_live_check(&live);
+	if (ret)
+		goto done;
+	mm_smi.phase = MT6785_MM_SMI_READING;
+	dis_mm_smi_dump(maps, false);
+	ret = dis_mm_live_check(&live);
+	if (ret)
+		goto done;
+	dis_mm_smi_dump(maps, true);
+	mm_smi.stable = true;
+	for (i = 0; i < MT6785_MM_SMI_REGS; i++) {
+		const struct mt6785_mm_smi_value *v = &mm_smi.values[i];
+
+		if (!v->read_before || !v->read_after) {
+			mm_smi.stable = false;
+			continue;
+		}
+		if (v->before != v->after) {
+			mm_smi.mismatches++;
+			mm_smi.stable = false;
+		}
+	}
+	ret = (mm_smi.reads_before != MT6785_MM_SMI_REGS ||
+	       mm_smi.reads_after != MT6785_MM_SMI_REGS ||
+	       !mm_smi.stable) ? -EIO : 0;
+done:
+	for (i = 0; i < MT6785_MM_SMI_MAPS; i++) {
+		if (maps[i])
+			iounmap(maps[i]);
+		of_node_put(nodes[i]);
+	}
+	mm_smi.rc = ret;
+	mm_smi.phase = ret ? MT6785_MM_SMI_ERROR : MT6785_MM_SMI_VERIFIED;
+	mm_smi_result = ret;
+	pr_info("begonia-mm-smi: rc=%d reads=%u/%u mismatches=%u stable=%d\n",
+		ret, mm_smi.reads_before, mm_smi.reads_after,
+		mm_smi.mismatches, mm_smi.stable);
+}
+
+int mt6785_mm_smi_result(void)
+{
+	return mm_smi_result;
+}
+
+void mt6785_mm_smi_show(struct seq_file *m)
+{
+	static const char * const phases[] = {
+		"idle", "checking", "reading", "verified", "error",
+	};
+	static const char * const names[MT6785_MM_SMI_MAPS] = {
+		"common", "larb0", "larb1",
+	};
+	const char *phase = "invalid";
+	unsigned int i;
+
+	if (mm_smi.phase >= MT6785_MM_SMI_IDLE &&
+	    mm_smi.phase <= MT6785_MM_SMI_ERROR)
+		phase = phases[mm_smi.phase];
+	seq_printf(m, "mm_smi_v1 rc=%d phase=%s maps=%08x/%08x/%08x reads=%u/%u expected=%u mismatches=%u stable=%d\n",
+		   mm_smi_result, phase, 0x14019000, 0x14017000, 0x14018000,
+		   mm_smi.reads_before, mm_smi.reads_after,
+		   MT6785_MM_SMI_REGS, mm_smi.mismatches, mm_smi.stable);
+	for (i = 0; i < MT6785_MM_SMI_REGS; i++) {
+		const struct mt6785_mm_smi_value *v = &mm_smi.values[i];
+		unsigned int same;
+
+		same = v->read_before && v->read_after && v->before == v->after;
+		seq_printf(m, "mm_smi_reg map=%s offset=%03x before=%08x after=%08x same=%u\n",
+			   names[mm_smi_descs[i].map], mm_smi_descs[i].offset,
+			   v->before, v->after, same);
+	}
+}
 #endif
 
 void mt6785_mm_hold_show(struct seq_file *m)
@@ -299,13 +513,6 @@ void mt6785_mm_bus_show(struct seq_file *m)
 		   mm_bus.ext_req_before, mm_bus.ext_ack_before,
 		   mm_bus.ext_req_after, mm_bus.ext_ack_after);
 }
-
-struct dis_mm_live {
-	struct clk *mm;
-	void __iomem *top;
-	void __iomem *spm;
-	unsigned long rate;
-};
 
 static int dis_mm_live_check(void *data)
 {
@@ -537,6 +744,8 @@ static int dis_mm_clk_inherit(struct device_node *topckgen,
 		ret = -EIO;
 	if (!ret && mm_clk.con1_before != mm_clk.con1_after)
 		ret = -EIO;
+	if (!ret)
+		dis_mm_smi_snapshot(top, spm);
 
 unlock:
 	mutex_unlock(&dis_lock);
@@ -627,6 +836,9 @@ static int __init dis_inherit_pin_init(void)
 		mm_bus.mm_req_before, mm_bus.mm_ack_before,
 		mm_bus.mm_req_after, mm_bus.mm_ack_after);
 #ifdef CONFIG_BEGONIA_MM_SMI_GATE
+	pr_info("begonia-mm-smi-result: rc=%d phase=%d reads=%u/%u stable=%d\n",
+		mm_smi_result, mm_smi.phase, mm_smi.reads_before,
+		mm_smi.reads_after, mm_smi.stable);
 	if (mm_clk_requested && clk_ret)
 		pr_info("begonia-mm-clk: inherited chain not eligible rc=%d phase=%d\n",
 			clk_ret, mm_clk.phase);

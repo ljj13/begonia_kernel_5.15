@@ -4,7 +4,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dis_sample import bus_observation, clk_observation, hold_observation
+from dis_sample import (SMI_OFFSETS, bus_observation, clk_observation, hold_observation,
+                        smi_observation)
 
 HOLD = (b'dis_pin_v1 rc=0\n'
         b'mm_hold_v1 rc=0 phase=held before=00000e0d after=00000e0d '
@@ -72,4 +73,27 @@ assert clk_observation(CLK.replace(b'0000001f/00000000', b'0000001f/00000001')).
 assert clk_observation(CLK.replace(b'0000001f/00000000', b'0000001f/00000020')).startswith('mm-clk-inconsistent')
 assert clk_observation(CLK.replace(b'rc=0 phase=on', b'rc=-5 phase=error', 1)).startswith('mm-clk-error=-5')
 assert clk_observation(CLK.replace(b'after=1', b'after=0', 1)).startswith('mm-clk-incomplete')
-print('PASS mm_bus_observe: hold and BUS_PROT_WR_IGN gates cover positive and negative evidence')
+
+# C177: every configured register must be present, ordered and identical in
+# both captures. These are host fixtures, not evidence that hardware ran them.
+SMI_VALUES = [((i * 0x1020304 + 0x11) & 0xffffffff) for i in range(len(SMI_OFFSETS))]
+SMI = (b'mm_smi_v1 rc=0 phase=verified maps=14019000/14017000/14018000 '
+       b'reads=49/49 expected=49 mismatches=0 stable=1\n' + b''.join(
+           b'mm_smi_reg map=%s offset=%03x before=%08x after=%08x same=1\n' %
+           (name, offset, value, value)
+           for (name, offset), value in zip(SMI_OFFSETS, SMI_VALUES)))
+assert len(SMI_OFFSETS) == 49
+assert smi_observation(SMI) == 'verified reads=49/49 stable=1 maps=14019000/14017000/14018000'
+assert smi_observation(b'').startswith('invalid-or-missing')
+assert smi_observation(SMI + b'mm_smi_reg extra\n').startswith('invalid-or-missing')
+assert smi_observation(SMI.replace(b'phase=verified', b'phase=reading', 1)).startswith('mm-smi-incomplete')
+assert smi_observation(SMI.replace(b'stable=1', b'stable=0', 1)).startswith('mm-smi-incomplete')
+assert smi_observation(SMI.replace(b'reads=49/49', b'reads=48/49', 1)).startswith('mm-smi-incomplete')
+assert smi_observation(SMI.replace(b'maps=14019000', b'maps=14018000', 1)).startswith('mm-smi-incomplete')
+assert smi_observation(SMI.replace(b'rc=0 phase=verified', b'rc=-5 phase=error', 1)).startswith('mm-smi-error=-5')
+assert smi_observation(SMI.replace(b'offset=100 ', b'offset=101 ', 1)).startswith('mm-smi-reg-invalid-or-unstable')
+assert smi_observation(SMI.replace(b'map=common', b'map=larb0', 1)).startswith('mm-smi-reg-invalid-or-unstable')
+first_value = b'before=%08x' % SMI_VALUES[0]
+assert smi_observation(SMI.replace(first_value, first_value[:-8] + b'deadbeef', 1)).startswith('mm-smi-reg-invalid-or-unstable')
+assert smi_observation(SMI.replace(b'same=1', b'same=0', 1)).startswith('mm-smi-reg-invalid-or-unstable')
+print('PASS mm_bus_observe: hold, BUS_PROT_WR_IGN and C177 SMI snapshot gates cover positive and negative evidence')

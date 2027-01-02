@@ -40,6 +40,9 @@ ENABLED = {
     # C176: narrow opt-in inherited MM SMI gate votes after the pin/hold/bus
     # chain. The grant is fresh and the image is independently verified.
     'dis176': ('aa8756b1c9d43c617b179f32997af26ae8d577b33288153953a07e7f420ad628', 17274880),
+    # C177: read-only stable fingerprint of the inherited SMI COMMON/LARB0/1
+    # configuration after the verified C176 gate chain.
+    'dis177': ('b3ad329e23b6a3f15e0ca207167fa39169337fe49aeb85a9eca9dfe9d492e2d5', 17274880),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 

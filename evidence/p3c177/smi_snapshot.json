@@ -1,0 +1,259 @@
+{
+  "round": "P3-C.177",
+  "kind": "real_device_diagnostic_read_only_probe",
+  "header": "mm_smi_v1 rc=0 phase=verified maps=14019000/14017000/14018000 reads=49/49 expected=49 mismatches=0 stable=1",
+  "capture_count": 2,
+  "selected_snapshot_lines_per_capture": 50,
+  "selected_snapshots_equal": true,
+  "capture_sha256": {
+    "begonia_boot_state.out": "9ec6c0f03024b2ed0cabe2ccf7e4326c42590f9d854435f92d7f3607b1a301c3",
+    "later-boot-state.out": "6cccd8c5cccc4ca8d5d06f8798df228cd10c3e8a6389ab3014d290c2bc2d2c63"
+  },
+  "registers": [
+    {
+      "map": "common",
+      "offset": "0x100",
+      "value": "0x0000000b"
+    },
+    {
+      "map": "common",
+      "offset": "0x104",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x108",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x10c",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x110",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x114",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x118",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x11c",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x120",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x220",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x228",
+      "value": "0x01041041"
+    },
+    {
+      "map": "common",
+      "offset": "0x22c",
+      "value": "0x00001041"
+    },
+    {
+      "map": "common",
+      "offset": "0x230",
+      "value": "0xf23d3f00"
+    },
+    {
+      "map": "common",
+      "offset": "0x234",
+      "value": "0x06080608"
+    },
+    {
+      "map": "common",
+      "offset": "0x238",
+      "value": "0x05070507"
+    },
+    {
+      "map": "common",
+      "offset": "0x23c",
+      "value": "0x05070507"
+    },
+    {
+      "map": "common",
+      "offset": "0x240",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x244",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x300",
+      "value": "0x000004ff"
+    },
+    {
+      "map": "common",
+      "offset": "0x304",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x3c0",
+      "value": "0x00000000"
+    },
+    {
+      "map": "common",
+      "offset": "0x444",
+      "value": "0x00000001"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x024",
+      "value": "0x00370246"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x040",
+      "value": "0x00000001"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x100",
+      "value": "0x00000007"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x104",
+      "value": "0x00000007"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x108",
+      "value": "0x00000007"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x10c",
+      "value": "0x00000007"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x110",
+      "value": "0x00000007"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x114",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x118",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x11c",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb0",
+      "offset": "0x120",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x024",
+      "value": "0x00370246"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x040",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x100",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x104",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x108",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x10c",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x110",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x114",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x118",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x11c",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x120",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x124",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x128",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x12c",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x130",
+      "value": "0x00000000"
+    },
+    {
+      "map": "larb1",
+      "offset": "0x134",
+      "value": "0x00000000"
+    }
+  ]
+}
