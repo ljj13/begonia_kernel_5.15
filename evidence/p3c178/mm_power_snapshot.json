@@ -1,0 +1,25 @@
+{
+  "round": "P3-C.178",
+  "kind": "real_device_default_off_driver_integration_regression",
+  "note": "mm_power fields are state-machine bookkeeping from an unexecuted, default-off path, not hardware register samples.",
+  "headers": [
+    "mm_power_v1 rc=-11 phase=idle writes=0 asserted=00000000 released=00000000",
+    "mm_power_ctl before=00000000 off=00000000 on=00000000 sta=00000000/00000000/00000000/00000000",
+    "mm_power_bus way=00000000/00000000/00000000 clamp=00000000/00000000 ack=00000000 axi=00000000 ext=00000000"
+  ],
+  "capture_count": 2,
+  "selected_lines_per_capture": 68,
+  "selected_values_equal": true,
+  "selected_values_sha256": "1ceadc6e8a5d541e3fe61a5aa82099ffdcfdc30d46a8e6b885a6253eb65fb786",
+  "capture_sha256": {
+    "begonia_boot_state.out": "f6f96d30f53daa5ceb72c4bd50d30a13c166e1e36223ad105d75eae96c87957b",
+    "later-boot-state.out": "7529e52f8fa1ec7a84298710d8cfa689c0e53c4e46960d01078bbb84e8095fb0"
+  },
+  "unchanged_prior_chain": {
+    "mm_bus_v1": "rc=0 phase=issued writes=5",
+    "mm_clk_v1": "rc=0 phase=on attempted=5 owned=5 con0=834fffe0/834fffe0 con1=0003bd7c/0003bd7c",
+    "mm_smi_v1": "rc=0 phase=verified maps=14019000/14017000/14018000 reads=49/49 expected=49 mismatches=0 stable=1",
+    "dis_pin_v1": "rc=0",
+    "mm_hold_v1": "rc=0 phase=held before=00000e0d after=00000e0d sta=0007df4d/0000004d"
+  }
+}

@@ -145,7 +145,8 @@ def main():
                'rehearse-c174':'dis174', 'run-c174':'dis174',
                'rehearse-c175':'dis175', 'run-c175':'dis175',
                'rehearse-c176':'dis176', 'run-c176':'dis176',
-               'rehearse-c177':'dis177', 'run-c177':'dis177'}
+               'rehearse-c177':'dis177', 'run-c177':'dis177',
+               'rehearse-c178':'dis178', 'run-c178':'dis178'}
     p.add_argument('action', choices=actions)
     p.add_argument('serial')
     for name in ('parent', 'platform', 'node', 'candidate', 'original'):

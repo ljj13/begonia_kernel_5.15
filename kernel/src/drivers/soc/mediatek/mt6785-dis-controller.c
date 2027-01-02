@@ -17,6 +17,7 @@
 #include "mt6785-dis-power.h"
 #include "mt6785-mm-bus.h"
 #include "mt6785-mm-hold.h"
+#include "mt6785-mm-power.h"
 
 /* One physical DIS. Never devm-manage the clock or retry a partial wake. */
 static DEFINE_MUTEX(dis_lock);
@@ -177,6 +178,9 @@ struct mt6785_mm_clk_state {
 static bool mm_clk_requested;
 static struct mt6785_mm_clk_state mm_clk;
 static int mm_clk_result = -EAGAIN;
+static bool mm_power_requested;
+static struct mt6785_mm_power mm_power;
+static int mm_power_result = -EAGAIN;
 static const unsigned int mm_clk_ids[MT6785_MM_CLK_GATES] = {
 	MMSYS_SMI_COMMON, MMSYS_SMI_LARB0, MMSYS_SMI_LARB1,
 	MMSYS_GALS_COMM0, MMSYS_GALS_COMM1,
@@ -265,10 +269,12 @@ MODULE_PARM_DESC(mm_bus, "Begonia lab: issue inherited MM bus release writes aft
 #ifdef CONFIG_BEGONIA_MM_SMI_GATE
 module_param_named(mm_clk, mm_clk_requested, bool, 0400);
 MODULE_PARM_DESC(mm_clk, "Begonia lab: after verified bus writes take one permanent CCF reference on five inherited MM SMI gates (implies mm_bus)");
+module_param_named(mm_power, mm_power_requested, bool, 0400);
+MODULE_PARM_DESC(mm_power, "Begonia lab: after the verified inherited chain attempt one irreversible MM island off/on cycle (implies mm_clk)");
 
 static bool dis_mm_clk_was_requested(void)
 {
-	return mm_clk_requested;
+	return mm_clk_requested || mm_power_requested;
 }
 #else
 static bool dis_mm_clk_was_requested(void)
@@ -513,6 +519,28 @@ void mt6785_mm_bus_show(struct seq_file *m)
 		   mm_bus.ext_req_before, mm_bus.ext_ack_before,
 		   mm_bus.ext_req_after, mm_bus.ext_ack_after);
 }
+
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+int mt6785_mm_power_result(void)
+{
+	return mm_power_result;
+}
+
+void mt6785_mm_power_show(struct seq_file *m)
+{
+	seq_printf(m, "mm_power_v1 rc=%d phase=%s writes=%u asserted=%08x released=%08x\n",
+		   mm_power_result, mt6785_mm_power_phase_name(mm_power.phase),
+		   mm_power.writes, mm_power.asserted, mm_power.released);
+	seq_printf(m, "mm_power_ctl before=%08x off=%08x on=%08x sta=%08x/%08x/%08x/%08x\n",
+		   mm_power.ctl_before, mm_power.ctl_off, mm_power.ctl_on,
+		   mm_power.sta_before, mm_power.sta_off, mm_power.sta_on,
+		   mm_power.sta2_on);
+	seq_printf(m, "mm_power_bus way=%08x/%08x/%08x clamp=%08x/%08x ack=%08x axi=%08x ext=%08x\n",
+		   mm_power.way_before, mm_power.way_off, mm_power.way_on,
+		   mm_power.clamp_off, mm_power.clamp_on, mm_power.mm_ack_before,
+	mm_power.axi_req_off, mm_power.ext_req_off);
+}
+#endif
 
 static int dis_mm_live_check(void *data)
 {
@@ -770,6 +798,74 @@ done:
 		mm_clk.con0_after, mm_clk.con1_before, mm_clk.con1_after);
 	return ret;
 }
+
+/*
+ * Exercise the vendor DIS off/on sequence only after every inherited owner
+ * check and SMI gate reference above succeeded. There is no retry and no
+ * release of the pinned clocks. A late failure stays latched in mm_power for
+ * the authenticated diagnostic; it is never "rolled back" or reported as on.
+ */
+static int dis_mm_power_cycle(struct device_node *topckgen,
+			      struct device_node *scpsys)
+{
+	struct resource t;
+	struct dis_mm_live live;
+	void __iomem *top, *spm, *cfg, *status, *smi;
+	int ret;
+
+	if (!topckgen || !scpsys || !of_device_is_available(topckgen) ||
+	    !of_device_is_available(scpsys) ||
+	    (!of_device_is_compatible(topckgen, "mediatek,topckgen") &&
+	     !of_device_is_compatible(topckgen, "mediatek,mt6785-topckgen")) ||
+	    !of_device_is_compatible(scpsys, "mediatek,scpsys") ||
+	    of_address_to_resource(topckgen, 0, &t) || t.start != 0x10000000 ||
+	    resource_type(&t) != IORESOURCE_MEM ||
+	    resource_size(&t) != 0x1000)
+		return -EINVAL;
+	top = ioremap(t.start, resource_size(&t));
+	if (!top)
+		return -ENOMEM;
+	spm = dis_map_scp_page(scpsys, 1, 0x10006000);
+	cfg = dis_map_scp_page(scpsys, 0, 0x10001000);
+	status = dis_map_scp_page(scpsys, 2, 0x1020e000);
+	smi = dis_map_scp_page(scpsys, 4, 0x14019000);
+	if (IS_ERR(spm) || IS_ERR(cfg) || IS_ERR(status) || IS_ERR(smi)) {
+		ret = IS_ERR(spm) ? PTR_ERR(spm) : IS_ERR(cfg) ? PTR_ERR(cfg) :
+		      IS_ERR(status) ? PTR_ERR(status) : PTR_ERR(smi);
+	} else {
+		mutex_lock(&dis_lock);
+		if (!dis_mm || dis_error ||
+		    mm_hold.phase != MT6785_MM_HOLD_HELD || mm_hold.error ||
+		    mm_bus.phase != MT6785_MM_BUS_ISSUED || mm_bus.error ||
+		    mm_clk.phase != MT6785_MM_CLK_ON || mm_clk.error ||
+		    mm_clk.owned != MT6785_MM_CLK_GATES ||
+		    mm_power.phase != MT6785_MM_POWER_IDLE) {
+			ret = -EAGAIN;
+		} else {
+			live.mm = dis_mm;
+			live.top = top;
+			live.spm = spm;
+			live.rate = clk_get_rate(dis_mm);
+			ret = dis_mm_live_check(&live);
+			if (!ret)
+				ret = mt6785_mm_power_cycle(&mm_power, spm, cfg,
+							    status, smi);
+			if (!ret)
+				ret = dis_mm_live_check(&live);
+		}
+		mutex_unlock(&dis_lock);
+	}
+	if (!IS_ERR(smi))
+		iounmap(smi);
+	if (!IS_ERR(status))
+		iounmap(status);
+	if (!IS_ERR(cfg))
+		iounmap(cfg);
+	if (!IS_ERR(spm))
+		iounmap(spm);
+	iounmap(top);
+	return ret;
+}
 #endif
 
 static int __init dis_inherit_pin_init(void)
@@ -778,6 +874,7 @@ static int __init dis_inherit_pin_init(void)
 	int ret, hold_ret = -EAGAIN, bus_ret = -EAGAIN;
 #ifdef CONFIG_BEGONIA_MM_SMI_GATE
 	int clk_ret = -EAGAIN;
+	int power_ret = -EAGAIN;
 #endif
 
 	if (!dis_pin_requested && !mm_hold_requested && !mm_bus_requested &&
@@ -789,6 +886,10 @@ static int __init dis_inherit_pin_init(void)
 		mm_hold_requested = true;
 	if (dis_mm_clk_was_requested())
 		mm_bus_requested = true;
+#ifdef CONFIG_BEGONIA_MM_SMI_GATE
+	if (mm_power_requested)
+		mm_clk_requested = true;
+#endif
 	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
 	if (!top)
 		top = of_find_compatible_node(NULL, NULL, "mediatek,topckgen");
@@ -814,6 +915,13 @@ static int __init dis_inherit_pin_init(void)
 		else
 			clk_ret = ret ?: hold_ret ?: bus_ret;
 		mm_clk_result = clk_ret;
+	}
+	if (mm_power_requested) {
+		if (!ret && !hold_ret && !bus_ret && !clk_ret)
+			power_ret = dis_mm_power_cycle(top, scp);
+		else
+			power_ret = ret ?: hold_ret ?: bus_ret ?: clk_ret;
+		mm_power_result = power_ret;
 	}
 #endif
 	of_node_put(scp);
@@ -842,6 +950,11 @@ static int __init dis_inherit_pin_init(void)
 	if (mm_clk_requested && clk_ret)
 		pr_info("begonia-mm-clk: inherited chain not eligible rc=%d phase=%d\n",
 			clk_ret, mm_clk.phase);
+	if (mm_power_requested)
+		pr_info("begonia-mm-power: rc=%d phase=%s writes=%u asserted=%08x released=%08x\n",
+			power_ret, mt6785_mm_power_phase_name(mm_power.phase),
+			mm_power.writes, mm_power.asserted,
+			mm_power.released);
 #endif
 	return 0;
 }

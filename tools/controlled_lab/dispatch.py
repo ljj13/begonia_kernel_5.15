@@ -43,6 +43,10 @@ ENABLED = {
     # C177: read-only stable fingerprint of the inherited SMI COMMON/LARB0/1
     # configuration after the verified C176 gate chain.
     'dis177': ('b3ad329e23b6a3f15e0ca207167fa39169337fe49aeb85a9eca9dfe9d492e2d5', 17274880),
+    # C178: guarded MM island power-cycle transaction compiled in; default
+    # parameters remain off, so this fresh grant accepts only the verified
+    # C178 image for the no-power-cycle integration/regression trial.
+    'dis178': ('9839dca86570c594177b16e1c6b0f5f950a05162c5c4186126ec322d19671171', 17281024),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 

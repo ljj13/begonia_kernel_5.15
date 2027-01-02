@@ -40,11 +40,15 @@ void mt6785_mm_bus_show(struct seq_file *m);
 #ifdef CONFIG_BEGONIA_MM_SMI_GATE
 int mt6785_mm_clk_result(void);
 void mt6785_mm_clk_show(struct seq_file *m);
+int mt6785_mm_power_result(void);
+void mt6785_mm_power_show(struct seq_file *m);
 int mt6785_mm_smi_result(void);
 void mt6785_mm_smi_show(struct seq_file *m);
 #else
 static inline int mt6785_mm_clk_result(void) { return -ENODEV; }
 static inline void mt6785_mm_clk_show(struct seq_file *m) {}
+static inline int mt6785_mm_power_result(void) { return -ENODEV; }
+static inline void mt6785_mm_power_show(struct seq_file *m) {}
 static inline int mt6785_mm_smi_result(void) { return -ENODEV; }
 static inline void mt6785_mm_smi_show(struct seq_file *m) {}
 #endif

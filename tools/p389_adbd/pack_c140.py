@@ -45,6 +45,8 @@ BUILDS = {
              '5e7ec30835bda70bef11a6316c047f6fb9f0014d32ce5ffeabcf61d9904ce371'),
     'c177': ('4c060f1adec5db642b3a3fdbd2abfb76bc6cde98',
              'c962d1e3c68b00105cb3d2b9f4da96341b940039c05d650849af7dcca8700bbc'),
+    'c178': ('8506bf4c067de06c7981c4132bac8d5b74bf50c4',
+             '1a1889719d95aa23bd3377de97aec49bfc89a694ffb180d744ade04698260048'),
 }
 TARGET = {'fast':'p394_fast', 'touch':'p350_e72', 'power':'p351_fg', 'display':'p342_pq'}
 COMMON = 'BEGONIA_FASTBOOT_LAB RTC_DRV_MT6397 MFD_MT6397 BEGONIA_DT_COMPAT BEGONIA_USB_DT_COMPAT USB_CONFIGFS_ACM USB_CONFIGFS_F_FS LTO_CLANG_THIN'
@@ -64,15 +66,15 @@ def check_config(mode, data, release='c140'):
     cfg = set(data.decode().splitlines())
     required = set((COMMON + ' ' + REQUIRED[mode]).split())
     exclusive = EXCLUSIVE | {'BEGONIA_DIS_SAMPLE'}
-    if release in ('c161', 'c163', 'c166', 'c167', 'c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177'):
+    if release in ('c161', 'c163', 'c166', 'c167', 'c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178'):
         if mode != 'fast':
             raise ValueError(f'{release} requires fast')
         required.update(('BEGONIA_DIS_SAMPLE','BEGONIA_BOOT_STATE','PROC_FS','OF_ADDRESS'))
-        if release in ('c166', 'c167', 'c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177'):
+        if release in ('c166', 'c167', 'c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178'):
             required.add('COMMON_CLK_MT6785')
-        if release in ('c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177'):
+        if release in ('c169', 'c170', 'c172', 'c174', 'c175', 'c176', 'c177', 'c178'):
             required.update(('PM_GENERIC_DOMAINS_OF', 'BEGONIA_DIS_INHERIT_PIN'))
-        if release in ('c176', 'c177'):
+        if release in ('c176', 'c177', 'c178'):
             required.add('BEGONIA_MM_SMI_GATE')
         exclusive.update(('BEGONIA_DISPLAY_DT_NATIVE','BEGONIA_FG_ACTIVE'))
     if mode in ('touch', 'display'):
@@ -98,7 +100,7 @@ def main():
     for name in ('stock', 'integrated', 'binaries', 'public', 'composite', 'out'):
         ap.add_argument(name, type=Path)
     a = ap.parse_args()
-    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast', 'c172':'fast', 'c174':'fast', 'c175':'fast', 'c176':'fast', 'c177':'fast'}.get(a.release, 'touch')
+    expected_mode = {'c153':'display', 'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast', 'c172':'fast', 'c174':'fast', 'c175':'fast', 'c176':'fast', 'c177':'fast', 'c178':'fast'}.get(a.release, 'touch')
     if a.release != 'c140' and (a.mode != expected_mode or not a.c148_direct):
         ap.error(f'{a.release} requires {expected_mode} and --c148-direct')
     os.umask(0o077)
@@ -135,7 +137,8 @@ def main():
               'c174': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1 mt6785_dis_controller.mm_bus=1',
               'c175': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1 mt6785_dis_controller.mm_bus=1',
               'c176': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1 mt6785_dis_controller.mm_bus=1 mt6785_dis_controller.mm_clk=1',
-              'c177': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1 mt6785_dis_controller.mm_bus=1 mt6785_dis_controller.mm_clk=1'}.get(a.release, CMD)
+              'c177': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1 mt6785_dis_controller.mm_bus=1 mt6785_dis_controller.mm_clk=1',
+              'c178': CMD + ' mt6785_dis_controller.dis_pin=1 mt6785_dis_controller.mm_hold=1 mt6785_dis_controller.mm_bus=1 mt6785_dis_controller.mm_clk=1'}.get(a.release, CMD)
     shared = ['--stock', a.stock, '--dtb', d / 'mt6785-begonia.dtb', '--append-cmdline', append]
     with (a.out / 'pack.log').open('x') as log:
         sp.run([*py, SCRIPTS / 'pack_boot_offline.py', '--pack', *shared, '--kernel', d / 'Image.gz',

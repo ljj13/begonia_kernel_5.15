@@ -1,0 +1,5 @@
+<6>[    4.168464][    T1] begonia-mm-smi: rc=0 reads=49/49 mismatches=0 stable=1
+<6>[    4.176590][    T1] begonia-mm-clk: rc=0 attempted=5 owned=5 con0=834fffe0/834fffe0 con1=0003bd7c/0003bd7c
+<6>[    4.193842][    T1] begonia-mm-bus: requested=1 rc=0 writes=5 way=00000060/00000060 sta=01004000/01004000 clamp=00000000/00000000
+<6>[    4.202653][    T1] begonia-mm-bus: axi=00000000/00000000/00000000/00000000 ext=00000000/00000000/00000000/00000000 mm=00000000/0000003b/00000000/0000003b
+<6>[    4.219074][    T1] begonia-mm-smi-result: rc=0 phase=3 reads=49/49 stable=1

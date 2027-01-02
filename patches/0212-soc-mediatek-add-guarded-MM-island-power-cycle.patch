@@ -1,0 +1,729 @@
+From 6389206f3253f7ed2cf30089d3ea22def4bbbb74 Mon Sep 17 00:00:00 2001
+From: ci <ci@local>
+Date: Sat, 2 Jan 2027 19:02:51 +0800
+Subject: [PATCH] soc: mediatek: add guarded MT6785 MM island power cycle
+
+---
+ drivers/soc/mediatek/begonia_boot_state.c    |   1 +
+ drivers/soc/mediatek/mt6785-dis-controller.c | 115 ++++-
+ drivers/soc/mediatek/mt6785-dis-controller.h |   4 +
+ drivers/soc/mediatek/mt6785-mm-power.h       | 481 +++++++++++++++++++
+ 4 files changed, 600 insertions(+), 1 deletion(-)
+ mode change 100644 => 100755 drivers/soc/mediatek/begonia_boot_state.c
+ mode change 100644 => 100755 drivers/soc/mediatek/mt6785-dis-controller.c
+ mode change 100644 => 100755 drivers/soc/mediatek/mt6785-dis-controller.h
+ create mode 100644 drivers/soc/mediatek/mt6785-mm-power.h
+
+diff --git a/drivers/soc/mediatek/begonia_boot_state.c b/drivers/soc/mediatek/begonia_boot_state.c
+old mode 100644
+new mode 100755
+index 9244023f8..5891e4988
+--- a/drivers/soc/mediatek/begonia_boot_state.c
++++ b/drivers/soc/mediatek/begonia_boot_state.c
+@@ -604,6 +604,7 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
+ 	mt6785_mm_bus_show(m);
+ #ifdef CONFIG_BEGONIA_MM_SMI_GATE
+ 	mt6785_mm_clk_show(m);
++	mt6785_mm_power_show(m);
+ 	mt6785_mm_smi_show(m);
+ #endif
+ #endif
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.c b/drivers/soc/mediatek/mt6785-dis-controller.c
+old mode 100644
+new mode 100755
+index 627d14e78..054792c9c
+--- a/drivers/soc/mediatek/mt6785-dis-controller.c
++++ b/drivers/soc/mediatek/mt6785-dis-controller.c
+@@ -17,6 +17,7 @@
+ #include "mt6785-dis-power.h"
+ #include "mt6785-mm-bus.h"
+ #include "mt6785-mm-hold.h"
++#include "mt6785-mm-power.h"
+ 
+ /* One physical DIS. Never devm-manage the clock or retry a partial wake. */
+ static DEFINE_MUTEX(dis_lock);
+@@ -177,6 +178,9 @@ struct mt6785_mm_clk_state {
+ static bool mm_clk_requested;
+ static struct mt6785_mm_clk_state mm_clk;
+ static int mm_clk_result = -EAGAIN;
++static bool mm_power_requested;
++static struct mt6785_mm_power mm_power;
++static int mm_power_result = -EAGAIN;
+ static const unsigned int mm_clk_ids[MT6785_MM_CLK_GATES] = {
+ 	MMSYS_SMI_COMMON, MMSYS_SMI_LARB0, MMSYS_SMI_LARB1,
+ 	MMSYS_GALS_COMM0, MMSYS_GALS_COMM1,
+@@ -265,10 +269,12 @@ MODULE_PARM_DESC(mm_bus, "Begonia lab: issue inherited MM bus release writes aft
+ #ifdef CONFIG_BEGONIA_MM_SMI_GATE
+ module_param_named(mm_clk, mm_clk_requested, bool, 0400);
+ MODULE_PARM_DESC(mm_clk, "Begonia lab: after verified bus writes take one permanent CCF reference on five inherited MM SMI gates (implies mm_bus)");
++module_param_named(mm_power, mm_power_requested, bool, 0400);
++MODULE_PARM_DESC(mm_power, "Begonia lab: after the verified inherited chain attempt one irreversible MM island off/on cycle (implies mm_clk)");
+ 
+ static bool dis_mm_clk_was_requested(void)
+ {
+-	return mm_clk_requested;
++	return mm_clk_requested || mm_power_requested;
+ }
+ #else
+ static bool dis_mm_clk_was_requested(void)
+@@ -514,6 +520,28 @@ void mt6785_mm_bus_show(struct seq_file *m)
+ 		   mm_bus.ext_req_after, mm_bus.ext_ack_after);
+ }
+ 
++#ifdef CONFIG_BEGONIA_MM_SMI_GATE
++int mt6785_mm_power_result(void)
++{
++	return mm_power_result;
++}
++
++void mt6785_mm_power_show(struct seq_file *m)
++{
++	seq_printf(m, "mm_power_v1 rc=%d phase=%s writes=%u asserted=%08x released=%08x\n",
++		   mm_power_result, mt6785_mm_power_phase_name(mm_power.phase),
++		   mm_power.writes, mm_power.asserted, mm_power.released);
++	seq_printf(m, "mm_power_ctl before=%08x off=%08x on=%08x sta=%08x/%08x/%08x/%08x\n",
++		   mm_power.ctl_before, mm_power.ctl_off, mm_power.ctl_on,
++		   mm_power.sta_before, mm_power.sta_off, mm_power.sta_on,
++		   mm_power.sta2_on);
++	seq_printf(m, "mm_power_bus way=%08x/%08x/%08x clamp=%08x/%08x ack=%08x axi=%08x ext=%08x\n",
++		   mm_power.way_before, mm_power.way_off, mm_power.way_on,
++		   mm_power.clamp_off, mm_power.clamp_on, mm_power.mm_ack_before,
++	mm_power.axi_req_off, mm_power.ext_req_off);
++}
++#endif
++
+ static int dis_mm_live_check(void *data)
+ {
+ 	struct dis_mm_live *live = data;
+@@ -770,6 +798,74 @@ static int dis_mm_clk_inherit(struct device_node *topckgen,
+ 		mm_clk.con0_after, mm_clk.con1_before, mm_clk.con1_after);
+ 	return ret;
+ }
++
++/*
++ * Exercise the vendor DIS off/on sequence only after every inherited owner
++ * check and SMI gate reference above succeeded. There is no retry and no
++ * release of the pinned clocks. A late failure stays latched in mm_power for
++ * the authenticated diagnostic; it is never "rolled back" or reported as on.
++ */
++static int dis_mm_power_cycle(struct device_node *topckgen,
++			      struct device_node *scpsys)
++{
++	struct resource t;
++	struct dis_mm_live live;
++	void __iomem *top, *spm, *cfg, *status, *smi;
++	int ret;
++
++	if (!topckgen || !scpsys || !of_device_is_available(topckgen) ||
++	    !of_device_is_available(scpsys) ||
++	    (!of_device_is_compatible(topckgen, "mediatek,topckgen") &&
++	     !of_device_is_compatible(topckgen, "mediatek,mt6785-topckgen")) ||
++	    !of_device_is_compatible(scpsys, "mediatek,scpsys") ||
++	    of_address_to_resource(topckgen, 0, &t) || t.start != 0x10000000 ||
++	    resource_type(&t) != IORESOURCE_MEM ||
++	    resource_size(&t) != 0x1000)
++		return -EINVAL;
++	top = ioremap(t.start, resource_size(&t));
++	if (!top)
++		return -ENOMEM;
++	spm = dis_map_scp_page(scpsys, 1, 0x10006000);
++	cfg = dis_map_scp_page(scpsys, 0, 0x10001000);
++	status = dis_map_scp_page(scpsys, 2, 0x1020e000);
++	smi = dis_map_scp_page(scpsys, 4, 0x14019000);
++	if (IS_ERR(spm) || IS_ERR(cfg) || IS_ERR(status) || IS_ERR(smi)) {
++		ret = IS_ERR(spm) ? PTR_ERR(spm) : IS_ERR(cfg) ? PTR_ERR(cfg) :
++		      IS_ERR(status) ? PTR_ERR(status) : PTR_ERR(smi);
++	} else {
++		mutex_lock(&dis_lock);
++		if (!dis_mm || dis_error ||
++		    mm_hold.phase != MT6785_MM_HOLD_HELD || mm_hold.error ||
++		    mm_bus.phase != MT6785_MM_BUS_ISSUED || mm_bus.error ||
++		    mm_clk.phase != MT6785_MM_CLK_ON || mm_clk.error ||
++		    mm_clk.owned != MT6785_MM_CLK_GATES ||
++		    mm_power.phase != MT6785_MM_POWER_IDLE) {
++			ret = -EAGAIN;
++		} else {
++			live.mm = dis_mm;
++			live.top = top;
++			live.spm = spm;
++			live.rate = clk_get_rate(dis_mm);
++			ret = dis_mm_live_check(&live);
++			if (!ret)
++				ret = mt6785_mm_power_cycle(&mm_power, spm, cfg,
++							    status, smi);
++			if (!ret)
++				ret = dis_mm_live_check(&live);
++		}
++		mutex_unlock(&dis_lock);
++	}
++	if (!IS_ERR(smi))
++		iounmap(smi);
++	if (!IS_ERR(status))
++		iounmap(status);
++	if (!IS_ERR(cfg))
++		iounmap(cfg);
++	if (!IS_ERR(spm))
++		iounmap(spm);
++	iounmap(top);
++	return ret;
++}
+ #endif
+ 
+ static int __init dis_inherit_pin_init(void)
+@@ -778,6 +874,7 @@ static int __init dis_inherit_pin_init(void)
+ 	int ret, hold_ret = -EAGAIN, bus_ret = -EAGAIN;
+ #ifdef CONFIG_BEGONIA_MM_SMI_GATE
+ 	int clk_ret = -EAGAIN;
++	int power_ret = -EAGAIN;
+ #endif
+ 
+ 	if (!dis_pin_requested && !mm_hold_requested && !mm_bus_requested &&
+@@ -789,6 +886,10 @@ static int __init dis_inherit_pin_init(void)
+ 		mm_hold_requested = true;
+ 	if (dis_mm_clk_was_requested())
+ 		mm_bus_requested = true;
++#ifdef CONFIG_BEGONIA_MM_SMI_GATE
++	if (mm_power_requested)
++		mm_clk_requested = true;
++#endif
+ 	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
+ 	if (!top)
+ 		top = of_find_compatible_node(NULL, NULL, "mediatek,topckgen");
+@@ -815,6 +916,13 @@ static int __init dis_inherit_pin_init(void)
+ 			clk_ret = ret ?: hold_ret ?: bus_ret;
+ 		mm_clk_result = clk_ret;
+ 	}
++	if (mm_power_requested) {
++		if (!ret && !hold_ret && !bus_ret && !clk_ret)
++			power_ret = dis_mm_power_cycle(top, scp);
++		else
++			power_ret = ret ?: hold_ret ?: bus_ret ?: clk_ret;
++		mm_power_result = power_ret;
++	}
+ #endif
+ 	of_node_put(scp);
+ 	of_node_put(top);
+@@ -842,6 +950,11 @@ static int __init dis_inherit_pin_init(void)
+ 	if (mm_clk_requested && clk_ret)
+ 		pr_info("begonia-mm-clk: inherited chain not eligible rc=%d phase=%d\n",
+ 			clk_ret, mm_clk.phase);
++	if (mm_power_requested)
++		pr_info("begonia-mm-power: rc=%d phase=%s writes=%u asserted=%08x released=%08x\n",
++			power_ret, mt6785_mm_power_phase_name(mm_power.phase),
++			mm_power.writes, mm_power.asserted,
++			mm_power.released);
+ #endif
+ 	return 0;
+ }
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.h b/drivers/soc/mediatek/mt6785-dis-controller.h
+old mode 100644
+new mode 100755
+index 490ce61dc..85e517199
+--- a/drivers/soc/mediatek/mt6785-dis-controller.h
++++ b/drivers/soc/mediatek/mt6785-dis-controller.h
+@@ -40,11 +40,15 @@ void mt6785_mm_bus_show(struct seq_file *m);
+ #ifdef CONFIG_BEGONIA_MM_SMI_GATE
+ int mt6785_mm_clk_result(void);
+ void mt6785_mm_clk_show(struct seq_file *m);
++int mt6785_mm_power_result(void);
++void mt6785_mm_power_show(struct seq_file *m);
+ int mt6785_mm_smi_result(void);
+ void mt6785_mm_smi_show(struct seq_file *m);
+ #else
+ static inline int mt6785_mm_clk_result(void) { return -ENODEV; }
+ static inline void mt6785_mm_clk_show(struct seq_file *m) {}
++static inline int mt6785_mm_power_result(void) { return -ENODEV; }
++static inline void mt6785_mm_power_show(struct seq_file *m) {}
+ static inline int mt6785_mm_smi_result(void) { return -ENODEV; }
+ static inline void mt6785_mm_smi_show(struct seq_file *m) {}
+ #endif
+diff --git a/drivers/soc/mediatek/mt6785-mm-power.h b/drivers/soc/mediatek/mt6785-mm-power.h
+new file mode 100644
+index 000000000..96cb8cc5d
+--- /dev/null
++++ b/drivers/soc/mediatek/mt6785-mm-power.h
+@@ -0,0 +1,481 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef MT6785_MM_POWER_H
++#define MT6785_MM_POWER_H
++
++#include <linux/bits.h>
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/types.h>
++
++/*
++ * MT6785 DIS power-island cycle, expressed as an explicit MMIO state machine.
++ * The register fields and ordering come from the vendor 4.14 DIS clock-power
++ * driver and the upstream MT6785 domain bus-protection data. They have NOT
++ * been accepted as a replacement for the running vendor power owner.
++ *
++ * This helper deliberately has no clock, regulator, genpd or device-manager
++ * calls. The caller must already own the DIS/SMI clocks, serialise the MM
++ * domain and keep the SPM/INFRA pages reachable throughout. Mapping the pages
++ * is not ownership. A successful return only means that every observed bit,
++ * polling stage and final request state matched this sequence.
++ *
++ * There is deliberately no rollback and no automatic retry. After the first
++ * write every failure latches permanently in this object. In particular, a
++ * timeout while powering down must not cause a retry or an early wake: the
++ * caller has to reconcile the hardware state with power and clocks retained.
++ * Bus-protection clears use the WR_IGN rule: normal clear acknowledgements
++ * are not polled. A sticky acknowledgement is recorded, not forced to zero.
++ */
++
++#define MT6785_MM_POWER_CTL_MASK	(GENMASK(4, 0) | BIT(8) | BIT(12))
++#define MT6785_MM_POWER_CTL_OFF		(BIT(1) | BIT(4) | BIT(8) | BIT(12))
++#define MT6785_MM_POWER_CTL_ON		(BIT(0) | BIT(2) | BIT(3))
++
++#define MT6785_MM_POWER_WAY_SI0		BIT(6)
++#define MT6785_MM_POWER_WAY_SI2		BIT(5)
++#define MT6785_MM_POWER_STATUS_SI0	BIT(24)
++#define MT6785_MM_POWER_STATUS_SI2	BIT(14)
++
++enum mt6785_mm_power_phase {
++	MT6785_MM_POWER_IDLE,
++	MT6785_MM_POWER_DOWN_CHECK,
++	MT6785_MM_POWER_PROTECTING,
++	MT6785_MM_POWER_ISOLATED,
++	MT6785_MM_POWER_GOING_OFF,
++	MT6785_MM_POWER_OFF,
++	MT6785_MM_POWER_GOING_ON,
++	MT6785_MM_POWER_OPENING,
++	MT6785_MM_POWER_RELEASING,
++	MT6785_MM_POWER_ON,
++	MT6785_MM_POWER_ERROR,
++};
++
++/* Progress bits are evidence of completed polls, not intended writes. */
++#define MT6785_MM_POWER_ASSERT_MM	BIT(0)
++#define MT6785_MM_POWER_ASSERT_CLAMP	BIT(1)
++#define MT6785_MM_POWER_ASSERT_EXT	BIT(2)
++#define MT6785_MM_POWER_ASSERT_AXI	BIT(3)
++#define MT6785_MM_POWER_ASSERT_SI0_OFF	BIT(4)
++#define MT6785_MM_POWER_ASSERT_SI2_OFF	BIT(5)
++#define MT6785_MM_POWER_ASSERT_WR	BIT(6)
++#define MT6785_MM_POWER_ASSERT_ALL	GENMASK(6, 0)
++
++#define MT6785_MM_POWER_RELEASE_EPILOGUE	BIT(0)
++#define MT6785_MM_POWER_RELEASE_SI2_ON		BIT(1)
++#define MT6785_MM_POWER_RELEASE_SI0_ON		BIT(2)
++#define MT6785_MM_POWER_RELEASE_AXI		BIT(3)
++#define MT6785_MM_POWER_RELEASE_EXT		BIT(4)
++#define MT6785_MM_POWER_RELEASE_CLAMP		BIT(5)
++#define MT6785_MM_POWER_RELEASE_MM		BIT(6)
++#define MT6785_MM_POWER_RELEASE_ALL		GENMASK(6, 0)
++
++struct mt6785_mm_power {
++	enum mt6785_mm_power_phase phase;
++	int error;
++	unsigned int writes;
++	u32 asserted;
++	u32 released;
++	u32 ctl_before;
++	u32 ctl_off;
++	u32 ctl_on;
++	u32 sta_before;
++	u32 sta2_before;
++	u32 sta_off;
++	u32 sta2_off;
++	u32 sta_on;
++	u32 sta2_on;
++	u32 way_before;
++	u32 way_off;
++	u32 way_on;
++	u32 mm_ack_before;
++	u32 clamp_off;
++	u32 clamp_on;
++	u32 axi_req_off;
++	u32 ext_req_off;
++};
++
++static inline const char *mt6785_mm_power_phase_name(enum mt6785_mm_power_phase phase)
++{
++	static const char * const names[] = {
++		"idle", "down-check", "protecting", "isolated", "going-off",
++		"off", "going-on", "opening", "releasing", "on", "error",
++	};
++
++	if (phase < MT6785_MM_POWER_IDLE || phase > MT6785_MM_POWER_ERROR)
++		return "invalid";
++	return names[phase];
++}
++
++static inline int mt6785_mm_power_fail(struct mt6785_mm_power *p, int ret)
++{
++	p->error = ret ?: -EIO;
++	p->phase = MT6785_MM_POWER_ERROR;
++	return p->error;
++}
++
++static inline int mt6785_mm_power_poll(void __iomem *addr, u32 mask, u32 expected)
++{
++	u32 value;
++
++	return readl_poll_timeout(addr, value, (value & mask) == expected,
++				  10, 100000);
++}
++
++/* INFRA/NAO only: safe to read while the MM island itself is off. */
++static inline bool mt6785_mm_power_top_isolated(void __iomem *cfg)
++{
++	const u32 mm = GENMASK(5, 0) & ~BIT(2);
++	const u32 ext = GENMASK(17, 16);
++	const u32 axi = GENMASK(11, 10) | BIT(6);
++
++	return (readl(cfg + 0x2d0) & readl(cfg + 0x2ec) & mm) == mm &&
++	       (readl(cfg + 0x250) & readl(cfg + 0x258) & ext) == ext &&
++	       (readl(cfg + 0x220) & readl(cfg + 0x228) & axi) == axi &&
++	       !(readl(cfg + 0x200) & MT6785_MM_POWER_WAY_SI0) &&
++	       !(readl(cfg + 0x234) & MT6785_MM_POWER_WAY_SI2);
++}
++
++static inline int mt6785_mm_power_protect(struct mt6785_mm_power *p,
++					   void __iomem *cfg,
++					   void __iomem *status,
++					   void __iomem *smi)
++{
++	const u32 mm = GENMASK(5, 0) & ~BIT(2);
++	const u32 clamp = GENMASK(7, 0) & ~BIT(5);
++	const u32 ext = GENMASK(17, 16);
++	const u32 axi = GENMASK(11, 10);
++	const u32 wr = BIT(6);
++	u32 value;
++	int ret;
++
++	p->phase = MT6785_MM_POWER_PROTECTING;
++	writel(mm, cfg + 0x2d4);
++	p->writes++;
++	ret = mt6785_mm_power_poll(cfg + 0x2ec, mm, mm);
++	if (ret)
++		return ret;
++	p->asserted |= MT6785_MM_POWER_ASSERT_MM;
++
++	writel(clamp, smi + 0x3c4);
++	p->writes++;
++	ret = mt6785_mm_power_poll(smi + 0x3c0, clamp, clamp);
++	if (ret)
++		return ret;
++	p->asserted |= MT6785_MM_POWER_ASSERT_CLAMP;
++	p->clamp_off = readl(smi + 0x3c0) & clamp;
++
++	writel(ext, cfg + 0x2a8);
++	p->writes++;
++	ret = mt6785_mm_power_poll(cfg + 0x258, ext, ext);
++	if (ret)
++		return ret;
++	p->asserted |= MT6785_MM_POWER_ASSERT_EXT;
++
++	writel(axi, cfg + 0x2a0);
++	p->writes++;
++	ret = mt6785_mm_power_poll(cfg + 0x228, axi, axi);
++	if (ret)
++		return ret;
++	p->asserted |= MT6785_MM_POWER_ASSERT_AXI;
++
++	writel(MT6785_MM_POWER_WAY_SI0, cfg + 0x3bc);
++	p->writes++;
++	ret = mt6785_mm_power_poll(status, MT6785_MM_POWER_STATUS_SI0,
++				  MT6785_MM_POWER_STATUS_SI0);
++	if (ret)
++		return ret;
++	p->asserted |= MT6785_MM_POWER_ASSERT_SI0_OFF;
++
++	value = readl(cfg + 0x234);
++	writel(value & ~MT6785_MM_POWER_WAY_SI2, cfg + 0x234);
++	p->writes++;
++	ret = mt6785_mm_power_poll(status + 0x28, MT6785_MM_POWER_STATUS_SI2,
++				  MT6785_MM_POWER_STATUS_SI2);
++	if (ret)
++		return ret;
++	p->asserted |= MT6785_MM_POWER_ASSERT_SI2_OFF;
++
++	writel(wr, cfg + 0x2a0);
++	p->writes++;
++	ret = mt6785_mm_power_poll(cfg + 0x228, wr, wr);
++	if (ret)
++		return ret;
++	p->asserted |= MT6785_MM_POWER_ASSERT_WR;
++
++	if (!mt6785_mm_power_top_isolated(cfg) ||
++	    (readl(smi + 0x3c0) & clamp) != clamp)
++		return -EIO;
++	p->clamp_off = readl(smi + 0x3c0) & clamp;
++	p->axi_req_off = readl(cfg + 0x220) & (axi | wr);
++	p->ext_req_off = readl(cfg + 0x250) & ext;
++	p->way_off = (readl(cfg + 0x200) & MT6785_MM_POWER_WAY_SI0) |
++		     (readl(cfg + 0x234) & MT6785_MM_POWER_WAY_SI2);
++	if (p->way_off)
++		return -EIO;
++	p->phase = MT6785_MM_POWER_ISOLATED;
++	return 0;
++}
++
++static inline int mt6785_mm_power_down(struct mt6785_mm_power *p,
++				       void __iomem *spm, void __iomem *cfg,
++				       void __iomem *status, void __iomem *smi)
++{
++	const u32 off = MT6785_MM_POWER_CTL_OFF;
++	const u32 on = MT6785_MM_POWER_CTL_ON;
++	void __iomem *ctl;
++	u32 value;
++	int ret;
++
++	if (!p || !spm || !cfg || !status || !smi)
++		return -EINVAL;
++	if (p->phase != MT6785_MM_POWER_IDLE)
++		return p->error ?: -EALREADY;
++	if (spm == cfg || spm == status || spm == smi || cfg == status ||
++	    cfg == smi || status == smi)
++		return -EINVAL;
++
++	p->phase = MT6785_MM_POWER_DOWN_CHECK;
++	ctl = spm + 0x30c;
++	p->ctl_before = readl(ctl);
++	p->sta_before = readl(spm + 0x160);
++	p->sta2_before = readl(spm + 0x164);
++	p->way_before = (readl(cfg + 0x200) & MT6785_MM_POWER_WAY_SI0) |
++			(readl(cfg + 0x234) & MT6785_MM_POWER_WAY_SI2);
++	p->mm_ack_before = readl(cfg + 0x2ec) & (GENMASK(5, 0) & ~BIT(2));
++	if ((p->ctl_before & MT6785_MM_POWER_CTL_MASK) != on ||
++	    (p->sta_before & BIT(3)) != BIT(3) ||
++	    (p->sta2_before & BIT(3)) != BIT(3) ||
++	    p->way_before != (MT6785_MM_POWER_WAY_SI0 |
++			      MT6785_MM_POWER_WAY_SI2) ||
++	    (readl(cfg + 0x220) & (GENMASK(11, 10) | BIT(6))) ||
++	    (readl(cfg + 0x250) & GENMASK(17, 16)) ||
++	    (readl(cfg + 0x2d0) & (GENMASK(5, 0) & ~BIT(2))) ||
++	    (readl(smi + 0x3c0) & (GENMASK(7, 0) & ~BIT(5)))) {
++		p->phase = MT6785_MM_POWER_IDLE;
++		return -EBUSY;
++	}
++
++	ret = mt6785_mm_power_protect(p, cfg, status, smi);
++	if (ret)
++		return mt6785_mm_power_fail(p, ret);
++	p->phase = MT6785_MM_POWER_GOING_OFF;
++	value = readl(ctl);
++	if ((value & MT6785_MM_POWER_CTL_MASK) != on)
++		return mt6785_mm_power_fail(p, -EIO);
++	writel(value | BIT(8), ctl);
++	p->writes++;
++	ret = mt6785_mm_power_poll(ctl, BIT(8) | BIT(12), BIT(8) | BIT(12));
++	if (ret)
++		return mt6785_mm_power_fail(p, ret);
++
++	value = readl(ctl);
++	writel(value | BIT(1), ctl);
++	p->writes++;
++	value = readl(ctl);
++	writel(value | BIT(4), ctl);
++	p->writes++;
++	value = readl(ctl);
++	writel(value & ~BIT(0), ctl);
++	p->writes++;
++	value = readl(ctl);
++	writel(value & ~BIT(2), ctl);
++	p->writes++;
++	value = readl(ctl);
++	writel(value & ~BIT(3), ctl);
++	p->writes++;
++
++	ret = readl_poll_timeout(spm + 0x160, value,
++				 !(value & BIT(3)) &&
++				 !(readl(spm + 0x164) & BIT(3)), 10, 100000);
++	if (ret)
++		return mt6785_mm_power_fail(p, ret);
++	p->ctl_off = readl(ctl);
++	p->sta_off = readl(spm + 0x160);
++	p->sta2_off = readl(spm + 0x164);
++	if ((p->ctl_off & MT6785_MM_POWER_CTL_MASK) != off ||
++	    (p->sta_off & BIT(3)) || (p->sta2_off & BIT(3)) ||
++	    !mt6785_mm_power_top_isolated(cfg))
++		return mt6785_mm_power_fail(p, -EIO);
++	p->phase = MT6785_MM_POWER_OFF;
++	return 0;
++}
++
++static inline int mt6785_mm_power_open(struct mt6785_mm_power *p,
++				       void __iomem *cfg,
++				       void __iomem *status)
++{
++	const u32 top = GENMASK(11, 10) | BIT(6);
++	const u32 mm = GENMASK(5, 0) & ~BIT(2);
++	u32 value;
++	int ret;
++
++	p->phase = MT6785_MM_POWER_OPENING;
++	writel(BIT(6), cfg + 0x2a4);
++	p->writes++;
++
++	value = readl(cfg + 0x234);
++	writel(value | MT6785_MM_POWER_WAY_SI2, cfg + 0x234);
++	p->writes++;
++	ret = mt6785_mm_power_poll(status + 0x28, MT6785_MM_POWER_STATUS_SI2,
++				  MT6785_MM_POWER_STATUS_SI2);
++	if (ret)
++		return ret;
++	p->released |= MT6785_MM_POWER_RELEASE_SI2_ON;
++
++	writel(MT6785_MM_POWER_WAY_SI0, cfg + 0x3b8);
++	p->writes++;
++	ret = mt6785_mm_power_poll(status, MT6785_MM_POWER_STATUS_SI0,
++				  MT6785_MM_POWER_STATUS_SI0);
++	if (ret)
++		return ret;
++	p->released |= MT6785_MM_POWER_RELEASE_SI0_ON;
++
++	writel(GENMASK(11, 10), cfg + 0x2a4);
++	p->writes++;
++	p->released |= MT6785_MM_POWER_RELEASE_AXI;
++	writel(GENMASK(17, 16), cfg + 0x2ac);
++	p->writes++;
++	p->released |= MT6785_MM_POWER_RELEASE_EXT;
++
++	p->way_on = (readl(cfg + 0x200) & MT6785_MM_POWER_WAY_SI0) |
++		    (readl(cfg + 0x234) & MT6785_MM_POWER_WAY_SI2);
++	if (p->way_on != (MT6785_MM_POWER_WAY_SI0 | MT6785_MM_POWER_WAY_SI2) ||
++	    (readl(cfg + 0x220) & top) ||
++	    (readl(cfg + 0x250) & GENMASK(17, 16)) ||
++	    (readl(cfg + 0x2d0) & mm) != mm ||
++	    !(readl(status) & MT6785_MM_POWER_STATUS_SI0) ||
++	    !(readl(status + 0x28) & MT6785_MM_POWER_STATUS_SI2))
++		return -EIO;
++	return 0;
++}
++
++static inline int mt6785_mm_power_release(struct mt6785_mm_power *p,
++					  void __iomem *spm, void __iomem *cfg,
++					  void __iomem *status, void __iomem *smi)
++{
++	const u32 mm = GENMASK(5, 0) & ~BIT(2);
++	const u32 clamp = GENMASK(7, 0) & ~BIT(5);
++	void __iomem *ctl;
++	u32 value;
++
++	p->phase = MT6785_MM_POWER_RELEASING;
++	writel(clamp, smi + 0x3c8);
++	p->writes++;
++	p->released |= MT6785_MM_POWER_RELEASE_CLAMP;
++	writel(mm, cfg + 0x2d8);
++	p->writes++;
++	p->released |= MT6785_MM_POWER_RELEASE_MM;
++
++	/* WR_IGN: no clear-ACK wait. Observe only request deassertion. */
++	ctl = spm + 0x30c;
++	value = readl(ctl);
++	p->ctl_on = value;
++	p->clamp_on = readl(smi + 0x3c0) & clamp;
++	if ((value & MT6785_MM_POWER_CTL_MASK) != MT6785_MM_POWER_CTL_ON ||
++	    p->clamp_on ||
++	    (readl(cfg + 0x220) & (GENMASK(11, 10) | BIT(6))) ||
++	    (readl(cfg + 0x250) & GENMASK(17, 16)) ||
++	    (readl(cfg + 0x2d0) & mm) ||
++	    (readl(cfg + 0x200) & MT6785_MM_POWER_WAY_SI0) !=
++		MT6785_MM_POWER_WAY_SI0 ||
++	    (readl(cfg + 0x234) & MT6785_MM_POWER_WAY_SI2) !=
++		MT6785_MM_POWER_WAY_SI2 ||
++	    !(readl(status) & MT6785_MM_POWER_STATUS_SI0) ||
++	    !(readl(status + 0x28) & MT6785_MM_POWER_STATUS_SI2) ||
++	    (readl(spm + 0x160) & BIT(3)) != BIT(3) ||
++	    (readl(spm + 0x164) & BIT(3)) != BIT(3))
++		return -EIO;
++
++	p->released |= MT6785_MM_POWER_RELEASE_ALL;
++	p->phase = MT6785_MM_POWER_ON;
++	return 0;
++}
++
++static inline int mt6785_mm_power_up(struct mt6785_mm_power *p,
++				     void __iomem *spm, void __iomem *cfg,
++				     void __iomem *status, void __iomem *smi)
++{
++	const u32 off = MT6785_MM_POWER_CTL_OFF;
++	const u32 on = MT6785_MM_POWER_CTL_ON;
++	void __iomem *ctl;
++	u32 value;
++	int ret;
++
++	if (!p || !spm || !cfg || !status || !smi)
++		return -EINVAL;
++	if (p->phase != MT6785_MM_POWER_OFF)
++		return p->error ?: -EALREADY;
++	if (spm == cfg || spm == status || spm == smi || cfg == status ||
++	    cfg == smi || status == smi)
++		return -EINVAL;
++
++	/* The SMI page may be inside the powered-down island: read only
++	 * INFRA/NAO until SPM reports the domain awake below.
++	 */
++	ctl = spm + 0x30c;
++	value = readl(ctl);
++	if ((value & MT6785_MM_POWER_CTL_MASK) != off ||
++	    (readl(spm + 0x160) & BIT(3)) ||
++	    (readl(spm + 0x164) & BIT(3)) ||
++	    !mt6785_mm_power_top_isolated(cfg))
++		return mt6785_mm_power_fail(p, -EBUSY);
++
++	p->phase = MT6785_MM_POWER_GOING_ON;
++	value = readl(ctl);
++	writel(value | BIT(2), ctl);
++	p->writes++;
++	value = readl(ctl);
++	writel(value | BIT(3), ctl);
++	p->writes++;
++	ret = readl_poll_timeout(spm + 0x160, value,
++				 (value & BIT(3)) &&
++				 (readl(spm + 0x164) & BIT(3)), 10, 100000);
++	if (ret)
++		return mt6785_mm_power_fail(p, ret);
++
++	value = readl(ctl);
++	writel(value & ~BIT(4), ctl);
++	p->writes++;
++	value = readl(ctl);
++	writel(value & ~BIT(1), ctl);
++	p->writes++;
++	value = readl(ctl);
++	writel(value | BIT(0), ctl);
++	p->writes++;
++	value = readl(ctl);
++	writel(value & ~BIT(8), ctl);
++	p->writes++;
++	ret = readl_poll_timeout(ctl, value, !(value & BIT(12)), 10, 100000);
++	if (ret)
++		return mt6785_mm_power_fail(p, ret);
++	p->ctl_on = value;
++	p->sta_on = readl(spm + 0x160);
++	p->sta2_on = readl(spm + 0x164);
++	if ((value & MT6785_MM_POWER_CTL_MASK) != on ||
++	    (p->sta_on & BIT(3)) != BIT(3) ||
++	    (p->sta2_on & BIT(3)) != BIT(3) ||
++	    !mt6785_mm_power_top_isolated(cfg))
++		return mt6785_mm_power_fail(p, -EIO);
++
++	ret = mt6785_mm_power_open(p, cfg, status);
++	if (ret)
++		return mt6785_mm_power_fail(p, ret);
++	ret = mt6785_mm_power_release(p, spm, cfg, status, smi);
++	if (ret)
++		return mt6785_mm_power_fail(p, ret);
++	return 0;
++}
++
++static inline int mt6785_mm_power_cycle(struct mt6785_mm_power *p,
++					void __iomem *spm, void __iomem *cfg,
++					void __iomem *status, void __iomem *smi)
++{
++	int ret;
++
++	ret = mt6785_mm_power_down(p, spm, cfg, status, smi);
++	if (ret)
++		return ret;
++	return mt6785_mm_power_up(p, spm, cfg, status, smi);
++}
++
++#endif
+-- 
+2.43.0
+
