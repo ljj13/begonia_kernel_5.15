@@ -20,6 +20,13 @@ ENABLED = {
     'dis163': ('f70636e8ec315bec638d4859f855810ad0b70538be05e223a2c73e47441fd0bd', 17260544),
     'dis166': ('d2444877b289ab35ff1dbda2dde3b80fda303e5ed42ac9d1f8db32e9b7e85c7f', 17262592),
     'dis167': ('a1dedfec1c70a6ff9242204c632a39fd6802b947f1d8168e84826994630d05b5', 17262592),
+    # C169: one-shot inherited MM clock vote; never cleared after enable.
+    'dis169': ('4afab88fefcad8045905f1c8e8336abdcabe7becf0c680b69716ab5bbb59425b', 17268736),
+    # C170: same pinned kernel, corrected built-in parameter name.
+    'dis170': ('081b85ba1bf6f607638ebdefd73b6c35feac4197bfd3724c31274b94bdc842fe', 17268736),
+    # C171: independent session and grant to verify the hardened watcher on
+    # the same already-tested binary (no new kernel or image bytes).
+    'dis171': ('081b85ba1bf6f607638ebdefd73b6c35feac4197bfd3724c31274b94bdc842fe', 17268736),
 }
 TTL = {'experiment': 900, 'recovery': 7200}
 

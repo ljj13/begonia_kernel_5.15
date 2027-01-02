@@ -76,15 +76,20 @@ def attempt(db, root, docs, serial, candidate, original, execute):
                   'restoration not verified')
         print('closed: full stock readback and health verified')
         if dis:
-            from ..p358_smi.dis_sample import classify, compare_captures, pll_observation
+            from ..p358_smi.dis_sample import classify, compare_captures, pin_observation, pll_observation
             captures = [p.read_bytes() if p.is_file() else b''
                         for p in (root/'capture/begonia_boot_state.out',root/'capture/later-boot-state.out')]
             verdict = compare_captures(*captures, version=diagnostic.DIS_PROTOCOL[exp['mode']])
             print('DIS observations:', [classify(data) for data in captures], verdict, flush=True)
-            if exp['mode'] in ('dis166', 'dis167'):
+            if exp['mode'] in ('dis166', 'dis167', 'dis169', 'dis170', 'dis171'):
                 pll = [pll_observation(data) for data in captures]
                 print('PLL observations:', pll, flush=True)
                 if pll[0] != pll[1] or not pll[0].startswith('consistent '):
+                    return 2
+            if exp['mode'] in ('dis169', 'dis170', 'dis171'):
+                pin = [pin_observation(data) for data in captures]
+                print('PIN observations:', pin, flush=True)
+                if pin[0] != pin[1] or not pin[0].startswith('pinned '):
                     return 2
             return 0 if ack and verdict == 'stable' else 2
         # A closed journal says nothing about transport quality. Check only
@@ -109,7 +114,10 @@ def main():
     actions = {'rehearse':'fast', 'run-c139':'fast', 'rehearse-c161':'dis161',
                'run-c161':'dis161', 'rehearse-c163':'dis163', 'run-c163':'dis163',
                'rehearse-c166':'dis166', 'run-c166':'dis166',
-               'rehearse-c167':'dis167', 'run-c167':'dis167'}
+               'rehearse-c167':'dis167', 'run-c167':'dis167',
+               'rehearse-c169':'dis169', 'run-c169':'dis169',
+               'rehearse-c170':'dis170', 'run-c170':'dis170',
+               'rehearse-c171':'dis171', 'run-c171':'dis171'}
     p.add_argument('action', choices=actions)
     p.add_argument('serial')
     for name in ('parent', 'platform', 'node', 'candidate', 'original'):

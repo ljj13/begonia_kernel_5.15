@@ -105,6 +105,23 @@ def pll_observation(data):
     return 'consistent ' + lines[0].decode('ascii')
 
 
+def pin_observation(data):
+    """One-shot C169 inherited-clock vote: require rc=0 and a live CCF enable."""
+    pins = [x for x in data.splitlines() if x.startswith(b'dis_pin_')]
+    if len(pins) != 1 or not (m := re.fullmatch(rb'dis_pin_v1 rc=(-?[0-9]{1,5})', pins[0])):
+        return 'invalid-or-missing-pin'
+    rc = int(m.group(1))
+    if rc:
+        return f'pin-error={rc} ' + pins[0].decode('ascii')
+    pll = [x for x in data.splitlines() if x.startswith(b'dis_pll_')]
+    if len(pll) != 1 or not (p := PLL.fullmatch(pll[0])):
+        return 'invalid-or-missing-pll'
+    votes = int(p.group(6))
+    if votes < 1 or votes >= 1 << 32:
+        return f'pin-without-enable votes={votes}'
+    return f'pinned votes={votes} ' + pll[0].decode('ascii')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path)

@@ -6021,3 +6021,20 @@ C138 539311fb CI 53159117116、托管 full-build 53159119111 成功，Windows 11
 - fast Thin-LTO、独立验包、增量交付通过，配置摘要及 dist DTB 与 C166 一致。清单 79ffd0baff9142c6c6fa01da619fb0e990339ac6971f88e0cc49135b500cc95d，Image af25934db44a5bf775ed45a6a02e41e694fe5c3d955211f21d2d3e9f99a39e65，dis167 17262592 B / a1dedfec1c70a6ff9242204c632a39fd6802b947f1d8168e84826994630d05b5。主机采样比较先核对两次原始掩码行，再分类；STA0 单独分歧不报稳定。UBSan 联测和实验站 44 项回归通过。
 - 无写入预演取消后新会话实机：认证 ADB 两次 PLL rc=0、mux=0500、en=1、power=1、pcw=0x1589d8、div=4、输入 26 MHz，寄存器推算与 CCF 均 559999756 Hz；votes=0 是 MM mux 的 enable_count，不是 PLL 自身引用或频率计实测。MM req/STA0/STA1 仍 0/0x1f3b/0x3f3b，VPU_CONN 关。不能据此证明持续保电或访问 COMMON；未启用写入型电源驱动。下一步核查首票时父 PLL prepare 对已运行输出的影响。
 - 受控返回 ACK，watcher 已完成恢复写，在等待枚举时 device query 退出，未读回。原会话锁定工具重新核验，首次健康检查未达标，随后见身份正确、完成字段空、orange；只读等待完成及 green 后 67108864 B 首次完整读回与原件一致，closed。未重写，非全自动闭环。原日志未区分 locate/status，不确定具体返回码。事后拆分错误，仅恢复已写后外层枚举遇 status CR_NO_SUCH_DEVNODE 可丢弃最多两次样本重新观察，不视为离线，不重试 ADB、读回或写入。29 项针对性回归通过，尚未实机复验该处理。
+
+### P3-C.169 — 0206 继承 DIS 时钟投票首次上机（2027-01-02）
+
+- 0206 在既有 opt-in DIS 控制器中增加继承路径一次性时钟投票，要求 DT 原生显示与通用电源域同时启用；没有放宽 MM 保护门禁。固定源码 HEAD `1ed4d228bf659edfea4c10e3e80456f139a77c30`、tree `86eb28fdda18aa2703afe85a85e0c27d60746395`，补丁清单 206 项。fast 镜像 SHA256 `4afab88fefcad8045905f1c8e8336abdcabe7becf0c680b69716ab5bbb59425b`、17268736 B，独立验包 71/71。
+- 独立新会话真机完成实验写入、认证 ADB、受控返回 ACK、恢复写和完整 stock 读回闭环。诊断 `dis_pll_v1 rc=0 en=1 power=1 votes=0`，MM 仍为 request/STA0/STA1 `0/0x1f3b/0x3f3b`；未观察到新增投票生效。启动日志把 `dis_pin=1` 列为未知参数；核对实际 vmlinux 与 5.15 头文件，GKI 内建模块参数前缀为 `KBUILD_MODNAME "."`，注册全名是 `mt6785_dis_controller.dis_pin`。因此 C169 是候选命令行拼写错误导致未进入新增路径，不是硬件或 CCF 失败；保留该负结果及旧镜像身份用于复现。
+
+### P3-C.170 — 修正参数全名；继承投票真机生效（2027-01-02）
+
+- 不改内核源码、不重新构建，只以相同固定产物和配置新增 C170 候选，将追加参数改为 `mt6785_dis_controller.dis_pin=1`；C169 的旧拼写文件不变。新镜像 SHA256 `081b85ba1bf6f607638ebdefd73b6c35feac4197bfd3724c31274b94bdc842fe`、17268736 B，独立验包 71/71，header 确认全名，启动日志不再把该参数列为未知。
+- 真机认证 ADB 两次均为 `dis_pll_v1 rc=0 en=1 power=1 pcw=1589d8 div=4 votes=1 input=26000000 programmed=559999756 ccf=559999756`，DIS/MM 电源状态仍为 `ctl=000d mux=0500 sta1=0x3f3b`。与 C168 的 `votes=0` 对照，证明一次性继承 prepare/enable 已执行且在该启动采集窗内保持投票；只读采样不等于长稳频率计、持续保电、suspend 恢复或 COMMON 可访问，继续保留 MM `-EBUSY`。
+- 本轮未达全自动恢复验收：独立 watcher 已完成恢复写（`recovery_written`），随后健康轮询的本地 ADB 客户端以 `3221225786`（0xC000013A）退出，watcher 报 `health: rc=3221225786 stdout_bytes=0 stderr_bytes=0` 后停止。未重刷。用该会话原工具、原授权和同串口仅只读接续：Suzaku、双序列号、begonia、启动完成、green 以及 67108864 B boot 单次完整读回均满足，摘要 `4fe9e8460b5582e75d623a3c95579b974edc7e6cea82f2dee87de83f4e9a0d84`，账本相对预约 167.910 s `closed`；这只是人工发起的只读核验成功，不算自动闭环通过。
+
+### P3-C.171 — 恢复 watcher 抗瞬态修复与独立真机复验（2027-01-02）
+
+- C170 表明恢复件已经写入，失败在恢复后健康轮询的本地客户端退出。`stock.py` 将恢复侧 ADB 子进程设为无控制台窗口以脱离父控制台；仅对健康读取时“返回码属于已知集合且 stdout/stderr 均空”的 0xC000013A 或客户端超时返回无结论并轮询；身份错误、端口变化和带输出的非零退出仍立即拒绝。健康确认后单次读回哈希，任何读回失败仍不重试、保持 `recovery_written`。健康等待受总期限约束，不产生任何固件写入、重启或新授权。
+- 定向 `test_stock` 10 项、其余实验站与账本相关模块合计 45 项通过（旧顶层导入模块按既有本地 PYTHONPATH 运行），覆盖空输出瞬态重试、带输出非零不重试、boot 读回瞬态只调用一次、green 后健康重查仍只读回一次及原身份/断连拒绝。无新增内核补丁或镜像，C171 复用 C170 二进制和 71/71 验证结果，但独立创建 `dis171` 模式、全新会话、随机 grant/nonce、全新私有工具包与恢复 watcher，不复用 C170 凭据。
+- 真机全新会话完整自动闭环：相对预约 2.375 s bound，11.894 s 写入意图，27.793 s 实验写成功，42.977 s 诊断在线，60.414 s 唯一返回意图，认证 ADB ACK，67.712 s 同口返回并 returned，70.423 s watcher 恢复写成功，143.576 s `closed`，由 watcher 自己完成原系统健康与完整 boot 读回。两次 PLL 均为 `votes=1`、寄存器推算与 CCF 均为 559999756 Hz，两次 DIS pin 均为 pinned；MM 仍保护不匹配，因此主程序按设计退出 2，恢复已 closed 且 active=0。自动化生产入口恢复可用；不将正常受控路径结论外推到早挂、panic 或 ADB 完全失联。

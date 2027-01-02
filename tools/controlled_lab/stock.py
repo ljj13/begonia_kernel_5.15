@@ -9,27 +9,44 @@ HEALTH = ('getprop ro.serialno; getprop ro.boot.serialno; getprop ro.product.dev
           'getprop sys.boot_completed; getprop ro.boot.verifiedbootstate')
 BOOT = '/dev/block/by-name/boot'
 READBACK = f"su -c 'blockdev --getsize64 {BOOT} && sha256sum {BOOT}'"
+# C170: a detached watcher's console adb client once exited with
+# STATUS_CONTROL_C_EXIT while Android was already healthy. Only an empty,
+# explicitly known client exit code during health polling is retryable.
+TRANSIENT_CLIENT = (3221225786,)
+CLIENT_FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
-def _read(adb, serial, port, request):
+def _client(adb, serial, args, timeout):
+    return subprocess.run([str(adb), '-s', serial, *args], stdin=subprocess.DEVNULL,
+                          capture_output=True, timeout=timeout, creationflags=CLIENT_FLAGS)
+
+
+def _read(adb, serial, port, request, *, transient=False):
     j.require(j.target(serial) and request in (HEALTH, READBACK), 'invalid read')
     path = Path(adb)
     j.require(path.is_absolute() and path.name.lower() == 'adb.exe', 'explicit platform tools')
     expected = ('stock', j.token(port))
     j.require(usb_path.sample(serial) == expected, 'stock port')
-    result = subprocess.run([str(path), '-s', serial, 'shell', request], stdin=subprocess.DEVNULL,
-                            capture_output=True, timeout=40 if request == READBACK else 8)
     kind = 'boot' if request == READBACK else 'health'
+    try:
+        result = _client(path, serial, ('shell', request), 40 if request == READBACK else 8)
+    except subprocess.TimeoutExpired:
+        j.require(transient, f'{kind}: client timeout')
+        return None
     # Never log command text, device identifiers or shell output.
     j.require(usb_path.sample(serial) == expected, f'{kind}: port changed after read')
+    if transient and result.returncode in TRANSIENT_CLIENT and not result.stdout and not result.stderr:
+        return None
     j.require(result.returncode == 0 and not result.stderr and len(result.stdout) < 512,
               f'{kind}: rc={result.returncode} stdout_bytes={len(result.stdout)} '
               f'stderr_bytes={len(result.stderr)}')
     return result.stdout.decode('ascii').replace('\r\n','\n')
 
 
-def health(adb, serial, port):
-    data = _read(adb, serial, port, HEALTH)
+def health(adb, serial, port, *, transient=False):
+    data = _read(adb, serial, port, HEALTH, transient=transient)
+    if data is None:
+        return None
     j.require(data == f'{serial}\n{serial}\nbegonia\n{KERNEL}\n1\ngreen\n',
               'stock system identity')
     return data.splitlines()[2:]
@@ -45,7 +62,19 @@ def full(adb, serial, port):
 def finish(db, session, adb, serial, port):
     row = db.execute('SELECT phase,serial FROM runs WHERE session=?', (j.token(session),)).fetchone()
     j.require(row == ('recovery_written',j.TARGET), 'not awaiting stock readback')
-    j.close_verified(db, session, serial, *full(adb, serial, port))
+    # Poll only the health read (never the hash). A window without a console
+    # also keeps this detached recovery child independent of its parent.
+    deadline = time.monotonic() + 30
+    while True:
+        facts = health(adb, serial, port, transient=True)
+        if facts is not None:
+            break
+        j.require(time.monotonic() < deadline, 'health unavailable; readback not attempted')
+        time.sleep(1)
+    data = _read(adb, serial, port, READBACK)
+    j.require(data == f'{j.SIZE}\n{j.STOCK}  {BOOT}\n', 'full boot mismatch')
+    j.close_verified(db, session, serial, facts[0], facts[1], facts[2], facts[3],
+                     int(data.splitlines()[0]), data.splitlines()[1].split()[0])
 
 
 def await_stock(db, session, adb, serial, port):
@@ -72,10 +101,16 @@ def await_stock(db, session, adb, serial, port):
                    (mode == 'fastboot' and not departed))), 'unexpected stock transition')
         departed |= mode != 'fastboot'
         if mode == 'stock':
-            r = subprocess.run([str(adb),'-s',serial,'get-state'],capture_output=True,
-                               stdin=subprocess.DEVNULL,timeout=5)
+            try:
+                r = _client(adb, serial, ('get-state',), 5)
+            except subprocess.TimeoutExpired:
+                time.sleep(1)
+                continue
             if r.returncode == 0 and not r.stderr and r.stdout.strip() == b'device':
-                data = _read(adb,serial,port,HEALTH)
+                data = _read(adb,serial,port,HEALTH,transient=True)
+                if data is None:
+                    time.sleep(1)
+                    continue
                 if data == f'{serial}\n{serial}\nbegonia\n{KERNEL}\n1\ngreen\n':
                     # Separate the first boot-complete edge from the second
                     # identity/port check in full(). No retry of the hash.

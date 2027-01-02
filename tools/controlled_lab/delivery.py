@@ -13,7 +13,8 @@ NAME = 'boot_EXPERIMENTAL_OFFLINE_ONLY.img'
 
 
 RELEASES = {'c149':'touch', 'c151':'touch', 'c153':'display', 'c159':'touch',
-            'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast'}
+            'c161':'fast', 'c163':'fast', 'c166':'fast', 'c167':'fast', 'c169':'fast', 'c170':'fast',
+            'dis171':'fast'}
 
 
 def release_tag(mode, **flags):

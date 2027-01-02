@@ -1,0 +1,168 @@
+From 1ed4d228bf659edfea4c10e3e80456f139a77c30 Mon Sep 17 00:00:00 2001
+From: Begonia Port <port@local>
+Date: Sat, 2 Jan 2027 13:51:37 +0800
+Subject: [PATCH] soc: mediatek: add opt-in inherited DIS clock vote experiment
+
+---
+ .../configs/begonia_gki_p3161_dis_ro.config   |  2 +
+ drivers/soc/mediatek/Kconfig                  | 11 +++++
+ drivers/soc/mediatek/Makefile                 |  3 ++
+ drivers/soc/mediatek/begonia_boot_state.c     |  6 +++
+ drivers/soc/mediatek/mt6785-dis-controller.c  | 45 +++++++++++++++++++
+ drivers/soc/mediatek/mt6785-dis-controller.h  |  7 +++
+ 6 files changed, 74 insertions(+)
+
+diff --git a/arch/arm64/configs/begonia_gki_p3161_dis_ro.config b/arch/arm64/configs/begonia_gki_p3161_dis_ro.config
+index be60c4797..9e9b99f68 100644
+--- a/arch/arm64/configs/begonia_gki_p3161_dis_ro.config
++++ b/arch/arm64/configs/begonia_gki_p3161_dis_ro.config
+@@ -1,2 +1,4 @@
+ # P3-C.161: observe DIS only on privileged boot-state reads.
+ CONFIG_BEGONIA_DIS_SAMPLE=y
++# P3-C.169: opt-in, one-way inheritance clock experiment (dis_pin=1).
++CONFIG_BEGONIA_DIS_INHERIT_PIN=y
+diff --git a/drivers/soc/mediatek/Kconfig b/drivers/soc/mediatek/Kconfig
+index 1efa507a1..23fee00ed 100644
+--- a/drivers/soc/mediatek/Kconfig
++++ b/drivers/soc/mediatek/Kconfig
+@@ -213,6 +213,17 @@ config BEGONIA_DIS_SAMPLE
+ 	  No COMMON/MMSYS access, no clock votes and no power transitions.
+ 	  A matching pair does not establish ownership or safe bus access.
+ 
++config BEGONIA_DIS_INHERIT_PIN
++	bool "Begonia lab: take one inherited DIS clock vote after a verified boot"
++	depends on BEGONIA_DIS_SAMPLE && COMMON_CLK_MT6785=y
++	depends on PM_GENERIC_DOMAINS_OF=y
++	depends on OF_ADDRESS
++	help
++	  With dis_pin=1 on the command line, a late initcall validates the
++	  inherited TVDPLL, MM mux and SPM state before asking CCF for one
++	  prepare+enable reference on mm_sel. This is an experiment, not a
++	  general power-domain owner: it does not claim MTCMOS, program SPM,
++	  touch COMMON/MMSYS, publish a genpd or release its vote on error.
+ config BEGONIA_ANDROID_DIAG
+ 	bool "Begonia Android independent early boot observer (P3-C.21 P5)"
+ 	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES
+diff --git a/drivers/soc/mediatek/Makefile b/drivers/soc/mediatek/Makefile
+index ba9cbf7b1..07febbae3 100644
+--- a/drivers/soc/mediatek/Makefile
++++ b/drivers/soc/mediatek/Makefile
+@@ -12,6 +12,9 @@ obj-$(CONFIG_BEGONIA_DT_COMPAT) += begonia_dt_compat.o
+ obj-$(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) += begonia_display_dt.o
+ ifeq ($(CONFIG_PM_GENERIC_DOMAINS_OF),y)
+ obj-$(CONFIG_BEGONIA_DISPLAY_DT_NATIVE) += mt6785-dis-controller.o
++ifeq ($(CONFIG_BEGONIA_DISPLAY_DT_NATIVE),)
++obj-$(CONFIG_BEGONIA_DIS_INHERIT_PIN) += mt6785-dis-controller.o
++endif
+ endif
+ obj-$(CONFIG_BEGONIA_BOOT_STATE) += begonia_boot_state.o
+ obj-$(CONFIG_BEGONIA_ANDROID_DIAG) += begonia_android_diag.o
+diff --git a/drivers/soc/mediatek/begonia_boot_state.c b/drivers/soc/mediatek/begonia_boot_state.c
+index a519ad2a5..f19d10960 100644
+--- a/drivers/soc/mediatek/begonia_boot_state.c
++++ b/drivers/soc/mediatek/begonia_boot_state.c
+@@ -29,6 +29,9 @@
+ #ifdef CONFIG_BEGONIA_DIS_SAMPLE
+ #include "mt6785-dis-sample.h"
+ #include "mt6785-dis-pll.h"
++#ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
++#include "mt6785-dis-controller.h"
++#endif
+ 
+ static void mt6785_dis_pll_show(struct seq_file *m)
+ {
+@@ -595,6 +598,9 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
+ #ifdef CONFIG_BEGONIA_DIS_SAMPLE
+ 	mt6785_dis_sample_show(m);
+ 	mt6785_dis_pll_show(m);
++#ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
++	seq_printf(m, "dis_pin_v1 rc=%d\n", mt6785_dis_inherit_result());
++#endif
+ #endif
+ 	return 0;
+ }
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.c b/drivers/soc/mediatek/mt6785-dis-controller.c
+index 754717954..7b7118bc0 100644
+--- a/drivers/soc/mediatek/mt6785-dis-controller.c
++++ b/drivers/soc/mediatek/mt6785-dis-controller.c
+@@ -2,9 +2,12 @@
+ /* MT6785 cold DIS controller and separate inherited clock pin. No auto-probe. */
+ #include <linux/clk.h>
+ #include <linux/clk-provider.h>
++#include <linux/init.h>
+ #include <linux/io.h>
++#include <linux/moduleparam.h>
+ #include <linux/mutex.h>
+ #include <linux/of_address.h>
++#include <linux/of.h>
+ #include <linux/pm_domain.h>
+ #include <dt-bindings/clock/mt6785-clk.h>
+ 
+@@ -129,6 +132,48 @@ int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
+ 	return ret;
+ }
+ 
++#ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
++/*
++ * Opt-in lab experiment only. Taking this reference can enter the generic
++ * mtk_pll_prepare path on the already running TVDPLL and writes the MM mux
++ * gate. Both were verified live first; no vote is released after the call.
++ * A failed reference is diagnostic evidence, never permission to cold-start.
++ */
++static bool dis_pin_requested;
++static int dis_pin_result = -EAGAIN;
++
++module_param_named(dis_pin, dis_pin_requested, bool, 0400);
++MODULE_PARM_DESC(dis_pin, "Begonia lab: take one validated inherited MM clock vote");
++
++int mt6785_dis_inherit_result(void)
++{
++	return dis_pin_result;
++}
++
++static int __init dis_inherit_pin_init(void)
++{
++	struct device_node *top = NULL, *scp = NULL;
++	int ret;
++
++	if (!dis_pin_requested)
++		return 0;
++	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
++	if (!top)
++		top = of_find_compatible_node(NULL, NULL, "mediatek,topckgen");
++	scp = of_find_compatible_node(NULL, NULL, "mediatek,scpsys");
++	if (!top || !scp)
++		ret = -ENODEV;
++	else
++		ret = mt6785_dis_pin_inherited_clock(top, scp);
++	of_node_put(scp);
++	of_node_put(top);
++	dis_pin_result = ret;
++	pr_info("begonia-dis-inherit: requested=1 rc=%d\n", ret);
++	return 0;
++}
++late_initcall(dis_inherit_pin_init);
++#endif
++
+ static int dis_start(const struct mt6785_dis_owner *o)
+ {
+ 	struct of_phandle_args args = {
+diff --git a/drivers/soc/mediatek/mt6785-dis-controller.h b/drivers/soc/mediatek/mt6785-dis-controller.h
+index e95ac375f..c5c6bfdda 100644
+--- a/drivers/soc/mediatek/mt6785-dis-controller.h
++++ b/drivers/soc/mediatek/mt6785-dis-controller.h
+@@ -29,4 +29,11 @@ int mt6785_dis_register(const struct mt6785_dis_owner *owner);
+ int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
+ 				   struct device_node *scpsys);
+ 
++#ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
++/* -EAGAIN until the opt-in late initcall has run. */
++int mt6785_dis_inherit_result(void);
++#else
++static inline int mt6785_dis_inherit_result(void) { return -ENODEV; }
++#endif
++
+ #endif
+-- 
+2.43.0
+

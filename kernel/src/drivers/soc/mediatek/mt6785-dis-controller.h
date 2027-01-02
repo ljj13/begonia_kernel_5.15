@@ -29,4 +29,11 @@ int mt6785_dis_register(const struct mt6785_dis_owner *owner);
 int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
 				   struct device_node *scpsys);
 
+#ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
+/* -EAGAIN until the opt-in late initcall has run. */
+int mt6785_dis_inherit_result(void);
+#else
+static inline int mt6785_dis_inherit_result(void) { return -ENODEV; }
+#endif
+
 #endif

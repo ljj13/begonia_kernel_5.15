@@ -2,9 +2,12 @@
 /* MT6785 cold DIS controller and separate inherited clock pin. No auto-probe. */
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
+#include <linux/init.h>
 #include <linux/io.h>
+#include <linux/moduleparam.h>
 #include <linux/mutex.h>
 #include <linux/of_address.h>
+#include <linux/of.h>
 #include <linux/pm_domain.h>
 #include <dt-bindings/clock/mt6785-clk.h>
 
@@ -128,6 +131,48 @@ int mt6785_dis_pin_inherited_clock(struct device_node *topckgen,
 	iounmap(top);
 	return ret;
 }
+
+#ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
+/*
+ * Opt-in lab experiment only. Taking this reference can enter the generic
+ * mtk_pll_prepare path on the already running TVDPLL and writes the MM mux
+ * gate. Both were verified live first; no vote is released after the call.
+ * A failed reference is diagnostic evidence, never permission to cold-start.
+ */
+static bool dis_pin_requested;
+static int dis_pin_result = -EAGAIN;
+
+module_param_named(dis_pin, dis_pin_requested, bool, 0400);
+MODULE_PARM_DESC(dis_pin, "Begonia lab: take one validated inherited MM clock vote");
+
+int mt6785_dis_inherit_result(void)
+{
+	return dis_pin_result;
+}
+
+static int __init dis_inherit_pin_init(void)
+{
+	struct device_node *top = NULL, *scp = NULL;
+	int ret;
+
+	if (!dis_pin_requested)
+		return 0;
+	top = of_find_compatible_node(NULL, NULL, "mediatek,mt6785-topckgen");
+	if (!top)
+		top = of_find_compatible_node(NULL, NULL, "mediatek,topckgen");
+	scp = of_find_compatible_node(NULL, NULL, "mediatek,scpsys");
+	if (!top || !scp)
+		ret = -ENODEV;
+	else
+		ret = mt6785_dis_pin_inherited_clock(top, scp);
+	of_node_put(scp);
+	of_node_put(top);
+	dis_pin_result = ret;
+	pr_info("begonia-dis-inherit: requested=1 rc=%d\n", ret);
+	return 0;
+}
+late_initcall(dis_inherit_pin_init);
+#endif
 
 static int dis_start(const struct mt6785_dis_owner *o)
 {

@@ -29,6 +29,9 @@
 #ifdef CONFIG_BEGONIA_DIS_SAMPLE
 #include "mt6785-dis-sample.h"
 #include "mt6785-dis-pll.h"
+#ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
+#include "mt6785-dis-controller.h"
+#endif
 
 static void mt6785_dis_pll_show(struct seq_file *m)
 {
@@ -595,6 +598,9 @@ static int begonia_boot_state_proc_show(struct seq_file *m, void *v)
 #ifdef CONFIG_BEGONIA_DIS_SAMPLE
 	mt6785_dis_sample_show(m);
 	mt6785_dis_pll_show(m);
+#ifdef CONFIG_BEGONIA_DIS_INHERIT_PIN
+	seq_printf(m, "dis_pin_v1 rc=%d\n", mt6785_dis_inherit_result());
+#endif
 #endif
 	return 0;
 }

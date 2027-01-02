@@ -213,6 +213,17 @@ config BEGONIA_DIS_SAMPLE
 	  No COMMON/MMSYS access, no clock votes and no power transitions.
 	  A matching pair does not establish ownership or safe bus access.
 
+config BEGONIA_DIS_INHERIT_PIN
+	bool "Begonia lab: take one inherited DIS clock vote after a verified boot"
+	depends on BEGONIA_DIS_SAMPLE && COMMON_CLK_MT6785=y
+	depends on PM_GENERIC_DOMAINS_OF=y
+	depends on OF_ADDRESS
+	help
+	  With dis_pin=1 on the command line, a late initcall validates the
+	  inherited TVDPLL, MM mux and SPM state before asking CCF for one
+	  prepare+enable reference on mm_sel. This is an experiment, not a
+	  general power-domain owner: it does not claim MTCMOS, program SPM,
+	  touch COMMON/MMSYS, publish a genpd or release its vote on error.
 config BEGONIA_ANDROID_DIAG
 	bool "Begonia Android independent early boot observer (P3-C.21 P5)"
 	depends on ARCH_MEDIATEK && PROC_FS && TRACEPOINTS && KPROBES

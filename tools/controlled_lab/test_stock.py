@@ -42,6 +42,13 @@ class StockTest(unittest.TestCase):
             s.full(*self.args)
         self.assertEqual(self.run_adb.call_count,2)
 
+    def test_boot_transient_client_exit_is_not_retried(self):
+        self.run_adb.side_effect = [CompletedProcess([],0,self.good.encode(),b''),
+                                    CompletedProcess([],s.TRANSIENT_CLIENT[0],b'',b'')]
+        with self.assertRaisesRegex(ValueError, '^boot: rc=3221225786 stdout_bytes=0 stderr_bytes=0$'):
+            s.full(*self.args)
+        self.assertEqual(self.run_adb.call_count,2)
+
     def test_disconnect(self):
         self.replies(self.good,self.boot)
         self.usb.side_effect = [('stock',self.port)]*3+[('stock','b'*64)]
@@ -75,3 +82,37 @@ class StockTest(unittest.TestCase):
             self.replies('device\n',early,'device\n',self.good)
             s.await_stock(db,'a'*64,*self.args)
             finish.assert_called_once_with(db,'a'*64,*self.args)
+
+    def test_health_poll_retries_only_empty_known_client_exit(self):
+        from unittest.mock import Mock
+        db = Mock()
+        db.execute.return_value.fetchone.return_value = ('recovery_written',s.j.TARGET)
+        transient = CompletedProcess([],s.TRANSIENT_CLIENT[0],b'',b'')
+        self.run_adb.side_effect = [CompletedProcess([],0,b'device\n',b''),
+                                    transient, CompletedProcess([],0,b'device\n',b''),
+                                    CompletedProcess([],0,self.good.encode(),b'')]
+        with patch.object(s.time,'sleep'), patch.object(s,'finish') as finish:
+            s.await_stock(db,'a'*64,*self.args)
+            finish.assert_called_once_with(db,'a'*64,*self.args)
+            self.assertEqual(self.run_adb.call_count,4)
+        self.run_adb.reset_mock()
+        self.run_adb.side_effect = [CompletedProcess([],0,b'device\n',b''),
+                                    CompletedProcess([],s.TRANSIENT_CLIENT[0],b'x',b'')]
+        with patch.object(s.time,'sleep'), patch.object(s,'finish') as finish:
+            with self.assertRaisesRegex(ValueError, '^health: rc='):
+                s.await_stock(db,'a'*64,*self.args)
+            finish.assert_not_called()
+            self.assertEqual(self.run_adb.call_count,2)
+
+    def test_finish_health_may_repoll_but_readback_is_single_shot(self):
+        from unittest.mock import Mock
+        db = Mock()
+        db.execute.return_value.fetchone.return_value = ('recovery_written',s.j.TARGET)
+        transient = CompletedProcess([],s.TRANSIENT_CLIENT[0],b'',b'')
+        self.run_adb.side_effect = [transient, CompletedProcess([],0,self.good.encode(),b''),
+                                    CompletedProcess([],0,self.boot.encode(),b'')]
+        with patch.object(s.time,'sleep'), patch.object(s.j,'close_verified') as close:
+            s.finish(db,'a'*64,*self.args)
+            close.assert_called_once_with(db,'a'*64,self.serial,'begonia',s.KERNEL,'1','green',
+                                          s.j.SIZE,s.j.STOCK)
+            self.assertEqual(self.run_adb.call_count,3)
